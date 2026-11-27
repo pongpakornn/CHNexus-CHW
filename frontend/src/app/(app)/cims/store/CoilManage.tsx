@@ -72,7 +72,7 @@ function ReadTile({ label, value, tone }: { label: string; value: string; tone?:
 }
 
 // ================================================================ ➕ ADD
-export function AddCoilModal({ stkId, stockCode, product, onClose, onDone }: { stkId: number; stockCode: string; product: Product; onClose: () => void; onDone: (msg: string) => void }) {
+export function AddCoilModal({ stkId, stockCode, unitLabel = "STOCK (COIL)", product, onClose, onDone }: { stkId: number; stockCode: string; unitLabel?: string; product: Product; onClose: () => void; onDone: (msg: string) => void }) {
   const toast = useToast();
   const dlg = useDialogs();
   const [source, setSource] = useState<string | null | undefined>(undefined);
@@ -151,7 +151,7 @@ export function AddCoilModal({ stkId, stockCode, product, onClose, onDone }: { s
         </Field>
         <div className="grid grid-cols-2 gap-2 self-end">
           <ReadTile label="WEIGHT (TON)" value={ton(w)} />
-          <ReadTile label="STOCK (COIL)" value="+1" tone="var(--success)" />
+          <ReadTile label={unitLabel} value="+1" tone="var(--success)" />
         </div>
         <div className="sm:col-span-2">
           <Field label="REMARK">
@@ -179,7 +179,7 @@ export function AddCoilModal({ stkId, stockCode, product, onClose, onDone }: { s
 }
 
 // ================================================================ ✏️ EDIT
-export function EditCoilModal({ stkId, stockCode, partCode, row, onClose, onDone }: { stkId: number; stockCode: string; partCode: string; row: CoilRow; onClose: () => void; onDone: (msg: string) => void }) {
+export function EditCoilModal({ stkId, stockCode, unitLabel = "STOCK (COIL)", partCode, row, onClose, onDone }: { stkId: number; stockCode: string; unitLabel?: string; partCode: string; row: CoilRow; onClose: () => void; onDone: (msg: string) => void }) {
   const toast = useToast();
   const dlg = useDialogs();
   const old = kgNum(row.weight) ?? 0;
@@ -254,7 +254,7 @@ export function EditCoilModal({ stkId, stockCode, partCode, row, onClose, onDone
         </Field>
         <div className="grid grid-cols-3 gap-2 self-end">
           <ReadTile label="WEIGHT (TON)" value={ton(w)} />
-          <ReadTile label="STOCK (COIL)" value="1" />
+          <ReadTile label={unitLabel} value="1" />
           <ReadTile label="DIFF (KG)" value={diff === 0 ? "0" : `${diff > 0 ? "+" : ""}${qty(diff)}`} tone={diff < 0 ? "var(--danger)" : diff > 0 ? "var(--success)" : undefined} />
         </div>
         <div className="sm:col-span-2">

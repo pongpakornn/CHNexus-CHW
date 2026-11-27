@@ -238,8 +238,14 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
             </div>
             <div>
               <span className="mb-1 block text-xs font-bold text-ink-soft">MAX / MIN UNIT</span>
-              <Select ariaLabel="Max / min unit" value={s.maxMinBasis ?? "KG"} onChange={(v) => set("maxMinBasis", v)} options={["KG", "PCS", "SHEET", "BOX", "COIL"].map((u) => ({ value: u, label: u }))} />
+              <Select ariaLabel="Max / min unit" value={s.maxMinBasis ?? "KG"} onChange={(v) => set("maxMinBasis", v)} options={["KG", "PCS", "SHEET", "BOX", "COIL"].map((u) => ({ value: u, label: u === "COIL" ? s.countUnit || "COIL" : u }))} />
             </div>
+            {cols.includes("COIL") && (
+              <div>
+                <span className="mb-1 block text-xs font-bold text-ink-soft">COUNT UNIT (นับป้ายในทะเบียน Coil)</span>
+                <Select ariaLabel="Count unit" value={s.countUnit || "COIL"} onChange={(v) => set("countUnit", v === "COIL" ? null : v)} options={["COIL", "LOT", "TAG"].map((u) => ({ value: u, label: u }))} />
+              </div>
+            )}
             <div className="col-span-2 mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {check("allowDecimal", "DECIMAL QTY")}
               {check("maxMinDecimalSetting", "MAX / MIN DECIMAL")}

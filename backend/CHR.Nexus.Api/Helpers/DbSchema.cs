@@ -505,6 +505,10 @@ namespace Nexus.Helpers
         private static bool? _pentaPicking;
         public static bool HasPentaPicking => _pentaPicking ?? (_pentaPicking = ColumnExists("PentaPicking")) ?? false;
 
+        // database/nexus/81_Stock_Count_Unit.sql: Nexus.Stocks.CountUnit (name of the coil count: COIL / LOT / TAG)
+        private static bool? _countUnit;
+        public static bool HasCountUnit => _countUnit ?? (_countUnit = ColumnExists("CountUnit")) ?? false;
+
         // database/nexus/58_PR_Department_Users.sql: Nexus.DepartmentUsers (UserID -> PR department)
         private static bool? _deptUsers;
         public static bool HasDepartmentUsers => _deptUsers ?? (_deptUsers = TableExists("Nexus.DepartmentUsers")) ?? false;

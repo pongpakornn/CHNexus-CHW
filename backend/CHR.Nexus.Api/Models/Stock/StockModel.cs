@@ -103,7 +103,11 @@ namespace Nexus.Models
 
         public bool CoilRowShows(string key) =>
             string.IsNullOrWhiteSpace(CoilRowColumns) || CoilRowColumns.Split(',').Any(k => string.Equals(k.Trim(), key, StringComparison.OrdinalIgnoreCase));
-        public string BoxHeader => CountCoil ? "STOCK (COIL)" : "STOCK (BOX)";
+        // name of the coil count (script 81): NULL = COIL · LOT · TAG - only the label, 1 = 1 label in the coil register
+        public string CountUnit { get; set; }
+        public static readonly string[] CountUnits = { "COIL", "LOT", "TAG" };
+        public string CoilUnit => CountUnit is "LOT" or "TAG" ? CountUnit : "COIL";
+        public string BoxHeader => CountCoil ? $"STOCK ({CoilUnit})" : "STOCK (BOX)";
         public bool ShowBoxColumn => ColStockBox || CountCoil;
 
         // ลำดับคอลัมน์ในตาราง Store ตามลำดับที่ติ๊กเลือก (คั่นด้วย ,) เช่น "CODE,NAME,MAXMIN,QTY,COIL"
@@ -185,8 +189,8 @@ namespace Nexus.Models
         private string UnitText => string.IsNullOrWhiteSpace(Unit) ? "KG" : Unit;
         public string UnitDisplay => UnitText;
         public string QtyHeader => $"STOCK ({UnitText}.)";   // ยอดคงคลังตามหน่วย เช่น STOCK (KG.)
-        public string MaxHeader => MaxMinInBox ? "MAX (BOX)" : MaxMinInCoil ? "MAX (COIL)" : $"MAX ({MaxMinUnit}.)";
-        public string MinHeader => MaxMinInBox ? "MIN (BOX)" : MaxMinInCoil ? "MIN (COIL)" : $"MIN ({MaxMinUnit}.)";
+        public string MaxHeader => MaxMinInBox ? "MAX (BOX)" : MaxMinInCoil ? $"MAX ({CoilUnit})" : $"MAX ({MaxMinUnit}.)";
+        public string MinHeader => MaxMinInBox ? "MIN (BOX)" : MaxMinInCoil ? $"MIN ({CoilUnit})" : $"MIN ({MaxMinUnit}.)";
 
         public string DisplayName => $"{Code} - {Name}";
 

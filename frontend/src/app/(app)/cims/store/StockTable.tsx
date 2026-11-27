@@ -440,6 +440,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       coilsOn,
       rowToggle: mat && coilsOn,
       unit: mStock.unitDisplay,
+      boxHeader: mStock.boxHeader,
       canEdit: !!mCanEdit,
       canEditQty: !!mCanQty,
       isLiveView: mStock.isLiveView,
@@ -1002,6 +1003,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         <AddCoilModal
           stkId={stkId}
           stockCode={s.code}
+          unitLabel={s.boxHeader}
           product={mAdd}
           onClose={() => setMAdd(null)}
           onDone={(msg) => {
@@ -1015,6 +1017,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         <EditCoilModal
           stkId={stkId}
           stockCode={s.code}
+          unitLabel={s.boxHeader}
           partCode={partOf(mCoil.row.partId)?.partCode ?? ""}
           row={mCoil.row}
           onClose={() => setMCoil(null)}

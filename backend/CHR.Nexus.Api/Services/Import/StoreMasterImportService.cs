@@ -88,7 +88,7 @@ namespace Nexus.Services
             ["COILNO"] = new[] { "COILNO", "COILNUMBER", "NUMBERCOIL", "NOCOIL", "เลขCOIL" },
             ["MOTHERCOIL"] = new[] { "MASTERCOIL", "MASTER", "COILMASTER", "MOTHERCOIL", "MOTHER", "COILMOTHER", "COILแม่" },
             ["BOX"] = new[] { "STOCKBOX" },
-            ["COIL"] = new[] { "QTYCOIL", "COIL", "COILS", "STOCKCOIL", "COILQTY" },   // QTY (COIL) ของคลังที่นับ Coil
+            ["COIL"] = new[] { "QTYCOIL", "COIL", "COILS", "STOCKCOIL", "COILQTY", "STOCKLOT", "QTYLOT", "STOCKTAG", "QTYTAG" },   // QTY (COIL) ของคลังที่นับ Coil
             ["MAX"] = new[] { "MAX", "QTYMAX", "MAXKG", "MAXPCS", "MAXBOX", "MAXSHEET", "MAXUNIT" },
             ["MIN"] = new[] { "MIN", "QTYMIN", "MINKG", "MINPCS", "MINBOX", "MINSHEET", "MINUNIT" },
             ["STOCK"] = new[] { "STOCK", "STOCKCODE", "คลัง" },
@@ -126,11 +126,11 @@ namespace Nexus.Services
                     Set("PART A", p.PartA); Set("PART B", p.PartB); Set("PART NO", p.PartNo); Set("MODEL", p.Model);
                     Set("PACK SIZE", Num(p.PackSize)); Set("SUPPLIER", p.Supplier); Set("CATEGORY", p.Category);
                     if (stock.UseMaxMin) { Set(stock.MaxHeader, Num(p.Max)); Set(stock.MinHeader, Num(p.Min)); }
-                    if (list.Count > 0) { Set("STOCK (COIL)", 1); Set(stock.QtyHeader, list[0].WeightKG); Set("MASTER COIL", list[0].MotherCoil); Set("NUMBER COIL", list[0].CoilNo); }
+                    if (list.Count > 0) { Set(stock.BoxHeader, 1); Set(stock.QtyHeader, list[0].WeightKG); Set("MASTER COIL", list[0].MotherCoil); Set("NUMBER COIL", list[0].CoilNo); }
                     else
                     {
                         Set(stock.QtyHeader, Num(p.Qty));
-                        if (stock.CountCoil) Set("STOCK (COIL)", Num(p.StockBox));
+                        if (stock.CountCoil) Set(stock.BoxHeader, Num(p.StockBox));
                         else { Set("STOCK (BOX)", Num(p.StockBox)); Set("STOCK (PCS)", Num(p.StockPcs)); }
                     }
                     Set("BIN", bin);
@@ -139,7 +139,7 @@ namespace Nexus.Services
                     foreach (var c in list.Skip(1))   // Coil ถัดไปของสินค้าเดียวกัน = แถวละ 1 Coil (PRODUCT CODE ซ้ำ)
                     {
                         Set("NO", r - 1); Set("PRODUCT CODE", p.PartCode); Set("PRODUCT NAME", p.PartName);
-                        Set("STOCK (COIL)", 1); Set(stock.QtyHeader, c.WeightKG); Set("BIN", bin);
+                        Set(stock.BoxHeader, 1); Set(stock.QtyHeader, c.WeightKG); Set("BIN", bin);
                         Set("MASTER COIL", c.MotherCoil); Set("NUMBER COIL", c.CoilNo);
                         r++;
                     }
@@ -155,7 +155,7 @@ namespace Nexus.Services
                 int q = Col(stock.QtyHeader);
                 if (q > 0) ws.Range(2, q, last, q).Style.NumberFormat.Format = stock.CountCoil ? "#,##0.###" : ImportTemplateService.QtyFormat(stock.AllowDecimal);
                 // ช่องที่มักแก้ (MAX / MIN / ยอด / SHOW/HIDE) = พื้นเหลืองอ่อน
-                foreach (var h in new[] { stock.MaxHeader, stock.MinHeader, "STOCK (COIL)", stock.QtyHeader, "STOCK (BOX)", "STOCK (PCS)", "SHOW/HIDE" })
+                foreach (var h in new[] { stock.MaxHeader, stock.MinHeader, stock.CountCoil ? stock.BoxHeader : "STOCK (COIL)", stock.QtyHeader, "STOCK (BOX)", "STOCK (PCS)", "SHOW/HIDE" })
                 {
                     int c = Col(h);
                     if (c > 0) ws.Range(2, c, last, c).Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2CC");
@@ -171,7 +171,7 @@ namespace Nexus.Services
                 if (stock.UseMaxMin) how.Add(($"{stock.MaxHeader} / {stock.MinHeader}", "ค่า MAX / MIN ของคลังนี้ · ว่าง = ไม่เปลี่ยน" + (stock.AllowDecimal ? " · ทศนิยมได้" : "")));
                 if (stock.CountCoil)
                 {
-                    how.Add(("STOCK (COIL)", "จำนวน Coil · แถวที่มี NUMBER COIL = 1 Coil ต่อแถว (ใส่ 1 หรือว่าง) · สินค้าที่ยังไม่มี Coil ในทะเบียน = จำนวน Coil รวม"));
+                    how.Add((stock.BoxHeader, "จำนวน Coil · แถวที่มี NUMBER COIL = 1 Coil ต่อแถว (ใส่ 1 หรือว่าง) · สินค้าที่ยังไม่มี Coil ในทะเบียน = จำนวน Coil รวม"));
                     how.Add((stock.QtyHeader, "แถวที่มี NUMBER COIL = น้ำหนักของ Coil นั้น · ยอดรวมของสินค้า = น้ำหนักรวมของ Coil ที่อยู่ในคลัง (ระบบคำนวณให้)"));
                     how.Add(("MASTER COIL", "Master Coil ที่ Coil นี้ตัดมา (ไม่บังคับ)"));
                     how.Add(("NUMBER COIL", "เลข Coil ตามป้าย · 1 แถว = 1 Coil · ห้ามซ้ำ · สินค้าหลาย Coil = ใส่ PRODUCT CODE ซ้ำหลายแถว"));

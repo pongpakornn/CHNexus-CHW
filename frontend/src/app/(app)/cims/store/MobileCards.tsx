@@ -244,7 +244,7 @@ function MobileCoils({ list, cfg, act }: { list: CoilState; cfg: RowCfg; act: Ro
             <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
               {keys.map((k) => (
                 <div key={k} className="min-w-0 text-[11.5px]">
-                  <span className="font-bold text-ink-soft">{k === "WEIGHT" ? `WEIGHT (${cfg.unit})` : COIL_LABEL[k]}</span>
+                  <span className="font-bold text-ink-soft">{k === "WEIGHT" ? `WEIGHT (${cfg.unit})` : k === "COIL" ? cfg.boxHeader : COIL_LABEL[k]}</span>
                   <div className="truncate font-extrabold text-ink">{coilVal(k, r) || "-"}</div>
                 </div>
               ))}
