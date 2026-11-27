@@ -179,6 +179,9 @@ namespace Nexus.Helpers
         private static bool? _formFields, _partWeight;
         public static bool HasFormFields => _formFields ?? (_formFields = ColumnIn("Nexus.ProductControlSettings", "FormFields")) ?? false;
         public static bool HasPartWeight => _partWeight ?? (_partWeight = ColumnIn("Nexus.Parts", "WeightKG")) ?? false;
+        // database/nexus/78_Customers_Thai_From_ERP.sql: Master.Customers.CustomerNameThai
+        private static bool? _customerThai;
+        public static bool HasCustomerThai => _customerThai ?? (_customerThai = ColumnIn("Master.Customers", "CustomerNameThai")) ?? false;
         // database/nexus/77_Steel_Form.sql: Nexus.Parts.SteelForm (M = COIL · S = SLIT · C = SHEET)
         private static bool? _steelForm;
         public static bool HasSteelForm => _steelForm ?? (_steelForm = ColumnIn("Nexus.Parts", "SteelForm")) ?? false;
