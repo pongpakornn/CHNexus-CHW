@@ -127,7 +127,7 @@ namespace Nexus.Services
                 string unit = h.Substring(prefix.Length);
                 if (unit == "BOX" || unit == "BOXES" || unit == "กล่อง") return key == "QTY" ? "STOCKBOX" : key;
                 // QTY (COIL) = จำนวน Coil ของคลัง KG ที่นับ Coil
-                if (unit == "COIL" || unit == "COILS") return key == "QTY" ? "COIL" : key;
+                if (unit is "COIL" or "COILS" or "LOT" or "LOTS" or "TAG" or "TAGS") return key == "QTY" ? "COIL" : key;   // LOT / TAG = coil count named per stock (script 81)
                 if (Units.Contains(unit)) return key;
             }
             return null;

@@ -18,6 +18,8 @@ export type RowCfg = {
   coilsOn: boolean;
   rowToggle: boolean;
   unit: string;
+  /** STOCK (COIL) / STOCK (LOT) - name of the coil count of this stock */
+  boxHeader: string;
   canEdit: boolean;
   /** QTY / STOCK BOX / STOCK PCS = EDIT + APPROVE of the stock */
   canEditQty: boolean;
@@ -217,7 +219,7 @@ function CoilPanel({ partId, list, cfg, closing, anim, act }: { partId: number; 
     <tr key={"h" + k}>
       {cfg.coilKeys.map((kk) => (
         <td key={kk} className={`h-9 !border-b !border-[#ece8f6] bg-[#faf9fd] !px-1 !py-0 text-center !text-[11.5px] font-extrabold tracking-wide text-[#7a7492] ${kk === "NO" ? "w-[6%]" : ""} ${kk === "REMARK" ? "w-[16%]" : ""}`}>
-          {kk === "WEIGHT" ? `WEIGHT (${cfg.unit}.)` : COIL_HEAD[kk] ?? ""}
+          {kk === "WEIGHT" ? `WEIGHT (${cfg.unit}.)` : kk === "COIL" ? cfg.boxHeader : (COIL_HEAD[kk] ?? "")}
         </td>
       ))}
       {adj && <td className="h-9 w-[132px] !border-b !border-[#ece8f6] bg-[#faf9fd] !px-1 !py-0 text-center !text-[11.5px] font-extrabold tracking-wide text-[#7a7492]">ACTION</td>}

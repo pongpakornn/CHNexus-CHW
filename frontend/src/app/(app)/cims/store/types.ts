@@ -1,6 +1,8 @@
 // StockModel ของ API (ชื่อ property แบบ camelCase)
 export type Stock = {
   stkId: number;
+  /** name of the coil count (script 81): null = COIL · LOT · TAG */
+  countUnit?: string | null;
   code: string;
   name: string;
   unit: string;
