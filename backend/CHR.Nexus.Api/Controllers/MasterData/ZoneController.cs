@@ -46,7 +46,7 @@ public sealed class ZoneController : AppController
     }
 
     // ---------------------------------------------------------------- PRODUCTION ZONE
-    public sealed record ZoneRequest(string Code, string Name, int? StoreId, string Status);
+    public sealed record ZoneRequest(string Code, string Name, int? StoreId, string Status, string Division = null);
 
     [HttpPost("zones")]
     public IActionResult AddZone([FromBody] ZoneRequest req) => SaveZone(0, req);
@@ -59,7 +59,7 @@ public sealed class ZoneController : AppController
         if (Guard(Can(id)) is { } g) return g;
         var old = id == 0 ? null : _svc.Zone(id);
         if (id != 0 && old == null) return Fail("ไม่พบ ZONE นี้ (อาจถูกลบไปแล้ว)");
-        var r = new ZoneRow { Code = old?.Code ?? Up(q?.Code, 60) ?? "", Name = Text(q?.Name, 200), StoreId = q?.StoreId, Status = (q?.Status ?? "ACTIVE").ToUpperInvariant() };
+        var r = new ZoneRow { Code = old?.Code ?? Up(q?.Code, 60) ?? "", Name = Text(q?.Name, 200), Division = Text(q?.Division, 100), StoreId = q?.StoreId, Status = (q?.Status ?? "ACTIVE").ToUpperInvariant() };
         if (CodeErr("ZONE CODE", r.Code) is { } e) return Fail(e);
         if (!Status.Contains(r.Status)) return Fail("STATUS ไม่ถูกต้อง");
         var store = r.StoreId is int sid ? _svc.Store(sid) : null;
@@ -70,7 +70,7 @@ public sealed class ZoneController : AppController
             _svc.SaveZone(id, r, Uid);
             string detail = old == null
                 ? $"{r.Code} | {r.Name ?? "-"} | STORE {store?.Code ?? "-"} | {r.Status}"
-                : $"{r.Code} | " + Changes(("Name", old.Name, r.Name), ("Store", old.StoreCode, store?.Code), ("Status", old.Status, r.Status));
+                : $"{r.Code} | " + Changes(("Name", old.Name, r.Name), ("Division", old.Division, r.Division), ("Store", old.StoreCode, store?.Code), ("Status", old.Status, r.Status));
             LogService.WriteLog(Uid, old == null ? "MASTER_ZONE_ADD" : "MASTER_ZONE_EDIT", "ZONE: " + detail, r.Code);
             return Ok(new { message = old == null ? $"เพิ่ม ZONE {r.Code} แล้ว · เพิ่มสถานีงานของโซนนี้ต่อได้เลย" : $"บันทึก ZONE {r.Code} แล้ว" });
         }

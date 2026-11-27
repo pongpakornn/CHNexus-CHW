@@ -12,6 +12,8 @@ public sealed class ZoneRow
     public int Id { get; set; }
     public string Code { get; set; }
     public string Name { get; set; }
+    public string Division { get; set; }   // แผนก (script 82)
+    public int? SortNo { get; set; }
     public int? StoreId { get; set; }
     public string StoreCode { get; set; }
     public string StoreName { get; set; }
@@ -58,7 +60,7 @@ public sealed class ZoneService
 {
     private static SqlConnection Conn() => new(GlobalConfig.ConnStr);
 
-    private const string ZoneSql = @"SELECT z.ZoneID AS Id, z.ZoneCode AS Code, z.ZoneName AS Name, z.StoreID AS StoreId, s.StoreCode, s.StoreName, z.Status,
+    private static string ZoneSql => @"SELECT z.ZoneID AS Id, z.ZoneCode AS Code, z.ZoneName AS Name, " + (DbSchema.HasZoneDivision ? "z.Division, z.SortNo" : "CAST(NULL AS NVARCHAR(100)) AS Division, CAST(NULL AS INT) AS SortNo") + @", z.StoreID AS StoreId, s.StoreCode, s.StoreName, z.Status,
                                             (SELECT COUNT(1) FROM Master.Workstations w WHERE w.ZoneID = z.ZoneID) AS Stations,
                                             ISNULL((SELECT SUM(w.Operators) FROM Master.Workstations w WHERE w.ZoneID = z.ZoneID AND w.Status = 'ACTIVE'), 0) AS Operators,
                                             z.CreatedBy, z.CreatedDate, z.UpdatedBy, z.UpdatedDate
@@ -72,7 +74,7 @@ public sealed class ZoneService
                                              s.CreatedBy, s.CreatedDate, s.UpdatedBy, s.UpdatedDate
                                       FROM Master.LineSideStores s ";
 
-    public List<ZoneRow> Zones() { using var c = Conn(); return c.Query<ZoneRow>(ZoneSql + "ORDER BY z.ZoneCode").ToList(); }
+    public List<ZoneRow> Zones() { using var c = Conn(); return c.Query<ZoneRow>(ZoneSql + (DbSchema.HasZoneDivision ? "ORDER BY ISNULL(z.SortNo, 9999), z.ZoneCode" : "ORDER BY z.ZoneCode")).ToList(); }
     public ZoneRow Zone(int id) { using var c = Conn(); return c.QueryFirstOrDefault<ZoneRow>(ZoneSql + "WHERE z.ZoneID = @id", new { id }); }
     public List<StationRow> Stations() { using var c = Conn(); return c.Query<StationRow>(StationSql + "ORDER BY z.ZoneCode, w.StationCode").ToList(); }
     public StationRow Station(int id) { using var c = Conn(); return c.QueryFirstOrDefault<StationRow>(StationSql + "WHERE w.StationID = @id", new { id }); }
@@ -103,11 +105,14 @@ public sealed class ZoneService
     public void SaveZone(int id, ZoneRow r, string uid)
     {
         using var c = Conn();
-        var p = new { id, r.Code, r.Name, r.StoreId, r.Status, uid };
+        var p = new { id, r.Code, r.Name, r.Division, r.StoreId, r.Status, uid };
+        bool div = DbSchema.HasZoneDivision;
         if (id == 0)
-            c.Execute(@"INSERT INTO Master.ProductionZones (ZoneCode, ZoneName, StoreID, Status, CreatedBy, UpdatedBy) VALUES (@Code, @Name, @StoreId, @Status, @uid, @uid)", p);
+            c.Execute(div ? @"INSERT INTO Master.ProductionZones (ZoneCode, ZoneName, Division, SortNo, StoreID, Status, CreatedBy, UpdatedBy)
+                              VALUES (@Code, @Name, @Division, (SELECT ISNULL(MAX(SortNo), 0) + 10 FROM Master.ProductionZones), @StoreId, @Status, @uid, @uid)"
+                          : @"INSERT INTO Master.ProductionZones (ZoneCode, ZoneName, StoreID, Status, CreatedBy, UpdatedBy) VALUES (@Code, @Name, @StoreId, @Status, @uid, @uid)", p);
         else
-            c.Execute(@"UPDATE Master.ProductionZones SET ZoneName = @Name, StoreID = @StoreId, Status = @Status, UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE ZoneID = @id", p);
+            c.Execute(@"UPDATE Master.ProductionZones SET ZoneName = @Name, " + (div ? "Division = @Division, " : "") + @"StoreID = @StoreId, Status = @Status, UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE ZoneID = @id", p);
     }
 
     public void SaveStation(int id, StationRow r, string uid)
