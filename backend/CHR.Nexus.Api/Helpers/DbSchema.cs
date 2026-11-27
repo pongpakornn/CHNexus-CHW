@@ -259,6 +259,9 @@ namespace Nexus.Helpers
         public static bool HasCompanyBreaks => _breaks || (_breaks = TableExists("Master.CompanyBreaks") == true);
         // script 74: Zone & Workstation Information (Master.ProductionZones / Workstations / LineSideStores)
         public static bool HasZones => _zones || (_zones = TableExists("Master.ProductionZones") == true && TableExists("Master.Workstations") == true && TableExists("Master.LineSideStores") == true);
+        // script 82: Master.ProductionZones.Division (แผนก of the Workload unit) + SortNo
+        private static bool? _zoneDivision;
+        public static bool HasZoneDivision => _zoneDivision ?? (_zoneDivision = ColumnIn("Master.ProductionZones", "Division")) ?? false;
 
         // 🏭 EDP PLANNING (26_EDP_Planning.sql): EDP.PlanHeaders / EDP.PlanCards / EDP.vw_Parts (view)
         private static bool _edp;

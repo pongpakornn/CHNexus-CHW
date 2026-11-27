@@ -21,21 +21,19 @@ import "./zones.css";
 //   form on top: register ZONE / WORKSTATION / LINE-SIDE STORE · table: each zone with its workstations under it · PREVIEW = zone flow diagram
 //   codes are fixed after register (Kanban flows keep the zone code) · rights = MASTER DATA (server checks again)
 type Audit = { createdBy: string | null; createdDate: string; updatedBy: string | null; updatedDate: string };
-type Zone = Audit & { id: number; code: string; name: string | null; storeId: number | null; storeCode: string | null; storeName: string | null; status: string; stations: number; operators: number };
+type Zone = Audit & { id: number; code: string; name: string | null; division: string | null; sortNo: number | null; storeId: number | null; storeCode: string | null; storeName: string | null; status: string; stations: number; operators: number };
 type Station = Audit & { id: number; zoneId: number; zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number; status: string };
 type Store = Audit & { id: number; code: string; name: string | null; status: string; zones: number };
 type Data = { can: { add: boolean; edit: boolean; delete: boolean }; zones: Zone[]; stations: Station[]; stores: Store[]; machines: { code: string; name: string | null; type: string; zone: string | null }[] };
 type Kind = "ZONE" | "WORKSTATION" | "LINE-SIDE STORE";
-type Form = { code: string; name: string; storeId: string; zoneId: string; machine: string; operators: string; status: string };
+type Form = { code: string; name: string; division: string; storeId: string; zoneId: string; machine: string; operators: string; status: string };
 const KINDS: Kind[] = ["ZONE", "WORKSTATION", "LINE-SIDE STORE"];
-const EMPTY: Form = { code: "", name: "", storeId: "", zoneId: "", machine: "", operators: "1", status: "ACTIVE" };
+const EMPTY: Form = { code: "", name: "", division: "", storeId: "", zoneId: "", machine: "", operators: "1", status: "ACTIVE" };
 const TABS = ["ALL", "ACTIVE", "INACTIVE"] as const;
 const PATH: Record<Kind, string> = { ZONE: "zones", WORKSTATION: "stations", "LINE-SIDE STORE": "stores" };
 const n0 = (v: number) => v.toLocaleString();
-// zone codes are DEPT-GROUP (script 76) · code without "-" = hand-made zone → OTHER
-// shortcut: department is parsed from the code, add a Dept column to Master.ProductionZones if codes stop following DEPT-GROUP
-const deptOf = (code: string) => (code.includes("-") ? code.slice(0, code.indexOf("-")) : "OTHER");
-const groupOf = (code: string) => (code.includes("-") ? code.slice(code.indexOf("-") + 1) : code);
+// zones = units of PRODUCTION PLAN > WORKLOAD (script 82), grouped by their แผนก · no แผนก = OTHER
+const divOf = (z: Zone) => z.division?.trim() || "OTHER";
 
 /** zone flow: Kanban Post -> workstations (parallel) -> line-side store */
 function zoneColumns(z: Zone, stations: Station[]): FlowColumn[] {
@@ -107,7 +105,7 @@ export function ZonePage() {
     const hit = (...v: (string | null)[]) => !t || v.some((x) => (x ?? "").toUpperCase().includes(t));
     const okTab = (s: string) => tab === "ALL" || s === tab;
     return zones
-      .filter((z) => dept === "ALL" || deptOf(z.code) === dept)
+      .filter((z) => dept === "ALL" || divOf(z) === dept)
       .map((z) => {
         const all = stations.filter((s) => s.zoneId === z.id && okTab(s.status));
         const zoneHit = hit(z.code, z.name, z.storeCode, z.storeName);
@@ -116,20 +114,22 @@ export function ZonePage() {
       })
       .filter((g) => g.show);
   }, [zones, stations, q, tab, dept]);
-  // table sections: one per department (หน่วยงาน), zones = its groups
+  // table sections: one per แผนก in the server order (Workload order), OTHER last
   const sections = useMemo(() => {
     const m = new Map<string, typeof groups>();
     for (const g of groups) {
-      const d = deptOf(g.z.code);
-      m.set(d, [...(m.get(d) ?? []), g]);
+      const d = divOf(g.z);
+      if (!m.has(d)) m.set(d, []);
+      m.get(d)!.push(g);
     }
-    return [...m].sort(([a], [b]) => Number(a === "OTHER") - Number(b === "OTHER") || a.localeCompare(b));
+    return [...m].sort(([a], [b]) => Number(a === "OTHER") - Number(b === "OTHER"));
   }, [groups]);
   const deptOpts = useMemo(() => {
     const c = new Map<string, number>();
-    zones.forEach((z) => c.set(deptOf(z.code), (c.get(deptOf(z.code)) ?? 0) + 1));
-    return [{ value: "ALL", label: `ALL หน่วยงาน (${n0(zones.length)})` }, ...[...c].sort(([a], [b]) => a.localeCompare(b)).map(([d, n]) => ({ value: d, label: `${d} (${n0(n)})` }))];
+    zones.forEach((z) => c.set(divOf(z), (c.get(divOf(z)) ?? 0) + 1));
+    return [{ value: "ALL", label: `ALL แผนก (${n0(zones.length)})` }, ...[...c].map(([d, n]) => ({ value: d, label: `${d} (${n0(n)})` }))];
   }, [zones]);
+  const divisions = useMemo(() => [...new Set(zones.map((z) => z.division?.trim()).filter(Boolean))] as string[], [zones]);
   const counts = { ALL: zones.length, ACTIVE: zones.filter((z) => z.status === "ACTIVE").length, INACTIVE: zones.filter((z) => z.status === "INACTIVE").length };
 
   const zoneOpts = useMemo(() => zones.filter((z) => z.status === "ACTIVE" || String(z.id) === f.zoneId).map((z) => ({ value: String(z.id), label: z.code, sub: z.name ?? undefined })), [zones, f.zoneId]);
@@ -156,7 +156,7 @@ export function ZonePage() {
     setKind("ZONE");
     setMode(m);
     setEditId(z.id);
-    setF({ ...EMPTY, code: z.code, name: z.name ?? "", storeId: z.storeId ? String(z.storeId) : "", status: z.status });
+    setF({ ...EMPTY, code: z.code, name: z.name ?? "", division: z.division ?? "", storeId: z.storeId ? String(z.storeId) : "", status: z.status });
     focusForm();
   }
   function openStation(s: Station, m: "edit" | "view") {
@@ -185,7 +185,7 @@ export function ZonePage() {
     if (kind === "WORKSTATION" && !(Number(f.operators) >= 1 && Number(f.operators) <= 99)) return toast.show("WARNING", "จำนวนพนักงานต่อสถานี ต้องเป็นตัวเลข 1 - 99", "warn");
     const body =
       kind === "ZONE"
-        ? { code: f.code, name: f.name, storeId: f.storeId ? Number(f.storeId) : null, status: f.status }
+        ? { code: f.code, name: f.name, division: f.division, storeId: f.storeId ? Number(f.storeId) : null, status: f.status }
         : kind === "WORKSTATION"
           ? { zoneId: Number(f.zoneId), code: f.code, name: f.name, machine: f.machine || null, operators: Number(f.operators), status: f.status }
           : { code: f.code, name: f.name, status: f.status };
@@ -279,6 +279,13 @@ export function ZonePage() {
                     <>
                       {codeField("ZONE CODE", "รหัสโซน (ห้ามซ้ำ)")}
                       {nameField("ZONE NAME", "ชื่อโซนการผลิต (ไม่บังคับ)")}
+                      {fld(
+                        "แผนก (DIVISION)",
+                        <>
+                          <input className="field" list="zn-div" readOnly={ro} maxLength={100} value={f.division} placeholder="เช่น แผนกผลิต 1" onChange={(e) => set({ division: e.target.value })} onKeyDown={(e) => e.key === "Enter" && !ro && save()} />
+                          <datalist id="zn-div">{divisions.map((d) => <option key={d} value={d} />)}</datalist>
+                        </>,
+                      )}
                       {fld("LINE-SIDE STORE", ro ? <input className="field" readOnly value={storeOpts.find((o) => o.value === f.storeId)?.label ?? "-"} /> : <Select value={f.storeId} onChange={(v) => set({ storeId: v })} ariaLabel="LINE-SIDE STORE" options={storeOpts} />)}
                       {statusField}
                     </>
@@ -365,7 +372,7 @@ export function ZonePage() {
                 ))}
               </div>
               <div className="w-[220px] max-w-full">
-                <Select value={dept} onChange={setDept} ariaLabel="หน่วยงาน" options={deptOpts} />
+                <Select value={dept} onChange={setDept} ariaLabel="แผนก" options={deptOpts} />
               </div>
               <SearchBox value={key} onChange={setKey} placeholder="ค้นหา ZONE / WORKSTATION / MACHINE / LINE-SIDE STORE" className="md-search ml-auto w-[360px] max-w-full" />
             </div>
@@ -377,8 +384,8 @@ export function ZonePage() {
                   <thead className="sticky top-0 z-10">
                     <tr>
                       <th className="w-14 text-center">NO.</th>
-                      <th>GROUP / CODE</th>
-                      <th>NAME (SUB GROUP)</th>
+                      <th>ZONE / WORKSTATION</th>
+                      <th>NAME</th>
                       <th>MACHINE / LINE-SIDE STORE</th>
                       <th>OPERATORS</th>
                       <th>STATUS</th>
@@ -389,7 +396,7 @@ export function ZonePage() {
                   <tbody>
                     {sections.map(([d, rows]) => (
                       <Fragment key={`d:${d}`}>
-                        <GroupRow colSpan={8} label="หน่วยงาน" value={d} count={rows.length} collapsed={collapsed.has(`d:${d}`)} onToggle={() => toggle(`d:${d}`)} />
+                        <GroupRow colSpan={8} label="แผนก" value={d} count={rows.length} collapsed={collapsed.has(`d:${d}`)} onToggle={() => toggle(`d:${d}`)} />
                         {!collapsed.has(`d:${d}`) &&
                           rows.map(({ z, items }, gi) => (
                             <Fragment key={z.id}>
@@ -400,10 +407,7 @@ export function ZonePage() {
                                 <td data-l="ZONE" className="text-left">
                                   <button type="button" className="zn-toggle" aria-expanded={!collapsed.has(String(z.id))} onClick={() => toggle(String(z.id))}>
                                     <span aria-hidden>{collapsed.has(String(z.id)) ? "▸" : "▾"}</span>
-                                    <span className="text-left">
-                                      <b className="block font-mono">{groupOf(z.code)}</b>
-                                      <span className="block font-mono text-[11px] font-bold text-ink-soft">ZONE {z.code}</span>
-                                    </span>
+                                    <b className="font-mono">ZONE {z.code}</b>
                                   </button>
                                 </td>
                                 <td data-l="NAME" className="font-bold">
