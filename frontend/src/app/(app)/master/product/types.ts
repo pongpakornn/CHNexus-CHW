@@ -11,6 +11,7 @@ export type Meta = {
   savedFilter: number | null;
   savedStocks: string;
   hasCoilRegister: boolean;
+  hasSteelForm?: boolean;
   /** ➕ ช่องกรอกเพิ่มเองของคลัง (ADMIN > CUSTOM FIELDS) - key = CF12 */
   customFields?: CustomField[];
 };
@@ -64,6 +65,8 @@ export type Form = {
   masterCoil: string;
   coilKg: string;
   partWeight: string;
+  /** steel form of STORE-MAT / PANTA parts: M = COIL · S = SLIT · C = SHEET · "" = not set (script 77) */
+  steelForm: string;
   /** ➕ ค่าช่องเพิ่มเอง { CF12: "..." } */
   cf: Record<string, string>;
 };
@@ -87,6 +90,7 @@ export const EMPTY_FORM: Form = {
   masterCoil: "",
   coilKg: "",
   partWeight: "",
+  steelForm: "",
   cf: {},
 };
 
@@ -109,5 +113,6 @@ export const formOf = (p: Part): Form => ({
   masterCoil: "",
   coilKg: "",
   partWeight: "",
+  steelForm: "",
   cf: { ...(p.cf ?? {}) },
 });

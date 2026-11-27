@@ -179,6 +179,9 @@ namespace Nexus.Helpers
         private static bool? _formFields, _partWeight;
         public static bool HasFormFields => _formFields ?? (_formFields = ColumnIn("Nexus.ProductControlSettings", "FormFields")) ?? false;
         public static bool HasPartWeight => _partWeight ?? (_partWeight = ColumnIn("Nexus.Parts", "WeightKG")) ?? false;
+        // database/nexus/77_Steel_Form.sql: Nexus.Parts.SteelForm (M = COIL · S = SLIT · C = SHEET)
+        private static bool? _steelForm;
+        public static bool HasSteelForm => _steelForm ?? (_steelForm = ColumnIn("Nexus.Parts", "SteelForm")) ?? false;
         public static bool HasScanWho => _scanWho ?? (_scanWho = ColumnIn("Nexus.ScanTransactions", "EmployeeID")) ?? false;
         public static bool HasScanDepartments => _scanDepartments ?? (_scanDepartments = TableExists("Nexus.ScanDepartments")) ?? false;
         // database/nexus/43_User_Org_Options.sql: ตัวเลือก POSITION / ฝ่าย / แผนก / หน่วยงาน ของฟอร์มผู้ใช้

@@ -352,6 +352,37 @@ namespace Nexus.Services
             }
         }
 
+        // 🧲 steel form of STORE-MAT / PANTA parts (Nexus.Parts.SteelForm, script 77): M = COIL · S = SLIT · C = SHEET
+        public static readonly IReadOnlyDictionary<string, string> SteelForms = new Dictionary<string, string> { ["M"] = "COIL (M)", ["S"] = "SLIT (S)", ["C"] = "SHEET (C)" };
+
+        public Dictionary<int, string> GetSteelForms()
+        {
+            var map = new Dictionary<int, string>();
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT PartID, SteelForm FROM Nexus.Parts WHERE SteelForm IS NOT NULL", conn))
+            {
+                conn.Open();
+                using (var r = cmd.ExecuteReader()) while (r.Read()) map[r.GetInt32(0)] = r.GetString(1);
+            }
+            return map;
+        }
+
+        /// <summary>sets the steel form; "" / null = clear · returns the old value (null = was not set)</summary>
+        public string SetSteelForm(int ptId, string form)
+        {
+            form = string.IsNullOrWhiteSpace(form) ? null : form.Trim().ToUpperInvariant();
+            if (form != null && !SteelForms.ContainsKey(form)) throw new ArgumentException("STEEL TYPE ต้องเป็น M / S / C");
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("UPDATE Nexus.Parts SET SteelForm = @f OUTPUT deleted.SteelForm WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.Add(new SqlParameter("@f", SqlDbType.Char, 1) { Value = (object)form ?? DBNull.Value });
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                var old = cmd.ExecuteScalar();
+                return old == null || old == DBNull.Value ? null : old.ToString();
+            }
+        }
+
         public void SetPartWeight(int ptId, decimal? kg)
         {
             using (var conn = new SqlConnection(_connectionString))

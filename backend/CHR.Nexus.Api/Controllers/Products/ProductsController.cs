@@ -52,7 +52,8 @@ public sealed class ProductsController : AppController
             suggestions = new { suppliers = sg.Suppliers, customers = sg.Customers, categories = sg.Categories },
             savedFilter = int.TryParse(savedFilter, out int f) && stocks.Any(s => s.StkId == f) ? f : canAll ? null : stocks.FirstOrDefault(s => s.IsMain)?.StkId ?? stocks.FirstOrDefault()?.StkId,
             savedStocks,
-            hasCoilRegister = DbSchema.HasCoilRegister
+            hasCoilRegister = DbSchema.HasCoilRegister,
+            hasSteelForm = DbSchema.HasSteelForm
         });
     }
 
@@ -110,9 +111,12 @@ public sealed class ProductsController : AppController
             all = all.Where(p => ids.Contains(p.PtId)).ToList();
         }
         // หัวกลุ่มของทุกรายการ -> เรียงตามกลุ่มก่อนแบ่งหน้า (กลุ่มเดียวกันไม่กระจายข้ามหน้า) + จำนวนต่อกลุ่มทั้งหมด
+        // STORE-MAT / PANTA steel: grouped by its form (COIL (M) / SLIT (S) / SHEET (C)) instead of the category (4C / 4L)
+        var forms = DbSchema.HasSteelForm ? LiveCache.Get("steelforms", TimeSpan.FromSeconds(30), () => _svc.GetSteelForms()) : null;
         string GroupOf(ProductControlModel p)
         {
             if (layout.GroupBy == "NONE") return "";
+            if (layout.GroupBy == "CATEGORY" && forms != null && forms.TryGetValue(p.PtId, out var sf) && ProductControlService.SteelForms.TryGetValue(sf, out var label)) return label;
             string g = layout.GroupBy == "CUSTOMER" ? p.Customer : layout.GroupBy == "SUPPLIER" ? p.CustomerCode : p.Category;
             return string.IsNullOrWhiteSpace(g) ? "-" : g.Trim();
         }
@@ -185,8 +189,9 @@ public sealed class ProductsController : AppController
             coilText = $"🧲 IN STOCK NOW: {c.Coils.Count:N0} COIL  •  NUMBER COIL {string.Join(", ", c.Coils.Take(8))}{(c.Coils.Count > 8 ? " ..." : "")}" +
                        (c.Mothers.Count > 0 ? $"  •  MASTER COIL {string.Join(", ", c.Mothers.Take(5))}{(c.Mothers.Count > 5 ? " ..." : "")}" : "");
         decimal? weight = DbSchema.HasPartWeight ? _svc.GetPartWeight(ptId) : null;
+        string steelForm = DbSchema.HasSteelForm && _svc.GetSteelForms().TryGetValue(ptId, out var sf) ? sf : null;
         var cf = new CustomFieldService().GetValues(new[] { ptId }).TryGetValue(ptId, out var cv) ? cv.ToDictionary(x => CustomFields.KeyOf(x.Key), x => x.Value) : new Dictionary<string, string>();
-        return Ok(new { stockIds = ids, coilText, partWeight = weight, cf });
+        return Ok(new { stockIds = ids, coilText, partWeight = weight, steelForm, cf });
     }
 
     [HttpGet("{ptId:int}/coils")]
@@ -306,6 +311,7 @@ public sealed class ProductsController : AppController
         public string MasterCoil { get; set; }
         public string CoilKg { get; set; }
         public string PartWeight { get; set; }   // null = ไม่ได้แสดงช่องนี้ (ไม่แก้ค่าเดิม) / "" = ล้าง
+        public string SteelForm { get; set; }    // M / S / C · null = not on the form (keep) / "" = clear
         public int? FilterStkId { get; set; }
         public string OldCode { get; set; }
         public Dictionary<string, string> Cf { get; set; }   // ➕ ช่องกรอกเพิ่มเอง { "CF12": "ค่า" } - ไม่ส่ง = ไม่แตะ
@@ -364,6 +370,16 @@ public sealed class ProductsController : AppController
         }
         if (f.PartWeight != null && ptId > 0 && DbSchema.HasPartWeight)
             _svc.SetPartWeight(ptId, Qty.TryParse(f.PartWeight.Replace(",", "").Trim(), out decimal w) && w > 0 ? w : null);
+        if (f.SteelForm != null && ptId > 0 && DbSchema.HasSteelForm)
+        {
+            string nf = string.IsNullOrWhiteSpace(f.SteelForm) ? null : f.SteelForm.Trim().ToUpperInvariant();
+            if (nf == null || ProductControlService.SteelForms.ContainsKey(nf))
+            {
+                string of = _svc.SetSteelForm(ptId, nf);
+                if (of != nf) { LogService.WriteLog(Uid, "EDIT_PART", $" | STEEL TYPE: {of ?? "-"}->{nf ?? "-"}", m.PartACode); }
+            }
+            else notes.Add("⚠ STEEL TYPE ต้องเป็น COIL (M) / SLIT (S) / SHEET (C) - ไม่ได้บันทึกประเภทเหล็ก");
+        }
         if (blocked.Count > 0)
             notes.Add($"⚠ ไม่สามารถเอาสินค้า {m.PartACode} ออกจากคลังต่อไปนี้ได้ เพราะยังมียอดคงเหลือ\n• {string.Join("\n• ", blocked)}\nกรุณาโอนย้ายหรือตัดยอดให้เป็น 0 ก่อน");
         if (coil is { Ref: true } rc && ptId > 0)
@@ -454,7 +470,7 @@ public sealed class ProductsController : AppController
             // keep every stock it already had, never overwrite its details / custom fields / weight from this form
             f.InMain = f.InMain || have.Any(s => s.IsMain);
             f.OtherStockIds = (f.OtherStockIds ?? new()).Union(have.Where(s => !s.IsMain).Select(s => s.StkId)).ToList();
-            f.Cf = null; f.PartWeight = null;
+            f.Cf = null; f.PartWeight = null; f.SteelForm = null;
             var dn = AfterSave(m, f, dupId, coil);
             return Ok(new { ptId = dupId, partCode = m.PartCode, message = $"มีสินค้า {m.PartACode} อยู่แล้ว → เพิ่มเข้าคลัง {string.Join(", ", want.Select(s => s.Code))} ให้แล้ว (ข้อมูลเดิมไม่เปลี่ยน)" + (dn.Count > 0 ? "\n\n" + string.Join("\n\n", dn) : ""), deduct = DeductFollowUp(dupId) });
         }
