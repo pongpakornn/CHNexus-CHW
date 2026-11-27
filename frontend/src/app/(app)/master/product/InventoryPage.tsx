@@ -27,6 +27,13 @@ import { CoilPanel, type CoilRow } from "./CoilPanel";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
 import { EMPTY_FORM, formOf, type Form, type Layout, type Meta, type Part } from "./types";
+// steel form (script 77) · same codes as the STORE-MAT / PANTA group header
+const STEEL_FORMS = [
+  { value: "", label: "— ไม่ระบุ —" },
+  { value: "M", label: "COIL (M)" },
+  { value: "S", label: "SLIT (S)" },
+  { value: "C", label: "SHEET (C)" },
+];
 
 const PAGE = 100;
 
@@ -360,8 +367,8 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     setForm({ ...formOf(p) });
     setCoilText(null);
     try {
-      const d = await api<{ partWeight: number | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
-      setForm((f) => (f.partCode === p.partCode ? { ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), cf: { ...(d.cf ?? {}) } } : f));
+      const d = await api<{ partWeight: number | null; steelForm?: string | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
+      setForm((f) => (f.partCode === p.partCode ? { ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", cf: { ...(d.cf ?? {}) } } : f));
     } catch {
       /* ใช้ข้อมูลจากรายการแนะนำ */
     }
@@ -377,11 +384,11 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     const f = document.getElementById("reg-form");
     if (f && f.getBoundingClientRect().top < 0) f.scrollIntoView({ behavior: "smooth", block: "start" });
     try {
-      const d = await api<{ stockIds: number[]; coilText: string | null; partWeight: number | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
+      const d = await api<{ stockIds: number[]; coilText: string | null; partWeight: number | null; steelForm?: string | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
       setInMain(p.isShowMain);
       setOthers(d.stockIds);
       setCoilText(d.coilText);
-      setForm((f) => ({ ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), cf: { ...(d.cf ?? {}) } }));
+      setForm((f) => ({ ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", cf: { ...(d.cf ?? {}) } }));
     } catch {
       /* แสดงข้อมูลได้แม้โหลดคลังไม่สำเร็จ */
     }
@@ -413,7 +420,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     try {
       // ➕ ส่งเฉพาะช่องเพิ่มเองที่อยู่ในฟอร์มของคลังนี้ (ช่องอื่นของสินค้าไม่แตะ) · ว่าง = ล้างค่า
       const cf = Object.fromEntries(fieldKeys.filter((k) => k.startsWith("CF") && cfDefs.some((d) => d.key === k)).map((k) => [k, form.cf[k] ?? ""]));
-      const body = { ...form, cf, partWeight: showPartWeight ? form.partWeight : undefined, inMain, otherStockIds: others, filterStkId: filter, oldCode };
+      const body = { ...form, cf, partWeight: showPartWeight ? form.partWeight : undefined, steelForm: coilForm && meta?.hasSteelForm ? form.steelForm : undefined, inMain, otherStockIds: others, filterStkId: filter, oldCode };
       const r = await api<{ message: string; deduct?: DeductMore | null }>(isEdit ? `/products/${editId}` : "/products", { method: isEdit ? "PUT" : "POST", body });
       if (r.message.includes("⚠")) await dlg.alert({ title: isEdit ? "SAVE CHANGES" : "REGISTER", message: r.message, tone: "warn" });
       else toast.show(isEdit ? "SAVE CHANGES" : "REGISTER", r.message, "ok");
@@ -823,6 +830,12 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                         return FIELDS[k] ? <Fragment key={k}>{input(FIELDS[k][0], FIELDS[k][1], FIELDS[k][2])}</Fragment> : k.startsWith("CF") ? <Fragment key={k}>{cfInput(k)}</Fragment> : null;
                     }
                   })}
+                  {coilForm && meta.hasSteelForm && (
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">STEEL TYPE</span>
+                      <MenuSelect compact className="w-full" value={form.steelForm} options={STEEL_FORMS} onChange={(v) => setForm({ ...form, steelForm: v })} />
+                    </label>
+                  )}
                 </div>
                 {meta.hasCoilRegister && coilText && <div className="mt-2 text-xs font-bold text-accent">{coilText}</div>}
                 {/* แก้ไขสินค้า: ช่อง Coil ในฟอร์ม = เพิ่ม Coil ใหม่ · Coil เดิมแก้ / ลบ / เปลี่ยนชื่อ Master ที่แถว Coil ใต้สินค้าในตาราง */}
