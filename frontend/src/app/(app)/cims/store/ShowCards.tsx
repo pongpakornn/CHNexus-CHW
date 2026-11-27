@@ -239,6 +239,19 @@ export const ShowCards = memo(function ShowCards({ rows, stock: s, speed }: { ro
   const startRef = useRef(0);
   const [start, setStart] = useState(0);
   const [w, setW] = useState(0);
+  // search / filter changed the product list -> strip starts again from the first card, fully in view
+  //   (a realtime refresh of the same products keeps the strip moving where it is)
+  const sig = useMemo(() => rows.map((r) => r.partId).join(","), [rows]);
+  const [prevSig, setPrevSig] = useState(sig);
+  if (sig !== prevSig) {
+    setPrevSig(sig);
+    setStart(0);
+  }
+  useLayoutEffect(() => {
+    shift.current = 0;
+    startRef.current = 0;
+    if (track.current) track.current.style.transform = "translate3d(0,0,0)";
+  }, [sig]);
   // กว้างการ์ด: ปกติตามจำนวนช่อง · จอแคบ = พอดีความกว้างแถบ
   const cardW = w > 0 ? Math.min(look.width, Math.max(260, Math.floor(w) - 8)) : look.width;
   const slot = cardW + 14;
