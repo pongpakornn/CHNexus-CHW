@@ -230,6 +230,9 @@ namespace Nexus.Services
             }
         }
 
+        // search text -> words (spaces / tabs, max 6)
+        internal static string[] SearchWords(string s) => (s ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Take(6).ToArray();
+
         private List<StoreProductModel> QueryProducts(string viewName, int stkId, string searchKeyword, string category, string filterType, int skip, int take, bool dec = false, bool? mmDec = null)
         {
             var list = new List<StoreProductModel>();
@@ -237,11 +240,15 @@ namespace Nexus.Services
             {
                 StringBuilder sql = new StringBuilder($"SELECT * FROM {viewName} WHERE StkId = @stk ");
 
-                if (!string.IsNullOrEmpty(searchKeyword))
-                    sql.Append("AND (PartCode LIKE @key OR PartName LIKE @key OR Customer LIKE @key OR PartA LIKE @key OR PartNo LIKE @key OR Model LIKE @key" +
-                               (Nexus.Helpers.DbSchema.HasPartB ? " OR PartID IN (SELECT PartID FROM Nexus.Parts WHERE PartB LIKE @key)" : "") +
+                // search = words (a double space in a part name or "SPCC 1.2" still matches): EVERY word must be in one of the columns
+                var words = SearchWords(searchKeyword);
+                for (int i = 0; i < words.Length; i++)
+                    sql.Append($"AND (PartCode LIKE @k{i} OR PartName LIKE @k{i} OR Customer LIKE @k{i} OR PartA LIKE @k{i} OR PartNo LIKE @k{i} OR Model LIKE @k{i}" +
+                               $" OR Bin LIKE @k{i} OR Supplier LIKE @k{i} OR Category LIKE @k{i} OR GroupKey LIKE @k{i} OR Remark LIKE @k{i}" +
+                               (Nexus.Helpers.DbSchema.HasPartB ? $" OR PartID IN (SELECT PartID FROM Nexus.Parts WHERE PartB LIKE @k{i})" : "") +
+                               (CustomFieldService.Ready ? $" OR PartID IN (SELECT PartID FROM Nexus.PartFieldValues WHERE Value LIKE @k{i})" : "") +
                                // MASTER COIL / NUMBER COIL of this stock (coils still IN) finds the product
-                               (Nexus.Helpers.DbSchema.HasCoilRegister ? " OR PartID IN (SELECT PartID FROM Nexus.Coils WHERE StockID = @stk AND Status = 'IN' AND (CoilNo LIKE @key OR MotherCoil LIKE @key))" : "") + ") ");
+                               (Nexus.Helpers.DbSchema.HasCoilRegister ? $" OR PartID IN (SELECT PartID FROM Nexus.Coils WHERE StockID = @stk AND Status = 'IN' AND (CoilNo LIKE @k{i} OR MotherCoil LIKE @k{i}))" : "") + ") ");
                 if (!string.IsNullOrEmpty(category))
                     sql.Append("AND GroupKey = @category ");
                 if (filterType == "OVER_MAX")
@@ -256,7 +263,7 @@ namespace Nexus.Services
 
                 SqlCommand cmd = new SqlCommand(sql.ToString(), conn);
                 cmd.Parameters.AddWithValue("@stk", stkId);
-                if (!string.IsNullOrEmpty(searchKeyword)) cmd.Parameters.AddWithValue("@key", "%" + searchKeyword + "%");
+                for (int i = 0; i < words.Length; i++) cmd.Parameters.AddWithValue($"@k{i}", "%" + words[i] + "%");
                 if (!string.IsNullOrEmpty(category)) cmd.Parameters.AddWithValue("@category", category);
                 cmd.Parameters.AddWithValue("@Skip", skip);
                 cmd.Parameters.AddWithValue("@Take", take);
