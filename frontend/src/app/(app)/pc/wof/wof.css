@@ -1102,7 +1102,7 @@ thead .wof-s2 {
 /* ---- sticky block v3: 3 fixed-width left columns (PART | PL | ROW) via <colgroup>, identical in thead / tbody / tfoot ---- */
 .wof-page {
   --w-g: 24px;
-  --w-s2: 64px;
+  --w-s2: 100px;
   --w-day: 46px;
   --w-tot: 64px;
 }
@@ -1229,7 +1229,7 @@ thead .wof-s2 {
 }
 @media (max-width: 767px) {
   .wof-page {
-    --w-s2: 54px;
+    --w-s2: 88px;
     --w-day: 44px;
   }
   .wof-part-img {
@@ -1258,3 +1258,141 @@ thead .wof-s2 {
 .wof-part-act .wof-mv:focus-visible{outline:2px solid #6750a4;outline-offset:2px}
 .wof-part-act .wof-mv:disabled{opacity:.35;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){.wof-part-act .wof-mv{transition:none}}
+
+/* row label: AUTO badge (row filled by the system) */
+.wof-rl {
+  white-space: nowrap; /* td.wof-s2 is sticky = already the positioning box for the badge */
+}
+.wof-auto-b {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 6.5px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 10px;
+  letter-spacing: 0.04em;
+}
+.wof-table td.wof-ro {
+  background: #f0fdf4;
+}
+/* AUTO switch (per user) */
+.wof-autosw {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.wof-autosw > span {
+  display: inline-block;
+  min-width: 0 !important;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+.wof-autosw input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.wof-autosw i {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background 0.2s ease;
+}
+.wof-autosw i::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  transition: transform 0.2s ease;
+}
+.wof-autosw input:checked + i {
+  background: #16a34a;
+}
+.wof-autosw input:checked + i::after {
+  transform: translateX(14px);
+}
+.wof-autosw input:focus-visible + i {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+}
+.wof-autosw small {
+  max-width: 260px;
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: var(--ink-soft);
+}
+/* DELIVERY FILE modal */
+.wof-df-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.wof-df-chips button {
+  padding: 4px 10px;
+  border: 1px solid var(--w-line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+}
+.wof-df-chips button.is-on {
+  border-color: #2563eb;
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+.wof-df-tbl {
+  max-height: 52vh;
+  overflow: auto;
+  border: 1px solid var(--w-line);
+  border-radius: 12px;
+}
+.wof-df-tbl table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.wof-df-tbl th,
+.wof-df-tbl td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--w-line);
+  text-align: left;
+  vertical-align: top;
+}
+.wof-df-tbl th {
+  position: sticky;
+  top: 0;
+  background: #f4f4f9;
+  z-index: 1;
+}
+.wof-df-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.wof-df-days span {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  font-variant-numeric: tabular-nums;
+}
+.wof-df-days span.is-chg {
+  background: #fef3c7;
+  color: #92400e;
+  font-weight: 800;
+}

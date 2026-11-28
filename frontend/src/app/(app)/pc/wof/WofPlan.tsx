@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { Modal } from "@/components/modals/Modal";
+import { ActionMenu } from "@/components/menus/ActionMenu";
+import { DeliveryFile } from "./DeliveryFile";
 import { MonthField } from "@/components/forms/MonthField";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
@@ -55,6 +57,8 @@ export default function WofPlan({ id }: { id: number }) {
   const autoAdd = useRef(false);
   const [excelPv, setExcelPv] = useState<ImportPreview | null>(null);
   const [importing, setImporting] = useState(false);
+  const [dfOpen, setDfOpen] = useState(false);
+  const [autoOn, setAutoOn] = useState<boolean | null>(null); // per-user AUTO switch (null = loading)
 
   const load = useCallback(
     async (quiet = false) => {
@@ -79,6 +83,23 @@ export default function WofPlan({ id }: { id: number }) {
       .then(setMeta)
       .catch((e) => toast.show("ERROR", (e as Error).message, "error"));
   }, [toast]);
+  useEffect(() => {
+    if (!meta?.ready) return;
+    api<{ auto: boolean }>("/pcwof/auto")
+      .then((r) => setAutoOn(!!r.auto))
+      .catch(() => setAutoOn(false));
+  }, [meta?.ready]);
+  async function toggleAuto(v: boolean) {
+    if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn");
+    setAutoOn(v);
+    try {
+      await api("/pcwof/auto", { method: "PUT", body: { auto: v } });
+      await load();
+    } catch (e) {
+      setAutoOn(!v);
+      toast.show("ERROR", (e as Error).message, "error");
+    }
+  }
   useEffect(() => {
     if (!meta?.ready) return;
     const t = setTimeout(() => load(), 0);
@@ -146,6 +167,7 @@ export default function WofPlan({ id }: { id: number }) {
   const editable = !!d?.canEdit && editableStatus(status);
   const isOwner = !!plan && !!meta && plan.owner.userId.toLowerCase() === meta.me.userId.toLowerCase();
   const items = useMemo(() => d?.items ?? [], [d]);
+  const autoRows = d?.autoRows ?? [];
   const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const pg = Math.min(page, pages - 1);
   const shown = items.slice(pg * PAGE_SIZE, pg * PAGE_SIZE + PAGE_SIZE);
@@ -188,8 +210,8 @@ export default function WofPlan({ id }: { id: number }) {
     const at = (n: number, keys: string[]) => items.reduce((a, it) => a + keys.reduce((b, k) => b + (Number(it.cells[k]?.[n]) || 0), 0), 0);
     return [
       { k: "ORDER", label: "สั่งผลิต", keys: ["ORDER"] },
-      { k: "PROD", label: "ผลิตได้ D+N", keys: ["PROD_D", "PROD_N"] },
-      { k: "DEL", label: "DEL.", keys: ["DEL"] },
+      { k: "PROD", label: "ผลิตได้ Day+Night", keys: ["PROD_D", "PROD_N"] },
+      { k: "DEL", label: "Delivery", keys: ["DEL"] },
     ].map((r) => ({ ...r, by: Object.fromEntries(Array.from({ length: total }, (_, i) => [i + 1, at(i + 1, r.keys)])) as Record<number, number> }));
   }, [items, total]);
 
@@ -333,38 +355,55 @@ export default function WofPlan({ id }: { id: number }) {
             <Link href={`/pc/wof?month=${month}`} className="cta-btn is-gray wof-np">
               BACK
             </Link>
-            <button type="button" className="cta-btn is-gray wof-np" onClick={() => window.print()}>
-              PRINT
-            </button>
+            <div className="wof-np">
+              <ActionMenu
+                actions={[
+                  { key: "print", title: "EXPORT/PRINT", detail: "พิมพ์ / บันทึกเป็น PDF ตารางแผนเดือนนี้", color: "#16a34a", icon: "export", onClick: () => window.print() },
+                  ...(editable
+                    ? [
+                        {
+                          key: "file",
+                          title: "📂 DELIVERY FILE",
+                          detail: "เลือกไฟล์ DELIVERY SCHEDULE ของฝ่ายขาย กรองลูกค้า (ชีท) / Part แล้ว IMPORT ยอดแถว PLAN ลงช่อง Delivery",
+                          color: "#2563eb",
+                          icon: "import" as const,
+                          onClick: () => setDfOpen(true),
+                        },
+                        {
+                          key: "template",
+                          title: "TEMPLATE EXCEL",
+                          detail: "ดาวน์โหลด Template Excel ของเดือนนี้ (ชิ้นงาน x วัน) กรอกแล้ว IMPORT กลับ",
+                          color: "#7c3aed",
+                          icon: "template" as const,
+                          onClick: () => download(`/pcwof/plans/${id}/template`, { month }).catch((e) => toast.show("ERROR", "สร้าง Template ไม่สำเร็จ\n" + (e as Error).message, "error")),
+                        },
+                        { key: "import", title: importing ? "IMPORTING..." : "IMPORT EXCEL", detail: "นำเข้าตัวเลขจากไฟล์ Template ตรวจตัวอย่างก่อนยืนยัน", color: "#0284c7", icon: "import" as const, busy: importing, onClick: () => fileRef.current?.click() },
+                      ]
+                    : []),
+                ]}
+              />
+            </div>
             {editable && (
-              <>
-                <button type="button" className="cta-btn is-gray wof-np" onClick={() => download(`/pcwof/plans/${id}/template`, { month }).catch((e) => toast.show("ERROR", "สร้าง Template ไม่สำเร็จ\n" + (e as Error).message, "error"))} title="ดาวน์โหลด Template Excel ของเดือนนี้ (ชิ้นงาน x วัน) · กรอกแล้ว IMPORT กลับ">
-                  📄 TEMPLATE
-                </button>
-                <button type="button" className="cta-btn is-gray wof-np" disabled={importing} onClick={() => fileRef.current?.click()} title="นำเข้าตัวเลขจากไฟล์ Template">
-                  {importing ? "…" : "📥 IMPORT"}
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".xlsx,.xlsm"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!f) return;
-                    if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn");
-                    setImporting(true);
-                    try {
-                      setExcelPv(await upload<ImportPreview>(`/pcwof/plans/${id}/import?month=${month}`, f));
-                    } catch (er) {
-                      toast.show("ERROR", (er as Error).message, "error");
-                    } finally {
-                      setImporting(false);
-                    }
-                  }}
-                />
-              </>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".xlsx,.xlsm"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn");
+                  setImporting(true);
+                  try {
+                    setExcelPv(await upload<ImportPreview>(`/pcwof/plans/${id}/import?month=${month}`, f));
+                  } catch (er) {
+                    toast.show("ERROR", (er as Error).message, "error");
+                  } finally {
+                    setImporting(false);
+                  }
+                }}
+              />
             )}
             {editable && (
               <button type="button" className="cta-btn is-purple wof-np" onClick={() => setPartModal(true)}>
@@ -392,6 +431,12 @@ export default function WofPlan({ id }: { id: number }) {
           <span>EDITORS</span>
           <b>{plan.editors.length ? plan.editors.map((e) => e.name).join(", ") : "-"}</b>
         </div>
+        <label className="wof-autosw wof-np" title="บันทึก ผลิตได้ Day/Night จาก EDP และ Stock จากการสแกนรับเข้าให้อัตโนมัติ">
+          <input type="checkbox" checked={!!autoOn} disabled={autoOn === null} onChange={(e) => void toggleAuto(e.target.checked)} />
+          <i aria-hidden />
+          <span>AUTO</span>
+          <small>บันทึก ผลิตได้ Day/Night จาก EDP และ Stock จากการสแกนรับเข้าให้อัตโนมัติ</small>
+        </label>
         <MonthField value={month} onChange={changeMonth} className="wof-np" />
         <label className="wof-wo">
           <span>W/O NO.</span>
@@ -511,10 +556,12 @@ export default function WofPlan({ id }: { id: number }) {
               {shown.map((it, si) => {
                 const ii = pg * PAGE_SIZE + si; // index in the whole plan (order buttons)
                 const del = rowTotal(it.cells, "DEL");
+                const stored = !!d.stCells; // Stock row = stored daily scan-IN cells instead of DEL / PACKING
                 return (
                   <tbody key={it.itemId} className="wof-item" style={{ "--i": si } as React.CSSProperties}>
                     {[...ROWS.map((r) => r.key), "ST"].map((rk, ri) => {
-                      const calc = rk === "ST";
+                      const calc = rk === "ST" && !stored;
+                      const isAuto = autoRows.includes(rk);
                       const info = ROWS.find((r) => r.key === rk);
                       return (
                         <tr key={rk} className={calc ? "is-calc" : ""}>
@@ -587,8 +634,9 @@ export default function WofPlan({ id }: { id: number }) {
                             </td>
                           )}
                           {ri === PLAN_ROWS && <td rowSpan={7 - PLAN_ROWS} className="wof-sg" />}
-                          <td className="wof-s2 wof-rl" title={info?.th ?? "ST. = DEL ÷ PACKING (ปัดขึ้น)"}>
-                            {info?.label ?? "ST."}
+                          <td className="wof-s2 wof-rl" title={(info?.th ?? (stored ? "Stock = ยอดสแกนรับเข้าต่อวัน" : "Stock = Delivery ÷ PACKING (ปัดขึ้น)")) + (isAuto ? " · AUTO" : "")}>
+                            {info?.label ?? "Stock"}
+                            {isAuto && <i className="wof-auto-b">AUTO</i>}
                           </td>
                           {days.map((n) => {
                             const w = dowOf(month, n);
@@ -601,8 +649,8 @@ export default function WofPlan({ id }: { id: number }) {
                               );
                             const v = it.cells[rk]?.[n];
                             return (
-                              <td key={n} className={cls}>
-                                {editable ? (
+                              <td key={n} className={`${cls} ${isAuto ? "wof-ro" : ""}`}>
+                                {editable && !isAuto ? (
                                   <input
                                     key={v ?? ""}
                                     className="wof-cell"
@@ -678,6 +726,7 @@ export default function WofPlan({ id }: { id: number }) {
           <img src={zoom} alt="" />
         </div>
       )}
+      {dfOpen && <DeliveryFile planId={id} month={month} onClose={() => setDfOpen(false)} onDone={() => (setDfOpen(false), void load())} />}
       {excelPv && <ImportReview preview={excelPv} applyUrl={`/pcwof/plans/${id}/import/apply`} onClose={() => setExcelPv(null)} onDone={() => { setExcelPv(null); void load(); }} />}
       {partModal && <PartPicker planId={id} month={month} customer={plan.customerCode} have={new Set(items.map((x) => x.partId))} onClose={() => setPartModal(false)} onAdded={load} />}
       {mgr && <EditorsModal planId={id} d={d} onClose={() => setMgr(false)} onSaved={() => (setMgr(false), load())} />}

@@ -170,8 +170,21 @@ public sealed class WorkOrderFollowController : AppController
         var p = _svc.GetPlan(id);
         if (p == null) return Fail("ไม่พบแผนนี้");
         var mo = _svc.GetMonth(id, m);
+        bool canEdit = CanEdit(p) && WorkOrderFollowRules.Editable(mo?.Status);
+        var itemRows = _svc.Items(id, m);
+        var autoRows = new List<string>();
+        if (canEdit && _svc.AutoOn(Uid))
+        {
+            try
+            {
+                var (prod, st) = _svc.SyncAuto(id, m, itemRows);
+                autoRows.AddRange(new[] { "PROD_D", "PROD_N", "ST" });
+                if (prod + st > 0) LogService.WriteLog(Uid, "PC_WOF_AUTO", $"Plan #{id} | {p.CustomerCode} | {Ym(m)} | PROD {prod} cells | ST {st} cells", p.CustomerCode);
+            }
+            catch (Exception) { /* a failed sync must not block opening the plan: show stored values, no auto rows */ }
+        }
         var cells = _svc.Cells(id, m);
-        var items = _svc.Items(id, m).Select(i => new
+        var items = itemRows.Select(i => new
         {
             i.ItemId, i.SortNo, i.PartId, i.PartCode, i.PartA, i.PartB, i.PartNo, i.PartName, i.PackSize, i.Remark,
             imageUrl = ImageUrl(i.ImageFileName), cells = cells.GetValueOrDefault(i.ItemId) ?? new()
@@ -179,10 +192,29 @@ public sealed class WorkOrderFollowController : AppController
         return Ok(new
         {
             plan = Dtos(new() { p }, m)[0],
-            canEdit = CanEdit(p) && WorkOrderFollowRules.Editable(mo?.Status),
+            canEdit,
             month = new { workOrderNo = mo?.WorkOrderNo ?? "", status = mo?.Status ?? "DRAFT", approvals = ApprovalsDto(id, m) },
+            autoRows,
+            stCells = cells.Values.Any(r => r.ContainsKey("ST")),
             items
         });
+    }
+
+    [HttpGet("auto")]
+    public IActionResult GetAuto()
+    {
+        if (Me?.CanViewPcWof != true) return Deny();
+        return Ok(new { auto = _svc.AutoOn(Uid) });
+    }
+
+    public sealed record AutoSet(bool Auto);
+
+    [HttpPut("auto")]
+    public IActionResult SetAuto([FromBody] AutoSet req)
+    {
+        if (Me?.CanViewPcWof != true) return Deny();
+        _svc.SetAuto(Uid, req?.Auto == true);
+        return Ok(new { auto = req?.Auto == true });
     }
 
     private static string ImageUrl(string f) => string.IsNullOrWhiteSpace(f) ? null : $"/api/images/file?name={Uri.EscapeDataString(f)}";
@@ -450,6 +482,76 @@ public sealed class WorkOrderFollowController : AppController
             LogService.WriteLog(Uid, "PC_WOF_IMPORT", $"Plan #{id} | {p.CustomerCode} | {Ym(st.Month)} | File: {it.FileName} | {write.Count} cells", p.CustomerCode);
             _svc.Touch(id);
             return Ok(new { cells = write.Count, message = $"นำเข้า {write.Count:N0} ช่อง ({p.CustomerCode} · {st.Month:MMM yyyy}) แล้ว" });
+        }
+        catch (Exception ex) { return Fail(ex, "นำเข้าไม่สำเร็จ"); }
+    }
+
+    // ---------------------------------------------------------------- DELIVERY import (sales Delivery Schedule file -> DEL row)
+    private sealed record DelState(int PlanId, DateTime Month, List<(string Sheet, int ItemId, Dictionary<int, decimal> Days)> Rows);
+
+    [HttpPost("plans/{id:int}/delivery/preview")]
+    [RequestSizeLimit(30_000_000)]
+    public async Task<IActionResult> DeliveryPreview(int id, [FromQuery] string month, IFormFile file)
+    {
+        if (Me?.CanViewPcWof != true) return Deny();
+        if (!DbSchema.HasPcWof) return NotReady();
+        if (!WorkOrderFollowRules.TryMonth(month, out var m)) return Fail("เดือนไม่ถูกต้อง (yyyy-MM)");
+        var pl = _svc.GetPlan(id);
+        if (MonthGuard(pl, m) is { } err) return err;
+        string path;
+        try { path = await SaveUpload(file); } catch (Exception ex) { return Fail(ex); }
+        try
+        {
+            var src = WorkOrderFollowExcel.ReadDelivery(path, DateTime.DaysInMonth(m.Year, m.Month));
+            TryDelete(path);
+            if (src.Count == 0) return Fail("ไม่พบแถว PLAN ในไฟล์ (ต้องมีหัวตารางที่แถว 3: PART NO. / DATE / 1..31)");
+            var items = _svc.Items(id, m);
+            static string N(string s) => (s ?? "").Trim().ToUpperInvariant();
+            var byKey = new Dictionary<string, WorkOrderFollowService.ItemRow>();
+            foreach (var it in items) foreach (var k in new[] { it.PartNo, it.PartCode, it.PartA }.Select(N).Where(k => k.Length > 0)) byKey.TryAdd(k, it);
+            var cur = _svc.Cells(id, m);
+            var rows = new List<object>(); var state = new List<(string, int, Dictionary<int, decimal>)>(); var unmatched = new List<object>();
+            foreach (var r in src)
+            {
+                if (!byKey.TryGetValue(N(r.PartNo), out var it)) { unmatched.Add(new { sheet = r.Sheet, partNo = r.PartNo }); continue; }
+                var old = cur.GetValueOrDefault(it.ItemId)?.GetValueOrDefault("DEL") ?? new();
+                bool changed = r.Days.Any(d => !old.TryGetValue(d.Key.ToString(), out var o) || o != d.Value);
+                rows.Add(new { itemId = it.ItemId, partNo = r.PartNo, sheet = r.Sheet, days = r.Days.ToDictionary(d => d.Key.ToString(), d => d.Value), total = r.Days.Values.Sum(), current = old, changed });
+                state.Add((r.Sheet, it.ItemId, r.Days));
+            }
+            var sheets = src.GroupBy(r => r.Sheet).Select(g => new { name = g.Key, matched = state.Count(s => s.Item1 == g.Key), rows = g.Count() }).ToList();
+            string cid = _uploads.Put("", file.FileName, Uid, "wofdel", new DelState(id, m, state));
+            return Ok(new { id = cid, file = file.FileName, sheets, rows, unmatched });
+        }
+        catch (InvalidOperationException ex) { TryDelete(path); return Fail(ex.Message); }
+        catch (Exception ex) { TryDelete(path); return Fail(ex, "อ่านไฟล์ไม่สำเร็จ"); }
+    }
+
+    public sealed record DeliveryImportReq(string Id, List<int> ItemIds, List<string> Sheets);
+
+    [HttpPost("plans/{id:int}/delivery/import")]
+    public IActionResult DeliveryImport(int id, [FromBody] DeliveryImportReq req)
+    {
+        if (Me?.CanViewPcWof != true) return Deny();
+        if (!DbSchema.HasPcWof) return NotReady();
+        var it = string.IsNullOrEmpty(req?.Id) ? null : _uploads.Get(req.Id, Uid, "wofdel");
+        if (it == null) return Fail("ไฟล์หมดเวลาแล้ว กรุณาเลือกไฟล์ใหม่");
+        var st = (DelState)it.State;
+        if (st.PlanId != id) return Fail("ไฟล์นี้เป็นของแผนอื่น");
+        var p = _svc.GetPlan(id);
+        if (MonthGuard(p, st.Month) is { } err) return err;   // re-check lock + permission at apply time
+        var ids = req.ItemIds?.ToHashSet(); var sheets = req.Sheets?.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var own = _svc.ItemIds(id, st.Month).ToHashSet();
+        var write = st.Rows.Where(r => own.Contains(r.ItemId) && (ids == null || ids.Contains(r.ItemId)) && (sheets == null || sheets.Contains(r.Sheet)))
+            .SelectMany(r => r.Days.Select(d => (r.ItemId, RowKey: "DEL", Day: d.Key, Qty: (decimal?)d.Value))).ToList();
+        if (write.Count == 0) return Ok(new { message = "ไม่มียอดที่ต้องนำเข้า" });
+        try
+        {
+            for (int i = 0; i < write.Count; i += 2000) _svc.SaveCells(id, st.Month, write.Skip(i).Take(2000));
+            _uploads.Remove(req.Id);
+            LogService.WriteLog(Uid, "PC_WOF_DELIVERY", $"Plan #{id} | {p.CustomerCode} | {Ym(st.Month)} | File: {it.FileName} | {write.Select(w => w.ItemId).Distinct().Count()} parts | {write.Count} cells", p.CustomerCode);
+            _svc.Touch(id);
+            return Ok(new { message = $"นำเข้า Delivery {write.Count:N0} ช่อง ({p.CustomerCode} · {st.Month:MMM yyyy}) แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "นำเข้าไม่สำเร็จ"); }
     }

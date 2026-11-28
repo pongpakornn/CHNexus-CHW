@@ -109,12 +109,21 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   // search-box suggestions of the selected stock (PRODUCT CODE / NAME / MASTER COIL / NUMBER COIL) - same endpoint as Store (Max-Min)
   const kSug = useDebounced(key.trim(), 250);
   const [sugg, setSugg] = useState<{ q: string; list: Suggestion[] }>({ q: "", list: [] });
+  // suggestions: products from the same word search as the table (code / PART NO / name / PART A / B / model ... incl. hidden,
+  //   any stock or ALL) + coil numbers of the picked stock
   useEffect(() => {
-    if (filter == null || kSug.length < 2) return;
+    if (kSug.length < 2) return;
     let live = true;
-    api<Suggestion[]>(`/store/${filter}/search-suggest`, { query: { q: kSug } })
-      .then((list) => live && setSugg({ q: kSug, list }))
-      .catch(() => undefined);
+    const val = (v?: string | null) => (v && v.trim() !== "-" ? v.trim() : "");
+    Promise.all([
+      api<{ rows: Part[] }>("/products", { query: { key: kSug, stkId: filter ?? undefined, take: 8 } }).catch(() => ({ rows: [] as Part[] })),
+      filter == null ? Promise.resolve([] as Suggestion[]) : api<Suggestion[]>(`/store/${filter}/search-suggest`, { query: { q: kSug } }).catch(() => [] as Suggestion[]),
+    ]).then(([p, s]) => {
+      if (!live) return;
+      const coils = s.filter((x) => x.kind.includes("COIL"));
+      const parts = p.rows.map((r) => ({ text: val(r.partCode) || val(r.partB) || val(r.partNo), kind: "PRODUCT", sub: [val(r.partNo), val(r.partName)].filter(Boolean).join(" · ") })).filter((x) => x.text);
+      setSugg({ q: kSug, list: [...coils, ...parts].slice(0, 10) });
+    });
     return () => {
       live = false;
     };
