@@ -10,7 +10,7 @@ Language: talk to the user in Thai; code, comments, commits in English.
 - Write ONLY to CHR-Nexus. Read-only (SELECT): ERP .10, StorePC, EDP_SYSTEM. Do not touch CIMS (WPF) or the CIMS handbook artifact.
 - UI: labels UPPERCASE English, messages Thai; house style = skill fullstack-smooth-system (motion, responsive desktop/tablet/phone). Reuse house components (Select, ComboBox, GroupRow, Modal, Card).
 - Checks: frontend `npx tsc --noEmit -p .` + `npx eslint <files>` + `npx next build` · backend `dotnet build`.
-- Release: feature/<name> -> merge --no-ff -> push -> copy changed files to //192.168.10.56/ProgramCHR/11. CHR Nexus (cmp). นนท์ runs deploy-pm2.cmd and tests.
+- Release: feature/<name> -> merge --no-ff -> push -> copy changed files to //192.168.10.56/ProgramCHR/11. CHR Nexus (cmp). Then add a history row (date + Thai summary, newest first) to section 09 of the CHR-Nexus handbook artifact https://claude.ai/artifact/VFneJKkMqmaQ1ojaEmV2xm on EVERY release. นนท์ runs deploy-pm2.cmd and tests.
 
 ## Models and tokens (same quality, fewer tokens)
 - Pick the cheapest model that does the job well; set `model` on every Agent call:
