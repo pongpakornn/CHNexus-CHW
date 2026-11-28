@@ -19,6 +19,8 @@ export type PcDetail = {
   canEdit: boolean;
   month: { workOrderNo: string; status: PcStatus; approvals: PcApproval[] };
   items: PcItem[];
+  autoRows?: string[]; // rows filled by the system for the signed-in user (AUTO on): read-only
+  stCells?: boolean; // true = Stock row shows stored ST cells (daily scan-IN qty)
 };
 export type PcPart = { partId: number; partCode: string; partA: string | null; partB: string | null; partNo: string; partName: string; packSize: number | null; imageUrl: string | null; customer?: string };
 export type PcMeta = { ready: boolean; can: { view: boolean; add: boolean; approve: boolean; setup: boolean }; me: PcUser };
@@ -27,12 +29,12 @@ export type PcFlowStep = { stepNo: number; title: string; userIds: string[] };
 
 export const PAGE_SIZE = 6;
 export const ROWS = [
-  { key: "OR", label: "OR", th: "Order" },
+  { key: "OR", label: "Order", th: "Order" },
   { key: "WO", label: "W/O", th: "Work Order" },
   { key: "ORDER", label: "สั่งผลิต", th: "สั่งผลิต" },
-  { key: "PROD_D", label: "ผลิตได้ D", th: "ผลิตได้ กะ D" },
-  { key: "PROD_N", label: "ผลิตได้ N", th: "ผลิตได้ กะ N" },
-  { key: "DEL", label: "DEL.", th: "ส่งของ" },
+  { key: "PROD_D", label: "ผลิตได้ Day", th: "ผลิตได้ กะ D" },
+  { key: "PROD_N", label: "ผลิตได้ Night", th: "ผลิตได้ กะ N" },
+  { key: "DEL", label: "Delivery", th: "ส่งของ" },
 ] as const;
 
 export const daysIn = (month: string) => {

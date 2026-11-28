@@ -14,7 +14,7 @@ public static class WorkOrderFollowExcel
 {
     public static readonly (string Key, string Label)[] DataRows =
     {
-        ("OR", "OR"), ("WO", "W/O"), ("ORDER", "สั่งผลิต"), ("PROD_D", "ผลิตได้ D"), ("PROD_N", "ผลิตได้ N"), ("DEL", "DEL."),
+        ("OR", "Order"), ("WO", "W/O"), ("ORDER", "สั่งผลิต"), ("PROD_D", "ผลิตได้ Day"), ("PROD_N", "ผลิตได้ Night"), ("DEL", "Delivery"),
     };
     public const int FirstCol = 7, HeadRow = 2, FirstRow = 3;
     private const string Navy = "#002060", Grey = "#EDEDED", Zebra = "#F7F9FC", Weekend = "#FEE2E2", St = "#E6F4F1";
@@ -59,7 +59,7 @@ public static class WorkOrderFollowExcel
             }
             // ST. = DEL / PACK rounded up (computed · not imported)
             int del = r - 1;
-            ws.Cell(r, 6).Value = "ST."; ws.Cell(r, k1).Value = it.ItemId; ws.Cell(r, k2).Value = "ST";
+            ws.Cell(r, 6).Value = "Stock"; ws.Cell(r, k1).Value = it.ItemId; ws.Cell(r, k2).Value = "ST";
             for (int c = FirstCol; c <= totalCol; c++)
                 ws.Cell(r, c).FormulaA1 = $"IF(N($E${top})>0,ROUNDUP({ws.Cell(del, c).Address.ToStringRelative()}/$E${top},0),\"-\")";
             int bot = r;
@@ -158,6 +158,43 @@ public static class WorkOrderFollowExcel
             }
         }
         return new Parsed(planId, month, cells.Values.ToList(), errors);
+    }
+
+    // ---- Delivery Schedule (sales file): one sheet per customer (FORM = empty template); header row 3 = NO. | PART NO. | P/O | ORDER | STEP | DATE | 1..31;
+    //   4 rows per part (DATE = PLAN / ACTL / BAL / STOCK), PART NO. sits on the PLAN row. Only the PLAN row is read, numbers only.
+    public sealed record DelRow(string Sheet, string PartNo, Dictionary<int, decimal> Days);
+
+    public static List<DelRow> ReadDelivery(string path, int daysInMonth)
+    {
+        using var wb = new XLWorkbook(path);
+        var res = new List<DelRow>();
+        foreach (var ws in wb.Worksheets.Where(w => w.Visibility == XLWorksheetVisibility.Visible && !w.Name.Trim().Equals("FORM", StringComparison.OrdinalIgnoreCase)))
+        {
+            int lc = ws.Row(3).LastCellUsed()?.Address.ColumnNumber ?? 0, partCol = 0, dateCol = 0;
+            var dayCol = new Dictionary<int, int>();
+            for (int c = 1; c <= lc; c++)
+            {
+                string h = Txt(ws.Cell(3, c)).ToUpperInvariant();
+                if (h.StartsWith("PART NO")) partCol = c; else if (h == "DATE") dateCol = c;
+                else if (dateCol > 0 && c > dateCol && int.TryParse(h, out int d) && d >= 1 && d <= daysInMonth) dayCol[d] = c;
+            }
+            if (partCol == 0 || dateCol == 0 || dayCol.Count == 0) continue;
+            int last = ws.LastRowUsed()?.RowNumber() ?? 3;
+            for (int r = 4; r <= last; r++)
+            {
+                string part = Txt(ws.Cell(r, partCol));
+                if (part.Length == 0 || !Txt(ws.Cell(r, dateCol)).Equals("PLAN", StringComparison.OrdinalIgnoreCase)) continue;
+                var days = new Dictionary<int, decimal>();
+                foreach (var (d, c) in dayCol)
+                {
+                    var cell = ws.Cell(r, c);
+                    var v = cell.HasFormula ? cell.CachedValue : cell.Value;
+                    if (v.IsNumber && v.GetNumber() >= 0 && v.GetNumber() <= (double)WorkOrderFollowRules.MaxQty) days[d] = Math.Round((decimal)v.GetNumber(), 2, MidpointRounding.AwayFromZero);
+                }
+                res.Add(new DelRow(ws.Name, part, days));
+            }
+        }
+        return res;
     }
 
     // normalised near-match key for part search (ignore space - _ . and case)

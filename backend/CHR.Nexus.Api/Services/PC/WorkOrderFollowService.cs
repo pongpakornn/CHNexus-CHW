@@ -1,13 +1,14 @@
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Nexus.Core;
+using Nexus.Helpers;
 
 namespace Nexus.Services;
 
 // WORK ORDER FOLLOW v2 : pure rules (unit tested) + Dapper data access (schema PC, database/nexus/62_PC_WorkOrderFollow_v2.sql)
 public static class WorkOrderFollowRules
 {
-    public static readonly string[] RowKeys = { "PL", "OR", "WO", "ORDER", "PROD_D", "PROD_N", "DEL" };
+    public static readonly string[] RowKeys = { "PL", "OR", "WO", "ORDER", "PROD_D", "PROD_N", "DEL", "ST" };
     public const decimal MaxQty = 999_999_999m;
     public const string FlowKey = "WOF";
 
@@ -345,6 +346,33 @@ public sealed class WorkOrderFollowService
                 new { x.ItemId, m = month.Date, x.RowKey, x.Day, Qty = Math.Round(x.Qty.Value, 3) }, tr);
         }
         tr.Commit();
+    }
+
+    // ---- AUTO rows (per user switch in Nexus.UserSettings 'WOF_AUTO', default OFF)
+    public bool AutoOn(string uid) => UserSettings.Get(uid, "WOF_AUTO", "0") == "1";
+    public void SetAuto(string uid, bool on) => UserSettings.Set(uid, "WOF_AUTO", on ? "1" : "0");
+
+    // actual EDP pieces (cards with IS_DONE = 1 = "Mark" pressed; PLH_DATE, not entry time) -> PROD_D / PROD_N, daily scan IN -> ST. Only days with source data are written.
+    public (int Prod, int St) SyncAuto(int planId, DateTime month, List<ItemRow> items)
+    {
+        var byPart = items.Where(i => i.PartId != null).GroupBy(i => i.PartId.Value).ToDictionary(g => g.Key, g => g.Select(i => i.ItemId).ToList());
+        if (byPart.Count == 0) return (0, 0);
+        var parts = byPart.Keys.ToList();
+        using var c = Conn();
+        var edp = c.Query<(int PartId, DateTime D, string Shift, decimal Q)>(@"SELECT d.PT_ID, h.PLH_DATE, h.SHIFT, SUM(ISNULL(d.QTY_ACT, 0))
+            FROM EDP.PlanCards d JOIN EDP.PlanHeaders h ON h.PLH_ID = d.PLH_ID
+            WHERE d.PT_ID IN @parts AND ISNULL(d.IS_DONE, 0) = 1 AND h.PLH_DATE >= @m AND h.PLH_DATE < DATEADD(month, 1, @m) AND h.SHIFT IN ('D', 'N')
+            GROUP BY d.PT_ID, h.PLH_DATE, h.SHIFT", new { parts, m = month.Date }).ToList();
+        var scan = c.Query<(int PartId, DateTime D, decimal Q)>(@"SELECT t.PartID, CAST(t.TransactionDate AS date), SUM(t.Quantity)
+            FROM Nexus.ScanTransactions t WITH (NOLOCK)
+            WHERE t.PartID IN @parts AND t.TransactionType = 'IN' AND ISNULL(t.IsCancelled, 0) = 0 AND t.TransactionDate >= @m AND t.TransactionDate < DATEADD(month, 1, @m)
+            GROUP BY t.PartID, CAST(t.TransactionDate AS date)", new { parts, m = month.Date }).ToList();
+        var cells = new List<(int, string, int, decimal?)>();
+        foreach (var x in edp) foreach (var id in byPart[x.PartId]) cells.Add((id, x.Shift == "D" ? "PROD_D" : "PROD_N", x.D.Day, x.Q));
+        int prod = cells.Count;
+        foreach (var x in scan) foreach (var id in byPart[x.PartId]) cells.Add((id, "ST", x.D.Day, x.Q));
+        if (cells.Count > 0) SaveCells(planId, month, cells);
+        return (prod, cells.Count - prod);
     }
 
     // per plan sums of one month (dashboard / plan cards)
