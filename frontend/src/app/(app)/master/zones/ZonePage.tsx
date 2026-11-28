@@ -333,9 +333,10 @@ export function ZonePage() {
                     )}
                   </div>
                   <div className="flex shrink-0 flex-wrap justify-end gap-2">
-                    {mode !== "view" && (
+                    {/* edit: cancel = press the same ✏ button again (no CANCEL button) */}
+                    {mode === "add" && (
                       <button type="button" className="btn-ghost min-w-[120px]" disabled={busy} onClick={() => reset()}>
-                        {mode === "edit" ? "✕ CANCEL" : "↺ RESET"}
+                        ↺ RESET
                       </button>
                     )}
                     {mode === "view" ? (
@@ -426,8 +427,8 @@ export function ZonePage() {
                                       ＋ STATION
                                     </button>
                                   )}
-                                  <RowAction kind="view" active={kind === "ZONE" && editId === z.id && mode === "view"} onClick={() => openZone(z, "view")} />
-                                  {can.edit && <RowAction kind="edit" active={kind === "ZONE" && editId === z.id && mode === "edit"} onClick={() => openZone(z, "edit")} />}
+                                  <RowAction kind="view" active={kind === "ZONE" && editId === z.id && mode === "view"} onClick={() => (kind === "ZONE" && editId === z.id && mode === "view" ? reset() : openZone(z, "view"))} />
+                                  {can.edit && <RowAction kind="edit" active={kind === "ZONE" && editId === z.id && mode === "edit"} onClick={() => (kind === "ZONE" && editId === z.id && mode === "edit" ? reset() : openZone(z, "edit"))} />}
                                   {can.delete && <RowAction kind="delete" title={z.stations ? "ยังมีสถานีงานในโซน ลบไม่ได้" : "DELETE"} onClick={() => remove("ZONE", z.id, z.code)} />}
                                 </RowActions>
                                 <button type="button" className="zn-toggle" aria-expanded={open} onClick={() => toggle(String(z.id))}>
@@ -457,8 +458,8 @@ export function ZonePage() {
                                               </div>
                                             </div>
                                             <RowActions className="zn-acts">
-                                              <RowAction kind="view" active={kind === "WORKSTATION" && editId === s.id && mode === "view"} onClick={() => openStation(s, "view")} />
-                                              {can.edit && <RowAction kind="edit" active={kind === "WORKSTATION" && editId === s.id && mode === "edit"} onClick={() => openStation(s, "edit")} />}
+                                              <RowAction kind="view" active={kind === "WORKSTATION" && editId === s.id && mode === "view"} onClick={() => (kind === "WORKSTATION" && editId === s.id && mode === "view" ? reset() : openStation(s, "view"))} />
+                                              {can.edit && <RowAction kind="edit" active={kind === "WORKSTATION" && editId === s.id && mode === "edit"} onClick={() => (kind === "WORKSTATION" && editId === s.id && mode === "edit" ? reset() : openStation(s, "edit"))} />}
                                               {can.delete && <RowAction kind="delete" onClick={() => remove("WORKSTATION", s.id, s.code)} />}
                                             </RowActions>
                                           </li>
@@ -519,8 +520,8 @@ export function ZonePage() {
                         </td>
                         <td data-l="ACTION">
                           <RowActions>
-                            <RowAction kind="view" active={kind === "LINE-SIDE STORE" && editId === s.id && mode === "view"} onClick={() => openStore(s, "view")} />
-                            {can.edit && <RowAction kind="edit" active={kind === "LINE-SIDE STORE" && editId === s.id && mode === "edit"} onClick={() => openStore(s, "edit")} />}
+                            <RowAction kind="view" active={kind === "LINE-SIDE STORE" && editId === s.id && mode === "view"} onClick={() => (kind === "LINE-SIDE STORE" && editId === s.id && mode === "view" ? reset() : openStore(s, "view"))} />
+                            {can.edit && <RowAction kind="edit" active={kind === "LINE-SIDE STORE" && editId === s.id && mode === "edit"} onClick={() => (kind === "LINE-SIDE STORE" && editId === s.id && mode === "edit" ? reset() : openStore(s, "edit"))} />}
                             {can.delete && <RowAction kind="delete" title={s.zones ? "ถูกใช้อยู่ใน ZONE ลบไม่ได้" : "DELETE"} onClick={() => remove("LINE-SIDE STORE", s.id, s.code)} />}
                           </RowActions>
                         </td>
