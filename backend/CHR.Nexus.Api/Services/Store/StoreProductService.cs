@@ -23,7 +23,95 @@ namespace Nexus.Services
         {
             if (!UseStockView(stock)) return GetProducts(searchKeyword, category, filterType, skip, take);
             // hidden products are not listed here at all (show them again in Master Data > Product Control)
-            return QueryProducts("Nexus.vw_StockMonitoring", stock.StkId, searchKeyword, category, filterType, skip, take, stock.AllowDecimal, stock.MaxMinDecimal);
+            return QueryProducts("Nexus.vw_StockMonitoring", stock.StkId, searchKeyword, category, filterType, skip, take, stock.AllowDecimal, stock.MaxMinDecimal, stock);
+        }
+
+        // ---- coating flow (script 89): per part OUT of the first stock / IN of the next stock (scans, not cancelled) ----
+        // @fa = first stock id (OUT scans), @fb = next stock id (IN scans); one grouped query filtered by StockID + TransactionType
+        private const string FlowSumsSql = @"SELECT PartID,
+                SUM(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN Quantity ELSE 0 END) AS OutFirst,
+                SUM(CASE WHEN StockID = @fb AND TransactionType = 'IN' THEN Quantity ELSE 0 END) AS InNext
+            FROM Nexus.ScanTransactions
+            WHERE ISNULL(IsCancelled, 0) = 0 AND ((StockID = @fa AND TransactionType = 'OUT') OR (StockID = @fb AND TransactionType = 'IN'))
+            GROUP BY PartID";
+
+        // stock id of the NEXT stock when this stock starts a flow (FlowTo), else 0
+        internal static int FlowNextId(StockModel s)
+        {
+            if (s == null || string.IsNullOrEmpty(s.FlowTo)) return 0;
+            return new StockService().GetStocks().FirstOrDefault(x => string.Equals(x.Code, s.FlowTo, StringComparison.OrdinalIgnoreCase))?.StkId ?? 0;
+        }
+
+        // hide completed parts of a flow-first stock: keep QtyStkb > 0 OR still out (OUT > IN at the next stock)
+        private static string FlowHideSql(int nextId) => nextId == 0 ? "" :
+            $"AND (ISNULL(QtyStkb, 0) > 0 OR PartID IN (SELECT PartID FROM ({FlowSumsSql}) f WHERE OutFirst > InNext)) ";
+
+        internal static Dictionary<int, (decimal Out, decimal In)> LoadFlowSums(SqlConnection conn, int firstId, int nextId)
+        {
+            var d = new Dictionary<int, (decimal, decimal)>();
+            using (var cmd = new SqlCommand(FlowSumsSql, conn))
+            {
+                cmd.Parameters.AddWithValue("@fa", firstId);
+                cmd.Parameters.AddWithValue("@fb", nextId);
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read()) d[Convert.ToInt32(r[0])] = (Convert.ToDecimal(r[1]), Convert.ToDecimal(r[2]));
+            }
+            return d;
+        }
+
+        // detail of one part in a flow pair (null = part unknown): atFirst / sent / done / stage + last IN-first / OUT-first / IN-next dates
+        public object GetFlowDetail(StockModel first, StockModel next, int partId)
+        {
+            using (var conn = new SqlConnection(GlobalConfig.ConnStr))
+            {
+                conn.Open();
+                string code = null, partB = null, name = null;
+                using (var c = new SqlCommand("SELECT PartCode, " + (Nexus.Helpers.DbSchema.HasPartB ? "PartB" : "CAST(NULL AS NVARCHAR(100))") + ", PartName FROM Nexus.Parts WHERE PartID = @p", conn))
+                {
+                    c.Parameters.AddWithValue("@p", partId);
+                    using (var r = c.ExecuteReader())
+                    {
+                        if (!r.Read()) return null;
+                        code = r[0]?.ToString(); partB = r[1] == DBNull.Value ? null : r[1].ToString(); name = r[2]?.ToString();
+                    }
+                }
+                decimal atFirst = 0, outFirst = 0, inNext = 0;
+                DateTime? lastIn = null, lastOut = null, lastDone = null;
+                using (var c = new SqlCommand(@"
+                    SELECT ISNULL((SELECT SUM(Quantity) FROM Nexus.PartStocks WHERE StockID = @fa AND PartID = @p), 0),
+                           ISNULL(SUM(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN Quantity END), 0),
+                           ISNULL(SUM(CASE WHEN StockID = @fb AND TransactionType = 'IN' THEN Quantity END), 0),
+                           MAX(CASE WHEN StockID = @fa AND TransactionType = 'IN' THEN TransactionDate END),
+                           MAX(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN TransactionDate END),
+                           MAX(CASE WHEN StockID = @fb AND TransactionType = 'IN' THEN TransactionDate END)
+                    FROM Nexus.ScanTransactions
+                    WHERE PartID = @p AND ISNULL(IsCancelled, 0) = 0 AND (StockID = @fa OR (StockID = @fb AND TransactionType = 'IN'))", conn))
+                {
+                    c.Parameters.AddWithValue("@p", partId);
+                    c.Parameters.AddWithValue("@fa", first.StkId);
+                    c.Parameters.AddWithValue("@fb", next.StkId);
+                    using (var r = c.ExecuteReader())
+                        if (r.Read())
+                        {
+                            atFirst = Convert.ToDecimal(r[0]); outFirst = Convert.ToDecimal(r[1]); inNext = Convert.ToDecimal(r[2]);
+                            lastIn = r[3] as DateTime?; lastOut = r[4] as DateTime?; lastDone = r[5] as DateTime?;
+                        }
+                }
+                var (stage, sent, done) = FlowOf(atFirst, outFirst, inNext);
+                string iso(DateTime? d) => d?.ToString("s");
+                return new
+                {
+                    first = new { code = first.Code, name = first.Name }, next = new { code = next.Code, name = next.Name },
+                    part = new { partId, partCode = code, partB, partName = name },
+                    atFirst, sent, done, stage, lastIn = iso(lastIn), lastOut = iso(lastOut), lastDone = iso(lastDone)
+                };
+            }
+        }
+
+        internal static (int Stage, decimal Sent, decimal Done) FlowOf(decimal atFirst, decimal outFirst, decimal inNext)
+        {
+            decimal sent = Math.Max(0, outFirst - inNext);
+            return (atFirst > 0 ? 1 : sent > 0 ? 2 : 3, sent, inNext);
         }
 
         // Search box suggestions: coils of this stock (NUMBER COIL / MASTER COIL, Status IN) + products by code / name. Max 10 rows.
@@ -69,13 +157,15 @@ namespace Nexus.Services
             if (!UseStockView(stock)) return GetCategories();
 
             var categories = new List<string> { "ALL CATEGORIES" };
+            int flowNext = FlowNextId(stock);
             using (SqlConnection conn = new SqlConnection(GlobalConfig.ConnStr))
             {
-                string sql = @"SELECT DISTINCT GroupKey FROM Nexus.vw_StockMonitoring
-                               WHERE StkId = @stk AND GroupKey IS NOT NULL AND GroupKey <> ''
+                string sql = $@"SELECT DISTINCT GroupKey FROM Nexus.vw_StockMonitoring
+                               WHERE StkId = @stk AND GroupKey IS NOT NULL AND GroupKey <> '' {FlowHideSql(flowNext)}
                                ORDER BY GroupKey OPTION (MAX_GRANT_PERCENT = 5)";
                 SqlCommand cmd = new SqlCommand(sql, conn);
                 cmd.Parameters.AddWithValue("@stk", stock.StkId);
+                if (flowNext > 0) { cmd.Parameters.AddWithValue("@fa", stock.StkId); cmd.Parameters.AddWithValue("@fb", flowNext); }
                 conn.Open();
                 using (SqlDataReader rdr = cmd.ExecuteReader())
                 {
@@ -119,14 +209,16 @@ namespace Nexus.Services
         public (int Total, int Max, int Min, int NoOrder)? GetStatusCounts(StockModel stock)
         {
             if (!UseStockView(stock)) return null;
+            int flowNext = FlowNextId(stock);
             using (var conn = new SqlConnection(GlobalConfig.ConnStr))
-            using (var cmd = new SqlCommand(@"
+            using (var cmd = new SqlCommand($@"
                 SELECT COUNT(*),
                        ISNULL(SUM(CASE WHEN StockStatus IN ('OVER_MAX', 'NORMAL_GOOD') AND ISNULL([Max], 0) > 0 THEN 1 ELSE 0 END), 0),
                        ISNULL(SUM(CASE WHEN StockStatus IN ('UNDER_MIN', 'OUT_OF_STOCK') AND ISNULL([Min], 0) > 0 THEN 1 ELSE 0 END), 0)
-                FROM Nexus.vw_StockMonitoring WHERE StkId = @stk OPTION (MAX_GRANT_PERCENT = 5)", conn))
+                FROM Nexus.vw_StockMonitoring WHERE StkId = @stk {FlowHideSql(flowNext)}OPTION (MAX_GRANT_PERCENT = 5)", conn))
             {
                 cmd.Parameters.AddWithValue("@stk", stock.StkId);
+                if (flowNext > 0) { cmd.Parameters.AddWithValue("@fa", stock.StkId); cmd.Parameters.AddWithValue("@fb", flowNext); }
                 conn.Open();
                 using (var r = cmd.ExecuteReader())
                     return r.Read() ? (r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(0) - r.GetInt32(1) - r.GetInt32(2)) : (0, 0, 0, 0);
@@ -233,12 +325,15 @@ namespace Nexus.Services
         // search text -> words (spaces / tabs, max 6)
         internal static string[] SearchWords(string s) => (s ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Take(6).ToArray();
 
-        private List<StoreProductModel> QueryProducts(string viewName, int stkId, string searchKeyword, string category, string filterType, int skip, int take, bool dec = false, bool? mmDec = null)
+        private List<StoreProductModel> QueryProducts(string viewName, int stkId, string searchKeyword, string category, string filterType, int skip, int take, bool dec = false, bool? mmDec = null, StockModel flowStock = null)
         {
             var list = new List<StoreProductModel>();
+            var atFirst = new Dictionary<int, decimal>();
+            int flowNext = FlowNextId(flowStock);
             using (SqlConnection conn = new SqlConnection(GlobalConfig.ConnStr))
             {
                 StringBuilder sql = new StringBuilder($"SELECT * FROM {viewName} WHERE StkId = @stk ");
+                sql.Append(FlowHideSql(flowNext));
 
                 // search = words (a double space in a part name or "SPCC 1.2" still matches): EVERY word must be in one of the columns
                 var words = SearchWords(searchKeyword);
@@ -263,6 +358,7 @@ namespace Nexus.Services
 
                 SqlCommand cmd = new SqlCommand(sql.ToString(), conn);
                 cmd.Parameters.AddWithValue("@stk", stkId);
+                if (flowNext > 0) { cmd.Parameters.AddWithValue("@fa", stkId); cmd.Parameters.AddWithValue("@fb", flowNext); }
                 for (int i = 0; i < words.Length; i++) cmd.Parameters.AddWithValue($"@k{i}", "%" + words[i] + "%");
                 if (!string.IsNullOrEmpty(category)) cmd.Parameters.AddWithValue("@category", category);
                 cmd.Parameters.AddWithValue("@Skip", skip);
@@ -274,6 +370,7 @@ namespace Nexus.Services
                     int rowNumber = skip + 1;
                     while (rdr.Read())
                     {
+                        if (flowNext > 0) atFirst[Convert.ToInt32(rdr["PartID"])] = rdr["QtyStkb"] == DBNull.Value ? 0 : Convert.ToDecimal(rdr["QtyStkb"]);
                         list.Add(new StoreProductModel
                         {
                             ID = (rowNumber++).ToString(),
@@ -302,7 +399,23 @@ namespace Nexus.Services
                         });
                     }
                 }
-                // PART B อยู่ที่ Nexus.Parts.PartB (View ของตาราง Store ยังไม่มีคอลัมน์นี้) -> อ่านเพิ่มเฉพาะแถวที่โหลด
+                // coating flow (script 89): first stock (FlowTo) = stage 1/2/3 + sent / done, next stock (FlowFrom) = stage 3 + IN received
+                if (list.Count > 0 && flowNext > 0)
+                {
+                    var sums = LoadFlowSums(conn, stkId, flowNext);
+                    foreach (var x in list)
+                    {
+                        sums.TryGetValue(x.PartId, out var sm);
+                        var (stage, sent, done) = FlowOf(atFirst.TryGetValue(x.PartId, out var q) ? q : 0, sm.Out, sm.In);
+                        x.FlowStage = stage; x.FlowSent = sent; x.FlowDone = done;
+                    }
+                }
+                else if (list.Count > 0 && !string.IsNullOrEmpty(flowStock?.FlowFrom))
+                {
+                    var sums = LoadFlowSums(conn, 0, stkId);
+                    foreach (var x in list) { sums.TryGetValue(x.PartId, out var sm); x.FlowStage = 3; x.FlowDone = sm.In; }
+                }
+                // PART B is in Nexus.Parts.PartB (the Store view has no such column) -> read it for the loaded rows only
                 if (Nexus.Helpers.DbSchema.HasPartB && list.Count > 0)
                 {
                     var byId = list.GroupBy(x => x.PartId).ToDictionary(g => g.Key, g => g.ToList());

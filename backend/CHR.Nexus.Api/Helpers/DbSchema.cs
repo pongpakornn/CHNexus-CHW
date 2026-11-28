@@ -518,6 +518,9 @@ namespace Nexus.Helpers
         // database/nexus/88_Stock_Zinc_Share_Parts.sql: Nexus.Stocks.SharePartsFrom (stock codes whose parts a scan IN may take)
         private static bool? _shareParts;
         public static bool HasSharePartsFrom => _shareParts ?? (_shareParts = ColumnExists("SharePartsFrom")) ?? false;
+        // database/nexus/89_Stock_Flow_To.sql: Nexus.Stocks.FlowTo (code of the next stock in a flow: STORE-COAT -> STORE-ZINC)
+        private static bool? _flowTo;
+        public static bool HasFlowTo => _flowTo ?? (_flowTo = ColumnExists("FlowTo")) ?? false;
 
         // database/nexus/58_PR_Department_Users.sql: Nexus.DepartmentUsers (UserID -> PR department)
         private static bool? _deptUsers;

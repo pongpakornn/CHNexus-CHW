@@ -17,13 +17,16 @@ type Line = { d: string; color: string; i: number };
 const STEP = 0.9; // seconds per column
 const RUN = [0.12, 0.88]; // part of a step the dot travels (starts after the line begins, arrives as the next column lights up)
 
-export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ariaLabel: string }) {
+// holdAt: play once from column 0 to this column, then stay there with a water-drop ripple (columns after it are muted, no loop)
+export function FlowDiagram({ columns, ariaLabel, holdAt }: { columns: FlowColumn[]; ariaLabel: string; holdAt?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [lines, setLines] = useState<Line[]>([]);
+  const hold = holdAt == null ? null : Math.max(0, Math.min(holdAt, columns.length - 1));
   const [active, setActive] = useState(0);
   const still = useReducedMotion();
+  const relines = hold == null ? 0 : lines.length;
 
   useEffect(() => {
     const el = box.current;
@@ -71,6 +74,7 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
   useEffect(() => {
     if (still || columns.length < 2) return;
     const cycle = (columns.length + 1) * STEP; // every column + one step of rest
+    const endT = hold == null ? 0 : (hold + 1) * STEP; // hold mode: the clock stops here
     const t0 = performance.now();
     let raf = 0;
     let last = -2;
@@ -78,9 +82,11 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
     const lens = new WeakMap<SVGPathElement, number>();
     const lenOf = (p: SVGPathElement) => lens.get(p) ?? (lens.set(p, p.getTotalLength()), lens.get(p)!);
     const tick = (now: number) => {
-      const t = ((now - t0) / 1000) % cycle;
+      const raw = (now - t0) / 1000;
+      const done = hold != null && raw >= endT;
+      const t = hold != null ? Math.min(raw, endT) : raw % cycle;
       const step = Math.floor(t / STEP);
-      const col = step < columns.length ? step : -1;
+      const col = hold != null ? Math.min(step, hold) : step < columns.length ? step : -1;
       if (col !== last) {
         last = col;
         setActive(col);
@@ -94,7 +100,14 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
           if (!path || !trace) return;
           // track of this step: hidden until its step starts, fades in, fades out in the rest step (nothing shown ahead of the packet)
           const since = t / STEP - Number(pk.dataset.i);
-          const rest = t / STEP - columns.length;
+          if (hold != null && Number(pk.dataset.i) >= hold) {
+            // beyond the hold column: faint dashed track only, no dot, no trace
+            path.style.opacity = "0.35";
+            pk.style.opacity = "0";
+            trace.style.opacity = "0";
+            return;
+          }
+          const rest = hold != null ? 0 : t / STEP - columns.length;
           path.style.opacity = since < 0 ? "0" : String(Math.min(1, since * 4) * (rest > 0 ? Math.max(0, 1 - rest / 0.8) : 1));
           const q = since - RUN[0];
           const p = q / (RUN[1] - RUN[0]);
@@ -112,15 +125,15 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
           // trace follows the packet, stays a moment after arriving, then fades before the loop restarts
           trace.setAttribute("stroke-dasharray", String(len));
           trace.setAttribute("stroke-dashoffset", String(len * (1 - e)));
-          const hold = (p - 1) * (RUN[1] - RUN[0]); // steps since arrival
-          trace.style.opacity = String(Math.max(0, hold < 0.5 ? 0.85 : 0.85 * (1 - (hold - 0.5) / 1.2)));
+          const held = (p - 1) * (RUN[1] - RUN[0]); // steps since arrival
+          trace.style.opacity = String(hold != null ? 0.85 : Math.max(0, held < 0.5 ? 0.85 : 0.85 * (1 - (held - 0.5) / 1.2)));
         });
       }
-      raf = requestAnimationFrame(tick);
+      if (!done) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [still, columns.length]);
+  }, [still, columns.length, hold, relines]); // hold mode replays if the lines are measured late
 
   return (
     <div className="fd-scroll">
@@ -146,7 +159,7 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
             ))}
         </svg>
         {columns.map((col, ci) => (
-          <div key={col.key} className="fd-col" style={{ "--ci": ci } as React.CSSProperties}>
+          <div key={col.key} className={`fd-col ${hold != null && ci > hold ? "is-after" : ""}`} style={{ "--ci": ci } as React.CSSProperties}>
             {col.label && (
               <p className={`fd-col-head ${active === ci ? "is-active" : ""}`}>
                 <b>{col.label}</b>
@@ -155,7 +168,13 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
             )}
             <div className="fd-nodes">
               {col.nodes.map((n, ni) => (
-                <div key={n.id} data-node={n.id} className={`fd-node ${n.muted ? "is-muted" : ""} ${!still && active === ci ? "is-active" : ""}`} style={{ "--c": n.color, "--ni": ni } as React.CSSProperties}>
+                <div key={n.id} data-node={n.id} className={`fd-node ${n.muted ? "is-muted" : ""} ${!still && active === ci ? "is-active" : ""} ${hold === ci ? "is-hold" : ""}`} style={{ "--c": n.color, "--ni": ni } as React.CSSProperties}>
+                  {hold === ci && !still && (
+                    <>
+                      <i className="fd-ripple" aria-hidden />
+                      <i className="fd-ripple fd-ripple-2" aria-hidden />
+                    </>
+                  )}
                   {n.icon && <span className="fd-icon">{n.icon}</span>}
                   <div className="min-w-0 flex-1">
                     <p className="fd-title">{n.title}</p>

@@ -1,0 +1,107 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Modal } from "@/components/modals/Modal";
+import { Loading } from "@/components/layout/Page";
+import { FlowDiagram, type FlowColumn } from "@/components/flow/FlowDiagram";
+import { api } from "@/lib/api";
+import type { Product } from "./types";
+
+// 🔀 coating flow (STORE-COAT -> ส่งชุบ -> STORE-ZINC): status chips next to PD CODE + FLOW button that opens the Flow preview
+const nz = (n?: number | null) => Number(n ?? 0);
+
+export function FlowChips({ p, code }: { p: Product; code: string }) {
+  const st = p.flowStage;
+  if (!st) return null;
+  const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-extrabold leading-none";
+  return (
+    <>
+      {st === 3 ? (
+        <span className={`${chip} bg-[#e8f5e9] text-[#2e7d32]`}>✓ เสร็จสมบูรณ์</span>
+      ) : st === 2 ? (
+        <span className={`${chip} bg-[#fff3e0] text-[#b45309]`}>🚚 ส่งชุบแล้ว {nz(p.flowSent).toLocaleString()}</span>
+      ) : (
+        <>
+          <span className={`${chip} bg-[#e8eaf6] text-[#3949ab]`}>📍 AT {code}</span>
+          {nz(p.flowSent) > 0 && <span className={`${chip} bg-[#fff3e0] text-[#b45309]`}>🚚 ส่งชุบ {nz(p.flowSent).toLocaleString()}</span>}
+        </>
+      )}
+    </>
+  );
+}
+
+export function FlowButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="ดู FLOW ของสินค้านี้"
+      className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-accent transition hover:bg-surface-2 active:scale-95"
+    >
+      <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <circle cx="3" cy="8" r="1.6" />
+        <circle cx="13" cy="8" r="1.6" />
+        <path d="M4.8 8h6.4M9 5.8L11.2 8 9 10.2" />
+      </svg>
+      FLOW
+    </button>
+  );
+}
+
+type FlowData = {
+  first: { code: string; name: string };
+  next: { code: string; name: string };
+  part: { partId: number; partCode: string; partB: string; partName: string };
+  atFirst: number;
+  sent: number;
+  done: number;
+  stage: number;
+  lastIn: string | null;
+  lastOut: string | null;
+  lastDone: string | null;
+};
+
+const when = (d: string | null) => (d ? new Date(d).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-");
+
+export function FlowModal({ stkId, part, onClose }: { stkId: string | number; part: Product; onClose: () => void }) {
+  const [d, setD] = useState<FlowData | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let live = true;
+    api<FlowData>(`/store/${stkId}/flow/${part.partId}`)
+      .then((r) => live && setD(r))
+      .catch((e) => live && setErr((e as Error).message || "โหลดไม่สำเร็จ"));
+    return () => {
+      live = false;
+    };
+  }, [stkId, part.partId]);
+
+  const cols = useMemo<FlowColumn[]>(() => {
+    if (!d) return [];
+    const node = (id: string, title: string, sub: string, at: string | null, color: string, icon: string) => ({
+      id,
+      title,
+      sub,
+      meta: <>{when(at)}</>,
+      color,
+      icon,
+    });
+    return [
+      { key: "a", label: "①", nodes: [node("a", d.first.code, `รับเข้า ${nz(d.atFirst).toLocaleString()}`, d.lastIn, "#6366f1", "📍")] },
+      { key: "b", label: "②", nodes: [node("b", "ส่งชุบ", `${nz(d.sent).toLocaleString()} รอกลับ`, d.lastOut, "#f59e0b", "🚚")] },
+      { key: "c", label: "③", nodes: [node("c", d.next.code, `เสร็จสมบูรณ์ · กลับแล้ว ${nz(d.done).toLocaleString()}`, d.lastDone, "#22a559", "✓")] },
+    ];
+  }, [d]);
+
+  return (
+    <Modal open wide title={`FLOW • ${part.partCode}`} onClose={onClose}>
+      {err ? (
+        <p className="py-6 text-center font-bold text-[#dc143c]">โหลดข้อมูล FLOW ไม่สำเร็จ: {err}</p>
+      ) : !d ? (
+        <Loading />
+      ) : (
+        <FlowDiagram columns={cols} holdAt={Math.min(Math.max(d.stage, 1), 3) - 1} ariaLabel={`FLOW ของ ${part.partCode}: ${d.first.code} → ส่งชุบ → ${d.next.code}`} />
+      )}
+    </Modal>
+  );
+}

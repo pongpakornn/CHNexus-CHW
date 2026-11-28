@@ -179,3 +179,46 @@
     transition: none;
   }
 }
+
+/* hold mode (water drop): nodes after the held column are muted; the held column's node gets two expanding rings (transform + opacity only) */
+.fd-col.is-after .fd-node {
+  border-style: dashed;
+  opacity: 0.5;
+}
+.fd-node.is-hold {
+  position: relative;
+  border-color: color-mix(in srgb, var(--c) 60%, var(--line));
+  background: color-mix(in srgb, var(--c) 5%, var(--surface, #fff));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--c) 24%, transparent),
+    0 14px 26px -14px var(--c);
+}
+.fd-ripple {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--c);
+  border-radius: 32px;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: fd-ripple 1.8s ease-out infinite;
+  animation-delay: calc(var(--ci, 0) * 0s + 0.9s);
+}
+.fd-ripple-2 {
+  animation-delay: 1.8s;
+}
+@keyframes fd-ripple {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22, 1.5);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fd-ripple {
+    display: none;
+  }
+}

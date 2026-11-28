@@ -23,6 +23,9 @@ export type Stock = {
   stockGroup?: string | null;
   /** comma-separated stock codes whose parts this stock shares ("STORE-SUB,STORE-FG"); null = none */
   sharePartsFrom?: string | null;
+  /** coating flow: next / previous stock code (COAT -> ZINC); null = not part of a flow */
+  flowTo?: string | null;
+  flowFrom?: string | null;
   cardStyle: string;
   coilRowColumns: string | null;
   columnOrder: string | null;
@@ -85,6 +88,10 @@ export type Product = {
   /** ➕ ค่าช่องกรอกเพิ่มเองที่เปิดแสดง { CF12: "..." } */
   cf?: Record<string, string> | null;
   imageUrl: string | null;
+  /** coating flow: 1 = at the first stock · 2 = sent to plating · 3 = back (done) */
+  flowStage?: 1 | 2 | 3 | null;
+  flowSent?: number | null;
+  flowDone?: number | null;
 };
 
 export type Counts = { total: number; max: number; min: number; noOrder: number } | null;
