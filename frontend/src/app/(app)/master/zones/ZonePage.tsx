@@ -35,15 +35,16 @@ const n0 = (v: number) => v.toLocaleString();
 // zones = units of PRODUCTION PLAN > WORKLOAD (script 82), grouped by their แผนก · no แผนก = OTHER
 const divOf = (z: Zone) => z.division?.trim() || "OTHER";
 
-/** zone flow: Kanban Post -> workstations (parallel) -> line-side store */
+/** zone flow: Kanban Post -> zone -> workstations (parallel, fan-out) -> line-side store (fan-in) */
 function zoneColumns(z: Zone, stations: Station[]): FlowColumn[] {
   const st = stations.filter((s) => s.zoneId === z.id && s.status === "ACTIVE");
   return [
     { key: "k", label: "KANBAN POST", sub: "จุดรับ Kanban", nodes: [{ id: "k", title: "KANBAN", sub: `ZONE ${z.code}`, color: "#7c3aed", icon: "📦" }] },
+    { key: "z", label: "ZONE", sub: "โซนผลิต", nodes: [{ id: "z", title: `ZONE ${z.code}`, sub: z.name ?? undefined, meta: `${st.length} สถานีงาน · 👤 ${z.operators}`, color: "#0891b2", icon: "🏭" }] },
     {
       key: "w",
-      label: `ZONE ${z.code}`,
-      sub: z.name ?? `${st.length} สถานีงาน`,
+      label: "WORKSTATIONS",
+      sub: "สถานีงาน",
       nodes: st.length
         ? st.map((s) => ({ id: `w${s.id}`, title: s.code, sub: s.name ?? s.machine ?? undefined, meta: [s.machine, `👤 ${s.operators} คน`].filter(Boolean).join(" · "), color: "#2563eb", icon: "🧑‍🔧" }))
         : [{ id: "w0", title: "ยังไม่มีสถานีงาน", sub: "เพิ่ม WORKSTATION ของโซนนี้", color: "#94a3b8", icon: "⚠", muted: true }],
