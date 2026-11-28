@@ -260,7 +260,7 @@ export function ZonePage() {
                 title={mode === "edit" ? `✏️ EDIT ${kind}` : mode === "view" ? `👁 VIEW ${kind}` : `＋ REGISTER ${kind}`}
                 actions={
                   mode === "add" ? (
-                    <div className="md-seg" role="tablist" aria-label="ประเภทที่ลงทะเบียน" style={{ "--n": KINDS.indexOf(kind) } as React.CSSProperties}>
+                    <div className="md-seg zn-kinds" role="tablist" aria-label="ประเภทที่ลงทะเบียน" style={{ "--n": KINDS.indexOf(kind) } as React.CSSProperties}>
                       <span className="md-seg-glider" aria-hidden />
                       {KINDS.map((k) => (
                         <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? "is-on" : ""} onClick={() => reset(k)}>

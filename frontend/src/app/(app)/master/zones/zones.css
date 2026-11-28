@@ -222,3 +222,19 @@
     transform: none;
   }
 }
+
+/* ZONE / WORKSTATION / LINE-SIDE STORE switch: wider than the house 330px so "LINE-SIDE STORE" fits its third */
+.md-seg.zn-kinds {
+  min-width: min(480px, 100%);
+}
+.md-seg.zn-kinds button {
+  padding: 0 10px;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .md-seg.zn-kinds button {
+    padding: 0 4px;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+}
