@@ -107,6 +107,18 @@ namespace Nexus.Models
         public string CountUnit { get; set; }
         // group on the Store ALL STOCKS page (script 87): NULL = STORE (MAX-MIN) · COATING · SIDELINE
         public string StockGroup { get; set; }
+        // script 88: comma-separated stock codes (e.g. STORE-SUB,STORE-FG) - a scan IN may take a part of those stocks without registering it here
+        public string SharePartsFrom { get; set; }
+        public string[] ShareCodes => string.IsNullOrWhiteSpace(SharePartsFrom) ? System.Array.Empty<string>()
+            : SharePartsFrom.Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries);
+        /// <summary>normalized SharePartsFrom (upper, distinct, not this stock, max 200) · null = none</summary>
+        public static string NormShare(string v, string ownCode)
+        {
+            var codes = (v ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries)
+                .Select(c => c.ToUpperInvariant()).Where(c => !string.Equals(c, ownCode, System.StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
+            string s = string.Join(",", codes);
+            return s.Length == 0 ? null : s.Length > 200 ? s[..200] : s;
+        }
         public static readonly string[] CountUnits = { "COIL", "LOT", "TAG" };
         public string CoilUnit => CountUnit is "LOT" or "TAG" ? CountUnit : "COIL";
         public string BoxHeader => CountCoil ? $"STOCK ({CoilUnit})" : "STOCK (BOX)";

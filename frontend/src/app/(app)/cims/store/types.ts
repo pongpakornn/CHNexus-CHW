@@ -21,6 +21,8 @@ export type Stock = {
   stockType: string | null;
   /** null = STORE (MAX-MIN) · "COATING" · "SIDELINE" */
   stockGroup?: string | null;
+  /** comma-separated stock codes whose parts this stock shares ("STORE-SUB,STORE-FG"); null = none */
+  sharePartsFrom?: string | null;
   cardStyle: string;
   coilRowColumns: string | null;
   columnOrder: string | null;

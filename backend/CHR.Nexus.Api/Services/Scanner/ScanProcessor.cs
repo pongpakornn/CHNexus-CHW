@@ -458,7 +458,7 @@ public sealed class ScanProcessor
 
         if (stock == null)
         {
-            var resolved = ResolveStock(false, false, matchedFmt, codes, rawBarcodeFull, out var stop);
+            var resolved = ResolveStock(false, false, matchedFmt, codes, rawBarcodeFull, out var stop, allowShare: false);   // RETURN: never into a coating (share) stock
             if (stop != null) return stop;
             stock = resolved;
         }
@@ -588,7 +588,7 @@ public sealed class ScanProcessor
         return null;
     }
 
-    private StockModel ResolveStock(bool isOut, bool isPickList, BarcodeFormatModel supplierFmt, List<string> codes, string rawBarcode, out ScanResult stop)
+    private StockModel ResolveStock(bool isOut, bool isPickList, BarcodeFormatModel supplierFmt, List<string> codes, string rawBarcode, out ScanResult stop, bool allowShare = true)
     {
         stop = null;
         var part = FindPartByCodes(supplierFmt, codes);
@@ -603,6 +603,16 @@ public sealed class ScanProcessor
         var candidates = scope.Where(s => memberIds.Contains(s.StkId)
                                        && (isOut ? s.CanScanOut : s.CanScanIn)
                                        && CheckChannel(s, isOut, isPickList, supplierFmt) == null).ToList();
+
+        // 🔗 script 88 (STORE-COAT / STORE-ZINC): scan IN may also go to a scope stock whose SharePartsFrom lists a stock the part is in
+        //    (no registration needed: sp_Stock_AddQty adds the part's row in that stock on the first IN) · OUT / RETURN stay member-only
+        //    only when no member stock in the scope takes it, so a normal SUB / FG scan still saves straight away (no stock chooser)
+        if (!isOut && allowShare && candidates.Count == 0)
+        {
+            var memberCodes = _scope.AllStocks.Where(s => memberIds.Contains(s.StkId)).Select(s => s.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            candidates.AddRange(scope.Where(s => !memberIds.Contains(s.StkId) && s.CanScanIn && s.ShareCodes.Any(memberCodes.Contains)
+                                              && CheckChannel(s, false, isPickList, supplierFmt) == null));
+        }
 
         int? deductSrc = DeductSourceFor(supplierFmt);
         if (!isOut && deductSrc != null && candidates.Count > 1)

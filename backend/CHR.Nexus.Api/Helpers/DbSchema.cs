@@ -512,9 +512,12 @@ namespace Nexus.Helpers
         private static bool? _countUnit;
         public static bool HasCountUnit => _countUnit ?? (_countUnit = ColumnExists("CountUnit")) ?? false;
 
-        // database/nexus/87_Stock_Group.sql: Nexus.Stocks.StockGroup (sidebar group: NULL / COATING / SIDELINE)
+        // database/nexus/87_Stock_Group.sql: Nexus.Stocks.StockGroup (ALL STOCKS section: NULL / COATING / SIDELINE)
         private static bool? _stockGroup;
         public static bool HasStockGroup => _stockGroup ?? (_stockGroup = ColumnExists("StockGroup")) ?? false;
+        // database/nexus/88_Stock_Zinc_Share_Parts.sql: Nexus.Stocks.SharePartsFrom (stock codes whose parts a scan IN may take)
+        private static bool? _shareParts;
+        public static bool HasSharePartsFrom => _shareParts ?? (_shareParts = ColumnExists("SharePartsFrom")) ?? false;
 
         // database/nexus/58_PR_Department_Users.sql: Nexus.DepartmentUsers (UserID -> PR department)
         private static bool? _deptUsers;
