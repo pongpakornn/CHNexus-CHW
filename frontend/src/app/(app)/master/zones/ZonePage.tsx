@@ -8,7 +8,7 @@ import { useToast } from "@/components/notifications/Toasts";
 import { RowAction, RowActions } from "@/components/button-action/RowAction";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Select } from "@/components/dropdowns/Select";
-import { GroupRow, useCollapsed } from "@/components/tables/GroupRow";
+import { useCollapsed } from "@/components/tables/GroupRow";
 import { FlowDiagram, type FlowColumn } from "@/components/flow/FlowDiagram";
 import { api } from "@/lib/api";
 import { stamp } from "@/lib/format";
@@ -379,106 +379,102 @@ export function ZonePage() {
             {groups.length === 0 ? (
               <Empty>{zones.length ? "ไม่พบรายการที่ค้นหา" : "ยังไม่มี ZONE · เริ่มจากลงทะเบียน ZONE ด้านบน"}</Empty>
             ) : (
-              <div className="overflow-auto">
-                <table className="data-table t-center w-full">
-                  <thead className="sticky top-0 z-10">
-                    <tr>
-                      <th className="w-14 text-center">NO.</th>
-                      <th>ZONE / WORKSTATION</th>
-                      <th>NAME</th>
-                      <th>MACHINE / LINE-SIDE STORE</th>
-                      <th>OPERATORS</th>
-                      <th>STATUS</th>
-                      <th>UPDATE DATE</th>
-                      <th>ACTION</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sections.map(([d, rows]) => (
-                      <Fragment key={`d:${d}`}>
-                        <GroupRow colSpan={8} label="แผนก" value={d} count={rows.length} collapsed={collapsed.has(`d:${d}`)} onToggle={() => toggle(`d:${d}`)} />
-                        {!collapsed.has(`d:${d}`) &&
-                          rows.map(({ z, items }, gi) => (
-                            <Fragment key={z.id}>
-                              <tr className={`zn-zone ${z.status === "INACTIVE" ? "opacity-60" : ""} ${kind === "ZONE" && editId === z.id ? "is-picked" : ""}`}>
-                                <td data-l="NO." className="text-center font-bold">
-                                  {gi + 1}
-                                </td>
-                                <td data-l="ZONE" className="text-left">
-                                  <button type="button" className="zn-toggle" aria-expanded={!collapsed.has(String(z.id))} onClick={() => toggle(String(z.id))}>
-                                    <span aria-hidden>{collapsed.has(String(z.id)) ? "▸" : "▾"}</span>
-                                    <b className="font-mono">ZONE {z.code}</b>
+              <div className="zn-list">
+                {sections.map(([d, rows]) => {
+                  const dOpen = !collapsed.has(`d:${d}`);
+                  return (
+                    <section key={`d:${d}`} className="zn-sec">
+                      <button type="button" className="grp-row zn-grp" onClick={() => toggle(`d:${d}`)} aria-expanded={dOpen}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src="/images/store/warehouse.webp" alt="" className="size-7" draggable={false} />
+                        <span className="text-sm font-bold">แผนก :</span>
+                        <span className="text-[15px] font-extrabold">{d || "-"}</span>
+                        <span className="grp-count ml-3 rounded-full bg-[#4f46e5] px-3 py-1 text-[10px] font-bold text-white shadow-[0_4px_10px_-6px_#4f46e5]">{rows.length.toLocaleString()} ITEMS</span>
+                        <span className={`group-chev ml-auto mr-4 ${dOpen ? "is-open" : ""}`} aria-hidden>
+                          <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M6 3.5L10.5 8 6 12.5" />
+                          </svg>
+                        </span>
+                      </button>
+                      {dOpen && (
+                        <div className="zn-grid">
+                          {rows.map(({ z, items }) => {
+                            const open = !collapsed.has(String(z.id));
+                            return (
+                              <article key={z.id} className={`zn-card ${z.status === "INACTIVE" ? "opacity-60" : ""} ${kind === "ZONE" && editId === z.id ? "is-picked" : ""}`}>
+                                <header className="zn-head">
+                                  <div className="min-w-0">
+                                    <b className="font-mono text-[15px]">ZONE {z.code}</b>
+                                    <div className="zn-name">{z.name || <span className="text-ink-soft">-</span>}</div>
+                                  </div>
+                                  <span className={`md-status shrink-0 ${z.status === "ACTIVE" ? "is-on" : ""}`}>{z.status}</span>
+                                </header>
+                                <div className="zn-chips">
+                                  <span className="zn-chip">🏭 {n0(z.stations)} สถานีงาน</span>
+                                  <span className="zn-chip">👤 {n0(z.operators)} OPERATORS</span>
+                                  {z.storeCode ? <span className="zn-store">🏬 {z.storeCode}</span> : <span className="zn-chip text-ink-soft">🏬 ยังไม่กำหนด</span>}
+                                </div>
+                                <div className="zn-date" title={z.updatedBy ? `โดย ${z.updatedBy}` : undefined}>
+                                  UPDATE DATE · {stamp(z.updatedDate)}
+                                </div>
+                                <RowActions className="zn-acts">
+                                  <button type="button" className="zn-pill" onClick={() => setPreview(z.id)} title="PREVIEW FLOW ของโซน">
+                                    👁 PREVIEW
                                   </button>
-                                </td>
-                                <td data-l="NAME" className="font-bold">
-                                  {z.name || <span className="text-ink-soft">-</span>}
-                                  <div className="text-[11px] font-bold text-ink-soft">{n0(z.stations)} สถานีงาน</div>
-                                </td>
-                                <td data-l="LINE-SIDE STORE">{z.storeCode ? <span className="zn-store">🏬 {z.storeCode}</span> : <span className="text-ink-soft">ยังไม่กำหนด</span>}</td>
-                                <td data-l="OPERATORS" className="font-mono font-bold">
-                                  {n0(z.operators)}
-                                </td>
-                                <td data-l="STATUS">
-                                  <span className={`md-status ${z.status === "ACTIVE" ? "is-on" : ""}`}>{z.status}</span>
-                                </td>
-                                <td data-l="UPDATE DATE" className="whitespace-nowrap font-mono text-xs" title={z.updatedBy ? `โดย ${z.updatedBy}` : undefined}>
-                                  {stamp(z.updatedDate)}
-                                </td>
-                                <td data-l="ACTION">
-                                  <RowActions>
-                                    <button type="button" className="zn-pill" onClick={() => setPreview(z.id)} title="PREVIEW FLOW ของโซน">
-                                      👁 PREVIEW
+                                  {can.add && (
+                                    <button type="button" className="zn-pill is-blue" onClick={() => addStationTo(z)} title="เพิ่มสถานีงานในโซนนี้">
+                                      ＋ STATION
                                     </button>
-                                    {can.add && (
-                                      <button type="button" className="zn-pill is-blue" onClick={() => addStationTo(z)} title="เพิ่มสถานีงานในโซนนี้">
-                                        ＋ STATION
-                                      </button>
+                                  )}
+                                  <RowAction kind="view" active={kind === "ZONE" && editId === z.id && mode === "view"} onClick={() => openZone(z, "view")} />
+                                  {can.edit && <RowAction kind="edit" active={kind === "ZONE" && editId === z.id && mode === "edit"} onClick={() => openZone(z, "edit")} />}
+                                  {can.delete && <RowAction kind="delete" title={z.stations ? "ยังมีสถานีงานในโซน ลบไม่ได้" : "DELETE"} onClick={() => remove("ZONE", z.id, z.code)} />}
+                                </RowActions>
+                                <button type="button" className="zn-toggle" aria-expanded={open} onClick={() => toggle(String(z.id))}>
+                                  {n0(items.length)} สถานีงาน <span className={`zn-caret ${open ? "is-open" : ""}`} aria-hidden>▾</span>
+                                </button>
+                                <div className={`zn-fold ${open ? "is-open" : ""}`} inert={!open}>
+                                  <div className="zn-fold-in">
+                                    {items.length === 0 ? (
+                                      <div className="zn-empty">ยังไม่มีสถานีงาน · กด ＋ STATION</div>
+                                    ) : (
+                                      <ul className="zn-sts">
+                                        {items.map((s) => (
+                                          <li key={s.id} className={`zn-st ${s.status === "INACTIVE" ? "opacity-60" : ""} ${kind === "WORKSTATION" && editId === s.id ? "is-picked" : ""}`}>
+                                            <div className="zn-st-main">
+                                              <b className="font-mono">{s.code}</b>
+                                              <span className="zn-st-name" title={s.name ?? undefined}>
+                                                {s.name || "-"}
+                                              </span>
+                                              <div className="zn-st-meta">
+                                                {s.machine && (
+                                                  <span className="font-mono" title={s.machineName ?? undefined}>
+                                                    ⚙ {s.machine}
+                                                  </span>
+                                                )}
+                                                <span className="font-mono">👤 {n0(s.operators)}</span>
+                                                <span className={`md-status ${s.status === "ACTIVE" ? "is-on" : ""}`}>{s.status}</span>
+                                              </div>
+                                            </div>
+                                            <RowActions className="zn-acts">
+                                              <RowAction kind="view" active={kind === "WORKSTATION" && editId === s.id && mode === "view"} onClick={() => openStation(s, "view")} />
+                                              {can.edit && <RowAction kind="edit" active={kind === "WORKSTATION" && editId === s.id && mode === "edit"} onClick={() => openStation(s, "edit")} />}
+                                              {can.delete && <RowAction kind="delete" onClick={() => remove("WORKSTATION", s.id, s.code)} />}
+                                            </RowActions>
+                                          </li>
+                                        ))}
+                                      </ul>
                                     )}
-                                    <RowAction kind="view" active={kind === "ZONE" && editId === z.id && mode === "view"} onClick={() => openZone(z, "view")} />
-                                    {can.edit && <RowAction kind="edit" active={kind === "ZONE" && editId === z.id && mode === "edit"} onClick={() => openZone(z, "edit")} />}
-                                    {can.delete && <RowAction kind="delete" title={z.stations ? "ยังมีสถานีงานในโซน ลบไม่ได้" : "DELETE"} onClick={() => remove("ZONE", z.id, z.code)} />}
-                                  </RowActions>
-                                </td>
-                              </tr>
-                              {!collapsed.has(String(z.id)) &&
-                                items.map((s) => (
-                                  <tr key={`s${s.id}`} className={`zn-station ${s.status === "INACTIVE" ? "opacity-60" : ""} ${kind === "WORKSTATION" && editId === s.id ? "is-picked" : ""}`}>
-                                    <td data-l="NO." className="text-center text-ink-soft">
-                                      ↳
-                                    </td>
-                                    <td data-l="WORKSTATION" className="text-left font-mono font-extrabold">
-                                      {s.code}
-                                    </td>
-                                    <td data-l="NAME" className="font-semibold">
-                                      {s.name || <span className="text-ink-soft">-</span>}
-                                    </td>
-                                    <td data-l="MACHINE" title={s.machineName ?? undefined}>
-                                      {s.machine ? <span className="font-mono">⚙ {s.machine}</span> : <span className="text-ink-soft">-</span>}
-                                    </td>
-                                    <td data-l="OPERATORS" className="font-mono">
-                                      👤 {n0(s.operators)}
-                                    </td>
-                                    <td data-l="STATUS">
-                                      <span className={`md-status ${s.status === "ACTIVE" ? "is-on" : ""}`}>{s.status}</span>
-                                    </td>
-                                    <td data-l="UPDATE DATE" className="whitespace-nowrap font-mono text-xs" title={s.updatedBy ? `โดย ${s.updatedBy}` : undefined}>
-                                      {stamp(s.updatedDate)}
-                                    </td>
-                                    <td data-l="ACTION">
-                                      <RowActions>
-                                        <RowAction kind="view" active={kind === "WORKSTATION" && editId === s.id && mode === "view"} onClick={() => openStation(s, "view")} />
-                                        {can.edit && <RowAction kind="edit" active={kind === "WORKSTATION" && editId === s.id && mode === "edit"} onClick={() => openStation(s, "edit")} />}
-                                        {can.delete && <RowAction kind="delete" onClick={() => remove("WORKSTATION", s.id, s.code)} />}
-                                      </RowActions>
-                                    </td>
-                                  </tr>
-                                ))}
-                            </Fragment>
-                          ))}
-                      </Fragment>
-                    ))}
-                  </tbody>
-                </table>
+                                  </div>
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
               </div>
             )}
           </Card>
