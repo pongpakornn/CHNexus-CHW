@@ -18,14 +18,14 @@ const HEAD: Record<(typeof FLAGS)[number], string> = { view: "VIEW", add: "ADD",
 //   ระบบใหม่ = เพิ่มกลุ่มที่นี่ (SystemID ที่ไม่อยู่ในกลุ่มไหน = กลุ่ม OTHER ท้ายสุด)
 type Grp = { key: string; title: string; sub: string; color: string; icon: string; ids?: string[] };
 export const GROUPS: Grp[] = [
-  { key: "CIMS", title: "CIMS", sub: "CHR Inventory Management · Dashboard · Store · Scanner · Pick List · Max-Min · Forecast · PR", color: "#6750a4", icon: "/icons/StoreMaxMin.png", ids: ["DASHBOARD", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "ForecastOrder", "PR"] },
+  { key: "CIMS", title: "CIMS", sub: "CHR Inventory Management · Dashboard · Store · Scanner · Pick List · Max-Min · PR", color: "#6750a4", icon: "/icons/StoreMaxMin.png", ids: ["DASHBOARD", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "PR"] },
   { key: "STOCK", title: "CIMS • STOCKS", sub: "สิทธิ์รายคลัง (ดู / Import / แก้ Max-Min)", color: "#0ea5e9", icon: "/icons/StoreWarehouse.png" },
-  { key: "MASTER", title: "MASTER DATA", sub: "Customer · Supplier · Product Control", color: "#2563eb", icon: "/icons/ProductControl.png", ids: ["MasterData", "ProductControl"] },
+  { key: "MASTER", title: "MASTER DATA", sub: "Customer · Supplier · Product Control · Kanban Management · Forecast / Order / Delivery", color: "#2563eb", icon: "/icons/ProductControl.png", ids: ["MasterData", "ProductControl", "ForecastOrder"] },
   { key: "EDP", title: "EDP PLANNING", sub: "Dashboard · Plan Submission · EDP Planning · Plan Setting", color: "#7c3aed", icon: "/icons/ForecastOrder.png", ids: ["EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting"] },
   { key: "PP", title: "PRODUCTION PLAN", sub: "Dashboard · Capacity (M/C Actual) · Master Data › Production Plan STD", color: "#0d9488", icon: "/icons/DashboardChart.png", ids: ["PpDashboard", "PpCapacity", "PpSetup"] },
   { key: "CHEM", title: "CHEMICAL CONTROL", sub: "Inspection Record · Control Chart · Parameter Setup (ลงลายเซ็นตาม SIGN FLOW)", color: "#2563eb", icon: "/icons/DashboardChart.png", ids: ["ChemRecord", "ChemSetup"] },
   { key: "PC", title: "PC DIGITAL WORKSPACE", sub: "Work Order Follow · Dashboard · Setup Flow (อนุมัติ)", color: "#4f46e5", icon: "/icons/ForecastOrder.png", ids: ["PC_WOF"] },
-  { key: "MFG", title: "MANUFACTURING", sub: "Kanban · Dashboard · Kanban Management · สะสม / รับยอด · สั่งผลิต", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_KANBAN"] },
+  { key: "MFG", title: "MANUFACTURING", sub: "Kanban · Dashboard · Kanban Board · สะสม / รับยอด · สั่งผลิต", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_KANBAN"] },
   { key: "ADMIN", title: "USER MANAGEMENT", sub: "ผู้ใช้ · สิทธิ์ · Activity Log", color: "#4f46e5", icon: "/icons/management.png", ids: ["UserManagement", "ActivityLog"] },
   { key: "OTHER", title: "OTHER", sub: "ระบบอื่น ๆ", color: "#71717a", icon: "/icons/Systems.png" },
 ];

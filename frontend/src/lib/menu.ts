@@ -83,6 +83,8 @@ export const MASTER_ITEM: MenuItem = {
     { href: "/master/molds", label: "Mold Information", title: "PRODUCT CONTROL • MOLD INFORMATION", icon: "/icons/Capacity.png", can: "masterData" },
     // 🏭 ZONE & WORKSTATION INFORMATION (script 74): production zones · workstations · line-side stores (used by Kanban Set Flow)
     { href: "/master/zones", label: "Zone & Workstation", title: "PRODUCT CONTROL • ZONE & WORKSTATION INFORMATION", icon: "/icons/StoreWarehouse.png", can: "masterData" },
+    // 📋 KANBAN MANAGEMENT (ย้ายมาจาก Manufacturing): ข้อมูลกลางของการ์ด Kanban · สิทธิ์ MASTER DATA
+    { href: "/master/kanban", label: "Kanban Management", title: "MASTER DATA • KANBAN MANAGEMENT", icon: "/icons/Kanban.png", can: "masterData" },
     // 📦 FORECAST / ORDER / DELIVERY (ย้ายมาจาก CIMS): ข้อมูลกลางที่ CIMS (Max-Min) และ Production Plan (PCS) ใช้ร่วมกัน
     { href: "/master/forecast", label: "Forecast / Order", title: "MASTER DATA • FORECAST / ORDER / DELIVERY", icon: "/icons/ForecastOrder.png", can: "forecast", caption: "Planning" },
     // 📅 WORKDAYS (ย้ายมาจาก CIMS › Max-Min Calculator): ลูกค้า · บริษัท
@@ -267,7 +269,6 @@ export const MFG: SystemDef = {
       children: [
         { href: "/mfg/kanban", label: "Dashboard", title: "KANBAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban", caption: "Kanban" },
         { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanban" },
-        { href: "/mfg/kanban/set", label: "Kanban Management", title: "KANBAN • KANBAN MANAGEMENT", icon: "/icons/Kanban.png", can: "mfgKanban" },
         { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanban" },
         { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
       ],

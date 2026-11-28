@@ -92,7 +92,11 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
           const path = root.querySelector<SVGPathElement>(`path[data-k="${k}"]`);
           const trace = root.querySelector<SVGPathElement>(`path[data-t="${k}"]`);
           if (!path || !trace) return;
-          const q = t / STEP - Number(pk.dataset.i) - RUN[0];
+          // track of this step: hidden until its step starts, fades in, fades out in the rest step (nothing shown ahead of the packet)
+          const since = t / STEP - Number(pk.dataset.i);
+          const rest = t / STEP - columns.length;
+          path.style.opacity = since < 0 ? "0" : String(Math.min(1, since * 4) * (rest > 0 ? Math.max(0, 1 - rest / 0.8) : 1));
+          const q = since - RUN[0];
           const p = q / (RUN[1] - RUN[0]);
           if (p < 0) {
             pk.style.opacity = "0";
@@ -128,7 +132,7 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
             </marker>
           </defs>
           {lines.map((l, i) => (
-            <path key={i} data-k={i} d={l.d} className="fd-line" markerEnd="url(#fd-arrow)" />
+            <path key={i} data-k={i} d={l.d} className="fd-line" markerEnd="url(#fd-arrow)" style={still ? undefined : { opacity: 0 }} />
           ))}
           {lines.map((l, i) => (
             <path key={`t${i}`} data-t={i} d={l.d} className="fd-trace" style={{ stroke: l.color, opacity: still ? 0.55 : 0 }} />

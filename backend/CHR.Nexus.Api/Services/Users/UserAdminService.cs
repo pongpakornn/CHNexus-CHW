@@ -93,7 +93,7 @@ namespace Nexus.Services
             ("DASHBOARD",   "Dashboard",                  "VIEW = open the page"),
             ("StoreMaxMin", "Store(Max-Min)",            "VIEW = open + stocks (read only)  •  ADD = add stock / barcode format  •  EDIT = stock settings / barcode formats  •  DEL = delete stock"),
             ("MultiScanner", "Multi-Scanner",              "VIEW = open + scan (stocks + DISPLAY: ▸ SCAN STOCKS + DISPLAY below)  •  DEL = adjust scan  •  APPROVE = NOT DEDUCTED action (approve / register / delete)"),
-            ("MasterData",  "Master Data (Customer / Supplier)", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive  •  DEL = delete (unused codes only)"),
+            ("MasterData",  "Master Data (Customer / Supplier / Kanban Management)", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive  •  DEL = delete (unused codes only)"),
             ("ProductControl", "Master Data › Product Control", "VIEW = open + export QR  •  ADD = register / import  •  EDIT = edit / show-hide / image  •  DEL = delete"),
             ("EdpSubmission",  "EDP › Plan Submission",   "VIEW = open  •  EDIT = mark success / edit card / drag swap / finish shift"),
             ("EdpPlanning",    "EDP › EDP Planning",      "VIEW = open + export  •  EDIT = operator / remark / done"),
@@ -610,8 +610,8 @@ namespace Nexus.Services
         // กลุ่มระบบแบบเดียวกับหน้า PERMISSION (CIMS / MASTER DATA / EDP / PRODUCTION PLAN / CHEMICAL / USER MANAGEMENT)
         private static readonly (string Group, string[] Ids)[] PermGroups =
         {
-            ("CIMS", new[] { "DASHBOARD", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "ForecastOrder", "PR" }),
-            ("MASTER DATA", new[] { "MasterData", "ProductControl" }),
+            ("CIMS", new[] { "DASHBOARD", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "PR" }),
+            ("MASTER DATA", new[] { "MasterData", "ProductControl", "ForecastOrder" }),
             ("EDP PLANNING", new[] { "EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting" }),
             ("PRODUCTION PLAN", new[] { "PpDashboard", "PpCapacity", "PpSetup" }),
             ("CHEMICAL CONTROL", new[] { "ChemRecord", "ChemSetup" }),
