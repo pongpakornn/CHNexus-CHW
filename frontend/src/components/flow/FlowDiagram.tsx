@@ -74,7 +74,7 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
     const t0 = performance.now();
     let raf = 0;
     let last = -2;
-    // light on slow PCs: path lengths measured once per path (not every frame), no SVG filters, only transform-free attribute moves
+    // light on slow PCs: path lengths measured once per path (not every frame), no SVG filters, only attribute moves
     const lens = new WeakMap<SVGPathElement, number>();
     const lenOf = (p: SVGPathElement) => lens.get(p) ?? (lens.set(p, p.getTotalLength()), lens.get(p)!);
     const tick = (now: number) => {
@@ -87,19 +87,29 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
       }
       const root = svg.current;
       if (root) {
-        root.querySelectorAll<SVGCircleElement>("circle[data-i]").forEach((dot) => {
-          const path = root.querySelector<SVGPathElement>(`path[data-k="${dot.dataset.k}"]`);
-          if (!path) return;
-          const p = (t / STEP - Number(dot.dataset.i) - RUN[0]) / (RUN[1] - RUN[0]);
-          if (p < 0 || p > 1) {
-            dot.style.opacity = "0";
+        root.querySelectorAll<SVGGElement>("g[data-i]").forEach((pk) => {
+          const k = pk.dataset.k;
+          const path = root.querySelector<SVGPathElement>(`path[data-k="${k}"]`);
+          const trace = root.querySelector<SVGPathElement>(`path[data-t="${k}"]`);
+          if (!path || !trace) return;
+          const q = t / STEP - Number(pk.dataset.i) - RUN[0];
+          const p = q / (RUN[1] - RUN[0]);
+          if (p < 0) {
+            pk.style.opacity = "0";
+            trace.style.opacity = "0";
             return;
           }
-          const e = 1 - Math.pow(1 - p, 3); // ease-out: fast start, soft arrival
-          const pt = path.getPointAtLength(e * lenOf(path));
-          dot.setAttribute("cx", String(pt.x));
-          dot.setAttribute("cy", String(pt.y));
-          dot.style.opacity = p > 0.92 ? String((1 - p) / 0.08) : "1";
+          const len = lenOf(path);
+          const pc = Math.min(p, 1);
+          const e = 1 - Math.pow(1 - pc, 3); // ease-out: fast start, soft arrival
+          const pt = path.getPointAtLength(e * len);
+          pk.setAttribute("transform", `translate(${pt.x} ${pt.y})`);
+          pk.style.opacity = p > 1 ? "0" : p > 0.92 ? String((1 - p) / 0.08) : "1";
+          // trace follows the packet, stays a moment after arriving, then fades before the loop restarts
+          trace.setAttribute("stroke-dasharray", String(len));
+          trace.setAttribute("stroke-dashoffset", String(len * (1 - e)));
+          const hold = (p - 1) * (RUN[1] - RUN[0]); // steps since arrival
+          trace.style.opacity = String(Math.max(0, hold < 0.5 ? 0.85 : 0.85 * (1 - (hold - 0.5) / 1.2)));
         });
       }
       raf = requestAnimationFrame(tick);
@@ -114,17 +124,21 @@ export function FlowDiagram({ columns, ariaLabel }: { columns: FlowColumn[]; ari
         <svg ref={svg} className="fd-lines" width={size.w} height={size.h} aria-hidden>
           <defs>
             <marker id="fd-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-              <path d="M0,0 L8,4 L0,8 z" fill="#6366f1" />
+              <path d="M0,0 L8,4 L0,8 z" fill="#6366f1" fillOpacity={0.55} />
             </marker>
           </defs>
           {lines.map((l, i) => (
-            <path key={i} data-k={i} d={l.d} pathLength={1} className="fd-line" markerEnd="url(#fd-arrow)" style={{ "--li": l.i } as React.CSSProperties} />
+            <path key={i} data-k={i} d={l.d} className="fd-line" markerEnd="url(#fd-arrow)" />
           ))}
-          {/* moving lines: a soft dashed stream on top of each line */}
-          {!still && lines.map((l, i) => <path key={`f${i}`} d={l.d} className="fd-flow" style={{ "--li": l.i } as React.CSSProperties} />)}
+          {lines.map((l, i) => (
+            <path key={`t${i}`} data-t={i} d={l.d} className="fd-trace" style={{ stroke: l.color, opacity: still ? 0.55 : 0 }} />
+          ))}
           {!still &&
             lines.map((l, i) => (
-              <circle key={`d${i}`} data-i={l.i} data-k={i} r={5} className="fd-dot" style={{ "--c": l.color, opacity: 0 } as React.CSSProperties} />
+              <g key={`d${i}`} data-i={l.i} data-k={i} className="fd-packet" style={{ "--c": l.color, opacity: 0 } as React.CSSProperties}>
+                <circle r={11} className="fd-glow" />
+                <circle r={4.5} className="fd-dot" />
+              </g>
             ))}
         </svg>
         {columns.map((col, ci) => (
