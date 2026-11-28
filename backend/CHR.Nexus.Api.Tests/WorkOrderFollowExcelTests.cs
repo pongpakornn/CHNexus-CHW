@@ -32,3 +32,46 @@ public class WorkOrderFollowExcelTests
     [InlineData(" a_b.c ", "abc")]
     public void NormQ_IgnoresSeparators(string input, string expected) => Assert.Equal(expected, WorkOrderFollowExcel.NormQ(input));
 }
+
+public class DeliveryScheduleParserTests
+{
+    [Fact]
+    public void ReadsFourKindsPoOrderAndSkipsFormAndHidden()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"ds_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using (var wb = new ClosedXML.Excel.XLWorkbook())
+            {
+                wb.Worksheets.Add("FORM").Cell(3, 2).Value = "PART NO.";
+                wb.Worksheets.Add("OLD").Hide();
+                var ws = wb.Worksheets.Add("ACME ");
+                string[] h = { "NO.", "PART NO.", "P/O", "ORDER", "STEP", "DATE" };
+                for (int i = 0; i < h.Length; i++) ws.Cell(3, i + 1).Value = h[i];
+                for (int d = 1; d <= 31; d++) ws.Cell(3, 6 + d).Value = d;
+                string[] k = { "PLAN", "ACTL", "BAL", "STOCK" };
+                for (int p = 0; p < 2; p++)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        int r = 4 + p * 4 + i;
+                        ws.Cell(r, 6).Value = k[i];
+                        if (i == 0) { ws.Cell(r, 2).Value = "P" + p; ws.Cell(r, 3).Value = "PO-" + p; ws.Cell(r, 4).Value = 100; }
+                        ws.Cell(r, 7).Value = 10 * (i + 1);
+                        if (i == 2) ws.Cell(r, 8).Value = -5;
+                    }
+                ws.Cell(12, 2).Value = "P0"; ws.Cell(12, 6).Value = "PLAN"; ws.Cell(12, 7).Value = 999; // repeated part (another P/O line) -> own block
+                ws.Cell(16, 2).Value = "TOTAL"; ws.Cell(16, 6).Value = "PLAN"; ws.Cell(16, 7).Value = 5000; // sheet total -> skipped
+                wb.SaveAs(path);
+            }
+            var res = WorkOrderFollowExcel.ReadDeliverySchedule(path, 30);
+            Assert.Equal(3, res.Count);
+            Assert.Equal(999m, res[2].Kinds["PLAN"][1]); Assert.Equal(new[] { 0, 1, 2 }, res.Select(x => x.SortNo));
+            Assert.All(res, x => Assert.Equal("ACME", x.Sheet));
+            var a = res[0];
+            Assert.Equal("P0", a.PartNo); Assert.Equal("PO-0", a.Po); Assert.Equal(100m, a.Order);
+            Assert.Equal(4, a.Kinds.Count);
+            Assert.Equal(10m, a.Kinds["PLAN"][1]); Assert.Equal(40m, a.Kinds["STOCK"][1]); Assert.Equal(-5m, a.Kinds["BAL"][2]);
+        }
+        finally { File.Delete(path); }
+    }
+}

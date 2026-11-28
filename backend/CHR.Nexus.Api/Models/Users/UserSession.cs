@@ -94,6 +94,10 @@ namespace Nexus.Models
         public bool CanAddPcWof => CanViewPcWof && P("PC_WOF", p => p.CanAdd);
         public bool CanApprovePcWof => CanViewPcWof && P("PC_WOF", p => p.CanApprove);
 
+        // DELIVERY & LOGISTICS › DELIVERY SCHEDULE (schema LG) - LG_DELIVERY : VIEW = open / export · ADD = import
+        public bool CanViewLgDelivery => P("LG_DELIVERY", p => p.CanView);
+        public bool CanAddLgDelivery => CanViewLgDelivery && P("LG_DELIVERY", p => p.CanAdd);
+
         // MANUFACTURING › KANBAN CONTROL (schema Kanban, script 72) - MFG_KANBAN
         //   VIEW = dashboard + pages · ADD = set kanban / add scan / receive / order · EDIT = edit kanban / set flow / target + auto · DEL = delete kanban / scan / order / return
         public bool CanViewKanban => P("MFG_KANBAN", p => p.CanView);

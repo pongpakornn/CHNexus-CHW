@@ -231,6 +231,10 @@ namespace Nexus.Helpers
                                                        && TableExists("PC.WoApprovals") == true
                                                        && ColumnIn("PC.WoItems", "ToMonth") == true);
 
+        // database/nexus/91_Lg_Delivery_Schedule.sql: Delivery & Logistics > DELIVERY SCHEDULE (schema LG)
+        private static bool _lgDelivery;
+        public static bool HasLgDelivery => _lgDelivery || (_lgDelivery = TableExists("LG.DsFiles") == true && TableExists("LG.DsRows") == true);
+
         // 🗂 MASTER DATA (24_Master_Data.sql): Master.Customers / Master.Suppliers (Schema ของระบบ)
         private static bool _master;
         public static bool HasMasterData => _master || (_master = TableExists("Master.Customers") == true && TableExists("Master.Suppliers") == true);
