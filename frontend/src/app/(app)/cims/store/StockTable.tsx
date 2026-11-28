@@ -19,6 +19,7 @@ import { MinReportMenu } from "./MinReport";
 import { Layout3DButton } from "./Layout3DButton";
 import { ManageDock } from "./ManageDock";
 import { PickingExport, type PickData, type PickingReq } from "@/app/(app)/master/product/PickingExport";
+import { PickListModal } from "./PickListModal";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
 import { AddCoilModal, AdjustCoilModal, EditCoilModal, ManageBar, ManageHistoryModal, type ManageMode } from "./CoilManage";
@@ -141,6 +142,8 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   // 🏷 QR PICK LIST of ticked / listed review rows: cards come ready from the server (no re-fetch in PickingExport)
   const [pentaPick, setPentaPick] = useState<{ req: PickingReq; data: PickData } | null>(null);
   const pentaSource = useMemo(() => (pentaPick ? () => Promise.resolve(pentaPick.data) : undefined), [pentaPick]);
+  const [pickOpen, setPickOpen] = useState(false); // PRINT PICK LIST selection modal
+  const [reprint, setReprint] = useState<PickingReq | null>(null);
   const rowsRef = useRef<Product[] | null>(null);
   const coilsRef = useRef(coils);
   const showCoilsRef = useRef(showCoils);
@@ -751,6 +754,14 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       icon: "export",
       onClick: () => download(`/store/${stkId}/export`, { key: k, cat, filter }).catch((e) => toast.show("ERROR", e.message, "error")),
     },
+    {
+      key: "picklist",
+      title: "PRINT PICK LIST",
+      detail: "เลือกรายการในคลังนี้แล้วพิมพ์ป้าย Pick List ใหม่ รูปแบบ QR / Barcode เดียวกับป้ายเดิม สำหรับกล่องที่ป้ายหาย",
+      color: "#0891b2",
+      icon: "print",
+      onClick: () => setPickOpen(true),
+    },
     ...(meta.canImport
       ? ([
           {
@@ -900,6 +911,17 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
               />
             )}
             <PickingExport req={pentaPick?.req ?? null} source={pentaSource} onClose={() => setPentaPick(null)} />
+            <PickingExport req={reprint} onClose={() => setReprint(null)} />
+            {pickOpen && (
+              <PickListModal
+                rows={rows ?? []}
+                onClose={() => setPickOpen(false)}
+                onPrint={(ids) => {
+                  setPickOpen(false);
+                  setReprint({ mode: "SELECTED", ids, stkId: Number(stkId), stockName: s.code });
+                }}
+              />
+            )}
           </>
         }
       />

@@ -80,11 +80,17 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
   const [formats, setFormats] = useState<Fmt[]>([]);
   const [busy, setBusy] = useState(false);
   const [manage, setManage] = useState(false);
+  const [allCodes, setAllCodes] = useState<string[]>([]);
   // ➕ ช่องกรอกเพิ่มเองของคลังนี้ (Inventory Registration > ADMIN > CUSTOM FIELDS) - เลือกแสดงเป็นคอลัมน์ได้
   const [cfCols, setCfCols] = useState<[string, string][]>([]);
 
   const loadFormats = () => api<Fmt[]>("/store/formats/brief").then(setFormats).catch(() => {});
 
+  useEffect(() => {
+    api<{ stocks: { stkId: number; code: string }[] }>("/store/stocks")
+      .then((r) => setAllCodes(r.stocks.filter((x) => x.stkId !== stkId).map((x) => x.code)))
+      .catch(() => {});
+  }, [stkId]);
   useEffect(() => {
     if (!stkId) {
       api<Fmt[]>("/store/formats/brief").then(setFormats).catch(() => {});
@@ -280,6 +286,17 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
             </div>
           </>,
           "ใช้กับคลังที่เปิด STOCK (COIL)",
+        )}
+        {section(
+          "SHARE PARTS FROM (ใช้สินค้าร่วมกับคลัง)",
+          <div className="flex flex-wrap gap-2">
+            {allCodes.map((c) => {
+              const sel = (s.sharePartsFrom ?? "").split(",").filter(Boolean);
+              const on = sel.includes(c);
+              return chip(c, on, c, () => set("sharePartsFrom", (on ? sel.filter((x) => x !== c) : [...sel, c]).join(",") || null));
+            })}
+          </div>,
+          "สแกนรับเข้าคลังนี้ได้ทันทีถ้าสินค้าอยู่ในคลังที่เลือก (ระบบผูกสินค้าให้เอง ไม่ต้องลงทะเบียนใหม่)",
         )}
         {section(
           "PRODUCT CARDS",

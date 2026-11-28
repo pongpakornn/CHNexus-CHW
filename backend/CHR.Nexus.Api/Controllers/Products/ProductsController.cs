@@ -712,15 +712,17 @@ public sealed class ProductsController : AppController
     [HttpPost("picking")]
     public IActionResult Picking([FromBody] PickingRequest req)
     {
-        if (Me?.CanViewProductControl != true) return Deny();
-        if (StockDenied(req.StkId) is { } denied) return denied;
+        // Store page › EXCEL › PRINT PICK LIST: a user who can view this stock may print its cards (no Product Control rights needed)
+        bool storeUser = StoreViewer(req.StkId);
+        if (!storeUser && Me?.CanViewProductControl != true) return Deny();
+        if (!storeUser && StockDenied(req.StkId) is { } denied) return denied;
         List<ProductControlModel> items;
         if (req.Mode == "ALL") items = _svc.GetInventoryForQR("", req.StkId);
         else
         {
             var ids = new HashSet<int>(req.Ids ?? new());
             items = _svc.GetInventoryForQR("", req.StkId).Where(p => ids.Contains(p.PtId)).ToList();
-            if (items.Count < ids.Count) items = _svc.GetInventoryForQR("", null).Where(p => ids.Contains(p.PtId)).ToList();
+            if (items.Count < ids.Count && Me?.CanViewProductControl == true) items = _svc.GetInventoryForQR("", null).Where(p => ids.Contains(p.PtId)).ToList();
             var order = (req.Ids ?? new()).Select((id, i) => (id, i)).GroupBy(x => x.id).ToDictionary(g => g.Key, g => g.First().i);
             items = items.OrderBy(p => order.TryGetValue(p.PtId, out int i) ? i : int.MaxValue).ToList();
         }
@@ -753,11 +755,13 @@ public sealed class ProductsController : AppController
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล PICKING ไม่สำเร็จ"); }
     }
 
+    private bool StoreViewer(int? stkId) => stkId is int sid && _stocks.GetStock(sid) is { } st && Me?.CanViewStock(st) == true;
+
     // 🖨 PICKING พิมพ์ / PDF แล้ว -> Activity Log
     [HttpPost("picking/log")]
     public IActionResult PickingLog([FromBody] PickingRequest req)
     {
-        if (Me?.CanViewProductControl != true) return Deny();
+        if (!StoreViewer(req.StkId) && Me?.CanViewProductControl != true) return Deny();
         string stockName = string.IsNullOrWhiteSpace(req.StockName) ? "ALL STOCKS" : req.StockName;
         LogService.WriteLog(Uid, "EXPORT_QR_PICKING", $"Picking cards: {stockName} ({req.Ids?.Count ?? 0:N0} items) | {req.Layout} | RUNNING {req.Running}", stockName);
         return Ok(new { ok = true });
