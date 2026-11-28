@@ -3,6 +3,7 @@
 import { GroupRow, useCollapsed } from "@/components/tables/GroupRow";
 import { ActionMenu } from "@/components/menus/ActionMenu";
 import { MenuSelect } from "@/components/dropdowns/MenuSelect";
+import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Pager } from "@/components/tables/Pager";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/modals/Modal";
@@ -67,6 +68,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   const dlg = useDialogs();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [filter, setFilter] = useState<number | null>(null);
+  const [cust, setCust] = useState(""); // 🧑‍💼 FILTER CUSTOMER: ว่าง = ทุกลูกค้า
   const [edpOnly, setEdpOnly] = useState(false); // 🏭 FILTER EDP: เฉพาะชิ้นงานที่ระบบ EDP ใช้ (STORE-FG / STORE-SUB)
   const [formStk, setFormStk] = useState<number | null>(null); // คลังที่ลงทะเบียน -> ช่องกรอกตามคอลัมน์ของคลังนั้น (null = ทุกช่อง)
   const [key, setKey] = useState("");
@@ -160,8 +162,8 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   }, [toast, applyDefaultStocks, type, stk]);
 
   const query = useCallback(
-    (skip: number) => api<{ total: number; layout: Layout; coilStkId: number | null; groups?: Record<string, number>; rows: Part[] }>("/products", { query: { key: k, stkId: filter ?? undefined, skip, take: PAGE, edp: edpOnly || undefined } }),
-    [k, filter, edpOnly],
+    (skip: number) => api<{ total: number; layout: Layout; coilStkId: number | null; groups?: Record<string, number>; rows: Part[] }>("/products", { query: { key: k, stkId: filter ?? undefined, skip, take: PAGE, edp: edpOnly || undefined, customer: cust || undefined } }),
+    [k, filter, edpOnly, cust],
   );
 
   const reload = useCallback(async () => {
@@ -481,7 +483,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
 
   async function openExport() {
     try {
-      const r = await api<{ count: number }>("/products/count", { query: { stkId: filter ?? undefined } });
+      const r = await api<{ count: number }>("/products/count", { query: { stkId: filter ?? undefined, customer: cust || undefined } });
       setExportOpen({ all: r.count });
     } catch (e) {
       toast.show("ERROR", "โหลดรายการสินค้าไม่สำเร็จ\n" + (e as Error).message, "error");
@@ -492,7 +494,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     setExportOpen(null);
     if (mode === "SELECTED" && ticked.length === 0) return toast.show("WARNING", "กรุณาเลือกรายการที่ต้องการ Export อย่างน้อย 1 รายการครับ", "warn");
     try {
-      await download("/products/export-qr", undefined, { mode, ids: ticked, stkId: filter, stockName: filterStock?.code ?? "ALL STOCKS" });
+      await download("/products/export-qr", undefined, { mode, ids: ticked, stkId: filter, stockName: filterStock?.code ?? "ALL STOCKS", customer: cust });
       toast.show("EXPORT QR", "ส่งออกไฟล์ QR เรียบร้อยแล้ว!", "ok");
     } catch (e) {
       toast.show("ERROR", "Export ไม่สำเร็จ: " + (e as Error).message, "error");
@@ -891,6 +893,14 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
           title={`PRODUCTS • ${total.toLocaleString()}`}
           actions={
             <>
+              <ComboBox
+                className="w-[200px]"
+                value={cust}
+                options={[{ value: "", label: "ALL CUSTOMERS" }, ...meta.suggestions.customers.map((c) => ({ value: c, label: c }))]}
+                onChange={(v) => (setCust(v), setPage(0), setTicked([]))}
+                ariaLabel="FILTER CUSTOMER"
+                placeholder="พิมพ์ค้นหา CUSTOMER"
+              />
               <MenuSelect
                 className="w-[200px]"
                 value={filter == null ? "" : String(filter)}
@@ -1059,8 +1069,8 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
             delay={1}
             color="#16a34a"
             icon={<Glyph d={GLYPH.qr} />}
-            title={`EXPORT ALL IN ${filterStock?.code ?? "ALL STOCKS"} (${exportOpen?.all.toLocaleString()})`}
-            detail="สินค้าทั้งหมดในคลัง (ไม่ต้องติ๊ก / ไม่ขึ้นกับคำค้นหา)"
+            title={`EXPORT ALL IN ${filterStock?.code ?? "ALL STOCKS"}${cust ? ` • ${cust}` : ""} (${exportOpen?.all.toLocaleString()})`}
+            detail={`สินค้าทั้งหมดในคลัง${cust ? ` • ลูกค้า ${cust}` : ""} (ไม่ต้องติ๊ก / ไม่ขึ้นกับคำค้นหา)`}
             meta="PDF • QR CODE"
             onClick={() => exportQr("ALL")}
           />
@@ -1069,11 +1079,11 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
             color="#e11d48"
             icon={<Glyph d={GLYPH.sheet} />}
             title={`PICKING (${(ticked.length || exportOpen?.all || 0).toLocaleString()})`}
-            detail={`การ์ดแบบ Pick List: RUNNING A0001 · PART A / CUSTOMER · PART NO · PACKING + หน่วย — ${ticked.length ? `เฉพาะ ${ticked.length} รายการที่ติ๊กไว้` : `ทั้งหมดใน ${filterStock?.code ?? "ALL STOCKS"} (ไม่ได้ติ๊ก)`}`}
+            detail={`การ์ดแบบ Pick List: RUNNING A0001 · PART A / CUSTOMER · PART NO · PACKING + หน่วย — ${ticked.length ? `เฉพาะ ${ticked.length} รายการที่ติ๊กไว้` : `ทั้งหมดใน ${filterStock?.code ?? "ALL STOCKS"}${cust ? ` • ${cust}` : ""} (ไม่ได้ติ๊ก)`}`}
             meta="PREVIEW • PRINT / PDF"
             onClick={() => {
               setExportOpen(null);
-              setPicking({ mode: ticked.length ? "SELECTED" : "ALL", ids: ticked, stkId: filter, stockName: filterStock?.code ?? "ALL STOCKS" });
+              setPicking({ mode: ticked.length ? "SELECTED" : "ALL", ids: ticked, stkId: filter, stockName: filterStock?.code ?? "ALL STOCKS", customer: cust });
             }}
           />
         </div>

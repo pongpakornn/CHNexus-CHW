@@ -90,11 +90,16 @@ public sealed class ProductsController : AppController
         return m;
     }
 
+    // CUSTOMER filter (typeahead box above the table) - empty = every customer
+    private static List<ProductControlModel> ByCustomer(List<ProductControlModel> list, string customer) =>
+        string.IsNullOrWhiteSpace(customer) ? list
+            : list.Where(p => string.Equals((p.Customer ?? "").Trim(), customer.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
     private static string Short(List<string> list, int max) =>
         list.Count <= max ? string.Join("\n", list) : string.Join("\n", list.Take(max)) + $"\n+{list.Count - max:N0}";
 
     [HttpGet]
-    public IActionResult List([FromQuery] string key, [FromQuery] int? stkId, [FromQuery] int skip = 0, [FromQuery] int take = 100, [FromQuery] bool edp = false)
+    public IActionResult List([FromQuery] string key, [FromQuery] int? stkId, [FromQuery] int skip = 0, [FromQuery] int take = 100, [FromQuery] bool edp = false, [FromQuery] string customer = null)
     {
         if (Me?.CanViewProductControl != true) return Deny();
         if (StockDenied(stkId) is { } denied) return denied;
@@ -103,6 +108,7 @@ public sealed class ProductsController : AppController
         var all = string.IsNullOrWhiteSpace(key)
             ? LiveCache.Get($"products:{stkId}", TimeSpan.FromSeconds(30), () => _svc.GetInventoryForQR(null, stkId))
             : _svc.GetInventoryForQR(key.Trim(), stkId);
+        all = ByCustomer(all, customer);
         // 🏭 FILTER EDP: เฉพาะชิ้นงานที่ระบบ EDP ใช้ (มีค่า PCS/HG หรือ HG QTY ใน STORE-FG / STORE-SUB)
         if (edp && DbSchema.HasEdp)
         {
@@ -651,13 +657,13 @@ public sealed class ProductsController : AppController
     }
 
     [HttpGet("count")]
-    public IActionResult Count([FromQuery] int? stkId)
+    public IActionResult Count([FromQuery] int? stkId, [FromQuery] string customer = null)
     {
         if (Me?.CanViewProductControl != true) return Deny();
-        return Ok(new { count = _svc.GetInventoryForQR("", stkId).Count });
+        return Ok(new { count = ByCustomer(_svc.GetInventoryForQR("", stkId), customer).Count });
     }
 
-    public sealed record ExportQrRequest(string Mode, List<int> Ids, int? StkId, string Key, string StockName);
+    public sealed record ExportQrRequest(string Mode, List<int> Ids, int? StkId, string Key, string StockName, string Customer);
 
     // ▣ EXPORT QR (PDF A4) ตามรูปแบบที่ตั้งไว้ของคลังในช่องกรอง (ADMIN > QR CODE)
     [HttpPost("export-qr")]
@@ -665,7 +671,7 @@ public sealed class ProductsController : AppController
     {
         if (Me?.CanViewProductControl != true) return Deny();
         List<ProductControlModel> items;
-        if (req.Mode == "ALL") items = _svc.GetInventoryForQR("", req.StkId);
+        if (req.Mode == "ALL") items = ByCustomer(_svc.GetInventoryForQR("", req.StkId), req.Customer);
         else
         {
             var ids = new HashSet<int>(req.Ids ?? new());
@@ -691,7 +697,7 @@ public sealed class ProductsController : AppController
         catch (Exception ex) { return Fail(ex, "Export ไม่สำเร็จ"); }
     }
 
-    public sealed record PickingRequest(string Mode, List<int> Ids, int? StkId, string StockName, string Layout, string Running);
+    public sealed record PickingRequest(string Mode, List<int> Ids, int? StkId, string StockName, string Layout, string Running, string Customer);
 
     // ▣ EXPORT QR › PICKING: ข้อมูลการ์ดแบบ Pick List ของสินค้า (หน้าเว็บวาดการ์ด + พิมพ์ / PDF เอง)
     //   RUNNING (แทน Bill) · GROUP ตามการจัดกลุ่มของตาราง · PART A + CUSTOMER · PART NO · PRODUCT NAME · QUANTITY / PACKSIZE + หน่วยของคลัง
@@ -702,7 +708,7 @@ public sealed class ProductsController : AppController
         if (Me?.CanViewProductControl != true) return Deny();
         if (StockDenied(req.StkId) is { } denied) return denied;
         List<ProductControlModel> items;
-        if (req.Mode == "ALL") items = _svc.GetInventoryForQR("", req.StkId);
+        if (req.Mode == "ALL") items = ByCustomer(_svc.GetInventoryForQR("", req.StkId), req.Customer);
         else
         {
             var ids = new HashSet<int>(req.Ids ?? new());
@@ -738,6 +744,26 @@ public sealed class ProductsController : AppController
             });
         }
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล PICKING ไม่สำเร็จ"); }
+    }
+
+    public sealed record PickingRunRequest(int? StkId, int Count);
+
+    // 🔢 เลขรันของการ์ด PICKING (ต่อคลัง ต่อปี เก็บที่ Nexus.PickingRun ไม่ใช่ในเครื่อง)
+    //   Count = 0 -> ดูเลขถัดไปตอนเปิดหน้าต่าง · Count > 0 -> จองจริงตอนกดพิมพ์ (atomic กันสองเครื่องได้เลขซ้ำ)
+    //   เช็กแค่ล็อกอินอยู่ เพราะ PENTA STOCK review ก็พิมพ์การ์ดชุดนี้ด้วยสิทธิ์คลัง ไม่ใช่สิทธิ์ ProductControl
+    [HttpPost("picking/run")]
+    public IActionResult PickingRun([FromBody] PickingRunRequest req)
+    {
+        if (Me == null) return Deny();
+        var svc = new PickingRunService();
+        if (!svc.HasTable) return Fail("ยังไม่ได้ติดตั้งตารางเลขรัน PICKING - รัน database/nexus/76_Picking_Run.sql ที่ฐานข้อมูลก่อนครับ");
+        int n = Math.Clamp(req?.Count ?? 0, 0, 20000);
+        try
+        {
+            var (year, start) = n == 0 ? svc.Peek(req?.StkId ?? 0) : svc.Reserve(req.StkId ?? 0, n, Uid);
+            return Ok(new { year, start });
+        }
+        catch (Exception ex) { return Fail(ex, "จองเลขรัน PICKING ไม่สำเร็จ"); }
     }
 
     // 🖨 PICKING พิมพ์ / PDF แล้ว -> Activity Log
