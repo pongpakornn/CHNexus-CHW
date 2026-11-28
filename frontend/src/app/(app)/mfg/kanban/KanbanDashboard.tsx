@@ -164,9 +164,9 @@ export default function KanbanDashboard() {
 
   const tiles: { label: string; value: number; hint: string; color: string; href: string }[] = s
     ? [
-        { label: "KANBAN ทั้งหมด", value: s.total, hint: "รายการที่สร้างไว้", color: "#2563eb", href: "/mfg/kanban/set" },
-        { label: "พร้อมใช้งาน", value: s.ready, hint: "ตั้งค่า FLOW แล้ว", color: "#15803d", href: "/mfg/kanban/set" },
-        { label: "ยังไม่พร้อม", value: s.total - s.ready, hint: "รอ SET FLOW", color: "#b45309", href: "/mfg/kanban/set" },
+        { label: "KANBAN ทั้งหมด", value: s.total, hint: "รายการที่สร้างไว้", color: "#2563eb", href: "/master/kanban" },
+        { label: "พร้อมใช้งาน", value: s.ready, hint: "ตั้งค่า FLOW แล้ว", color: "#15803d", href: "/master/kanban" },
+        { label: "ยังไม่พร้อม", value: s.total - s.ready, hint: "รอ SET FLOW", color: "#b45309", href: "/master/kanban" },
         { label: "ยอดรอสั่งผลิต", value: s.waitingQty, hint: `${n0(s.waitingN)} รายการที่รับยอดไว้`, color: "#7c3aed", href: "/mfg/kanban/stock" },
         { label: "ใบ KANBAN รวม", value: s.cards, hint: `จาก ${n0(s.orders)} ใบสั่งผลิต`, color: "#0891b2", href: "/mfg/kanban/orders" },
       ]
@@ -313,7 +313,7 @@ export default function KanbanDashboard() {
               </Card>
             </Rise>
             <Rise i={12}>
-              <Card title={`สถานะ KANBAN ทั้งระบบ • ${n0(data.kanbans.length)}`} className="h-full" actions={<Link href="/mfg/kanban/set" className="btn-ghost">KANBAN MANAGEMENT ↗</Link>}>
+              <Card title={`สถานะ KANBAN ทั้งระบบ • ${n0(data.kanbans.length)}`} className="h-full" actions={<Link href="/master/kanban" className="btn-ghost">KANBAN MANAGEMENT ↗</Link>}>
                 {data.kanbans.length === 0 ? (
                   <Empty>ยังไม่มีรายการ Kanban</Empty>
                 ) : (

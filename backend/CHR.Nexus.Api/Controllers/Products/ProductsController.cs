@@ -111,12 +111,9 @@ public sealed class ProductsController : AppController
             all = all.Where(p => ids.Contains(p.PtId)).ToList();
         }
         // หัวกลุ่มของทุกรายการ -> เรียงตามกลุ่มก่อนแบ่งหน้า (กลุ่มเดียวกันไม่กระจายข้ามหน้า) + จำนวนต่อกลุ่มทั้งหมด
-        // STORE-MAT / PANTA steel: grouped by its form (COIL (M) / SLIT (S) / SHEET (C)) instead of the category (4C / 4L)
-        var forms = DbSchema.HasSteelForm ? LiveCache.Get("steelforms", TimeSpan.FromSeconds(30), () => _svc.GetSteelForms()) : null;
         string GroupOf(ProductControlModel p)
         {
             if (layout.GroupBy == "NONE") return "";
-            if (layout.GroupBy == "CATEGORY" && forms != null && forms.TryGetValue(p.PtId, out var sf) && ProductControlService.SteelForms.TryGetValue(sf, out var label)) return label;
             string g = layout.GroupBy == "CUSTOMER" ? p.Customer : layout.GroupBy == "SUPPLIER" ? p.CustomerCode : p.Category;
             return string.IsNullOrWhiteSpace(g) ? "-" : g.Trim();
         }

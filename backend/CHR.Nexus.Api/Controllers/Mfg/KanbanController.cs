@@ -19,16 +19,21 @@ public sealed class KanbanController : AppController
     private IActionResult Guard(bool ok) => !ok ? Deny() : !DbSchema.HasKanban ? NotReady() : null;
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s.Length > max ? s[..max] : s; }
     private static string Up(string s, int max) => Text(s, max)?.ToUpperInvariant();
+    // KANBAN MANAGEMENT lives in MASTER DATA (นนท์ 2026-11-28): Master Data rights OR Manufacturing › Kanban rights manage kanbans / formulas / flow / rules
+    private bool MView => Me?.CanViewKanban == true || Me?.CanViewMasterData == true;
+    private bool MAdd => Me?.CanAddKanban == true || Me?.CanAddMasterData == true;
+    private bool MEdit => Me?.CanEditKanban == true || Me?.CanEditMasterData == true;
+    private bool MDelete => Me?.CanDeleteKanban == true || Me?.CanDeleteMasterData == true;
 
     [HttpGet]
     public IActionResult All()
     {
-        if (Guard(Me?.CanViewKanban == true) is { } g) return g;
+        if (Guard(MView) is { } g) return g;
         try
         {
             return Ok(new
             {
-                can = new { add = Me.CanAddKanban, edit = Me.CanEditKanban, delete = Me.CanDeleteKanban },
+                can = new { add = MAdd, edit = MEdit, delete = MDelete },
                 kanbans = _svc.Kanbans(),
                 orders = _svc.Orders(),
                 receipts = _svc.Receipts(),
@@ -46,7 +51,7 @@ public sealed class KanbanController : AppController
     [HttpGet("parts")]
     public IActionResult Parts()
     {
-        if (Guard(Me?.CanViewKanban == true) is { } g) return g;
+        if (Guard(MView) is { } g) return g;
         try { return Ok(_svc.Parts()); }
         catch (Exception ex) { return Fail(ex, "โหลดรายการ PART ไม่สำเร็จ"); }
     }
@@ -63,7 +68,7 @@ public sealed class KanbanController : AppController
 
     private IActionResult Save(int id, KanbanRequest q)
     {
-        if (Guard(id == 0 ? Me?.CanAddKanban == true : Me?.CanEditKanban == true) is { } g) return g;
+        if (Guard(id == 0 ? MAdd : MEdit) is { } g) return g;
         var r = new KanbanRow { Code = Up(q?.Code, 60) ?? "", Customer = Up(q?.Customer, 50), PerBox = q?.PerBox ?? 0, Zone = Up(q?.Zone, 50) };
         if (r.Code.Length == 0) return Fail("กรุณากรอกรหัสงาน (KANBAN CODE)");
         if (!MasterDataController.CodeOk.IsMatch(r.Code)) return Fail($"รหัสงาน \"{r.Code}\" ใช้ไม่ได้\nใช้ได้เฉพาะ A-Z 0-9 เว้นวรรค - _ . / & ( ) ยาวไม่เกิน 50 ตัว");
@@ -95,7 +100,7 @@ public sealed class KanbanController : AppController
     [HttpDelete("kanbans/{id:int}")]
     public IActionResult Delete(int id)
     {
-        if (Guard(Me?.CanDeleteKanban == true) is { } g) return g;
+        if (Guard(MDelete) is { } g) return g;
         var old = _svc.Kanban(id);
         if (old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
         if (old.Used > 0) return Fail($"ลบไม่ได้: Kanban {old.Code} มีประวัติการใช้งานแล้ว (สะสมยอด / รับยอด / สั่งผลิต)");
@@ -115,7 +120,7 @@ public sealed class KanbanController : AppController
     [HttpPost("formulas")]
     public IActionResult SaveFormula([FromBody] FormulaRequest req)
     {
-        if (Guard(Me?.CanEditKanban == true) is { } g) return g;
+        if (Guard(MEdit) is { } g) return g;
         string name = Up(req?.Name, 100);
         string round = (req?.RoundMode ?? "").Trim().ToUpperInvariant();
         decimal pct = Math.Round(req?.AllowancePct ?? -1, 2);
@@ -138,7 +143,7 @@ public sealed class KanbanController : AppController
     [HttpDelete("formulas/{id:int}")]
     public IActionResult DeleteFormula(int id)
     {
-        if (Guard(Me?.CanEditKanban == true) is { } g) return g;
+        if (Guard(MEdit) is { } g) return g;
         var f = _svc.Formulas().FirstOrDefault(x => x.Id == id);
         if (f == null) return Fail("ไม่พบสูตรนี้ (อาจถูกลบไปแล้ว)");
         if (f.IsDefault) return Fail("สูตรมาตรฐาน (DEFAULT) ลบไม่ได้");
@@ -169,7 +174,7 @@ public sealed class KanbanController : AppController
     [HttpPut("kanbans/{id:int}/flow")]
     public IActionResult SetFlow(int id, [FromBody] FlowRequest req)
     {
-        if (Guard(Me?.CanEditKanban == true || Me?.CanAddKanban == true) is { } g) return g;   // ADD can finish the flow of a Kanban just created
+        if (Guard(MEdit || MAdd) is { } g) return g;   // ADD can finish the flow of a Kanban just created
         var old = _svc.Kanban(id);
         if (old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
         if (old.Steps.Count > 0 && Me.CanEditKanban != true) return Deny("แก้ไข FLOW ที่ตั้งไว้แล้ว ต้องมีสิทธิ์ EDIT");
@@ -190,7 +195,7 @@ public sealed class KanbanController : AppController
     [HttpPut("kanbans/{id:int}/rule")]
     public IActionResult SetRule(int id, [FromBody] RuleRequest req)
     {
-        if (Guard(Me?.CanEditKanban == true) is { } g) return g;
+        if (Guard(MEdit) is { } g) return g;
         var k = _svc.Kanban(id);
         if (k == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
         int target = req?.Target ?? 0;

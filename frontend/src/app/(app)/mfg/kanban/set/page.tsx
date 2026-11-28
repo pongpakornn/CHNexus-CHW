@@ -1,6 +1,6 @@
-import SetKanban from "../SetKanban";
+import { redirect } from "next/navigation";
 
-// 🏭 KANBAN › KANBAN MANAGEMENT
-export const instant = false;
-
-export default SetKanban;
+// 🏭 old link: KANBAN MANAGEMENT moved to MASTER DATA › Kanban Management
+export default function Page() {
+  redirect("/master/kanban");
+}
