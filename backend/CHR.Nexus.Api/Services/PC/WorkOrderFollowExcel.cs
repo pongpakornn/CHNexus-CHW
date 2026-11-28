@@ -117,7 +117,7 @@ public static class WorkOrderFollowExcel
         return ms.ToArray();
     }
 
-    private static string Txt(IXLCell c)
+    internal static string Txt(IXLCell c)
     {
         try { var v = c.HasFormula ? c.CachedValue : c.Value; return v.IsBlank ? "" : v.IsText ? v.GetText().Trim() : v.ToString().Trim(); } catch { return ""; }
     }
@@ -192,6 +192,58 @@ public static class WorkOrderFollowExcel
                     if (v.IsNumber && v.GetNumber() >= 0 && v.GetNumber() <= (double)WorkOrderFollowRules.MaxQty) days[d] = Math.Round((decimal)v.GetNumber(), 2, MidpointRounding.AwayFromZero);
                 }
                 res.Add(new DelRow(ws.Name, part, days));
+            }
+        }
+        return res;
+    }
+
+    // ---- Delivery Schedule (Logistics): all 4 STEP rows per part + P/O + ORDER (read from the PLAN row). Kinds keep negatives (BAL / STOCK can be < 0).
+    public static readonly string[] DsKinds = { "PLAN", "ACTL", "BAL", "STOCK" };
+    public sealed record DsPart(string Sheet, string PartNo, string Po, decimal? Order, int SortNo, Dictionary<string, Dictionary<int, decimal>> Kinds);
+
+    public static List<DsPart> ReadDeliverySchedule(string path, int daysInMonth)
+    {
+        using var wb = new XLWorkbook(path);
+        var res = new List<DsPart>();
+        foreach (var ws in wb.Worksheets.Where(w => w.Visibility == XLWorksheetVisibility.Visible && !w.Name.Trim().Equals("FORM", StringComparison.OrdinalIgnoreCase)))
+        {
+            int lc = ws.Row(3).LastCellUsed()?.Address.ColumnNumber ?? 0, partCol = 0, dateCol = 0, poCol = 0, orderCol = 0;
+            var dayCol = new Dictionary<int, int>();
+            for (int c = 1; c <= lc; c++)
+            {
+                string h = Txt(ws.Cell(3, c)).ToUpperInvariant();
+                if (h.StartsWith("PART NO")) partCol = c; else if (h == "DATE") dateCol = c; else if (h == "P/O") poCol = c; else if (h == "ORDER") orderCol = c;
+                else if (dateCol > 0 && c > dateCol && int.TryParse(h, out int d) && d >= 1 && d <= daysInMonth) dayCol[d] = c;
+            }
+            if (partCol == 0 || dateCol == 0 || dayCol.Count == 0) continue;
+            string sheet = ws.Name.Trim();
+            DsPart cur = null; bool skip = false;
+            int last = ws.LastRowUsed()?.RowNumber() ?? 3;
+            for (int r = 4; r <= last; r++)
+            {
+                string kind = Txt(ws.Cell(r, dateCol)).ToUpperInvariant();
+                if (!DsKinds.Contains(kind)) continue;
+                if (kind == "PLAN")
+                {
+                    string part = Txt(ws.Cell(r, partCol));
+                    cur = null; skip = false;
+                    // TOTAL = sheet summary block, not a part; a repeated part (e.g. another P/O line) is kept as its own block (SortNo)
+                    if (part.Length == 0 || part.Equals("TOTAL", StringComparison.OrdinalIgnoreCase)) { skip = true; continue; }
+                    decimal? order = null;
+                    if (orderCol > 0) { var oc = ws.Cell(r, orderCol); var ov = oc.HasFormula ? oc.CachedValue : oc.Value; if (ov.IsNumber && Math.Abs(ov.GetNumber()) <= (double)WorkOrderFollowRules.MaxQty) order = Math.Round((decimal)ov.GetNumber(), 2, MidpointRounding.AwayFromZero); }
+                    string po = poCol > 0 ? Txt(ws.Cell(r, poCol)) : "";
+                    cur = new DsPart(sheet, part.Length > 60 ? part[..60] : part, po.Length > 60 ? po[..60] : po, order, res.Count, new());
+                    res.Add(cur);
+                }
+                else if (cur == null || skip) continue;
+                var days = new Dictionary<int, decimal>();
+                foreach (var (d, c) in dayCol)
+                {
+                    var cell = ws.Cell(r, c);
+                    var v = cell.HasFormula ? cell.CachedValue : cell.Value;
+                    if (v.IsNumber && Math.Abs(v.GetNumber()) <= (double)WorkOrderFollowRules.MaxQty) days[d] = Math.Round((decimal)v.GetNumber(), 2, MidpointRounding.AwayFromZero);
+                }
+                cur.Kinds[kind] = days;
             }
         }
         return res;

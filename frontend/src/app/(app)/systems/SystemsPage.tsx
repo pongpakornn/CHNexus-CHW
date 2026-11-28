@@ -14,15 +14,13 @@ const flat = (items: MenuItem[]): MenuItem[] => items.flatMap((m) => (m.children
 const TITLE = ["Choose Your", "Workspace"];
 
 // 🚧 ระบบที่กำลังพัฒนา: แสดงการ์ดไว้ก่อน (ทุกคนเห็น) กดแล้วแจ้งว่าอยู่ระหว่างการอัพเดทระบบ · เปิดใช้จริง = ย้ายไปเพิ่มใน lib/menu.ts (SYSTEMS)
-const SOON: { key: string; name: string; sub: string; art: string; color: string }[] = [
-  { key: "logistics", name: "Delivery & Logistics Planning", sub: "Shipment Plan · Customer Delivery", art: "/images/systems/logistics.webp", color: "#0369a1" },
-];
+const SOON: { key: string; name: string; sub: string; art: string; color: string }[] = [];
 
 // Launcher groups (key = live system in lib/menu.ts SYSTEMS, or a SOON card) · group hidden when the user has none of it
 const GROUPS: { key: string; title: string; th: string; items: string[] }[] = [
   { key: "core", title: "CORE PRODUCTION SYSTEMS", th: "ระบบหลักสำหรับการผลิต", items: ["cims", "pp", "edp"] },
-  { key: "dept", title: "DEPARTMENT WORKSPACES", th: "ระบบเฉพาะหน่วยงาน", items: ["pc-workspace", "chem"] },
-  { key: "plan", title: "ON PLAN", th: "ระบบที่อยู่ระหว่างพัฒนาตามแผน", items: ["mfg", "logistics"] }, // Scheduling / Kanban / BOM = MANUFACTURING (lib/menu.ts MFG)
+  { key: "dept", title: "DEPARTMENT WORKSPACES", th: "ระบบเฉพาะหน่วยงาน", items: ["pc-workspace", "chem", "logistics"] },
+  { key: "plan", title: "ON PLAN", th: "ระบบที่อยู่ระหว่างพัฒนาตามแผน", items: ["mfg"] }, // Scheduling / Kanban / BOM = MANUFACTURING (lib/menu.ts MFG)
   { key: "admin", title: "ADMINISTRATION", th: "การจัดการข้อมูลกลางและผู้ใช้งาน", items: ["master", "admin"] },
 ];
 
