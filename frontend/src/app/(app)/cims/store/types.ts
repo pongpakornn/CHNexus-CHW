@@ -19,6 +19,8 @@ export type Stock = {
   thirdButtonText: string;
   cardStyleSetting: string | null;
   stockType: string | null;
+  /** null = STORE (MAX-MIN) · "COATING" · "SIDELINE" */
+  stockGroup?: string | null;
   cardStyle: string;
   coilRowColumns: string | null;
   columnOrder: string | null;

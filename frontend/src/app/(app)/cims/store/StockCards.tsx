@@ -17,6 +17,7 @@ type Card = {
   code: string;
   name: string;
   stockType: string | null;
+  stockGroup?: string | null;
   isMain: boolean;
   unit: string;
   itemCount: number;
@@ -25,6 +26,9 @@ type Card = {
 };
 type Data = { canCreate: boolean; canFormats: boolean; canEdit: boolean; canOrder: boolean; stocks: Card[] };
 
+const GROUPS = [["", "STORE ( MAX - MIN )"], ["COATING", "COATING"], ["SIDELINE", "STORE SIDELINE"]] as const;
+const grp = (c: Card) => (c.stockGroup === "COATING" || c.stockGroup === "SIDELINE" ? c.stockGroup : "");
+
 // 🏬 การ์ดคลัง (StockCardsView) - คลิกการ์ด = เปิดตารางของคลังนั้น
 export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
   const toast = useToast();
@@ -32,6 +36,7 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [editor, setEditor] = useState<{ stkId: number | null } | null>(null);
   const [formats, setFormats] = useState(false);
+  const list = data?.stocks ?? [];
   // stock order (Admin Level 1): move cards, SAVE = order of every stock list / sidebar
   const [sort, setSort] = useState<Card[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -97,7 +102,7 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
       <PageHeader
         icon="/icons/StoreMaxMin.png"
         title="STORE ( MAX - MIN )"
-        subtitle={data ? `SELECT A STOCK • ${data.stocks.length} STOCK(S)` : "LOADING..."}
+        subtitle={data ? `SELECT A STOCK • ${list.length} STOCK(S)` : "LOADING..."}
         actions={
           <>
             {data?.canOrder &&
@@ -111,7 +116,7 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
                   </button>
                 </>
               ) : (
-                <button type="button" className="pill-btn" title="จัดลำดับคลัง (Admin)" onClick={() => setSort(data.stocks)}>
+                <button type="button" className="pill-btn" title="จัดลำดับคลัง (Admin)" onClick={() => setSort(list)}>
                   ⇅ SORT STOCKS
                 </button>
               ))}
@@ -131,11 +136,22 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
       />
       {!data ? (
         <Loading />
-      ) : data.stocks.length === 0 ? (
+      ) : list.length === 0 ? (
         <Empty>ยังไม่มีคลังที่คุณมีสิทธิ์ดู กรุณาติดต่อ Admin</Empty>
       ) : (
+        GROUPS.map(([g, label]) => {
+          const items = (sort ?? list).map((c, i) => [c, i] as const).filter(([c]) => grp(c) === g);
+          if (items.length === 0) return null;
+          return (
+            <section key={g} className="mb-6">
+              {(g || GROUPS.some(([k]) => k && list.some((c) => grp(c) === k))) && (
+                <div className="mb-3 flex items-center gap-2">
+                  <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#1f2350]">{label}</h2>
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-extrabold tabular-nums text-primary">{items.length}</span>
+                </div>
+              )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {(sort ?? data.stocks).map((c, i) => {
+          {items.map(([c, i]) => {
             const [ic, col] = stockIcon(c.code, i, c.stockType);
             return (
               <div
@@ -258,6 +274,9 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
             );
           })}
         </div>
+            </section>
+          );
+        })
       )}
       {editor && (
         <StockEditor

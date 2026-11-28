@@ -71,7 +71,7 @@ public sealed class StoreController : AppController
                 var c = s.CountCoil && DbSchema.HasCoilRegister ? (coils.TryGetValue(s.StkId, out var x) ? x : new CoilService.CoilSummary()) : null;
                 return new
                 {
-                    s.StkId, s.Code, s.Name, s.IsMain, s.StockType, unit = s.UnitDisplay, itemCount = counts.TryGetValue(s.StkId, out int n) ? n : s.ItemCount,
+                    s.StkId, s.Code, s.Name, s.IsMain, s.StockType, s.StockGroup, unit = s.UnitDisplay, itemCount = counts.TryGetValue(s.StkId, out int n) ? n : s.ItemCount,
                     canDelete = Me.CanDeleteStock(s),
                     coil = c == null ? null : new { c.MasterCount, c.MasterKg, c.ChildCount, c.ChildKg, c.TotalCount, c.TotalKg }
                 };
@@ -127,6 +127,7 @@ public sealed class StoreController : AppController
         s.GroupBy = s.GroupBy is "CUSTOMER" or "SUPPLIER" || (s.GroupBy == "MATERIAL" && DbSchema.HasStoreGroupMaterial) ? s.GroupBy : "CATEGORY";
         if (!new[] { "KG", "PCS", "SHEET", "BOX", "COIL", "UNIT" }.Contains(s.MaxMinBasis)) s.MaxMinBasis = "UNIT";
         s.CountUnit = s.CountUnit is "LOT" or "TAG" ? s.CountUnit : null;   // COIL = default (NULL)
+        s.StockGroup = s.StockGroup is "COATING" or "SIDELINE" ? s.StockGroup : null;   // NULL = STORE (MAX-MIN)
         if (!usesSupplier) s.FormatIds = new List<int>();
         // ประเภทคลัง (ไอคอนบนเว็บ): คลังใหม่ต้องเลือก · คลังเดิมที่ยังไม่มีค่า = ดูจากรหัสคลังเหมือนเดิม
         s.StockType = StockTypes.Contains(s.StockType ?? "") ? s.StockType : null;

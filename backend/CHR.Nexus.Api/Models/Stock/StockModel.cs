@@ -105,6 +105,8 @@ namespace Nexus.Models
             string.IsNullOrWhiteSpace(CoilRowColumns) || CoilRowColumns.Split(',').Any(k => string.Equals(k.Trim(), key, StringComparison.OrdinalIgnoreCase));
         // name of the coil count (script 81): NULL = COIL · LOT · TAG - only the label, 1 = 1 label in the coil register
         public string CountUnit { get; set; }
+        // group on the Store ALL STOCKS page (script 87): NULL = STORE (MAX-MIN) · COATING · SIDELINE
+        public string StockGroup { get; set; }
         public static readonly string[] CountUnits = { "COIL", "LOT", "TAG" };
         public string CoilUnit => CountUnit is "LOT" or "TAG" ? CountUnit : "COIL";
         public string BoxHeader => CountCoil ? $"STOCK ({CoilUnit})" : "STOCK (BOX)";
