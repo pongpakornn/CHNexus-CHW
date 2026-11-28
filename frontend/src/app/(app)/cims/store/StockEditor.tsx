@@ -122,6 +122,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
     if (supplier && (s.formatIds ?? []).length === 0) return toast.show("WARNING", "เปิดช่องทาง SUPPLIER LABEL แล้ว กรุณาเลือกรูปแบบบาร์โค้ด Supplier อย่างน้อย 1 รูปแบบ", "warn");
     const body = {
       ...s,
+      stockGroup: s.stockGroup || null,
       columnOrder: cols.join(","),
       coilRowColumns: subs.join(",") === SUB_DEFAULT.join(",") ? null : subs.length === 0 ? "-" : subs.join(","),
     };
@@ -227,6 +228,10 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
                   );
                 })}
               </div>
+            </div>
+            <div>
+              <span className="mb-1 block text-xs font-bold text-ink-soft">GROUP</span>
+              <Select ariaLabel="Group" value={s.stockGroup ?? ""} onChange={(v) => set("stockGroup", v || null)} options={[["", "STORE (MAX-MIN)"], ["COATING", "COATING"], ["SIDELINE", "STORE SIDELINE"]].map(([value, label]) => ({ value, label }))} />
             </div>
             <div>
               <span className="mb-1 block text-xs font-bold text-ink-soft">UNIT</span>
