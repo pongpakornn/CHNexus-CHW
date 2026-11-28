@@ -3,6 +3,7 @@
 import { memo, useState, useSyncExternalStore } from "react";
 import { Loading } from "@/components/layout/Page";
 import { StatusLamp } from "./StatusLamp";
+import { FlowButton, FlowChips } from "./FlowStatus";
 import { CoilRemark, masterOf, type CoilRow, type CoilState, type Field, type RowActions, type RowCfg } from "./TableRows";
 import { STATUS_COLOR, cardTone, type Product } from "./types";
 import { AddCoilButton, CoilActions, HideButton } from "./CoilManageButtons";
@@ -156,6 +157,12 @@ export const ProductCard = memo(function ProductCard({ p, no, cfg, labels, coil,
           </div>
           <div className="mt-1 break-all text-[17px] font-black leading-tight text-[#1e2a5a]">{title || "-"}</div>
           {has("NAME") && <div className="mt-0.5 text-[13px] font-semibold leading-snug text-ink-soft">{p.partName}</div>}
+          {cfg.flow && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              <FlowChips p={p} code={cfg.flow} />
+              <FlowButton onClick={() => act.flow(p)} />
+            </div>
+          )}
         </div>
         {cfg.manage === "ADD" && <AddCoilButton onClick={() => act.addCoil(p)} />}
         {cfg.manage === "HIDE" && <HideButton busy={cfg.hideBusy === p.partId} picked={cfg.picked.has(p.partId)} onPick={() => act.pick(p)} onClick={() => act.hide(p)} />}

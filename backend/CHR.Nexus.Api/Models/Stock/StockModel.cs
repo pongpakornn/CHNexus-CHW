@@ -109,6 +109,9 @@ namespace Nexus.Models
         public string StockGroup { get; set; }
         // script 88: comma-separated stock codes (e.g. STORE-SUB,STORE-FG) - a scan IN may take a part of those stocks without registering it here
         public string SharePartsFrom { get; set; }
+        // script 89: code of the next stock in a flow (STORE-COAT -> STORE-ZINC) · FlowFrom = the stock that flows INTO this one (not a column, set by GetStocks)
+        public string FlowTo { get; set; }
+        public string FlowFrom { get; set; }
         public string[] ShareCodes => string.IsNullOrWhiteSpace(SharePartsFrom) ? System.Array.Empty<string>()
             : SharePartsFrom.Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries);
         /// <summary>normalized SharePartsFrom (upper, distinct, not this stock, max 200) · null = none</summary>

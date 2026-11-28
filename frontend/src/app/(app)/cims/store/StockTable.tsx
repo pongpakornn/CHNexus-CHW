@@ -20,6 +20,7 @@ import { Layout3DButton } from "./Layout3DButton";
 import { ManageDock } from "./ManageDock";
 import { PickingExport, type PickData, type PickingReq } from "@/app/(app)/master/product/PickingExport";
 import { PickListModal } from "./PickListModal";
+import { FlowModal } from "./FlowStatus";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
 import { AddCoilModal, AdjustCoilModal, EditCoilModal, ManageBar, ManageHistoryModal, type ManageMode } from "./CoilManage";
@@ -143,6 +144,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const [pentaPick, setPentaPick] = useState<{ req: PickingReq; data: PickData } | null>(null);
   const pentaSource = useMemo(() => (pentaPick ? () => Promise.resolve(pentaPick.data) : undefined), [pentaPick]);
   const [pickOpen, setPickOpen] = useState(false); // PRINT PICK LIST selection modal
+  const [flowPart, setFlowPart] = useState<Product | null>(null); // coating FLOW preview of one part
   const [reprint, setReprint] = useState<PickingReq | null>(null);
   const rowsRef = useRef<Product[] | null>(null);
   const coilsRef = useRef(coils);
@@ -451,6 +453,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       coilOpen: mCoil ? { coilId: mCoil.row.coilId, kind: mCoil.kind } : null,
       hideBusy,
       picked,
+      flow: mStock.flowTo || mStock.flowFrom ? mStock.code : null,
     };
   }, [mStock, mCols, mCoilOrder, mCoilRemark, mCanEdit, mCanQty, mCoilReg, manage, mCoil, hideBusy, picked]);
 
@@ -560,6 +563,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         }
       },
       addCoil: (p) => setMAdd(p),
+      flow: (p) => setFlowPart(p),
       pick: (p) =>
         setPicked((cur) => {
           const n = new Set(cur);
@@ -912,6 +916,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
             )}
             <PickingExport req={pentaPick?.req ?? null} source={pentaSource} onClose={() => setPentaPick(null)} />
             <PickingExport req={reprint} onClose={() => setReprint(null)} />
+            {flowPart && <FlowModal stkId={stkId} part={flowPart} onClose={() => setFlowPart(null)} />}
             {pickOpen && (
               <PickListModal
                 rows={rows ?? []}

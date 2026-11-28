@@ -4,6 +4,7 @@ import { Fragment, memo, useState } from "react";
 import { Loading } from "@/components/layout/Page";
 import { StatusLamp } from "./StatusLamp";
 import { STATUS_COLOR, type Product } from "./types";
+import { FlowButton, FlowChips } from "./FlowStatus";
 import { AddCoilButton, CoilActions, HideButton, type CoilAct, type ManageMode } from "./CoilManageButtons";
 
 export type CoilRow = { coilId: number; partId: number; isMother: boolean; no: string; coilNo: string; motherCoil: string; weight: string; ton: string; received: string; remark?: string | null };
@@ -32,6 +33,8 @@ export type RowCfg = {
   hideBusy: number | null;
   /** HIDE mode: PartIDs ticked for HIDE (n) */
   picked: ReadonlySet<number>;
+  /** stock code when this stock is part of the coating flow (shows the status chips + FLOW button) */
+  flow: string | null;
 };
 
 // คำสั่งจากแถว -> หน้าตาราง (อ็อบเจกต์คงที่ ไม่ทำให้แถววาดใหม่)
@@ -47,6 +50,7 @@ export type RowActions = {
   coilAct: (a: CoilAct, r: CoilRow) => void;
   hide: (p: Product) => void;
   pick: (p: Product) => void;
+  flow: (p: Product) => void;
 };
 
 const COIL_HEAD: Record<string, string> = { NO: "NO.", COILNO: "NUMBER COIL", MOTHER: "MASTER COIL", COIL: "STOCK (COIL)", TON: "WEIGHT (TON)", RECEIVED: "RECEIVED", REMARK: "REMARK" };
@@ -130,6 +134,12 @@ export const ProductRow = memo(function ProductRow({
               {p.partCode}
               {cfg.coilsOn && !cfg.rowToggle && <span className="text-[10px]">{coil ? "▲" : "▼"}</span>}
             </button>
+            {cfg.flow && (
+              <span className="mt-1 flex flex-wrap items-center gap-1">
+                <FlowChips p={p} code={cfg.flow} />
+                <FlowButton onClick={() => act.flow(p)} />
+              </span>
+            )}
             {cfg.manage === "ADD" && (
               <span className="ml-2 inline-block align-middle">
                 <AddCoilButton onClick={() => act.addCoil(p)} />

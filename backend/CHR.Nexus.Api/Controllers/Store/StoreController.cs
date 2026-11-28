@@ -71,7 +71,7 @@ public sealed class StoreController : AppController
                 var c = s.CountCoil && DbSchema.HasCoilRegister ? (coils.TryGetValue(s.StkId, out var x) ? x : new CoilService.CoilSummary()) : null;
                 return new
                 {
-                    s.StkId, s.Code, s.Name, s.IsMain, s.StockType, s.StockGroup, unit = s.UnitDisplay, itemCount = counts.TryGetValue(s.StkId, out int n) ? n : s.ItemCount,
+                    s.StkId, s.Code, s.Name, s.IsMain, s.StockType, s.StockGroup, s.FlowTo, s.FlowFrom, unit = s.UnitDisplay, itemCount = counts.TryGetValue(s.StkId, out int n) ? n : s.ItemCount,
                     canDelete = Me.CanDeleteStock(s),
                     coil = c == null ? null : new { c.MasterCount, c.MasterKg, c.ChildCount, c.ChildKg, c.TotalCount, c.TotalKg }
                 };
@@ -128,6 +128,7 @@ public sealed class StoreController : AppController
         if (!new[] { "KG", "PCS", "SHEET", "BOX", "COIL", "UNIT" }.Contains(s.MaxMinBasis)) s.MaxMinBasis = "UNIT";
         s.CountUnit = s.CountUnit is "LOT" or "TAG" ? s.CountUnit : null;   // COIL = default (NULL)
         s.StockGroup = s.StockGroup is "COATING" or "SIDELINE" ? s.StockGroup : null;   // NULL = STORE (MAX-MIN)
+        s.FlowTo = (s.FlowTo ?? "").Trim().ToUpperInvariant(); if (s.FlowTo.Length == 0 || s.FlowTo == code.ToUpperInvariant()) s.FlowTo = null;   // next stock of a flow (script 89)
         if (!usesSupplier) s.FormatIds = new List<int>();
         // ประเภทคลัง (ไอคอนบนเว็บ): คลังใหม่ต้องเลือก · คลังเดิมที่ยังไม่มีค่า = ดูจากรหัสคลังเหมือนเดิม
         s.StockType = StockTypes.Contains(s.StockType ?? "") ? s.StockType : null;
@@ -247,7 +248,7 @@ public sealed class StoreController : AppController
     {
         cf,
         p.PartId, p.PartCode, p.PartName, p.Customer, p.PartA, p.PartB, p.PartNo, p.Model, p.Category, p.Supplier, p.Bin, p.GroupKey,
-        p.PackSize, p.Max, p.Min, p.Qty, p.StockBox, p.StockPcs, p.Remark, p.StockStatus, p.Priority,
+        p.FlowStage, p.FlowSent, p.FlowDone, p.PackSize, p.Max, p.Min, p.Qty, p.StockBox, p.StockPcs, p.Remark, p.StockStatus, p.Priority,
         imageUrl = string.IsNullOrWhiteSpace(p.ImageFileName) ? null : $"/api/images/file?name={Uri.EscapeDataString(p.ImageFileName)}"
     };
 
@@ -278,6 +279,22 @@ public sealed class StoreController : AppController
             token = _products.GetChangeToken(s),
             rows = rows.Select(p => Row(p, vals.TryGetValue(ids[p], out var v) ? v.ToDictionary(x => CustomFields.KeyOf(x.Key), x => cfDefs.TryGetValue(x.Key, out var d) ? d.Display(x.Value) : x.Value) : null))
         });
+    }
+
+    // coating flow detail of one part (script 89) - stkId = either stock of the pair
+    [HttpGet("{stkId:int}/flow/{partId:int}")]
+    public IActionResult Flow(int stkId, int partId)
+    {
+        if (Me?.CanViewStore != true) return Deny();
+        var s = VisibleStock(stkId);
+        if (s == null) return Deny("คุณไม่มีสิทธิ์ดูคลังนี้");
+        var all = _stocks.GetStocks();
+        StockModel Find(string c) => all.FirstOrDefault(x => string.Equals(x.Code, c, StringComparison.OrdinalIgnoreCase));
+        var first = !string.IsNullOrEmpty(s.FlowTo) ? s : Find(s.FlowFrom);
+        var next = !string.IsNullOrEmpty(s.FlowTo) ? Find(s.FlowTo) : s;
+        if (first == null || next == null) return NotFound(new { message = "คลังนี้ไม่ได้อยู่ในสายงาน (FLOW)" });
+        var d = _products.GetFlowDetail(first, next, partId);
+        return d == null ? NotFound(new { message = "ไม่พบสินค้านี้" }) : Ok(d);
     }
 
     // ⚡ เรียลไทม์: ถาม "เปลี่ยนไหม" ทุก 3 วินาที - เปลี่ยน = ตัวเลขล่าสุดของทั้งคลัง (ยอด / MAX / MIN / REMARK / สถานะ)
