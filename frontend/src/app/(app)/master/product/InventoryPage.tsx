@@ -3,6 +3,7 @@
 import { GroupRow, useCollapsed } from "@/components/tables/GroupRow";
 import { ActionMenu } from "@/components/menus/ActionMenu";
 import { MenuSelect } from "@/components/dropdowns/MenuSelect";
+import { Select } from "@/components/dropdowns/Select";
 import { Pager } from "@/components/tables/Pager";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/modals/Modal";
@@ -833,7 +834,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                   {coilForm && meta.hasSteelForm && (
                     <label className="block">
                       <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">STEEL TYPE</span>
-                      <MenuSelect compact className="w-full" value={form.steelForm} options={STEEL_FORMS} onChange={(v) => setForm({ ...form, steelForm: v })} />
+                      <Select ariaLabel="STEEL TYPE" value={form.steelForm} options={STEEL_FORMS} onChange={(v) => setForm({ ...form, steelForm: v })} />
                     </label>
                   )}
                 </div>
