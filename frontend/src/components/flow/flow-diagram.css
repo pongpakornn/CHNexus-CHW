@@ -26,7 +26,26 @@
   stroke-opacity: 0.7;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: fd-draw 0.7s var(--ease-drop) forwards;
+  animation: fd-draw calc(var(--step, 0.9s) * 0.8) var(--ease-drop) forwards;
+  animation-delay: calc(var(--li, 0) * var(--step, 0.9s) + var(--step, 0.9s) * 0.1);
+}
+/* flowing stream over the line (starts once the line is drawn) */
+.fd-flow {
+  fill: none;
+  stroke: #a5b4fc;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 2 12;
+  opacity: 0;
+  animation:
+    fd-show 0.4s var(--ease-drop) forwards,
+    fd-stream 0.9s linear infinite;
+  animation-delay: calc((var(--li, 0) + 1) * var(--step, 0.9s)), 0s;
+}
+.fd-dot {
+  fill: var(--c, #6366f1);
+  stroke: color-mix(in srgb, var(--c, #6366f1) 30%, #fff);
+  stroke-width: 3;   /* halo without an SVG filter: filters repaint every frame and lag on slow PCs */
 }
 .fd-col {
   position: relative;
@@ -43,7 +62,14 @@
   text-align: center;
   background: var(--g-100, #f1f1f3);
   animation: fd-in 0.45s var(--ease-drop) both;
-  animation-delay: calc(var(--ci) * 0.12s);
+  animation-delay: calc(var(--ci) * var(--step, 0.9s));
+  transition:
+    background-color 0.45s var(--ease-drop),
+    color 0.45s var(--ease-drop);
+}
+.fd-col-head.is-active {
+  color: #4338ca;
+  background: color-mix(in srgb, #6366f1 14%, var(--surface, #fff));
 }
 .fd-col-head b {
   font-size: 12px;
@@ -71,9 +97,20 @@
   padding: 10px 12px;
   background: var(--surface, #fff);
   box-shadow: 0 10px 22px -18px rgb(15 23 42 / 0.55);
-  animation: fd-in 0.45s var(--ease-drop) both;
-  animation-delay: calc(var(--ci) * 0.12s + var(--ni) * 0.05s);
-  transition: box-shadow 0.4s var(--ease-drop);
+  animation: fd-in 0.5s var(--ease-drop) both;
+  animation-delay: calc(var(--ci) * var(--step, 0.9s) + var(--ni) * 0.06s);
+  transition:
+    box-shadow 0.5s var(--ease-drop),
+    border-color 0.5s var(--ease-drop),
+    background-color 0.5s var(--ease-drop);
+}
+/* the column the dot just reached: glow (box-shadow only, the card does not move so the lines stay attached) */
+.fd-node.is-active {
+  border-color: color-mix(in srgb, var(--c) 55%, var(--line));
+  background: color-mix(in srgb, var(--c) 6%, var(--surface, #fff));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent),
+    0 16px 30px -16px var(--c);
 }
 .fd-node:hover {
   box-shadow: 0 16px 28px -16px var(--c);
@@ -119,6 +156,16 @@
   font-weight: 700;
   color: var(--ink-soft);
 }
+@keyframes fd-show {
+  to {
+    opacity: 0.9;
+  }
+}
+@keyframes fd-stream {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
 @keyframes fd-draw {
   to {
     stroke-dashoffset: 0;
@@ -147,5 +194,8 @@
   .fd-col-head {
     animation: none;
     transition: none;
+  }
+  .fd-flow {
+    display: none;
   }
 }
