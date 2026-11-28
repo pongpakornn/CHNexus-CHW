@@ -13,7 +13,7 @@ namespace Nexus.Services
     public class ImportTemplateService
     {
         // Web: ไฟล์ Export สร้างที่ Server (โฟลเดอร์ชั่วคราว) แล้วส่งให้ Browser ดาวน์โหลด (WPF เดิม = Desktop\CIMS_Export)
-        public static string ExportFolder => Path.Combine(Path.GetTempPath(), "CHR-Nexus-Export");
+        public static string ExportFolder => Path.Combine(Path.GetTempPath(), "CHR-Nexus-Export" + (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Test" ? "-Test" : ""));
 
         // เปิดไฟล์ที่สร้างเสร็จขึ้นมาเลย (Excel) - เปิดไม่ได้ (เช่นเครื่องไม่มี Excel) -> เปิดโฟลเดอร์แล้วเลือกไฟล์ไว้ให้
         // Web: ไม่เปิดไฟล์ที่ Server - Controller ส่งไฟล์ให้ Browser ดาวน์โหลดแทน

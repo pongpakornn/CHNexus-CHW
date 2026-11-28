@@ -15,6 +15,8 @@ const devOrigins = [
 ];
 
 const nextConfig: NextConfig = {
+  // npm run dev / dev:test build into their own folder so they never overwrite the live .next that pm2 serves
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   allowedDevOrigins: devOrigins,
   // ป้าย "N / Insight" มุมจอของ Next.js (แสดงเฉพาะตอน npm run dev) - ปิดไว้ไม่ให้ผู้ใช้เห็น · Error จริงยังแสดงตามปกติ
   devIndicators: false,

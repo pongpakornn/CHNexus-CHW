@@ -113,14 +113,14 @@ public static class ScannerToday
     {
         var list = new List<ScanRowDto>();
         using var conn = new Microsoft.Data.SqlClient.SqlConnection(global::Nexus.Core.GlobalConfig.ConnStr);
-        using var cmd = new Microsoft.Data.SqlClient.SqlCommand(@"
+        using var cmd = new Microsoft.Data.SqlClient.SqlCommand(StorePcWrite.Fix(@"
             SELECT ISNULL(v.PartID, -m.PT_ID) AS PartID, m.PT_CODE, ISNULL(NULLIF(LTRIM(RTRIM(t.PT_ACODE)), ''), m.PT_ACODE) AS ACode, m.PT_DESC,
                    ISNULL(t.TX_QTY, 0) AS Qty, t.TX_TYPE, t.TX_DATE
             FROM StorePC.dbo.TRN_SCAN t
             JOIN StorePC.dbo.MST_PART m ON m.PT_ID = t.PT_ID
             OUTER APPLY (SELECT MAX(x.PartID) AS PartID FROM Nexus.vw_StorePcLive x WHERE x.PT_ID = m.PT_ID) v
             WHERE t.TX_DATE >= CAST(CAST(GETDATE() AS DATE) AS DATETIME) AND t.TX_DATE < DATEADD(DAY, 1, CAST(CAST(GETDATE() AS DATE) AS DATETIME))
-              AND t.TX_TYPE IN ('IN', 'OUT', 'RETURN') AND ISNULL(t.REF_NO, '') NOT LIKE '[[]%'", conn);
+              AND t.TX_TYPE IN ('IN', 'OUT', 'RETURN') AND ISNULL(t.REF_NO, '') NOT LIKE '[[]%'"), conn);
         conn.Open();
         using var r = cmd.ExecuteReader();
         while (r.Read())
@@ -141,7 +141,7 @@ public static class ScannerToday
     {
         var list = new List<SummaryRowDto>();
         using var conn = new Microsoft.Data.SqlClient.SqlConnection(global::Nexus.Core.GlobalConfig.ConnStr);
-        using var cmd = new Microsoft.Data.SqlClient.SqlCommand(@"
+        using var cmd = new Microsoft.Data.SqlClient.SqlCommand(StorePcWrite.Fix(@"
             SELECT ISNULL(MAX(v.PartID), -m.PT_ID) AS PartID, m.PT_CODE, m.PT_ACODE, m.PT_DESC, ISNULL(m.QTY_STK, 0) AS Bal,
                    SUM(CASE WHEN t.TX_TYPE IN ('IN', 'RETURN') THEN 1 ELSE 0 END) AS InN, SUM(CASE WHEN t.TX_TYPE IN ('IN', 'RETURN') THEN ISNULL(t.TX_QTY, 0) ELSE 0 END) AS InQ,
                    SUM(CASE WHEN t.TX_TYPE = 'OUT' THEN 1 ELSE 0 END) AS OutN, SUM(CASE WHEN t.TX_TYPE = 'OUT' THEN ISNULL(t.TX_QTY, 0) ELSE 0 END) AS OutQ,
@@ -151,7 +151,7 @@ public static class ScannerToday
             LEFT JOIN Nexus.vw_StorePcLive v ON v.PT_ID = m.PT_ID
             WHERE t.TX_DATE >= CAST(CAST(GETDATE() AS DATE) AS DATETIME) AND t.TX_DATE < DATEADD(DAY, 1, CAST(CAST(GETDATE() AS DATE) AS DATETIME))
             GROUP BY m.PT_ID, m.PT_CODE, m.PT_ACODE, m.PT_DESC, m.QTY_STK
-            ORDER BY MAX(t.TX_DATE) DESC", conn);
+            ORDER BY MAX(t.TX_DATE) DESC"), conn);
         conn.Open();
         using var r = cmd.ExecuteReader();
         while (r.Read())
