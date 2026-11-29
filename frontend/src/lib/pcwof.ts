@@ -1,5 +1,5 @@
 // WORK ORDER FOLLOW v2 (PC Digital Workspace): types + grid math shared by list / plan / dashboard pages and the sign alert
-export type PcUser = { userId: string; name: string };
+export type PcUser = { userId: string; name: string; department?: string };
 export type PcApproval = { stepNo: number; title: string; users: PcUser[]; status: string; signedBy: PcUser | null; signedAt: string | null; remark?: string | null };
 export type PcStatus = "DRAFT" | "SENT" | "APPROVED" | "REJECTED" | string;
 export type PcPlan = {

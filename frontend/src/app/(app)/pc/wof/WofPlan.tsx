@@ -272,10 +272,10 @@ export default function WofPlan({ id }: { id: number }) {
     }
   }
   const setLocal = (it: PcItem, p: Partial<PcItem>) => setD((s) => s && { ...s, items: s.items.map((x) => (x.itemId === it.itemId ? { ...x, ...p } : x)) });
-  const patchItem = (it: PcItem, p: Partial<Pick<PcItem, "remark" | "packSize">>) => {
+  const patchItem = (it: PcItem, p: Partial<Pick<PcItem, "remark">>) => {
     const n = { ...it, ...p };
     setLocal(it, p);
-    return mut(() => api(`/pcwof/items/${it.itemId}`, { method: "PUT", body: { remark: n.remark, packSize: n.packSize, month } }));
+    return mut(() => api(`/pcwof/items/${it.itemId}`, { method: "PUT", body: { remark: n.remark, month } }));
   };
   async function move(i: number, dir: -1 | 1) {
     const ids = items.map((x) => x.itemId);
@@ -393,7 +393,7 @@ export default function WofPlan({ id }: { id: number }) {
             <span className={`wof-save is-${save}`} role="status">
               {save === "saving" ? "กำลังบันทึก…" : save === "saved" ? "บันทึกแล้ว" : save === "error" ? "บันทึกไม่สำเร็จ (ลองใหม่อัตโนมัติ)" : anyEdit ? "แก้ไขได้" : "ดูอย่างเดียว"}
             </span>
-            <WofBack href={`/pc/wof?month=${month}`} className="wof-np" />
+            <WofBack href={`/pc/wof?month=${month}&owner=${encodeURIComponent(plan.owner.userId)}`} className="wof-np" />
             <div className="wof-np">
               <ActionMenu actions={[{ key: "print", title: "EXPORT/PRINT", detail: "พิมพ์ / บันทึกเป็น PDF ตารางแผนเดือนนี้ (ทุก W/O)", color: "#16a34a", icon: "export", onClick: () => window.print() }]} />
             </div>
@@ -419,7 +419,7 @@ export default function WofPlan({ id }: { id: number }) {
           </span>
           <span className="wof-owner-tx">
             <b>{plan.owner.name}</b>
-            <small>OWNER · {plan.owner.userId}</small>
+            <small>OWNER{plan.owner.department ? ` · ${plan.owner.department}` : ""}</small>
           </span>
         </div>
         <div>
@@ -702,8 +702,7 @@ function EditorsModal({ planId, d, onClose, onSaved }: { planId: number; d: PcDe
                 })
               }
             />
-            <b>{u.userId}</b>
-            <span>{u.name}</span>
+            <b>{u.name}</b>
           </label>
         ))}
       </div>

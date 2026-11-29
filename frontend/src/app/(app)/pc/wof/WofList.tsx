@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Empty, PageBody, PageHeader, SearchBox } from "@/components/layout/Page";
@@ -9,23 +9,24 @@ import { useToast } from "@/components/notifications/Toasts";
 import { MonthField } from "@/components/forms/MonthField";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { api } from "@/lib/api";
-import { sameData, useLive } from "@/lib/live";
+import { useLive } from "@/lib/live";
+import { mergeByKey } from "@/lib/liveRows";
+import { WofBack } from "./WofBack";
 import { thisMonth } from "@/lib/pp";
 import { initials, pctOf, statusTone, type PcMeta, type PcPlan } from "@/lib/pcwof";
 import "./wof.css";
 
-// 🗂 PC › WORK ORDER FOLLOW : แผนของเดือน (MY PLANS / ALL) · การ์ดบอกเจ้าของแผน + ความคืบหน้า · + REGISTER PLAN
+// 🗂 PC › WORK ORDER FOLLOW : การ์ดผู้บันทึก (เจ้าของแผน) → การ์ดแผนลูกค้าของผู้บันทึกนั้น · ?month=&owner=<userId> · + REGISTER PLAN
 export default function WofList() {
   const router = useRouter();
   const params = useSearchParams();
   const toast = useToast();
   const [month, setMonth] = useState(() => params.get("month") || thisMonth());
-  const [owner, setOwner] = useState<"me" | "all">(() => (params.get("owner") === "all" ? "all" : "me"));
+  const [owner, setOwner] = useState(() => (["me", "all"].includes(params.get("owner") ?? "") ? "" : params.get("owner") || "")); // "" = recorder cards
   const [meta, setMeta] = useState<PcMeta | null>(null);
   const [rows, setRows] = useState<PcPlan[] | null>(null);
   const [q, setQ] = useState("");
   const [reg, setReg] = useState(false);
-  const last = useRef("");
 
   useEffect(() => {
     api<PcMeta>("/pcwof/meta")
@@ -37,31 +38,40 @@ export default function WofList() {
   const load = useCallback(
     async (quiet = false) => {
       try {
-        const r = await api<PcPlan[]>("/pcwof/plans", { query: { month, owner } });
-        if (quiet && sameData(last, r)) return;
-        setRows(r);
+        const r = await api<PcPlan[]>("/pcwof/plans", { query: { month, owner: "all" } });
+        setRows((p) => (p && quiet ? mergeByKey(p, r, (x) => x.planId) : r));
       } catch (e) {
         if (!quiet) toast.show("ERROR", (e as Error).message, "error");
         setRows((p) => p ?? []);
       }
     },
-    [month, owner, toast],
+    [month, toast],
   );
   useEffect(() => {
     if (!ready) return;
-    last.current = "";
     const t = setTimeout(() => load(), 0);
     return () => clearTimeout(t);
   }, [ready, load]);
   useLive(["pcwof"], () => (ready ? load(true) : undefined), 60_000);
 
   function url(m: string, o: string) {
-    router.replace(`?month=${m}&owner=${o}`, { scroll: false });
+    router.replace(`?month=${m}${o ? `&owner=${encodeURIComponent(o)}` : ""}`, { scroll: false });
   }
-  const list = useMemo(() => {
-    const k = q.trim().toLowerCase();
-    return (rows ?? []).filter((s) => !k || `${s.customerCode} ${s.customerName} ${s.month.workOrderNo} ${(s.wos ?? []).map((w) => w.workOrderNo).join(" ")} ${s.owner.name} ${s.owner.userId}`.toLowerCase().includes(k));
+  const key = (n: string) => n.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    const k = key(q);
+    return (rows ?? []).filter((s) => !k || `${s.customerCode} ${s.customerName} ${s.month.workOrderNo} ${(s.wos ?? []).map((w) => w.workOrderNo).join(" ")} ${s.owner.name}`.toLowerCase().includes(k));
   }, [rows, q]);
+  const list = useMemo(() => filtered.filter((s) => key(s.owner.userId) === key(owner)), [filtered, owner]);
+  const recorders = useMemo(() => {
+    const m = new Map<string, { user: PcPlan["owner"]; plans: PcPlan[] }>();
+    for (const s of filtered) {
+      const k = key(s.owner.userId);
+      (m.get(k) ?? m.set(k, { user: s.owner, plans: [] }).get(k)!).plans.push(s);
+    }
+    return [...m.values()].sort((a, b) => a.user.name.localeCompare(b.user.name));
+  }, [filtered]);
+  const who = (rows ?? []).find((s) => key(s.owner.userId) === key(owner))?.owner;
 
   return (
     <PageBody>
@@ -71,15 +81,9 @@ export default function WofList() {
         subtitle="แผนการผลิตรายชิ้นงานต่อลูกค้า"
         actions={
           <>
+            {owner && <WofBack href={`/pc/wof?month=${month}`} />}
             <MonthField value={month} onChange={(m) => (setMonth(m), url(m, owner))} />
-            <div className="wof-seg" role="group" aria-label="OWNER">
-              {(["me", "all"] as const).map((o) => (
-                <button key={o} type="button" className={owner === o ? "is-on" : ""} onClick={() => (setOwner(o), url(month, o))}>
-                  {o === "me" ? "MY PLANS" : "ALL"}
-                </button>
-              ))}
-            </div>
-            <SearchBox value={q} onChange={setQ} placeholder="ค้นหา ลูกค้า / W/O / เจ้าของ" />
+            <SearchBox value={q} onChange={setQ} placeholder="ค้นหา ผู้บันทึก / ลูกค้า / W/O" />
             {meta?.can.add && (
               <button type="button" className="cta-btn is-purple" disabled={!ready} onClick={() => setReg(true)}>
                 + REGISTER PLAN
@@ -96,37 +100,61 @@ export default function WofList() {
             <div key={i} className="nx-skel h-44 rounded-2xl" />
           ))}
         </div>
-      ) : list.length === 0 ? (
-        <Empty>{rows.length ? "ไม่พบแผนที่ค้นหา" : owner === "me" ? "คุณยังไม่มีแผน · กด + REGISTER PLAN" : "ยังไม่มีแผน"}</Empty>
-      ) : (
+      ) : (owner ? list : recorders).length === 0 ? (
+        <Empty>{rows.length ? "ไม่พบแผนที่ค้นหา" : "ยังไม่มีแผน"}</Empty>
+      ) : !owner ? (
         <div className="wof-cards">
-          {list.map((s, i) => {
-            const tone = statusTone(s.month.status);
+          {recorders.map((r, i) => {
+            const sum = (f: (p: PcPlan) => number) => r.plans.reduce((t, p) => t + f(p), 0);
+            const ord = sum((p) => p.progress.order), prod = sum((p) => p.progress.produced), del = sum((p) => p.progress.delivered);
             return (
-              <Link key={s.planId} href={`/pc/wof/${s.planId}?month=${month}`} className="wof-card" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
+              <button key={r.user.userId} type="button" className="wof-card text-left" style={{ "--i": Math.min(i, 12) } as React.CSSProperties} onClick={() => (setOwner(r.user.userId), url(month, r.user.userId))}>
                 <div className="wof-owner">
                   <span className="wof-av" aria-hidden>
-                    {initials(s.owner.name, s.owner.userId)}
+                    {initials(r.user.name, r.user.userId)}
                   </span>
                   <span className="wof-owner-tx">
-                    <b>{s.owner.name}</b>
-                    <small>{s.owner.userId}</small>
+                    <b>{r.user.name}</b>
+                    <small>{r.user.department || "-"}</small>
                   </span>
-                  <i className={`wof-chip is-${tone}`}>{s.month.status || "DRAFT"}</i>
-                </div>
-                <div className="wof-card-h">
-                  <b>{s.customerName || s.customerCode}</b>
-                  <span>{s.customerCode}</span>
                 </div>
                 <div className="wof-card-wo">
-                  W/O <b>{(s.wos?.length ? s.wos.map((w) => w.workOrderNo || "-").join(" · ") : s.month.workOrderNo) || "-"}</b> · {s.items} PARTS
+                  <b>{r.plans.length}</b> CUSTOMERS · <b>{sum((p) => p.items)}</b> PARTS
                 </div>
-                <Bar label="PRODUCED" v={pctOf(s.progress.produced, s.progress.order)} a={s.progress.produced} b={s.progress.order} />
-                <Bar label="DELIVERED" v={pctOf(s.progress.delivered, s.progress.order)} a={s.progress.delivered} b={s.progress.order} tone="del" />
-              </Link>
+                <Bar label="PRODUCED" v={pctOf(prod, ord)} a={prod} b={ord} />
+                <Bar label="DELIVERED" v={pctOf(del, ord)} a={del} b={ord} tone="del" />
+              </button>
             );
           })}
         </div>
+      ) : (
+        <>
+          {who && (
+            <p className="wof-card-wo mb-3">
+              RECORDER <b>{who.name}</b>
+              {who.department ? ` · ${who.department}` : ""}
+            </p>
+          )}
+          <div className="wof-cards">
+            {list.map((s, i) => {
+              const tone = statusTone(s.month.status);
+              return (
+                <Link key={s.planId} href={`/pc/wof/${s.planId}?month=${month}`} className="wof-card" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
+                  <div className="wof-card-h">
+                    <b>{s.customerName || s.customerCode}</b>
+                    <span>{s.customerCode}</span>
+                  </div>
+                  <i className={`wof-chip is-${tone}`}>{s.month.status || "DRAFT"}</i>
+                  <div className="wof-card-wo">
+                    W/O <b>{(s.wos?.length ? s.wos.map((w) => w.workOrderNo || "-").join(" · ") : s.month.workOrderNo) || "-"}</b> · {s.items} PARTS
+                  </div>
+                  <Bar label="PRODUCED" v={pctOf(s.progress.produced, s.progress.order)} a={s.progress.produced} b={s.progress.order} />
+                  <Bar label="DELIVERED" v={pctOf(s.progress.delivered, s.progress.order)} a={s.progress.delivered} b={s.progress.order} tone="del" />
+                </Link>
+              );
+            })}
+          </div>
+        </>
       )}
       {reg && (
         <Register
@@ -200,7 +228,7 @@ function Register({ onClose, onDone }: { onClose: () => void; onDone: (id: numbe
             disabled={!cust}
             ariaLabel="CUSTOMER CODE"
             placeholder={cust ? "พิมพ์ค้นหา / เลือกลูกค้า" : "กำลังโหลด…"}
-            options={(cust ?? []).map((c) => ({ value: c.code, label: c.code, sub: c.name }))}
+            options={(cust ?? []).map((c) => ({ value: c.code, label: c.name && c.name !== c.code ? `${c.code} · ${c.name}` : c.code }))}
           />
         </div>
         <label className="wof-fld">

@@ -55,14 +55,14 @@ public sealed class WorkOrderFollowController : AppController
         return l;
     }
 
-    private object PlanDto(WoPlan p, Dictionary<string, string> names, List<string> editors, int items, List<WoMonth> wos, WoSums sums)
+    private object PlanDto(WoPlan p, Dictionary<string, string> names, List<string> editors, int items, List<WoMonth> wos, WoSums sums, Dictionary<string, string> cust, Dictionary<string, string> depts)
     {
         wos = WithFirst(wos);
         var m = wos[0];
         return new
         {
-            planId = p.PlanId, p.CustomerCode, p.CustomerName,
-            owner = new { userId = p.OwnerUserId, name = names.GetValueOrDefault(p.OwnerUserId, p.OwnerUserId) },
+            planId = p.PlanId, p.CustomerCode, customerName = cust.GetValueOrDefault(p.CustomerCode) ?? p.CustomerName,
+            owner = new { userId = p.OwnerUserId, name = names.GetValueOrDefault(p.OwnerUserId, p.OwnerUserId), department = depts.GetValueOrDefault(p.OwnerUserId, "") },
             editors = editors.Select(u => new { userId = u, name = names.GetValueOrDefault(u, u) }),
             items,
             month = new { workOrderNo = m.WorkOrderNo ?? "", status = m.Status ?? "DRAFT" },   // = W/O #1 (kept for old callers)
@@ -76,7 +76,8 @@ public sealed class WorkOrderFollowController : AppController
         var ids = plans.Select(p => p.PlanId).ToList();
         var ed = _svc.Editors(ids); var cnt = _svc.ItemCounts(ids, month); var mo = _svc.Months(ids, month); var sums = _svc.Sums(month, ids).ToDictionary(s => s.PlanId);
         var names = _svc.Names(plans.Select(p => p.OwnerUserId).Concat(ed.Values.SelectMany(x => x)));
-        return plans.Select(p => PlanDto(p, names, ed.GetValueOrDefault(p.PlanId) ?? new(), cnt.GetValueOrDefault(p.PlanId), mo.GetValueOrDefault(p.PlanId), sums.GetValueOrDefault(p.PlanId))).ToList();
+        var cust = _svc.CustomerNames(plans.Select(p => p.CustomerCode)); var depts = _svc.Departments(plans.Select(p => p.OwnerUserId));
+        return plans.Select(p => PlanDto(p, names, ed.GetValueOrDefault(p.PlanId) ?? new(), cnt.GetValueOrDefault(p.PlanId), mo.GetValueOrDefault(p.PlanId), sums.GetValueOrDefault(p.PlanId), cust, depts)).ToList();
     }
 
     [HttpGet("meta")]
@@ -376,7 +377,7 @@ public sealed class WorkOrderFollowController : AppController
         if (req?.PackSize is < 1 or > 10_000_000) return Fail("จำนวนชิ้น/กล่องไม่ถูกต้อง");
         try
         {
-            it.Remark = Clip(req?.Remark, 500); it.PackSize = req?.PackSize;
+            it.Remark = Clip(req?.Remark, 500);   // PackSize comes from the part master: read-only here
             _svc.UpdateItem(it);
             LogService.WriteLog(Uid, "PC_WOF_ITEM_UPDATE", $"Plan #{pid} | Item #{itemId} | {it.PartName} | Pack: {it.PackSize}", it.PartCode);
             _svc.Touch(pid);
