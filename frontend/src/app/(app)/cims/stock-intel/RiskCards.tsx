@@ -1,12 +1,14 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
-import { useRef } from "react";
-import { EASE } from "@/lib/motion";
+import { useReducedMotion } from "framer-motion";
+import { useMemo, useRef } from "react";
 import { STATUS_COLOR, STATUS_LABEL, fmtN, type PartRow, type Tab } from "@/lib/stockIntel";
+import { Reveal } from "./IntelCharts";
 
 // ⚠️ RISK WATCH: small product cards for the parts that need attention on this tab; click = part drawer.
-//   Score is display-only ordering (no DB, no rule change): worst first.
+//   Score is display-only ordering (no DB, no rule change): worst first, taking turns between warehouses.
+//   Carousel like a product banner: ‹ › arrows sit on the middle of the cards; every risky part is listed
+//   (cards off screen are skipped by the browser: content-visibility + lazy images, so 800+ cards stay smooth).
 type Reason = { w: number; text: string; tone: string };
 
 export function riskReasons(r: PartRow): Reason[] {
@@ -30,17 +32,41 @@ const TAB_TEST: Record<Tab, (r: PartRow) => boolean> = {
   movement: (r) => (r.coverageDays !== null && r.coverageDays < 7) || (r.move === "NON" && r.qty > 0 && (r.daysIdle ?? 99) >= 30),
   optimization: (r) => r.reorderQty > 0 || (r.status === "OVER" && r.excessQty > 0),
 };
-export function pickRisk(tab: Tab, rows: PartRow[], limit = 24) {
-  const all = rows.filter(TAB_TEST[tab]).map((r) => ({ r, why: riskReasons(r) })).filter((x) => x.why.length);
-  all.sort((a, b) => b.why.reduce((s, w) => s + w.w, 0) - a.why.reduce((s, w) => s + w.w, 0));
-  return { total: all.length, top: all.slice(0, limit) };
+type Pick = { r: PartRow; why: Reason[]; score: number };
+export function pickRisk(tab: Tab, rows: PartRow[]) {
+  const all: Pick[] = rows
+    .filter(TAB_TEST[tab])
+    .map((r) => {
+      const why = riskReasons(r);
+      return { r, why, score: why.reduce((s, w) => s + w.w, 0) };
+    })
+    .filter((x) => x.why.length)
+    .sort((a, b) => b.score - a.score);
+  // worst first inside each warehouse, then the warehouses take turns, so every stock shows up early
+  // (before: one global top 24 = only STORE-FG, whose parts carry the most open MIN-report days)
+  const lanes = new Map<string, Pick[]>();
+  all.forEach((x) => (lanes.get(x.r.stockCode) ?? lanes.set(x.r.stockCode, []).get(x.r.stockCode)!).push(x));
+  const ls = [...lanes.values()];
+  const top: Pick[] = [];
+  for (let i = 0; top.length < all.length; i++) ls.forEach((l) => l[i] && top.push(l[i]));
+  return { total: all.length, top, stocks: ls.length };
 }
 
 export function RiskCards({ tab, rows, onOpen }: { tab: Tab; rows: PartRow[]; onOpen: (r: PartRow) => void }) {
   const reduce = useReducedMotion();
   const strip = useRef<HTMLDivElement>(null);
-  const { total, top } = pickRisk(tab, rows);
-  const scroll = (dir: 1 | -1) => strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.8, behavior: reduce ? "auto" : "smooth" });
+  const { total, top, stocks } = useMemo(() => pickRisk(tab, rows), [tab, rows]);
+  const scroll = (dir: 1 | -1) => strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.85, behavior: reduce ? "auto" : "smooth" });
+  const arrow = (d: 1 | -1) => (
+    <button
+      type="button"
+      onClick={() => scroll(d)}
+      aria-label={d < 0 ? "เลื่อนซ้าย" : "เลื่อนขวา"}
+      className={`absolute top-[calc(50%-4px)] z-10 hidden size-11 -translate-y-1/2 place-items-center rounded-full border border-[#e2e4f0] bg-surface/95 text-2xl font-extrabold leading-none text-[#1f2350] shadow-[0_10px_24px_-10px_rgb(40_45_110/0.55)] backdrop-blur transition-[scale,background-color,color] duration-300 hover:scale-110 hover:bg-[#2563eb] hover:text-white active:scale-95 sm:grid ${d < 0 ? "left-2" : "right-2"}`}
+    >
+      {d < 0 ? "‹" : "›"}
+    </button>
+  );
   return (
     <section className="grid gap-2" aria-label="RISK WATCH">
       <div className="flex flex-wrap items-center gap-2">
@@ -49,80 +75,76 @@ export function RiskCards({ tab, rows, onOpen }: { tab: Tab; rows: PartRow[]; on
           <span className={`relative inline-flex size-2.5 rounded-full ${total ? "bg-danger" : "bg-success"}`} />
         </span>
         <h3 className="text-xs font-extrabold uppercase tracking-wide text-primary">RISK WATCH</h3>
-        <span className="text-xs font-semibold text-ink-soft">{total ? `${fmtN(total)} รายการที่ต้องติดตาม${total > top.length ? ` (แสดง ${top.length} อันดับแรก ดูทั้งหมดในตารางด้านล่าง)` : ""} · กดการ์ดเพื่อดูรายละเอียด` : "ไม่มีรายการเสี่ยงในตัวกรองนี้"}</span>
-        {top.length > 3 && (
-          <span className="ml-auto hidden gap-1 md:flex">
-            {([-1, 1] as const).map((d) => (
-              <button key={d} type="button" onClick={() => scroll(d)} aria-label={d < 0 ? "เลื่อนซ้าย" : "เลื่อนขวา"} className="grid size-8 place-items-center rounded-full border border-line/60 bg-surface text-sm font-extrabold text-ink-soft shadow-sm transition hover:-translate-y-0.5 hover:text-ink active:scale-90">
-                {d < 0 ? "‹" : "›"}
-              </button>
-            ))}
-          </span>
-        )}
+        <span className="text-xs font-semibold text-ink-soft">
+          {total ? `${fmtN(total)} รายการที่ต้องติดตาม จาก ${stocks} คลัง · เรียงสลับคลัง (เสี่ยงมากก่อน) · กดการ์ดเพื่อดูรายละเอียด` : "ไม่มีรายการเสี่ยงในตัวกรองนี้"}
+        </span>
       </div>
       {top.length > 0 && (
-        <div ref={strip} className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-1 pb-2 [scrollbar-width:thin]">
-          {top.map(({ r, why }, i) => {
-            const c = STATUS_COLOR[r.status];
-            const scale = Math.max(1, r.max ?? 0, r.min ?? 0, r.qty) * 1.1;
-            return (
-              <motion.button
-                key={r.key}
-                type="button"
-                onClick={() => onOpen(r)}
-                initial={{ opacity: 0, y: reduce ? 0 : 16, scale: reduce ? 1 : 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: reduce ? 0.15 : 0.45, ease: EASE, delay: reduce ? 0 : Math.min(i * 0.05, 0.6) }}
-                whileHover={reduce ? undefined : { y: -4 }}
-                whileTap={{ scale: 0.97 }}
-                aria-label={`${r.partA || r.partCode} ${r.partName} ${why.map((w) => w.text).join(", ")}`}
-                className="group relative grid w-64 shrink-0 snap-start gap-2 overflow-hidden rounded-2xl border border-line/60 bg-surface p-3 text-left shadow-sm transition-shadow hover:shadow-lg"
-              >
-                <span className="absolute inset-y-0 left-0 w-1" style={{ background: c }} />
-                <span className="flex items-start gap-3">
-                  <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-line/60 bg-surface-2">
-                    {r.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={r.imageUrl} alt="" loading="lazy" className="size-full object-contain transition-transform duration-300 group-hover:scale-110" />
-                    ) : (
-                      <span className="text-[9px] font-bold text-ink-soft">NO IMAGE</span>
-                    )}
-                  </span>
-                  <span className="grid min-w-0 gap-0.5">
-                    <span className="truncate text-sm font-extrabold text-ink">{r.partA || r.partCode || r.partNo}</span>
-                    <span className="line-clamp-2 text-[11px] font-semibold leading-snug text-ink-soft">{r.partName}</span>
-                    <span className="flex flex-wrap gap-1 pt-0.5">
-                      <span className="rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white" style={{ background: c }}>{STATUS_LABEL[r.status]}</span>
-                      <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-extrabold text-ink-soft">{r.stockCode}</span>
+        <Reveal className="relative">
+          {top.length > 3 && arrow(-1)}
+          <div ref={strip} className={`-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 ${reduce ? "" : "scroll-smooth"} pb-2 [scrollbar-width:thin]`}>
+            {top.map(({ r, why }, i) => {
+              const c = STATUS_COLOR[r.status];
+              const scale = Math.max(1, r.max ?? 0, r.min ?? 0, r.qty) * 1.1;
+              const d = Math.min(i, 8) * 60;
+              return (
+                <button
+                  key={r.key}
+                  type="button"
+                  onClick={() => onOpen(r)}
+                  aria-label={`${r.partA || r.partCode} ${r.partName} ${why.map((w) => w.text).join(", ")}`}
+                  className="si-pop group relative grid w-64 shrink-0 snap-start content-start gap-2 overflow-hidden rounded-2xl border border-line/60 bg-surface p-3 text-left shadow-sm [contain-intrinsic-size:256px_212px] [content-visibility:auto] hover:shadow-lg"
+                  style={{ "--d": `${d}ms` } as React.CSSProperties}
+                >
+                  <span className="absolute inset-y-0 left-0 w-1" style={{ background: c }} />
+                  <span className="flex items-start gap-3">
+                    <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-line/60 bg-surface-2">
+                      {r.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={r.imageUrl} alt="" loading="lazy" decoding="async" className="size-full object-contain transition-transform duration-300 group-hover:scale-110" />
+                      ) : (
+                        <span className="text-[9px] font-bold text-ink-soft">NO IMAGE</span>
+                      )}
+                    </span>
+                    <span className="grid min-w-0 gap-0.5">
+                      <span className="truncate text-sm font-extrabold text-ink">{r.partA || r.partCode || r.partNo}</span>
+                      <span className="line-clamp-2 text-[11px] font-semibold leading-snug text-ink-soft">{r.partName}</span>
+                      <span className="flex flex-wrap gap-1 pt-0.5">
+                        <span className="rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white" style={{ background: c }}>{STATUS_LABEL[r.status]}</span>
+                        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-extrabold text-ink-soft">{r.stockCode}</span>
+                      </span>
                     </span>
                   </span>
-                </span>
-                {(r.min ?? 0) > 0 && (
+                  {(r.min ?? 0) > 0 && (
+                    <span className="grid gap-1">
+                      <span className="relative h-2 rounded-full bg-surface-2">
+                        <span className="absolute inset-y-0 rounded-full" style={{ left: `${((r.min ?? 0) / scale) * 100}%`, width: `${(Math.max(0, (r.max ?? 0) - (r.min ?? 0)) / scale) * 100}%`, background: "color-mix(in srgb, #22c55e 25%, transparent)" }} />
+                        <span className="absolute inset-y-0 left-0 block" style={{ width: `${(Math.max(0, r.qty) / scale) * 100}%` }}>
+                          <span className="si-bar block size-full rounded-full" style={{ background: c, "--d": `${200 + d}ms` } as React.CSSProperties} />
+                        </span>
+                        <span className="absolute -inset-y-0.5 w-0.5 rounded bg-ink" style={{ left: `${((r.min ?? 0) / scale) * 100}%` }} />
+                      </span>
+                      <span className="flex justify-between text-[10px] font-bold tabular-nums text-ink-soft">
+                        <span>QTY {fmtN(r.qty)}</span>
+                        <span>MIN {fmtN(r.min)} · MAX {fmtN(r.max)}</span>
+                      </span>
+                    </span>
+                  )}
                   <span className="grid gap-1">
-                    <span className="relative h-2 rounded-full bg-surface-2">
-                      <span className="absolute inset-y-0 rounded-full" style={{ left: `${((r.min ?? 0) / scale) * 100}%`, width: `${(Math.max(0, (r.max ?? 0) - (r.min ?? 0)) / scale) * 100}%`, background: "color-mix(in srgb, var(--success) 25%, transparent)" }} />
-                      <motion.span initial={{ scaleX: 0 }} animate={{ scaleX: Math.max(0, r.qty) / scale }} transition={{ duration: reduce ? 0 : 0.8, ease: EASE, delay: reduce ? 0 : 0.2 + Math.min(i * 0.05, 0.6) }} className="absolute inset-0 origin-left rounded-full" style={{ background: c }} />
-                      <span className="absolute -inset-y-0.5 w-0.5 rounded bg-ink" style={{ left: `${((r.min ?? 0) / scale) * 100}%` }} />
-                    </span>
-                    <span className="flex justify-between text-[10px] font-bold tabular-nums text-ink-soft">
-                      <span>QTY {fmtN(r.qty)}</span>
-                      <span>MIN {fmtN(r.min)} · MAX {fmtN(r.max)}</span>
-                    </span>
+                    {why.slice(0, 2).map((w) => (
+                      <span key={w.text} className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
+                        <span className="size-1.5 shrink-0 rounded-full" style={{ background: w.tone }} />
+                        <span className="truncate">{w.text}</span>
+                      </span>
+                    ))}
                   </span>
-                )}
-                <span className="grid gap-1">
-                  {why.slice(0, 2).map((w) => (
-                    <span key={w.text} className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
-                      <span className="size-1.5 shrink-0 rounded-full" style={{ background: w.tone }} />
-                      <span className="truncate">{w.text}</span>
-                    </span>
-                  ))}
-                </span>
-                <span className="text-[11px] font-extrabold text-accent opacity-70 transition-opacity group-hover:opacity-100">ดูรายละเอียด →</span>
-              </motion.button>
-            );
-          })}
-        </div>
+                  <span className="text-[11px] font-extrabold text-accent opacity-70 transition-opacity group-hover:opacity-100">ดูรายละเอียด →</span>
+                </button>
+              );
+            })}
+          </div>
+          {top.length > 3 && arrow(1)}
+        </Reveal>
       )}
     </section>
   );

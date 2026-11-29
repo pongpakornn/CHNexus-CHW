@@ -292,15 +292,15 @@ export function Donut({ slices, onPick, active, title = "TOTAL", unit = "" }: { 
   const starts = live.map((_, i) => live.slice(0, i).reduce((a, x) => a + x.value, 0) / total * 100);
   const focus = slices.find((s) => s.key === (hov ?? active));
   return (
-    <div className="flex flex-wrap items-center justify-center gap-6">
-      <div className="relative size-48 shrink-0">
+    <div className="my-auto flex w-full flex-wrap items-center justify-center gap-x-8 gap-y-5">
+      <div className="relative size-44 shrink-0 sm:size-52 2xl:size-56">
         <svg viewBox="0 0 120 120" className="size-full overflow-visible" role="img" aria-label={`${title} ${fmtN(total)}`}>
-          <circle cx={60} cy={60} r={46} fill="none" stroke="#eef1f8" strokeWidth={16} />
+          <circle cx={60} cy={60} r={46} fill="none" stroke="#eef1f8" strokeWidth={18} />
           <g transform="rotate(-90 60 60)">
             {live.map((s, i) => {
               const on = hov === s.key || active === s.key;
               const len = (s.value / total) * 100;
-              const gap = live.length > 1 && len > 1.2 ? 0.7 : 0;
+              const gap = live.length > 1 && len > 1.2 ? 0.25 : 0; // hairline so the ring reads as one piece
               return (
                 <circle
                   key={s.key}
@@ -310,7 +310,7 @@ export function Donut({ slices, onPick, active, title = "TOTAL", unit = "" }: { 
                   pathLength={100}
                   fill="none"
                   stroke={s.color}
-                  strokeWidth={on ? 21 : 16}
+                  strokeWidth={on ? 22 : 18}
                   className={`si-arc ${onPick ? "cursor-pointer outline-none" : ""}`}
                   style={{ ...ms(120 + i * 140), "--len": Math.max(0.01, len - gap), "--off": -(starts[i] + gap / 2), opacity: hov && !on ? 0.4 : 1 } as React.CSSProperties}
                   role={onPick ? "button" : undefined}
@@ -337,7 +337,7 @@ export function Donut({ slices, onPick, active, title = "TOTAL", unit = "" }: { 
           </AnimatePresence>
         </div>
       </div>
-      <ul className="grid min-w-44 gap-1 text-xs font-bold">
+      <ul className="grid min-w-48 gap-1 text-xs font-bold">
         {slices.map((s, i) => (
           <li key={s.key}>
             <button
@@ -406,9 +406,12 @@ export function Rings({ rings }: { rings: { key: string; label: string; value: n
   const gid = useId().replace(/:/g, "");
   const [hov, setHov] = useState<string | null>(null);
   const focus = rings.find((r) => r.key === hov) ?? rings[0];
+  // outer ring fixed, step/stroke shrink with count so the centre hole stays >= ~64 units wide
+  const step = rings.length > 1 ? Math.min(11, 18.5 / (rings.length - 1)) : 0;
+  const sw = Math.min(7.5, Math.max(4, step - 2));
   return (
-    <div className="flex flex-wrap items-center justify-center gap-6">
-      <div className="relative size-48 shrink-0">
+    <div className="my-auto flex w-full flex-wrap items-center justify-center gap-x-8 gap-y-5">
+      <div className="relative size-48 shrink-0 sm:size-52">
         <svg viewBox="0 0 120 120" className="size-full" role="img" aria-label={rings.map((r) => `${r.label} ${pct(r.value, r.total)}%`).join(", ")}>
           <defs>
             {rings.map((r, i) => (
@@ -420,13 +423,13 @@ export function Rings({ rings }: { rings: { key: string; label: string; value: n
           </defs>
           <g transform="rotate(-90 60 60)">
             {rings.map((r, i) => {
-              const R = 52 - i * 13;
+              const R = 54 - i * step;
               const f = r.total > 0 ? Math.min(1, r.value / r.total) : 0;
               const dim = hov && hov !== r.key;
               return (
                 <g key={r.key} onPointerEnter={() => setHov(r.key)} onPointerLeave={() => setHov(null)}>
-                  <circle cx={60} cy={60} r={R} fill="none" stroke={`color-mix(in srgb, ${r.color} 12%, #f3f4fa)`} strokeWidth={9} />
-                  <circle cx={60} cy={60} r={R} pathLength={100} fill="none" stroke={`url(#r${gid}${i})`} strokeWidth={9} strokeLinecap="round" className="si-arc" style={{ ...ms(150 + i * 160), "--len": Math.max(0.01, f * 100), opacity: dim ? 0.35 : 1 } as React.CSSProperties} />
+                  <circle cx={60} cy={60} r={R} fill="none" stroke={`color-mix(in srgb, ${r.color} 12%, #f3f4fa)`} strokeWidth={sw} />
+                  <circle cx={60} cy={60} r={R} pathLength={100} fill="none" stroke={`url(#r${gid}${i})`} strokeWidth={sw} strokeLinecap="round" className="si-arc" style={{ ...ms(150 + i * 160), "--len": Math.max(0.01, f * 100), opacity: dim ? 0.35 : 1 } as React.CSSProperties} />
                 </g>
               );
             })}
@@ -435,8 +438,8 @@ export function Rings({ rings }: { rings: { key: string; label: string; value: n
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={focus?.key} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2, ease: EASE }}>
-              <div className="text-xl font-extrabold text-[#0a1a3a]">{pct(focus?.value ?? 0, focus?.total ?? 0)}%</div>
-              <div className="max-w-20 text-[8.5px] font-extrabold uppercase leading-tight tracking-wide text-ink-soft">{focus?.label}</div>
+              <div className="text-[22px] font-extrabold leading-none text-[#0a1a3a]">{pct(focus?.value ?? 0, focus?.total ?? 0)}%</div>
+              <div className="mx-auto mt-0.5 max-w-[72px] text-[8.5px] font-extrabold uppercase leading-tight tracking-wide text-ink-soft">{focus?.label}</div>
             </motion.div>
           </AnimatePresence>
         </div>
@@ -687,7 +690,9 @@ export function Treemap({ items, onPick, active, height = 260, riskLabel = "AT R
   return (
     <div ref={setBox} className="relative -m-[3px]" style={{ height }} onPointerLeave={hide}>
       {boxes.map(({ it, x, y, w, h }, n) => {
-        const big = w > 14 && (h / 100) * height > 52;
+        const ph = (h / 100) * height;
+        const big = w > 14 && ph >= 58;
+        const inline = w > 24; // room for the risk badge beside the number
         return (
           <button
             key={it.key}
@@ -700,16 +705,16 @@ export function Treemap({ items, onPick, active, height = 260, riskLabel = "AT R
             style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
           >
             <span
-              className={`si-pop flex size-full flex-col justify-between overflow-hidden rounded-xl p-2.5 text-left text-white transition-[filter,box-shadow] duration-200 hover:brightness-110 ${active === it.key ? "ring-2 ring-white ring-offset-2 ring-offset-[#2563eb]" : ""}`}
+              className={`si-pop flex size-full flex-col justify-between overflow-hidden rounded-xl p-2.5 text-left text-white hover:brightness-110 ${active === it.key ? "ring-2 ring-white ring-offset-2 ring-offset-[#2563eb]" : ""}`}
               style={{ ...ms(80 + n * 60), background: `linear-gradient(140deg, ${lighten(it.color, 72)}, ${it.color})`, boxShadow: `0 10px 22px -16px ${it.color}` }}
             >
               {big && (
                 <>
-                  <span className="grid gap-0.5">
-                    <span className="truncate text-xs font-extrabold drop-shadow-sm">{it.label}</span>
+                  <span className="truncate text-xs font-extrabold drop-shadow-sm">{it.label}</span>
+                  <span className="flex items-center gap-1.5">
                     <span className="text-[18px] font-extrabold leading-none tabular-nums">{fmtN(it.value)}</span>
+                    {inline && it.risk > 0 && <span className="whitespace-nowrap rounded-full bg-white/25 px-1.5 py-0.5 text-[10px] font-extrabold leading-none backdrop-blur-sm">⚠ {fmtN(it.risk)}</span>}
                   </span>
-                  {it.risk > 0 && <span className="w-max rounded-full bg-white/25 px-2 py-0.5 text-[10px] font-extrabold backdrop-blur-sm">⚠ {fmtN(it.risk)}</span>}
                 </>
               )}
             </span>
