@@ -3,6 +3,12 @@ namespace Nexus.Services;
 // Pure calculation rules for CIMS > STOCK INTELLIGENCE (no DB) - see PLAN-stock-intel.md section 6
 public static class StockIntelRules
 {
+    // one scan this big is a barcode scanned into the qty box (10 Nov: 33,030,021 / 63,060,047), never a real move; largest real scan so far = 3,672.
+    // Such scans stay in the DB untouched but are left out of IN / OUT / movement charts and listed as SUSPECT SCANS.
+    // shortcut: fixed limit, move to a per-stock setting if a stock ever moves 100,000+ pcs in one scan
+    public const decimal SuspectQty = 100000m;
+    public static bool Suspect(decimal qty) => qty >= SuspectQty;
+
     // view StockStatus -> screen status; CRITICAL = under MIN with qty <= 50% of MIN (or <= 0)
     public static string Status(string viewStatus, decimal qty, decimal min) => viewStatus switch
     {
@@ -68,6 +74,7 @@ public static class StockIntelRules
         Ok(Move(0, false, true) == "NON" && Move(0, false, false) == "NO_DATA" && Move(5, false, true) == "SLOW", "move");
         Ok(Reorder(10, 50, 120, 30) == 120 && Reorder(60, 50, 120, 30) == 0, "reorder");
         Ok(Suggestion("OVER", "NON", 5, 3, 0, 0, 9) == "ลด MAX (เกิน 3)", "suggest over");
+        Ok(Suspect(33030021m) && !Suspect(3672m), "suspect scan");
         Ok(BaseReason("รอ Order · x", new[] { "รอ", "รอ Order" }) == "รอ Order" && BaseReason("Check ? 500", new string[0]) == "Check", "reason");
     }
 }

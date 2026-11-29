@@ -22,12 +22,14 @@ export type IntelData = {
   customers: string[];
   dataSince: string | null;
   rows: PartRow[];
-  min: { total: number; ge3Days: number; repeatedParts: number; recovered: number; open: number; avgRecoveryHours: number | null; monthly: { month: string; incidents: number; recovered: number }[]; reasons: { reason: string; count: number }[] };
-  movement: { monthly: MonthIO[] };
+  min: { total: number; ge3Days: number; repeatedParts: number; recovered: number; open: number; avgRecoveryHours: number | null; monthly: { month: string; incidents: number; recovered: number }[]; daily: { day: string; incidents: number; recovered: number }[]; reasons: { reason: string; count: number }[] };
+  movement: { monthly: MonthIO[]; daily: { day: string; inQty: number; outQty: number; scans: number }[]; heat: { dow: number; hour: number; n: number }[] };
+  // scans of 100,000+ pcs (barcode typed into the qty box): left out of every IN / OUT figure, listed here; the DB is not changed
+  suspect: { minQty: number; rows: { at: string; stockCode: string; partCode: string | null; partName: string | null; type: string; qty: number; by: string | null }[] };
 };
 export type PartDetail = {
   row: PartRow;
-  moves: { at: string; type: string; qty: number; balance: number | null; by: string | null }[];
+  moves: { at: string; type: string; qty: number; balance: number | null; by: string | null; suspect?: boolean }[];
   minHistory: { belowSince: string; resolvedAt: string | null; days: number | null; reason: string | null }[];
 };
 export type Filters = { from: string; to: string; stocks: number[]; customer: string };

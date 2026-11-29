@@ -33,7 +33,12 @@ public sealed class StockIntelService
         public decimal? QtyStkb { get; set; }
         public decimal? StockBox { get; set; }
     }
-    private sealed record Mv(int StockID, int PartID, string Mon, decimal InQty, decimal OutQty, int InN, int OutN);
+    private sealed record Mv(int StockID, int PartID, DateTime Day, decimal InQty, decimal OutQty, int InN, int OutN)
+    {
+        public string Mon => Day.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    }
+    private sealed record Heat(int StockID, int PartID, int Dow, int Hour, int N);
+    private sealed record Sus(DateTime At, string StockCode, string PartCode, string PartName, string Type, decimal Qty, string By);
     private sealed record Watch(int WatchID, int StockID, int PartID, DateTime BelowSince, DateTime? ResolvedAt, string Reason);
 
     private static SqlConnection Conn() => new(GlobalConfig.ConnStr);
@@ -95,6 +100,7 @@ public sealed class StockIntelService
         public List<PartRow> Rows { get; set; }
         public object Min { get; set; }
         public object Movement { get; set; }
+        public object Suspect { get; set; }
     }
 
     // stocks = stocks the user may see (shared stocks already removed); f.StockIds is limited to them by the controller
@@ -106,7 +112,7 @@ public sealed class StockIntelService
         DateTime to1 = f.To.AddDays(1);
         int days = Math.Max(1, (int)(f.To - f.From).TotalDays + 1);
 
-        List<PartDb> parts; List<Mv> mv; Dictionary<(int, int), DateTime> last; DateTime? since; List<Watch> watches; List<string> reasons;
+        List<PartDb> parts; List<Mv> mv; List<Heat> heat; List<Sus> sus; Dictionary<(int, int), DateTime> last; DateTime? since; List<Watch> watches; List<string> reasons;
         Dictionary<int, DateTime> stockSince;
         using (var c = Conn())
         {
@@ -117,13 +123,28 @@ public sealed class StockIntelService
                 FROM Nexus.vw_StockMonitoring v WITH (NOLOCK) JOIN Nexus.Stocks st WITH (NOLOCK) ON st.StockID = v.StkId
                 WHERE v.StkId IN @idArr", new { idArr }).ToList();
             mv = c.Query<Mv>(@"
-                SELECT StockID, PartID, CONVERT(CHAR(7), TransactionDate, 120) AS Mon,
+                SELECT StockID, PartID, CONVERT(date, TransactionDate) AS Day,
                        SUM(CASE WHEN TransactionType = 'IN' THEN Quantity ELSE 0 END) AS InQty,
                        SUM(CASE WHEN TransactionType = 'OUT' THEN Quantity ELSE 0 END) AS OutQty,
                        SUM(CASE WHEN TransactionType = 'IN' THEN 1 ELSE 0 END) AS InN, SUM(CASE WHEN TransactionType = 'OUT' THEN 1 ELSE 0 END) AS OutN
                 FROM Nexus.ScanTransactions WITH (NOLOCK)
-                WHERE ISNULL(IsCancelled, 0) = 0 AND TransactionType IN ('IN', 'OUT') AND StockID IN @idArr AND TransactionDate >= @from AND TransactionDate < @to1
-                GROUP BY StockID, PartID, CONVERT(CHAR(7), TransactionDate, 120)", new { idArr, from = f.From, to1 }).ToList();
+                WHERE ISNULL(IsCancelled, 0) = 0 AND TransactionType IN ('IN', 'OUT') AND StockID IN @idArr AND TransactionDate >= @from AND TransactionDate < @to1 AND Quantity < @sus
+                GROUP BY StockID, PartID, CONVERT(date, TransactionDate)", new { idArr, from = f.From, to1, sus = StockIntelRules.SuspectQty }).ToList();
+            // scan activity: weekday (0 = Monday, DATEFIRST-proof) x hour
+            heat = c.Query<Heat>(@"
+                SELECT StockID, PartID, DATEDIFF(day, '19000101', TransactionDate) % 7 AS Dow, DATEPART(hour, TransactionDate) AS Hour, COUNT(*) AS N
+                FROM Nexus.ScanTransactions WITH (NOLOCK)
+                WHERE ISNULL(IsCancelled, 0) = 0 AND TransactionType IN ('IN', 'OUT') AND StockID IN @idArr AND TransactionDate >= @from AND TransactionDate < @to1 AND Quantity < @sus
+                GROUP BY StockID, PartID, DATEDIFF(day, '19000101', TransactionDate) % 7, DATEPART(hour, TransactionDate)", new { idArr, from = f.From, to1, sus = StockIntelRules.SuspectQty }).ToList();
+            sus = c.Query<Sus>(@"
+                SELECT TOP 50 t.TransactionDate AS At, st.StockCode, ISNULL(NULLIF(p.PartCode, ''), p.PartA) AS PartCode, p.Description AS PartName, t.TransactionType AS Type, t.Quantity AS Qty,
+                       ISNULL(NULLIF(u.FullName, ''), t.UserID) AS [By]
+                FROM Nexus.ScanTransactions t WITH (NOLOCK)
+                JOIN Nexus.Stocks st WITH (NOLOCK) ON st.StockID = t.StockID
+                LEFT JOIN Nexus.Parts p WITH (NOLOCK) ON p.PartID = t.PartID
+                LEFT JOIN Nexus.Users u WITH (NOLOCK) ON u.UserID = t.UserID
+                WHERE ISNULL(t.IsCancelled, 0) = 0 AND t.StockID IN @idArr AND t.TransactionDate >= @from AND t.TransactionDate < @to1 AND t.Quantity >= @sus
+                ORDER BY t.TransactionDate DESC", new { idArr, from = f.From, to1, sus = StockIntelRules.SuspectQty }).ToList();
             last = c.Query<(int StockID, int PartID, DateTime At)>(@"
                 SELECT StockID, PartID, MAX(TransactionDate) FROM Nexus.ScanTransactions WITH (NOLOCK)
                 WHERE ISNULL(IsCancelled, 0) = 0 AND StockID IN @idArr GROUP BY StockID, PartID", new { idArr }).ToDictionary(x => (x.StockID, x.PartID), x => x.At);
@@ -211,13 +232,28 @@ public sealed class StockIntelService
             avgRecoveryHours = rec.Count == 0 ? (double?)null : Math.Round(rec.Average(w => (w.ResolvedAt.Value - w.BelowSince).TotalHours), 1),
             monthly = wf.GroupBy(w => w.BelowSince.ToString("yyyy-MM", CultureInfo.InvariantCulture)).OrderBy(g => g.Key)
                         .Select(g => new { month = g.Key, incidents = g.Count(), recovered = g.Count(w => w.ResolvedAt != null) }).ToList(),
+            // per day: new incidents (BelowSince) and recoveries (ResolvedAt) inside the range
+            daily = wf.Select(w => (Day: w.BelowSince.Date, Inc: 1, Rec: 0))
+                      .Concat(rec.Where(w => w.ResolvedAt.Value.Date <= f.To).Select(w => (Day: w.ResolvedAt.Value.Date, Inc: 0, Rec: 1)))
+                      .GroupBy(x => x.Day).OrderBy(g => g.Key)
+                      .Select(g => new { day = Iso(g.Key), incidents = g.Sum(x => x.Inc), recovered = g.Sum(x => x.Rec) }).ToList(),
             reasons = wf.Where(w => !string.IsNullOrWhiteSpace(w.Reason)).GroupBy(w => StockIntelRules.BaseReason(w.Reason, reasons))
                         .Select(g => new { reason = g.Key, count = g.Count() }).OrderByDescending(x => x.count).ToList()
         };
+        var mvf = mv.Where(m => !narrowed || keys.Contains((m.StockID, m.PartID))).ToList();
         var movObj = new
         {
-            monthly = mv.Where(m => !narrowed || keys.Contains((m.StockID, m.PartID))).GroupBy(m => m.Mon).OrderBy(g => g.Key)
-                        .Select(g => new { month = g.Key, inQty = g.Sum(x => x.InQty), outQty = g.Sum(x => x.OutQty) }).ToList()
+            monthly = mvf.GroupBy(m => m.Mon).OrderBy(g => g.Key)
+                        .Select(g => new { month = g.Key, inQty = g.Sum(x => x.InQty), outQty = g.Sum(x => x.OutQty) }).ToList(),
+            daily = mvf.GroupBy(m => m.Day).OrderBy(g => g.Key)
+                        .Select(g => new { day = Iso(g.Key), inQty = g.Sum(x => x.InQty), outQty = g.Sum(x => x.OutQty), scans = g.Sum(x => x.InN + x.OutN) }).ToList(),
+            heat = heat.Where(h => !narrowed || keys.Contains((h.StockID, h.PartID))).GroupBy(h => (h.Dow, h.Hour))
+                        .Select(g => new { dow = g.Key.Dow, hour = g.Key.Hour, n = g.Sum(x => x.N) }).ToList()
+        };
+        var susObj = new
+        {
+            minQty = StockIntelRules.SuspectQty,
+            rows = sus.Select(x => new { at = x.At, stockCode = x.StockCode, partCode = x.PartCode, partName = x.PartName, type = x.Type, qty = x.Qty, by = x.By }).ToList()
         };
 
         return new Result
@@ -225,7 +261,7 @@ public sealed class StockIntelService
             Time = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
             Range = new { from = Iso(f.From), to = Iso(f.To), days },
             Stocks = stockInfo, Customers = customers, DataSince = since.HasValue ? Iso(since.Value) : null,
-            Rows = rows, Min = minObj, Movement = movObj
+            Rows = rows, Min = minObj, Movement = movObj, Suspect = susObj
         };
     }
 
@@ -239,7 +275,7 @@ public sealed class StockIntelService
             SELECT TOP 50 t.TransactionDate, t.TransactionType, t.Quantity, t.BalanceAfter, ISNULL(NULLIF(u.FullName, ''), t.UserID)
             FROM Nexus.ScanTransactions t WITH (NOLOCK) LEFT JOIN Nexus.Users u WITH (NOLOCK) ON u.UserID = t.UserID
             WHERE ISNULL(t.IsCancelled, 0) = 0 AND t.StockID = @stkId AND t.PartID = @partId ORDER BY t.TransactionDate DESC, t.TransactionID DESC", new { stkId, partId })
-            .Select(m => new { at = m.At, type = m.Type, qty = m.Qty, balance = m.Balance, by = m.By }).ToList();
+            .Select(m => new { at = m.At, type = m.Type, qty = m.Qty, balance = m.Balance, by = m.By, suspect = StockIntelRules.Suspect(m.Qty) }).ToList();
         var hist = c.Query<(DateTime BelowSince, DateTime? ResolvedAt, string Reason)>(@"
             SELECT TOP 50 w.BelowSince, w.ResolvedAt, (SELECT TOP 1 r.Reason FROM Nexus.MinReports r WITH (NOLOCK) WHERE r.WatchID = w.WatchID ORDER BY r.ReportedAt DESC)
             FROM Nexus.MinWatch w WITH (NOLOCK) WHERE w.StockID = @stkId AND w.PartID = @partId AND ISNULL(w.Source, '') <> 'TEST' ORDER BY w.BelowSince DESC", new { stkId, partId })
