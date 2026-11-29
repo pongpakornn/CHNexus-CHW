@@ -270,10 +270,10 @@ export const MFG: SystemDef = {
   key: "mfg",
   label: "MANUFACTURING",
   name: "Manufacturing",
-  sub: "MES · Scheduling · Kanban · BOM",
+  sub: "MES · Production Planning · Kanban · BOM",
   art: "/images/systems/scheduling.webp",
   title: "MANUFACTURING • MES",
-  desc: "Manufacturing Execution System: Production Scheduling & Work Order · Kanban · Product Structure (BOM)",
+  desc: "Manufacturing Execution System: Production Planning System · Kanban · Product Structure (BOM)",
   icon: "/icons/ForecastOrder.png",
   color: "#2563eb",
   soon: true,
@@ -291,7 +291,19 @@ export const MFG: SystemDef = {
         { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
       ],
     },
-    { href: "/mfg/scheduling", label: "Production Scheduling & Work Order", title: "MANUFACTURING • PRODUCTION SCHEDULING & WORK ORDER", icon: "/icons/ForecastOrder.png" },
+    // 🗓 PRODUCTION PLANNING SYSTEM (นนท์ 2026-11-30, was "Production Scheduling & Work Order"): group like Kanban · screens prepared, no data yet (PLAN-production-planning.md)
+    {
+      href: "#mfg-planning",
+      label: "Production Planning System",
+      title: "MANUFACTURING • PRODUCTION PLANNING SYSTEM",
+      icon: "/icons/ForecastOrder.png",
+      children: [
+        { href: "/mfg/planning", label: "Dashboard", title: "PRODUCTION PLANNING • DASHBOARD", icon: "/icons/Dashboard.png", caption: "Production Planning" },
+        { href: "/mfg/planning/work-order", label: "Work Order", title: "PRODUCTION PLANNING • WORK ORDER", icon: "/icons/ForecastOrder.png" },
+        { href: "/mfg/planning/downtime", label: "Machine Downtime", title: "PRODUCTION PLANNING • MACHINE DOWNTIME", icon: "/icons/64engine_motorFF.png" },
+        { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION PLANNING • PLAN STATUS", icon: "/icons/ProductControl.png" },
+      ],
+    },
     { href: "/mfg/bom", label: "Product Structure (BOM)", title: "MANUFACTURING • PRODUCT STRUCTURE (BOM)", icon: "/icons/ProductControl.png" },
   ],
 };
