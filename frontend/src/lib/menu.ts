@@ -108,6 +108,7 @@ export const CIMS: SystemDef = {
   color: "#6750a4",
   menu: [
     { href: "/cims/dashboard", label: "Dashboard", title: "DASHBOARD", icon: "/icons/Dashboard.png", can: "dashboard" },
+    { href: "/cims/stock-intel", label: "Stock Intelligence", title: "CIMS • STOCK INTELLIGENCE", icon: "/icons/DashboardChart.png", can: "stockIntel" },
     { href: "/cims/store", label: "Store ( Max - Min )", title: "STORE ( MAX - MIN )", icon: "/icons/StoreMaxMin.png", can: "store" },
     { href: "/cims/scanner", label: "Multi-Scanner", title: "MULTI-SCANNER", icon: "/icons/MultiScanner.png", can: "scanner" },
     { href: "/cims/pick-list", label: "Pick List", title: "PICK LIST", icon: "/icons/PickList.png", can: "pickList" },

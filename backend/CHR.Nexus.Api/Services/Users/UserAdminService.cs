@@ -91,6 +91,7 @@ namespace Nexus.Services
         public static readonly (string SysId, string Title, string Hint)[] Systems =
         {
             ("DASHBOARD",   "Dashboard",                  "VIEW = open the page"),
+            ("STOCK_INTEL", "Stock Intelligence",         "VIEW = open the analytics page (read only; the Dashboard right also opens it)"),
             ("StoreMaxMin", "Store(Max-Min)",            "VIEW = open + stocks (read only)  •  ADD = add stock / barcode format  •  EDIT = stock settings / barcode formats  •  DEL = delete stock"),
             ("MultiScanner", "Multi-Scanner",              "VIEW = open + scan (stocks + DISPLAY: ▸ SCAN STOCKS + DISPLAY below)  •  DEL = adjust scan  •  APPROVE = NOT DEDUCTED action (approve / register / delete)"),
             ("MasterData",  "Master Data › Customer / Supplier / Kanban Management", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive  •  DEL = delete (unused codes only)  •  also grants Machine / Mold and Zone & Workstation"),
@@ -614,7 +615,7 @@ namespace Nexus.Services
         // กลุ่มระบบแบบเดียวกับหน้า PERMISSION (CIMS / MASTER DATA / EDP / PRODUCTION PLAN / CHEMICAL / USER MANAGEMENT)
         private static readonly (string Group, string[] Ids)[] PermGroups =
         {
-            ("CIMS", new[] { "DASHBOARD", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "PR" }),
+            ("CIMS", new[] { "DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "PR" }),
             ("MASTER DATA", new[] { "MasterData", "MD_EQUIPMENT", "MD_ZONE", "ProductControl", "LayoutSetup", "ForecastOrder", "PpSetup" }),
             ("EDP PLANNING", new[] { "EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting" }),
             ("PRODUCTION PLAN", new[] { "PpDashboard", "PpCapacity" }),
