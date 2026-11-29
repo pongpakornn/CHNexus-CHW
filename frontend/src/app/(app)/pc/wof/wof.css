@@ -1396,3 +1396,131 @@ thead .wof-s2 {
   color: #92400e;
   font-weight: 800;
 }
+
+/* ---- BACK (same family as .sys-back) ---- */
+.wof-back {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 16px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--accent) 8%, #fff);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  transition: background-color 0.3s var(--ease-drop), color 0.3s var(--ease-drop), box-shadow 0.35s var(--ease-drop), transform 0.35s var(--ease-drop);
+}
+.wof-back-ic {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.35s var(--ease-drop);
+}
+.wof-back:hover,
+.wof-back:focus-visible {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 10px 18px -10px var(--accent);
+  transform: translateY(-1px);
+}
+.wof-back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.wof-back:hover .wof-back-ic {
+  transform: translateX(-3px);
+}
+.wof-back:active {
+  transform: scale(0.95);
+}
+
+/* ---- W/O groups (one table + signature block per W/O of the month) ---- */
+.wof-groups {
+  display: grid;
+  gap: 22px;
+}
+.wof-grp {
+  display: grid;
+  gap: 10px;
+  scroll-margin-top: 80px;
+}
+.wof-grp + .wof-grp {
+  padding-top: 18px;
+  border-top: 2px dashed var(--w-line);
+}
+.wof-grp.is-new {
+  animation: wof-grp-in 0.6s var(--ease-drop) both;
+}
+@keyframes wof-grp-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+.wof-grp-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.wof-grp-no {
+  padding: 4px 12px;
+  border-radius: 9999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.wof-grp-note {
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+.wof-grp-hint {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #15803d;
+}
+.wof-grp + .wof-grp .wof-item td {
+  animation: none;
+}
+/* Stock cells typed by hand: corner dot + tint (AUTO never overwrites them) */
+.wof-table td.is-manual {
+  position: relative;
+  background: #fffbeb;
+}
+.wof-table td.is-manual::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d97706;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wof-back,
+  .wof-back-ic {
+    transition: none;
+  }
+  .wof-grp.is-new {
+    animation: none;
+  }
+}
+@media print {
+  .wof-grp {
+    break-inside: auto;
+  }
+  .wof-grp + .wof-grp {
+    break-before: page;
+  }
+}

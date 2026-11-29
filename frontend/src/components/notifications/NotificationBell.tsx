@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { fadeUp } from "@/lib/motion";
 import { useLive } from "@/lib/live";
 import { NOTIFY_REFRESH, openChat, openSupport } from "@/lib/support";
+import { wofHref } from "@/lib/pcwof";
 import { openMinHistory, openMinSign } from "@/lib/minSign";
 import { Icon, type IconName } from "@/components/icons";
 import { SlideDetail, SlideMenu, SlideRow, type Tone } from "@/components/menus/SlideMenu";
@@ -63,8 +64,8 @@ export function NotificationBell() {
     // #minsign:ID = เปิดเอกสาร MIN REPORT ใบนั้นให้ลงลายเซ็น
     if (href.startsWith("#minsign:")) return openMinSign(Number(href.slice(9)));
     if (href.startsWith("#wofsign:")) {
-      const [pid, m] = href.slice(9).split(":"); // #wofsign:planId:yyyy-MM
-      return router.push(`/pc/wof/${Number(pid)}${m ? `?month=${m}` : ""}`);
+      const [pid, m, sq] = href.slice(9).split(":"); // #wofsign:planId:yyyy-MM[:seq]
+      return router.push(wofHref(Number(pid), m, Number(sq) || undefined));
     } // WORK ORDER FOLLOW sheet
     router.push(href);
   };

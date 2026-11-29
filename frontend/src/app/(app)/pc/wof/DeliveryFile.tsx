@@ -11,7 +11,7 @@ type DRow = { itemId: number; partNo: string; sheet: string; days: Days; total: 
 type Preview = { id: string; file: string; sheets: { name: string; matched: number; rows: number }[]; rows: DRow[]; unmatched: { sheet: string; partNo: string }[] };
 
 // 📂 DELIVERY FILE: เลือกไฟล์ DELIVERY SCHEDULE ของฝ่ายขาย -> กรองลูกค้า (ชีท) / Part -> IMPORT ยอดแถว PLAN ลงช่อง Delivery ของแผน
-export function DeliveryFile({ planId, month, onClose, onDone }: { planId: number; month: string; onClose: () => void; onDone: () => void }) {
+export function DeliveryFile({ planId, month, seq, onClose, onDone }: { planId: number; month: string; seq: number; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pv, setPv] = useState<Preview | null>(null);
@@ -28,7 +28,7 @@ export function DeliveryFile({ planId, month, onClose, onDone }: { planId: numbe
     if (!/\.xlsx?m?$/i.test(f.name)) return toast.show("WARNING", "รองรับเฉพาะไฟล์ Excel (.xlsx)", "warn");
     setReading(true);
     try {
-      const r = await upload<Preview>(`/pcwof/plans/${planId}/delivery/preview?month=${month}`, f);
+      const r = await upload<Preview>(`/pcwof/plans/${planId}/delivery/preview?month=${month}&seq=${seq}`, f);
       setPv(r);
       setSheets(new Set(r.sheets.filter((s) => s.matched > 0).map((s) => s.name)));
       setTicks(new Set(r.rows.filter((x) => x.changed).map((x) => x.itemId)));
