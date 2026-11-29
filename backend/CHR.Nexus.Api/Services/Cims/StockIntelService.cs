@@ -315,6 +315,7 @@ public sealed class StockIntelService
 
     public static byte[] Export(IEnumerable<PartRow> rows)
     {
+        static string StatusLabel(string s) => s switch { "LOW" => "AT MIN", "CRITICAL" => "UNDER MIN", "OVER" => "OVER MAX", "NO_CONFIG" => "NO CONFIG", _ => s };
         string[] head = { "STOCK", "PART CODE", "PART A", "PART NO", "PART NAME", "CUSTOMER", "QTY", "MIN", "MAX", "BOX", "STATUS", "IN", "OUT", "LAST MOVE", "DAYS IDLE",
                           "AVG DAILY OUT", "COVERAGE DAYS", "MOVE", "MIN INCIDENTS", "OPEN DAYS", "LAST REASON", "EXCESS", "REORDER", "SUGGESTION" };
         using var wb = new ClosedXML.Excel.XLWorkbook();
@@ -324,7 +325,7 @@ public sealed class StockIntelService
         int r0 = 2;
         foreach (var r in rows)
         {
-            object[] v = { r.StockCode, r.PartCode, r.PartA, r.PartNo, r.PartName, r.Customer, r.Qty, r.Min, r.Max, r.Box, r.Status, r.InQty, r.OutQty,
+            object[] v = { r.StockCode, r.PartCode, r.PartA, r.PartNo, r.PartName, r.Customer, r.Qty, r.Min, r.Max, r.Box, StatusLabel(r.Status), r.InQty, r.OutQty,
                            r.LastMoveAt?.ToString("yyyy-MM-dd HH:mm"), r.DaysIdle, r.AvgDailyOut, r.CoverageDays, r.Move, r.MinIncidents, r.MinOpenDays, r.LastReason,
                            r.ExcessQty, r.ReorderQty, r.Suggestion };
             for (int i = 0; i < v.Length; i++)

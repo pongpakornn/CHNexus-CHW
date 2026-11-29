@@ -9,12 +9,13 @@ public static class StockIntelRules
     public const decimal SuspectQty = 100000m;
     public static bool Suspect(decimal qty) => qty >= SuspectQty;
 
-    // view StockStatus -> screen status; CRITICAL = under MIN with qty <= 50% of MIN (or <= 0)
+    // view StockStatus -> screen status (นนท์ 2026-11-30): OVER = above MAX (dark green), HEALTHY = above MIN (green),
+    // LOW = exactly at MIN (yellow, label AT MIN), CRITICAL = below MIN / out of stock (red, label UNDER MIN)
     public static string Status(string viewStatus, decimal qty, decimal min) => viewStatus switch
     {
-        "NORMAL_GOOD" => "HEALTHY",
+        "NORMAL_GOOD" => min > 0 && qty == min ? "LOW" : "HEALTHY",
         "OVER_MAX" => "OVER",
-        "UNDER_MIN" or "OUT_OF_STOCK" => qty <= 0 || qty <= min * 0.5m ? "CRITICAL" : "LOW",
+        "UNDER_MIN" or "OUT_OF_STOCK" => "CRITICAL",
         _ => "NO_CONFIG"
     };
 
@@ -49,7 +50,8 @@ public static class StockIntelRules
         if (status == "NO_CONFIG" && qty > 0) return "ตั้งค่า MAX / MIN";
         if (status == "OVER" && minIncidents == 0 && (move == "SLOW" || move == "NON")) return $"ลด MAX (เกิน {excess:0.##})";
         if (minIncidents >= 2) return $"เพิ่ม MIN (ต่ำกว่า MIN ซ้ำ {minIncidents} ครั้ง)";
-        if (status == "LOW" || status == "CRITICAL") return $"สั่งเติม {reorder:0.##}";
+        if (status == "CRITICAL") return $"สั่งเติม {reorder:0.##}";
+        if (status == "LOW") return "ถึง MIN แล้ว เตรียมสั่งเติม";
         if (move == "NON" && qty > 0) return $"ไม่เคลื่อนไหว {daysIdle?.ToString() ?? "-"} วัน ตรวจสอบการใช้งาน";
         return null;
     }
@@ -68,7 +70,8 @@ public static class StockIntelRules
     public static void SelfCheck()
     {
         void Ok(bool c, string m) { if (!c) throw new InvalidOperationException("StockIntelRules: " + m); }
-        Ok(Status("UNDER_MIN", 5, 10) == "CRITICAL" && Status("UNDER_MIN", 6, 10) == "LOW" && Status("UNDER_MIN", 0, 0) == "CRITICAL", "status split");
+        Ok(Status("UNDER_MIN", 9, 10) == "CRITICAL" && Status("NORMAL_GOOD", 10, 10) == "LOW" && Status("NORMAL_GOOD", 11, 10) == "HEALTHY" && Status("NORMAL_GOOD", 0, 0) == "HEALTHY", "status split");
+        Ok(Suggestion("LOW", "SLOW", 10, 0, 0, 0, 1) == "ถึง MIN แล้ว เตรียมสั่งเติม", "suggest at min");
         var f = FastSet(new[] { ("a", 70m), ("b", 20m), ("c", 10m), ("z", 0m) });
         Ok(f.SetEquals(new[] { "a", "b" }), "fast 80%");
         Ok(Move(0, false, true) == "NON" && Move(0, false, false) == "NO_DATA" && Move(5, false, true) == "SLOW", "move");
