@@ -384,6 +384,19 @@ namespace Nexus.Services
         }
 
         // PartCode of a part (null = no such part)
+        /// <summary>(PartCode, PartA, PartB) of a part, null when it does not exist</summary>
+        public (string Code, string PartA, string PartB)? GetPartNames(int ptId)
+        {
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT PartCode, PartA, " + (Nexus.Helpers.DbSchema.HasPartB ? "PartB" : "CAST(NULL AS NVARCHAR(50))") + " FROM Nexus.Parts WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                using (var r = cmd.ExecuteReader())
+                    return r.Read() ? (r.IsDBNull(0) ? null : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)) : null;
+            }
+        }
+
         public string GetPartCode(int ptId)
         {
             using (var conn = new SqlConnection(_connectionString))
