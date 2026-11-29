@@ -5,7 +5,7 @@ import { RowAction } from "@/components/button-action/RowAction";
 import { ActionMenu } from "@/components/menus/ActionMenu";
 import { ApprovalFlowButton } from "@/components/flow/ApprovalFlowPreview";
 import { DOW, dowOf, f0, thisMonth } from "@/lib/pp";
-import { PLAN_ROWS, ROWS, currentStep, daysIn, manualDays, parseQty, rowTotal, statusTone, type PcItem, type PcWo } from "@/lib/pcwof";
+import { PLAN_ROWS, ROWS, currentStep, daysIn, manualDays, rowTotal, statusTone, type PcItem, type PcWo } from "@/lib/pcwof";
 
 // One W/O of the plan-month: header (W/O NO., status, actions) + approvals + its own grid.
 // Memoised: typing in one W/O never re-renders the others.
@@ -17,7 +17,7 @@ export type WoActs = {
   template: (seq: number) => void;
   importFile: (seq: number) => void;
   delivery: (seq: number) => void;
-  patchItem: (it: PcItem, p: { remark?: string | null; packSize?: number | null }) => void;
+  patchItem: (it: PcItem, p: { remark?: string | null }) => void;
   move: (i: number, dir: -1 | 1) => void;
   delItem: (it: PcItem) => void;
   zoom: (url: string) => void;
@@ -242,19 +242,7 @@ export const WoGroup = memo(function WoGroup({ w, idx, items, shown, pgStart, da
                             <div className="wof-part-m">A: {it.partA || "-"} · CODE: {it.partCode || "-"}</div>
                             <label className="wof-part-f">
                               PACKING
-                              {first && partEdit ? (
-                                <input
-                                  inputMode="numeric"
-                                  defaultValue={it.packSize ?? ""}
-                                  onBlur={(e) => {
-                                    const v = parseQty(e.target.value);
-                                    if (v === undefined || (v !== null && (!Number.isInteger(v) || v < 1))) return act.warn("PACKING ต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป");
-                                    if (v !== it.packSize) act.patchItem(it, { packSize: v });
-                                  }}
-                                />
-                              ) : (
-                                <b>{it.packSize ?? "-"}</b>
-                              )}
+                              <b>{it.packSize ?? "-"}</b>
                             </label>
                             <label className="wof-part-f">
                               REMARK

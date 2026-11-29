@@ -111,16 +111,40 @@ public sealed class WorkOrderFollowService
     private const string PartCols = "PartID AS PartId, PartCode, ISNULL(PartA, '') AS PartA, ISNULL(PartB, '') AS PartB, ISNULL(PartNumber, '') AS PartNo, Description AS PartName, CONVERT(NVARCHAR(50), PackSize) AS PackSize, ImageFileName";
 
     // ---- customers / plans
+    // display name = Thai name (script 78) when filled, else CustomerName, else the code
+    private static string NameExpr => Nexus.Helpers.DbSchema.HasCustomerThai
+        ? "COALESCE(NULLIF(LTRIM(RTRIM(CustomerNameThai)), ''), NULLIF(LTRIM(RTRIM(CustomerName)), ''), CustomerCode)"
+        : "ISNULL(NULLIF(LTRIM(RTRIM(CustomerName)), ''), CustomerCode)";
+
     public List<(string Code, string Name)> Customers()
     {
         using var c = Conn();
-        return c.Query<(string, string)>("SELECT CustomerCode, ISNULL(NULLIF(LTRIM(RTRIM(CustomerName)), ''), CustomerCode) FROM Master.Customers WHERE IsActive = 1 ORDER BY CustomerCode").ToList();
+        return c.Query<(string, string)>($"SELECT CustomerCode, {NameExpr} FROM Master.Customers WHERE IsActive = 1 ORDER BY CustomerCode").ToList();
     }
 
     public string CustomerName(string code)
     {
         using var c = Conn();
-        return c.QueryFirstOrDefault<string>("SELECT ISNULL(NULLIF(LTRIM(RTRIM(CustomerName)), ''), CustomerCode) FROM Master.Customers WHERE CustomerCode = @code AND IsActive = 1", new { code });
+        return c.QueryFirstOrDefault<string>($"SELECT {NameExpr} FROM Master.Customers WHERE CustomerCode = @code AND IsActive = 1", new { code });
+    }
+
+    /// code -> master display name (SELECT only; codes missing from master are absent)
+    public Dictionary<string, string> CustomerNames(IEnumerable<string> codes)
+    {
+        var l = codes.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (l.Count == 0) return new(StringComparer.OrdinalIgnoreCase);
+        using var c = Conn();
+        return c.Query<(string Code, string Name)>($"SELECT CustomerCode, {NameExpr} FROM Master.Customers WHERE CustomerCode IN @l", new { l })
+                .GroupBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public Dictionary<string, string> Departments(IEnumerable<string> ids)
+    {
+        var l = ids.Where(i => !string.IsNullOrWhiteSpace(i)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (l.Count == 0) return new(StringComparer.OrdinalIgnoreCase);
+        using var c = Conn();
+        return c.Query<(string UserID, string Department)>("SELECT UserID, Department FROM Nexus.Users WHERE UserID IN @l", new { l })
+                .GroupBy(x => x.UserID, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => (g.First().Department ?? "").Trim(), StringComparer.OrdinalIgnoreCase);
     }
 
     public WoPlan GetPlan(int id)
@@ -476,14 +500,14 @@ public sealed class WorkOrderFollowService
         using var c = Conn();
         var edp = c.Query<(int PartId, DateTime D, string Shift, decimal Q)>(@"SELECT d.PT_ID, h.PLH_DATE, h.SHIFT, SUM(ISNULL(d.QTY_ACT, 0))
             FROM EDP.PlanCards d JOIN EDP.PlanHeaders h ON h.PLH_ID = d.PLH_ID
-            WHERE d.PT_ID IN @parts AND ISNULL(d.IS_DONE, 0) = 1 AND h.PLH_DATE >= @m AND h.PLH_DATE < DATEADD(month, 1, @m) AND h.SHIFT IN ('D', 'N')
+            WHERE d.PT_ID IN @parts AND ISNULL(d.IS_DONE, 0) = 1 AND h.PLH_DATE >= @m AND h.PLH_DATE < DATEADD(month, 1, @m) AND h.SHIFT IN ('D', 'N', 'DAY', 'NIGHT')  -- EDP stores DAY / NIGHT
             GROUP BY d.PT_ID, h.PLH_DATE, h.SHIFT", new { parts, m }).ToList();
         var scan = c.Query<(int PartId, DateTime D, decimal Q)>(@"SELECT t.PartID, CAST(t.TransactionDate AS date), SUM(t.Quantity)
             FROM Nexus.ScanTransactions t WITH (NOLOCK) JOIN Nexus.Stocks s ON s.StockID = t.StockID AND s.StockCode = @fg
             WHERE t.PartID IN @parts AND t.TransactionType = 'IN' AND ISNULL(t.IsCancelled, 0) = 0 AND t.TransactionDate >= @m AND t.TransactionDate < DATEADD(month, 1, @m)
             GROUP BY t.PartID, CAST(t.TransactionDate AS date)", new { parts, m, fg = WorkOrderFollowRules.FgStockCode }).ToList();
         var prod = new List<(int, string, int, decimal?)>();
-        foreach (var x in edp) foreach (var id in byPart[x.PartId]) prod.Add((id, x.Shift == "D" ? "PROD_D" : "PROD_N", x.D.Day, x.Q));
+        foreach (var x in edp) foreach (var id in byPart[x.PartId]) prod.Add((id, x.Shift is "D" or "DAY" ? "PROD_D" : "PROD_N", x.D.Day, x.Q));
         if (prod.Count > 0) SaveCells(planId, month, 1, prod);
 
         var fg = new Dictionary<(int, int), decimal>();
