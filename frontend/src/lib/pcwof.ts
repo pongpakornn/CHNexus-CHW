@@ -1,6 +1,6 @@
 // WORK ORDER FOLLOW v2 (PC Digital Workspace): types + grid math shared by list / plan / dashboard pages and the sign alert
 export type PcUser = { userId: string; name: string };
-export type PcApproval = { stepNo: number; title: string; users: PcUser[]; status: string; signedBy: string | null; signedAt: string | null };
+export type PcApproval = { stepNo: number; title: string; users: PcUser[]; status: string; signedBy: PcUser | null; signedAt: string | null; remark?: string | null };
 export type PcStatus = "DRAFT" | "SENT" | "APPROVED" | "REJECTED" | string;
 export type PcPlan = {
   planId: number;
@@ -10,21 +10,36 @@ export type PcPlan = {
   editors: PcUser[];
   items: number;
   month: { workOrderNo: string; status: PcStatus };
+  wos?: { seq: number; workOrderNo: string; status: PcStatus }[]; // every W/O of the month, #1 first
   progress: { order: number; produced: number; delivered: number };
 };
 export type PcCells = Record<string, Record<string, number>>; // ROWKEY -> day -> qty
 export type PcItem = { itemId: number; sortNo: number; partId: number; partCode: string; partA: string | null; partB: string | null; partNo: string; partName: string; packSize: number | null; imageUrl: string | null; remark: string | null; cells: PcCells };
+/** One W/O inside a plan-month: own status / approvals / cells. manual = itemId -> rowKey -> days typed by hand (only "ST"). */
+export type PcWo = {
+  seq: number;
+  workOrderNo: string;
+  status: PcStatus;
+  sentBy: PcUser | null;
+  sentAt: string | null;
+  canEdit: boolean;
+  canDelete: boolean;
+  approvals: PcApproval[];
+  cells: Record<string, PcCells>; // itemId -> ROWKEY -> day -> qty
+  manual: Record<string, Record<string, number[]>>;
+};
 export type PcDetail = {
   plan: Omit<PcPlan, "month" | "progress">;
-  canEdit: boolean;
+  canEdit: boolean; // W/O #1 only (old callers)
+  canEditItems: boolean; // plan editor and no W/O of this month is SENT / APPROVED
   month: { workOrderNo: string; status: PcStatus; approvals: PcApproval[] };
   items: PcItem[];
-  autoRows?: string[]; // rows filled by the system for the signed-in user (AUTO on): read-only
-  stCells?: boolean; // true = Stock row shows stored ST cells (daily scan-IN qty)
+  wos: PcWo[];
+  autoRows?: string[]; // rows AUTO refreshed for W/O #1 (PROD_D / PROD_N read-only; ST stays editable)
 };
 export type PcPart = { partId: number; partCode: string; partA: string | null; partB: string | null; partNo: string; partName: string; packSize: number | null; imageUrl: string | null; customer?: string };
 export type PcMeta = { ready: boolean; can: { view: boolean; add: boolean; approve: boolean; setup: boolean }; me: PcUser };
-export type PcQueue = { planId: number; month?: string; customerName?: string; workOrderNo?: string; title?: string; stepNo?: number };
+export type PcQueue = { planId: number; month?: string; seq?: number; customerName?: string; workOrderNo?: string; title?: string; stepNo?: number };
 export type PcFlowStep = { stepNo: number; title: string; userIds: string[] };
 
 export const PAGE_SIZE = 6;
@@ -44,9 +59,6 @@ export const daysIn = (month: string) => {
 
 /** Total of one row over all days (blank = 0). */
 export const rowTotal = (cells: PcCells, key: string) => Object.values(cells[key] ?? {}).reduce((a, b) => a + (Number(b) || 0), 0);
-
-/** ST. = boxes to ship = DEL / packSize rounded up; null when packSize is missing / not positive. */
-export const stOf = (del: number, packSize: number | null | undefined) => (packSize && packSize > 0 ? Math.ceil(del / packSize) : null);
 
 /** Parse a typed cell: "" = null (clear), invalid / negative = undefined (reject). */
 export function parseQty(s: string): number | null | undefined {
@@ -69,12 +81,18 @@ export const pctOf = (part: number, whole: number) => (whole > 0 ? Math.round((p
 
 export const initials = (name: string, id: string) => ((name || id).trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("") || "?").toUpperCase();
 
-// chat message token from a sign request: [[WOF:<planId>]] -> card button that opens the plan
-export const WOF_TOKEN = /\[\[WOF:(\d+)(?::(\d{4}-\d{2}))?\]\]/; // [[WOF:planId:yyyy-MM]]
-export function wofTokenOf(body: string): { text: string; id: number; month?: string } | null {
+// chat message token from a sign request: [[WOF:<planId>:<yyyy-MM>:<seq>]] (month and seq optional) -> card button that opens the plan
+export const WOF_TOKEN = /\[\[WOF:(\d+)(?::(\d{4}-\d{2}))?(?::(\d+))?\]\]/;
+export function wofTokenOf(body: string): { text: string; id: number; month?: string; seq?: number } | null {
   const m = WOF_TOKEN.exec(body ?? "");
-  return m ? { text: body.replace(WOF_TOKEN, "").trim(), id: Number(m[1]), month: m[2] } : null;
+  return m ? { text: body.replace(WOF_TOKEN, "").trim(), id: Number(m[1]), month: m[2], seq: m[3] ? Number(m[3]) : undefined } : null;
 }
+
+/** Deep link to a plan (month / W/O group optional). */
+export const wofHref = (id: number, month?: string, seq?: number) => `/pc/wof/${id}${month ? `?month=${month}${seq && seq > 1 ? `&seq=${seq}` : ""}` : ""}`;
+
+/** Days of one row typed by hand (marked in the grid). */
+export const manualDays = (w: Pick<PcWo, "manual">, itemId: number, rowKey: string): number[] => w.manual?.[itemId]?.[rowKey] ?? [];
 
 // PL is only a group label (Plan) over OR + W/O in the Excel: never a data row, never rendered or sent
 export const PLAN_ROWS = 2;

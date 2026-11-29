@@ -229,7 +229,8 @@ namespace Nexus.Helpers
         public static bool HasPcWof => _pcWof || (_pcWof = TableExists("PC.WoPlans") == true && TableExists("PC.WoEditors") == true && TableExists("PC.WoItems") == true
                                                        && TableExists("PC.WoMonths") == true && TableExists("PC.WoCells") == true && TableExists("PC.Flows") == true
                                                        && TableExists("PC.WoApprovals") == true
-                                                       && ColumnIn("PC.WoItems", "ToMonth") == true);
+                                                       && ColumnIn("PC.WoItems", "ToMonth") == true
+                                                       && ColumnIn("PC.WoCells", "IsManual") == true && ColumnIn("PC.WoMonths", "WoSeq") == true);   // + 92_Wof_Stock_Manual_MultiWo.sql
 
         // database/nexus/91_Lg_Delivery_Schedule.sql: Delivery & Logistics > DELIVERY SCHEDULE (schema LG)
         private static bool _lgDelivery;

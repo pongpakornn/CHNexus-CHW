@@ -10767,8 +10767,10 @@ table.lqp code {
   font-weight: 600;
   color: #64748b;
 }
-.sys-group.is-dept .sys-group-h { border-color: #0d9488; }
-.sys-group.is-plan .sys-group-h { border-color: #d97706; }
+.sys-group.is-tps .sys-group-h { border-color: #4f46e5; }
+.sys-group.is-delivery .sys-group-h { border-color: #0369a1; }
+.sys-group.is-paint .sys-group-h { border-color: #0d9488; }
+.sys-group.is-master .sys-group-h { border-color: #d97706; }
 .sys-group.is-admin .sys-group-h { border-color: #6750a4; }
 .sys-card {
   display: flex;

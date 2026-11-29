@@ -60,7 +60,7 @@ export default function WofList() {
   }
   const list = useMemo(() => {
     const k = q.trim().toLowerCase();
-    return (rows ?? []).filter((s) => !k || `${s.customerCode} ${s.customerName} ${s.month.workOrderNo} ${s.owner.name} ${s.owner.userId}`.toLowerCase().includes(k));
+    return (rows ?? []).filter((s) => !k || `${s.customerCode} ${s.customerName} ${s.month.workOrderNo} ${(s.wos ?? []).map((w) => w.workOrderNo).join(" ")} ${s.owner.name} ${s.owner.userId}`.toLowerCase().includes(k));
   }, [rows, q]);
 
   return (
@@ -119,7 +119,7 @@ export default function WofList() {
                   <span>{s.customerCode}</span>
                 </div>
                 <div className="wof-card-wo">
-                  W/O <b>{s.month.workOrderNo || "-"}</b> · {s.items} PARTS
+                  W/O <b>{(s.wos?.length ? s.wos.map((w) => w.workOrderNo || "-").join(" · ") : s.month.workOrderNo) || "-"}</b> · {s.items} PARTS
                 </div>
                 <Bar label="PRODUCED" v={pctOf(s.progress.produced, s.progress.order)} a={s.progress.produced} b={s.progress.order} />
                 <Bar label="DELIVERED" v={pctOf(s.progress.delivered, s.progress.order)} a={s.progress.delivered} b={s.progress.order} tone="del" />

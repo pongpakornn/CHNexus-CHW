@@ -6,6 +6,7 @@ import { useToast } from "@/components/notifications/Toasts";
 import { Checkbox } from "@/components/forms/Checkbox";
 import { Loading } from "@/components/layout/Page";
 import { Select } from "@/components/dropdowns/Select";
+import { ChoiceCard, Glyph, GLYPH } from "@/components/buttons/ChoiceCard";
 import { api } from "@/lib/api";
 import { STOCK_TYPES, tileStyle } from "@/lib/stockIcons";
 import { FormatsModal } from "./FormatsModal";
@@ -81,14 +82,16 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
   const [busy, setBusy] = useState(false);
   const [manage, setManage] = useState(false);
   const [allCodes, setAllCodes] = useState<string[]>([]);
+  // NEW (separate) vs SHARED stock; ADD STOCK starts with a choice step (null = not chosen yet)
+  const [shared, setShared] = useState<boolean | null>(stkId ? false : null);
   // ➕ ช่องกรอกเพิ่มเองของคลังนี้ (Inventory Registration > ADMIN > CUSTOM FIELDS) - เลือกแสดงเป็นคอลัมน์ได้
   const [cfCols, setCfCols] = useState<[string, string][]>([]);
 
   const loadFormats = () => api<Fmt[]>("/store/formats/brief").then(setFormats).catch(() => {});
 
   useEffect(() => {
-    api<{ stocks: { stkId: number; code: string }[] }>("/store/stocks")
-      .then((r) => setAllCodes(r.stocks.filter((x) => x.stkId !== stkId).map((x) => x.code)))
+    api<{ stocks: { stkId: number; code: string; sharePartsFrom?: string | null }[] }>("/store/stocks")
+      .then((r) => setAllCodes(r.stocks.filter((x) => x.stkId !== stkId && !x.sharePartsFrom).map((x) => x.code))) // only separate stocks can be shared with
       .catch(() => {});
   }, [stkId]);
   useEffect(() => {
@@ -99,6 +102,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
     api<{ stock: Stock; columns: string[]; coilRowOrder: string[]; formats: Fmt[]; customFields?: { key: string; label: string }[] }>(`/store/stocks/${stkId}/settings`)
       .then((r) => {
         setS({ ...r.stock, maxMinBasis: ["KG", "PCS", "SHEET", "BOX", "COIL"].includes(r.stock.maxMinUnit) ? r.stock.maxMinUnit : "KG", maxMinDecimalSetting: r.stock.maxMinDecimal, showCoilRowsSetting: r.stock.showCoilRowsSetting ?? true, cardStyleSetting: r.stock.cardStyle });
+        setShared(!!r.stock.sharePartsFrom);
         setCols(r.columns);
         setCfCols((r.customFields ?? []).map((f) => [f.key, `➕ ${f.label}`]));
         setSubs(r.stock.coilRowColumns === "-" ? [] : r.coilRowOrder);
@@ -124,10 +128,12 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
     if (!s.code?.trim()) return toast.show("WARNING", "กรุณากรอกรหัสคลัง (STOCK CODE)", "warn");
     if (!s.name?.trim()) return toast.show("WARNING", "กรุณากรอกชื่อคลัง (STOCK NAME)", "warn");
     if (!stkId && !s.stockType) return toast.show("WARNING", "กรุณาเลือกประเภทคลัง (STOCK TYPE)", "warn");
+    if (shared && !(s.sharePartsFrom ?? "").split(",").some(Boolean)) return toast.show("WARNING", "คลังร่วม (SHARED) ต้องเลือกคลังที่ใช้สินค้าร่วมกันอย่างน้อย 1 คลัง", "warn");
     if (cols.length === 0) return toast.show("WARNING", "กรุณาเลือกคอลัมน์ที่ต้องการแสดงอย่างน้อย 1 คอลัมน์", "warn");
     if (supplier && (s.formatIds ?? []).length === 0) return toast.show("WARNING", "เปิดช่องทาง SUPPLIER LABEL แล้ว กรุณาเลือกรูปแบบบาร์โค้ด Supplier อย่างน้อย 1 รูปแบบ", "warn");
     const body = {
       ...s,
+      sharePartsFrom: shared ? s.sharePartsFrom : null,
       stockGroup: s.stockGroup || null,
       columnOrder: cols.join(","),
       coilRowColumns: subs.join(",") === SUB_DEFAULT.join(",") ? null : subs.length === 0 ? "-" : subs.join(","),
@@ -174,6 +180,36 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
       {hint && <div className="mt-2 text-xs font-semibold text-ink-soft">{hint}</div>}
     </div>
   );
+
+  const choices = (
+    <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Stock kind">
+      <ChoiceCard
+        color="#2563eb"
+        icon={<Glyph d={GLYPH.grid} />}
+        title="NEW STOCK"
+        detail="คลังแยก (มีข้อมูลสินค้าของตัวเอง แสดงใน Master Data)"
+        on={shared === false}
+        onClick={() => (setShared(false), set("sharePartsFrom", null))}
+      />
+      <ChoiceCard
+        color="#7c3aed"
+        icon={<Glyph d={GLYPH.sheet} />}
+        title="SHARED STOCK"
+        detail="ใช้สินค้าร่วมกับคลังอื่น (ไม่แสดงใน Master Data)"
+        on={shared === true}
+        delay={1}
+        onClick={() => setShared(true)}
+      />
+    </div>
+  );
+
+  if (!stkId && shared === null)
+    return (
+      <Modal open wide title="ADD STOCK" onClose={onClose}>
+        <p className="mb-4 text-sm font-semibold text-ink-soft">เลือกประเภทคลังที่ต้องการสร้าง</p>
+        {choices}
+      </Modal>
+    );
 
   return (
     <Modal
@@ -288,15 +324,21 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
           "ใช้กับคลังที่เปิด STOCK (COIL)",
         )}
         {section(
-          "SHARE PARTS FROM (ใช้สินค้าร่วมกับคลัง)",
-          <div className="flex flex-wrap gap-2">
-            {allCodes.map((c) => {
-              const sel = (s.sharePartsFrom ?? "").split(",").filter(Boolean);
-              const on = sel.includes(c);
-              return chip(c, on, c, () => set("sharePartsFrom", (on ? sel.filter((x) => x !== c) : [...sel, c]).join(",") || null));
-            })}
+          "STOCK TYPE (NEW / SHARED)",
+          <div className="grid gap-3">
+            {choices}
+            {shared && (
+              <div className="flex flex-wrap gap-2">
+                {allCodes.length === 0 && <span className="text-sm text-ink-soft">ยังไม่มีคลังแยกให้เลือก</span>}
+                {allCodes.map((c) => {
+                  const sel = (s.sharePartsFrom ?? "").split(",").filter(Boolean);
+                  const on = sel.includes(c);
+                  return chip(c, on, c, () => set("sharePartsFrom", (on ? sel.filter((x) => x !== c) : [...sel, c]).join(",") || null));
+                })}
+              </div>
+            )}
           </div>,
-          "สแกนรับเข้าคลังนี้ได้ทันทีถ้าสินค้าอยู่ในคลังที่เลือก (ระบบผูกสินค้าให้เอง ไม่ต้องลงทะเบียนใหม่)",
+          shared ? "SHARED: ใช้สินค้าของคลังที่เลือก (ต้องเลือกอย่างน้อย 1 คลัง) · สแกนรับเข้าได้ทันที ไม่ต้องลงทะเบียนใหม่ · ไม่แสดงใน Master Data" : "NEW: คลังแยก มีข้อมูลสินค้าของตัวเอง แสดงใน Master Data · การเปลี่ยนประเภทแก้เฉพาะ SHARE PARTS FROM ไม่ลบข้อมูลใด ๆ",
         )}
         {section(
           "PRODUCT CARDS",

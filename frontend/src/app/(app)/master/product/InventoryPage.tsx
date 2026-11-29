@@ -82,6 +82,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   const [groupCounts, setGroupCounts] = useState<Record<string, number>>({}); // จำนวนรายการทั้งหมดของแต่ละกลุ่ม (ทุกหน้า) // หน้าที่แสดง (ละ PAGE รายการ) · ค้นหา / เปลี่ยนคลัง = กลับหน้าแรก
   const search = (v: string) => (setKey(v), setPage(0));
   const [rows, setRows] = useState<Part[] | null>(null);
+  const [showF, setShowF] = useState<"ALL" | "SHOWN" | "HIDDEN">("ALL"); // filter on the loaded page (server pages by 100)
   const [total, setTotal] = useState(0);
   const [layout, setLayout] = useState<Layout | null>(null);
   const [coilStk, setCoilStk] = useState<number | null>(null);
@@ -114,15 +115,15 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   useEffect(() => {
     if (kSug.length < 2) return;
     let live = true;
-    const val = (v?: string | null) => (v && v.trim() !== "-" ? v.trim() : "");
+    // backend ranks near matches over every visible column (prefix first); store suggest adds Number / Master Coil
     Promise.all([
-      api<{ rows: Part[] }>("/products", { query: { key: kSug, stkId: filter ?? undefined, take: 8 } }).catch(() => ({ rows: [] as Part[] })),
+      api<Suggestion[]>("/products/suggest", { query: { q: kSug, stkId: filter ?? undefined } }).catch(() => [] as Suggestion[]),
       filter == null ? Promise.resolve([] as Suggestion[]) : api<Suggestion[]>(`/store/${filter}/search-suggest`, { query: { q: kSug } }).catch(() => [] as Suggestion[]),
     ]).then(([p, s]) => {
       if (!live) return;
       const coils = s.filter((x) => x.kind.includes("COIL"));
-      const parts = p.rows.map((r) => ({ text: val(r.partCode) || val(r.partB) || val(r.partNo), kind: "PRODUCT", sub: [val(r.partNo), val(r.partName)].filter(Boolean).join(" · ") })).filter((x) => x.text);
-      setSugg({ q: kSug, list: [...coils, ...parts].slice(0, 10) });
+      const seen = new Set<string>();
+      setSugg({ q: kSug, list: [...coils, ...p].filter((x) => !seen.has(x.text) && seen.add(x.text)).slice(0, 10) });
     });
     return () => {
       live = false;
@@ -233,7 +234,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   const groups = useMemo(() => {
     const g: { key: string; items: Part[] }[] = [];
     const none = layout?.groupBy === "NONE";
-    const list = [...(rows ?? [])];
+    const list = (rows ?? []).filter((p) => showF === "ALL" || p.isShow === (showF === "SHOWN"));
     if (!none) list.sort((a, b) => (a.groupKey ?? "").localeCompare(b.groupKey ?? ""));
     for (const p of list) {
       const gk = none ? "" : p.groupKey || "-";
@@ -242,7 +243,8 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
       else g.push({ key: gk, items: [p] });
     }
     return g;
-  }, [rows, layout]);
+  }, [rows, layout, showF]);
+  const nShown = (rows ?? []).filter((p) => p.isShow).length;
 
   // ☰ ช่วยกรอก: ค่าที่เคยกรอก (โหลดครั้งแรกที่คลิกช่อง)
   const [cfSug, setCfSug] = useState<Record<number, string[]>>({});
@@ -643,7 +645,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
 
 
   const allTicked = (rows ?? []).length > 0 && (rows ?? []).every((r) => ticked.includes(r.ptId));
-  const ncols = cols.length + 2;
+  const ncols = cols.length + 3;
 
   return (
     <PageBody className="md-gray md-color-actions">
@@ -935,6 +937,16 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
         >
           <div className="border-b border-line/60 p-3">
             <SearchField value={key} onChange={search} placeholder="ค้นหา PRODUCT CODE / ชื่อ / PART A / BIN / MASTER COIL / NUMBER COIL" suggestions={filter != null && sugg.q === key.trim() ? sugg.list : []} />
+            {rows && rows.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Show / hide filter">
+                {([["ALL", "ALL", rows.length], ["SHOWN", "👁 SHOWN", nShown], ["HIDDEN", "🚫 HIDDEN", rows.length - nShown]] as const).map(([v, l, n]) => (
+                  <button key={v} type="button" aria-pressed={showF === v} className={`fill-btn is-xs ${showF === v ? "is-on" : ""}`} onClick={() => setShowF(v)}>
+                    {l} · {n}
+                  </button>
+                ))}
+                {total > PAGE && <span className="text-[11px] font-semibold text-ink-soft">นับเฉพาะหน้านี้ ({rows.length} รายการ)</span>}
+              </div>
+            )}
           </div>
           <div ref={listRef} className="max-h-[calc(100dvh-280px)] min-h-[360px] overflow-auto">
             {!rows ? (
@@ -948,6 +960,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                     <th>
                       <input type="checkbox" checked={allTicked} onChange={(e) => setTicked(e.target.checked ? rows.map((r) => r.ptId) : [])} />
                     </th>
+                    <th>STATUS</th>
                     {cols.map((c) => (
                       <th key={c}>{label(c)}</th>
                     ))}
@@ -970,6 +983,9 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                           >
                             <td>
                               <input type="checkbox" checked={ticked.includes(p.ptId)} onChange={(e) => setTicked((t) => (e.target.checked ? [...t, p.ptId] : t.filter((x) => x !== p.ptId)))} />
+                            </td>
+                            <td>
+                              <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-extrabold transition-colors duration-200 ${p.isShow ? "bg-[#e8f5e9] text-success" : "bg-line/60 text-ink-soft"}`}>{p.isShow ? "👁 SHOWN" : "🚫 HIDDEN"}</span>
                             </td>
                             {cols.map((c) => cell(p, c))}
                             <td className="whitespace-nowrap text-right">

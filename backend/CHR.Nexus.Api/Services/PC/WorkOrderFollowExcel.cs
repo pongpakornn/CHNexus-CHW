@@ -9,7 +9,7 @@ namespace Nexus.Services;
 //   Layout (1-based): row 1 title band · row 2 header · data from row 3
 //     A No · B Part No · C Part Name · D Part B · E PACK/BOX · F Row · G.. day 1..N · TOTAL · then 2 HIDDEN key columns: ITEM ID, KEY
 //     (hidden row 1 holds PLAN id | yyyy-MM so IMPORT knows the plan + month). Part info is merged over its 7 rows.
-//   per part 7 rows: OR, W/O, สั่งผลิต, ผลิตได้ D, ผลิตได้ N, DEL., ST. (formula, never imported). Blank cell on import = untouched.
+//   per part 7 rows: OR, W/O, สั่งผลิต, ผลิตได้ D, ผลิตได้ N, DEL., Stock (stored ST values, never imported). Blank cell on import = untouched.
 public static class WorkOrderFollowExcel
 {
     public static readonly (string Key, string Label)[] DataRows =
@@ -21,9 +21,9 @@ public static class WorkOrderFollowExcel
 
     public sealed record TplItem(int ItemId, string PartNo, string PartName, string PartB, int? PackSize, Dictionary<string, Dictionary<string, decimal>> Cells);
     public sealed record Cell(int ItemId, string RowKey, int Day, decimal Qty, string At);
-    public sealed record Parsed(int PlanId, DateTime Month, List<Cell> Cells, List<(string Cell, string Text)> Errors);
+    public sealed record Parsed(int PlanId, DateTime Month, List<Cell> Cells, List<(string Cell, string Text)> Errors, int Seq = 1);
 
-    public static byte[] Template(int planId, string customer, string owner, string workOrderNo, DateTime month, List<TplItem> items)
+    public static byte[] Template(int planId, string customer, string owner, string workOrderNo, DateTime month, List<TplItem> items, int seq = 1)
     {
         int days = DateTime.DaysInMonth(month.Year, month.Month);
         int totalCol = FirstCol + days, k1 = totalCol + 1, k2 = totalCol + 2;
@@ -57,11 +57,12 @@ public static class WorkOrderFollowExcel
                 ws.Cell(r, totalCol).FormulaA1 = $"SUM({ws.Cell(r, FirstCol).Address}:{ws.Cell(r, totalCol - 1).Address})";
                 r++;
             }
-            // ST. = DEL / PACK rounded up (computed · not imported)
-            int del = r - 1;
+            // Stock = stored ST cells (FG scan IN / typed in the grid) · shown for reference, never imported
             ws.Cell(r, 6).Value = "Stock"; ws.Cell(r, k1).Value = it.ItemId; ws.Cell(r, k2).Value = "ST";
-            for (int c = FirstCol; c <= totalCol; c++)
-                ws.Cell(r, c).FormulaA1 = $"IF(N($E${top})>0,ROUNDUP({ws.Cell(del, c).Address.ToStringRelative()}/$E${top},0),\"-\")";
+            it.Cells.TryGetValue("ST", out var stRow);
+            for (int d = 1; d <= days; d++)
+                if (stRow != null && stRow.TryGetValue(d.ToString(CultureInfo.InvariantCulture), out var sq)) ws.Cell(r, FirstCol + d - 1).Value = sq;
+            ws.Cell(r, totalCol).FormulaA1 = $"SUM({ws.Cell(r, FirstCol).Address}:{ws.Cell(r, totalCol - 1).Address})";
             int bot = r;
             // part info merged over its 7 rows
             ws.Cell(top, 1).Value = no; ws.Cell(top, 2).Value = it.PartNo; ws.Cell(top, 3).Value = it.PartName; ws.Cell(top, 4).Value = it.PartB ?? "";
@@ -91,11 +92,11 @@ public static class WorkOrderFollowExcel
         // title band (like Template Set Max-Min)
         var band = ws.Range(1, 1, 1, totalCol);
         band.Merge();
-        band.FirstCell().Value = $"CHR-Nexus - WORK ORDER FOLLOW TEMPLATE • {customer} • OWNER {owner} • {month.ToString("MMMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant()}" + (string.IsNullOrWhiteSpace(workOrderNo) ? "" : $" • W/O {workOrderNo}") + $" • {items.Count:N0} PARTS";
+        band.FirstCell().Value = $"CHR-Nexus - WORK ORDER FOLLOW TEMPLATE • {customer} • OWNER {owner} • {month.ToString("MMMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant()}" + (seq > 1 ? $" • W/O #{seq}" : "") + (string.IsNullOrWhiteSpace(workOrderNo) ? "" : $" • W/O {workOrderNo}") + $" • {items.Count:N0} PARTS";
         band.Style.Fill.BackgroundColor = XLColor.FromHtml(Navy); band.Style.Font.FontColor = XLColor.White; band.Style.Font.Bold = true; band.Style.Font.FontSize = 14;
         band.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left; band.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
         ws.Row(1).Height = 28;
-        ws.Cell(1, k1).Value = planId; ws.Cell(1, k2).Value = month.ToString("yyyy-MM", CultureInfo.InvariantCulture); // hidden: plan + month for IMPORT
+        ws.Cell(1, k1).Value = planId; ws.Cell(1, k2).Value = month.ToString("yyyy-MM", CultureInfo.InvariantCulture) + (seq > 1 ? $"#{seq}" : ""); // hidden: plan + month (+ "#seq" for W/O #2+) for IMPORT
 
         // frame / fonts / widths / freeze
         var body = ws.Range(HeadRow, 1, last, totalCol);
@@ -137,7 +138,10 @@ public static class WorkOrderFollowExcel
         if (ws == null) throw new InvalidOperationException("ไม่ใช่ไฟล์ Template ของ WORK ORDER FOLLOW (ไม่พบคอลัมน์ ITEM ID / KEY) · ดาวน์โหลด TEMPLATE จากหน้าแผน");
         int k2 = k1 + 1;
         if (!int.TryParse(Txt(ws.Cell(1, k1)), out int planId)) throw new InvalidOperationException("ไม่พบเลข PLAN ในไฟล์");
-        if (!WorkOrderFollowRules.TryMonth(Txt(ws.Cell(1, k2)), out var month)) throw new InvalidOperationException("เดือนในไฟล์ไม่ถูกต้อง (yyyy-MM)");
+        var mk = Txt(ws.Cell(1, k2)).Split('#');   // "yyyy-MM" (W/O #1, also every file made before multi W/O) or "yyyy-MM#seq"
+        if (!WorkOrderFollowRules.TryMonth(mk[0], out var month)) throw new InvalidOperationException("เดือนในไฟล์ไม่ถูกต้อง (yyyy-MM)");
+        int seq = 1;
+        if (mk.Length > 1 && (!int.TryParse(mk[1], out seq) || !WorkOrderFollowRules.SeqOk(seq))) throw new InvalidOperationException("เลข W/O ในไฟล์ไม่ถูกต้อง");
         int days = DateTime.DaysInMonth(month.Year, month.Month);
         var keys = DataRows.Select(x => x.Key).ToHashSet();
         var cells = new Dictionary<(int, string, int), Cell>();
@@ -157,7 +161,7 @@ public static class WorkOrderFollowExcel
                 cells[(itemId, key, d)] = new Cell(itemId, key, d, Math.Round(q, 2, MidpointRounding.AwayFromZero), c.Address.ToString()); // same cell twice = bottom wins
             }
         }
-        return new Parsed(planId, month, cells.Values.ToList(), errors);
+        return new Parsed(planId, month, cells.Values.ToList(), errors, seq);
     }
 
     // ---- Delivery Schedule (sales file): one sheet per customer (FORM = empty template); header row 3 = NO. | PART NO. | P/O | ORDER | STEP | DATE | 1..31;

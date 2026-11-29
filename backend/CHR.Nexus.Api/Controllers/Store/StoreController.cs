@@ -71,7 +71,7 @@ public sealed class StoreController : AppController
                 var c = s.CountCoil && DbSchema.HasCoilRegister ? (coils.TryGetValue(s.StkId, out var x) ? x : new CoilService.CoilSummary()) : null;
                 return new
                 {
-                    s.StkId, s.Code, s.Name, s.IsMain, s.StockType, s.StockGroup, s.FlowTo, s.FlowFrom, unit = s.UnitDisplay, itemCount = counts.TryGetValue(s.StkId, out int n) ? n : s.ItemCount,
+                    s.StkId, s.Code, s.Name, s.IsMain, s.StockType, s.StockGroup, s.FlowTo, s.FlowFrom, s.SharePartsFrom, unit = s.UnitDisplay, itemCount = counts.TryGetValue(s.StkId, out int n) ? n : s.ItemCount,
                     canDelete = Me.CanDeleteStock(s),
                     coil = c == null ? null : new { c.MasterCount, c.MasterKg, c.ChildCount, c.ChildKg, c.TotalCount, c.TotalKg }
                 };

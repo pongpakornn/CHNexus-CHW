@@ -122,11 +122,17 @@ namespace Nexus.Services
             using (var conn = new SqlConnection(GlobalConfig.ConnStr))
             {
                 conn.Open();
+                // read the (heavy) view once per keystroke; the coil query and every branch below run over #s on this same connection
+                using (var pre = new SqlCommand("SELECT PartID, PartCode, PartName, PartA, PartNo, Customer, Model, Category, Supplier, Bin, Remark, PackSize INTO #s FROM Nexus.vw_StockMonitoring WITH (NOLOCK) WHERE StkId = @stk", conn) { CommandTimeout = 10 })
+                {
+                    pre.Parameters.AddWithValue("@stk", stock.StkId);
+                    pre.ExecuteNonQuery();
+                }
                 if (Nexus.Helpers.DbSchema.HasCoilRegister)
                     using (var cmd = new SqlCommand(@"SELECT TOP 6 c.CoilNo, c.MotherCoil, p.PartCode
                         FROM Nexus.Coils c JOIN Nexus.Parts p ON p.PartID = c.PartID
                         WHERE c.StockID = @stk AND c.Status = 'IN' AND (c.CoilNo LIKE @k OR c.MotherCoil LIKE @k)
-                          AND c.PartID IN (SELECT PartID FROM Nexus.vw_StockMonitoring WHERE StkId = @stk)
+                          AND c.PartID IN (SELECT PartID FROM #s)
                         ORDER BY CASE WHEN c.CoilNo LIKE @p OR c.MotherCoil LIKE @p THEN 0 ELSE 1 END, c.CoilNo", conn))
                     {
                         cmd.Parameters.AddWithValue("@stk", stock.StkId);
@@ -140,13 +146,22 @@ namespace Nexus.Services
                                 list.Add((isMaster ? m : no, isMaster ? "MASTER COIL" : "NUMBER COIL", r["PartCode"]?.ToString() ?? ""));
                             }
                     }
-                using (var cmd = new SqlCommand("SELECT TOP 10 PartCode, PartName FROM Nexus.vw_StockMonitoring WHERE StkId = @stk AND (PartCode LIKE @k OR PartName LIKE @k) ORDER BY PartCode", conn))
+                // every visible text column of the Store table, prefix matches first
+                const string V = "#s v";
+                const string W = "1=1";
+                var bs = new List<PartSuggest.Branch>
                 {
-                    cmd.Parameters.AddWithValue("@stk", stock.StkId);
-                    cmd.Parameters.AddWithValue("@k", "%" + q + "%");
-                    using (var r = cmd.ExecuteReader())
-                        while (r.Read() && list.Count < 10) list.Add((r["PartCode"]?.ToString() ?? "", "PRODUCT", r["PartName"]?.ToString() ?? ""));
-                }
+                    new("'PRODUCT CODE'", "v.PartCode", "v.PartName", V, W), new("'PRODUCT NAME'", "v.PartName", "v.PartCode", V, W),
+                    new("'PART A'", "v.PartA", "v.PartCode", V, W), new("'PART NO'", "v.PartNo", "v.PartCode", V, W),
+                    new("'CUSTOMER'", "v.Customer", "v.PartCode", V, W), new("'MODEL'", "v.Model", "v.PartCode", V, W),
+                    new("'CATEGORY'", "v.Category", "v.PartCode", V, W), new("'SUPPLIER'", "v.Supplier", "v.PartCode", V, W),
+                    new("'BIN'", "v.Bin", "v.PartCode", V, W), new("'REMARK'", "v.Remark", "v.PartCode", V, W),
+                    new("'PACKING'", "CAST(v.PackSize AS NVARCHAR(30))", "v.PartCode", V, W),
+                };
+                if (Nexus.Helpers.DbSchema.HasPartB) bs.Add(new("'PART B'", "p.PartB", "p.PartCode", "Nexus.Parts p", "p.PartID IN (SELECT PartID FROM #s)"));
+                if (CustomFieldService.Ready) bs.Add(new("d.Label", "fv.Value", "p.PartCode", "Nexus.PartFieldValues fv JOIN Nexus.PartFieldDefs d ON d.FieldID = fv.FieldID JOIN Nexus.Parts p ON p.PartID = fv.PartID", "p.PartID IN (SELECT PartID FROM #s)"));
+                foreach (var x in PartSuggest.Rank(PartSuggest.Query(conn, bs, q, c => c.Parameters.AddWithValue("@stk", stock.StkId)), 10 - list.Count))
+                    list.Add((x.Text, x.Kind, x.Sub));
             }
             return list.Take(10).ToList();
         }
@@ -339,7 +354,7 @@ namespace Nexus.Services
                 var words = SearchWords(searchKeyword);
                 for (int i = 0; i < words.Length; i++)
                     sql.Append($"AND (PartCode LIKE @k{i} OR PartName LIKE @k{i} OR Customer LIKE @k{i} OR PartA LIKE @k{i} OR PartNo LIKE @k{i} OR Model LIKE @k{i}" +
-                               $" OR Bin LIKE @k{i} OR Supplier LIKE @k{i} OR Category LIKE @k{i} OR GroupKey LIKE @k{i} OR Remark LIKE @k{i}" +
+                               $" OR CAST(PackSize AS NVARCHAR(30)) LIKE @k{i} OR Bin LIKE @k{i} OR Supplier LIKE @k{i} OR Category LIKE @k{i} OR GroupKey LIKE @k{i} OR Remark LIKE @k{i}" +
                                (Nexus.Helpers.DbSchema.HasPartB ? $" OR PartID IN (SELECT PartID FROM Nexus.Parts WHERE PartB LIKE @k{i})" : "") +
                                (CustomFieldService.Ready ? $" OR PartID IN (SELECT PartID FROM Nexus.PartFieldValues WHERE Value LIKE @k{i})" : "") +
                                // MASTER COIL / NUMBER COIL of this stock (coils still IN) finds the product
