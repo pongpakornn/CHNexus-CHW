@@ -201,7 +201,7 @@ namespace Nexus.Models
         // รหัสคลังห้ามชนกับ SystemID ของระบบ (เพราะใช้เป็นชื่อสิทธิ์)
         public static readonly string[] ReservedCodes =
             { "STK", "STOCK_MGR", "SCAN_IN", "SCAN_OUT", "STORE", "SCANNER", "DASHBOARD", "PDCONTROL", "PACKINGCARD", "PR", "MAXMINCALC", "ACTIVITYLOG", "USERMGMT",
-              "STOREMAXMIN", "MULTISCANNER", "PRODUCTCONTROL", "USERMANAGEMENT", "FORECASTORDER" };
+              "STOREMAXMIN", "MULTISCANNER", "PRODUCTCONTROL", "USERMANAGEMENT", "FORECASTORDER", "STOCK_INTEL" };
 
         private string UnitText => string.IsNullOrWhiteSpace(Unit) ? "KG" : Unit;
         public string UnitDisplay => UnitText;

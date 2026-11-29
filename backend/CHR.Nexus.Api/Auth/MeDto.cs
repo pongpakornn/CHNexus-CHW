@@ -12,6 +12,7 @@ public sealed record MeDto(
         new Dictionary<string, bool>
         {
             ["dashboard"] = s.CanViewDashboard,
+            ["stockIntel"] = s.CanViewDashboard || s.CanViewStockIntel,
             ["scanner"] = s.CanViewScannerMenu,
             ["scannerEdit"] = s.CanEditScanner,
             ["scannerDelete"] = s.CanDeleteScan,

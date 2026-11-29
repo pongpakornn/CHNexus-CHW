@@ -33,6 +33,9 @@ namespace Nexus.Models
         // 📊 Dashboard: VIEW
         public bool CanViewDashboard => P("DASHBOARD", p => p.CanView);
 
+        // CIMS > Stock Intelligence (SystemID STOCK_INTEL: VIEW) - the page also opens with the DASHBOARD right
+        public bool CanViewStockIntel => P("STOCK_INTEL", p => p.CanView);
+
         // 📷 Multi-Scanner (SystemID MultiScanner)
         //    VIEW = ใช้หน้าสแกนได้ทุกปุ่ม: สแกนเข้า / ออก / คืน / เศษ / TEST MODE / HISTORY / DEDUCTED / NOT DEDUCTED (ยกเว้นลบ)
         //    EDIT = เลือกคลังที่สแกน (STOCK) + DISPLAY (ค่าที่แสดงต่อคลัง ของผู้ใช้คนนั้น)
