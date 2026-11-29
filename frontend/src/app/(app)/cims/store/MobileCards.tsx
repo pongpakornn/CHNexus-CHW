@@ -157,6 +157,7 @@ export const ProductCard = memo(function ProductCard({ p, no, cfg, labels, coil,
           </div>
           <div className="mt-1 break-all text-[17px] font-black leading-tight text-[#1e2a5a]">{title || "-"}</div>
           {has("NAME") && <div className="mt-0.5 text-[13px] font-semibold leading-snug text-ink-soft">{p.partName}</div>}
+          {has("UNIT") && <div className="mt-0.5 text-[11px] font-extrabold tracking-wide text-ink-soft">UNIT: {p.unit || "-"}</div>}
           {cfg.flow && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1">
               <FlowChips p={p} code={cfg.flow} />

@@ -159,6 +159,8 @@ export const ProductRow = memo(function ProductRow({
         return <td key={col} className="whitespace-nowrap font-bold">{p.model}</td>;
       case "NAME":
         return <td key={col} className="col-name min-w-[200px] font-bold">{p.partName}</td>;
+      case "UNIT":
+        return <td key={col} className="whitespace-nowrap text-center font-bold">{p.unit || "-"}</td>;
       case "SUPPLIER":
         return <td key={col} className="whitespace-nowrap font-bold">{p.supplier}</td>;
       case "CATEGORY":

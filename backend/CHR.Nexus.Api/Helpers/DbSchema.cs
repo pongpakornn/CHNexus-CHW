@@ -358,6 +358,11 @@ namespace Nexus.Helpers
         private static bool _groupMaterial;
         public static bool HasStoreGroupMaterial => _groupMaterial || (_groupMaterial = ViewHas("Nexus.vw_StockMonitoring", "'MATERIAL'") == true);
 
+        // 101_Steel_Group_Unit.sql: GROUP BY 'STEEL' in the Store view + Nexus.Parts.Unit (also exposed by the view as Unit)
+        private static bool _groupSteel, _partUnit;
+        public static bool HasStoreGroupSteel => _groupSteel || (_groupSteel = ViewHas("Nexus.vw_StockMonitoring", "'STEEL'") == true);
+        public static bool HasPartUnit => _partUnit || (_partUnit = ColumnIn("Nexus.Parts", "Unit") == true && ViewHas("Nexus.vw_StockMonitoring", "AS Unit") == true);
+
         private static bool? ViewHas(string view, string text)
         {
             try

@@ -124,7 +124,7 @@ public sealed class StoreController : AppController
         if (_stocks.IsStockCodeTaken(code, s.StkId)) return Fail($"รหัสคลัง \"{code}\" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น");
         s.Code = code; s.Name = name;
         s.Unit = s.Unit is "PCS" or "SHEET" ? s.Unit : "KG";
-        s.GroupBy = s.GroupBy is "CUSTOMER" or "SUPPLIER" || (s.GroupBy == "MATERIAL" && DbSchema.HasStoreGroupMaterial) ? s.GroupBy : "CATEGORY";
+        s.GroupBy = s.GroupBy is "CUSTOMER" or "SUPPLIER" || (s.GroupBy == "MATERIAL" && DbSchema.HasStoreGroupMaterial) || (s.GroupBy == "STEEL" && DbSchema.HasStoreGroupSteel) ?s.GroupBy : "CATEGORY";
         if (!new[] { "KG", "PCS", "SHEET", "BOX", "COIL", "UNIT" }.Contains(s.MaxMinBasis)) s.MaxMinBasis = "UNIT";
         s.CountUnit = s.CountUnit is "LOT" or "TAG" ? s.CountUnit : null;   // COIL = default (NULL)
         s.StockGroup = s.StockGroup is "COATING" or "SIDELINE" ? s.StockGroup : null;   // NULL = STORE (MAX-MIN)
@@ -248,7 +248,7 @@ public sealed class StoreController : AppController
     {
         cf,
         p.PartId, p.PartCode, p.PartName, p.Customer, p.PartA, p.PartB, p.PartNo, p.Model, p.Category, p.Supplier, p.Bin, p.GroupKey,
-        p.FlowStage, p.FlowSent, p.FlowDone, p.PackSize, p.Max, p.Min, p.Qty, p.StockBox, p.StockPcs, p.Remark, p.StockStatus, p.Priority,
+        p.FlowStage, p.FlowSent, p.FlowDone, p.PackSize, p.Max, p.Min, p.Qty, p.StockBox, p.StockPcs, p.Remark, p.StockStatus, p.Priority, p.Unit,
         imageUrl = string.IsNullOrWhiteSpace(p.ImageFileName) ? null : $"/api/images/file?name={Uri.EscapeDataString(p.ImageFileName)}"
     };
 

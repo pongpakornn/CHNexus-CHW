@@ -410,7 +410,8 @@ namespace Nexus.Services
                             Model = rdr["Model"]?.ToString() ?? "",
                             StockBox = FormatNum(rdr["StockBox"]),
                             StockPcs = Nexus.Helpers.Qty.Text(rdr["StockPcs"], dec),
-                            GroupKey = rdr["GroupKey"]?.ToString() ?? ""
+                            GroupKey = rdr["GroupKey"]?.ToString() ?? "",
+                            Unit = Nexus.Helpers.DbSchema.HasPartUnit && rdr["Unit"] != DBNull.Value ? rdr["Unit"].ToString() : null
                         });
                     }
                 }
