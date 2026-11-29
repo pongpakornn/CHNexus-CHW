@@ -502,10 +502,13 @@ public sealed class WorkOrderFollowService
             FROM EDP.PlanCards d JOIN EDP.PlanHeaders h ON h.PLH_ID = d.PLH_ID
             WHERE d.PT_ID IN @parts AND ISNULL(d.IS_DONE, 0) = 1 AND h.PLH_DATE >= @m AND h.PLH_DATE < DATEADD(month, 1, @m) AND h.SHIFT IN ('D', 'N', 'DAY', 'NIGHT')  -- EDP stores DAY / NIGHT
             GROUP BY d.PT_ID, h.PLH_DATE, h.SHIFT", new { parts, m }).ToList();
-        var scan = c.Query<(int PartId, DateTime D, decimal Q)>(@"SELECT t.PartID, CAST(t.TransactionDate AS date), SUM(t.Quantity)
+        // FG registers its own part rows: a scan counts for the plan part with the same PartID or the same Product Code
+        var scan = c.Query<(int PartId, DateTime D, decimal Q)>(@"SELECT pp.PartID, CAST(t.TransactionDate AS date), SUM(t.Quantity)
             FROM Nexus.ScanTransactions t WITH (NOLOCK) JOIN Nexus.Stocks s ON s.StockID = t.StockID AND s.StockCode = @fg
-            WHERE t.PartID IN @parts AND t.TransactionType = 'IN' AND ISNULL(t.IsCancelled, 0) = 0 AND t.TransactionDate >= @m AND t.TransactionDate < DATEADD(month, 1, @m)
-            GROUP BY t.PartID, CAST(t.TransactionDate AS date)", new { parts, m, fg = WorkOrderFollowRules.FgStockCode }).ToList();
+            JOIN Nexus.Parts sp WITH (NOLOCK) ON sp.PartID = t.PartID
+            JOIN Nexus.Parts pp WITH (NOLOCK) ON pp.PartID IN @parts AND (pp.PartID = t.PartID OR (pp.PartCode = sp.PartCode AND NULLIF(LTRIM(RTRIM(pp.PartCode)), '') IS NOT NULL AND pp.PartCode <> '-'))
+            WHERE t.TransactionType = 'IN' AND ISNULL(t.IsCancelled, 0) = 0 AND t.TransactionDate >= @m AND t.TransactionDate < DATEADD(month, 1, @m)
+            GROUP BY pp.PartID, CAST(t.TransactionDate AS date)", new { parts, m, fg = WorkOrderFollowRules.FgStockCode }).ToList();
         var prod = new List<(int, string, int, decimal?)>();
         foreach (var x in edp) foreach (var id in byPart[x.PartId]) prod.Add((id, x.Shift is "D" or "DAY" ? "PROD_D" : "PROD_N", x.D.Day, x.Q));
         if (prod.Count > 0) SaveCells(planId, month, 1, prod);

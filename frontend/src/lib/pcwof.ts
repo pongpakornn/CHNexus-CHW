@@ -11,7 +11,7 @@ export type PcPlan = {
   items: number;
   month: { workOrderNo: string; status: PcStatus };
   wos?: { seq: number; workOrderNo: string; status: PcStatus }[]; // every W/O of the month, #1 first
-  progress: { order: number; produced: number; delivered: number };
+  progress: { order: number; custOrder?: number; produced: number; delivered: number }; // order = สั่งผลิต, custOrder = Order row
 };
 export type PcCells = Record<string, Record<string, number>>; // ROWKEY -> day -> qty
 export type PcItem = { itemId: number; sortNo: number; partId: number; partCode: string; partA: string | null; partB: string | null; partNo: string; partName: string; packSize: number | null; imageUrl: string | null; remark: string | null; cells: PcCells };
