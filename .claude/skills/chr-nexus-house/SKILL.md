@@ -16,7 +16,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - New SystemIDs for an existing area: `old flag OR new key` so nobody loses access.
 - Analytics dashboards (CIMS › STOCK INTELLIGENCE): read-only, real data only, show a DATA COVERAGE note instead of guessing; every tile / chart mark filters the table with the SAME predicate the Excel export uses; KPI tiles say whether they count incidents or parts.
 - Dashboards: นนท์ wants many modern chart types with draw-in motion + a strip of small product cards (image, status, qty vs MIN/MAX, reason) that open the part drawer. Chart kit = `cims/stock-intel/IntelCharts.tsx` (Gauge, Donut, Rings, AreaChart, Columns, Heatmap, Treemap, Scatter, Lollipop, Bullets, CountUp); reuse it before writing a new chart.
-- Absurd scan quantities (barcode typed into the qty box) are excluded from analytics by a rule (`StockIntelRules.SuspectQty`) and listed as SUSPECT, never silently fixed in data.
+- Dashboard look = Forecast / PP dashboards: every chart in a `Panel` (`cims/stock-intel/IntelPanel.tsx`: purple icon ChartHeader + CHART/TABLE switch), KPI = `KpiCard` (Store StatCard look: gradient badge, count-up, share pill, sparkline); monthly bars reuse `MonthChart` (names/hide), customer share reuses `CustomerDonut`. Plain `Card` + title is the old look.
+- Absurd scan quantities (barcode typed into the qty box) are excluded from analytics by a rule (`StockIntelRules.SuspectQty`) and listed as SUSPECT, never silently fixed in data. Deleting such rows only when นนท์ asks: copy to a backup table first, rollback script restores with IDENTITY_INSERT.
 - Search boxes: word-split AND over every visible text column + suggestions ranked prefix-first (`Services/Products/PartSuggest`).
 
 ## Data rules
