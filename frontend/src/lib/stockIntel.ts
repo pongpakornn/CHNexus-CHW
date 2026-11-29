@@ -49,8 +49,8 @@ export const exportQuery = (f: Filters, tab: Tab, bucket: string | null, s: Scop
 export const BUCKETS: Record<Tab, Record<string, { label: string; test: (r: PartRow) => boolean }>> = {
   health: {
     HEALTHY: { label: "HEALTHY", test: (r) => r.status === "HEALTHY" },
-    LOW: { label: "LOW", test: (r) => r.status === "LOW" },
-    CRITICAL: { label: "CRITICAL", test: (r) => r.status === "CRITICAL" },
+    LOW: { label: "AT MIN", test: (r) => r.status === "LOW" },
+    CRITICAL: { label: "UNDER MIN", test: (r) => r.status === "CRITICAL" },
     OVER: { label: "OVER", test: (r) => r.status === "OVER" },
     NO_CONFIG: { label: "NO CONFIG", test: (r) => r.status === "NO_CONFIG" },
   },
@@ -87,8 +87,9 @@ export function matchSearch(r: PartRow, q: string) {
   return words.every((w) => hay.includes(w));
 }
 
-export const STATUS_COLOR: Record<Status, string> = { HEALTHY: "var(--success)", LOW: "var(--warning)", CRITICAL: "var(--danger)", OVER: "var(--info)", NO_CONFIG: "#9ca3af" };
-export const STATUS_LABEL: Record<Status, string> = { HEALTHY: "HEALTHY", LOW: "LOW", CRITICAL: "CRITICAL", OVER: "OVER", NO_CONFIG: "NO CONFIG" };
+// นนท์ 2026-11-30: dark green = over MAX (very safe) · green = above MIN · yellow = at MIN · red = under MIN
+export const STATUS_COLOR: Record<Status, string> = { HEALTHY: "#22c55e", LOW: "#eab308", CRITICAL: "#ef4444", OVER: "#166534", NO_CONFIG: "#94a3b8" };
+export const STATUS_LABEL: Record<Status, string> = { HEALTHY: "HEALTHY", LOW: "AT MIN", CRITICAL: "UNDER MIN", OVER: "OVER MAX", NO_CONFIG: "NO CONFIG" };
 export const MOVE_LABEL: Record<Move, string> = { FAST: "FAST", SLOW: "SLOW", NON: "NON MOVING", NO_DATA: "NO DATA" };
 export const COVERAGE_TIP: Record<Coverage, string> = {
   OK: "ข้อมูลครบ: มี Min/Max และสแกนเข้า-ออก",

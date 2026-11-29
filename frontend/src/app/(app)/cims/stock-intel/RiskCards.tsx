@@ -12,8 +12,8 @@ type Reason = { w: number; text: string; tone: string };
 export function riskReasons(r: PartRow): Reason[] {
   const out: Reason[] = [];
   const min = r.min ?? 0;
-  if (r.status === "CRITICAL") out.push({ w: 100 + (min > 0 ? (1 - Math.max(0, r.qty) / min) * 50 : 50), text: `วิกฤต เหลือ ${fmtN(r.qty)} / MIN ${fmtN(min)}`, tone: "var(--danger)" });
-  else if (r.status === "LOW") out.push({ w: 60, text: `ต่ำกว่า MIN (${fmtN(r.qty)} / ${fmtN(min)})`, tone: "var(--warning)" });
+  if (r.status === "CRITICAL") out.push({ w: 100 + (min > 0 ? (1 - Math.max(0, r.qty) / min) * 50 : 50), text: `ต่ำกว่า MIN เหลือ ${fmtN(r.qty)} / MIN ${fmtN(min)}`, tone: "#ef4444" });
+  else if (r.status === "LOW") out.push({ w: 45, text: `เท่ากับ MIN (${fmtN(r.qty)}) เตรียมสั่งเติม`, tone: "#eab308" });
   if (r.minOpenDays !== null) out.push({ w: 20 + r.minOpenDays * 6, text: `ค้างต่ำกว่า MIN ${fmtN(r.minOpenDays, 1)} วัน`, tone: "var(--danger)" });
   if (r.minIncidents >= 2) out.push({ w: 15 + r.minIncidents * 5, text: `ต่ำกว่า MIN ซ้ำ ${r.minIncidents} ครั้ง`, tone: "var(--accent)" });
   if (r.coverageDays !== null && r.coverageDays < 7) out.push({ w: 40 - r.coverageDays * 3, text: `พอใช้อีก ${fmtN(r.coverageDays, 1)} วัน`, tone: "var(--warning)" });
