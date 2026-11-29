@@ -173,6 +173,16 @@ public sealed class ProductsController : AppController
         });
     }
 
+    // Search-box suggestions (any visible column, prefix first): [{ text, kind, sub }] max 10. stkId empty = all stocks
+    [HttpGet("suggest")]
+    public IActionResult Suggest([FromQuery] string q, [FromQuery] int? stkId)
+    {
+        if (Me?.CanViewProductControl != true) return Deny();
+        if (StockDenied(stkId) is { } denied) return denied;
+        var st = stkId.HasValue ? _stocks.GetStock(stkId.Value) : null;
+        return Ok(PartSuggest.ForProducts((q ?? "").Trim(), st?.StkId, st?.IsMain == true).Select(x => new { text = x.Text, kind = x.Kind, sub = x.Sub }));
+    }
+
     // VIEW / EDIT สินค้า: คลังที่สินค้าอยู่ + Coil ในคลังตอนนี้ (แสดงอย่างเดียว)
     [HttpGet("{ptId:int}/detail")]
     public IActionResult Detail(int ptId, [FromQuery] string code, [FromQuery] int? stkId)
