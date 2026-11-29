@@ -14,6 +14,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Approval/sign flows: `components/flow/ApprovalFlowPreview` (`ApprovalFlowButton` + `approvalColumns`) — PREVIEW FLOW button next to every flow.
 - Realtime refresh: merge with `lib/liveRows` (`mergeList` / `mergeByKey` keep unchanged row objects, `flashKeys` highlights changed rows); subscribe to the screen's own topics, never the global `data` topic. Next slices: PLAN-realtime.md.
 - New SystemIDs for an existing area: `old flag OR new key` so nobody loses access.
+- Analytics dashboards (CIMS › STOCK INTELLIGENCE): read-only, real data only, show a DATA COVERAGE note instead of guessing; every tile / chart mark filters the table with the SAME predicate the Excel export uses; KPI tiles say whether they count incidents or parts.
 - Search boxes: word-split AND over every visible text column + suggestions ranked prefix-first (`Services/Products/PartSuggest`).
 
 ## Data rules
