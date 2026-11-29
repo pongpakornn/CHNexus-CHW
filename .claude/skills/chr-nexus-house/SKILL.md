@@ -31,6 +31,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Bash heredocs eat backslashes in UNC paths → use `//192.168.10.56/...`.
 - `sed -i` on CRLF files can rewrite line endings only → edit with Python `newline=''` and assert the match count.
 - Excel sheets may repeat a part (other P/O) and contain TOTAL rows → keep blocks by order, skip TOTAL.
+- View state that lives in the query (`?owner=`) must be read from `useSearchParams`, not `useState(() => params…)`: a Link/BACK to the same page only changes the URL.
+- Never keep a build output folder (`publish/`) inside a .NET project folder without `DefaultItemExcludes`; it gets re-published into itself.
 - Check API response shapes against the frontend types (string vs number ids, object vs string `signedBy`).
 
 ## Release
