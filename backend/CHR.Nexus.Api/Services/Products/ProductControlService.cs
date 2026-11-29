@@ -383,6 +383,37 @@ namespace Nexus.Services
             }
         }
 
+        // unit of the part (Nexus.Parts.Unit, script 101)
+        public static readonly string[] PartUnits = { "KG", "TON", "SHEET", "PCS" };
+
+        public string GetPartUnit(int ptId)
+        {
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT Unit FROM Nexus.Parts WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                var v = cmd.ExecuteScalar();
+                return v == null || v == DBNull.Value ? null : v.ToString();
+            }
+        }
+
+        /// <summary>sets the unit; "" / null = clear · returns the old value (null = was not set)</summary>
+        public string SetPartUnit(int ptId, string unit)
+        {
+            unit = string.IsNullOrWhiteSpace(unit) ? null : unit.Trim().ToUpperInvariant();
+            if (unit != null && !PartUnits.Contains(unit)) throw new ArgumentException("UNIT ต้องเป็น KG / TON / SHEET / PCS");
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("UPDATE Nexus.Parts SET Unit = @u OUTPUT deleted.Unit WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.Add(new SqlParameter("@u", SqlDbType.NVarChar, 20) { Value = (object)unit ?? DBNull.Value });
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                var old = cmd.ExecuteScalar();
+                return old == null || old == DBNull.Value ? null : old.ToString();
+            }
+        }
+
         public void SetPartWeight(int ptId, decimal? kg)
         {
             using (var conn = new SqlConnection(_connectionString))

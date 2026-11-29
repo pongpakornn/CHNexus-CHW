@@ -413,7 +413,13 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
 
   // ⚡ ค่าคงที่ของแถว: เปลี่ยนเฉพาะตอนตั้งค่าคลังเปลี่ยน (ตัวเลขเรียลไทม์ทุก 3 วินาทีไม่ทำให้ทุกแถววาดใหม่)
   const mStock = meta?.stock;
-  const mCols = meta?.columns;
+  const mBase = meta?.columns;
+  // UNIT column only when some part of this stock has a unit (other stocks stay unchanged); not saved in ColumnOrder
+  const hasUnit = !!rows?.some((p) => p.unit);
+  const mCols = useMemo(() => {
+    const i = mBase?.indexOf("NAME") ?? -1;
+    return mBase && hasUnit && i >= 0 && !mBase.includes("UNIT") ? [...mBase.slice(0, i + 1), "UNIT", ...mBase.slice(i + 1)] : mBase;
+  }, [mBase, hasUnit]);
   const mCoilOrder = meta?.coilRowOrder;
   const mCoilRemark = meta?.coilRemark;
   const mCanEdit = meta?.canEdit;
@@ -598,9 +604,9 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
 
   if (!meta || !cfg) return <Loading />;
   const s = meta.stock;
-  const cols = meta.columns;
+  const cols = mCols ?? meta.columns;
   const header = (c: string) =>
-    ({ NO: "NO.", IMAGE: "IMAGE", CUSTOMER: "CUSTOMER", CODE: "PD CODE", PARTA: "PART A", PARTB: "PART B", PARTNO: "PART NO", MODEL: "MODEL", NAME: "PRODUCT NAME", QTY: s.qtyHeader, BOX: s.boxHeader, PCS: "STOCK (PCS)", REMARK: "REMARK", STATUS: "STATUS", SUPPLIER: "SUPPLIER", CATEGORY: "CATEGORY", PACKSIZE: "PACKING", BIN: "BIN" })[c] ??
+    ({ NO: "NO.", IMAGE: "IMAGE", CUSTOMER: "CUSTOMER", CODE: "PD CODE", PARTA: "PART A", PARTB: "PART B", PARTNO: "PART NO", MODEL: "MODEL", NAME: "PRODUCT NAME", UNIT: "UNIT", QTY: s.qtyHeader, BOX: s.boxHeader, PCS: "STOCK (PCS)", REMARK: "REMARK", STATUS: "STATUS", SUPPLIER: "SUPPLIER", CATEGORY: "CATEGORY", PACKSIZE: "PACKING", BIN: "BIN" })[c] ??
     meta.customFields?.find((f) => f.key === c)?.label ??
     c;
   const width = cfg.width;
@@ -1000,7 +1006,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
                       <th className="text-right">{s.minHeader}</th>
                     </Fragment>
                   ) : (
-                    <th key={col} className={["QTY", "BOX", "PCS"].includes(col) ? "text-right" : col === "STATUS" ? "text-center" : ""}>
+                    <th key={col} className={["QTY", "BOX", "PCS"].includes(col) ? "text-right" : col === "STATUS" || col === "UNIT" ? "text-center" : ""}>
                       {header(col)}
                     </th>
                   ),

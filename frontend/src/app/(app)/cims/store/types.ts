@@ -85,6 +85,8 @@ export type Product = {
   stockPcs: string;
   remark: string;
   stockStatus: string;
+  /** per-part unit (KG / TON / SHEET / PCS) - null when not set */
+  unit?: string | null;
   /** ➕ ค่าช่องกรอกเพิ่มเองที่เปิดแสดง { CF12: "..." } */
   cf?: Record<string, string> | null;
   imageUrl: string | null;
@@ -122,6 +124,7 @@ export const COLUMN_LABEL: Record<string, string> = {
   PARTNO: "PART NO",
   MODEL: "MODEL",
   NAME: "PRODUCT NAME",
+  UNIT: "UNIT",
   MAXMIN: "MAX / MIN",
   QTY: "QTY",
   BOX: "STOCK (BOX)",

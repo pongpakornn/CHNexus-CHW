@@ -385,8 +385,8 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     setForm({ ...formOf(p) });
     setCoilText(null);
     try {
-      const d = await api<{ partWeight: number | null; steelForm?: string | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
-      setForm((f) => (f.partCode === p.partCode ? { ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", cf: { ...(d.cf ?? {}) } } : f));
+      const d = await api<{ partWeight: number | null; steelForm?: string | null; unit?: string | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
+      setForm((f) => (f.partCode === p.partCode ? { ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", unit: d.unit ?? "", cf: { ...(d.cf ?? {}) } } : f));
     } catch {
       /* ใช้ข้อมูลจากรายการแนะนำ */
     }
@@ -402,11 +402,11 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     const f = document.getElementById("reg-form");
     if (f && f.getBoundingClientRect().top < 0) f.scrollIntoView({ behavior: "smooth", block: "start" });
     try {
-      const d = await api<{ stockIds: number[]; coilText: string | null; partWeight: number | null; steelForm?: string | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
+      const d = await api<{ stockIds: number[]; coilText: string | null; partWeight: number | null; steelForm?: string | null; unit?: string | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
       setInMain(p.isShowMain);
       setOthers(d.stockIds);
       setCoilText(d.coilText);
-      setForm((f) => ({ ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", cf: { ...(d.cf ?? {}) } }));
+      setForm((f) => ({ ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", unit: d.unit ?? "", cf: { ...(d.cf ?? {}) } }));
     } catch {
       /* แสดงข้อมูลได้แม้โหลดคลังไม่สำเร็จ */
     }
@@ -438,7 +438,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     try {
       // ➕ ส่งเฉพาะช่องเพิ่มเองที่อยู่ในฟอร์มของคลังนี้ (ช่องอื่นของสินค้าไม่แตะ) · ว่าง = ล้างค่า
       const cf = Object.fromEntries(fieldKeys.filter((k) => k.startsWith("CF") && cfDefs.some((d) => d.key === k)).map((k) => [k, form.cf[k] ?? ""]));
-      const body = { ...form, cf, partWeight: showPartWeight ? form.partWeight : undefined, steelForm: coilForm && meta?.hasSteelForm ? form.steelForm : undefined, inMain, otherStockIds: others, filterStkId: filter, oldCode };
+      const body = { ...form, cf, partWeight: showPartWeight ? form.partWeight : undefined, steelForm: coilForm && meta?.hasSteelForm ? form.steelForm : undefined, unit: meta?.hasPartUnit ? form.unit : undefined, inMain, otherStockIds: others, filterStkId: filter, oldCode };
       const r = await api<{ message: string; deduct?: DeductMore | null }>(isEdit ? `/products/${editId}` : "/products", { method: isEdit ? "PUT" : "POST", body });
       if (r.message.includes("⚠")) await dlg.alert({ title: isEdit ? "SAVE CHANGES" : "REGISTER", message: r.message, tone: "warn" });
       else toast.show(isEdit ? "SAVE CHANGES" : "REGISTER", r.message, "ok");
@@ -848,6 +848,12 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                         return FIELDS[k] ? <Fragment key={k}>{input(FIELDS[k][0], FIELDS[k][1], FIELDS[k][2])}</Fragment> : k.startsWith("CF") ? <Fragment key={k}>{cfInput(k)}</Fragment> : null;
                     }
                   })}
+                  {meta.hasPartUnit && (
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">UNIT</span>
+                      <Select ariaLabel="UNIT" value={form.unit} options={[{ value: "", label: "-" }, ...(meta.partUnits ?? []).map((u) => ({ value: u, label: u }))]} onChange={(v) => setForm({ ...form, unit: v })} />
+                    </label>
+                  )}
                   {coilForm && meta.hasSteelForm && (
                     <label className="block">
                       <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">STEEL TYPE</span>

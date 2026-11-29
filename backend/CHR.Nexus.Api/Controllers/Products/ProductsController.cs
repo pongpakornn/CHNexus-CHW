@@ -53,7 +53,9 @@ public sealed class ProductsController : AppController
             savedFilter = int.TryParse(savedFilter, out int f) && stocks.Any(s => s.StkId == f) ? f : canAll ? null : stocks.FirstOrDefault(s => s.IsMain)?.StkId ?? stocks.FirstOrDefault()?.StkId,
             savedStocks,
             hasCoilRegister = DbSchema.HasCoilRegister,
-            hasSteelForm = DbSchema.HasSteelForm
+            hasSteelForm = DbSchema.HasSteelForm,
+            hasPartUnit = DbSchema.HasPartUnit,
+            partUnits = ProductControlService.PartUnits
         });
     }
 
@@ -198,7 +200,8 @@ public sealed class ProductsController : AppController
         decimal? weight = DbSchema.HasPartWeight ? _svc.GetPartWeight(ptId) : null;
         string steelForm = DbSchema.HasSteelForm && _svc.GetSteelForms().TryGetValue(ptId, out var sf) ? sf : null;
         var cf = new CustomFieldService().GetValues(new[] { ptId }).TryGetValue(ptId, out var cv) ? cv.ToDictionary(x => CustomFields.KeyOf(x.Key), x => x.Value) : new Dictionary<string, string>();
-        return Ok(new { stockIds = ids, coilText, partWeight = weight, steelForm, cf });
+        string unit = DbSchema.HasPartUnit ? _svc.GetPartUnit(ptId) : null;
+        return Ok(new { stockIds = ids, coilText, partWeight = weight, steelForm, unit, cf });
     }
 
     [HttpGet("{ptId:int}/coils")]
@@ -319,6 +322,7 @@ public sealed class ProductsController : AppController
         public string CoilKg { get; set; }
         public string PartWeight { get; set; }   // null = ไม่ได้แสดงช่องนี้ (ไม่แก้ค่าเดิม) / "" = ล้าง
         public string SteelForm { get; set; }    // M / S / C · null = not on the form (keep) / "" = clear
+        public string Unit { get; set; }         // KG / TON / SHEET / PCS · null = not on the form (keep) / "" = clear
         public int? FilterStkId { get; set; }
         public string OldCode { get; set; }
         public Dictionary<string, string> Cf { get; set; }   // ➕ ช่องกรอกเพิ่มเอง { "CF12": "ค่า" } - ไม่ส่ง = ไม่แตะ
@@ -386,6 +390,16 @@ public sealed class ProductsController : AppController
                 if (of != nf) { LogService.WriteLog(Uid, "EDIT_PART", $" | STEEL TYPE: {of ?? "-"}->{nf ?? "-"}", m.PartACode); }
             }
             else notes.Add("⚠ STEEL TYPE ต้องเป็น COIL (M) / SLIT (S) / SHEET (C) - ไม่ได้บันทึกประเภทเหล็ก");
+        }
+        if (f.Unit != null && ptId > 0 && DbSchema.HasPartUnit)
+        {
+            string nu = string.IsNullOrWhiteSpace(f.Unit) ? null : f.Unit.Trim().ToUpperInvariant();
+            if (nu == null || ProductControlService.PartUnits.Contains(nu))
+            {
+                string ou = _svc.SetPartUnit(ptId, nu);
+                if (ou != nu) LogService.WriteLog(Uid, "EDIT_PART", $" | UNIT: {ou ?? "-"}->{nu ?? "-"}", m.PartACode);
+            }
+            else notes.Add("⚠ UNIT ต้องเป็น KG / TON / SHEET / PCS - ไม่ได้บันทึกหน่วย");
         }
         if (blocked.Count > 0)
             notes.Add($"⚠ ไม่สามารถเอาสินค้า {m.PartACode} ออกจากคลังต่อไปนี้ได้ เพราะยังมียอดคงเหลือ\n• {string.Join("\n• ", blocked)}\nกรุณาโอนย้ายหรือตัดยอดให้เป็น 0 ก่อน");
@@ -477,7 +491,7 @@ public sealed class ProductsController : AppController
             // keep every stock it already had, never overwrite its details / custom fields / weight from this form
             f.InMain = f.InMain || have.Any(s => s.IsMain);
             f.OtherStockIds = (f.OtherStockIds ?? new()).Union(have.Where(s => !s.IsMain).Select(s => s.StkId)).ToList();
-            f.Cf = null; f.PartWeight = null; f.SteelForm = null;
+            f.Cf = null; f.PartWeight = null; f.SteelForm = null; f.Unit = null;
             var dn = AfterSave(m, f, dupId, coil);
             return Ok(new { ptId = dupId, partCode = m.PartCode, message = $"มีสินค้า {m.PartACode} อยู่แล้ว → เพิ่มเข้าคลัง {string.Join(", ", want.Select(s => s.Code))} ให้แล้ว (ข้อมูลเดิมไม่เปลี่ยน)" + (dn.Count > 0 ? "\n\n" + string.Join("\n\n", dn) : ""), deduct = DeductFollowUp(dupId) });
         }

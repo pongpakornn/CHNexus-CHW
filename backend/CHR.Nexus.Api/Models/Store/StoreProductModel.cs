@@ -38,6 +38,9 @@ namespace Nexus.Models
         private string _stockPcs;
         public string StockPcs { get => _stockPcs; set { _stockPcs = value; OnPropertyChanged(); } }
 
+        // unit of the part (KG / TON / SHEET / PCS), null = not set or view without the column (script 101)
+        public string Unit { get; set; }
+
         // หัวกลุ่มของตาราง: Category (ค่าเดิม) หรือ Customer ตามการตั้งค่าคลัง
         private string _groupKey;
         public string GroupKey { get => _groupKey ?? Category; set { _groupKey = value; _loopGroup = null; OnPropertyChanged(); } }
