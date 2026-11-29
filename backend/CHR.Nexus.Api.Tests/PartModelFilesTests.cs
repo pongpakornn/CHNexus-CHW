@@ -17,6 +17,15 @@ public class PartModelFilesTests
         b.AddRange(BitConverter.GetBytes(j.Length)); b.AddRange(System.Text.Encoding.ASCII.GetBytes("JSON")); b.AddRange(j);
         return b.ToArray();
     }
+    [Fact] public void Stl_binary_ok()
+    {
+        var d = new byte[84 + 50]; BitConverter.GetBytes(1u).CopyTo(d, 80);   // 1 triangle
+        Assert.Null(PartModelFiles.Validate(".stl", d));
+    }
+    [Fact] public void Stl_ascii_ok() => Assert.Null(PartModelFiles.Validate(".stl", B("solid part\n facet normal 0 0 1\n endsolid")));
+    [Fact] public void Obj_ok() => Assert.Null(PartModelFiles.Validate(".obj", B("# part\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")));
+    [Fact] public void Renamed_file_rejected() => Assert.NotNull(PartModelFiles.Validate(".fbx", B("just some text")));
+    [Fact] public void FileBase_uses_part_a_then_b() { Assert.Equal("A12-3", PartModelFiles.FileBase(5, "A12/3", "B9")); Assert.Equal("B9", PartModelFiles.FileBase(5, " ", "B9")); Assert.Equal("5", PartModelFiles.FileBase(5, "..", null)); }
     [Fact] public void Glb_magic_ok() => Assert.Null(PartModelFiles.Validate(".glb", Glb("{\"asset\":{\"version\":\"2.0\"}}")));
     [Fact] public void Glb_external_uri_rejected() => Assert.NotNull(PartModelFiles.Validate(".glb", Glb("{\"asset\":{},\"buffers\":[{\"uri\":\"http://x/y.bin\"}]}")));
     [Fact] public void Gltf_external_uri_rejected() => Assert.NotNull(PartModelFiles.Validate(".gltf", B("{\"asset\":{},\"images\":[{\"uri\":\"tex.png\"}]}")));

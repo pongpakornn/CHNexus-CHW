@@ -3,28 +3,70 @@ using Nexus.Core;
 
 namespace Nexus.Helpers;
 
-// 3D part model files (storage/models/<ptId>.glb|.gltf + <ptId>.json call-outs). Paths use only the numeric ptId.
+// 3D part model files in "3D Part Model": <Part A>.<ext> + <Part A>.json call-outs (Part B / part code / id when Part A is empty).
+// The name comes from the DB (never from the upload), cleaned by FileBase: no path chars, no "." / "..".
 public static class PartModelFiles
 {
     public const int MaxBytes = 50 * 1024 * 1024;
     public const int MaxSpecs = 40;
-
-    public static string Find(int ptId)
+    // formats the web viewer (three.js) opens natively (นนท์ 2026-11-30: "รองรับหลายสกุล"); CAD (STEP / IGES) must be exported first
+    public static readonly string[] Exts = { ".glb", ".gltf", ".stl", ".obj", ".fbx", ".ply", ".3mf", ".dae" };
+    public static string ContentType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
-        foreach (var ext in new[] { ".glb", ".gltf" })
+        ".glb" => "model/gltf-binary",
+        ".gltf" => "model/gltf+json",
+        _ => "application/octet-stream",   // served as data only (nosniff is global)
+    };
+
+    /// <summary>file name base of a part: Part A, else Part B, else part code, else the id - invalid file-name chars become "-"</summary>
+    public static string FileBase(int ptId, params string[] names)
+    {
+        foreach (var n in names)
         {
-            string p = Path.Combine(Storage.PartModels, ptId + ext);
+            string s = (n ?? "").Trim();
+            foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '-');
+            s = s.Trim('.', ' ');
+            if (s.Length > 0) return s.Length > 100 ? s[..100] : s;
+        }
+        return ptId.ToString();
+    }
+
+    public static string Find(string name)
+    {
+        foreach (var ext in Exts)
+        {
+            string p = Path.Combine(Storage.PartModels, name + ext);
             if (File.Exists(p)) return p;
         }
         return null;
     }
 
-    // null = valid, else Thai message. Checks extension, size, GLB magic "glTF" / .gltf JSON with "asset".
+    // null = valid, else Thai message. Checks extension, size and the file's own signature (a renamed file is rejected).
     public static string Validate(string ext, byte[] data)
     {
-        if (ext is not (".glb" or ".gltf")) return "กรุณาเลือกไฟล์ 3D (.glb / .gltf)";
+        if (!Exts.Contains(ext)) return "กรุณาเลือกไฟล์ 3D (" + string.Join(" / ", Exts) + ")";
         if (data == null || data.Length == 0) return "ไฟล์ว่างเปล่า";
         if (data.Length > MaxBytes) return "ไฟล์ใหญ่เกิน 50 MB";
+        string bad = $"ไฟล์ {ext} ไม่ถูกต้อง";
+        string head = System.Text.Encoding.ASCII.GetString(data, 0, Math.Min(data.Length, 512));
+        switch (ext)
+        {
+            case ".stl":   // binary: 80-byte header + triangle count, 50 bytes each · ascii: "solid"
+                if (data.Length >= 84 && 84L + 50L * BitConverter.ToUInt32(data, 80) == data.Length) return null;
+                return head.TrimStart().StartsWith("solid", StringComparison.OrdinalIgnoreCase) && head.Contains("facet") ? null : bad;
+            case ".ply":
+                return head.StartsWith("ply") ? null : bad;
+            case ".3mf":   // zip package
+                return data.Length > 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4 ? null : bad;
+            case ".fbx":
+                return head.StartsWith("Kaydara FBX Binary") || head.Contains("FBXHeaderExtension") ? null : bad;
+            case ".dae":
+                return head.Contains("<COLLADA", StringComparison.OrdinalIgnoreCase) ? null : bad;
+            case ".obj":   // text with vertex lines, no binary bytes
+                if (Array.IndexOf(data, (byte)0, 0, Math.Min(data.Length, 4096)) >= 0) return bad;
+                var txt = System.Text.Encoding.UTF8.GetString(data, 0, Math.Min(data.Length, 65536));
+                return txt.Contains("\nv ") || txt.StartsWith("v ") ? null : bad;
+        }
         if (ext == ".glb")
         {
             if (data.Length < 20 || data[0] != 'g' || data[1] != 'l' || data[2] != 'T' || data[3] != 'F') return "ไฟล์ .glb ไม่ถูกต้อง";
@@ -55,9 +97,9 @@ public static class PartModelFiles
         catch (JsonException) { return $"ไฟล์ {ext} ไม่ถูกต้อง"; }
     }
 
-    public static List<object> ReadSpecs(int ptId)
+    public static List<object> ReadSpecs(string name)
     {
-        string p = Path.Combine(Storage.PartModels, ptId + ".json");
+        string p = Path.Combine(Storage.PartModels, name + ".json");
         var list = new List<object>();
         if (!File.Exists(p)) return list;
         try

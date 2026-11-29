@@ -6,6 +6,7 @@ import { api, upload } from "@/lib/api";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { createStage, type Stage } from "./stage";
+import { extOf, MODEL_ACCEPT, MODEL_EXTS, MODEL_LABEL } from "./loaders";
 
 type ApiSpec = { id?: number; label: string; x: number; y: number; z: number };
 type ModelInfo = { url: string | null; fileName: string | null; size: number; updatedAt: string | null; specs: (ApiSpec & { id: number })[] };
@@ -86,7 +87,7 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
     if (!host || !modelKey || !info?.url) return;
     let dead = false;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    createStage(host, info.url, reduced)
+    createStage(host, info.url, extOf(info.fileName), reduced)
       .then((st) => {
         if (dead) return st.dispose();
         stageRef.current = st;
@@ -125,7 +126,7 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
   }, []);
 
   async function pickFile(f: File) {
-    if (!/\.(glb|gltf)$/i.test(f.name)) return toast.show("WARNING", "รองรับเฉพาะไฟล์ .GLB / .GLTF ครับ", "warn");
+    if (!(MODEL_EXTS as readonly string[]).includes(extOf(f.name))) return toast.show("WARNING", `รองรับไฟล์ ${MODEL_LABEL} ครับ (ไฟล์ CAD เช่น STEP / IGES ให้ Export เป็นสกุลเหล่านี้ก่อน)`, "warn");
     if (f.size > MAX_BYTES) return toast.show("WARNING", "ไฟล์ใหญ่เกิน 50 MB ครับ", "warn");
     setBusy("กำลังอัปโหลดไฟล์ 3D...");
     try {
@@ -253,7 +254,8 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
               <img src={imageUrl} alt="" className="h-44 w-full rounded-xl bg-white/90 object-contain p-2" />
             )}
             <div className="text-sm font-bold">ยังไม่มีไฟล์ 3D ของชิ้นงานนี้</div>
-            {canEdit && <button type="button" onClick={() => fileRef.current?.click()} className={`${btn} bg-accent`}>+ UPLOAD 3D (.GLB / .GLTF)</button>}
+            {canEdit && <button type="button" onClick={() => fileRef.current?.click()} className={`${btn} bg-accent`}>+ UPLOAD 3D</button>}
+            {canEdit && <div className="text-[11px] font-semibold text-white/60">{MODEL_LABEL} · สูงสุด 50 MB · แนะนำ GLB (มีสี / พื้นผิวครบในไฟล์เดียว)</div>}
           </div>
         </div>
       )}
@@ -291,7 +293,7 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
       <input
         ref={fileRef}
         type="file"
-        accept=".glb,.gltf"
+        accept={MODEL_ACCEPT}
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { loadModel } from "./loaders";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 /** Imperative three.js stage: render on demand, explode lerp, point projection/picking. */
@@ -29,9 +29,8 @@ function disposeObject(root: THREE.Object3D) {
   });
 }
 
-export async function createStage(host: HTMLElement, url: string, reduced: boolean): Promise<Stage> {
-  const gltf = await new GLTFLoader().loadAsync(url);
-  const model = gltf.scene;
+export async function createStage(host: HTMLElement, url: string, ext: string, reduced: boolean): Promise<Stage> {
+  const model = await loadModel(url, ext);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
