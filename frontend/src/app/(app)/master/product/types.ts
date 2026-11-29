@@ -14,6 +14,8 @@ export type Meta = {
   hasSteelForm?: boolean;
   /** per-part unit (Parts.Unit) available */
   hasPartUnit?: boolean;
+  /** 3D part model API available (click part image -> 3D viewer) */
+  hasPartModel?: boolean;
   partUnits?: string[];
   /** ➕ ช่องกรอกเพิ่มเองของคลัง (ADMIN > CUSTOM FIELDS) - key = CF12 */
   customFields?: CustomField[];

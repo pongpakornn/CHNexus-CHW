@@ -5,6 +5,7 @@ import { ActionMenu } from "@/components/menus/ActionMenu";
 import { MenuSelect } from "@/components/dropdowns/MenuSelect";
 import { Select } from "@/components/dropdowns/Select";
 import { Pager } from "@/components/tables/Pager";
+import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/modals/Modal";
 import { useToast } from "@/components/notifications/Toasts";
@@ -28,6 +29,7 @@ import { CoilPanel, type CoilRow } from "./CoilPanel";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
 import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
+const PartModelViewer = dynamic(() => import("./model3d/PartModelViewer"), { ssr: false });
 import { EMPTY_FORM, formOf, type Form, type Layout, type Meta, type Part } from "./types";
 // steel form (script 77) · same codes as the STORE-MAT / PANTA group header
 const STEEL_FORMS = [
@@ -91,6 +93,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   const [form, setForm] = useState<Form>(EMPTY_FORM);
   const [editId, setEditId] = useState<number | null>(null);
   const [viewId, setViewId] = useState<number | null>(null);
+  const [viewer3d, setViewer3d] = useState<{ ptId: number; name: string; img: string | null } | null>(null);
   const [oldCode, setOldCode] = useState<string | null>(null);
   const [inMain, setInMain] = useState(true);
   const [others, setOthers] = useState<number[]>([]);
@@ -566,12 +569,19 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
       case "IMAGE":
         return (
           <td key={c}>
-            {p.imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={p.imageUrl} alt="" loading="lazy" className="h-12 w-12 rounded-lg bg-surface-2 object-contain" />
-            ) : (
-              <div className="grid h-12 w-12 place-items-center rounded-lg bg-surface-2 text-line">▣</div>
-            )}
+            {(() => {
+              const thumb = p.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={p.imageUrl} alt="" loading="lazy" className="h-12 w-12 rounded-lg bg-surface-2 object-contain" />
+              ) : (
+                <div className="grid h-12 w-12 place-items-center rounded-lg bg-surface-2 text-line">▣</div>
+              );
+              return meta.hasPartModel ? (
+                <button type="button" title="ดูโมเดล 3D" aria-label="VIEW 3D" className="rounded-lg transition hover:ring-2 hover:ring-accent" onClick={(e) => { e.stopPropagation(); setViewer3d({ ptId: p.ptId, name: p.partName, img: p.imageUrl }); }}>
+                  {thumb}
+                </button>
+              ) : thumb;
+            })()}
           </td>
         );
       case "SUPPLIER":
@@ -759,10 +769,10 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
               <div className={`flex shrink-0 flex-row items-start gap-3 sm:flex-col sm:items-center ${showImage ? "" : "hidden"}`}>
                 <button
                   type="button"
-                  disabled={!(can.add || can.edit)}
-                  onClick={() => imgRef.current?.click()}
+                  disabled={!(can.add || can.edit) && !(meta.hasPartModel && viewId)}
+                  onClick={() => (meta.hasPartModel && viewId ? setViewer3d({ ptId: viewId, name: form.partName, img: form.imageUrl }) : imgRef.current?.click())}
                   className="reg-img group grid size-[132px] place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-line bg-surface-2 text-xs font-bold text-ink-soft transition hover:border-accent sm:size-[150px]"
-                  title="เลือกรูปสินค้า"
+                  title={meta.hasPartModel && viewId ? "ดูโมเดล 3D" : "เลือกรูปสินค้า"}
                 >
                   {form.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -789,6 +799,11 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                     if (f) uploadImage(f);
                   }}
                 />
+                {meta.hasPartModel && viewId && (can.add || can.edit) && (
+                  <button type="button" onClick={() => imgRef.current?.click()} className="rounded-lg border border-line px-2 py-1 text-[11px] font-extrabold tracking-wide text-ink-soft transition hover:border-accent hover:text-accent">
+                    CHANGE IMAGE
+                  </button>
+                )}
                 <div className="rounded-xl border border-line/70 bg-white p-1.5" title="QR CODE = PRODUCT CODE">
                   <QrImage text={form.partCode.trim()} size={96} />
                 </div>
@@ -1060,6 +1075,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
           }}
         />
       )}
+      {viewer3d && <PartModelViewer ptId={viewer3d.ptId} partName={viewer3d.name} imageUrl={viewer3d.img} canEdit={can.add || can.edit} onClose={() => setViewer3d(null)} />}
       <Modal open={tplOpen} size="xl" title="📄 TEMPLATE EXCEL" onClose={() => setTplOpen(false)}>
         <p className="mb-4 text-sm font-semibold text-ink-soft">เลือกคลัง: ระบบสร้าง Template ตามคอลัมน์ที่คลังนั้นแสดงใน Store (Max-Min)</p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

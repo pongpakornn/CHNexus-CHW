@@ -383,6 +383,18 @@ namespace Nexus.Services
             }
         }
 
+        // PartCode of a part (null = no such part)
+        public string GetPartCode(int ptId)
+        {
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT PartCode FROM Nexus.Parts WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                return cmd.ExecuteScalar() as string;
+            }
+        }
+
         // unit of the part (Nexus.Parts.Unit, script 101)
         public static readonly string[] PartUnits = { "KG", "TON", "SHEET", "PCS" };
 

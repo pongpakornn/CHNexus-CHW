@@ -64,6 +64,8 @@ namespace Nexus.Core
         public static string LegacyImages => Path.Combine(Root, "images", "legacy");
         public static string StorePcImages => ImagesRoot != null ? Path.Combine(ImagesRoot, "StorePC") : Path.Combine(Root, "images", "storepc");
         public static string Excel => Path.Combine(Root, "excel");
+        // 3D part models: <ptId>.glb / <ptId>.gltf + <ptId>.json (spec call-outs); created on demand
+        public static string PartModels => Path.Combine(Root, "models");
 
         // Path ที่ตั้งไว้ในฐานข้อมูล (เช่น \\192.168.10.56\...\RPA - PR-StoreSP.xlsx) -> storage\excel\RPA - PR-StoreSP.xlsx
         //   Path ที่อยู่ใน storage อยู่แล้ว = ใช้ตามเดิม / ไม่ออกนอก storage ไม่ว่ากรณีใด

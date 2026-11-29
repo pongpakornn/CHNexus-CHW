@@ -55,6 +55,7 @@ public sealed class ProductsController : AppController
             hasCoilRegister = DbSchema.HasCoilRegister,
             hasSteelForm = DbSchema.HasSteelForm,
             hasPartUnit = DbSchema.HasPartUnit,
+            hasPartModel = false /* 3D viewer prepared, OFF until นนท์ says to show it (2026-11-30) */,
             partUnits = ProductControlService.PartUnits
         });
     }
@@ -604,6 +605,97 @@ public sealed class ProductsController : AppController
             return Ok(new { imageFileName = name, imageUrl = $"/api/images/file?name={Uri.EscapeDataString(name)}&v={DateTime.Now.Ticks}" });
         }
         catch (Exception ex) { return Fail(ex, "ไม่สามารถอัปโหลดรูปได้"); }
+    }
+
+    // ---------------------------------------------------------------- 3D part model (storage/models/<ptId>.glb|.gltf + <ptId>.json call-outs)
+    private object ModelDto(int ptId)
+    {
+        var f = PartModelFiles.Find(ptId);
+        var info = f == null ? null : new FileInfo(f);
+        return new
+        {
+            url = info == null ? null : $"/api/products/{ptId}/model/file?v={info.LastWriteTimeUtc.Ticks}",
+            fileName = info?.Name, size = info?.Length, updatedAt = info?.LastWriteTimeUtc.ToString("o"),
+            specs = PartModelFiles.ReadSpecs(ptId)
+        };
+    }
+
+    // null = ok to continue, else the error result. Edit = same rule as the product image upload.
+    private IActionResult ModelGuard(int ptId, bool edit, out string code)
+    {
+        code = null;
+        if (edit ? Me?.CanAddProduct != true && Me?.CanEditProduct != true : Me?.CanViewProductControl != true) return Deny();
+        if (ptId <= 0 || (code = _svc.GetPartCode(ptId)) == null) return NotFound(new { message = "ไม่พบสินค้า" });
+        return null;
+    }
+
+    [HttpGet("{ptId:int}/model")]
+    public IActionResult GetModel(int ptId) => ModelGuard(ptId, false, out _) ?? Ok(ModelDto(ptId));
+
+    [HttpGet("{ptId:int}/model/file")]
+    public IActionResult GetModelFile(int ptId)
+    {
+        if (ModelGuard(ptId, false, out _) is { } err) return err;
+        string f = PartModelFiles.Find(ptId);
+        if (f == null) return NotFound(new { message = "ยังไม่มีไฟล์ 3D" });
+        return PhysicalFile(f, f.EndsWith(".glb", StringComparison.OrdinalIgnoreCase) ? "model/gltf-binary" : "model/gltf+json",
+                            new DateTimeOffset(System.IO.File.GetLastWriteTimeUtc(f)), null);
+    }
+
+    [HttpPost("{ptId:int}/model")]
+    [RequestSizeLimit(PartModelFiles.MaxBytes + 1_000_000)]
+    public async Task<IActionResult> UploadModel(int ptId, IFormFile file)
+    {
+        if (ModelGuard(ptId, true, out string code) is { } err) return err;
+        try
+        {
+            string ext = Path.GetExtension(file?.FileName ?? "").ToLowerInvariant();
+            if (file != null && file.Length > PartModelFiles.MaxBytes) return Fail("ไฟล์ใหญ่เกิน 50 MB");   // before reading it into memory
+            byte[] data;
+            await using (var ms = new MemoryStream()) { if (file != null) await file.CopyToAsync(ms); data = ms.ToArray(); }
+            string bad = PartModelFiles.Validate(ext, data);
+            if (bad != null) return Fail(bad);
+            Directory.CreateDirectory(global::Nexus.Core.Storage.PartModels);
+            // temp file + move = a reader never gets a half-written model
+            string dest = Path.Combine(global::Nexus.Core.Storage.PartModels, ptId + ext), tmp = dest + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            await System.IO.File.WriteAllBytesAsync(tmp, data);
+            System.IO.File.Move(tmp, dest, overwrite: true);
+            System.IO.File.Delete(Path.Combine(global::Nexus.Core.Storage.PartModels, ptId + (ext == ".glb" ? ".gltf" : ".glb")));
+            LogService.WriteLog(Uid, "EDIT_PART", $" | 3D MODEL: uploaded {Path.GetFileName(file.FileName)} ({data.Length:N0} bytes)", code);
+            return Ok(ModelDto(ptId));
+        }
+        catch (Exception ex) { return Fail(ex, "ไม่สามารถอัปโหลดไฟล์ 3D ได้"); }
+    }
+
+    [HttpDelete("{ptId:int}/model")]
+    public IActionResult DeleteModel(int ptId)
+    {
+        if (ModelGuard(ptId, true, out string code) is { } err) return err;
+        try
+        {
+            foreach (var e in new[] { ".glb", ".gltf", ".json" }) System.IO.File.Delete(Path.Combine(global::Nexus.Core.Storage.PartModels, ptId + e));
+            LogService.WriteLog(Uid, "EDIT_PART", " | 3D MODEL: deleted", code);
+            return Ok(ModelDto(ptId));
+        }
+        catch (Exception ex) { return Fail(ex, "ลบไฟล์ 3D ไม่สำเร็จ"); }
+    }
+
+    public sealed record ModelSpec(string Id, string Label, double X, double Y, double Z);
+
+    [HttpPut("{ptId:int}/model/specs")]
+    public IActionResult SaveModelSpecs(int ptId, [FromBody] List<ModelSpec> specs)
+    {
+        if (ModelGuard(ptId, true, out string code) is { } err) return err;
+        var clean = PartModelFiles.CleanSpecs(specs?.Select(s => (s.Id, s.Label, s.X, s.Y, s.Z)), out string bad);
+        if (bad != null) return Fail(bad);
+        try
+        {
+            Directory.CreateDirectory(global::Nexus.Core.Storage.PartModels);
+            System.IO.File.WriteAllText(Path.Combine(global::Nexus.Core.Storage.PartModels, ptId + ".json"), System.Text.Json.JsonSerializer.Serialize(clean));
+            LogService.WriteLog(Uid, "EDIT_PART", $" | 3D MODEL: saved {clean.Count} spec call-out(s)", code);
+            return Ok(ModelDto(ptId));
+        }
+        catch (Exception ex) { return Fail(ex, "บันทึกจุดสเปกไม่สำเร็จ"); }
     }
 
     // ---------------------------------------------------------------- Template / Import / Export QR
