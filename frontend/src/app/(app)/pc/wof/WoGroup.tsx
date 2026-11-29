@@ -3,6 +3,7 @@
 import { memo, useMemo, useState } from "react";
 import { RowAction } from "@/components/button-action/RowAction";
 import { ActionMenu } from "@/components/menus/ActionMenu";
+import { ApprovalFlowButton } from "@/components/flow/ApprovalFlowPreview";
 import { DOW, dowOf, f0, thisMonth } from "@/lib/pp";
 import { PLAN_ROWS, ROWS, currentStep, daysIn, manualDays, parseQty, rowTotal, statusTone, type PcItem, type PcWo } from "@/lib/pcwof";
 
@@ -137,6 +138,21 @@ export const WoGroup = memo(function WoGroup({ w, idx, items, shown, pgStart, da
                 {s.signedAt && <small>{new Date(s.signedAt).toLocaleString("th-TH")}</small>}
               </div>
             ))}
+          <div className="wof-flow-act wof-np">
+            <ApprovalFlowButton
+              title={`W/O ${w.workOrderNo || w.seq}`}
+              doc={{ started: w.status !== "DRAFT", finished: w.status === "APPROVED", label: "SEND FOR SIGN" }}
+              steps={[...w.approvals]
+                .sort((a, b) => a.stepNo - b.stepNo)
+                .map((s) => ({
+                  key: s.stepNo,
+                  title: s.title,
+                  users: s.users.map((u) => u.name),
+                  signed: s.signedBy ? { name: s.signedBy.name, at: s.signedAt } : null,
+                  rejected: s.status === "REJECTED",
+                }))}
+            />
+          </div>
           {canSign && (
             <div className="wof-flow-act wof-np">
               <button type="button" className="cta-btn is-sm is-green" onClick={() => act.flow(w.seq, "approve")}>
