@@ -421,7 +421,7 @@ export function DeliveryCustomer({ customer }: { customer: string }) {
                 </colgroup>
                 <thead>
                   <tr>
-                    <th className="wof-s1" rowSpan={2}>
+                    <th className="wof-s1" rowSpan={2} style={{ textAlign: "center", verticalAlign: "middle" }}>
                       PART
                     </th>
                     <th className="wof-sg" rowSpan={2} />

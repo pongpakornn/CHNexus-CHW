@@ -22,7 +22,8 @@ export default function WofList() {
   const params = useSearchParams();
   const toast = useToast();
   const [month, setMonth] = useState(() => params.get("month") || thisMonth());
-  const [owner, setOwner] = useState(() => (["me", "all"].includes(params.get("owner") ?? "") ? "" : params.get("owner") || "")); // "" = recorder cards
+  const ownerQ = params.get("owner") ?? "";
+  const owner = ["me", "all"].includes(ownerQ) ? "" : ownerQ; // "" = recorder cards; read from the URL so BACK (same page, new query) returns to the recorder cards
   const [meta, setMeta] = useState<PcMeta | null>(null);
   const [rows, setRows] = useState<PcPlan[] | null>(null);
   const [q, setQ] = useState("");
@@ -108,7 +109,7 @@ export default function WofList() {
             const sum = (f: (p: PcPlan) => number) => r.plans.reduce((t, p) => t + f(p), 0);
             const ord = sum((p) => base(p.progress)), prod = sum((p) => p.progress.produced), del = sum((p) => p.progress.delivered);
             return (
-              <button key={r.user.userId} type="button" className="wof-card text-left" style={{ "--i": Math.min(i, 12) } as React.CSSProperties} onClick={() => (setOwner(r.user.userId), url(month, r.user.userId))}>
+              <button key={r.user.userId} type="button" className="wof-card text-left" style={{ "--i": Math.min(i, 12) } as React.CSSProperties} onClick={() => router.push(`?month=${month}&owner=${encodeURIComponent(r.user.userId)}`, { scroll: false })}>
                 <div className="wof-owner">
                   <span className="wof-av" aria-hidden>
                     {initials(r.user.name, r.user.userId)}
@@ -121,8 +122,8 @@ export default function WofList() {
                 <div className="wof-card-wo">
                   <b>{r.plans.length}</b> CUSTOMERS · <b>{sum((p) => p.items)}</b> PARTS
                 </div>
-                <Bar label="PRODUCED" v={pctOf(prod, ord)} a={prod} b={ord} />
-                <Bar label="DELIVERED" v={pctOf(del, ord)} a={del} b={ord} tone="del" />
+                <Bar label="PRODUCED" v={pctOf(prod, ord)} a={prod} b={ord} top={Math.max(prod, del)} />
+                <Bar label="DELIVERED" v={pctOf(del, ord)} a={del} b={ord} top={Math.max(prod, del)} tone="del" />
               </button>
             );
           })}
@@ -148,8 +149,8 @@ export default function WofList() {
                   <div className="wof-card-wo">
                     W/O <b>{(s.wos?.length ? s.wos.map((w) => w.workOrderNo || "-").join(" · ") : s.month.workOrderNo) || "-"}</b> · {s.items} PARTS
                   </div>
-                  <Bar label="PRODUCED" v={pctOf(s.progress.produced, base(s.progress))} a={s.progress.produced} b={base(s.progress)} />
-                  <Bar label="DELIVERED" v={pctOf(s.progress.delivered, base(s.progress))} a={s.progress.delivered} b={base(s.progress)} tone="del" />
+                  <Bar label="PRODUCED" v={pctOf(s.progress.produced, base(s.progress))} a={s.progress.produced} b={base(s.progress)} top={Math.max(s.progress.produced, s.progress.delivered)} />
+                  <Bar label="DELIVERED" v={pctOf(s.progress.delivered, base(s.progress))} a={s.progress.delivered} b={base(s.progress)} top={Math.max(s.progress.produced, s.progress.delivered)} tone="del" />
                 </Link>
               );
             })}
@@ -170,15 +171,16 @@ export default function WofList() {
 }
 
 // progress base: สั่งผลิต, else the customer Order row; neither filled -> show the quantity instead of a misleading 0%
-const base = (p: { order: number; custOrder?: number }) => (p.order > 0 ? p.order : p.custOrder ?? 0);
+// base for %: สั่งผลิต -> Order -> PLAN; with none the bars compare produced vs delivered (longer one = full bar)
+const base = (p: { order: number; custOrder?: number; plan?: number }) => (p.order > 0 ? p.order : (p.custOrder ?? 0) > 0 ? p.custOrder! : p.plan ?? 0);
 
-function Bar({ label, v, a, b, tone }: { label: string; v: number; a: number; b: number; tone?: string }) {
+function Bar({ label, v, a, b, top, tone }: { label: string; v: number; a: number; b: number; top: number; tone?: string }) {
   const noBase = b <= 0;
   return (
-    <div className="wof-bar" title={noBase ? "ยังไม่มียอดสั่งผลิต / Order ให้เทียบ" : `${a.toLocaleString("en-US")} / ${b.toLocaleString("en-US")}`}>
+    <div className="wof-bar" title={noBase ? "ยังไม่มียอดสั่งผลิต / Order / PLAN ให้เทียบ · หลอดเทียบยอดผลิตได้กับยอดส่ง" : `${a.toLocaleString("en-US")} / ${b.toLocaleString("en-US")}`}>
       <span>{label}</span>
       <i>
-        <u className={tone ? `is-${tone}` : ""} style={{ width: `${noBase ? (a > 0 ? 100 : 0) : Math.min(100, v)}%`, opacity: noBase ? 0.35 : undefined }} />
+        <u className={tone ? `is-${tone}` : ""} style={{ width: `${noBase ? (top > 0 ? Math.round((a / top) * 100) : 0) : Math.min(100, v)}%` }} />
       </i>
       <b>{noBase ? (a > 0 ? `${a.toLocaleString("en-US")} PCS` : "-") : `${v}%`}</b>
     </div>
