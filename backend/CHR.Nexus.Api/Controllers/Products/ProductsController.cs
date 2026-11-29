@@ -55,7 +55,7 @@ public sealed class ProductsController : AppController
             hasCoilRegister = DbSchema.HasCoilRegister,
             hasSteelForm = DbSchema.HasSteelForm,
             hasPartUnit = DbSchema.HasPartUnit,
-            hasPartModel = false /* 3D viewer prepared, OFF until นนท์ says to show it (2026-11-30) */,
+            hasPartModel = true /* 3D viewer ON (นนท์ 2026-11-30) */,
             partUnits = ProductControlService.PartUnits
         });
     }
