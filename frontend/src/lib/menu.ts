@@ -304,6 +304,8 @@ export const MFG: SystemDef = {
         { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION PLANNING • PLAN STATUS", icon: "/icons/ProductControl.png" },
       ],
     },
+    // 🧾 PROBLEM CHECKLIST (นนท์ 2026-11-30): problem types / names used by production planning · screen prepared, not saved to the DB yet
+    { href: "/mfg/problems", label: "Problem Checklist", title: "MANUFACTURING • PROBLEM CHECKLIST", icon: "/icons/registration.png" },
     { href: "/mfg/bom", label: "Product Structure (BOM)", title: "MANUFACTURING • PRODUCT STRUCTURE (BOM)", icon: "/icons/ProductControl.png" },
   ],
 };
