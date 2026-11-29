@@ -11,6 +11,7 @@ import { Icon } from "@/components/icons";
 import { FormatsModal } from "./FormatsModal";
 import { StockEditor } from "./StockEditor";
 import { useLive } from "@/lib/live";
+import { changedKeys, flashKeys, mergeList } from "@/lib/liveRows";
 
 type Card = {
   stkId: number;
@@ -64,7 +65,12 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
 
   const load = useCallback(async () => {
     try {
-      setData(await api<Data>("/store/stocks"));
+      const r = await api<Data>("/store/stocks");
+      setData((prev) => {
+        const next = mergeList(prev, r, "stocks", (c) => c.stkId);
+        if (next !== prev && prev) flashKeys(changedKeys(prev.stocks, r.stocks, (c) => c.stkId), "data-sid");
+        return next;
+      });
     } catch (e) {
       toast.show("ERROR", "ไม่สามารถโหลดรายชื่อคลังได้\n" + (e as Error).message, "error");
     }
@@ -156,6 +162,7 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
             return (
               <div
                 key={c.stkId}
+                data-sid={c.stkId}
                 role="button"
                 tabIndex={0}
                 onClick={() => !sort && onOpen(c.stkId)}

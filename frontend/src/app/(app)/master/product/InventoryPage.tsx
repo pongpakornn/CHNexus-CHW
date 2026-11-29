@@ -27,6 +27,7 @@ import { LayoutPanel } from "../../admin/users/LayoutPanel";
 import { CoilPanel, type CoilRow } from "./CoilPanel";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
+import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
 import { EMPTY_FORM, formOf, type Form, type Layout, type Meta, type Part } from "./types";
 // steel form (script 77) · same codes as the STORE-MAT / PANTA group header
 const STEEL_FORMS = [
@@ -190,10 +191,15 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
       if (v !== verRef.current) return;
       // ลบ / ซ่อนจนหน้านี้ว่าง -> ไปหน้าสุดท้ายที่ยังมีรายการ
       if (r.rows.length === 0 && page > 0 && r.total > 0) return setPage(Math.ceil(r.total / PAGE) - 1);
-      setRows(r.rows);
+      setRows((cur) => {
+        if (!cur) return r.rows;
+        const next = mergeByKey(cur, r.rows, (p) => p.ptId);
+        if (next !== cur) flashKeys(changedKeys(cur, r.rows, (p) => p.ptId), "data-key");
+        return next;
+      });
       setTotal(r.total);
-      setGroupCounts(r.groups ?? {});
-      setLayout(r.layout);
+      setGroupCounts((c) => (JSON.stringify(c) === JSON.stringify(r.groups ?? {}) ? c : (r.groups ?? {})));
+      setLayout((l) => (JSON.stringify(l) === JSON.stringify(r.layout) ? l : r.layout));
       setCoilStk(r.coilStkId);
     } catch (e) {
       toast.show("ERROR", "โหลดข้อมูลไม่สำเร็จ: " + (e as Error).message, "error");
@@ -975,6 +981,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                         <Fragment key={p.ptId}>
                           {/* สินค้าที่มี Coil: กดที่ไหนก็ได้ในแถว = กาง / พับรายการ Master Coil / Coil (ยกเว้นปุ่ม / ช่องติ๊ก) */}
                           <tr
+                            data-key={p.ptId}
                             className={`${viewId === p.ptId ? "bg-accent-soft/40" : ""} ${p.isShow ? "" : "[&>td:not(:last-child)]:opacity-50"} ${coilStk && p.coilCount > 0 ? "cursor-pointer" : ""}`}
                             onClick={(e) => {
                               if (!coilStk || p.coilCount <= 0 || (e.target as HTMLElement).closest("button, input, a, label, select")) return;

@@ -10,6 +10,7 @@ import { Card, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { api } from "@/lib/api";
 import { stockIcon, tileStyle } from "@/lib/stockIcons";
 import { useLive } from "@/lib/live";
+import { mergeList } from "@/lib/liveRows";
 
 type StockRow = { stkId: number; code: string; name: string; stockType: string | null; items: number; maxCount: number; minCount: number };
 type Cards = { stocks: StockRow[]; totals: { stocks: number; items: number; max: number; min: number }; time: string; canStore: boolean };
@@ -65,7 +66,11 @@ export default function DashboardPage() {
 
   const loadCards = useCallback(async () => {
     try {
-      setCards(await api<Cards>("/dashboard/cards"));
+      const r = await api<Cards>("/dashboard/cards");
+      setCards((prev) => {
+        const m = mergeList(prev, r, "stocks", (s) => s.stkId, ["time"]);
+        return m.time === r.time ? m : { ...m, time: r.time }; // clock keeps ticking; stocks array ref kept so rows do not re-render
+      });
     } catch {
       /* รอบหน้าลองใหม่ */
     }

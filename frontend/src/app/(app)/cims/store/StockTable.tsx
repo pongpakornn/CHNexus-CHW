@@ -21,6 +21,7 @@ import { ManageDock } from "./ManageDock";
 import { PickingExport, type PickData, type PickingReq } from "@/app/(app)/master/product/PickingExport";
 import { PickListModal } from "./PickListModal";
 import { FlowModal } from "./FlowStatus";
+import { flashKeys } from "@/lib/liveRows";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
 import { AddCoilModal, AdjustCoilModal, EditCoilModal, ManageBar, ManageHistoryModal, type ManageMode } from "./CoilManage";
@@ -70,17 +71,7 @@ const pref = {
 // 📋 ตารางของคลัง (StoreMaxMinView): กรองสถานะ / กลุ่ม / ค้นหา, แก้ในตาราง, แถว Coil, Import / Export, SHOW PRODUCTION / SHOW CARD / SHOW COILS
 //   คอลัมน์ = ที่คลังเปิดไว้ (ADD / EDIT STOCK) เรียงตามลำดับที่ติ๊ก + STATUS ท้ายสุด (คลังที่ใช้ MAX-MIN)
 // ⚡ แถว / การ์ดที่ตัวเลขเพิ่งเปลี่ยน (สแกน / แก้จากเครื่องอื่น) = กระพริบสีเขียวอ่อนครั้งเดียว - แตะ DOM ตรง ไม่วาดตารางใหม่
-function flashRows(ids: number[]) {
-  requestAnimationFrame(() => {
-    for (const id of ids)
-      document.querySelectorAll<HTMLElement>(`[data-pid="${id}"]`).forEach((el) => {
-        el.classList.remove("live-flash");
-        void el.offsetWidth; // เริ่มอนิเมชันใหม่ถ้าเปลี่ยนติดกัน
-        el.classList.add("live-flash");
-        el.addEventListener("animationend", () => el.classList.remove("live-flash"), { once: true });
-      });
-  });
-}
+const flashRows = (ids: number[]) => flashKeys(ids, "data-pid");
 
 export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = false }: { stkId: number; onBack: () => void; initialFilter?: string; openMinReport?: boolean }) {
   const toast = useToast();
