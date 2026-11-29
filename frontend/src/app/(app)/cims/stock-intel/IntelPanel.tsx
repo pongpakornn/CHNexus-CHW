@@ -8,7 +8,7 @@ import { CountUp, Reveal } from "./IntelCharts";
 // 🧩 STOCK INTELLIGENCE building blocks in the house dashboard look
 //   Panel   = chart card like FORECAST / ORDER / DELIVERY (purple icon header + CHART / TABLE switch that slides)
 //   KpiCard = number card like the STORE (MAX / MIN) cards: gradient badge + count-up + share pill + sparkline
-//   Motion = stock-intel.css (rise in on scroll, marks glide to their values), driven by <Reveal>.
+//   Motion = components/motion/reveal.css (rise in on scroll, marks glide to their values), driven by <Reveal>.
 
 export type PanelTable = { head: string[]; rows: (string | number | null | undefined)[][] };
 const CARD = "rounded-[22px] border border-[#e2e4f0] bg-surface shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] transition-[box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:shadow-[0_1px_2px_rgb(20_25_60/0.05),0_22px_44px_-22px_rgb(37_99_235/0.35)]";

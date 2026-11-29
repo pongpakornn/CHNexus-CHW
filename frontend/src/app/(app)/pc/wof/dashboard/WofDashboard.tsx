@@ -6,6 +6,7 @@ import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { MonthField } from "@/components/forms/MonthField";
 import { CustomerDonut } from "@/components/charts/CustomerDonut";
 import { ShareBars } from "@/components/charts/Charts";
+import { CountUp, Reveal } from "@/components/motion/Reveal";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
 import { sameData, useLive } from "@/lib/live";
@@ -69,15 +70,15 @@ export default function WofDashboard() {
 
   const produced = d ? d.totals.prodD + d.totals.prodN : 0;
   const ach = d ? pctOf(produced, d.totals.order) : 0;
-  const kpis: [string, string, string][] = d
+  const kpis: [string, number | null, string][] = d
     ? [
-        ["PLANS", n0(d.plans), "#6750a4"],
-        ["PARTS", n0(d.parts), "#4f46e5"],
-        ["ORDER (สั่งผลิต)", n0(d.totals.order), "#2563eb"],
-        ["PRODUCED D+N", n0(produced), "#0d9488"],
-        ["DELIVERED", n0(d.totals.del), "#0891b2"],
-        ["ACHIEVEMENT", d.totals.order > 0 ? `${ach}%` : "-", ach >= 100 ? "#16a34a" : ach >= 80 ? "#d97706" : "#dc2626"],
-        ["PENDING SIGN", n0(d.pending), "#d97706"],
+        ["PLANS", d.plans, "#6750a4"],
+        ["PARTS", d.parts, "#4f46e5"],
+        ["ORDER (สั่งผลิต)", d.totals.order, "#2563eb"],
+        ["PRODUCED D+N", produced, "#0d9488"],
+        ["DELIVERED", d.totals.del, "#0891b2"],
+        ["ACHIEVEMENT", d.totals.order > 0 ? ach : null, ach >= 100 ? "#16a34a" : ach >= 80 ? "#d97706" : "#dc2626"],
+        ["PENDING SIGN", d.pending, "#d97706"],
       ]
     : [];
   const st = statusRows(d?.byStatus);
@@ -104,20 +105,27 @@ export default function WofDashboard() {
         <>
           <div className="wof-kpis">
             {kpis.map(([l, v, c], i) => (
-              <div key={l} className="wof-kpi" style={{ "--i": i, "--k": c } as React.CSSProperties}>
-                <span>{l}</span>
-                <b>{v}</b>
-              </div>
+              <Reveal key={l} i={i} className="[&>*]:h-full">
+                <div className="wof-kpi" style={{ "--k": c, animation: "none" } as React.CSSProperties}>
+                  <span>{l}</span>
+                  <b>{v === null ? "-" : <CountUp value={v} format={l === "ACHIEVEMENT" ? (x) => `${Math.round(x)}%` : undefined} />}</b>
+                </div>
+              </Reveal>
             ))}
           </div>
           <div className="wof-dash-grid">
-            <Card title="ORDER BY CUSTOMER">
-              <div className="p-4">
-                <ShareBars rows={d.byCustomer.map((c) => ({ name: c.name || c.code, amount: c.order }))} empty="ไม่มียอดสั่งผลิต" />
-              </div>
-            </Card>
-            <CustomerDonut title={`PLAN STATUS • ${month}`} period={month} rows={st} metric="Plans" subtitle="สัดส่วนสถานะแผนของเดือน" nameHead="Status" empty="ยังไม่มีแผน" />
+            <Reveal i={0} className="[&>*]:h-full">
+              <Card title="ORDER BY CUSTOMER">
+                <div className="p-4">
+                  <ShareBars rows={d.byCustomer.map((c) => ({ name: c.name || c.code, amount: c.order }))} empty="ไม่มียอดสั่งผลิต" />
+                </div>
+              </Card>
+            </Reveal>
+            <Reveal i={1} className="[&>*]:h-full">
+              <CustomerDonut title={`PLAN STATUS • ${month}`} period={month} rows={st} metric="Plans" subtitle="สัดส่วนสถานะแผนของเดือน" nameHead="Status" empty="ยังไม่มีแผน" />
+            </Reveal>
           </div>
+          <Reveal>
           <Card title="PER CUSTOMER">
             <div className="overflow-x-auto p-2">
               <table className="wof-tbl">
@@ -148,6 +156,7 @@ export default function WofDashboard() {
               </table>
             </div>
           </Card>
+          </Reveal>
         </>
       )}
     </PageBody>

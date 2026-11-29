@@ -1,13 +1,14 @@
 "use client";
 
-import { AnimatePresence, animate, motion, useInView, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { EASE } from "@/lib/motion";
 import { fmtN } from "@/lib/stockIntel";
-import "./stock-intel.css";
+import { CountUp } from "@/components/motion/Reveal";
+export { CountUp, Reveal } from "@/components/motion/Reveal";
 
 // 📊 STOCK INTELLIGENCE chart kit (SVG + CSS transitions, no chart library).
-//   Motion lives in stock-intel.css: a chart card (<Reveal>) gets [data-in] when it scrolls into view and every mark glides from 0 to its
+//   Motion lives in components/motion/reveal.css: a chart card (<Reveal>) gets [data-in] when it scrolls into view and every mark glides from 0 to its
 //   value on the compositor (transform / opacity / stroke dash) with the dropdown curve; live refreshes keep the marks and glide to new values.
 //   Every mark: hover tooltip + aria-label; clickable marks are buttons (keyboard Enter / Space).
 
@@ -43,39 +44,6 @@ const onKeyPick = (fn?: () => void) => (e: React.KeyboardEvent) => {
 };
 
 // ---------- reveal (drives every .si-* transition inside)
-
-/** card that rises in when it scrolls into view; i = stagger slot */
-export function Reveal({ i = 0, className = "", children }: { i?: number; className?: string; children: React.ReactNode }) {
-  const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const [phase, setPhase] = useState<0 | 1 | 2>(0);
-  useEffect(() => {
-    if (!el || phase) return;
-    let raf = 0;
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return;
-        io.disconnect();
-        raf = requestAnimationFrame(() => setPhase(1)); // next frame: the hidden state is painted first, so the transition always runs
-      },
-      { rootMargin: "0px 0px -6% 0px" },
-    );
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      cancelAnimationFrame(raf);
-    };
-  }, [el, phase]);
-  useEffect(() => {
-    if (phase !== 1) return;
-    const t = setTimeout(() => setPhase(2), 2200);
-    return () => clearTimeout(t);
-  }, [phase]);
-  return (
-    <div ref={setEl} className={`si-rise min-w-0 ${className}`} style={ms(Math.min(i * 70, 280))} data-in={phase ? "" : undefined} data-done={phase === 2 ? "" : undefined}>
-      {children}
-    </div>
-  );
-}
 
 /** width of a box, tracked with ResizeObserver (callback ref: measures when the box is really on screen) */
 function useWidth(): [(el: HTMLElement | null) => void, number] {
@@ -135,25 +103,6 @@ const TipRow = ({ color, label, value }: { color?: string; label: string; value:
 
 export function NoData({ text = "ไม่มีข้อมูล" }: { text?: string }) {
   return <div className="grid min-h-32 place-items-center py-8 text-center text-sm font-semibold text-ink-soft">{text}</div>;
-}
-
-/** number that counts to its value once it is on screen (from the old value on refresh) */
-export function CountUp({ value, d = 0 }: { value: number; d?: number }) {
-  const reduce = useReducedMotion();
-  const ref = useRef<HTMLSpanElement>(null);
-  const seen = useInView(ref, { once: true });
-  const mv = useMotionValue(0);
-  const text = useTransform(mv, (v) => fmtN(v, d));
-  useEffect(() => {
-    if (!seen) return;
-    if (reduce) {
-      mv.set(value);
-      return;
-    }
-    const c = animate(mv, value, { duration: 1.2, ease: EASE });
-    return () => c.stop();
-  }, [value, reduce, mv, seen]);
-  return <motion.span ref={ref} className="tabular-nums">{text}</motion.span>;
 }
 
 export function Legend({ items }: { items: { label: string; color: string }[] }) {

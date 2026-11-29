@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSeen } from "@/components/motion/Reveal";
 import { ChartHeader, ViewFade, ViewSwitch, type ChartView } from "@/components/charts/ChartHeader";
 
 // 📈 FORECAST / ORDER / DELIVERY รายเดือน (SVG + React ไม่มี library)
@@ -87,9 +88,11 @@ export function MonthChart({
   });
   const target = useRef<{ vis: Vis; data: MonthPoint[] }>({ vis, data });
 
+  const [seenRef, seen] = useSeen<HTMLDivElement>();
+  const seenFlag = useRef(false);
   const kick = useCallback(() => {
     const w = work.current;
-    if (w.raf) return;
+    if (w.raf || !seenFlag.current) return; // intro waits until the chart is on screen
     const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const loop = (now: number) => {
       w.raf = 0;
@@ -132,6 +135,11 @@ export function MonthChart({
   }, []);
 
   useEffect(() => {
+    seenFlag.current = seen;
+    if (seen) kick();
+  }, [seen, kick]);
+
+  useEffect(() => {
     target.current = { vis, data };
     if (!work.current.disp.length) work.current.disp = toDisp(data);
     kick();
@@ -152,7 +160,8 @@ export function MonthChart({
   const setStage = useCallback((el: HTMLDivElement | null) => {
     stage.current = el;
     setStageEl(el);
-  }, []);
+    seenRef(el);
+  }, [seenRef]);
   useEffect(() => {
     const el = stageEl;
     if (!el) return;

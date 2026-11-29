@@ -1,13 +1,13 @@
-/* 📊 STOCK INTELLIGENCE motion: CSS transitions only (GPU transform / opacity + stroke dash), same curve as the dropdowns (--ease-drop).
+/* 🌊 house scroll-reveal motion (from STOCK INTELLIGENCE, used by every dashboard): CSS transitions only (GPU transform / opacity + stroke dash), same curve as the dropdowns (--ease-drop).
    Each chart card (.si-rise) starts hidden; when it scrolls into view it gets [data-in] and every mark inside glides from its "from" state
    to its value, staggered by --d. After the entrance the card gets [data-done]: delays drop, so live refreshes / hovers glide at once. */
-.si-rise {
+.si-rise.si-rise {
   opacity: 0;
   transform: translate3d(0, 18px, 0) scale(0.985);
   transition: opacity 0.65s var(--ease-drop), transform 0.8s var(--ease-drop);
   transition-delay: var(--d, 0ms);
 }
-.si-rise[data-in] {
+.si-rise.si-rise[data-in] {
   opacity: 1;
   transform: none;
 }
@@ -25,6 +25,11 @@
 /* box width / position follows new data smoothly */
 .si-w {
   transition: width 0.7s var(--ease-drop), left 0.7s var(--ease-drop), flex-grow 0.7s var(--ease-drop);
+}
+/* one element that is both the sized box and the growing bar */
+.si-bar.si-w {
+  transition: transform 1s var(--ease-drop), width 0.7s var(--ease-drop), left 0.7s var(--ease-drop);
+  transition-delay: var(--d, 0ms);
 }
 /* svg column that grows from its base */
 .si-col {
@@ -50,9 +55,9 @@
   opacity: 1;
   transform: none;
 }
-.si-fade {
+.si-fade.si-fade {
   opacity: 0;
-  transition: opacity 0.8s var(--ease-drop);
+  transition: opacity 0.8s var(--ease-drop), stroke-width 0.25s var(--ease-drop), filter 0.2s;
   transition-delay: var(--d, 0ms);
 }
 [data-in] .si-fade {
@@ -109,7 +114,9 @@
   }
 }
 
-[data-done].si-rise,
+[data-done].si-rise.si-rise,
+[data-done] .si-fade.si-fade,
+[data-done] .si-bar.si-w,
 [data-done] .si-bar,
 [data-done] .si-col,
 [data-done] .si-pop,
@@ -133,7 +140,7 @@
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
   }
-  .si-rise {
+  .si-rise.si-rise {
     transform: none;
   }
   .si-shine::after {
