@@ -3,21 +3,38 @@ import { dowOf } from "./pp";
 // 🚚 DELIVERY SCHEDULE types + pure helpers (API: /logistics/*)
 export type Days = Record<string, number>;
 export type LgMeta = { ready: boolean; can: { view: boolean; add: boolean } };
-export type LgRow = { customer: string; partNo: string; po: string; order: number | null; sortNo: number; plan: Days; actl: Days; bal: Days; stock: Days };
-export type LgData = {
-  month: string;
-  customers: { name: string; parts: number }[];
-  rows: LgRow[];
-  lastFile: { fileName: string; importedBy: string; importedDate: string } | null;
+export type LgLastFile = { fileName: string; importedBy: string; importedDate: string } | null;
+export type LgCard = { customer: string; name: string; parts: number; plan: number; actl: number; updatedAt: string | null };
+export type LgCards = { month: string; customers: LgCard[]; lastFile: LgLastFile };
+/** one selected part of a customer (LG.DsItems) + this month's cells */
+export type LgRow = {
+  itemId: number;
+  partId: number | null;
+  partNo: string;
+  partName: string;
+  partCode: string;
+  partA: string;
+  partB: string;
+  packSize: string | null;
+  imageUrl: string | null;
+  po: string;
+  order: number | null;
+  sortNo: number;
+  matched: boolean;
+  plan: Days;
+  actl: Days;
+  bal: Days;
+  stock: Days;
 };
-export type LgPreview = { id: string; file: string; sheets: { name: string; parts: number; exists: boolean }[] };
-export type LgHistory = { fileId: number; fileName: string; sheets: number; parts: number; cells: number; importedBy: string; importedDate: string };
+export type LgCustomer = { month: string; customer: string; name: string; rows: LgRow[]; lastFile: LgLastFile };
+export type LgPart = { partId: number; partCode: string; partA: string | null; partB: string | null; partNo: string; partName: string; packSize: string | number | null; imageUrl: string | null; customer?: string };
+export type LgHistory = { fileId: number; fileName: string; sheets: string; parts: number; cells: number; importedBy: string; importedDate: string };
 
 export const KINDS = [
-  { key: "plan", label: "PLAN" },
-  { key: "actl", label: "ACTL" },
-  { key: "bal", label: "BAL" },
-  { key: "stock", label: "STOCK" },
+  { key: "plan", label: "PLAN", api: "PLAN" },
+  { key: "actl", label: "ACTL", api: "ACTL" },
+  { key: "bal", label: "BAL", api: "BAL" },
+  { key: "stock", label: "STOCK", api: "STOCK" },
 ] as const;
 export type Kind = (typeof KINDS)[number]["key"];
 
@@ -34,16 +51,36 @@ export function totalOf(kind: Kind, d: Days): number {
   return kind === "plan" || kind === "actl" ? ks.reduce((s, k) => s + (d[String(k)] || 0), 0) : d[String(ks[ks.length - 1])] || 0;
 }
 
-export const fmt = (n: number | undefined) => (n === undefined || n === null ? "" : n.toLocaleString("en-US", { maximumFractionDigits: 1 }));
+export const fmt = (n: number | undefined | null) => (n === undefined || n === null ? "" : n.toLocaleString("en-US", { maximumFractionDigits: 2 }));
 
-/** rows -> customers (sorted by name) with parts (sorted by sortNo); optional customer + part filter */
-export function groupRows(rows: LgRow[], customer: string, q: string) {
-  const s = q.trim().toLowerCase();
-  const map = new Map<string, LgRow[]>();
-  for (const r of rows) {
-    if (customer && r.customer !== customer) continue;
-    if (s && !r.partNo.toLowerCase().includes(s)) continue;
-    (map.get(r.customer) ?? map.set(r.customer, []).get(r.customer)!).push(r);
-  }
-  return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, parts]) => ({ name, parts: parts.sort((a, b) => a.sortNo - b.sortNo) }));
+/** Parse a typed cell: "" = null (clear), invalid = undefined (reject). PLAN / ACTL must be >= 0, BAL / STOCK may be negative. */
+export function parseCell(kind: Kind, s: string): number | null | undefined {
+  const t = s.trim().replace(/,/g, "");
+  if (t === "") return null;
+  const n = Number(t);
+  if (!Number.isFinite(n) || Math.abs(n) > 999_999_999) return undefined;
+  return n < 0 && (kind === "plan" || kind === "actl") ? undefined : Math.round(n * 100) / 100;
+}
+
+/** landing search: word-split AND over customer code + name */
+export function filterCards(cards: LgCard[], q: string): LgCard[] {
+  const w = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return w.length === 0 ? cards : cards.filter((c) => w.every((x) => `${c.customer} ${c.name}`.toLowerCase().includes(x)));
+}
+
+/** customer page search: word-split AND over part no / name / codes */
+export function filterRows(rows: LgRow[], q: string): LgRow[] {
+  const w = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return w.length === 0 ? rows : rows.filter((r) => w.every((x) => `${r.partNo} ${r.partName} ${r.partCode} ${r.partA} ${r.partB}`.toLowerCase().includes(x)));
+}
+
+/** apply one typed cell to a row (null = cleared) without touching the other rows */
+export function withCell(rows: LgRow[], itemId: number, kind: Kind, day: number, qty: number | null): LgRow[] {
+  return rows.map((r) => {
+    if (r.itemId !== itemId) return r;
+    const d = { ...r[kind] };
+    if (qty === null) delete d[String(day)];
+    else d[String(day)] = qty;
+    return { ...r, [kind]: d };
+  });
 }

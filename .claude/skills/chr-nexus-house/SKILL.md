@@ -24,6 +24,10 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Status changes (send / sign / reject) re-check status under `UPDLOCK, HOLDLOCK` inside the transaction.
 
 ## Pitfalls seen
+- EDP.PlanHeaders.SHIFT is 'DAY' / 'NIGHT' (not D/N); ACT pcs only on IS_DONE=1 cards.
+- Scripts with filtered indexes need `SET QUOTED_IDENTIFIER ON` (sqlcmd default is OFF); with XACT_ABORT ON a failed dry-run aborts the outer tran — check nothing was left.
+- Customer display name = Master.Customers (CustomerNameThai → CustomerName → code); short codes (ZF, HMMT) may have no name.
+- Show people by Nexus.Users.FullName, never raw UserID.
 - Bash heredocs eat backslashes in UNC paths → use `//192.168.10.56/...`.
 - `sed -i` on CRLF files can rewrite line endings only → edit with Python `newline=''` and assert the match count.
 - Excel sheets may repeat a part (other P/O) and contain TOTAL rows → keep blocks by order, skip TOTAL.
