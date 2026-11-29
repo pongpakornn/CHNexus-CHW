@@ -1,0 +1,30 @@
+---
+name: chr-nexus-house
+description: CHR-Nexus house rules learned from นนท์ — how pages, systems, imports, flows, permissions, DB scripts and releases are built in this repo. Use for ANY build/fix in CHR-Nexus (frontend/, backend/, database/) before writing code, so new work matches existing systems. Updated after every release (see CLAUDE.md "Skill learning").
+---
+
+# CHR-Nexus house rules (learned, keep short)
+
+## Systems and pages
+- New system = launcher card (SystemsPage GROUPS, grouped by Capacity Workload department name, Thai sub-title) + SystemDef in `lib/menu.ts` + own sidebar label in `Shell.tsx` + landing page of cards like `/pc` and `/logistics`.
+- Copy the nearest existing page: list/plan grids → `pc/wof`; import modal → `pc/wof/DeliveryFile.tsx` / `logistics/delivery/ImportModal.tsx`; Excel actions → `ActionMenu` like Forecast/Order (EXPORT, 📂 FILE, TEMPLATE, IMPORT).
+- Imports are always two-step: preview card (NEW / CHANGED / SAME / ERROR, old → new) via `components/import/ImportReview` then apply; cache uploads with `_uploads.Put/Get`.
+- Back buttons: `WofBack` pill style (same family as `.sys-back`), never a plain gray button.
+- Flow / approval previews: reuse `components/flow/FlowDiagram` (Zone preview look, `holdAt` ripple on the current step); never a second renderer.
+- Search boxes: word-split AND over every visible text column + suggestions ranked prefix-first (`Services/Products/PartSuggest`).
+
+## Data rules
+- Write only CHR-Nexus. ERP .10 / StorePC / EDP_SYSTEM = SELECT only. Nexus.Permissions shared with CIMS: never script permission rows; register SystemIDs in code.
+- Shared stocks (`Stocks.SharePartsFrom`, e.g. STORE-COAT/ZINC use SUB/FG parts) are hidden from the Master Data sidebar; separate stocks show.
+- WOF: several W/O per plan-month (`WoSeq`), each with own cells + approvals; AUTO fills W/O #1 only; Stock (ST) = STORE-FG daily scan IN, manual cells (`IsManual`) never overwritten.
+- DB scripts: `database/nexus/NN_Name.sql` + `_rollback.sql`, CHR-Nexus guard, re-runnable, print counts; dry-run wrapped in BEGIN TRAN … ROLLBACK (`-f i:65001,o:65001`, Windows path via `cygpath -w`) before running.
+- Status changes (send / sign / reject) re-check status under `UPDLOCK, HOLDLOCK` inside the transaction.
+
+## Pitfalls seen
+- Bash heredocs eat backslashes in UNC paths → use `//192.168.10.56/...`.
+- `sed -i` on CRLF files can rewrite line endings only → edit with Python `newline=''` and assert the match count.
+- Excel sheets may repeat a part (other P/O) and contain TOTAL rows → keep blocks by order, skip TOTAL.
+- Check API response shapes against the frontend types (string vs number ids, object vs string `signedBy`).
+
+## Release
+- feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.

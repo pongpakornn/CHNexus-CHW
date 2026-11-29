@@ -12,6 +12,7 @@ import { GroupRow } from "@/components/tables/GroupRow";
 import { useToast } from "@/components/notifications/Toasts";
 import { api, download } from "@/lib/api";
 import { useLive } from "@/lib/live";
+import { mergeList } from "@/lib/liveRows";
 import { useDebounced } from "@/lib/useDebounced";
 import { thisMonth } from "@/lib/pp";
 import { KINDS, daysOfMonth, fmt, groupRows, isWeekend, totalOf, type LgData, type LgHistory, type LgMeta, type LgRow } from "@/lib/logistics";
@@ -157,8 +158,8 @@ export default function DeliveryPage() {
     async (quiet = false) => {
       try {
         const [m, d] = await Promise.all([api<string[]>("/logistics/delivery/months"), api<LgData>("/logistics/delivery", { query: { month } })]);
-        setMonths(m);
-        setData(d);
+        setMonths((cur) => (JSON.stringify(cur) === JSON.stringify(m) ? cur : m));
+        setData((prev) => mergeList(prev, d, "rows", (x) => x.partNo + x.sortNo));
         setErr("");
       } catch (e) {
         if (!quiet) setErr((e as Error).message);

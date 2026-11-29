@@ -127,7 +127,7 @@ export default function PickListPage() {
     return () => clearTimeout(t);
   }, [load]);
   // ⚡ อัพเดททันทีเมื่อมีการพิมพ์ / บันทึก + เช็คเองทุก 15 วินาที (รายการใหม่จาก ERP)
-  useLive(["data"], load, 15000);
+  useLive(["picklist", "products"], load, 15000); // picklist = พิมพ์ / บันทึก · products = ชื่อสินค้า (ERP เปลี่ยนเอง = เช็คทุก 15 วินาที)
 
   const shown = useMemo(() => {
     const q = k.trim().toLowerCase();

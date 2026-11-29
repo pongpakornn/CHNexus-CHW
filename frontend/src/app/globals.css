@@ -6950,12 +6950,14 @@ html:has(#chr-splash.cs-hold) .page-in > * {
   }
 }
 tr.live-flash > td,
-.mc-card.live-flash {
+.mc-card.live-flash,
+.card-in.live-flash {
   animation: live-flash 1.6s var(--ease-drop);
 }
 @media (prefers-reduced-motion: reduce) {
   tr.live-flash > td,
-  .mc-card.live-flash {
+  .mc-card.live-flash,
+  .card-in.live-flash {
     animation-duration: 1ms;
   }
 }

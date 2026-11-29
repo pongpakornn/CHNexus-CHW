@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loading } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
+import { ApprovalFlowButton } from "@/components/flow/ApprovalFlowPreview";
 import { api } from "@/lib/api";
 import { stockIcon, tileStyle } from "@/lib/stockIcons";
 
@@ -208,6 +209,7 @@ function FlowEditor({ src, onDirty }: { src: Src; onDirty: (v: boolean) => void 
                 </span>
               ))
             )}
+            {active.length > 0 && <ApprovalFlowButton title={S.label} className="cta-btn is-sm is-gray ml-auto" steps={active.map((s) => ({ key: s.slot, title: s.name, users: s.users.map(uName) }))} />}
           </div>
 
           {/* เลือกผู้ใช้ของช่องที่กำลังแก้ */}

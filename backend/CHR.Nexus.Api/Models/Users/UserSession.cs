@@ -55,6 +55,16 @@ namespace Nexus.Models
 
         // 🗂 MASTER DATA › Customer / Supplier Information (SystemID MasterData)
         //    VIEW = ดู · ADD = เพิ่ม · EDIT = แก้ไข / ACTIVE-INACTIVE · DEL = ลบ (เฉพาะรหัสที่ยังไม่มีสินค้าใช้)
+        // Machine / Mold and Zone & Workstation have their own key; MasterData still grants them (existing users keep working)
+        private bool Md(string id, Func<UserPermission, bool> f) => P(id, p => p.CanView) && P(id, f);
+        public bool CanViewEquipment => CanViewMasterData || P("MD_EQUIPMENT", p => p.CanView);
+        public bool CanAddEquipment => CanAddMasterData || Md("MD_EQUIPMENT", p => p.CanAdd);
+        public bool CanEditEquipment => CanEditMasterData || Md("MD_EQUIPMENT", p => p.CanEdit);
+        public bool CanDeleteEquipment => CanDeleteMasterData || Md("MD_EQUIPMENT", p => p.CanDelete);
+        public bool CanViewZone => CanViewMasterData || P("MD_ZONE", p => p.CanView);
+        public bool CanAddZone => CanAddMasterData || Md("MD_ZONE", p => p.CanAdd);
+        public bool CanEditZone => CanEditMasterData || Md("MD_ZONE", p => p.CanEdit);
+        public bool CanDeleteZone => CanDeleteMasterData || Md("MD_ZONE", p => p.CanDelete);
         public bool CanViewMasterData => P("MasterData", p => p.CanView);
         public bool CanAddMasterData => CanViewMasterData && P("MasterData", p => p.CanAdd);
         public bool CanEditMasterData => CanViewMasterData && P("MasterData", p => p.CanEdit);

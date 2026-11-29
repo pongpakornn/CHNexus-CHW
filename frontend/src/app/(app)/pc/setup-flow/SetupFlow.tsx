@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Card, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
+import { ApprovalFlowButton } from "@/components/flow/ApprovalFlowPreview";
 import { api } from "@/lib/api";
 import { useUnsavedGuard } from "@/lib/useUnsavedGuard";
 import type { PcFlowStep, PcMeta, PcUser } from "@/lib/pcwof";
@@ -70,9 +71,18 @@ export default function SetupFlow() {
         subtitle="ขั้นตอนอนุมัติ WORK ORDER FOLLOW"
         actions={
           meta?.can.setup && (
-            <button type="button" className="cta-btn is-purple" disabled={!dirty || busy} onClick={save}>
-              SAVE
-            </button>
+            <>
+              {steps && steps.length > 0 && (
+                <ApprovalFlowButton
+                  title="WORK ORDER FOLLOW"
+                  className="cta-btn is-gray"
+                  steps={steps.map((s, i) => ({ key: i, title: s.title || `STEP ${i + 1}`, users: s.userIds.map((u) => nameOf.get(u.toLowerCase()) ?? u) }))}
+                />
+              )}
+              <button type="button" className="cta-btn is-purple" disabled={!dirty || busy} onClick={save}>
+                SAVE
+              </button>
+            </>
           )
         }
       />

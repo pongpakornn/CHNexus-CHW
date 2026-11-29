@@ -257,8 +257,11 @@ export default function ScannerPage() {
 
   // 🔄 เรียลไทม์: ทุก 3 วินาทีดึงรายการวันนี้ (ไม่ดึงระหว่าง TEST MODE หรือภายใน 3 วินาทีหลังสแกน) + Admin เปลี่ยนคลังให้ -> ใช้เลย
   //    (ทันทีเมื่อมีการบันทึกจากเครื่องไหนก็ได้ + เช็คเองทุก 10 วินาที)
+  //    หัวข้อ: scanner (สแกน / ปรับ / ตั้งค่าจอ) · users + setup (Admin กำหนดคลัง / สิทธิ์ / แผนก) · layout · products · store:{คลังที่สแกน} (STORE-PC เดิมสแกน + ตั้งค่าคลัง)
+  const scopeIds = ctx?.scope.ids ?? [];
+  const storeTopics = scopeIds.length > 12 ? ["store"] : scopeIds.map((id) => `store:${id}`); // เกิน 12 คลัง = ฟังทั้งหมวด (/wait รับสูงสุด 20 หัวข้อ)
   useLive(
-    ["data"],
+    ["scanner", "users", "setup", "layout", "products", ...storeTopics],
     async () => {
       if (Date.now() - lastScanAt.current < 1500) return;
       const before = ctxRef.current;
