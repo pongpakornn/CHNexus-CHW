@@ -17,19 +17,24 @@ const TITLE = ["Choose Your", "Workspace"];
 const SOON: { key: string; name: string; sub: string; art: string; color: string }[] = [];
 
 // Launcher groups (key = live system in lib/menu.ts SYSTEMS, or a SOON card) · group hidden when the user has none of it
+//   department groups = Capacity Workload units (Master.ProductionZones, script 82)
 const GROUPS: { key: string; title: string; th: string; items: string[] }[] = [
   { key: "core", title: "CORE PRODUCTION SYSTEMS", th: "ระบบหลักสำหรับการผลิต", items: ["cims", "pp", "edp"] },
-  { key: "dept", title: "DEPARTMENT WORKSPACES", th: "ระบบเฉพาะหน่วยงาน", items: ["pc-workspace", "chem", "logistics"] },
-  { key: "plan", title: "ON PLAN", th: "ระบบที่อยู่ระหว่างพัฒนาตามแผน", items: ["mfg"] }, // Scheduling / Kanban / BOM = MANUFACTURING (lib/menu.ts MFG)
-  { key: "admin", title: "ADMINISTRATION", th: "การจัดการข้อมูลกลางและผู้ใช้งาน", items: ["master", "admin"] },
+  { key: "tps", title: "PRODUCTION PLANNING & TPS", th: "วางแผนการผลิตและTPS", items: ["pc-workspace"] },
+  { key: "delivery", title: "DELIVERY & LOGISTICS", th: "จัดส่งและส่งมอบ", items: ["logistics"] },
+  { key: "paint", title: "PAINT PARTS", th: "ชิ้นส่วนสี", items: ["chem"] },
+  { key: "master", title: "MASTER DATA", th: "ข้อมูลส่วนกลาง", items: ["master"] },
+  { key: "admin", title: "ADMINISTRATION", th: "การจัดการผู้ใช้งานและระบบ", items: ["admin"] },
 ];
+// live systems not shown on the launcher (ON PLAN, hidden by นนท์ 2026-11-29) · reachable again by adding to GROUPS
+const HIDDEN = ["mfg"];
 
 export default function SystemsPage() {
   const { me } = useAuth();
   const can = me?.can ?? {};
   const all = systemsFor(can);
   // live system not listed in GROUPS (new one in lib/menu.ts) -> shown in the first group so it never disappears
-  const known = new Set(GROUPS.flatMap((g) => g.items));
+  const known = new Set([...GROUPS.flatMap((g) => g.items), ...HIDDEN]);
   const groups = GROUPS.map((g, gi) => ({
     ...g,
     cards: [...(gi === 0 ? all.filter((x) => !known.has(x.key)).map((x) => x.key) : []), ...g.items].filter(
