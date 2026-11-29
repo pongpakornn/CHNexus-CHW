@@ -130,7 +130,9 @@ export default function StockIntelPage() {
   const [wh, setWh] = useState<number | null>(null);
   const [reason, setReason] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT.health);
-  const [open, setOpen] = useState<PartRow | null>(null);
+  // the part drawer keeps its own state (DrawerHost): opening / closing it never re-renders the dashboard charts
+  const drawer = useRef<((r: PartRow | null) => void) | null>(null);
+  const setOpen = useCallback((r: PartRow | null) => drawer.current?.(r), []);
   const [exporting, setExporting] = useState<"" | "xlsx" | "pdf">("");
   const seq = useRef(0);
   const filtersRef = useRef(filters);
@@ -172,23 +174,7 @@ export default function StockIntelPage() {
   // topics = the stock / min-report screens use (never the global "data"): quiet reload, rows merged, nothing replays
   useLive(["minreport", ...allStocks.map((s) => `store:${s.stkId}`)], () => load(true), 60000);
 
-  // sticky nav follows the section that is on screen
-  const [sec, setSec] = useState("health");
   const tableRef = useRef<HTMLDivElement>(null);
-  const hasData = !!data;
-  useEffect(() => {
-    if (!hasData) return;
-    const io = new IntersectionObserver(
-      (es) => {
-        const v = es.filter((e) => e.isIntersecting).sort((x, y) => x.boundingClientRect.top - y.boundingClientRect.top)[0];
-        const id = (v?.target as HTMLElement | undefined)?.dataset.sec;
-        if (id) setSec(id === "score" ? "health" : id);
-      },
-      { rootMargin: "-15% 0px -70% 0px" },
-    );
-    document.querySelectorAll("[data-sec]").forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, [hasData]);
 
   const changeTab = (t: Tab) => {
     setBucket(null); setWh(null); setReason(null); setSort(DEFAULT_SORT[t]);
@@ -244,7 +230,6 @@ export default function StockIntelPage() {
     if (!same) requestAnimationFrame(() => tableRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }));
   };
   const act = (t: Tab) => (t === tab ? bucket : null);
-  const jump = (id: string) => document.getElementById(`si-${id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
 
   const min = data?.min;
   const all = scoped.length;
@@ -392,10 +377,7 @@ export default function StockIntelPage() {
         busy ? <Loading /> : <Empty>โหลดข้อมูลไม่สำเร็จ</Empty>
       ) : (
         <div className={`grid gap-4 transition-opacity duration-300 ${busy ? "opacity-60" : ""}`}>
-          {/* section nav: sticks on top, the pill follows the section on screen */}
-          <div className="sticky top-0 z-30 -mx-1 overflow-x-auto rounded-full px-1 py-1.5 backdrop-blur-md [background:color-mix(in_srgb,var(--bg,#f3f5fb)_70%,transparent)]">
-            <PillSwitch value={sec} onChange={jump} options={[...TABS, { v: "parts", l: "PARTS" }]} label="STOCK INTELLIGENCE SECTIONS" />
-          </div>
+          <SectionNav />
 
           <Section id="health" title="HEALTH" hint="สถานะสต็อกเทียบ MIN / MAX · เขียวเข้ม = เกิน MAX · เขียว = เกิน MIN · เหลือง = เท่ากับ MIN · แดง = ต่ำกว่า MIN">
             {kpis("health", [
@@ -600,8 +582,43 @@ export default function StockIntelPage() {
           </Section>
         </div>
       )}
-      <PartDrawer row={open} from={filters.from} to={filters.to} onClose={() => setOpen(null)} />
+      <DrawerHost bindRef={drawer} from={filters.from} to={filters.to} />
     </PageBody>
+  );
+}
+
+function DrawerHost({ bindRef, from, to }: { bindRef: React.RefObject<((r: PartRow | null) => void) | null>; from: string; to: string }) {
+  const [row, setRow] = useState<PartRow | null>(null);
+  useEffect(() => {
+    bindRef.current = setRow;
+    return () => {
+      bindRef.current = null;
+    };
+  }, [bindRef]);
+  return <PartDrawer row={row} from={from} to={to} onClose={() => setRow(null)} />;
+}
+
+/** sticky section nav: owns its own "which section is on screen" state, so scrolling never re-renders the whole dashboard */
+function SectionNav() {
+  const reduce = useReducedMotion();
+  const [sec, setSec] = useState("health");
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (es) => {
+        const v = es.filter((e) => e.isIntersecting).sort((x, y) => x.boundingClientRect.top - y.boundingClientRect.top)[0];
+        const id = (v?.target as HTMLElement | undefined)?.dataset.sec;
+        if (id) setSec(id === "score" ? "health" : id);
+      },
+      { rootMargin: "-15% 0px -70% 0px" },
+    );
+    document.querySelectorAll("[data-sec]").forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, []);
+  const jump = (id: string) => document.getElementById(`si-${id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  return (
+    <div className="sticky top-0 z-30 -mx-1 overflow-x-auto rounded-full px-1 py-1.5 backdrop-blur-md [background:color-mix(in_srgb,var(--bg,#f3f5fb)_70%,transparent)]">
+      <PillSwitch value={sec} onChange={jump} options={[...TABS, { v: "parts", l: "PARTS" }]} label="STOCK INTELLIGENCE SECTIONS" />
+    </div>
   );
 }
 

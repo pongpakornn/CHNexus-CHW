@@ -37,7 +37,7 @@ export function Panel({
   return (
     <section className={`flex h-full min-w-0 flex-col overflow-hidden ${CARD} ${className}`}>
       <ChartHeader icon={icon} title={title} subtitle={subtitle} actions={(actions || table) && <>{actions}{table && <ViewSwitch value={view} onChange={setView} />}</>} />
-      <ViewFade view={table ? view : "chart"} className={`min-w-0 flex-1 ${bodyClass}`}>
+      <ViewFade view={table ? view : "chart"} className={`flex min-w-0 flex-1 flex-col ${bodyClass}`}>
         {table && view === "table" ? <MiniTable t={table} /> : children}
       </ViewFade>
     </section>

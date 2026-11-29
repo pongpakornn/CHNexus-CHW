@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Empty } from "@/components/layout/Page";
 import { Pager } from "@/components/tables/Pager";
 import { MOVE_LABEL, STATUS_COLOR, STATUS_LABEL, fmtN, type PartRow, type Tab } from "@/lib/stockIntel";
@@ -65,25 +65,42 @@ export function sortRows(rows: PartRow[], cols: Col[], s: { k: string; dir: 1 | 
   });
 }
 
-const SIZE = 50;
+const SIZE = 100; // same page size as CIMS Store (Max-Min)
 
 export function PartTable({ tab, rows, sort, onSort, onOpen }: { tab: Tab; rows: PartRow[]; sort: { k: string; dir: 1 | -1 }; onSort: (k: string) => void; onOpen: (r: PartRow) => void }) {
   const [pg, setPg] = useState({ page: 0, sig: "" });
+  const [swap, setSwap] = useState<"idle" | "in">("idle");
+  const boxRef = useRef<HTMLDivElement>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const sig = `${tab}|${rows.length}|${sort.k}${sort.dir}`;
   const page = pg.sig === sig ? Math.min(pg.page, Math.max(0, Math.ceil(rows.length / SIZE) - 1)) : 0; // new filter / sort = back to page 1
   const cols = COLS[tab];
   const sorted = useMemo(() => sortRows(rows, cols, sort), [rows, cols, sort]);
   if (!rows.length) return <Empty>ไม่พบรายการตามตัวกรอง</Empty>;
   const pages = Math.ceil(sorted.length / SIZE);
+  // glide up to the table header first, then swap the page in (swap-in = same row cascade as Store)
+  const goPage = (p: number, sg: string) => {
+    timers.current.forEach(clearTimeout);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const box = boxRef.current;
+    const far = box ? box.getBoundingClientRect().top < -8 : false;
+    if (box && far) box.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+    timers.current = [setTimeout(() => {
+      setPg({ page: p, sig: sg });
+      setSwap("in");
+      timers.current.push(setTimeout(() => setSwap("idle"), 900));
+    }, far && !still ? 320 : 0)];
+  };
   return (
-    <div>
-      <div className="overflow-x-auto">
+    <div ref={boxRef} className="scroll-mt-20">
+      <div className={`swap-${swap} overflow-x-auto`}>
         <table className="data-table w-full">
           <thead>
             <tr>
               {cols.map((c) => (
-                <th key={c.k} className={c.num ? "text-right" : ""} aria-sort={sort.k === c.k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
-                  <button type="button" onClick={() => onSort(c.k)} className="inline-flex items-center gap-1 uppercase hover:opacity-80">
+                <th key={c.k} className={c.k === "part" ? "text-left" : "!text-center"} aria-sort={sort.k === c.k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+                  <button type="button" onClick={() => onSort(c.k)} className="inline-flex items-center justify-center gap-1 uppercase hover:opacity-80">
                     {c.label}
                     <span aria-hidden className="text-[10px]">{sort.k === c.k ? (sort.dir === 1 ? "▲" : "▼") : ""}</span>
                   </button>
@@ -95,7 +112,7 @@ export function PartTable({ tab, rows, sort, onSort, onOpen }: { tab: Tab; rows:
             {sorted.slice(page * SIZE, (page + 1) * SIZE).map((r) => (
               <tr key={r.key} data-key={r.key} tabIndex={0} onClick={() => onOpen(r)} onKeyDown={(e) => e.key === "Enter" && onOpen(r)} className="cursor-pointer">
                 {cols.map((c) => (
-                  <td key={c.k} className={c.num ? "text-right tabular-nums" : ""}>
+                  <td key={c.k} className={c.k === "part" ? "text-left" : c.num ? "text-center tabular-nums" : "text-center"}>
                     {c.show ? c.show(r) : (c.val(r) ?? "-")}
                   </td>
                 ))}
@@ -104,7 +121,7 @@ export function PartTable({ tab, rows, sort, onSort, onOpen }: { tab: Tab; rows:
           </tbody>
         </table>
       </div>
-      {pages > 1 && <Pager page={page} pages={pages} total={sorted.length} size={SIZE} onPage={(p) => setPg({ page: p, sig })} />}
+      {pages > 1 && <Pager page={page} pages={pages} total={sorted.length} size={SIZE} onPage={(p) => goPage(p, sig)} />}
     </div>
   );
 }

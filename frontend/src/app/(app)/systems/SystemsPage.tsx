@@ -14,15 +14,16 @@ const flat = (items: MenuItem[]): MenuItem[] => items.flatMap((m) => (m.children
 const TITLE = ["Choose Your", "Workspace"];
 
 // 🚧 ระบบที่กำลังพัฒนา: แสดงการ์ดไว้ก่อน (ทุกคนเห็น) กดแล้วแจ้งว่าอยู่ระหว่างการอัพเดทระบบ · เปิดใช้จริง = ย้ายไปเพิ่มใน lib/menu.ts (SYSTEMS)
-const SOON: { key: string; name: string; sub: string; art: string; color: string }[] = [];
+const SOON: { key: string; name: string; sub: string; art: string; color: string }[] = [
+  { key: "newmodel", name: "New Model", sub: "New Model Development · Trial · Launch", art: "/images/systems/bom.webp", color: "#7c3aed" },
+];
 
 // Launcher groups (key = live system in lib/menu.ts SYSTEMS, or a SOON card) · group hidden when the user has none of it
 //   department groups = Capacity Workload units (Master.ProductionZones, script 82)
 const GROUPS: { key: string; title: string; th: string; items: string[] }[] = [
-  { key: "core", title: "CORE PRODUCTION SYSTEMS", th: "ระบบหลักสำหรับการผลิต", items: ["cims", "pp", "edp"] },
-  { key: "tps", title: "PRODUCTION PLANNING & TPS", th: "วางแผนการผลิตและTPS", items: ["pc-workspace"] },
-  { key: "delivery", title: "DELIVERY & LOGISTICS", th: "จัดส่งและส่งมอบ", items: ["logistics"] },
-  { key: "paint", title: "PAINT PARTS", th: "ชิ้นส่วนสี", items: ["chem"] },
+  // นนท์ 2026-11-30: DELIVERY & LOGISTICS -> core · Chemical Control joins PC in the department group · New Model (ON PLAN) next to CIMS
+  { key: "core", title: "CORE PRODUCTION SYSTEMS", th: "ระบบหลักสำหรับการผลิต", items: ["cims", "newmodel", "pp", "edp", "logistics"] },
+  { key: "tps", title: "DEPARTMENT SYSTEMS", th: "ระบบเฉพาะหน่วยงาน", items: ["pc-workspace", "chem"] },
   { key: "master", title: "MASTER DATA", th: "ข้อมูลส่วนกลาง", items: ["master"] },
   { key: "admin", title: "ADMINISTRATION", th: "การจัดการผู้ใช้งานและระบบ", items: ["admin"] },
 ];
