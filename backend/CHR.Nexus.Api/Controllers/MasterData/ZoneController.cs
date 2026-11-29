@@ -24,18 +24,18 @@ public sealed class ZoneController : AppController
         code.Length == 0 ? $"กรุณากรอก {label}" : !MasterDataController.CodeOk.IsMatch(code) ? $"{label} \"{code}\" ใช้ไม่ได้\nใช้ได้เฉพาะ A-Z 0-9 เว้นวรรค - _ . / & ( ) ยาวไม่เกิน 50 ตัว" : null;
     private static string Changes(params (string Label, object Old, object New)[] f) =>
         string.Join(" | ", f.Where(x => !Equals(x.Old?.ToString() ?? "", x.New?.ToString() ?? "")).Select(x => $"{x.Label}: {x.Old ?? "-"} > {x.New ?? "-"}")) is { Length: > 0 } s ? s : "no change";
-    private bool Can(int id) => id == 0 ? Me?.CanAddMasterData == true : Me?.CanEditMasterData == true;
+    private bool Can(int id) => id == 0 ? Me?.CanAddZone == true : Me?.CanEditZone == true;
 
     [HttpGet("zones")]
     public IActionResult All()
     {
-        if (Guard(Me?.CanViewMasterData == true) is { } g) return g;
+        if (Guard(Me?.CanViewZone == true) is { } g) return g;
         try
         {
             var machines = DbSchema.HasEquipment ? new EquipmentService().Machines().Where(m => m.Status == "ACTIVE").Select(m => new { m.Code, m.Name, m.Type, m.Zone }).ToList<object>() : new();
             return Ok(new
             {
-                can = new { add = Me.CanAddMasterData, edit = Me.CanEditMasterData, delete = Me.CanDeleteMasterData },
+                can = new { add = Me.CanAddZone, edit = Me.CanEditZone, delete = Me.CanDeleteZone },
                 zones = _svc.Zones(),
                 stations = _svc.Stations(),
                 stores = _svc.Stores(),
@@ -80,7 +80,7 @@ public sealed class ZoneController : AppController
     [HttpDelete("zones/{id:int}")]
     public IActionResult DeleteZone(int id)
     {
-        if (Guard(Me?.CanDeleteMasterData == true) is { } g) return g;
+        if (Guard(Me?.CanDeleteZone == true) is { } g) return g;
         var old = _svc.Zone(id);
         if (old == null) return Fail("ไม่พบ ZONE นี้ (อาจถูกลบไปแล้ว)");
         if (old.Stations > 0) return Fail($"ลบไม่ได้: ZONE {old.Code} ยังมีสถานีงาน {old.Stations} สถานี\nกรุณาลบหรือย้ายสถานีงานออกก่อน");
@@ -130,7 +130,7 @@ public sealed class ZoneController : AppController
     [HttpDelete("stations/{id:int}")]
     public IActionResult DeleteStation(int id)
     {
-        if (Guard(Me?.CanDeleteMasterData == true) is { } g) return g;
+        if (Guard(Me?.CanDeleteZone == true) is { } g) return g;
         var old = _svc.Station(id);
         if (old == null) return Fail("ไม่พบสถานีงานนี้ (อาจถูกลบไปแล้ว)");
         try
@@ -173,7 +173,7 @@ public sealed class ZoneController : AppController
     [HttpDelete("stores/{id:int}")]
     public IActionResult DeleteStore(int id)
     {
-        if (Guard(Me?.CanDeleteMasterData == true) is { } g) return g;
+        if (Guard(Me?.CanDeleteZone == true) is { } g) return g;
         var old = _svc.Store(id);
         if (old == null) return Fail("ไม่พบ LINE-SIDE STORE นี้ (อาจถูกลบไปแล้ว)");
         if (old.Zones > 0) return Fail($"ลบไม่ได้: LINE-SIDE STORE {old.Code} ถูกใช้อยู่ใน {old.Zones} ZONE\nกรุณาเปลี่ยน LINE-SIDE STORE ของ ZONE เหล่านั้นก่อน");

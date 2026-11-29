@@ -20,9 +20,9 @@ type Grp = { key: string; title: string; sub: string; color: string; icon: strin
 export const GROUPS: Grp[] = [
   { key: "CIMS", title: "CIMS", sub: "CHR Inventory Management · Dashboard · Store · Scanner · Pick List · Max-Min · PR", color: "#6750a4", icon: "/icons/StoreMaxMin.png", ids: ["DASHBOARD", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "PR"] },
   { key: "STOCK", title: "CIMS • STOCKS", sub: "สิทธิ์รายคลัง (ดู / Import / แก้ Max-Min)", color: "#0ea5e9", icon: "/icons/StoreWarehouse.png" },
-  { key: "MASTER", title: "MASTER DATA", sub: "Customer · Supplier · Product Control · Kanban Management · Forecast / Order / Delivery", color: "#2563eb", icon: "/icons/ProductControl.png", ids: ["MasterData", "ProductControl", "ForecastOrder"] },
+  { key: "MASTER", title: "MASTER DATA", sub: "Customer · Supplier · Machine / Mold · Zone · Product Control · Layout · Kanban Mgmt · Forecast · Production Plan STD", color: "#2563eb", icon: "/icons/ProductControl.png", ids: ["MasterData", "MD_EQUIPMENT", "MD_ZONE", "ProductControl", "LayoutSetup", "ForecastOrder", "PpSetup"] },
   { key: "EDP", title: "EDP PLANNING", sub: "Dashboard · Plan Submission · EDP Planning · Plan Setting", color: "#7c3aed", icon: "/icons/ForecastOrder.png", ids: ["EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting"] },
-  { key: "PP", title: "PRODUCTION PLAN", sub: "Dashboard · Capacity (M/C Actual) · Master Data › Production Plan STD", color: "#0d9488", icon: "/icons/DashboardChart.png", ids: ["PpDashboard", "PpCapacity", "PpSetup"] },
+  { key: "PP", title: "PRODUCTION PLAN", sub: "Dashboard · Capacity (M/C Actual)", color: "#0d9488", icon: "/icons/DashboardChart.png", ids: ["PpDashboard", "PpCapacity"] },
   { key: "CHEM", title: "CHEMICAL CONTROL", sub: "Inspection Record · Control Chart · Parameter Setup (ลงลายเซ็นตาม SIGN FLOW)", color: "#2563eb", icon: "/icons/DashboardChart.png", ids: ["ChemRecord", "ChemSetup"] },
   { key: "PC", title: "PC DIGITAL WORKSPACE", sub: "Work Order Follow · Dashboard · Setup Flow (อนุมัติ)", color: "#4f46e5", icon: "/icons/ForecastOrder.png", ids: ["PC_WOF"] },
   { key: "LG", title: "DELIVERY & LOGISTICS", sub: "Delivery Schedule", color: "#0369a1", icon: "/icons/ForecastOrder.png", ids: ["LG_DELIVERY"] },
