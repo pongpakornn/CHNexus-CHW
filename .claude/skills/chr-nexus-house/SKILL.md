@@ -11,6 +11,9 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Imports are always two-step: preview card (NEW / CHANGED / SAME / ERROR, old → new) via `components/import/ImportReview` then apply; cache uploads with `_uploads.Put/Get`.
 - Back buttons: `WofBack` pill style (same family as `.sys-back`), never a plain gray button.
 - Flow / approval previews: reuse `components/flow/FlowDiagram` (Zone preview look, `holdAt` ripple on the current step); never a second renderer.
+- Approval/sign flows: `components/flow/ApprovalFlowPreview` (`ApprovalFlowButton` + `approvalColumns`) — PREVIEW FLOW button next to every flow.
+- Realtime refresh: merge with `lib/liveRows` (`mergeList` / `mergeByKey` keep unchanged row objects, `flashKeys` highlights changed rows); subscribe to the screen's own topics, never the global `data` topic. Next slices: PLAN-realtime.md.
+- New SystemIDs for an existing area: `old flag OR new key` so nobody loses access.
 - Search boxes: word-split AND over every visible text column + suggestions ranked prefix-first (`Services/Products/PartSuggest`).
 
 ## Data rules
