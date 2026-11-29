@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { Card, Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
-import { NumberTicker } from "@/components/ui/number-ticker";
-import { CardStack, FlowChips, isReady, n0, PartImg, ReadyPill, Rise, useKanbanData, when, type Order } from "./shared";
+import { CountUp, Reveal } from "@/components/motion/Reveal";
+import { CardStack, FlowChips, isReady, n0, PartImg, ReadyPill, useKanbanData, when, type Order } from "./shared";
 
 // 📊 KANBAN › DASHBOARD (layout of flow-master /dashboard in the CHR-Nexus white-card style)
 //   tiles · Andon (waits for the shop-floor page) · cards stuck 30+ min · card status summary
@@ -48,8 +48,8 @@ function Donut({ parts }: { parts: Slice[] }) {
                 strokeWidth="18"
                 strokeDasharray={`${Math.max(frac * C - (parts.length > 1 ? 2 : 0), 0.01)} ${C}`}
                 strokeDashoffset={-starts[i] * C}
-                className="kb-donut-seg"
-                style={{ animationDelay: `${i * 70}ms` }}
+                className="kb-donut-seg si-fade"
+                style={{ animation: "none", "--d": `${i * 70}ms` } as React.CSSProperties}
               >
                 <title>{`${p.label}: ${n0(p.value)} ใบ (${Math.round(frac * 100)}%)`}</title>
               </circle>
@@ -87,7 +87,7 @@ function Columns({ bars }: { bars: Slice[] }) {
         {bars.map((b, i) => (
           <div key={b.label} className="kb-col" title={`${b.label}: ${n0(b.value)} ใบ`}>
             <span className="font-mono text-[11px] font-bold text-ink-soft">{n0(b.value)}</span>
-            <span className="kb-col-bar" style={{ height: `${Math.max((b.value / max) * 100, 3)}%`, animationDelay: `${i * 60}ms` }} />
+            <span className="kb-col-bar origin-bottom scale-y-0 transition-[transform,filter] duration-[900ms] ease-[var(--ease-drop)] motion-reduce:transition-none [[data-in]_&]:scale-y-100" style={{ height: `${Math.max((b.value / max) * 100, 3)}%`, animation: "none", transitionDelay: `${i * 60}ms` }} />
           </div>
         ))}
       </div>
@@ -116,7 +116,7 @@ function Meter({ rows }: { rows: { label: string; pct: number; sub: string }[] }
             </span>
           </div>
           <span className="kb-track block">
-            <span className={`kb-fill block ${z.pct === 100 ? "is-ok" : ""}`} style={{ width: `${z.pct}%`, animationDelay: `${i * 60}ms` }} />
+            <span className={`kb-fill si-bar block ${z.pct === 100 ? "is-ok" : ""}`} style={{ width: `${z.pct}%`, animation: "none", "--d": `${i * 60}ms` } as React.CSSProperties} />
           </span>
         </li>
       ))}
@@ -190,28 +190,28 @@ export default function KanbanDashboard() {
         <div className="flex flex-col gap-4">
           <div className="kb-stats">
             {tiles.map((t, i) => (
-              <Rise key={t.label} i={i}>
+              <Reveal key={t.label} i={i} className="[&>*]:h-full">
                 <Link href={t.href} className="kb-stat h-full" style={{ "--c": t.color } as React.CSSProperties}>
                   <small>{t.label}</small>
                   <b>
-                    <NumberTicker value={t.value} className="text-inherit tracking-normal dark:text-inherit" />
+                    <CountUp value={t.value} />
                   </b>
                   <i>{t.hint}</i>
                 </Link>
-              </Rise>
+              </Reveal>
             ))}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <Rise i={5}>
+            <Reveal i={5} className="[&>*]:h-full">
               <Card title={<span className="inline-flex items-center gap-2"><span className="kb-dot is-ok" />ANDON · แจ้งเตือนเครื่องจักร</span>} className="h-full">
                 <div className="grid place-items-center gap-1 px-4 py-8 text-center">
                   <p className="text-sm font-extrabold text-success">เครื่องจักรทำงานปกติทุกจุด</p>
                   <p className="text-xs font-bold text-ink-soft">ยังไม่มีการแจ้งซ่อมจากหน้างาน · เริ่มแสดงเมื่อเปิดใช้หน้างาน (Workstation)</p>
                 </div>
               </Card>
-            </Rise>
-            <Rise i={6}>
+            </Reveal>
+            <Reveal i={6} className="[&>*]:h-full">
               <Card title={`การ์ดค้างจุดเดิม เกิน 30 นาที • ${n0(data.stuck.length)}`} className="h-full">
                 {data.stuck.length === 0 ? (
                   <Empty>ไม่มีการ์ดค้างจุด</Empty>
@@ -234,13 +234,13 @@ export default function KanbanDashboard() {
                   </ul>
                 )}
               </Card>
-            </Rise>
-            <Rise i={7}>
+            </Reveal>
+            <Reveal i={7} className="[&>*]:h-full">
               <Card title="สรุปสถานะใบ KANBAN" className="h-full">
                 <div className="grid gap-3 p-4">
                   <div className="kb-split" aria-label={`ปิดงานแล้ว ${donePct}%`}>
                     {status.map((r) => (
-                      <span key={r.label} title={`${r.label}: ${n0(r.v)} ใบ`} style={{ flexGrow: r.v, background: r.c }} />
+                      <span key={r.label} className="si-bar" title={`${r.label}: ${n0(r.v)} ใบ`} style={{ flexGrow: r.v, background: r.c, animation: "none" }} />
                     ))}
                   </div>
                   {status.map((r) => (
@@ -258,33 +258,33 @@ export default function KanbanDashboard() {
                     </span>
                   </div>
                   <span className="kb-track block">
-                    <span className="kb-fill is-ok block" style={{ width: `${donePct}%` }} />
+                    <span className="kb-fill si-bar is-ok block" style={{ width: `${donePct}%`, animation: "none" }} />
                   </span>
                 </div>
               </Card>
-            </Rise>
+            </Reveal>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <Rise i={8}>
+            <Reveal i={8} className="[&>*]:h-full">
               <Card title="สัดส่วนใบ KANBAN ตามลูกค้า" className="h-full">
                 <Donut parts={s.byCustomer} />
               </Card>
-            </Rise>
-            <Rise i={9}>
+            </Reveal>
+            <Reveal i={9} className="[&>*]:h-full">
               <Card title="ใบ KANBAN ต่อ ZONE" className="h-full">
                 <Columns bars={s.byZone} />
               </Card>
-            </Rise>
-            <Rise i={10}>
+            </Reveal>
+            <Reveal i={10} className="[&>*]:h-full">
               <Card title="ความพร้อมของ FLOW ต่อ ZONE" className="h-full">
                 <Meter rows={s.readiness} />
               </Card>
-            </Rise>
+            </Reveal>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Rise i={11}>
+            <Reveal i={11} className="[&>*]:h-full">
               <Card title="TOP 5 งานที่ใช้ KANBAN มากที่สุด" className="h-full">
                 {s.top5.length === 0 ? (
                   <Empty>ยังไม่มีใบสั่งผลิต</Empty>
@@ -302,7 +302,7 @@ export default function KanbanDashboard() {
                             <span className="truncate text-[11px] font-bold text-ink-soft">{t.name}</span>
                           </p>
                           <span className="kb-track mt-1 block !h-1.5">
-                            <span className="kb-fill block" style={{ width: `${Math.round((t.cards / s.top5[0].cards) * 100)}%`, animationDelay: `${i * 60}ms` }} />
+                            <span className="kb-fill si-bar block" style={{ width: `${Math.round((t.cards / s.top5[0].cards) * 100)}%`, animation: "none", "--d": `${i * 60}ms` } as React.CSSProperties} />
                           </span>
                         </div>
                         <b className="font-mono text-sm text-primary">{n0(t.cards)}</b>
@@ -311,8 +311,8 @@ export default function KanbanDashboard() {
                   </ul>
                 )}
               </Card>
-            </Rise>
-            <Rise i={12}>
+            </Reveal>
+            <Reveal i={12} className="[&>*]:h-full">
               <Card title={`สถานะ KANBAN ทั้งระบบ • ${n0(data.kanbans.length)}`} className="h-full" actions={<Link href="/master/kanban" className="btn-ghost">KANBAN MANAGEMENT ↗</Link>}>
                 {data.kanbans.length === 0 ? (
                   <Empty>ยังไม่มีรายการ Kanban</Empty>
@@ -338,10 +338,10 @@ export default function KanbanDashboard() {
                   </ul>
                 )}
               </Card>
-            </Rise>
+            </Reveal>
           </div>
 
-          <Rise i={13}>
+          <Reveal i={13}>
             <Card title={`ใบสั่งผลิตล่าสุด • ${n0(data.orders.length)}`} actions={<Link href="/mfg/kanban/orders" className="btn-ghost">ไปหน้าสั่งผลิต ↗</Link>}>
               {data.orders.length === 0 ? (
                 <Empty>ยังไม่มีใบสั่งผลิต</Empty>
@@ -393,7 +393,7 @@ export default function KanbanDashboard() {
                 </div>
               )}
             </Card>
-          </Rise>
+          </Reveal>
         </div>
       )}
     </PageBody>
