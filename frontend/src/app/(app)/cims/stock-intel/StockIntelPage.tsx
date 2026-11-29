@@ -18,7 +18,8 @@ import {
   BUCKETS, COVERAGE_TIP, MOVE_LABEL, STATUS_COLOR, STATUS_LABEL, baseRows, exportQuery, fetchIntel, fmtDur, fmtN, matchSearch,
   type Coverage, type Filters, type IntelData, type PartRow, type Status, type Tab,
 } from "@/lib/stockIntel";
-import { BarList, Donut, Legend, MonthBars, StackBars } from "./IntelCharts";
+import { AreaChart, BLUE, BarList, Bullets, Columns, CountUp, Donut, Gauge, Heatmap, Legend, Lollipop, Rings, Scatter, StackBars, Treemap } from "./IntelCharts";
+import { RiskCards } from "./RiskCards";
 import { PartDrawer } from "./PartDrawer";
 import { COLS, DEFAULT_SORT, PartTable, sortRows } from "./PartTable";
 import { exportPdf, PDF_MAX_ROWS } from "./pdf";
@@ -38,6 +39,46 @@ const defFrom = () => {
   return daysAgo(Math.round((Date.now() - d.getTime()) / 864e5));
 };
 type Tone = "primary" | "success" | "danger" | "warning" | "info" | "accent";
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dayList = (from: string, to: string) => {
+  const out: string[] = [];
+  for (let d = new Date(`${from}T00:00:00`), e = new Date(`${to}T00:00:00`); d <= e && out.length < 400; d.setDate(d.getDate() + 1)) out.push(ymd(d));
+  return out;
+};
+const dd = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
+const SUGGEST_KIND: { key: string; label: string; test: (s: string) => boolean; color: string }[] = [
+  { key: "SET", label: "SET MAX / MIN", test: (s) => s.startsWith("ตั้งค่า"), color: "#64748b" },
+  { key: "LOWER", label: "LOWER MAX", test: (s) => s.startsWith("ลด MAX"), color: "var(--info)" },
+  { key: "RAISE", label: "RAISE MIN", test: (s) => s.startsWith("เพิ่ม MIN"), color: "var(--accent)" },
+  { key: "REORDER", label: "REORDER", test: (s) => s.startsWith("สั่งเติม"), color: "var(--danger)" },
+  { key: "IDLE", label: "CHECK IDLE", test: (s) => s.startsWith("ไม่เคลื่อนไหว"), color: "var(--warning)" },
+];
+const bucketize = (vals: (number | null)[], edges: { l: string; t: (v: number | null) => boolean }[]) => edges.map((e) => vals.filter(e.t).length);
+const IDLE_B = [
+  { l: "0-7", t: (v: number | null) => v !== null && v <= 7 },
+  { l: "8-30", t: (v: number | null) => v !== null && v > 7 && v <= 30 },
+  { l: "31-60", t: (v: number | null) => v !== null && v > 30 && v <= 60 },
+  { l: "61-90", t: (v: number | null) => v !== null && v > 60 && v <= 90 },
+  { l: "90+", t: (v: number | null) => v !== null && v > 90 },
+  { l: "NEVER", t: (v: number | null) => v === null },
+];
+const COVER_B = [
+  { l: "< 7", t: (v: number | null) => v !== null && v < 7 },
+  { l: "7-14", t: (v: number | null) => v !== null && v >= 7 && v < 15 },
+  { l: "15-30", t: (v: number | null) => v !== null && v >= 15 && v <= 30 },
+  { l: "31-60", t: (v: number | null) => v !== null && v > 30 && v <= 60 },
+  { l: "60+", t: (v: number | null) => v !== null && v > 60 },
+  { l: "NO DATA", t: (v: number | null) => v === null },
+];
+/** chart card that rises in, one after another */
+function Rise({ i, className = "", children }: { i: number; className?: string; children: React.ReactNode }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div className={`min-w-0 ${className}`} initial={{ opacity: 0, y: reduce ? 0 : 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduce ? 0.15 : 0.5, ease: EASE, delay: reduce ? 0 : Math.min(i * 0.08, 0.5) }}>
+      {children}
+    </motion.div>
+  );
+}
 type Sort = { k: string; dir: 1 | -1 };
 
 // 🧠 CIMS › STOCK INTELLIGENCE: HEALTH · MIN PERFORMANCE · MOVEMENT · OPTIMIZATION (read-only analytics over /api/stock-intel)
@@ -165,63 +206,191 @@ export default function StockIntelPage() {
   if (!authLoading && ((me && !me.can.stockIntel) || denied)) return <PageBody><Empty>คุณไม่มีสิทธิ์ดู STOCK INTELLIGENCE (ติดต่อ Admin)</Empty></PageBody>;
 
   const tile = (b: string, label: string, value: React.ReactNode, tone: Tone, clickable = true) => (
-    <Stat key={b} label={label} value={value} tone={tone} onClick={clickable ? () => pick(bucket === b ? null : b) : undefined} active={bucket === b} />
+    <Stat key={b} label={label} value={typeof value === "number" ? <CountUp value={value} /> : value} tone={tone} onClick={clickable ? () => pick(bucket === b ? null : b) : undefined} active={bucket === b} />
   );
   const min = data?.min;
   const tiles: React.ReactNode[] =
     tab === "health"
-      ? [tile("HEALTHY", "HEALTHY", fmtN(count((r) => r.status === "HEALTHY")), "success"), tile("LOW", "LOW", fmtN(count((r) => r.status === "LOW")), "warning"), tile("CRITICAL", "CRITICAL", fmtN(count((r) => r.status === "CRITICAL")), "danger"), tile("OVER", "OVER", fmtN(count((r) => r.status === "OVER")), "info"), tile("NO_CONFIG", "NO CONFIG", fmtN(count((r) => r.status === "NO_CONFIG")), "primary")]
+      ? [tile("HEALTHY", "HEALTHY", (count((r) => r.status === "HEALTHY")), "success"), tile("LOW", "LOW", (count((r) => r.status === "LOW")), "warning"), tile("CRITICAL", "CRITICAL", (count((r) => r.status === "CRITICAL")), "danger"), tile("OVER", "OVER", (count((r) => r.status === "OVER")), "info"), tile("NO_CONFIG", "NO CONFIG", (count((r) => r.status === "NO_CONFIG")), "primary")]
       : tab === "min"
-        ? [tile("ALL", "TOTAL INCIDENTS", fmtN(min?.total), "danger"), tile("GE3", "≥ 3 DAYS (PARTS)", fmtN(count((r) => BUCKETS.min.GE3.test(r))), "warning"), tile("REPEATED", "REPEATED PARTS", fmtN(count((r) => BUCKETS.min.REPEATED.test(r))), "accent"), tile("RECOVERED", "RECOVERED PARTS", fmtN(count((r) => BUCKETS.min.RECOVERED.test(r))), "success"), tile("OPEN", "OPEN PARTS", fmtN(count((r) => BUCKETS.min.OPEN.test(r))), "danger"), tile("-", "AVG RECOVERY", fmtDur(min?.avgRecoveryHours), "info", false)]
+        ? [tile("ALL", "TOTAL INCIDENTS", (min?.total ?? 0), "danger"), tile("GE3", "≥ 3 DAYS (PARTS)", (count((r) => BUCKETS.min.GE3.test(r))), "warning"), tile("REPEATED", "REPEATED PARTS", (count((r) => BUCKETS.min.REPEATED.test(r))), "accent"), tile("RECOVERED", "RECOVERED PARTS", (count((r) => BUCKETS.min.RECOVERED.test(r))), "success"), tile("OPEN", "OPEN PARTS", (count((r) => BUCKETS.min.OPEN.test(r))), "danger"), tile("-", "AVG RECOVERY", fmtDur(min?.avgRecoveryHours), "info", false)]
         : tab === "movement"
-          ? [tile("IN", "IN QTY", fmtN(sum((r) => r.inQty)), "info"), tile("OUT", "OUT QTY", fmtN(sum((r) => r.outQty)), "accent"), tile("FAST", "FAST", fmtN(count((r) => r.move === "FAST")), "success"), tile("SLOW", "SLOW", fmtN(count((r) => r.move === "SLOW")), "warning"), tile("NON", "NON MOVING", fmtN(count((r) => r.move === "NON")), "danger"), tile("NO_DATA", "NO DATA", fmtN(count((r) => r.move === "NO_DATA")), "primary")]
-          : [tile("OVER", "OVERSTOCK", fmtN(count((r) => r.status === "OVER")), "info"), tile("EXCESS", "EXCESS QTY", fmtN(sum((r) => r.excessQty)), "warning"), tile("REORDER", "REORDER", fmtN(count((r) => r.reorderQty > 0)), "danger"), tile("SUGGEST", "SUGGESTIONS", fmtN(count((r) => !!r.suggestion)), "accent"), tile("NO_CONFIG", "NO CONFIG", fmtN(count((r) => r.status === "NO_CONFIG")), "primary")];
+          ? [tile("IN", "IN QTY", (sum((r) => r.inQty)), "info"), tile("OUT", "OUT QTY", (sum((r) => r.outQty)), "accent"), tile("FAST", "FAST", (count((r) => r.move === "FAST")), "success"), tile("SLOW", "SLOW", (count((r) => r.move === "SLOW")), "warning"), tile("NON", "NON MOVING", (count((r) => r.move === "NON")), "danger"), tile("NO_DATA", "NO DATA", (count((r) => r.move === "NO_DATA")), "primary")]
+          : [tile("OVER", "OVERSTOCK", (count((r) => r.status === "OVER")), "info"), tile("EXCESS", "EXCESS QTY", (sum((r) => r.excessQty)), "warning"), tile("REORDER", "REORDER", (count((r) => r.reorderQty > 0)), "danger"), tile("SUGGEST", "SUGGESTIONS", (count((r) => !!r.suggestion)), "accent"), tile("NO_CONFIG", "NO CONFIG", (count((r) => r.status === "NO_CONFIG")), "primary")];
 
   const byStock = allStocks.filter((s) => scoped.some((r) => r.stkId === s.stkId));
   const monthIO = data?.movement.monthly ?? [];
-  const monthMin = min?.monthly ?? [];
-  const charts =
-    tab === "health" ? (
-      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-        <Card title="STATUS BY WAREHOUSE" bodyClass="grid gap-3 p-4">
-          <Legend items={STATUSES.map((s) => ({ label: STATUS_LABEL[s], color: STATUS_COLOR[s] }))} />
-          <StackBars
-            rows={byStock.map((s) => ({ key: String(s.stkId), label: s.code, segs: STATUSES.map((st) => ({ key: st, label: STATUS_LABEL[st], value: scoped.filter((r) => r.stkId === s.stkId && r.status === st).length, color: STATUS_COLOR[st] })) }))}
-            onPick={(row, seg) => pick(seg, Number(row))}
-            active={{ row: wh === null ? null : String(wh), seg: bucket }}
-          />
-        </Card>
-        <Card title="DISTRIBUTION" bodyClass="p-4">
-          <Donut slices={STATUSES.map((s) => ({ key: s, label: STATUS_LABEL[s], value: count((r) => r.status === s), color: STATUS_COLOR[s] }))} onPick={(k) => pick(bucket === k ? null : k)} active={bucket} />
-        </Card>
-      </div>
-    ) : tab === "min" ? (
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="MONTHLY TREND" bodyClass="p-4">
-          <MonthBars months={monthMin.map((m) => m.month)} series={[{ name: "INCIDENTS", color: "var(--danger)", values: monthMin.map((m) => m.incidents) }, { name: "RECOVERED", color: "var(--success)", values: monthMin.map((m) => m.recovered) }]} />
-        </Card>
-        <Card title="ROOT CAUSE" bodyClass="p-4">
-          <BarList items={(min?.reasons ?? []).map((x) => ({ key: x.reason, label: x.reason, value: x.count, color: "var(--accent)" }))} active={reason} onPick={(k) => (reason === k ? pick(null) : pick(null, null, k))} empty="ยังไม่มีเหตุผลที่บันทึกในช่วงนี้" />
-        </Card>
-      </div>
-    ) : tab === "movement" ? (
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="MONTHLY IN / OUT" bodyClass="p-4">
-          <MonthBars months={monthIO.map((m) => m.month)} series={[{ name: "IN QTY", color: "var(--info)", values: monthIO.map((m) => m.inQty) }, { name: "OUT QTY", color: "var(--accent)", values: monthIO.map((m) => m.outQty) }]} />
-        </Card>
-        <Card title="TOP 10 FAST (OUT QTY)" bodyClass="p-4">
-          <BarList
-            items={[...scoped].filter((r) => r.move === "FAST").sort((a, b) => b.outQty - a.outQty).slice(0, 10).map((r) => ({ key: r.key, label: `${r.partA || r.partCode} · ${r.stockCode}`, value: r.outQty, color: "var(--success)" }))}
-            onPick={(k) => setOpen(scoped.find((r) => r.key === k) ?? null)}
-            empty="ยังไม่มีรายการ FAST ในช่วงนี้"
-          />
-        </Card>
-      </div>
-    ) : (
-      <Card title="EXCESS QTY BY WAREHOUSE" bodyClass="p-4">
-        <BarList items={byStock.map((s) => ({ key: String(s.stkId), label: s.code, value: scoped.filter((r) => r.stkId === s.stkId).reduce((a, r) => a + r.excessQty, 0), color: "var(--info)" }))} active={wh === null ? null : String(wh)} onPick={(k) => (wh === Number(k) ? pick(null) : pick("EXCESS", Number(k)))} empty="ไม่มีสินค้าเกิน MAX" />
-      </Card>
+  const days = data ? dayList(data.range.from, data.range.to) : [];
+  const byDay = <T extends { day: string }>(arr: T[] | undefined, f: (x: T) => number) => {
+    const m = new Map((arr ?? []).map((x) => [x.day, f(x)]));
+    return days.map((d) => m.get(d) ?? 0);
+  };
+  const openRow = (k: string) => setOpen(scoped.find((r) => r.key === k) ?? null);
+  const partLabel = (r: PartRow) => `${r.partA || r.partCode} · ${r.stockCode}`;
+
+  let charts: React.ReactNode = null;
+  if (tab === "health") {
+    const configured = scoped.filter((r) => r.status !== "NO_CONFIG").length;
+    const healthy = count((r) => r.status === "HEALTHY");
+    const cust = new Map<string, { n: number; risk: number }>();
+    scoped.forEach((r) => {
+      const k = r.customer?.trim() || "(NO CUSTOMER)";
+      const c = cust.get(k) ?? { n: 0, risk: 0 };
+      c.n++;
+      if (r.status === "LOW" || r.status === "CRITICAL") c.risk++;
+      cust.set(k, c);
+    });
+    const ranked = [...cust.entries()].sort((a, b) => b[1].n - a[1].n);
+    const head = ranked.slice(0, 11);
+    const rest = ranked.slice(11).reduce((a, [, v]) => ({ n: a.n + v.n, risk: a.risk + v.risk }), { n: 0, risk: 0 });
+    const tree = [...head.map(([k, v]) => ({ key: k, label: k, value: v.n, risk: v.risk })), ...(rest.n ? [{ key: "_OTHERS", label: `OTHERS (${ranked.length - 11})`, value: rest.n, risk: rest.risk }] : [])].map((t, i) => ({ ...t, color: `color-mix(in srgb, ${BLUE.b} ${100 - i * 6}%, #8fb4ff)` }));
+    charts = (
+      <>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1.3fr_1.5fr]">
+          <Rise i={0}>
+            <Card title="HEALTH SCORE" bodyClass="grid place-items-center p-4">
+              <Gauge value={configured ? healthy / configured : 0} label="HEALTHY" caption={`HEALTHY ${fmtN(healthy)} จาก ${fmtN(configured)} Part ที่ตั้ง MIN / MAX แล้ว`} />
+            </Card>
+          </Rise>
+          <Rise i={1}>
+            <Card title="STATUS DISTRIBUTION" bodyClass="p-4">
+              <Donut title="PARTS" slices={STATUSES.map((s) => ({ key: s, label: STATUS_LABEL[s], value: count((r) => r.status === s), color: STATUS_COLOR[s] }))} onPick={(k) => pick(bucket === k ? null : k)} active={bucket} />
+            </Card>
+          </Rise>
+          <Rise i={2} className="md:col-span-2 xl:col-span-1">
+            <Card title="PARTS BY CUSTOMER" bodyClass="grid gap-2 p-4">
+              <Treemap items={tree} active={filters.customer || null} onPick={(k) => k !== "_OTHERS" && k !== "(NO CUSTOMER)" && setQ({ customer: filters.customer === k ? null : k })} height={230} />
+              <p className="text-[11px] font-semibold text-ink-soft">ขนาด = จำนวน Part · ⚠ = LOW + CRITICAL · กดเพื่อกรองลูกค้า</p>
+            </Card>
+          </Rise>
+        </div>
+        <Rise i={3}>
+          <Card title="STATUS BY WAREHOUSE" bodyClass="grid gap-3 p-4">
+            <Legend items={STATUSES.map((s) => ({ label: STATUS_LABEL[s], color: STATUS_COLOR[s] }))} />
+            <StackBars
+              rows={byStock.map((s) => ({ key: String(s.stkId), label: s.code, segs: STATUSES.map((st) => ({ key: st, label: STATUS_LABEL[st], value: scoped.filter((r) => r.stkId === s.stkId && r.status === st).length, color: STATUS_COLOR[st] })) }))}
+              onPick={(row, seg) => pick(seg, Number(row))}
+              active={{ row: wh === null ? null : String(wh), seg: bucket }}
+            />
+          </Card>
+        </Rise>
+      </>
     );
+  } else if (tab === "min") {
+    const withInc = count((r) => r.minIncidents > 0);
+    charts = (
+      <>
+        <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+          <Rise i={0}>
+            <Card title="DAILY INCIDENTS VS RECOVERED" bodyClass="p-4">
+              <AreaChart labels={days} fmtLabel={dd} series={[{ name: "NEW INCIDENTS", color: "var(--danger)", values: byDay(min?.daily, (x) => x.incidents) }, { name: "RECOVERED", color: "var(--success)", values: byDay(min?.daily, (x) => x.recovered) }]} empty="ยังไม่มีเหตุการณ์ต่ำกว่า MIN ในช่วงนี้" />
+            </Card>
+          </Rise>
+          <Rise i={1}>
+            <Card title="PERFORMANCE RATES" bodyClass="grid place-items-center p-4">
+              <Rings
+                rings={[
+                  { key: "rec", label: "RECOVERY RATE", value: min?.recovered ?? 0, total: min?.total ?? 0, color: "var(--success)", hint: `${fmtN(min?.recovered)} / ${fmtN(min?.total)} ครั้ง` },
+                  { key: "ge3", label: "≥ 3 DAYS", value: min?.ge3Days ?? 0, total: min?.total ?? 0, color: "var(--warning)", hint: `${fmtN(min?.ge3Days)} / ${fmtN(min?.total)} ครั้ง` },
+                  { key: "rep", label: "REPEATED PARTS", value: min?.repeatedParts ?? 0, total: withInc, color: "var(--accent)", hint: `${fmtN(min?.repeatedParts)} / ${fmtN(withInc)} Part` },
+                ]}
+              />
+            </Card>
+          </Rise>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Rise i={2}>
+            <Card title="ROOT CAUSE" bodyClass="p-4">
+              <BarList items={(min?.reasons ?? []).map((x) => ({ key: x.reason, label: x.reason, value: x.count, color: "var(--accent)", sub: "REPORTS" }))} active={reason} onPick={(k) => (reason === k ? pick(null) : pick(null, null, k))} empty="ยังไม่มีเหตุผลที่บันทึกในช่วงนี้" />
+            </Card>
+          </Rise>
+          <Rise i={3}>
+            <Card title="INCIDENTS × LONGEST DAYS (PER PART)" bodyClass="grid gap-2 p-4">
+              <Scatter
+                dots={scoped.filter((r) => r.minIncidents > 0).slice(0, 600).map((r) => ({ key: r.key, label: partLabel(r), sub: r.partName, x: r.minIncidents, y: r.minMaxDays ?? 0, color: STATUS_COLOR[r.status], r: r.minOpenDays !== null ? 7 : 5 }))}
+                xLabel="INCIDENTS"
+                yLabel="LONGEST DAYS"
+                onPick={openRow}
+                empty="ยังไม่มี Part ที่ต่ำกว่า MIN ในช่วงนี้"
+              />
+              <p className="text-[11px] font-semibold text-ink-soft">มุมขวาบน = ต่ำกว่า MIN บ่อยและนาน · จุดใหญ่ = ยังค้างอยู่ · กดจุดเพื่อดูรายละเอียด</p>
+            </Card>
+          </Rise>
+        </div>
+      </>
+    );
+  } else if (tab === "movement") {
+    const top10 = [...scoped].filter((r) => r.outQty > 0).sort((a, b) => b.outQty - a.outQty).slice(0, 10);
+    charts = (
+      <>
+        <Rise i={0}>
+          <Card title="DAILY IN / OUT (QTY)" bodyClass="p-4">
+            <AreaChart labels={days} fmtLabel={dd} height={260} series={[{ name: "IN QTY", color: "var(--info)", values: byDay(data?.movement.daily, (x) => x.inQty) }, { name: "OUT QTY", color: "var(--accent)", values: byDay(data?.movement.daily, (x) => x.outQty) }]} empty="ยังไม่มีการสแกนในช่วงนี้" />
+          </Card>
+        </Rise>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <Rise i={1}>
+            <Card title="MONTHLY IN / OUT" bodyClass="p-4">
+              <Columns labels={monthIO.map((m) => m.month)} series={[{ name: "IN QTY", color: "var(--info)", values: monthIO.map((m) => m.inQty) }, { name: "OUT QTY", color: "var(--accent)", values: monthIO.map((m) => m.outQty) }]} />
+            </Card>
+          </Rise>
+          <Rise i={2}>
+            <Card title="MOVEMENT CLASS" bodyClass="p-4">
+              <Donut title="PARTS" slices={([["FAST", "var(--success)"], ["SLOW", "var(--warning)"], ["NON", "var(--danger)"], ["NO_DATA", "#9ca3af"]] as const).map(([k, c]) => ({ key: k, label: MOVE_LABEL[k], value: count((r) => r.move === k), color: c }))} onPick={(k) => pick(bucket === k ? null : k)} active={bucket} />
+            </Card>
+          </Rise>
+          <Rise i={3} className="md:col-span-2 xl:col-span-1">
+            <Card title="DAYS SINCE LAST MOVE" bodyClass="p-4">
+              <Columns labels={IDLE_B.map((b) => b.l)} series={[{ name: "PARTS", color: BLUE.b, values: bucketize(scoped.map((r) => r.daysIdle), IDLE_B) }]} />
+            </Card>
+          </Rise>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Rise i={4}>
+            <Card title="SCAN ACTIVITY (DAY × HOUR)" bodyClass="p-4">
+              <Heatmap cells={data?.movement.heat ?? []} />
+            </Card>
+          </Rise>
+          <Rise i={5}>
+            <Card title="TOP 10 OUT QTY" bodyClass="p-4">
+              <Lollipop items={top10.map((r) => ({ key: r.key, label: partLabel(r), sub: r.partName, value: r.outQty, color: STATUS_COLOR[r.status] }))} onPick={openRow} empty="ยังไม่มีการจ่ายออกในช่วงนี้" />
+            </Card>
+          </Rise>
+        </div>
+      </>
+    );
+  } else {
+    const reorder = [...scoped].filter((r) => r.reorderQty > 0 && (r.min ?? 0) > 0).sort((a, b) => a.qty / (a.min || 1) - b.qty / (b.min || 1)).slice(0, 10);
+    const sugg = scoped.map((r) => r.suggestion).filter((x): x is string => !!x);
+    charts = (
+      <>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Rise i={0}>
+            <Card title="REORDER PRIORITY (QTY VS MIN)" bodyClass="p-4">
+              <Bullets rows={reorder.map((r) => ({ key: r.key, label: partLabel(r), sub: r.partName, qty: r.qty, min: r.min ?? 0, max: r.max ?? 0, color: STATUS_COLOR[r.status] }))} onPick={openRow} empty="ไม่มีรายการที่ต้องสั่งเติม" />
+            </Card>
+          </Rise>
+          <Rise i={1}>
+            <Card title="EXCESS QTY BY WAREHOUSE" bodyClass="p-4">
+              <BarList items={byStock.map((s) => ({ key: String(s.stkId), label: s.code, value: scoped.filter((r) => r.stkId === s.stkId).reduce((a, r) => a + r.excessQty, 0), color: "var(--info)", sub: "EXCESS QTY" }))} active={wh === null ? null : String(wh)} onPick={(k) => (wh === Number(k) ? pick(null) : pick("EXCESS", Number(k)))} empty="ไม่มีสินค้าเกิน MAX" />
+            </Card>
+          </Rise>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Rise i={2}>
+            <Card title="SUGGESTION TYPES" bodyClass="p-4">
+              <Donut title="SUGGESTIONS" slices={SUGGEST_KIND.map((k) => ({ key: k.key, label: k.label, value: sugg.filter(k.test).length, color: k.color }))} />
+            </Card>
+          </Rise>
+          <Rise i={3}>
+            <Card title="COVERAGE DAYS (QTY ÷ AVG DAILY OUT)" bodyClass="p-4">
+              <Columns labels={COVER_B.map((b) => b.l)} series={[{ name: "PARTS", color: BLUE.b, values: bucketize(scoped.map((r) => r.coverageDays), COVER_B) }]} />
+            </Card>
+          </Rise>
+        </div>
+      </>
+    );
+  }
 
   const chips: { label: string; clear: () => void }[] = [
     ...(bucket ? [{ label: BUCKETS[tab][bucket]?.label ?? bucket, clear: () => setBucket(null) }] : []),
@@ -277,6 +446,26 @@ export default function StockIntelPage() {
         </div>
       )}
 
+      {data && data.suspect.rows.length > 0 && (
+        <details className="group rounded-2xl border border-danger/30 bg-danger/5 px-4 py-2.5 text-xs">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 font-extrabold text-danger">
+            <span aria-hidden>⚠</span> SUSPECT SCANS {data.suspect.rows.length} รายการ
+            <span className="font-semibold text-ink-soft">สแกนครั้งละ {fmtN(data.suspect.minQty)} ชิ้นขึ้นไป (น่าจะสแกนบาร์โค้ดลงช่องจำนวน) ไม่นำมาคิดในยอด IN / OUT และกราฟ · ข้อมูลในระบบไม่ได้ถูกแก้ไข</span>
+            <span className="ml-auto text-ink-soft transition-transform duration-300 group-open:rotate-180" aria-hidden>▾</span>
+          </summary>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left">
+              <thead className="text-[11px] uppercase text-ink-soft"><tr><th className="p-1.5">DATE</th><th className="p-1.5">STOCK</th><th className="p-1.5">PART</th><th className="p-1.5">TYPE</th><th className="p-1.5 text-right">QTY</th><th className="p-1.5">BY</th></tr></thead>
+              <tbody className="font-semibold text-ink">
+                {data.suspect.rows.map((x, i) => (
+                  <tr key={i} className="border-t border-danger/15"><td className="p-1.5 whitespace-nowrap">{x.at.replace("T", " ").slice(0, 16)}</td><td className="p-1.5">{x.stockCode}</td><td className="p-1.5">{x.partCode ?? "-"} <span className="text-ink-soft">{x.partName}</span></td><td className="p-1.5">{x.type}</td><td className="p-1.5 text-right tabular-nums text-danger">{fmtN(x.qty)}</td><td className="p-1.5">{x.by ?? "-"}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+
       <div className="overflow-x-auto">
         <PillSwitch value={tab} onChange={changeTab} options={TABS} label="STOCK INTELLIGENCE TABS" />
       </div>
@@ -293,6 +482,7 @@ export default function StockIntelPage() {
             exit={{ opacity: 0, transition: { duration: reduce ? 0.1 : 0.15 } }}
           >
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{tiles}</div>
+            <RiskCards tab={tab} rows={scoped} onOpen={setOpen} />
             {charts}
             <Card
               title={`${TABS.find((t) => t.v === tab)?.l} · ${fmtN(shown.length)} PARTS`}

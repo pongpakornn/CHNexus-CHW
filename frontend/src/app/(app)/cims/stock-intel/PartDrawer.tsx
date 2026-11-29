@@ -70,7 +70,7 @@ export function PartDrawer({ row, from, to, onClose }: { row: PartRow | null; fr
                       <thead className="sticky top-0 bg-surface-2 text-left text-ink-soft"><tr><th className="p-2">DATE</th><th className="p-2">TYPE</th><th className="p-2 text-right">QTY</th><th className="p-2 text-right">BAL</th><th className="p-2">BY</th></tr></thead>
                       <tbody>
                         {d.moves.map((m, i) => (
-                          <tr key={i} className="border-t border-line/40"><td className="p-2 whitespace-nowrap">{stamp(m.at).slice(0, 16)}</td><td className="p-2">{m.type}</td><td className="p-2 text-right tabular-nums">{fmtN(m.qty)}</td><td className="p-2 text-right tabular-nums">{fmtN(m.balance)}</td><td className="p-2">{m.by ?? "-"}</td></tr>
+                          <tr key={i} className="border-t border-line/40"><td className="p-2 whitespace-nowrap">{stamp(m.at).slice(0, 16)}</td><td className="p-2">{m.type}</td><td className="p-2 text-right tabular-nums">{fmtN(m.qty)}{m.suspect && <span title="สแกนผิดปกติ (น่าจะสแกนบาร์โค้ดลงช่องจำนวน) ไม่นับในกราฟ IN / OUT" className="ml-1 rounded bg-danger/10 px-1 text-[10px] font-extrabold text-danger">SUSPECT</span>}</td><td className="p-2 text-right tabular-nums">{fmtN(m.balance)}</td><td className="p-2">{m.by ?? "-"}</td></tr>
                         ))}
                       </tbody>
                     </table>
