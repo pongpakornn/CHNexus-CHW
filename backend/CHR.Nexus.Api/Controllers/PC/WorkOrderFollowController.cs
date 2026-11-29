@@ -67,7 +67,7 @@ public sealed class WorkOrderFollowController : AppController
             items,
             month = new { workOrderNo = m.WorkOrderNo ?? "", status = m.Status ?? "DRAFT" },   // = W/O #1 (kept for old callers)
             wos = wos.Select(w => new { seq = w.Seq, workOrderNo = w.WorkOrderNo ?? "", status = w.Status ?? "DRAFT" }),
-            progress = new { order = sums?.Order ?? 0, produced = (sums?.ProdD ?? 0) + (sums?.ProdN ?? 0), delivered = sums?.Del ?? 0 }   // all W/O added together
+            progress = new { order = sums?.Order ?? 0, custOrder = sums?.Or ?? 0, produced = (sums?.ProdD ?? 0) + (sums?.ProdN ?? 0), delivered = sums?.Del ?? 0 }   // all W/O added together
         };
     }
 
