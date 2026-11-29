@@ -93,6 +93,9 @@ export const MASTER_ITEM: MenuItem = {
     // 📈 PRODUCTION PLAN STD: เครื่องจักร + Target Eff + Plan SPH · ตาราง Product ของเครื่อง (PART A / PART B / Process)
     { href: "/master/production-plan", label: "Machine STD", title: "MASTER DATA • PRODUCTION PLAN STD", icon: "/icons/64engine_motorFF.png", can: "ppSetup", caption: "Production Plan" },
     { href: "/master/production-plan/products", label: "Machine Products", title: "MASTER DATA • MACHINE PRODUCTS", icon: "/icons/InventoryRegistration.png", can: "ppSetup" },
+    // moved from MANUFACTURING (นนท์ 2026-11-30): same Production Plan group
+    { href: "/master/bom", label: "Product Structure (BOM)", title: "MASTER DATA • PRODUCT STRUCTURE (BOM)", icon: "/icons/ProductControl.png", can: "ppSetup" },
+    { href: "/master/problems", label: "Problem Checklist", title: "MASTER DATA • PROBLEM CHECKLIST", icon: "/icons/registration.png", can: "ppSetup" },
   ],
 };
 
@@ -270,10 +273,10 @@ export const MFG: SystemDef = {
   key: "mfg",
   label: "MANUFACTURING",
   name: "Manufacturing",
-  sub: "MES · Production Planning · Kanban · BOM",
+  sub: "MES · Production Planning · Kanban",
   art: "/images/systems/scheduling.webp",
   title: "MANUFACTURING • MES",
-  desc: "Manufacturing Execution System: Production Planning System · Kanban · Product Structure (BOM)",
+  desc: "Manufacturing Execution System: Production Planning System · Kanban",
   icon: "/icons/ForecastOrder.png",
   color: "#2563eb",
   soon: true,
@@ -304,9 +307,6 @@ export const MFG: SystemDef = {
         { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION PLANNING • PLAN STATUS", icon: "/icons/ProductControl.png" },
       ],
     },
-    // 🧾 PROBLEM CHECKLIST (นนท์ 2026-11-30): problem types / names used by production planning · screen prepared, not saved to the DB yet
-    { href: "/mfg/problems", label: "Problem Checklist", title: "MANUFACTURING • PROBLEM CHECKLIST", icon: "/icons/registration.png" },
-    { href: "/mfg/bom", label: "Product Structure (BOM)", title: "MANUFACTURING • PRODUCT STRUCTURE (BOM)", icon: "/icons/ProductControl.png" },
   ],
 };
 

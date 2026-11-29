@@ -1,16 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Card, Empty, PageBody, PageHeader, SearchBox } from "@/components/layout/Page";
+import { Card, PageBody, PageHeader } from "@/components/layout/Page";
 import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { Reveal } from "@/components/motion/Reveal";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
-import { Select } from "@/components/dropdowns/Select";
 import { Checkbox } from "@/components/forms/Checkbox";
 import { useAuth } from "@/lib/auth";
-import { Field, InfoBanner } from "../planning/PlanUi";
+import { Field, InfoBanner } from "@/app/(app)/mfg/planning/PlanUi";
 import { fmtUpdated, isDuplicate, problems, useProblems, type Problem } from "./store";
 
 // 📋 MANUFACTURING › PROBLEM CHECKLIST: PROBLEM TYPE / NAME / UPDATE DATE / ACTIVE table + ADD / EDIT / DELETE (in-memory, see store.ts)
@@ -69,18 +68,8 @@ export default function ProblemChecklist() {
   const toast = useToast();
   const { confirm } = useDialogs();
   const [ed, setEd] = useState<number | "new" | null>(null);
-  const [q, setQ] = useState("");
-  const [typeF, setTypeF] = useState("");
-  const [actF, setActF] = useState("");
-
   const types = useMemo(() => [...new Set(rows.map((r) => r.type))].sort((a, b) => a.localeCompare(b)), [rows]);
-  const tf = types.includes(typeF) ? typeF : ""; // type deleted / renamed -> back to ALL instead of an empty list
-  const view = useMemo(() => {
-    const k = q.trim().toLowerCase();
-    return rows
-      .filter((r) => (!tf || r.type === tf) && (!actF || r.active === (actF === "on")) && (!k || `${r.type} ${r.name}`.toLowerCase().includes(k)))
-      .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
-  }, [rows, q, tf, actF]);
+  const view = useMemo(() => [...rows].sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name)), [rows]);
   const editing = typeof ed === "number" ? rows.find((r) => r.id === ed) : undefined;
 
   const del = async (r: Problem) => {
@@ -94,29 +83,18 @@ export default function ProblemChecklist() {
       <PageHeader
         icon="/icons/registration.png"
         title="PROBLEM CHECKLIST"
-        subtitle="MANUFACTURING"
+        subtitle="MASTER DATA • PRODUCTION PLAN"
         actions={
           <button className="btn bg-accent" onClick={() => setEd("new")}>
-            + ADD
+            + NEW
           </button>
         }
       />
       <InfoBanner />
       <Reveal>
         <Card title="PROBLEM CHECKLIST">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <SearchBox value={q} onChange={setQ} placeholder="ค้นหาประเภท / ชื่อปัญหา" className="w-[280px] max-w-full" />
-            <div className="w-56 max-w-full">
-              <Select ariaLabel="FILTER PROBLEM TYPE" value={tf} onChange={setTypeF} options={[{ value: "", label: "ALL PROBLEM TYPES" }, ...types.map((t) => ({ value: t, label: t }))]} />
-            </div>
-            <div className="w-40 max-w-full">
-              <Select ariaLabel="FILTER ACTIVE" value={actF} onChange={setActF} options={[{ value: "", label: "ALL STATUS" }, { value: "on", label: "ACTIVE" }, { value: "off", label: "INACTIVE" }]} />
-            </div>
-          </div>
-          {view.length === 0 ? (
-            <Empty>{rows.length === 0 ? "ยังไม่มีรายการปัญหา · กด + ADD เพื่อเพิ่ม" : "ไม่พบรายการที่ตรงกับตัวกรอง"}</Empty>
-          ) : (
-            <table className="data-table w-full">
+          {/* same layout as MACHINE DOWNTIME (นนท์ 2026-11-30): table always shown, empty message inside it */}
+          <table className="data-table w-full">
               <thead>
                 <tr>
                   {["PROBLEM TYPE", "PROBLEM NAME", "UPDATE DATE", "ACTIVE", "ACTIONS"].map((h) => (
@@ -125,6 +103,13 @@ export default function ProblemChecklist() {
                 </tr>
               </thead>
               <tbody>
+                {view.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-ink-soft">
+                      ยังไม่มีรายการปัญหา กด + NEW เพื่อสร้าง
+                    </td>
+                  </tr>
+                )}
                 {view.map((r) => (
                   <tr key={r.id}>
                     <td data-label="PROBLEM TYPE">{r.type}</td>
@@ -135,7 +120,7 @@ export default function ProblemChecklist() {
                     </td>
                     <td data-label="ACTIONS">
                       <div className="flex gap-2">
-                        <button className="btn bg-accent px-2 py-1 text-xs" onClick={() => setEd(r.id)}>
+                        <button className="btn bg-info px-2 py-1 text-xs" onClick={() => setEd(r.id)}>
                           EDIT
                         </button>
                         <button className="btn bg-danger px-2 py-1 text-xs" onClick={() => del(r)}>
@@ -147,7 +132,6 @@ export default function ProblemChecklist() {
                 ))}
               </tbody>
             </table>
-          )}
         </Card>
       </Reveal>
       {ed !== null && (ed === "new" || editing) && <ProblemModal key={String(ed)} row={editing} types={types} user={user} onClose={() => setEd(null)} />}

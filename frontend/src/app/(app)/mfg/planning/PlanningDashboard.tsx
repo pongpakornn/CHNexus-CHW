@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Card, Empty, PageBody, PageHeader, Stat } from "@/components/layout/Page";
 import { DateRange } from "@/components/forms/DateRange";
@@ -76,6 +75,8 @@ export default function PlanningDashboard() {
       return x;
     };
     const okM = (m: string) => !applied.machines.length || applied.machines.includes(m);
+    // นนท์ 2026-11-30: one row per machine of the system (display only) - a machine with no plan in the range still shows as an empty row
+    for (const m of st.machines) if (okM(m.code)) g(m.code);
     for (const o of st.orders) if (okM(o.machine) && (!applied.planner || o.planner === applied.planner) && inRange(o.setupStart ?? o.start, o.end)) g(o.machine).orders.push(o);
     for (const d of st.downtimes) if (okM(d.machine) && inRange(d.begin, d.end)) g(d.machine).dts.push(d);
     return [...by.values()].sort((a, b) => a.machine.localeCompare(b.machine)).map((x) => ({ ...x, orders: x.orders.sort((p, q) => p.start.localeCompare(q.start)) }));
@@ -130,11 +131,11 @@ export default function PlanningDashboard() {
   };
 
   const msLabel = machines.length === 0 ? "ALL" : machines.length <= 2 ? machines.join(", ") : `${machines.length} MACHINES`;
-  const isEmpty = st.orders.length === 0;
+  const noMachines = st.machines.length === 0 && st.orders.length === 0 && st.downtimes.length === 0;
 
   return (
     <PageBody>
-      <PageHeader icon="/icons/ForecastOrder.png" title="PRODUCTION PLANNING" subtitle="แผนการผลิตรายเครื่อง (Gantt)" actions={<Link href="/mfg/planning/work-order" className="cta-btn is-purple">+ WORK ORDER</Link>} />
+      <PageHeader icon="/icons/ForecastOrder.png" title="PRODUCTION PLANNING" subtitle="แผนการผลิตรายเครื่อง (Gantt) · หน้าแสดงผลอย่างเดียว" />
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           <div className="pg-fl">
@@ -189,16 +190,7 @@ export default function PlanningDashboard() {
 
       {groups.length === 0 ? (
         <Empty>
-          {isEmpty ? (
-            <>
-              ยังไม่มีแผนการผลิต · สร้าง Work Order เพื่อให้แผนแสดงที่นี่
-              <div className="mt-4">
-                <Link href="/mfg/planning/work-order" className="cta-btn is-purple">+ WORK ORDER</Link>
-              </div>
-            </>
-          ) : (
-            "ไม่พบแผนการผลิตในช่วงวันที่ / เงื่อนไขที่เลือก"
-          )}
+          {noMachines ? "ยังไม่มีเครื่องจักรในระบบ · เมื่อเพิ่มเครื่องจักรแล้ว แผนการผลิตของแต่ละเครื่องจะแสดงที่นี่" : "ไม่พบเครื่องจักร / แผนการผลิตตามเงื่อนไขที่เลือก"}
         </Empty>
       ) : (
         <>
