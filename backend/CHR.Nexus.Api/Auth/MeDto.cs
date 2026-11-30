@@ -49,6 +49,10 @@ public sealed record MeDto(
             ["mfgWorkstation"] = s.CanViewWorkstation,
             ["mfgWorkstationUse"] = s.CanUseWorkstation,
             ["PC_WOF"] = s.CanViewPcWof,   // PC DIGITAL WORKSPACE > WORK ORDER FOLLOW (frontend lib/menu.ts PC_PERM)
+            ["pcMifc"] = s.CanViewMifc,   // PC DIGITAL WORKSPACE > MIFC
+            ["pcMifcAdd"] = s.CanAddMifc,
+            ["pcMifcEdit"] = s.CanEditMifc,
+            ["pcMifcDelete"] = s.CanDeleteMifc,
             ["LG_DELIVERY"] = s.CanViewLgDelivery,   // DELIVERY & LOGISTICS > DELIVERY SCHEDULE
             ["ppSetup"] = s.CanViewPpSetup,
             ["ppSetupAdd"] = s.CanAddPpSetup,
