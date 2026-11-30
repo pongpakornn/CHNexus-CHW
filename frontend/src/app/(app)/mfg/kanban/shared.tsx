@@ -36,6 +36,7 @@ export type Kanban = {
   updatedBy: string | null;
   updatedDate: string;
   steps: Step[];
+  sideLine?: { code: string; name: string | null; qty: number; hasStock: boolean }[]; // line-side stores of the flow stations
 };
 export type Order = {
   id: number;
