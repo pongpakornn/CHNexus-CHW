@@ -39,6 +39,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - View state that lives in the query (`?owner=`) must be read from `useSearchParams`, not `useState(() => params…)`: a Link/BACK to the same page only changes the URL.
 - Never keep a build output folder (`publish/`) inside a .NET project folder without `DefaultItemExcludes`; it gets re-published into itself.
 - Check API response shapes against the frontend types (string vs number ids, object vs string `signedBy`).
+- Layers: Modal z-[90] (backdrop closes on mousedown) · Dialogs z-[95] · Toasts z-[100]. A full-screen window opened from inside a Modal goes at z-[92] and calls `pushOverlay()` so ESC closes only it.
+- Thai text piped to `python -` via stdin is mangled by the console codepage → put Python edit scripts with Thai in a UTF-8 file, or use the Edit tool.
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
