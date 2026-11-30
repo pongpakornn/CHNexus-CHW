@@ -206,7 +206,17 @@ public sealed class ZoneService
                               FROM Master.ProductionZones z LEFT JOIN Master.LineSideStores s ON s.StoreID = z.StoreID AND s.Status = 'ACTIVE'
                               ORDER BY z.ZoneCode").ToList();
         var stations = c.Query<StationRow>(StationSql + "WHERE w.Status = 'ACTIVE' ORDER BY z.ZoneCode, w.StationCode")
-                        .Select(w => (object)new { zone = w.Zone, code = w.Code, name = w.Name, machine = w.Machine, machineName = w.MachineName, operators = w.Operators }).ToList();
+                        .Select(w => (object)new { zone = w.Zone, code = w.Code, name = w.Name, machine = w.Machine, machineName = w.MachineName, operators = w.Operators, store = w.StoreCode, final = w.FinalCode }).ToList();
         return (zones, stations);
+    }
+
+    /// <summary>active LINE-SIDE STOREs and FINALs as Kanban flow points (Set Flow, นนท์ 2026-11-30) · STORE FG is not registered here</summary>
+    public List<dynamic> FlowStores()
+    {
+        if (!DbSchema.HasStoreChain) return new();
+        using var c = Conn();
+        return c.Query(@"SELECT StoreCode AS code, StoreName AS name, StoreType AS type FROM Master.LineSideStores
+                         WHERE Status = 'ACTIVE' AND StoreType IN ('LINESIDE', 'FINAL')
+                         ORDER BY CASE StoreType WHEN 'LINESIDE' THEN 1 ELSE 2 END, StoreCode").ToList();
     }
 }

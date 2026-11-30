@@ -66,7 +66,9 @@ export type Stuck = { id: number; code: string; partA: string | null; seq: numbe
 export type Machine = { zone: string; code: string; name: string | null; type: string };
 /** Zone & Workstation Information (script 74): zone + its line-side store · active workstations */
 export type ZoneInfo = { code: string; name: string | null; status: string; store: string | null; storeName: string | null };
-export type Station = { zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number };
+export type Station = { zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number; store?: string | null; final?: string | null };
+/** LINE-SIDE STORE / FINAL of Zone & Workstation Information (script 102) = flow points too */
+export type FlowStore = { code: string; name: string | null; type: "LINESIDE" | "FINAL" };
 /** card formula (script 75): CARDS = ROUND( QTY x (1 + ALLOWANCE % / 100) / PACKING ) · at least 1 card */
 export type Formula = { id: number; name: string; roundMode: "UP" | "NEAREST" | "DOWN"; allowancePct: number; isDefault: boolean; used: number; updatedBy: string | null; updatedDate: string };
 /** flow point = every workstation of the zone (parallel) */
@@ -77,7 +79,7 @@ export type KanbanData = {
   orders: Order[];
   receipts: Receipt[];
   scans: Scan[];
-  options: { zones: string[]; machines: Machine[]; points: string[]; zoneInfo: ZoneInfo[]; stations: Station[]; zoneMaster: boolean };
+  options: { zones: string[]; machines: Machine[]; points: string[]; zoneInfo: ZoneInfo[]; stations: Station[]; stores?: FlowStore[]; zoneMaster: boolean };
   stuck: Stuck[];
   formulas: Formula[];
 };
@@ -260,7 +262,12 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { s
       const all = st.length ? [{ value: ALL_STATIONS, label: "ALL · ทุกสถานีงานในโซน", sub: `${st.length} สถานี · ${st.reduce((a, x) => a + x.operators, 0)} คน` }] : [];
       const ws = st.map((x) => ({ value: x.code, label: x.code, sub: ["สถานีงาน", x.name, x.machine, `${x.operators} คน`].filter(Boolean).join(" · ") }));
       const m = options.machines.filter((x) => (!zone || x.zone === zone) && !ws.some((w) => w.value === x.code)).map((x) => ({ value: x.code, label: x.code, sub: ["เครื่องจักร", x.name, x.type].filter(Boolean).join(" · ") }));
-      const used = [...all, ...ws, ...m];
+      // LINE-SIDE STORE / FINAL: the ones this zone's workstations use first, then the rest
+      const mine = new Set(st.flatMap((x) => [x.store, x.final]).filter(Boolean));
+      const stores = [...(options.stores ?? [])]
+        .sort((a, b) => Number(a.type === "FINAL") - Number(b.type === "FINAL") || Number(mine.has(b.code)) - Number(mine.has(a.code)))
+        .map((x) => ({ value: x.code, label: x.code, sub: [x.type === "FINAL" ? "FINAL" : "LINE-SIDE STORE", x.name, mine.has(x.code) ? "ใช้ในโซนนี้" : null].filter(Boolean).join(" · ") }));
+      const used = [...all, ...ws, ...m, ...stores];
       const extra = options.points.filter((p) => p !== ALL_STATIONS && !used.some((x) => x.value === p)).map((p) => ({ value: p, label: p }));
       return [...used, ...extra];
     },
@@ -285,7 +292,7 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { s
                 ariaLabel={`ZONE จุดที่ ${i + 1}`}
                 placeholder={options.zoneMaster ? (zoneOpts.length ? "เลือก ZONE" : "ยังไม่มี ZONE · เพิ่มที่ Master Data") : "เลือก / พิมพ์ ZONE"}
               />
-              <ComboBox value={s.point} onChange={(v) => set(i, { point: v })} options={pointOpts(s.zone)} free={free} disabled={disabled} ariaLabel={`สถานีงาน / เครื่องจักร จุดที่ ${i + 1}`} placeholder={s.zone ? "เลือกสถานีงาน / เครื่องจักร" : "เลือก ZONE ก่อน"} mono />
+              <ComboBox value={s.point} onChange={(v) => set(i, { point: v })} options={pointOpts(s.zone)} free={free} disabled={disabled} ariaLabel={`สถานีงาน / เครื่องจักร จุดที่ ${i + 1}`} placeholder={s.zone ? "เลือกสถานีงาน / เครื่องจักร / LINE-SIDE STORE / FINAL" : "เลือก ZONE ก่อน"} mono />
             </div>
             {!disabled && steps.length > 1 && (
               <button type="button" className="kb-step-x" aria-label={`ลบจุดที่ ${i + 1}`} onClick={() => onChange(steps.filter((_, j) => j !== i))}>
