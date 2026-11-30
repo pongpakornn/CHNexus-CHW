@@ -292,6 +292,7 @@ export const MFG: SystemDef = {
         { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanban" },
         { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanban" },
         { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
+        { href: "/mfg/kanban/workstation", label: "หน้างาน (Workstation)", title: "KANBAN • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation" },
       ],
     },
     // 🗓 PRODUCTION PLANNING SYSTEM (นนท์ 2026-11-30, was "Production Scheduling & Work Order"): group like Kanban · screens prepared, no data yet (PLAN-production-planning.md)

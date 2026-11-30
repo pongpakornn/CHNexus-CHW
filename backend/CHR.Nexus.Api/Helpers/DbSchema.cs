@@ -261,6 +261,9 @@ namespace Nexus.Helpers
             }
             catch { return false; }   // can't reach the DB = ask again next time
         }
+        // script 105: Kanban › Workstation (StationState / WorkLogs / CardMoves)
+        private static bool _workstation;
+        public static bool HasWorkstation => _workstation || (_workstation = HasKanban && TableExists("Kanban.StationState") == true && TableExists("Kanban.WorkLogs") == true && TableExists("Kanban.CardMoves") == true);
         public static bool HasCompanyBreaks => _breaks || (_breaks = TableExists("Master.CompanyBreaks") == true);
         // script 74: Zone & Workstation Information (Master.ProductionZones / Workstations / LineSideStores)
         public static bool HasZones => _zones || (_zones = TableExists("Master.ProductionZones") == true && TableExists("Master.Workstations") == true && TableExists("Master.LineSideStores") == true);

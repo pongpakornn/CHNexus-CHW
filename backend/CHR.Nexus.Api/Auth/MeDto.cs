@@ -46,6 +46,8 @@ public sealed record MeDto(
             ["ppCapacity"] = s.CanViewPpCapacity,
             ["ppCapacityEdit"] = s.CanEditPpCapacity,
             ["mfgKanban"] = s.CanViewKanban,
+            ["mfgWorkstation"] = s.CanViewWorkstation,
+            ["mfgWorkstationUse"] = s.CanUseWorkstation,
             ["PC_WOF"] = s.CanViewPcWof,   // PC DIGITAL WORKSPACE > WORK ORDER FOLLOW (frontend lib/menu.ts PC_PERM)
             ["LG_DELIVERY"] = s.CanViewLgDelivery,   // DELIVERY & LOGISTICS > DELIVERY SCHEDULE
             ["ppSetup"] = s.CanViewPpSetup,
