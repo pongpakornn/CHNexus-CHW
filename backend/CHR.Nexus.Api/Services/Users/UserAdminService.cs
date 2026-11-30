@@ -110,6 +110,7 @@ namespace Nexus.Services
             ("ChemSetup",      "Chemical Control › Parameter Setup", "VIEW = open  •  ADD = new parameter  •  EDIT = spec / control limits / check times  •  DEL = delete"),
             ("PC_WOF",      "PC Digital Workspace › Work Order Follow", "VIEW = open / dashboard  •  ADD = REGISTER PLAN  •  APPROVE = SETUP FLOW (editing = plan owner / editors · signing = users in SETUP FLOW)"),
             ("LG_DELIVERY", "Delivery & Logistics › Delivery Schedule", "VIEW = open / export  •  ADD = IMPORT DELIVERY SCHEDULE"),
+            ("MFG_WORKSTATION", "Manufacturing › Workstation (หน้างาน)", "VIEW = open  •  ADD = start / update FG NG / break / repair / changeover"),
             ("MFG_KANBAN",  "Manufacturing › Kanban", "VIEW = dashboard / open  •  ADD = set kanban / add accumulated qty / receive / production order  •  EDIT = edit kanban / set flow / target + auto  •  DEL = delete kanban / scan / order / return qty"),
             ("PackingCard", "Pick List",                  "VIEW = open the page"),
             ("MAXMINCALC",  "Max-Min Calculator",         "VIEW = open (also Master Data › Customer / Company Workdays)  •  EDIT = edit / import / calculate"),
@@ -621,7 +622,7 @@ namespace Nexus.Services
             ("PRODUCTION PLAN", new[] { "PpDashboard", "PpCapacity" }),
             ("PC DIGITAL WORKSPACE", new[] { "PC_WOF" }),
             ("DELIVERY & LOGISTICS", new[] { "LG_DELIVERY" }),
-            ("MANUFACTURING", new[] { "MFG_KANBAN" }),
+            ("MANUFACTURING", new[] { "MFG_KANBAN", "MFG_WORKSTATION" }),
             ("CHEMICAL CONTROL", new[] { "ChemRecord", "ChemSetup" }),
             ("USER MANAGEMENT", new[] { "UserManagement", "ActivityLog" }),
         };

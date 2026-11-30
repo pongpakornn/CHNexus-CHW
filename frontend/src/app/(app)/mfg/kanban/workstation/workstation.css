@@ -1,0 +1,161 @@
+/* 🏭 WORKSTATION: stacked card + big touch buttons · motion = var(--ease-drop), off under reduced motion */
+.ws-stack {
+  position: relative;
+  height: 9.5rem;
+  margin: 0 12px 22px 0;
+}
+.ws-ghost {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.ws-card {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  height: 100%;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--info) 35%, var(--line));
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgb(15 23 42 / 0.08);
+  animation: ws-settle 0.5s var(--ease-drop) both;
+}
+.ws-card.is-empty {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-size: 14px;
+  animation: none;
+}
+.ws-img {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.ws-more {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  z-index: 2;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--info);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.ws-btn {
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 12%, var(--surface));
+  transition:
+    transform 0.25s var(--ease-drop),
+    background-color 0.25s var(--ease-drop),
+    opacity 0.25s var(--ease-drop);
+}
+.ws-btn.is-solid {
+  color: #fff;
+  background: var(--c);
+}
+.ws-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.ws-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.ws-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ws-btn kbd {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  background: rgb(15 23 42 / 0.08);
+}
+.ws-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--surface);
+  color: var(--ink-soft);
+  transition:
+    background-color 0.25s var(--ease-drop),
+    border-color 0.25s var(--ease-drop),
+    transform 0.25s var(--ease-drop);
+}
+.ws-chip:active {
+  transform: scale(0.97);
+}
+.ws-chip.is-on {
+  color: var(--info);
+  border-color: var(--info);
+  background: color-mix(in srgb, var(--info) 10%, var(--surface));
+}
+.ws-chip b {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-size: 11px;
+  background: var(--surface-2);
+}
+.ws-chip b.is-done {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 15%, var(--surface));
+}
+.ws-pulse {
+  animation: ws-pulse 1.6s var(--ease-drop) infinite;
+}
+.ws-bar {
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.5s var(--ease-drop);
+}
+@keyframes ws-settle {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+@keyframes ws-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-card,
+  .ws-pulse {
+    animation: none;
+  }
+  .ws-btn,
+  .ws-chip,
+  .ws-bar {
+    transition: none;
+  }
+}
