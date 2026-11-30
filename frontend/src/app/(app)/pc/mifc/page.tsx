@@ -63,7 +63,7 @@ export default function MifcSystemsPage() {
     return (charts ?? [])
       .filter((c) => (!type || c.chartType === type) && (status === "ALL" || (status === "ACTIVE") === (c.status === "Active")))
       .filter((c) => {
-        const text = [c.code, c.name, c.lineName, c.partNo, c.partName, c.description].filter(Boolean).join(" ").toLowerCase();
+        const text = [c.code, c.name, c.lineName, c.partNo, c.partName, c.customer, c.description].filter(Boolean).join(" ").toLowerCase();
         return words.every((w) => text.includes(w));
       })
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -160,7 +160,7 @@ ${e.message}` : (e as Error).message);
                     <th>CODE</th>
                     <th>MIFC NAME</th>
                     <th>LINE</th>
-                    <th>PART NO. / NAME</th>
+                    <th>PART NO. / PRODUCT</th>
                     <th>TYPE</th>
                     <th>STATUS</th>
                     <th>SYMBOLS / LINES</th>
@@ -180,7 +180,7 @@ ${e.message}` : (e as Error).message);
                       <td className="font-semibold">{c.lineName || "-"}</td>
                       <td className="max-w-[220px]">
                         <div className="truncate font-semibold">{c.partNo || "-"}</div>
-                        {c.partName && <div className="truncate text-xs text-ink-soft">{c.partName}</div>}
+                        {(c.partName || c.customer) && <div className="truncate text-xs text-ink-soft">{[c.customer, c.partName].filter(Boolean).join(" · ")}</div>}
                       </td>
                       <td>
                         <TypeBadge type={c.chartType} />

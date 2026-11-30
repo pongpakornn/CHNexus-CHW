@@ -12,6 +12,7 @@ export interface ChartSummary {
   lineName: string | null;
   partNo: string | null;
   partName: string | null;
+  customer?: string | null;
   chartType: ChartType;
   status: ChartStatus;
   description: string | null;
@@ -34,6 +35,7 @@ export interface ChartInput {
   lineName?: string;
   partNo?: string;
   partName?: string;
+  customer?: string;
   chartType?: ChartType;
   description?: string;
 }
