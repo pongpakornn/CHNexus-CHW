@@ -106,6 +106,11 @@ namespace Nexus.Models
         public bool CanViewPcWof => P("PC_WOF", p => p.CanView);
         public bool CanAddPcWof => CanViewPcWof && P("PC_WOF", p => p.CanAdd);
         public bool CanApprovePcWof => CanViewPcWof && P("PC_WOF", p => p.CanApprove);
+        // PC › MIFC (schema Mifc, script 106) - PC_MIFC : VIEW = charts / tools / guide · ADD = new chart · EDIT = edit / save chart, manage tools · DEL = delete chart / tool
+        public bool CanViewMifc => P("PC_MIFC", p => p.CanView);
+        public bool CanAddMifc => CanViewMifc && P("PC_MIFC", p => p.CanAdd);
+        public bool CanEditMifc => CanViewMifc && P("PC_MIFC", p => p.CanEdit);
+        public bool CanDeleteMifc => CanViewMifc && P("PC_MIFC", p => p.CanDelete);
 
         // DELIVERY & LOGISTICS › DELIVERY SCHEDULE (schema LG) - LG_DELIVERY : VIEW = open / export · ADD = import
         public bool CanViewLgDelivery => P("LG_DELIVERY", p => p.CanView);
