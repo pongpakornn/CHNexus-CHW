@@ -42,6 +42,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Shared-part stocks (SharePartsFrom set: COAT, ZINC, SIDELINE, FINAL) are set up by copying STORE-COAT, never listed in Master Data stock filters/sidebar; stock groups = NULL (STORE MAX-MIN) · COATING (shown "SUBCONTRACT STORE") · SIDELINE · FINAL.
 - `q` helper output is cp874: Thai survives but symbols (₂ ³ ᵗ) become "?" → for data copies verify with a cross-DB join against the source (exact match count), fix from the source.
 - Live timers: the server sends `since` + `serverNow` (DB clock, no timezone) and stats already include the running segment up to serverNow → the client ticks from (serverNow offset) and adds only the seconds since the response (no double count).
+- "Stock missing from a picker" is usually per-stock rights (SystemID = stock code in Nexus.Permissions, shared with CIMS): check the user's rows before changing filters; never script rights.
+- Big lists (Machine Information 1,000+ rows) use the Customer Information Pager (50 / page), never render everything.
 - Layers: Modal z-[90] (backdrop closes on mousedown) · Dialogs z-[95] · Toasts z-[100]. A full-screen window opened from inside a Modal goes at z-[92] and calls `pushOverlay()` so ESC closes only it.
 - Thai text piped to `python -` via stdin is mangled by the console codepage → put Python edit scripts with Thai in a UTF-8 file, or use the Edit tool.
 
