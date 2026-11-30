@@ -30,7 +30,14 @@ export const GROUPS: Grp[] = [
   { key: "ADMIN", title: "USER MANAGEMENT", sub: "ผู้ใช้ · สิทธิ์ · Activity Log", color: "#4f46e5", icon: "/icons/management.png", ids: ["UserManagement", "ActivityLog"] },
   { key: "OTHER", title: "OTHER", sub: "ระบบอื่น ๆ", color: "#71717a", icon: "/icons/Systems.png" },
 ];
-const groupOf = (r: PermRow) => (r.group === "STOCK" ? "STOCK" : (GROUPS.find((g) => g.ids?.some((id) => id.toLowerCase() === r.sysId.toLowerCase()))?.key ?? "OTHER"));
+// stock rights split like the Store page: STORE (MAX-MIN) · SUBCONTRACT STORE · STORE SIDELINE · FINAL (server sends group STOCK / STOCK_<group>)
+const STOCK_SUBS: Grp[] = [
+  { key: "STOCK_COATING", title: "CIMS • SUBCONTRACT STORE", sub: "คลังงานจ้างทำ (COAT / ZINC)", color: "#0891b2", icon: "/icons/StoreWarehouse.png" },
+  { key: "STOCK_SIDELINE", title: "CIMS • STORE SIDELINE", sub: "สโตร์ข้างไลน์ (สร้างจาก Zone & Workstation)", color: "#15803d", icon: "/icons/StoreWarehouse.png" },
+  { key: "STOCK_FINAL", title: "CIMS • FINAL", sub: "จุด FINAL (สร้างจาก Zone & Workstation)", color: "#d97706", icon: "/icons/StoreWarehouse.png" },
+];
+const SECTIONS: Grp[] = GROUPS.flatMap((g) => (g.key === "STOCK" ? [g, ...STOCK_SUBS] : [g]));
+const groupOf = (r: PermRow) => (r.group.startsWith("STOCK") ? r.group : (GROUPS.find((g) => g.ids?.some((id) => id.toLowerCase() === r.sysId.toLowerCase()))?.key ?? "OTHER"));
 // ชื่อในกลุ่มไม่ต้องซ้ำชื่อระบบ (EDP › Plan Setting -> Plan Setting)
 const shortTitle = (t: string) => t.replace(/^(EDP|Master Data|Production Plan|Chemical Control)\s*›\s*/i, "");
 const GKEY = "perm-groups-closed";
@@ -175,7 +182,7 @@ export function PermissionModal({
   const rowOn = (r: PermRow) => FLAGS.every((k) => r[k]);
   const setRow = (sysId: string, v: boolean) => setRows((rs) => rs.map((r) => (r.sysId === sysId ? { ...r, view: v, add: v, edit: v, delete: v, approve: v } : r)));
   const granted = rows.reduce((a, r) => a + FLAGS.filter((k) => r[k]).length, 0);
-  const sections = GROUPS.map((g) => ({ g, rows: rows.filter((r) => groupOf(r) === g.key) })).filter((x) => x.rows.length > 0);
+  const sections = SECTIONS.map((g) => ({ g, rows: rows.filter((r) => groupOf(r) === g.key) })).filter((x) => x.rows.length > 0);
   const countOf = (list: PermRow[]) => list.reduce((a, r) => a + FLAGS.filter((k) => r[k]).length, 0);
   const groupOn = (list: PermRow[]) => list.every(rowOn);
   const setGroup = (list: PermRow[], v: boolean) => {

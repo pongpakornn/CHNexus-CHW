@@ -16,6 +16,8 @@ export type FlowColumn = { key: string; label?: string; sub?: string; nodes: Flo
 type Line = { d: string; color: string; i: number };
 
 const STEP = 0.9; // seconds per column
+const FIT_MIN = 0.45; // smallest fit scale (below it the diagram scrolls again)
+const FIT_AUTO = 0.6; // fit mode starts on by itself from this scale up
 const RUN = [0.12, 0.88]; // part of a step the dot travels (starts after the line begins, arrives as the next column lights up)
 
 // holdAt: play once from column 0 to this column, then stay there with a water-drop ripple (columns after it are muted, no loop)
@@ -137,9 +139,55 @@ export function FlowDiagram({ columns, ariaLabel, holdAt }: { columns: FlowColum
     return () => cancelAnimationFrame(raf);
   }, [still, columns.length, hold, relines]); // hold mode replays if the lines are measured late
 
+  // wide flows: the scrollbar follows the highlighted column (centred) · a hand scroll pauses following for 4 s
+  const scroller = useRef<HTMLDivElement>(null);
+  const handAt = useRef(0);
+  useEffect(() => {
+    const sc = scroller.current;
+    if (!sc || active < 0 || sc.scrollWidth <= sc.clientWidth + 1 || performance.now() - handAt.current < 4000) return;
+    const col = box.current?.querySelectorAll<HTMLElement>(".fd-col")[active];
+    if (!col) return;
+    const a = col.getBoundingClientRect();
+    const b = sc.getBoundingClientRect();
+    const left = a.left - b.left + sc.scrollLeft + a.width / 2 - sc.clientWidth / 2;
+    sc.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+  }, [active]);
+  const hand = () => {
+    handAt.current = performance.now();
+  };
+
+  // "see the whole flow": scale the whole box down to the container width (layout coords stay the same, so the lines stay right)
+  const [dims, setDims] = useState({ cw: 0, nw: 0, nh: 0 }); // container width · natural (unscaled) box size
+  const [fitPick, setFitPick] = useState<boolean | null>(null); // null = automatic (fit when scale >= FIT_AUTO)
+  useEffect(() => {
+    const sc = scroller.current;
+    const el = box.current;
+    if (!sc || !el) return;
+    // ResizeObserver sees layout sizes (not the transform), so scaling never re-triggers it
+    const measure = () => {
+      const next = { cw: sc.clientWidth, nw: el.offsetWidth, nh: el.offsetHeight };
+      setDims((p) => (p.cw === next.cw && p.nw === next.nw && p.nh === next.nh ? p : next));
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(sc);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [columns]);
+  const wide = dims.nw > dims.cw + 1;
+  const scale = wide ? Math.max(FIT_MIN, Math.min(1, dims.cw / dims.nw)) : 1;
+  const fit = wide && (fitPick ?? scale >= FIT_AUTO);
+  const s = fit ? scale : 1;
+
   return (
-    <div className="fd-scroll">
-      <div ref={box} className="fd" role="img" aria-label={ariaLabel} style={{ "--step": `${STEP}s` } as React.CSSProperties}>
+    <div className="fd-wrap">
+      {wide && (
+        <button type="button" className="fd-fit-btn" onClick={() => setFitPick(!fit)} aria-pressed={fit} title={fit ? "กลับไปขนาดปกติ (เลื่อนดูตามคอลัมน์)" : "ย่อให้เห็น flow ทั้งหมดในหน้าเดียว"}>
+          {fit ? "⤡ ขนาดปกติ" : "⤢ ดูทั้งหมด"}
+        </button>
+      )}
+      <div ref={scroller} className="fd-scroll" onWheel={hand} onPointerDown={hand} onTouchStart={hand} onKeyDown={hand}>
+        <div className="fd-fit" style={s < 1 ? { width: dims.nw * s, height: dims.nh * s } : undefined}>
+          <div ref={box} className="fd" role="img" aria-label={ariaLabel} style={{ "--step": `${STEP}s`, transform: s < 1 ? `scale(${s})` : undefined } as React.CSSProperties}>
         <svg ref={svg} className="fd-lines" width={size.w} height={size.h} aria-hidden>
           <defs>
             <marker id="fd-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
@@ -188,6 +236,8 @@ export function FlowDiagram({ columns, ariaLabel, holdAt }: { columns: FlowColum
             </div>
           </div>
         ))}
+          </div>
+        </div>
       </div>
     </div>
   );
