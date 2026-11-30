@@ -866,6 +866,7 @@ export const SYMBOLS: SymbolDef[] = [
     height: 90,
     color: "#e2e8f0",
     defaultLabel: "Supervisor",
+    imageUrl: "/images/mifc/inspector.webp", // นนท์ picture (2026-12-01) · drawing below kept for when the image is removed
     draw: (c) => (
       <>
         {person(30, 4, 1, c, "#2563eb")}
