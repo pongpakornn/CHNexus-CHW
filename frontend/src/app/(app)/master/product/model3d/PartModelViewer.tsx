@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { api, upload } from "@/lib/api";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
+import { isTopOverlay, pushOverlay } from "@/lib/overlayStack";
 import { createStage, type Stage } from "./stage";
 import { extOf, MODEL_ACCEPT, MODEL_EXTS, MODEL_LABEL } from "./loaders";
 
@@ -119,8 +120,15 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
   }, [dirty, dlg, onClose]);
   const closeRef = useRef(requestClose);
   useEffect(() => { closeRef.current = requestClose; });
+  // sits on top of the PART INFORMATION modal: ESC closes only this viewer (the modal stays open underneath)
+  const ovId = useRef<symbol | null>(null);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !pendingRef.current) closeRef.current(); };
+    const ov = pushOverlay();
+    ovId.current = ov.id;
+    return () => ov.pop();
+  }, []);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !pendingRef.current && ovId.current && isTopOverlay(ovId.current)) closeRef.current(); };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, []);
@@ -183,7 +191,7 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
   const empty = info && !info.url;
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`3D VIEWER ${partName}`} className="fixed inset-0 z-[85] overflow-hidden text-white" style={{ background: "#333333" }}>
+    <div role="dialog" aria-modal="true" aria-label={`3D VIEWER ${partName}`} className="fixed inset-0 z-[92] overflow-hidden text-white" style={{ background: "#333333" }}>
       <div ref={hostRef} className="absolute inset-0" onPointerDown={(e) => { down.current = { x: e.clientX, y: e.clientY }; }} onPointerUp={onUp} style={{ cursor: mode === "edit" ? "crosshair" : "grab" }} />
 
       {hasModel && (

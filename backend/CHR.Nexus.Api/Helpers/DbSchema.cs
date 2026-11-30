@@ -267,6 +267,9 @@ namespace Nexus.Helpers
         // script 82: Master.ProductionZones.Division (แผนก of the Workload unit) + SortNo
         private static bool? _zoneDivision;
         public static bool HasZoneDivision => _zoneDivision ?? (_zoneDivision = ColumnIn("Master.ProductionZones", "Division")) ?? false;
+        // script 102: Master.LineSideStores.StoreType (LINESIDE / FINAL / FG) + NextStoreID (LINE-SIDE -> FINAL -> STORE FG)
+        private static bool? _storeChain;
+        public static bool HasStoreChain => _storeChain ?? (_storeChain = ColumnIn("Master.LineSideStores", "NextStoreID")) ?? false;
 
         // 🏭 EDP PLANNING (26_EDP_Planning.sql): EDP.PlanHeaders / EDP.PlanCards / EDP.vw_Parts (view)
         private static bool _edp;
