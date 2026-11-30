@@ -60,7 +60,7 @@ export function styleOfDash(d?: string): LineStyle {
 
 export function applySymbol(base: SymbolDef, row: ToolRow | undefined): SymbolDef {
   if (!row) return base;
-  return { ...base, name: row.name || base.name, nameTh: row.name || base.nameTh, category: row.category || base.category, imageUrl: row.imageUrl ?? undefined };
+  return { ...base, name: row.name || base.name, nameTh: row.name || base.nameTh, category: row.category || base.category, imageUrl: row.imageUrl ?? base.imageUrl };
 }
 
 export function customSymbol(row: ToolRow): SymbolDef {
