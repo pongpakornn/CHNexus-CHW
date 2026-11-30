@@ -41,6 +41,7 @@ public sealed class ZoneController : AppController
                 stations = _svc.Stations(),
                 stores = _svc.Stores(),
                 machines,
+                storeFg = _svc.StoreFg(),
             });
         }
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล ZONE ไม่สำเร็จ"); }

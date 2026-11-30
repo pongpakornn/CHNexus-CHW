@@ -113,6 +113,13 @@ public sealed class ZoneService
         return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.ProductionZones WHERE ZoneCode = @code", new { code }) > 0;
     }
 
+    /// <summary>the one STORE-FG stock = end of every flow after FINAL (นนท์ 2026-11-30: "มีแค่ STORE-FG เดียว")</summary>
+    public object StoreFg()
+    {
+        using var c = Conn();
+        return c.QueryFirstOrDefault("SELECT StockCode AS code, StockName AS name FROM Nexus.Stocks WHERE StockCode = 'STORE-FG'");
+    }
+
     public bool MachineExists(string code)
     {
         if (!DbSchema.HasEquipment) return true;
