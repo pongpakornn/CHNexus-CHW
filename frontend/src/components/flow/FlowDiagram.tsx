@@ -9,7 +9,8 @@ import "./flow-diagram.css";
 //   lines are measured from the real card positions (ResizeObserver) so they stay right when text wraps or the window resizes
 //   motion (one STEP per column): column 1 shows -> its lines draw while a dot runs to column 2 -> column 2 shows and takes the
 //   highlight from column 1 -> ... last column, a short rest, then the dots and the highlight run again (loop) · reduced motion = static
-export type FlowNode = { id: string; title: string; sub?: string; meta?: React.ReactNode; color: string; icon?: React.ReactNode; muted?: boolean };
+/** to = ids in the next column this node links to (default: every node of the next column) */
+export type FlowNode = { id: string; title: string; sub?: string; meta?: React.ReactNode; color: string; icon?: React.ReactNode; muted?: boolean; to?: string[] };
 export type FlowColumn = { key: string; label?: string; sub?: string; nodes: FlowNode[] };
 
 type Line = { d: string; color: string; i: number };
@@ -50,6 +51,7 @@ export function FlowDiagram({ columns, ariaLabel, holdAt }: { columns: FlowColum
         if (!next) return;
         for (const a of col.nodes)
           for (const b of next.nodes) {
+            if (a.to && !a.to.includes(b.id)) continue;
             const ra = rect(a.id);
             const rb = rect(b.id);
             if (!ra || !rb) continue;

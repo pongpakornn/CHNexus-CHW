@@ -50,11 +50,18 @@ function zoneColumns(z: Zone, stations: Station[], stores: Store[], fg: Fg): Flo
   const uniq = (a: (Store | undefined)[]) => [...new Map(a.filter((s): s is Store => !!s).map((s) => [s.id, s])).values()];
   // line-side stores of the stations (fallback: the zone's own) -> finals of the stations (fallback: the line-side store's next) -> next of those finals
   const lss = uniq(st.map((s) => byId(s.storeId)));
-  if (!lss.length) lss.push(...uniq([byId(z.storeId)]));
+  const lsFromSt = lss.length > 0;
+  if (!lsFromSt) lss.push(...uniq([byId(z.storeId)]));
   const fins = uniq(st.map((s) => byId(s.finalId)));
-  if (!fins.length) fins.push(...uniq(lss.map((l) => byId(l.nextId))));
-  const nodeOf = (list: Store[], id: string, color: string, icon: string, empty: { sub: string }) =>
-    list.length ? list.map((s) => ({ id: `${id}${s.id}`, title: s.code, sub: s.name ?? undefined, color, icon })) : [{ id, title: "ยังไม่กำหนด", sub: empty.sub, color: "#94a3b8", icon, muted: true }];
+  const finFromSt = fins.length > 0;
+  if (!finFromSt) fins.push(...uniq(lss.map((l) => byId(l.nextId))));
+  // lines only where a flow is set (นนท์ 2026-11-30): station -> its own LINE-SIDE STORE, store -> the FINAL(s) of its stations
+  //   (no station picks a store yet = the zone's store takes every station, as before)
+  const stTo = (s: Station) => (lsFromSt ? (s.storeId ? [`s${s.storeId}`] : []) : undefined);
+  const lsTo = (l: Store) =>
+    finFromSt ? (lsFromSt ? [...new Set(st.filter((x) => x.storeId === l.id && x.finalId).map((x) => `f${x.finalId}`))] : undefined) : l.nextId ? [`f${l.nextId}`] : [];
+  const nodeOf = (list: Store[], id: string, color: string, icon: string, empty: { sub: string }, to?: (s: Store) => string[] | undefined) =>
+    list.length ? list.map((s) => ({ id: `${id}${s.id}`, title: s.code, sub: s.name ?? undefined, color, icon, to: to?.(s) })) : [{ id, title: "ยังไม่กำหนด", sub: empty.sub, color: "#94a3b8", icon, muted: true }];
   return [
     { key: "k", label: "KANBAN POST", sub: "จุดรับ Kanban", nodes: [{ id: "k", title: "KANBAN", sub: `ZONE ${z.code}`, color: "#7c3aed", icon: "📦" }] },
     { key: "z", label: "ZONE", sub: "โซนผลิต", nodes: [{ id: "z", title: `ZONE ${z.code}`, sub: z.name ?? undefined, meta: `${st.length} สถานีงาน · 👤 ${z.operators}`, color: "#0891b2", icon: "🏭" }] },
@@ -63,14 +70,14 @@ function zoneColumns(z: Zone, stations: Station[], stores: Store[], fg: Fg): Flo
       label: "WORKSTATIONS",
       sub: "สถานีงาน",
       nodes: st.length
-        ? st.map((s) => ({ id: `w${s.id}`, title: s.code, sub: s.name ?? s.machine ?? undefined, meta: [s.machine, `👤 ${s.operators} คน`].filter(Boolean).join(" · "), color: "#2563eb", icon: "🧑‍🔧" }))
+        ? st.map((s) => ({ id: `w${s.id}`, title: s.code, sub: s.name ?? s.machine ?? undefined, meta: [s.machine, `👤 ${s.operators} คน`].filter(Boolean).join(" · "), color: "#2563eb", icon: "🧑‍🔧", to: stTo(s) }))
         : [{ id: "w0", title: "ยังไม่มีสถานีงาน", sub: "เพิ่ม WORKSTATION ของโซนนี้", color: "#94a3b8", icon: "⚠", muted: true }],
     },
     {
       key: "s",
       label: "LINE-SIDE STORE",
       sub: "สโตร์ข้างไลน์",
-      nodes: nodeOf(lss, "s", "#15803d", "🏬", { sub: "เลือกได้ที่ EDIT WORKSTATION / ZONE" }),
+      nodes: nodeOf(lss, "s", "#15803d", "🏬", { sub: "เลือกได้ที่ EDIT WORKSTATION / ZONE" }, lsTo),
     },
     {
       key: "f",
