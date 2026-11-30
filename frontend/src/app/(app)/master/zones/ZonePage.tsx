@@ -26,23 +26,25 @@ type Station = Audit & { id: number; zoneId: number; zone: string; code: string;
 // LINE-SIDE STORE -> FINAL -> STORE FG (script 102): one table, StoreType + "next" link · STORE FG = end
 type StoreType = "LINESIDE" | "FINAL" | "FG";
 type Store = Audit & { id: number; code: string; name: string | null; status: string; zones: number; type: StoreType; nextId: number | null; nextCode: string | null; nextName: string | null; usedBy: number };
-type Data = { can: { add: boolean; edit: boolean; delete: boolean }; zones: Zone[]; stations: Station[]; stores: Store[]; machines: { code: string; name: string | null; type: string; zone: string | null }[] };
+type Data = { can: { add: boolean; edit: boolean; delete: boolean }; zones: Zone[]; stations: Station[]; stores: Store[]; machines: { code: string; name: string | null; type: string; zone: string | null }[]; storeFg?: { code: string; name: string | null } | null };
 type Kind = "ZONE" | "WORKSTATION" | "LINE-SIDE STORE" | "FINAL" | "STORE FG";
 type Form = { code: string; name: string; division: string; storeId: string; zoneId: string; machine: string; operators: string; status: string; nextId: string; stStoreId: string; stFinalId: string };
-const KINDS: Kind[] = ["ZONE", "WORKSTATION", "LINE-SIDE STORE", "FINAL", "STORE FG"];
+// STORE FG is not registered here: there is only one, the STORE-FG stock (นนท์ 2026-11-30) = end of every flow after FINAL
+const KINDS: Kind[] = ["ZONE", "WORKSTATION", "LINE-SIDE STORE", "FINAL"];
+type Fg = { code: string; name: string | null } | null;
 const EMPTY: Form = { code: "", name: "", division: "", storeId: "", zoneId: "", machine: "", operators: "1", status: "ACTIVE", nextId: "", stStoreId: "", stFinalId: "" };
 const TABS = ["ALL", "ACTIVE", "INACTIVE"] as const;
 const PATH: Record<Kind, string> = { ZONE: "zones", WORKSTATION: "stations", "LINE-SIDE STORE": "stores", FINAL: "stores", "STORE FG": "stores" };
 const STORE_TYPE: Partial<Record<Kind, StoreType>> = { "LINE-SIDE STORE": "LINESIDE", FINAL: "FINAL", "STORE FG": "FG" };
 const TYPE_KIND: Record<StoreType, Kind> = { LINESIDE: "LINE-SIDE STORE", FINAL: "FINAL", FG: "STORE FG" };
-const NEXT_TYPE: Partial<Record<StoreType, StoreType>> = { LINESIDE: "FINAL", FINAL: "FG" };
+const NEXT_TYPE: Partial<Record<StoreType, StoreType>> = { LINESIDE: "FINAL" };
 const TYPE_CHIP: Record<StoreType, string> = { LINESIDE: "bg-[#15803d]", FINAL: "bg-[#d97706]", FG: "bg-[#4f46e5]" };
 const n0 = (v: number) => v.toLocaleString();
 // zones = units of PRODUCTION PLAN > WORKLOAD (script 82), grouped by their แผนก · no แผนก = OTHER
 const divOf = (z: Zone) => z.division?.trim() || "OTHER";
 
 /** zone flow: Kanban Post -> zone -> workstations (parallel, fan-out) -> line-side store (fan-in) -> FINAL -> STORE FG */
-function zoneColumns(z: Zone, stations: Station[], stores: Store[]): FlowColumn[] {
+function zoneColumns(z: Zone, stations: Station[], stores: Store[], fg: Fg): FlowColumn[] {
   const st = stations.filter((s) => s.zoneId === z.id && s.status === "ACTIVE");
   const byId = (id: number | null | undefined) => (id ? stores.find((s) => s.id === id) : undefined);
   const uniq = (a: (Store | undefined)[]) => [...new Map(a.filter((s): s is Store => !!s).map((s) => [s.id, s])).values()];
@@ -51,7 +53,6 @@ function zoneColumns(z: Zone, stations: Station[], stores: Store[]): FlowColumn[
   if (!lss.length) lss.push(...uniq([byId(z.storeId)]));
   const fins = uniq(st.map((s) => byId(s.finalId)));
   if (!fins.length) fins.push(...uniq(lss.map((l) => byId(l.nextId))));
-  const fgs = uniq(fins.map((x) => byId(x.nextId)));
   const nodeOf = (list: Store[], id: string, color: string, icon: string, empty: { sub: string }) =>
     list.length ? list.map((s) => ({ id: `${id}${s.id}`, title: s.code, sub: s.name ?? undefined, color, icon })) : [{ id, title: "ยังไม่กำหนด", sub: empty.sub, color: "#94a3b8", icon, muted: true }];
   return [
@@ -81,7 +82,7 @@ function zoneColumns(z: Zone, stations: Station[], stores: Store[]): FlowColumn[
       key: "g",
       label: "STORE FG",
       sub: "คลังสินค้าสำเร็จรูป",
-      nodes: nodeOf(fgs, "g", "#4f46e5", "📦", { sub: fins.length ? "เลือกได้ที่ EDIT FINAL" : "กำหนด FINAL ก่อน" }),
+      nodes: [fg ? { id: "g", title: fg.code, sub: fg.name ?? undefined, color: "#4f46e5", icon: "📦" } : { id: "g", title: "STORE-FG", sub: "ไม่พบคลัง STORE-FG", color: "#94a3b8", icon: "📦", muted: true }],
     },
   ];
 }
@@ -166,7 +167,7 @@ export function ZonePage() {
   const storeOpts = useMemo(() => storeOptsOf("LINESIDE", f.storeId), [stores, f.storeId]); // eslint-disable-line react-hooks/exhaustive-deps
   const stStoreOpts = useMemo(() => storeOptsOf("LINESIDE", f.stStoreId), [stores, f.stStoreId]); // eslint-disable-line react-hooks/exhaustive-deps
   const stFinalOpts = useMemo(() => storeOptsOf("FINAL", f.stFinalId), [stores, f.stFinalId]); // eslint-disable-line react-hooks/exhaustive-deps
-  // LINE-SIDE STORE picks a FINAL, FINAL picks a STORE FG
+  // LINE-SIDE STORE picks a FINAL · FINAL always goes to the one STORE-FG stock
   const nextType = NEXT_TYPE[STORE_TYPE[kind] ?? "FG"];
   const nextOpts = useMemo(
     () => [{ value: "", label: "— ไม่ระบุ —" }, ...stores.filter((s) => s.type === nextType && (s.status === "ACTIVE" || String(s.id) === f.nextId)).map((s) => ({ value: String(s.id), label: s.name ? `${s.code} · ${s.name}` : s.code }))],
@@ -279,7 +280,8 @@ export function ZonePage() {
     fld(label, <input className="field" readOnly={ro} maxLength={200} value={f.name} placeholder={hint} onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => e.key === "Enter" && !ro && save()} />);
   const editRow = kind === "ZONE" ? zones.find((z) => z.id === editId) : kind === "WORKSTATION" ? stations.find((s) => s.id === editId) : stores.find((s) => s.id === editId);
   const pz = zones.find((z) => z.id === preview) ?? null;
-  const pzCols = useMemo(() => (pz ? zoneColumns(pz, stations, stores) : []), [pz, stations, stores]);
+  const storeFg = data?.storeFg ?? null;
+  const pzCols = useMemo(() => (pz ? zoneColumns(pz, stations, stores, storeFg) : []), [pz, stations, stores, storeFg]);
   const isStore = !!STORE_TYPE[kind];
   const storeHint: Partial<Record<Kind, [string, string]>> = {
     "LINE-SIDE STORE": ["รหัสสโตร์ข้างไลน์ (ห้ามซ้ำ)", "ชื่อ / ตำแหน่งสโตร์ข้างไลน์ (ไม่บังคับ)"],
@@ -379,8 +381,8 @@ export function ZonePage() {
                             : kind === "LINE-SIDE STORE"
                               ? "ปลายทางของโซน → ส่งต่อไปที่ FINAL (ใช้เลือกอย่างเดียว · เชื่อมกับ CIMS ภายหลัง) · ลงทะเบียนแล้วระบบสร้างการ์ดคลังที่ Store (Max-Min) ให้อัตโนมัติ"
                               : kind === "FINAL"
-                                ? "ต่อจาก LINE-SIDE STORE → ส่งต่อไปที่ STORE FG · เลือก FINAL ได้ที่ EDIT LINE-SIDE STORE · ลงทะเบียนแล้วระบบสร้างการ์ดคลังที่ Store (Max-Min) ให้อัตโนมัติ"
-                                : "จุดสุดท้ายของ FLOW (ต่อจาก FINAL) · เลือก STORE FG ได้ที่ EDIT FINAL"}
+                                ? "ต่อจาก LINE-SIDE STORE → ส่งต่อไปที่ STORE-FG อัตโนมัติ (มีคลังเดียว) · เลือก FINAL ได้ที่ EDIT LINE-SIDE STORE · ลงทะเบียนแล้วระบบสร้างการ์ดคลังที่ Store (Max-Min) ให้อัตโนมัติ"
+                                : "จุดสุดท้ายของ FLOW (ต่อจาก FINAL)"}
                       </span>
                     )}
                   </div>
@@ -534,9 +536,9 @@ export function ZonePage() {
             )}
           </Card>
 
-          <Card title={`LINE-SIDE STORE → FINAL → STORE FG • ${n0(stores.length)}`}>
+          <Card title={`LINE-SIDE STORE → FINAL → ${storeFg?.code ?? "STORE-FG"} • ${n0(stores.length)}`}>
             {stores.length === 0 ? (
-              <Empty>ยังไม่มี LINE-SIDE STORE / FINAL / STORE FG · ลงทะเบียนได้ที่แท็บด้านบน</Empty>
+              <Empty>ยังไม่มี LINE-SIDE STORE / FINAL · ลงทะเบียนได้ที่แท็บด้านบน</Empty>
             ) : (
               <div className="overflow-auto">
                 <table className="data-table t-center w-full">
@@ -572,7 +574,7 @@ export function ZonePage() {
                           {s.name || <span className="text-ink-soft">-</span>}
                         </td>
                         <td data-l="ส่งต่อไปที่" className="font-mono font-bold" title={s.nextName ?? undefined}>
-                          {!nt ? <span className="text-ink-soft">จุดสุดท้าย</span> : s.nextCode ? `→ ${s.nextCode}` : <span className="text-ink-soft">ยังไม่กำหนด {TYPE_KIND[nt]}</span>}
+                          {s.type === "FINAL" ? `→ ${storeFg?.code ?? "STORE-FG"}` : !nt ? <span className="text-ink-soft">จุดสุดท้าย</span> : s.nextCode ? `→ ${s.nextCode}` : <span className="text-ink-soft">ยังไม่กำหนด {TYPE_KIND[nt]}</span>}
                         </td>
                         <td data-l="ใช้ใน ZONE" className="font-mono">
                           {s.type === "LINESIDE" || !s.type ? n0(s.zones) : "-"}
