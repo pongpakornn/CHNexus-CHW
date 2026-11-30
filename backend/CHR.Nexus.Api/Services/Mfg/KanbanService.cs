@@ -181,8 +181,9 @@ public sealed class KanbanService
         // script 74: zones come from Zone & Workstation Information (active) + their workstations / line-side store for the flow preview
         if (DbSchema.HasZones)
         {
-            var (master, stations) = new ZoneService().FlowOptions();
-            return new { zones = master.Where(z => (string)z.status == "ACTIVE").Select(z => (string)z.code).ToList(), machines, points, zoneInfo = master, stations, zoneMaster = true };
+            var zs = new ZoneService();
+            var (master, stations) = zs.FlowOptions();
+            return new { zones = master.Where(z => (string)z.status == "ACTIVE").Select(z => (string)z.code).ToList(), machines, points, zoneInfo = master, stations, stores = zs.FlowStores(), zoneMaster = true };
         }
         var zones = c.Query<string>(@"SELECT Zone FROM Kanban.Kanbans WHERE Zone IS NOT NULL UNION SELECT Zone FROM Kanban.FlowSteps
                                       UNION SELECT Zone FROM Kanban.OrderSteps" + (DbSchema.HasEquipment ? " UNION SELECT MachineZone FROM Master.Machines WHERE MachineZone IS NOT NULL" : "")).OrderBy(z => z).ToList();
