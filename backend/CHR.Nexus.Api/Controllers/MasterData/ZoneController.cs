@@ -8,7 +8,8 @@ namespace CHR.Nexus.Api.Controllers;
 
 // 🏭 MASTER DATA › ZONE & WORKSTATION INFORMATION (/api/master/zones · /stations · /stores, script 74)
 //   Production Zone -> Workstations · Line-side Store (pick list) · rights = MASTER DATA (like Machine Information)
-//   codes are fixed after create (Kanban flows / machines keep the zone code as text) · delete blocked while something still points at the row
+//   LINE-SIDE STORE -> FINAL -> STORE FG chain (script 102) · zone / store codes are fixed after create (Kanban flows / machines keep the zone code as text),
+//   workstation code can be edited (nothing keeps it as text) · delete blocked while something still points at the row
 //   every write goes to Activity Log · screens refresh live ("master")
 [Route("api/master")]
 public sealed class ZoneController : AppController
@@ -64,6 +65,7 @@ public sealed class ZoneController : AppController
         if (!Status.Contains(r.Status)) return Fail("STATUS ไม่ถูกต้อง");
         var store = r.StoreId is int sid ? _svc.Store(sid) : null;
         if (r.StoreId != null && store == null) return Fail("ไม่พบ LINE-SIDE STORE ที่เลือก (อาจถูกลบไปแล้ว)");
+        if (store != null && store.Type != "LINESIDE") return Fail($"{store.Code} ไม่ใช่ LINE-SIDE STORE\nZONE ต้องเลือก LINE-SIDE STORE (FINAL / STORE FG ต่อจาก LINE-SIDE STORE)");
         if (id == 0 && _svc.Exists("ProductionZones", "ZoneCode", r.Code, "ZoneID", 0)) return Fail($"มี ZONE CODE \"{r.Code}\" อยู่แล้ว");
         try
         {
@@ -109,18 +111,18 @@ public sealed class ZoneController : AppController
         if (id != 0 && old == null) return Fail("ไม่พบสถานีงานนี้ (อาจถูกลบไปแล้ว)");
         var zone = _svc.Zone(q?.ZoneId ?? 0);
         if (zone == null) return Fail("กรุณาเลือก ZONE ของสถานีงาน");
-        var r = new StationRow { ZoneId = zone.Id, Code = old?.Code ?? Up(q?.Code, 60) ?? "", Name = Text(q?.Name, 200), Machine = Up(q?.Machine, 50), Operators = q?.Operators ?? 1, Status = (q?.Status ?? "ACTIVE").ToUpperInvariant() };
+        var r = new StationRow { ZoneId = zone.Id, Code = Up(q?.Code, 60) ?? "", Name = Text(q?.Name, 200), Machine = Up(q?.Machine, 50), Operators = q?.Operators ?? 1, Status = (q?.Status ?? "ACTIVE").ToUpperInvariant() };
         if (CodeErr("WORKSTATION CODE", r.Code) is { } e) return Fail(e);
         if (r.Operators is < 1 or > 99) return Fail("จำนวนพนักงานต่อสถานี ต้องเป็นตัวเลข 1 - 99");
         if (!Status.Contains(r.Status)) return Fail("STATUS ไม่ถูกต้อง");
         if (r.Machine != null && !_svc.MachineExists(r.Machine)) return Fail($"ไม่พบเครื่องจักร \"{r.Machine}\" ใน Machine Information");
-        if (id == 0 && _svc.Exists("Workstations", "StationCode", r.Code, "StationID", 0)) return Fail($"มี WORKSTATION CODE \"{r.Code}\" อยู่แล้ว");
+        if (_svc.Exists("Workstations", "StationCode", r.Code, "StationID", id)) return Fail($"มี WORKSTATION CODE \"{r.Code}\" อยู่แล้ว");
         try
         {
             _svc.SaveStation(id, r, Uid);
             string detail = old == null
                 ? $"{r.Code} | ZONE {zone.Code} | {r.Name ?? "-"} | MACHINE {r.Machine ?? "-"} | OPERATORS {r.Operators} | {r.Status}"
-                : $"{r.Code} | " + Changes(("Zone", old.Zone, zone.Code), ("Name", old.Name, r.Name), ("Machine", old.Machine, r.Machine), ("Operators", old.Operators, r.Operators), ("Status", old.Status, r.Status));
+                : $"{r.Code} | " + Changes(("Code", old.Code, r.Code), ("Zone", old.Zone, zone.Code), ("Name", old.Name, r.Name), ("Machine", old.Machine, r.Machine), ("Operators", old.Operators, r.Operators), ("Status", old.Status, r.Status));
             LogService.WriteLog(Uid, old == null ? "MASTER_STATION_ADD" : "MASTER_STATION_EDIT", "WORKSTATION: " + detail, r.Code);
             return Ok(new { message = old == null ? $"เพิ่มสถานีงาน {r.Code} ใน ZONE {zone.Code} แล้ว" : $"บันทึกสถานีงาน {r.Code} แล้ว" });
         }
@@ -142,8 +144,10 @@ public sealed class ZoneController : AppController
         catch (Exception ex) { return Fail(ex, "ลบไม่สำเร็จ"); }
     }
 
-    // ---------------------------------------------------------------- LINE-SIDE STORE (pick list only for now)
-    public sealed record StoreRequest(string Code, string Name, string Status);
+    // ---------------------------------------------------------------- LINE-SIDE STORE -> FINAL -> STORE FG (pick list only for now)
+    public sealed record StoreRequest(string Code, string Name, string Status, string Type = "LINESIDE", int? NextId = null);
+    private static readonly Dictionary<string, string> TypeLabel = new() { ["LINESIDE"] = "LINE-SIDE STORE", ["FINAL"] = "FINAL", ["FG"] = "STORE FG" };
+    private static readonly Dictionary<string, string> NextType = new() { ["LINESIDE"] = "FINAL", ["FINAL"] = "FG" };   // STORE FG = end
 
     [HttpPost("stores")]
     public IActionResult AddStore([FromBody] StoreRequest req) => SaveStore(0, req);
@@ -156,16 +160,22 @@ public sealed class ZoneController : AppController
         if (Guard(Can(id)) is { } g) return g;
         var old = id == 0 ? null : _svc.Store(id);
         if (id != 0 && old == null) return Fail("ไม่พบ LINE-SIDE STORE นี้ (อาจถูกลบไปแล้ว)");
-        var r = new StoreRow { Code = old?.Code ?? Up(q?.Code, 60) ?? "", Name = Text(q?.Name, 200), Status = (q?.Status ?? "ACTIVE").ToUpperInvariant() };
-        if (CodeErr("LINE-SIDE STORE CODE", r.Code) is { } e) return Fail(e);
+        string type = old?.Type ?? (q?.Type ?? "LINESIDE").ToUpperInvariant();
+        if (!TypeLabel.ContainsKey(type)) return Fail("ประเภทสโตร์ไม่ถูกต้อง");
+        if (type != "LINESIDE" && !DbSchema.HasStoreChain) return Fail("ฐานข้อมูลยังไม่รองรับ FINAL / STORE FG (database/nexus/102_Store_Chain_Final_FG.sql)");
+        string label = TypeLabel[type];
+        var r = new StoreRow { Code = old?.Code ?? Up(q?.Code, 60) ?? "", Name = Text(q?.Name, 200), Status = (q?.Status ?? "ACTIVE").ToUpperInvariant(), Type = type, NextId = NextType.ContainsKey(type) ? q?.NextId : null };
+        if (CodeErr($"{label} CODE", r.Code) is { } e) return Fail(e);
         if (!Status.Contains(r.Status)) return Fail("STATUS ไม่ถูกต้อง");
-        if (id == 0 && _svc.Exists("LineSideStores", "StoreCode", r.Code, "StoreID", 0)) return Fail($"มี LINE-SIDE STORE CODE \"{r.Code}\" อยู่แล้ว");
+        var next = r.NextId is int nid ? _svc.Store(nid) : null;
+        if (r.NextId != null && (next == null || next.Type != NextType[type])) return Fail($"{label} ต้องส่งต่อไปที่ {TypeLabel[NextType[type]]} (ไม่พบรายการที่เลือก หรือประเภทไม่ถูกต้อง)");
+        if (id == 0 && _svc.Exists("LineSideStores", "StoreCode", r.Code, "StoreID", 0)) return Fail($"มีรหัส \"{r.Code}\" อยู่แล้ว (LINE-SIDE STORE / FINAL / STORE FG ใช้รหัสร่วมกัน ห้ามซ้ำ)");
         try
         {
             _svc.SaveStore(id, r, Uid);
-            string detail = old == null ? $"{r.Code} | {r.Name ?? "-"} | {r.Status}" : $"{r.Code} | " + Changes(("Name", old.Name, r.Name), ("Status", old.Status, r.Status));
-            LogService.WriteLog(Uid, old == null ? "MASTER_LSSTORE_ADD" : "MASTER_LSSTORE_EDIT", "LINE-SIDE STORE: " + detail, r.Code);
-            return Ok(new { message = old == null ? $"เพิ่ม LINE-SIDE STORE {r.Code} แล้ว" : $"บันทึก LINE-SIDE STORE {r.Code} แล้ว" });
+            string detail = old == null ? $"{r.Code} | {r.Name ?? "-"} | NEXT {next?.Code ?? "-"} | {r.Status}" : $"{r.Code} | " + Changes(("Name", old.Name, r.Name), ("Next", old.NextCode, next?.Code), ("Status", old.Status, r.Status));
+            LogService.WriteLog(Uid, old == null ? "MASTER_LSSTORE_ADD" : "MASTER_LSSTORE_EDIT", $"{label}: " + detail, r.Code);
+            return Ok(new { message = old == null ? $"เพิ่ม {label} {r.Code} แล้ว" : $"บันทึก {label} {r.Code} แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึกไม่สำเร็จ"); }
     }
@@ -177,11 +187,13 @@ public sealed class ZoneController : AppController
         var old = _svc.Store(id);
         if (old == null) return Fail("ไม่พบ LINE-SIDE STORE นี้ (อาจถูกลบไปแล้ว)");
         if (old.Zones > 0) return Fail($"ลบไม่ได้: LINE-SIDE STORE {old.Code} ถูกใช้อยู่ใน {old.Zones} ZONE\nกรุณาเปลี่ยน LINE-SIDE STORE ของ ZONE เหล่านั้นก่อน");
+        string label = TypeLabel.GetValueOrDefault(old.Type ?? "LINESIDE", "LINE-SIDE STORE");
+        if (old.UsedBy > 0) return Fail($"ลบไม่ได้: {label} {old.Code} ถูกเลือกเป็นปลายทางของ {old.UsedBy} รายการ\nกรุณาเปลี่ยนปลายทางของรายการเหล่านั้นก่อน");
         try
         {
             _svc.Delete("LineSideStores", "StoreID", id);
-            LogService.WriteLog(Uid, "MASTER_LSSTORE_DELETE", $"LINE-SIDE STORE: {old.Code} | {old.Name ?? "-"}", old.Code);
-            return Ok(new { message = $"ลบ LINE-SIDE STORE {old.Code} แล้ว" });
+            LogService.WriteLog(Uid, "MASTER_LSSTORE_DELETE", $"{label}: {old.Code} | {old.Name ?? "-"}", old.Code);
+            return Ok(new { message = $"ลบ {label} {old.Code} แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "ลบไม่สำเร็จ"); }
     }

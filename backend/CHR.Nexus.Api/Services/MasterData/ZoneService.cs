@@ -49,7 +49,12 @@ public sealed class StoreRow
     public string Code { get; set; }
     public string Name { get; set; }
     public string Status { get; set; }
+    public string Type { get; set; } = "LINESIDE";   // LINESIDE / FINAL / FG (script 102)
+    public int? NextId { get; set; }                 // LINE-SIDE -> FINAL -> STORE FG
+    public string NextCode { get; set; }
+    public string NextName { get; set; }
     public int Zones { get; set; }
+    public int UsedBy { get; set; }                  // stores that send to this one
     public string CreatedBy { get; set; }
     public DateTime CreatedDate { get; set; }
     public string UpdatedBy { get; set; }
@@ -69,16 +74,19 @@ public sealed class ZoneService
                                         + (DbSchema.HasEquipment ? "(SELECT TOP 1 m.MachineName FROM Master.Machines m WHERE m.MachineCode = w.MachineCode)" : "CAST(NULL AS NVARCHAR(200))") + @" AS MachineName,
                                             w.Operators, w.Status, w.CreatedBy, w.CreatedDate, w.UpdatedBy, w.UpdatedDate
                                      FROM Master.Workstations w JOIN Master.ProductionZones z ON z.ZoneID = w.ZoneID ";
-    private const string StoreSql = @"SELECT s.StoreID AS Id, s.StoreCode AS Code, s.StoreName AS Name, s.Status,
-                                             (SELECT COUNT(1) FROM Master.ProductionZones z WHERE z.StoreID = s.StoreID) AS Zones,
+    private static string StoreSql => @"SELECT s.StoreID AS Id, s.StoreCode AS Code, s.StoreName AS Name, s.Status, "
+                                      + (DbSchema.HasStoreChain
+                                          ? "s.StoreType AS Type, s.NextStoreID AS NextId, n.StoreCode AS NextCode, n.StoreName AS NextName, (SELECT COUNT(1) FROM Master.LineSideStores p WHERE p.NextStoreID = s.StoreID) AS UsedBy, "
+                                          : "N'LINESIDE' AS Type, CAST(NULL AS INT) AS NextId, CAST(NULL AS NVARCHAR(50)) AS NextCode, CAST(NULL AS NVARCHAR(200)) AS NextName, 0 AS UsedBy, ")
+                                      + @"(SELECT COUNT(1) FROM Master.ProductionZones z WHERE z.StoreID = s.StoreID) AS Zones,
                                              s.CreatedBy, s.CreatedDate, s.UpdatedBy, s.UpdatedDate
-                                      FROM Master.LineSideStores s ";
+                                      FROM Master.LineSideStores s " + (DbSchema.HasStoreChain ? "LEFT JOIN Master.LineSideStores n ON n.StoreID = s.NextStoreID " : "");
 
     public List<ZoneRow> Zones() { using var c = Conn(); return c.Query<ZoneRow>(ZoneSql + (DbSchema.HasZoneDivision ? "ORDER BY ISNULL(z.SortNo, 9999), z.ZoneCode" : "ORDER BY z.ZoneCode")).ToList(); }
     public ZoneRow Zone(int id) { using var c = Conn(); return c.QueryFirstOrDefault<ZoneRow>(ZoneSql + "WHERE z.ZoneID = @id", new { id }); }
     public List<StationRow> Stations() { using var c = Conn(); return c.Query<StationRow>(StationSql + "ORDER BY z.ZoneCode, w.StationCode").ToList(); }
     public StationRow Station(int id) { using var c = Conn(); return c.QueryFirstOrDefault<StationRow>(StationSql + "WHERE w.StationID = @id", new { id }); }
-    public List<StoreRow> Stores() { using var c = Conn(); return c.Query<StoreRow>(StoreSql + "ORDER BY s.StoreCode").ToList(); }
+    public List<StoreRow> Stores() { using var c = Conn(); return c.Query<StoreRow>(StoreSql + (DbSchema.HasStoreChain ? "ORDER BY CASE s.StoreType WHEN 'LINESIDE' THEN 1 WHEN 'FINAL' THEN 2 ELSE 3 END, s.StoreCode" : "ORDER BY s.StoreCode")).ToList(); }
     public StoreRow Store(int id) { using var c = Conn(); return c.QueryFirstOrDefault<StoreRow>(StoreSql + "WHERE s.StoreID = @id", new { id }); }
 
     public bool Exists(string table, string col, string code, string idCol, int exceptId)
@@ -122,19 +130,21 @@ public sealed class ZoneService
         if (id == 0)
             c.Execute(@"INSERT INTO Master.Workstations (ZoneID, StationCode, StationName, MachineCode, Operators, Status, CreatedBy, UpdatedBy)
                         VALUES (@ZoneId, @Code, @Name, @Machine, @Operators, @Status, @uid, @uid)", p);
-        else
-            c.Execute(@"UPDATE Master.Workstations SET ZoneID = @ZoneId, StationName = @Name, MachineCode = @Machine, Operators = @Operators, Status = @Status,
+        else   // code may change: nothing else keeps the workstation code as text (นนท์ 2026-11-30)
+            c.Execute(@"UPDATE Master.Workstations SET ZoneID = @ZoneId, StationCode = @Code, StationName = @Name, MachineCode = @Machine, Operators = @Operators, Status = @Status,
                                UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StationID = @id", p);
     }
 
     public void SaveStore(int id, StoreRow r, string uid)
     {
         using var c = Conn();
-        var p = new { id, r.Code, r.Name, r.Status, uid };
+        var p = new { id, r.Code, r.Name, r.Status, r.Type, r.NextId, uid };
+        bool chain = DbSchema.HasStoreChain;
         if (id == 0)
-            c.Execute("INSERT INTO Master.LineSideStores (StoreCode, StoreName, Status, CreatedBy, UpdatedBy) VALUES (@Code, @Name, @Status, @uid, @uid)", p);
-        else
-            c.Execute("UPDATE Master.LineSideStores SET StoreName = @Name, Status = @Status, UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StoreID = @id", p);
+            c.Execute(chain ? "INSERT INTO Master.LineSideStores (StoreCode, StoreName, Status, StoreType, NextStoreID, CreatedBy, UpdatedBy) VALUES (@Code, @Name, @Status, @Type, @NextId, @uid, @uid)"
+                            : "INSERT INTO Master.LineSideStores (StoreCode, StoreName, Status, CreatedBy, UpdatedBy) VALUES (@Code, @Name, @Status, @uid, @uid)", p);
+        else   // type is fixed after register (the chain depends on it)
+            c.Execute("UPDATE Master.LineSideStores SET StoreName = @Name, Status = @Status, " + (chain ? "NextStoreID = @NextId, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StoreID = @id", p);
     }
 
     public void Delete(string table, string idCol, int id)
