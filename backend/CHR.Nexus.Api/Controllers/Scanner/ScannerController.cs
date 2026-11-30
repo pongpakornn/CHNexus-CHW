@@ -54,7 +54,7 @@ public sealed class ScannerController : ControllerBase
             stocks = sc.Stocks.Select(s => new
             {
                 s.StkId, s.Code, s.Name, s.IsMain, s.CanScanIn, s.CanScanOut, supportsReturn = ScannerScope.SupportsReturn(s),
-                s.AllowDecimal, s.CountCoil, s.IsLiveView, unit = s.UnitDisplay, codeHeader = HeaderOf(new[] { s })
+                s.AllowDecimal, s.CountCoil, s.IsLiveView, s.StockGroup, unit = s.UnitDisplay, codeHeader = HeaderOf(new[] { s })
             }),
             scope = new
             {

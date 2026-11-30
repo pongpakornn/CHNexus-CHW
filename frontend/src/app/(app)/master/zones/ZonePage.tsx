@@ -481,7 +481,7 @@ export function ZonePage() {
                                 </div>
                                 <RowActions className="zn-acts">
                                   <button type="button" className="zn-pill" onClick={() => setPreview(z.id)} title="PREVIEW FLOW ของโซน">
-                                    👁 PREVIEW
+                                    <span className="zn-eye">👁</span> PREVIEW
                                   </button>
                                   {can.add && (
                                     <button type="button" className="zn-pill is-blue" onClick={() => addStationTo(z)} title="เพิ่มสถานีงานในโซนนี้">

@@ -44,7 +44,7 @@ public sealed class ProductsController : AppController
                                                    .Select(d => new { d.FieldId, d.StockId, key = d.Key, d.Label, type = d.DataType, d.Unit, options = d.Options.Select(o => o.Value),
                                                                      d.Suggest, d.AutoFrom, isNew = IsNew(d) }),
             // สิทธิ์ต่อคลัง: VIEW = ดูอย่างเดียว / ADD,EDIT = ติ๊กสินค้าเข้าคลัง + แก้ไข / DEL = ลบ
-            stocks = stocks.Select(s => new { s.StkId, s.Code, s.Name, s.StockType, s.IsMain, s.CountCoil, s.ShowCoilRows, s.IsLiveView, canView = true,
+            stocks = stocks.Select(s => new { s.StkId, s.Code, s.Name, s.StockType, s.IsMain, s.CountCoil, s.ShowCoilRows, s.IsLiveView, s.SharePartsFrom, canView = true,
                                               edpCol = edpCols.TryGetValue(s.StkId, out var ec) ? ec : null,
                                               canAdd = PcAdd(s), canEdit = PcEdit(s), canDelete = PcDelete(s) }),
             columns = ProductControlColumns.All.Select(c => new { key = c.Key, label = c.Label }),
@@ -725,7 +725,7 @@ public sealed class ProductsController : AppController
     {
         if (Me?.CanViewProductControl != true) return Deny();
         var lay = new ProductControlLayoutService().GetAll();
-        return Ok(_stocks.GetStocks().Where(s => PcView(s) && !s.IsLiveView).Select(s => new
+        return Ok(_stocks.GetStocks().Where(s => PcView(s) && string.IsNullOrWhiteSpace(s.SharePartsFrom)).Select(s => new   // STORE-FG is a live view (StorePC) but its template is still wanted; shared-part stocks (COAT/ZINC/SL/FINAL) are not
         {
             s.StkId, s.Code, s.Name, heads = string.Join(" · ", ImportTemplateService.PartHeadsForForm(s, LayoutOf(lay, s.StkId).FormFields).Where(h => h != "NO")), s.CountCoil
         }));
@@ -896,7 +896,7 @@ public sealed class ProductsController : AppController
         var counts = _svc.GetStockPartCounts(stocks);
         return Ok(new
         {
-            stocks = stocks.Select(s => new { s.StkId, s.Code, s.Name, s.StockType, s.IsMain, count = counts.TryGetValue(s.StkId, out int n) ? n : 0 }),
+            stocks = stocks.Select(s => new { s.StkId, s.Code, s.Name, s.StockType, s.IsMain, s.SharePartsFrom, count = counts.TryGetValue(s.StkId, out int n) ? n : 0 }),
             layouts = stocks.Select(s => (int?)s.StkId).Prepend(null).Select(id => new { stkId = id ?? 0, code = id == null ? "ALL STOCKS" : stocks.First(s => s.StkId == id).Code, layout = LayoutOf(layouts, id) }),
             columns = ProductControlColumns.All.Select(c => new { key = c.Key, label = c.Label }),
             qrFields = QrFormat.Fields.Select(c => new { key = c.Key, label = c.Label }),
