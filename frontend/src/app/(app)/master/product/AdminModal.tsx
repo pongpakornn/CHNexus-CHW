@@ -132,8 +132,11 @@ export function AdminModal({ ticked, onClose }: { ticked: number[]; onClose: (ch
     });
 
   const load = () =>
-    api<Data>("/products/admin")
-      .then((d) => {
+    Promise.all([api<Data>("/products/admin"), api<{ stkId: number; sharePartsFrom?: string | null }[]>("/masterdata/menu").catch(() => [])])
+      .then(([d0, menu]) => {
+        // stocks that share another stock's parts are not Master Data stocks
+        const shared = new Set(menu.filter((x) => x.sharePartsFrom).map((x) => x.stkId));
+        const d: Data = { ...d0, stocks: d0.stocks.filter((s) => !shared.has(s.stkId)), layouts: d0.layouts.filter((l) => !shared.has(l.stkId)) };
         setData(d);
         setLayouts(Object.fromEntries(d.layouts.map((l) => [l.stkId, { ...l.layout, qrFields: l.layout.qrFields.includes("CODE") ? l.layout.qrFields : ["CODE", ...l.layout.qrFields] }])));
         setDirty([]);

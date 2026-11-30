@@ -37,6 +37,10 @@ public sealed class StationRow
     public string MachineName { get; set; }
     public int Operators { get; set; }
     public string Status { get; set; }
+    public int? StoreId { get; set; }      // its LINE-SIDE STORE (script 103)
+    public string StoreCode { get; set; }
+    public int? FinalId { get; set; }      // its FINAL (script 103)
+    public string FinalCode { get; set; }
     public string CreatedBy { get; set; }
     public DateTime CreatedDate { get; set; }
     public string UpdatedBy { get; set; }
@@ -55,6 +59,7 @@ public sealed class StoreRow
     public string NextName { get; set; }
     public int Zones { get; set; }
     public int UsedBy { get; set; }                  // stores that send to this one
+    public int Stations { get; set; }                // workstations that pick this one (script 103)
     public string CreatedBy { get; set; }
     public DateTime CreatedDate { get; set; }
     public string UpdatedBy { get; set; }
@@ -72,12 +77,17 @@ public sealed class ZoneService
                                      FROM Master.ProductionZones z LEFT JOIN Master.LineSideStores s ON s.StoreID = z.StoreID ";
     private static string StationSql => @"SELECT w.StationID AS Id, w.ZoneID AS ZoneId, z.ZoneCode AS Zone, w.StationCode AS Code, w.StationName AS Name, w.MachineCode AS Machine, "
                                         + (DbSchema.HasEquipment ? "(SELECT TOP 1 m.MachineName FROM Master.Machines m WHERE m.MachineCode = w.MachineCode)" : "CAST(NULL AS NVARCHAR(200))") + @" AS MachineName,
-                                            w.Operators, w.Status, w.CreatedBy, w.CreatedDate, w.UpdatedBy, w.UpdatedDate
+                                            w.Operators, w.Status, "
+                                        + (DbSchema.HasStationStores
+                                            ? "w.StoreID AS StoreId, (SELECT x.StoreCode FROM Master.LineSideStores x WHERE x.StoreID = w.StoreID) AS StoreCode, w.FinalID AS FinalId, (SELECT x.StoreCode FROM Master.LineSideStores x WHERE x.StoreID = w.FinalID) AS FinalCode, "
+                                            : "CAST(NULL AS INT) AS StoreId, CAST(NULL AS NVARCHAR(50)) AS StoreCode, CAST(NULL AS INT) AS FinalId, CAST(NULL AS NVARCHAR(50)) AS FinalCode, ")
+                                        + @"w.CreatedBy, w.CreatedDate, w.UpdatedBy, w.UpdatedDate
                                      FROM Master.Workstations w JOIN Master.ProductionZones z ON z.ZoneID = w.ZoneID ";
     private static string StoreSql => @"SELECT s.StoreID AS Id, s.StoreCode AS Code, s.StoreName AS Name, s.Status, "
                                       + (DbSchema.HasStoreChain
                                           ? "s.StoreType AS Type, s.NextStoreID AS NextId, n.StoreCode AS NextCode, n.StoreName AS NextName, (SELECT COUNT(1) FROM Master.LineSideStores p WHERE p.NextStoreID = s.StoreID) AS UsedBy, "
-                                          : "N'LINESIDE' AS Type, CAST(NULL AS INT) AS NextId, CAST(NULL AS NVARCHAR(50)) AS NextCode, CAST(NULL AS NVARCHAR(200)) AS NextName, 0 AS UsedBy, ")
+                                          + (DbSchema.HasStationStores ? "(SELECT COUNT(1) FROM Master.Workstations w WHERE w.StoreID = s.StoreID OR w.FinalID = s.StoreID) AS Stations, " : "0 AS Stations, ")
+                                          : "N'LINESIDE' AS Type, CAST(NULL AS INT) AS NextId, CAST(NULL AS NVARCHAR(50)) AS NextCode, CAST(NULL AS NVARCHAR(200)) AS NextName, 0 AS UsedBy, 0 AS Stations, ")
                                       + @"(SELECT COUNT(1) FROM Master.ProductionZones z WHERE z.StoreID = s.StoreID) AS Zones,
                                              s.CreatedBy, s.CreatedDate, s.UpdatedBy, s.UpdatedDate
                                       FROM Master.LineSideStores s " + (DbSchema.HasStoreChain ? "LEFT JOIN Master.LineSideStores n ON n.StoreID = s.NextStoreID " : "");
@@ -126,12 +136,13 @@ public sealed class ZoneService
     public void SaveStation(int id, StationRow r, string uid)
     {
         using var c = Conn();
-        var p = new { id, r.ZoneId, r.Code, r.Name, r.Machine, r.Operators, r.Status, uid };
+        var p = new { id, r.ZoneId, r.Code, r.Name, r.Machine, r.Operators, r.Status, r.StoreId, r.FinalId, uid };
+        bool ss = DbSchema.HasStationStores;
         if (id == 0)
-            c.Execute(@"INSERT INTO Master.Workstations (ZoneID, StationCode, StationName, MachineCode, Operators, Status, CreatedBy, UpdatedBy)
-                        VALUES (@ZoneId, @Code, @Name, @Machine, @Operators, @Status, @uid, @uid)", p);
+            c.Execute(@"INSERT INTO Master.Workstations (ZoneID, StationCode, StationName, MachineCode, Operators, Status, " + (ss ? "StoreID, FinalID, " : "") + @"CreatedBy, UpdatedBy)
+                        VALUES (@ZoneId, @Code, @Name, @Machine, @Operators, @Status, " + (ss ? "@StoreId, @FinalId, " : "") + "@uid, @uid)", p);
         else   // code may change: nothing else keeps the workstation code as text (นนท์ 2026-11-30)
-            c.Execute(@"UPDATE Master.Workstations SET ZoneID = @ZoneId, StationCode = @Code, StationName = @Name, MachineCode = @Machine, Operators = @Operators, Status = @Status,
+            c.Execute(@"UPDATE Master.Workstations SET ZoneID = @ZoneId, StationCode = @Code, StationName = @Name, MachineCode = @Machine, Operators = @Operators, Status = @Status, " + (ss ? "StoreID = @StoreId, FinalID = @FinalId, " : "") + @"
                                UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StationID = @id", p);
     }
 
@@ -145,6 +156,33 @@ public sealed class ZoneService
                             : "INSERT INTO Master.LineSideStores (StoreCode, StoreName, Status, CreatedBy, UpdatedBy) VALUES (@Code, @Name, @Status, @uid, @uid)", p);
         else   // type is fixed after register (the chain depends on it)
             c.Execute("UPDATE Master.LineSideStores SET StoreName = @Name, Status = @Status, " + (chain ? "NextStoreID = @NextId, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StoreID = @id", p);
+    }
+
+    /// <summary>
+    /// stock card on Store (Max-Min) for a LINE-SIDE STORE (group SIDELINE) or FINAL (group FINAL), set up like STORE-COAT (script 103):
+    /// every setting + barcode formats + Product Control layout copied, parts shared from STORE-SUB / STORE-FG (not in Master Data).
+    /// No user rights rows (Nexus.Permissions is shared with CIMS -> ACCESS CONTROL). Returns false when the code already is a stock / no template.
+    /// </summary>
+    public bool EnsureStockCard(string code, string name, string group, string uid)
+    {
+        if (!DbSchema.HasStockGroup || code.Length > 30) return false;
+        using var c = Conn();
+        c.Open();
+        using var tx = c.BeginTransaction();
+        int? src = c.ExecuteScalar<int?>("SELECT StockID FROM Nexus.Stocks WHERE StockCode = 'STORE-COAT'", transaction: tx);
+        if (src == null || c.ExecuteScalar<int>("SELECT COUNT(1) FROM Nexus.Stocks WITH (UPDLOCK, HOLDLOCK) WHERE StockCode = @code", new { code }, tx) > 0) return false;
+        string cols = c.ExecuteScalar<string>(@"SELECT STRING_AGG(QUOTENAME(name), ', ') FROM sys.columns
+            WHERE object_id = OBJECT_ID(N'Nexus.Stocks') AND is_identity = 0 AND is_computed = 0
+              AND name NOT IN (N'StockCode', N'StockName', N'SortNo', N'CreatedBy', N'CreatedDate', N'UpdatedBy', N'UpdatedDate', N'IsMain',
+                               N'PRExportPath', N'PRExcelMap', N'PRExcelStartRow', N'StockGroup', N'FlowTo')", transaction: tx);
+        int id = c.ExecuteScalar<int>($@"INSERT INTO Nexus.Stocks (StockCode, StockName, SortNo, CreatedBy, IsMain, StockGroup, FlowTo, {cols})
+            SELECT @code, @name, (SELECT ISNULL(MAX(SortNo), 0) + 1 FROM Nexus.Stocks), @by, 0, @group, NULL, {cols} FROM Nexus.Stocks WHERE StockID = @src;
+            SELECT CAST(SCOPE_IDENTITY() AS INT);", new { code, name, group, src, by = uid }, tx);
+        c.Execute("INSERT INTO Nexus.StockBarcodeFormats (StockID, FormatID) SELECT @id, FormatID FROM Nexus.StockBarcodeFormats WHERE StockID = @src", new { id, src }, tx);
+        c.Execute(@"INSERT INTO Nexus.ProductControlSettings (StockID, ColumnOrder, GroupBy, QrContent, UpdatedBy, UpdatedDate, QrFields, QrLabel, FormFields, QrSep)
+                    SELECT @id, ColumnOrder, GroupBy, QrContent, @uid, GETDATE(), QrFields, QrLabel, FormFields, QrSep FROM Nexus.ProductControlSettings WHERE StockID = @src", new { id, src, uid }, tx);
+        tx.Commit();
+        return true;
     }
 
     public void Delete(string table, string idCol, int id)

@@ -27,8 +27,8 @@ type Card = {
 };
 type Data = { canCreate: boolean; canFormats: boolean; canEdit: boolean; canOrder: boolean; stocks: Card[] };
 
-const GROUPS = [["", "STORE ( MAX - MIN )"], ["COATING", "COATING"], ["SIDELINE", "STORE SIDELINE"]] as const;
-const grp = (c: Card) => (c.stockGroup === "COATING" || c.stockGroup === "SIDELINE" ? c.stockGroup : "");
+const GROUPS = [["", "STORE ( MAX - MIN )"], ["COATING", "SUBCONTRACT STORE"], ["SIDELINE", "STORE SIDELINE"], ["FINAL", "FINAL"]] as const;
+const grp = (c: Card) => (c.stockGroup === "COATING" || c.stockGroup === "SIDELINE" || c.stockGroup === "FINAL" ? c.stockGroup : "");
 
 // 🏬 การ์ดคลัง (StockCardsView) - คลิกการ์ด = เปิดตารางของคลังนั้น
 export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
