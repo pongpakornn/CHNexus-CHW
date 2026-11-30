@@ -73,6 +73,10 @@ export type FlowStore = { code: string; name: string | null; type: "LINESIDE" | 
 export type Formula = { id: number; name: string; roundMode: "UP" | "NEAREST" | "DOWN"; allowancePct: number; isDefault: boolean; used: number; updatedBy: string | null; updatedDate: string };
 /** flow point = every workstation of the zone (parallel) */
 export const ALL_STATIONS = "ALL";
+export const STEP_LINESIDE = "LINE-SIDE STORE";
+export const STEP_FINAL = "FINAL";
+/** a flow step whose zone is STEP_LINESIDE / STEP_FINAL is a store step (point = store code) */
+export const storeStepType = (zone: string): "LINESIDE" | "FINAL" | null => (zone === STEP_LINESIDE ? "LINESIDE" : zone === STEP_FINAL ? "FINAL" : null);
 export type KanbanData = {
   can: { add: boolean; edit: boolean; delete: boolean };
   kanbans: Kanban[];
@@ -158,7 +162,7 @@ export function FlowChips({ steps }: { steps: Step[] }) {
   return (
     <span className="kb-flow">
       {steps.map((s, i) => (
-        <span key={i} className={`kb-chip ${i === 0 ? "is-first" : ""}`} title={`ZONE ${s.zone}`}>
+        <span key={i} className={`kb-chip ${i === 0 ? "is-first" : ""}`} title={storeStepType(s.zone) ? s.zone : `ZONE ${s.zone}`}>
           <b>{i + 1}</b>
           {s.point === ALL_STATIONS ? `${s.zone} · ทุกสถานี` : s.point}
         </span>
@@ -254,21 +258,29 @@ export function KanbanCard({ k, stage }: { k: { code: string; partId: number | n
 
 /** flow step editor: N update points, each = ZONE + point (machine code of that zone or typed) */
 export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { steps: Step[]; onChange: (s: Step[]) => void; options: KanbanData["options"]; disabled?: boolean; max?: number }) {
-  const zoneOpts = useMemo(() => options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined })), [options.zones, options.zoneInfo]);
+  const zoneOpts = useMemo(() => {
+    const base = options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined }));
+    const has = (t: "LINESIDE" | "FINAL") => options.stores?.some((x) => x.type === t);
+    return [...base, ...(has("LINESIDE") ? [{ value: STEP_LINESIDE, label: STEP_LINESIDE, sub: "สโตร์ข้างไลน์ (ขั้นตอนหลังผลิต)" }] : []), ...(has("FINAL") ? [{ value: STEP_FINAL, label: STEP_FINAL, sub: "จุด FINAL" }] : [])];
+  }, [options.zones, options.zoneInfo, options.stores]);
   // point of a zone: ALL workstations (parallel) · one workstation · a machine of the zone · points used before
   const pointOpts = useCallback(
-    (zone: string) => {
+    (zone: string, prevZone?: string) => {
+      const sType = storeStepType(zone);
+      if (sType) {
+        // stores of this type; the ones used by the previous step's workstations first
+        const mine = new Set(options.stations.filter((x) => x.zone === prevZone).map((x) => (sType === "FINAL" ? x.final : x.store)).filter(Boolean));
+        return (options.stores ?? [])
+          .filter((x) => x.type === sType)
+          .sort((a, b) => Number(mine.has(b.code)) - Number(mine.has(a.code)))
+          .map((x) => ({ value: x.code, label: x.code, sub: [x.name, mine.has(x.code) ? "ใช้กับสถานีก่อนหน้า" : null].filter(Boolean).join(" · ") }));
+      }
       const st = options.stations.filter((x) => x.zone === zone);
       const all = st.length ? [{ value: ALL_STATIONS, label: "ALL · ทุกสถานีงานในโซน", sub: `${st.length} สถานี · ${st.reduce((a, x) => a + x.operators, 0)} คน` }] : [];
       const ws = st.map((x) => ({ value: x.code, label: x.code, sub: ["สถานีงาน", x.name, x.machine, `${x.operators} คน`].filter(Boolean).join(" · ") }));
       const m = options.machines.filter((x) => (!zone || x.zone === zone) && !ws.some((w) => w.value === x.code)).map((x) => ({ value: x.code, label: x.code, sub: ["เครื่องจักร", x.name, x.type].filter(Boolean).join(" · ") }));
-      // LINE-SIDE STORE / FINAL: the ones this zone's workstations use first, then the rest
-      const mine = new Set(st.flatMap((x) => [x.store, x.final]).filter(Boolean));
-      const stores = [...(options.stores ?? [])]
-        .sort((a, b) => Number(a.type === "FINAL") - Number(b.type === "FINAL") || Number(mine.has(b.code)) - Number(mine.has(a.code)))
-        .map((x) => ({ value: x.code, label: x.code, sub: [x.type === "FINAL" ? "FINAL" : "LINE-SIDE STORE", x.name, mine.has(x.code) ? "ใช้ในโซนนี้" : null].filter(Boolean).join(" · ") }));
-      const used = [...all, ...ws, ...m, ...stores];
-      const extra = options.points.filter((p) => p !== ALL_STATIONS && !used.some((x) => x.value === p)).map((p) => ({ value: p, label: p }));
+      const used = [...all, ...ws, ...m];
+      const extra = options.points.filter((p) => p !== ALL_STATIONS && !options.stores?.some((x) => x.code === p) && !used.some((x) => x.value === p)).map((p) => ({ value: p, label: p }));
       return [...used, ...extra];
     },
     [options],
@@ -285,14 +297,14 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { s
             <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
               <ComboBox
                 value={s.zone}
-                onChange={(v) => set(i, { zone: v, ...(v !== s.zone && s.point === ALL_STATIONS ? { point: "" } : {}) })}
+                onChange={(v) => set(i, { zone: v, ...(v !== s.zone && (s.point === ALL_STATIONS || !!storeStepType(v) !== !!storeStepType(s.zone)) ? { point: "" } : {}) })}
                 options={zoneOpts}
                 free={options.zoneMaster ? undefined : up}
                 disabled={disabled}
                 ariaLabel={`ZONE จุดที่ ${i + 1}`}
                 placeholder={options.zoneMaster ? (zoneOpts.length ? "เลือก ZONE" : "ยังไม่มี ZONE · เพิ่มที่ Master Data") : "เลือก / พิมพ์ ZONE"}
               />
-              <ComboBox value={s.point} onChange={(v) => set(i, { point: v })} options={pointOpts(s.zone)} free={free} disabled={disabled} ariaLabel={`สถานีงาน / เครื่องจักร จุดที่ ${i + 1}`} placeholder={s.zone ? "เลือกสถานีงาน / เครื่องจักร / LINE-SIDE STORE / FINAL" : "เลือก ZONE ก่อน"} mono />
+              <ComboBox value={s.point} onChange={(v) => set(i, { point: v })} options={pointOpts(s.zone, steps[i - 1]?.zone)} free={storeStepType(s.zone) ? undefined : free} disabled={disabled} ariaLabel={`สถานีงาน / เครื่องจักร จุดที่ ${i + 1}`} placeholder={storeStepType(s.zone) ? `เลือก ${s.zone}` : s.zone ? "เลือกสถานีงาน / เครื่องจักร" : "เลือก ZONE ก่อน"} mono />
             </div>
             {!disabled && steps.length > 1 && (
               <button type="button" className="kb-step-x" aria-label={`ลบจุดที่ ${i + 1}`} onClick={() => onChange(steps.filter((_, j) => j !== i))}>

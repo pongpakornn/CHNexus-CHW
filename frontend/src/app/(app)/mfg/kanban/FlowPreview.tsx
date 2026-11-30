@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { FlowDiagram, type FlowColumn, type FlowNode } from "@/components/flow/FlowDiagram";
 import { Modal } from "@/components/modals/Modal";
-import { ALL_STATIONS, n0, PartImg, type Kanban, type KanbanData, type Step } from "./shared";
+import { ALL_STATIONS, n0, PartImg, storeStepType, type Kanban, type KanbanData, type Step } from "./shared";
 
 // 👁 KANBAN › PREVIEW FLOW: Kanban Post -> each flow step (ALL = every workstation of the zone in parallel) -> Line-side Store of the last zone
 const C = { kanban: "#7c3aed", station: "#2563eb", machine: "#0891b2", store: "#15803d", final: "#d97706", none: "#94a3b8" };
@@ -48,10 +48,10 @@ export function flowColumns(k: Pick<Kanban, "code" | "partId" | "partA" | "name"
       ];
     }
     const z = info(s.zone);
-    cols.push({ key: `s${i}`, label: `${i + 1} · ZONE ${s.zone || "-"}`, sub: z?.name ?? (s.point === ALL_STATIONS ? `${nodes.length} สถานีทำงานขนานกัน` : undefined), nodes });
+    cols.push({ key: `s${i}`, label: `${i + 1} · ${storeStepType(s.zone) ? s.zone : `ZONE ${s.zone || "-"}`}`, sub: (storeStepType(s.zone) ? options.stores?.find((x) => x.code === s.point)?.name : z?.name) ?? (s.point === ALL_STATIONS ? `${nodes.length} สถานีทำงานขนานกัน` : undefined), nodes });
   });
   // a flow that already goes through a LINE-SIDE STORE / FINAL ends there (no extra zone store column)
-  if (steps.some((s) => options.stores?.some((x) => x.code === s.point))) return cols;
+  if (steps.some((s) => storeStepType(s.zone) || options.stores?.some((x) => x.code === s.point))) return cols;
   const last = info(steps.at(-1)?.zone ?? "");
   cols.push({
     key: "store",

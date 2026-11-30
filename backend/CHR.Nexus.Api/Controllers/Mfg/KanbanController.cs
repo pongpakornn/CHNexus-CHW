@@ -167,7 +167,10 @@ public sealed class KanbanController : AppController
         if (steps.Count > 20) return (steps, "FLOW กำหนดได้ไม่เกิน 20 จุด");
         int bad = steps.FindIndex(s => s.Zone == null || s.Point == null);
         if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: กรุณาเลือก ZONE และสถานีงาน / เครื่องจักรให้ครบ");
-        bad = steps.FindIndex(s => !ZoneService.ZoneExists(s.Zone));
+        // a step is a production zone, or LINE-SIDE STORE / FINAL with one of those stores as its point
+        bad = steps.FindIndex(s => ZoneService.IsStoreStep(s.Zone) && !ZoneService.StoreStepOk(s.Zone, s.Point));
+        if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: ไม่พบ {steps[bad].Zone} \"{steps[bad].Point}\" ใน Zone & Workstation Information (หรือปิดใช้งานอยู่)");
+        bad = steps.FindIndex(s => !ZoneService.IsStoreStep(s.Zone) && !ZoneService.ZoneExists(s.Zone));
         return bad >= 0 ? (steps, $"จุดที่ {bad + 1}: ไม่พบ ZONE \"{steps[bad].Zone}\" ใน Master Data › Zone & Workstation Information") : (steps, null);
     }
 

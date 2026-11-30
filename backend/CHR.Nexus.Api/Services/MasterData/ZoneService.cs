@@ -120,6 +120,16 @@ public sealed class ZoneService
         return c.QueryFirstOrDefault("SELECT StockCode AS code, StockName AS name FROM Nexus.Stocks WHERE StockCode = 'STORE-FG'");
     }
 
+    /// <summary>Kanban flow step "LINE-SIDE STORE" / "FINAL" (นนท์ 2026-11-30): its point must be an ACTIVE store of that type</summary>
+    public static bool IsStoreStep(string zone) => zone is "LINE-SIDE STORE" or "FINAL";
+    public static bool StoreStepOk(string zone, string point)
+    {
+        if (!DbSchema.HasStoreChain || string.IsNullOrEmpty(point)) return false;
+        using var c = Conn();
+        return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.LineSideStores WHERE StoreCode = @point AND Status = 'ACTIVE' AND StoreType = @type",
+                                    new { point, type = zone == "FINAL" ? "FINAL" : "LINESIDE" }) > 0;
+    }
+
     public bool MachineExists(string code)
     {
         if (!DbSchema.HasEquipment) return true;
