@@ -12,8 +12,9 @@ import { api } from "@/lib/api";
 import { stockIcon, tileStyle } from "@/lib/stockIcons";
 import { useLive } from "@/lib/live";
 import { mergeList } from "@/lib/liveRows";
+import { GROUPS, groupOf } from "../store/StockCards";
 
-type StockRow = { stkId: number; code: string; name: string; stockType: string | null; items: number; maxCount: number; minCount: number };
+type StockRow = { stkId: number; code: string; name: string; stockType: string | null; stockGroup?: string | null; items: number; maxCount: number; minCount: number };
 type Cards = { stocks: StockRow[]; totals: { stocks: number; items: number; max: number; min: number }; time: string; canStore: boolean };
 type Charts = { month: string; year: number; customers: { name: string; amount: number; percentage: number }[]; months: (MonthPoint & { month: number })[] };
 type Kind = "STOCK" | "PRODUCT" | "MAX" | "MIN";
@@ -231,8 +232,21 @@ export default function DashboardPage() {
               </div>
               <div className={`fold ${folded ? "is-closed" : ""}`} inert={folded}>
                 <div>
-                  <div key={kind} className="view-in grid gap-3 border-t border-line/60 p-4 sm:grid-cols-2 xl:grid-cols-3">
-                    {cards.stocks.map((s, i) => {
+                  <div key={kind} className="view-in grid gap-5 border-t border-line/60 p-4">
+                  {/* grouped like Store (Max-Min): STORE (MAX-MIN) · SUBCONTRACT STORE · STORE SIDELINE · FINAL */}
+                  {GROUPS.map(([g, label]) => {
+                    const rows = cards.stocks.map((s, i) => [s, i] as const).filter(([s]) => groupOf(s.stockGroup) === g);
+                    if (rows.length === 0) return null;
+                    return (
+                  <section key={g || "main"}>
+                    {cards.stocks.some((s) => groupOf(s.stockGroup)) && (
+                      <div className="mb-2.5 flex items-center gap-2">
+                        <h4 className="text-xs font-extrabold uppercase tracking-wide text-[#1f2350]">{label}</h4>
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-primary">{rows.length}</span>
+                      </div>
+                    )}
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {rows.map(([s, i]) => {
                       const [ic, col] = stockIcon(s.code, i, s.stockType);
                       return (
                         <button
@@ -262,6 +276,10 @@ export default function DashboardPage() {
                         </button>
                       );
                     })}
+                  </div>
+                  </section>
+                    );
+                  })}
                   </div>
                 </div>
               </div>
