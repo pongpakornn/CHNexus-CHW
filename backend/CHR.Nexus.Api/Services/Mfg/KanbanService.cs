@@ -34,7 +34,11 @@ public sealed class KanbanRow
     public string UpdatedBy { get; set; }
     public DateTime UpdatedDate { get; set; }
     public List<KStep> Steps { get; set; } = new();
+    /// <summary>current stock of the part in the LINE-SIDE STORE(s) of this flow (นนท์ 2026-11-30: "ยอด Stock Side Line ปัจจุบัน")</summary>
+    public List<SideLineQty> SideLine { get; set; } = new();
 }
+
+public sealed record SideLineQty(string Code, string Name, decimal Qty, bool HasStock);
 
 public sealed class KOrderRow
 {
@@ -113,6 +117,25 @@ public sealed class KanbanService
         var steps = c.Query<StepRow>("SELECT KanbanID AS Id, Seq, Zone, Point FROM Kanban.FlowSteps WHERE @id IS NULL OR KanbanID = @id ORDER BY KanbanID, Seq", new { id })
                      .ToLookup(s => s.Id);
         foreach (var r in rows) r.Steps = steps[r.Id].Select(s => new KStep(s.Zone, s.Point)).ToList();
+        if (DbSchema.HasStoreChain && DbSchema.HasStationStores)
+        {
+            // line-side stores of the flow: a step that IS a line-side store + the store of each workstation the flow passes
+            // (point = workstation code, or ALL = every active workstation of that zone) · qty = the part in that stock (Nexus.Stocks code = store code)
+            var side = c.Query<(int Id, string Code, string Name, decimal? Qty, bool HasStock)>(@"
+                WITH pts AS (
+                    SELECT f.KanbanID, ls.StoreID FROM Kanban.FlowSteps f JOIN Master.LineSideStores ls ON ls.StoreCode = f.Point AND ls.StoreType = 'LINESIDE'
+                    UNION SELECT f.KanbanID, w.StoreID FROM Kanban.FlowSteps f JOIN Master.Workstations w ON w.StationCode = f.Point WHERE w.StoreID IS NOT NULL
+                    UNION SELECT f.KanbanID, w.StoreID FROM Kanban.FlowSteps f JOIN Master.ProductionZones z ON z.ZoneCode = f.Zone
+                          JOIN Master.Workstations w ON w.ZoneID = z.ZoneID AND w.Status = 'ACTIVE' WHERE f.Point = 'ALL' AND w.StoreID IS NOT NULL)
+                SELECT p.KanbanID, ls.StoreCode, ls.StoreName, ps.Quantity, CAST(CASE WHEN st.StockID IS NULL THEN 0 ELSE 1 END AS BIT)
+                FROM pts p JOIN Master.LineSideStores ls ON ls.StoreID = p.StoreID
+                JOIN Kanban.Kanbans k ON k.KanbanID = p.KanbanID
+                LEFT JOIN Nexus.Stocks st ON st.StockCode = ls.StoreCode
+                LEFT JOIN Nexus.PartStocks ps ON ps.StockID = st.StockID AND ps.PartID = k.PartID
+                WHERE @id IS NULL OR p.KanbanID = @id
+                ORDER BY p.KanbanID, ls.StoreCode", new { id }).ToLookup(x => x.Id);
+            foreach (var r in rows) r.SideLine = side[r.Id].Select(x => new SideLineQty(x.Code, x.Name, x.Qty ?? 0, x.HasStock)).ToList();
+        }
         return rows;
     }
 
