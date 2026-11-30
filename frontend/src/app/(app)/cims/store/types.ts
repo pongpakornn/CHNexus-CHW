@@ -19,7 +19,7 @@ export type Stock = {
   thirdButtonText: string;
   cardStyleSetting: string | null;
   stockType: string | null;
-  /** null = STORE (MAX-MIN) · "COATING" · "SIDELINE" */
+  /** null = STORE (MAX-MIN) · "COATING" (SUBCONTRACT STORE) · "SIDELINE" · "FINAL" */
   stockGroup?: string | null;
   /** comma-separated stock codes whose parts this stock shares ("STORE-SUB,STORE-FG"); null = none */
   sharePartsFrom?: string | null;

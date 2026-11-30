@@ -21,6 +21,7 @@ import { ChoiceCard, Glyph, GLYPH } from "@/components/buttons/ChoiceCard";
 import { PickingExport, type PickingReq } from "./PickingExport";
 import { stockIcon } from "@/lib/stockIcons";
 import { api, download, upload } from "@/lib/api";
+type SharedMenu = { stkId: number; sharePartsFrom?: string | null };
 import { useDebounced } from "@/lib/useDebounced";
 import { useLive } from "@/lib/live";
 import { AdminModal } from "./AdminModal";
@@ -163,8 +164,11 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   }, []);
 
   useEffect(() => {
-    api<Meta>("/products/meta")
-      .then((raw) => {
+    // stocks that share another stock's parts (sharePartsFrom) are not Master Data stocks: hide them
+    Promise.all([api<Meta>("/products/meta"), api<SharedMenu[]>("/masterdata/menu").catch(() => [] as SharedMenu[])])
+      .then(([raw0, menu]) => {
+        const shared = new Set(menu.filter((x) => x.sharePartsFrom).map((x) => x.stkId));
+        const raw: Meta = { ...raw0, stocks: raw0.stocks.filter((s) => !shared.has(s.stkId)) };
         const m: Meta = type ? { ...raw, canAll: false, stocks: raw.stocks.filter((s) => (s.stockType ?? "OTHER").toUpperCase() === type) } : raw;
         const pick = (id: number | null | undefined) => (id != null && m.stocks.some((s) => s.stkId === id) ? id : null);
         const first = type ? (pick(stk) ?? pick(m.savedFilter) ?? m.stocks[0]?.stkId ?? null) : m.savedFilter;

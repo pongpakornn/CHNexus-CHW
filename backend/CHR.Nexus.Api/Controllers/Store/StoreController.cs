@@ -127,7 +127,7 @@ public sealed class StoreController : AppController
         s.GroupBy = s.GroupBy is "CUSTOMER" or "SUPPLIER" || (s.GroupBy == "MATERIAL" && DbSchema.HasStoreGroupMaterial) || (s.GroupBy == "STEEL" && DbSchema.HasStoreGroupSteel) ?s.GroupBy : "CATEGORY";
         if (!new[] { "KG", "PCS", "SHEET", "BOX", "COIL", "UNIT" }.Contains(s.MaxMinBasis)) s.MaxMinBasis = "UNIT";
         s.CountUnit = s.CountUnit is "LOT" or "TAG" ? s.CountUnit : null;   // COIL = default (NULL)
-        s.StockGroup = s.StockGroup is "COATING" or "SIDELINE" ? s.StockGroup : null;   // NULL = STORE (MAX-MIN)
+        s.StockGroup = s.StockGroup is "COATING" or "SIDELINE" or "FINAL" ? s.StockGroup : null;   // NULL = STORE (MAX-MIN) · COATING = SUBCONTRACT STORE · FINAL (script 103)
         s.FlowTo = (s.FlowTo ?? "").Trim().ToUpperInvariant(); if (s.FlowTo.Length == 0 || s.FlowTo == code.ToUpperInvariant()) s.FlowTo = null;   // next stock of a flow (script 89)
         if (!usesSupplier) s.FormatIds = new List<int>();
         // ประเภทคลัง (ไอคอนบนเว็บ): คลังใหม่ต้องเลือก · คลังเดิมที่ยังไม่มีค่า = ดูจากรหัสคลังเหมือนเดิม
