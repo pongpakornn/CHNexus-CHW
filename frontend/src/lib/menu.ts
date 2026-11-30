@@ -271,7 +271,7 @@ const WOF_ITEMS: MenuItem[] = [
 const MIFC_PERM = "pcMifc";
 const MIFC_ITEMS: MenuItem[] = [
   { href: "/pc/mifc", label: "MIFC SYSTEMS", title: "PC • MIFC SYSTEMS", icon: "/icons/ForecastOrder.png", can: MIFC_PERM },
-  { href: "/pc/mifc/tools", label: "เครื่องมือ", title: "PC • MIFC • เครื่องมือ", icon: "/icons/management.png", can: MIFC_PERM },
+  { href: "/pc/mifc/tools", label: "TOOLKIT", title: "PC • MIFC • TOOLKIT", icon: "/icons/management.png", can: MIFC_PERM },
   { href: "/pc/mifc/guide", label: "คู่มือ", title: "PC • MIFC • คู่มือ", icon: "/icons/Systems.png", can: MIFC_PERM },
 ];
 

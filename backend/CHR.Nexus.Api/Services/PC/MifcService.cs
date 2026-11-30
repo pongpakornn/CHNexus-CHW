@@ -28,6 +28,7 @@ public class MifcChartSummary
     public string LineName { get; set; }
     public string PartNo { get; set; }
     public string PartName { get; set; }
+    public string Customer { get; set; }       // script 107
     public string ChartType { get; set; } = "";
     public string Status { get; set; } = "";
     public string Description { get; set; }
@@ -61,6 +62,7 @@ public class MifcChartRequest
     public string LineName { get; set; }
     public string PartNo { get; set; }
     public string PartName { get; set; }
+    public string Customer { get; set; }
     public string ChartType { get; set; }
     public string Description { get; set; }
 }
@@ -113,7 +115,7 @@ public sealed class MifcService
     private static bool IsDup(SqlException e) => e.Number is 2601 or 2627;
 
     private const string Who = "COALESCE(NULLIF(LTRIM({0}.FullName), ''), {1})";
-    private static readonly string SummaryCols = $@"c.Id, c.Code, c.Name, c.LineName, c.PartNo, c.PartName, c.ChartType, c.Status, c.Description,
+    private static string SummaryCols => $@"c.Id, c.Code, c.Name, c.LineName, c.PartNo, c.PartName, {(DbSchema.HasMifcCustomer ? "c.Customer" : "CAST(NULL AS NVARCHAR(50)) AS Customer")}, c.ChartType, c.Status, c.Description,
         c.NodeCount, c.EdgeCount, c.Version, {string.Format(Who, "cu", "c.CreatedBy")} AS CreatedBy, c.CreatedAt,
         {string.Format(Who, "uu", "c.UpdatedBy")} AS UpdatedBy, c.UpdatedAt";
     private const string ChartFrom = @" FROM Mifc.Charts c LEFT JOIN Nexus.Users cu ON cu.UserID = c.CreatedBy LEFT JOIN Nexus.Users uu ON uu.UserID = c.UpdatedBy";
@@ -160,7 +162,7 @@ public sealed class MifcService
 
     // ------------------------------------------------------------------ charts: commands
 
-    private sealed record Meta(string Code, string Name, string LineName, string PartNo, string PartName, string ChartType, string Description);
+    private sealed record Meta(string Code, string Name, string LineName, string PartNo, string PartName, string ChartType, string Description, string Customer);
 
     private static Meta Validate(MifcChartRequest r, string defaultType)
     {
@@ -168,11 +170,27 @@ public sealed class MifcService
         string name = Clean(r.Name) ?? throw Bad("กรุณากรอกชื่อแผนภูมิ (NAME)");
         Max("NAME", name, 200);
         string code = Clean(r.Code), line = Clean(r.LineName), pno = Clean(r.PartNo), pname = Clean(r.PartName), desc = Clean(r.Description);
+        string cust = Clean(r.Customer); Max("CUSTOMER", cust, 50);
         Max("CODE", code, 50); Max("LINE", line, 200); Max("PART NO", pno, 200); Max("PART NAME", pname, 200); Max("DESCRIPTION", desc, 1000);
         string type = defaultType;
         if (!string.IsNullOrWhiteSpace(r.ChartType))
             type = MifcRules.Normalize(r.ChartType, MifcRules.ChartTypes) ?? throw Bad($"CHART TYPE ต้องเป็น {string.Join(" / ", MifcRules.ChartTypes)}");
-        return new Meta(code, name, line, pno, pname, type, desc);
+        return new Meta(code, name, line, pno, pname, type, desc, cust);
+    }
+
+    /// <summary>parts of STORE-FG + STORE-SUB for ADD / EDIT MIFC (customer -> part no / product name pick) · read only</summary>
+    public List<dynamic> Parts()
+    {
+        using var c = Conn();
+        return c.Query(@"SELECT p.PartID AS id, COALESCE(NULLIF(LTRIM(RTRIM(p.PartNumber)), ''), NULLIF(LTRIM(RTRIM(p.PartA)), ''), NULLIF(LTRIM(RTRIM(p.PartB)), ''), p.PartCode) AS partNo,
+                                 ISNULL(LTRIM(RTRIM(p.Description)), '') AS name, ISNULL(LTRIM(RTRIM(p.Customer)), '') AS customer,
+                                 STRING_AGG(CASE s.StockCode WHEN 'STORE-FG' THEN 'FG' ELSE 'SUB' END, '/') WITHIN GROUP (ORDER BY s.StockCode) AS stock
+                          FROM Nexus.Parts p WITH (NOLOCK)
+                          JOIN Nexus.PartStocks ps WITH (NOLOCK) ON ps.PartID = p.PartID
+                          JOIN Nexus.Stocks s WITH (NOLOCK) ON s.StockID = ps.StockID AND s.StockCode IN ('STORE-FG', 'STORE-SUB')
+                          WHERE p.IsActive = 1
+                          GROUP BY p.PartID, p.PartNumber, p.PartA, p.PartB, p.PartCode, p.Description, p.Customer
+                          ORDER BY customer, partNo").ToList();
     }
 
     private static string Clean(string v) { v = v?.Trim(); return string.IsNullOrEmpty(v) ? null : v; }
@@ -204,6 +222,7 @@ public sealed class MifcService
                 int newId = c.ExecuteScalar<int>(@"INSERT INTO Mifc.Charts (Code, Name, LineName, PartNo, PartName, ChartType, Status, Description, Version, CreatedBy, UpdatedBy)
                     OUTPUT INSERTED.Id VALUES (@code, @Name, @LineName, @PartNo, @PartName, @ChartType, N'Draft', @Description, 1, @uid, @uid)",
                     new { code, m.Name, m.LineName, m.PartNo, m.PartName, m.ChartType, m.Description, uid }, tx);
+                if (DbSchema.HasMifcCustomer) c.Execute("UPDATE Mifc.Charts SET Customer = @cust WHERE Id = @newId", new { cust = m.Customer, newId }, tx);
                 AddHistory(c, tx, newId, 1, "created", uid);
                 return newId;
             });
@@ -245,6 +264,7 @@ public sealed class MifcService
                     OUTPUT INSERTED.Version WHERE Id = @id AND IsDeleted = 0 AND Version = @v",
                     new { m.Code, m.Name, m.LineName, m.PartNo, m.PartName, m.ChartType, m.Description, uid, id, v }, tx);
                 if (nv == null) throw Lost(c, tx, id);
+                if (DbSchema.HasMifcCustomer) c.Execute("UPDATE Mifc.Charts SET Customer = @cust WHERE Id = @id", new { cust = m.Customer, id }, tx);
                 AddHistory(c, tx, id, nv.Value, "updated", uid);
                 return 0;
             });

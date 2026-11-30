@@ -267,6 +267,9 @@ namespace Nexus.Helpers
         // script 106: PC › MIFC (Mifc.Charts / ChartHistories / Tools)
         private static bool _mifc;
         public static bool HasMifc => _mifc || (_mifc = TableExists("Mifc.Charts") == true && TableExists("Mifc.ChartHistories") == true && TableExists("Mifc.Tools") == true);
+        // script 107: Mifc.Charts.Customer
+        private static bool? _mifcCustomer;
+        public static bool HasMifcCustomer => _mifcCustomer ?? (_mifcCustomer = ColumnIn("Mifc.Charts", "Customer")) ?? false;
         public static bool HasCompanyBreaks => _breaks || (_breaks = TableExists("Master.CompanyBreaks") == true);
         // script 74: Zone & Workstation Information (Master.ProductionZones / Workstations / LineSideStores)
         public static bool HasZones => _zones || (_zones = TableExists("Master.ProductionZones") == true && TableExists("Master.Workstations") == true && TableExists("Master.LineSideStores") == true);
