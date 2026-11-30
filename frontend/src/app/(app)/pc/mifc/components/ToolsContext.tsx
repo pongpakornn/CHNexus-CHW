@@ -3,6 +3,8 @@ import { createContext, useContext, useMemo } from "react";
 import { getSymbol, SYMBOL_CATEGORIES, type SymbolCategory, type SymbolDef } from "../lib/symbols";
 import { EDGE_KINDS, getEdgeKind, type EdgeKindDef } from "../lib/edges";
 import { useMifcTools } from "../lib/tools";
+import type { TokenKind } from "../lib/types";
+import { TOKEN_MAP } from "../lib/tokens";
 
 // One useMifcTools() per canvas; nodes / edges / panels read the merged lists here
 // (custom + overridden tools resolve by key, unknown keys fall back to the built-in lookup).
@@ -12,6 +14,8 @@ export interface ToolsApi {
   categories: SymbolCategory[];
   symbol: (key: string) => SymbolDef;
   edge: (kind: string | undefined) => EdgeKindDef & { arrow?: boolean };
+  /** the TOOLS picture for a classic runner (truck, forklift, ...) when one was uploaded, else undefined = old drawing */
+  tokenImage: (token: TokenKind) => SymbolDef | undefined;
 }
 
 function build(symbols: SymbolDef[], edgeKinds: EdgeKindDef[]): ToolsApi {
@@ -26,6 +30,12 @@ function build(symbols: SymbolDef[], edgeKinds: EdgeKindDef[]): ToolsApi {
     // hidden built-ins still render on old charts (getSymbol fallback)
     symbol: (key) => sm.get(key) ?? getSymbol(key),
     edge: (kind) => em.get(kind ?? "") ?? getEdgeKind(kind as EdgeKindDef["kind"]),
+    tokenImage: (token) => {
+      // classic runner -> its symbol (TOKENS[].symbol); a picture uploaded in TOOLS replaces the old drawing
+      const key = TOKEN_MAP[token]?.symbol;
+      const d = key ? sm.get(key) : undefined;
+      return d?.imageUrl ? d : undefined;
+    },
   };
 }
 

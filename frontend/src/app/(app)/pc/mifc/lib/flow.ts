@@ -1,4 +1,5 @@
-import { getEdgeKind } from "./edges";
+import { MarkerType } from "@xyflow/react";
+import { getEdgeKind, type EdgeKindDef } from "./edges";
 import { getSymbol } from "./symbols";
 import {
   DEFAULT_SETTINGS,
@@ -135,4 +136,14 @@ export function parseFlow(json: string | null | undefined): FlowDocument {
   } catch {
     return emptyFlow();
   }
+}
+
+/** Arrow heads for rendering (builder + FLOW SHOW): edge colour / arrows setting, custom lines may turn the head off */
+export function withMarkers(edges: MifcEdge[], edgeOf: (kind: string | undefined) => EdgeKindDef & { arrow?: boolean }): MifcEdge[] {
+  return edges.map((e) => {
+    const def = edgeOf(e.data?.kind);
+    const marker = { type: MarkerType.ArrowClosed, color: e.data?.color || def.color, width: 18, height: 18, markerUnits: "userSpaceOnUse" };
+    const arrows = e.data?.arrows ?? (def.arrow === false ? "none" : "end");
+    return { ...e, markerEnd: arrows === "none" ? undefined : marker, markerStart: arrows === "both" ? marker : undefined };
+  });
 }
