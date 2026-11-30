@@ -9,6 +9,7 @@ export type ScanStock = {
   allowDecimal: boolean;
   countCoil: boolean;
   isLiveView: boolean;
+  stockGroup?: string | null;
   unit: string;
   codeHeader: string;
 };

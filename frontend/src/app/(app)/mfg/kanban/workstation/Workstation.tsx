@@ -108,6 +108,8 @@ export default function Workstation() {
   const qSeq = Number(params.get("seq")) || null;
   const orderId = orderSel ?? (orders?.some((o) => String(o.orderId) === qOrder) ? qOrder : null) ?? (orders?.[0] ? String(orders[0].orderId) : null);
   const seq = seqSel ?? (orderSel === null ? qSeq : null) ?? 1;
+  // opening an order without a chosen step: land on its first unfinished step (not step 1 that is already done)
+  const autoPick = useRef(qSeq === null);
   const key = `${orderId}:${seq}`;
 
   useEffect(() => {
@@ -133,6 +135,11 @@ export default function Workstation() {
       if (id !== reqId.current) return; // an older answer arrived after a newer one / after a POST
       setHeld({ key: k, data: d, off: Date.parse(d.serverNow) - Date.now() });
       setErr(null);
+      if (autoPick.current) {
+        autoPick.current = false;
+        const i = d.passedPerStep.findIndex((n) => n < d.order.cards);
+        if (i >= 0 && i + 1 !== s) setSeqSel(i + 1);
+      }
     } catch (e) {
       if (id === reqId.current) setErr({ key: k, msg: (e as Error).message });
     }
@@ -196,8 +203,11 @@ export default function Workstation() {
     const no = s.current.no;
     const d = await post("update", { result });
     if (!d) return;
-    const msg = d.queue === 0 ? (seq < d.order.steps.length ? `จุด ${seq} ครบแล้ว · ส่งไปจุดถัดไป` : "ครบทุกจุดแล้ว") : `เหลือที่จุดนี้ ${d.queue} ใบ`;
+    const next = d.queue === 0 && d.passed >= d.order.cards && seq < d.order.steps.length;
+    const msg = d.queue === 0 ? (next ? `จุด ${seq} ครบแล้ว · ไปจุดที่ ${seq + 1} กด START (F) เพื่อเริ่ม` : seq < d.order.steps.length ? `จุด ${seq} หมดคิวแล้ว` : "ครบทุกจุดแล้ว") : `เหลือที่จุดนี้ ${d.queue} ใบ`;
     toast.show(`${result} · ใบที่ ${no}/${d.order.cards}`, msg, result === "FG" ? "ok" : "error");
+    // step finished → the screen moves to the next step by itself (no need to click the chip)
+    if (next) setSeqSel(seq + 1);
   };
   const setMode = async (m: Exclude<Mode, "IDLE">, text: string, kind: "ok" | "warn" | "error", why?: string) => {
     if (await post("mode", { mode: m, reason: why })) toast.show(m, text, kind);
@@ -275,7 +285,8 @@ export default function Workstation() {
                 value={orderId}
                 onChange={(v) => {
                   setOrderSel(v);
-                  setSeqSel(1);
+                  setSeqSel(null);
+                  autoPick.current = true;
                 }}
                 options={orders.map((o) => ({ value: String(o.orderId), label: `#${o.orderId} · ${o.kanbanCode} · ${o.name}` }))}
               />

@@ -54,7 +54,7 @@ const CF_TYPES = [
 ];
 const typeName = (t: string) => (t === "SELECT" ? "DROPDOWN" : t);
 type Data = {
-  stocks: { stkId: number; code: string; name: string; count: number; stockType: string | null; isMain: boolean }[];
+  stocks: { stkId: number; code: string; name: string; count: number; stockType: string | null; isMain: boolean; sharePartsFrom?: string | null }[];
   layouts: { stkId: number; code: string; layout: Layout }[];
   columns: Opt[];
   qrFields: Opt[];
@@ -132,10 +132,10 @@ export function AdminModal({ ticked, onClose }: { ticked: number[]; onClose: (ch
     });
 
   const load = () =>
-    Promise.all([api<Data>("/products/admin"), api<{ stkId: number; sharePartsFrom?: string | null }[]>("/masterdata/menu").catch(() => [])])
-      .then(([d0, menu]) => {
+    api<Data>("/products/admin")
+      .then((d0) => {
         // stocks that share another stock's parts are not Master Data stocks
-        const shared = new Set(menu.filter((x) => x.sharePartsFrom).map((x) => x.stkId));
+        const shared = new Set(d0.stocks.filter((x) => x.sharePartsFrom).map((x) => x.stkId));
         const d: Data = { ...d0, stocks: d0.stocks.filter((s) => !shared.has(s.stkId)), layouts: d0.layouts.filter((l) => !shared.has(l.stkId)) };
         setData(d);
         setLayouts(Object.fromEntries(d.layouts.map((l) => [l.stkId, { ...l.layout, qrFields: l.layout.qrFields.includes("CODE") ? l.layout.qrFields : ["CODE", ...l.layout.qrFields] }])));
