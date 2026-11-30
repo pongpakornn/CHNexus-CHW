@@ -16,6 +16,7 @@ import { ApiError, CONFLICT_MSG, mifcApi } from "./lib/api";
 import { CHART_TYPES, type ChartInput, type ChartSummary } from "./lib/types";
 import { ChartFormModal } from "./components/ChartFormModal";
 import { StatusBadge, TypeBadge } from "./components/Badges";
+import { FlowShow } from "./components/FlowShow";
 
 // 🗂 PC › MIFC SYSTEMS (repo ChartsPage): MIFC list · search / TYPE / STATUS · 50 per page · phone = cards (data-table)
 //   row click / 👁 = open canvas · ✏ = edit header · 🗑 = delete (soft) · rights from me.can (server checks again)
@@ -37,6 +38,7 @@ export default function MifcSystemsPage() {
   const [page, setPage] = useState(0);
   const [form, setForm] = useState<{ chart: ChartSummary | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState<number | null>(null); // 👁 FLOW SHOW
   const [formError, setFormError] = useState<string | null>(null);
 
   const load = useCallback(
@@ -197,7 +199,7 @@ ${e.message}` : (e as Error).message);
                       </td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <RowActions>
-                          <RowAction kind="view" onClick={() => open(c)} />
+                          <RowAction kind="view" title="FLOW SHOW" onClick={() => setShow(c.id)} />
                           {can.pcMifcEdit && <RowAction kind="edit" onClick={() => (setFormError(null), setForm({ chart: c }))} />}
                           {can.pcMifcDelete && <RowAction kind="delete" onClick={() => remove(c)} />}
                         </RowActions>
@@ -212,6 +214,7 @@ ${e.message}` : (e as Error).message);
         )}
       </Card>
 
+      {show !== null && <FlowShow id={show} canEdit={!!can.pcMifcEdit} onClose={() => setShow(null)} />}
       {form && <ChartFormModal chart={form.chart} busy={busy} error={formError} onSubmit={submit} onClose={() => setForm(null)} />}
     </PageBody>
   );

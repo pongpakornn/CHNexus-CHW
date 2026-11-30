@@ -185,7 +185,7 @@ function MifcEdgeComponent(props: EdgeProps<MifcEdgeType>) {
           color={color}
           width={width}
           token={token}
-          tokenDef={data?.tokenSymbol ? tools.symbol(data.tokenSymbol) : undefined}
+          tokenDef={data?.tokenSymbol ? tools.symbol(data.tokenSymbol) : tools.tokenImage(token)}
           paused={run.status === "paused"}
         />
       )}

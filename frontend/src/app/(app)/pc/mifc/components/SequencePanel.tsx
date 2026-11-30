@@ -176,7 +176,7 @@ export function SequencePanel({
                     <span className={clsx("flex h-6 min-w-6 items-center justify-center rounded-full text-[11px] font-extrabold text-white transition", isActive ? "scale-110 bg-accent" : "bg-gray-800")}>
                       {e.data?.order}
                     </span>
-                    {e.data?.tokenSymbol ? <SymbolPreview def={tools.symbol(e.data.tokenSymbol)} size={22} /> : <TokenIcon token={resolveToken(e.data?.token, e.data?.kind)} size={22} />}
+                    {(() => { const img = e.data?.tokenSymbol ? tools.symbol(e.data.tokenSymbol) : tools.tokenImage(resolveToken(e.data?.token, e.data?.kind)); return img ? <SymbolPreview def={img} size={22} /> : <TokenIcon token={resolveToken(e.data?.token, e.data?.kind)} size={22} />; })()}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-gray-800">
                         {label(e.source)} <span className="text-gray-400">→</span> {label(e.target)}

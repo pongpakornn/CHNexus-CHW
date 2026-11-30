@@ -11,7 +11,6 @@ import {
   Controls,
   getNodesBounds,
   getViewportForBounds,
-  MarkerType,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
@@ -67,7 +66,7 @@ import { stamp } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { useUnsavedGuard } from "@/lib/useUnsavedGuard";
 import { ApiError, CONFLICT_MSG, mifcApi as api } from "../lib/api";
-import { createEdge, createNode, newId, parseFlow, serializeFlow } from "../lib/flow";
+import { createEdge, createNode, newId, parseFlow, serializeFlow, withMarkers } from "../lib/flow";
 import { autoNumber, compactSequence, getSequence, getStepGroups, moveStep, runWithPrevious, setInSequence, validateFlow } from "../lib/sequence";
 import { buildSampleFlow } from "../lib/template";
 import { exportFlowPdf } from "../lib/exportPdf";
@@ -827,26 +826,7 @@ function FlowBuilderInner({ chartId }: { chartId: number }) {
   }, [doSave, undo, redo, duplicateSelected]);
 
   /* ---------------- derived render data ---------------- */
-  const displayEdges = useMemo(
-    () =>
-      edges.map((e) => {
-        const def = tools.edge(e.data?.kind);
-        const marker = {
-          type: MarkerType.ArrowClosed,
-          color: e.data?.color || def.color,
-          width: 18,
-          height: 18,
-          markerUnits: "userSpaceOnUse",
-        };
-        const arrows = e.data?.arrows ?? (def.arrow === false ? "none" : "end");
-        return {
-          ...e,
-          markerEnd: arrows === "none" ? undefined : marker,
-          markerStart: arrows === "both" ? marker : undefined,
-        };
-      }),
-    [edges, tools],
-  );
+  const displayEdges = useMemo(() => withMarkers(edges, tools.edge), [edges, tools]);
 
   const editLabel = useCallback(
     (nodeId: string, label: string) => {
