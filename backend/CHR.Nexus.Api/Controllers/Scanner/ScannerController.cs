@@ -147,7 +147,11 @@ public sealed class ScannerController : ControllerBase
         var ids = (req.Ids ?? new()).Where(id => sc.Stocks.Any(s => s.StkId == id)).Distinct().ToList();
         if (sc.AssignMode)
         {
-            try { new ScannerSetupService().SaveAssignment(u.UserId, req.Auto ? sc.Stocks.Select(s => s.StkId) : ids, req.PriorityId, u.UserId, sc.AssignedDeduct); }
+            try
+            {
+                new ScannerSetupService().SaveAssignment(u.UserId, req.Auto ? sc.Stocks.Select(s => s.StkId) : ids, req.PriorityId, u.UserId, sc.AssignedDeduct);
+                LogService.WriteLog(u.UserId, "SCAN_SCOPE", "Scan stocks: " + (req.Auto ? "ALL" : string.Join(", ", sc.Stocks.Where(s => ids.Contains(s.StkId)).Select(s => s.Code))), "");
+            }
             catch (Exception ex) { return BadRequest(new { message = "บันทึกคลังที่สแกนไม่สำเร็จ\n" + CHR.Nexus.Api.Web.AppController.Safe(ex, HttpContext, _me.UserId) }); }
         }
         return Ok(new { serialized = ScannerScope.FormatScope(req.Auto, ids, req.PriorityId) });
