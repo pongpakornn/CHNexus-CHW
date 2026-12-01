@@ -1,7 +1,7 @@
 "use client";
 
 import { useReducedMotion } from "framer-motion";
-import { useMemo, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import { STATUS_COLOR, STATUS_LABEL, fmtN, type PartRow, type Tab } from "@/lib/stockIntel";
 import { Reveal } from "./IntelCharts";
 
@@ -52,7 +52,7 @@ export function pickRisk(tab: Tab, rows: PartRow[]) {
   return { total: all.length, top, stocks: ls.length };
 }
 
-export function RiskCards({ tab, rows, onOpen }: { tab: Tab; rows: PartRow[]; onOpen: (r: PartRow) => void }) {
+function RiskCardsImpl({ tab, rows, onOpen }: { tab: Tab; rows: PartRow[]; onOpen: (r: PartRow) => void }) {
   const reduce = useReducedMotion();
   const strip = useRef<HTMLDivElement>(null);
   const { total, top, stocks } = useMemo(() => pickRisk(tab, rows), [tab, rows]);
@@ -149,3 +149,6 @@ export function RiskCards({ tab, rows, onOpen }: { tab: Tab; rows: PartRow[]; on
     </section>
   );
 }
+
+// memo: the page re-renders on every filter / search keystroke; cards only change when rows change
+export const RiskCards = memo(RiskCardsImpl);
