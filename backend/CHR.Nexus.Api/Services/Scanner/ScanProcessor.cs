@@ -855,7 +855,9 @@ public sealed class ScanProcessor
         if (hits.Count > 1)
         {
             var prefer = PreferStocks(stock);
-            var found = hits.Select(h => (Hit: h, Part: _scanService.FindPart(h.Fmt, h.Codes, out _, prefer))).Where(x => x.Part != null).ToList();
+            // a label that fits several formats belongs to the one reading more fields (FG 8 fields beats SUB 7) - stable, ties keep linked-first order
+            var found = hits.Select(h => (Hit: h, Part: _scanService.FindPart(h.Fmt, h.Codes, out _, prefer))).Where(x => x.Part != null)
+                .OrderByDescending(x => x.Hit.Fmt.MinFields).ToList();
             if (found.Count > 0)
             {
                 pick = found[0].Hit;
@@ -876,7 +878,8 @@ public sealed class ScanProcessor
     private void FormatForStock(StockModel stock, ref BarcodeFormatModel fmt, ref List<string> codes, ref decimal? qty)
     {
         if (stock == null || fmt == null || stock.FormatIds.Contains(fmt.FmtId)) return;
-        var mine = _supplierHits.Where(h => stock.FormatIds.Contains(h.Fmt.FmtId)).ToList();
+        int minF = fmt.MinFields;
+        var mine = _supplierHits.Where(h => stock.FormatIds.Contains(h.Fmt.FmtId) && h.Fmt.MinFields >= minF).ToList();   // never swap to a looser format (SUB 7 fields reading an FG label)
         if (mine.Count == 0) return;
         var prefer = new List<int> { stock.StkId };
         var withPart = mine.Select(h => (Hit: h, Part: _scanService.FindPart(h.Fmt, h.Codes, out _, prefer))).Where(x => x.Part != null).ToList();
