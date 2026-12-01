@@ -2,7 +2,7 @@
 
 import { useReducedMotion } from "framer-motion";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { PillSwitch } from "@/components/charts/ChartHeader";
 import { MonthChart, type MonthPoint } from "@/components/charts/Charts";
 import { CustomerDonut } from "@/components/charts/CustomerDonut";
@@ -126,6 +126,8 @@ export default function StockIntelPage() {
   const [allStocks, setAllStocks] = useState<IntelData["stocks"]>([]);
   const [allCust, setAllCust] = useState<string[]>([]);
   const [q, setQs] = useState("");
+  // typing stays instant; the charts / tables re-filter at low priority (no stutter per keystroke)
+  const qLate = useDeferredValue(q);
   const [bucket, setBucket] = useState<string | null>(null);
   const [wh, setWh] = useState<number | null>(null);
   const [reason, setReason] = useState<string | null>(null);
@@ -182,13 +184,13 @@ export default function StockIntelPage() {
   };
 
   const rows = data?.rows;
-  const scoped = useMemo(() => (rows ?? []).filter((r) => matchSearch(r, q)), [rows, q]);
+  const scoped = useMemo(() => (rows ?? []).filter((r) => matchSearch(r, qLate)), [rows, qLate]);
   const shown = useMemo(() => {
     const t = bucket ? BUCKETS[tab][bucket]?.test : null;
     return baseRows(tab, scoped).filter((r) => (!t || t(r)) && (wh === null || r.stkId === wh) && (reason === null || r.lastReasonBase === reason));
   }, [scoped, tab, bucket, wh, reason]);
   const sortedShown = useMemo(() => sortRows(shown, COLS[tab], sort), [shown, tab, sort]);
-  const onSort = (k: string) => setSort((s) => (s.k === k ? { k, dir: (s.dir * -1) as 1 | -1 } : { k, dir: 1 }));
+  const onSort = useCallback((k: string) => setSort((s) => (s.k === k ? { k, dir: (s.dir * -1) as 1 | -1 } : { k, dir: 1 })), []);
 
   const count = (f: (r: PartRow) => boolean) => scoped.filter(f).length;
   const sum = (f: (r: PartRow) => number) => scoped.reduce((a, r) => a + f(r), 0);
@@ -616,7 +618,7 @@ function SectionNav() {
   }, []);
   const jump = (id: string) => document.getElementById(`si-${id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   return (
-    <div className="sticky top-0 z-30 -mx-1 overflow-x-auto rounded-full px-1 py-1.5 backdrop-blur-md [background:color-mix(in_srgb,var(--bg,#f3f5fb)_70%,transparent)]">
+    <div className="sticky top-0 z-30 -mx-1 overflow-x-auto rounded-full px-1 py-1.5 [background:color-mix(in_srgb,var(--bg,#f3f5fb)_92%,transparent)]">
       <PillSwitch value={sec} onChange={jump} options={[...TABS, { v: "parts", l: "PARTS" }]} label="STOCK INTELLIGENCE SECTIONS" />
     </div>
   );

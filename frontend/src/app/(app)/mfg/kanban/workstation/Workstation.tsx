@@ -225,8 +225,11 @@ export default function Workstation() {
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const onKey = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
-    if (repairOpen || busy || e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || document.querySelector("[role=dialog]")) return;
-    const k = e.key.toLowerCase();
+    // only a dialog that is really on screen blocks the keys (hidden alert markup must not)
+    const dialogOpen = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].some((d) => d.getClientRects().length > 0);
+    if (repairOpen || busy || e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || dialogOpen) return;
+    // physical key (e.code): F / N / B / M work on the Thai layout too (e.key would be ด / ื / ิ / ท)
+    const k = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
     if (k === "f") {
       e.preventDefault();
       if (mode === "IDLE") start();

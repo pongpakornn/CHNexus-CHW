@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Empty } from "@/components/layout/Page";
 import { Pager } from "@/components/tables/Pager";
 import { MOVE_LABEL, STATUS_COLOR, STATUS_LABEL, fmtN, type PartRow, type Tab } from "@/lib/stockIntel";
@@ -67,7 +67,7 @@ export function sortRows(rows: PartRow[], cols: Col[], s: { k: string; dir: 1 | 
 
 const SIZE = 100; // same page size as CIMS Store (Max-Min)
 
-export function PartTable({ tab, rows, sort, onSort, onOpen }: { tab: Tab; rows: PartRow[]; sort: { k: string; dir: 1 | -1 }; onSort: (k: string) => void; onOpen: (r: PartRow) => void }) {
+function PartTableImpl({ tab, rows, sort, onSort, onOpen }: { tab: Tab; rows: PartRow[]; sort: { k: string; dir: 1 | -1 }; onSort: (k: string) => void; onOpen: (r: PartRow) => void }) {
   const [pg, setPg] = useState({ page: 0, sig: "" });
   const [swap, setSwap] = useState<"idle" | "in">("idle");
   const boxRef = useRef<HTMLDivElement>(null);
@@ -125,3 +125,6 @@ export function PartTable({ tab, rows, sort, onSort, onOpen }: { tab: Tab; rows:
     </div>
   );
 }
+
+// memo: 100 rows x cols must not re-render when only the charts above change
+export const PartTable = memo(PartTableImpl);
