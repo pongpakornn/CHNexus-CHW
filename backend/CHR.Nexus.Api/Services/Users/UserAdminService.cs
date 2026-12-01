@@ -669,7 +669,7 @@ namespace Nexus.Services
                 foreach (var code in ValidSystemIds().Skip(Systems.Length))
                 {
                     ids.Cell(row, 1).Value = "CIMS • STOCKS"; ids.Cell(row, 2).Value = code; ids.Cell(row, 3).Value = "Stock (สิทธิ์รายคลัง)";
-                    ids.Cell(row, 4).Value = "VIEW = see the stock  •  ADD = import excel (TEMPLATE MAX-MIN / COIL)  •  EDIT = edit Max / Min / Qty  •  APPROVE (+ EDIT) = MANAGE STOCK (คลังที่นับ Coil)";
+                    ids.Cell(row, 4).Value = "VIEW = see the stock  •  ADD = import excel (TEMPLATE MAX-MIN / COIL)  •  EDIT = edit Max / Min only  •  APPROVE (+ EDIT) = edit Stock (Box) / Pcs / Qty + MANAGE STOCK (คลังที่นับ Coil)";
                     row++;
                 }
                 int idLast = Math.Max(2, row - 1);
@@ -832,8 +832,8 @@ namespace Nexus.Services
             // คลังที่นับ Coil (Material): APPROVE (+ EDIT) = ปุ่ม MANAGE STOCK (เพิ่ม Master Coil / แก้ไข / โอนย้าย / ปรับปรุงยอด / ประวัติ)
             // group = STOCK (STORE MAX-MIN) or STOCK_COATING / STOCK_SIDELINE / STOCK_FINAL (same groups as the Store page)
             list.AddRange(stocks.Select(s => Row(s.Code, $"{s.Code}  •  {s.Name}", s.Grp is "COATING" or "SIDELINE" or "FINAL" ? "STOCK_" + s.Grp : "STOCK",
-                "VIEW = see the stock (remark only)  •  ADD = import excel  •  EDIT = edit Max / Min / Qty / Stock box / pcs" +
-                (s.Coil ? "  •  APPROVE (+ EDIT) = 🧲 MANAGE STOCK button (add master coil / edit / transfer / adjust / history)" : ""))));
+                "VIEW = see the stock (remark only)  •  ADD = import excel  •  EDIT = edit Max / Min only  •  APPROVE (+ EDIT) = edit Stock (Box) / Pcs / Qty" +
+                (s.Coil ? "  •  APPROVE (+ EDIT) also = 🧲 MANAGE STOCK button (add master coil / edit / transfer / adjust / history)" : ""))));
             if (list.Count > 0) list[0].GroupTitle = "SYSTEMS";
             var firstStock = list.FirstOrDefault(r => r.Group.StartsWith("STOCK"));
             if (firstStock != null) firstStock.GroupTitle = "STOCKS";

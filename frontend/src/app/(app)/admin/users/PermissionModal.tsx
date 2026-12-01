@@ -119,7 +119,8 @@ export function PermissionModal({
     try {
       const d = await api<PermData>(`/users/${encodeURIComponent(userId)}/permissions`);
       setData(d);
-      setRows(d.rows);
+      // LEVEL 1 (ADMIN) = every right ticked automatically (นนท์ 2026-12-01) · stored when SAVE is pressed
+      setRows(d.user?.level === 1 ? d.rows.map((r) => ({ ...r, view: true, add: true, edit: true, delete: true, approve: true })) : d.rows);
       setStocks(d.scanner?.stocks ?? []);
     } catch (e) {
       toast.show("ERROR", "โหลดสิทธิ์ไม่สำเร็จ\n" + (e as Error).message, "error");
@@ -475,7 +476,7 @@ export function PermissionModal({
               <Loading />
             ) : (
               <div key={tab} className="adm-pane grid content-start gap-4">
-                {u.level === 1 && tab === "PERM" && <div className="rounded-xl bg-[#fff3e0] px-3 py-2 text-xs font-bold text-[#e65100]">LEVEL 1 (ADMIN) can see and do everything without these settings.</div>}
+                {u.level === 1 && tab === "PERM" && <div className="rounded-xl bg-[#fff3e0] px-3 py-2 text-xs font-bold text-[#e65100]">LEVEL 1 (ADMIN) · ระบบติ๊กให้ครบทุกสิทธิ์อัตโนมัติแล้ว กด SAVE เพื่อบันทึก</div>}
 
                 {tab === "PROFILE" && (
                   <>
