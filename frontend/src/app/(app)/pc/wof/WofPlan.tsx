@@ -7,7 +7,8 @@ import { Modal } from "@/components/modals/Modal";
 import { ActionMenu } from "@/components/menus/ActionMenu";
 import { DeliveryFile } from "./DeliveryFile";
 import { WofBack } from "./WofBack";
-import { WoGroup, type WoActs } from "./WoGroup";
+import { WoGroup, WofTile, SignTile, type WoActs } from "./WoGroup";
+import { Select } from "@/components/dropdowns/Select";
 import { MonthField } from "@/components/forms/MonthField";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
@@ -61,6 +62,7 @@ export default function WofPlan({ id }: { id: number }) {
   const [importing, setImporting] = useState(false);
   const [dfSeq, setDfSeq] = useState<number | null>(null); // DELIVERY FILE target W/O
   const [addWo, setAddWo] = useState(false);
+  const [tgtSeq, setTgtSeq] = useState<number | null>(null); // W/O the header EXCEL + SEND FOR SIGN act on
   const [newSeq, setNewSeq] = useState<number | null>(null); // freshly added W/O (enter animation)
   const [autoOn, setAutoOn] = useState<boolean | null>(null); // per-user AUTO switch (null = loading)
 
@@ -312,21 +314,23 @@ export default function WofPlan({ id }: { id: number }) {
     setTimeout(() => document.getElementById(`wof-wo-${r.seq}`)?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }), 150);
     setTimeout(() => setNewSeq((s) => (s === r.seq ? null : s)), 2500);
   }
-  async function flow(seq: number, path: "send" | "approve" | "reject") {
-    if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn");
+  async function flow(seq: number, path: "send" | "approve" | "reject"): Promise<boolean> {
+    if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn"), false;
     let remark = "";
-    if (path === "send" && !(await dlg.confirm({ title: "SEND FOR SIGN", message: `ส่ง W/O #${seq} เพื่อลงลายเซ็น? หลังส่งจะแก้ไขตัวเลขไม่ได้จนกว่าจะถูกส่งกลับ`, ok: "SEND" }))) return;
+    if (path === "send" && !(await dlg.confirm({ title: "SEND FOR SIGN", message: `ส่ง W/O #${seq} เพื่อลงลายเซ็น? หลังส่งจะแก้ไขตัวเลขไม่ได้จนกว่าจะถูกส่งกลับ`, ok: "SEND" }))) return false;
     if (path !== "send") {
       const r = await dlg.prompt({ title: path === "approve" ? "APPROVE" : "REJECT", message: path === "approve" ? "หมายเหตุ (ไม่บังคับ)" : "ระบุเหตุผลที่ส่งกลับ", multiline: true, ...(path === "reject" ? { required: "กรุณาระบุเหตุผล" } : {}) });
-      if (r === null) return;
+      if (r === null) return false;
       remark = r;
     }
     try {
       await api(`/pcwof/plans/${id}/${path}`, { method: "POST", body: { month, seq, remark } });
       toast.show("OK", path === "send" ? "ส่งลายเซ็นแล้ว" : path === "approve" ? "อนุมัติแล้ว" : "ส่งกลับแล้ว", "ok");
       await load();
+      return true;
     } catch (e) {
       toast.show("ERROR", (e as Error).message, "error");
+      return false;
     }
   }
 
@@ -381,6 +385,8 @@ export default function WofPlan({ id }: { id: number }) {
     );
 
   const me = meta.me.userId.toLowerCase();
+  const editWos = wos.filter((w) => w.canEdit);
+  const tgt = editWos.find((w) => w.seq === tgtSeq) ?? editWos[0];
 
   return (
     <PageBody className="wof-page">
@@ -394,20 +400,38 @@ export default function WofPlan({ id }: { id: number }) {
               {save === "saving" ? "กำลังบันทึก…" : save === "saved" ? "บันทึกแล้ว" : save === "error" ? "บันทึกไม่สำเร็จ (ลองใหม่อัตโนมัติ)" : anyEdit ? "แก้ไขได้" : "ดูอย่างเดียว"}
             </span>
             <WofBack href={`/pc/wof?month=${month}&owner=${encodeURIComponent(plan.owner.userId)}`} className="wof-np" />
+            {editWos.length > 1 && (
+              <div className="wof-tgt wof-np">
+                <small>W/O</small>
+                <Select value={String(tgt?.seq ?? "")} onChange={(v) => setTgtSeq(Number(v))} ariaLabel="W/O ที่ EXCEL และ SEND FOR SIGN ใช้งาน" options={editWos.map((w) => ({ value: String(w.seq), label: `#${w.seq}${w.workOrderNo ? ` · ${w.workOrderNo}` : ""}` }))} />
+              </div>
+            )}
             <div className="wof-np">
-              <ActionMenu actions={[{ key: "print", title: "EXPORT/PRINT", detail: "พิมพ์ / บันทึกเป็น PDF ตารางแผนเดือนนี้ (ทุก W/O)", color: "#16a34a", icon: "export", onClick: () => window.print() }]} />
+              <ActionMenu
+                actions={[
+                  { key: "print", title: "EXPORT/PRINT", detail: "พิมพ์ / บันทึกเป็น PDF ตารางแผนเดือนนี้ (ทุก W/O)", color: "#16a34a", icon: "export", onClick: () => window.print() },
+                  ...(tgt
+                    ? [
+                        { key: "file", title: "📂 DELIVERY FILE", detail: `เลือกไฟล์ DELIVERY SCHEDULE ของฝ่ายขาย กรองลูกค้า (ชีท) / Part แล้ว IMPORT ยอดแถว PLAN ลงช่อง Delivery ของ W/O #${tgt.seq}`, color: "#2563eb", icon: "import" as const, onClick: () => act.delivery(tgt.seq) },
+                        { key: "template", title: "TEMPLATE EXCEL", detail: `ดาวน์โหลด Template Excel ของ W/O #${tgt.seq} (ชิ้นงาน x วัน) กรอกแล้ว IMPORT กลับ`, color: "#7c3aed", icon: "template" as const, onClick: () => act.template(tgt.seq) },
+                        { key: "import", title: importing ? "IMPORTING..." : "IMPORT EXCEL", detail: `นำเข้าตัวเลขจากไฟล์ Template เข้า W/O #${tgt.seq} ตรวจตัวอย่างก่อนยืนยัน`, color: "#0284c7", icon: "import" as const, busy: importing, onClick: () => act.importFile(tgt.seq) },
+                      ]
+                    : []),
+                ]}
+              />
             </div>
             {anyEdit && <input ref={fileRef} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={onFile} />}
             {canAddWo && (
-              <button type="button" className="cta-btn is-teal wof-np" onClick={() => setAddWo(true)}>
-                + ADD W/O NO.
-              </button>
+              <WofTile className="wof-np" tone="teal" caption={["W/O", "ADD NO."]} label="+ ADD W/O NO." onClick={() => setAddWo(true)}>
+                <path d="M6 3.5h8l4 4V20.5H6zM14 3.5v4h4M12 11v6M9 14h6" />
+              </WofTile>
             )}
             {d.canEditItems && (
-              <button type="button" className="cta-btn is-purple wof-np" onClick={() => setPartModal(true)}>
-                + ADD PART
-              </button>
+              <WofTile className="wof-np" tone="purple" caption={["PART", "ADD"]} label="+ ADD PART" onClick={() => setPartModal(true)}>
+                <path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9M17.5 2v4M15.5 4h4" />
+              </WofTile>
             )}
+            {tgt && <SignTile className="wof-np" title={`SEND FOR SIGN · W/O #${tgt.seq}`} onSend={() => flow(tgt.seq, "send")} />}
           </>
         }
       />
@@ -464,7 +488,7 @@ export default function WofPlan({ id }: { id: number }) {
         <>
           <div ref={wrapRef} className="wof-groups">
             {wos.map((w, i) => (
-              <WoGroup key={w.seq} w={w} idx={i} items={items} shown={shown} pgStart={pg * PAGE_SIZE} days={days} month={month} today={today} autoRows={autoRows} autoOn={!!autoOn} partEdit={d.canEditItems} me={me} busy={busyMonth} importing={importing} isNew={newSeq === w.seq} act={act} />
+              <WoGroup key={w.seq} w={w} idx={i} items={items} shown={shown} pgStart={pg * PAGE_SIZE} days={days} month={month} today={today} autoRows={autoRows} autoOn={!!autoOn} partEdit={d.canEditItems} me={me} busy={busyMonth} isNew={newSeq === w.seq} act={act} />
             ))}
           </div>
           {pages > 1 && (
