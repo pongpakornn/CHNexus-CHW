@@ -461,7 +461,7 @@ public sealed class ProductsController : AppController
 
     private static string CheckForm(ProductForm f, List<StockModel> stocks)
     {
-        if (string.IsNullOrWhiteSpace(f.PartCode)) return "กรุณากรอกรหัสสินค้าก่อนทำการลงทะเบียนครับ";
+        if (string.IsNullOrWhiteSpace(f.PartCode)) f.PartCode = "-";   // no PRODUCT CODE = "-" (นนท์ 2026-12-01), told apart by PART A / PART B / PART NO
         string ps = (f.PackSize ?? "").Trim();
         if (ps.Length > 0 && !ps.All(char.IsDigit)) return "PACKSIZE ต้องเป็นตัวเลขเท่านั้นครับ";
         if (stocks.Count > 0 && !f.InMain && (f.OtherStockIds == null || f.OtherStockIds.Count == 0)) return "กรุณาเลือกคลัง (STOCK) อย่างน้อย 1 คลังครับ";
@@ -479,9 +479,9 @@ public sealed class ProductsController : AppController
         if (ValidateCoil(f, stocks, out var coil) is { } cerr) return Fail(cerr);
         var m = ModelOf(f);
         int psz = int.TryParse(m.PackSize, out int p) ? p : 0;
-        if (await _svc.CheckDuplicateCodeAsync(m.PartACode, m.PartA, 0, m.PartB))
+        if (await _svc.CheckDuplicateCodeAsync(m.PartACode, m.PartA, 0, m.PartB, m.PartNo))
         {
-            int dupId = _svc.FindPartId(m.PartACode, m.PartA, m.PartB);
+            int dupId = _svc.FindPartId(m.PartACode, m.PartA, m.PartB, m.PartNo);
             var have = StocksOf(m.PartACode, dupId);
             var want = stocks.Where(s => (s.IsMain && f.InMain) || (f.OtherStockIds ?? new()).Contains(s.StkId)).ToList();
             var add = want.Where(s => !have.Any(h => h.StkId == s.StkId)).ToList();
@@ -522,7 +522,7 @@ public sealed class ProductsController : AppController
         if (ValidateCoil(f, stocks, out var coil) is { } cerr) return Fail(cerr);
         var m = ModelOf(f);
         m.PtId = ptId;
-        if (await _svc.CheckDuplicateCodeAsync(m.PartACode, m.PartA, ptId, m.PartB))
+        if (await _svc.CheckDuplicateCodeAsync(m.PartACode, m.PartA, ptId, m.PartB, m.PartNo))
             return Fail($"ไม่สามารถบันทึกได้ เนื่องจากมีสินค้า PRODUCT CODE {m.PartACode} + PART A {m.PartA} + PART B {m.PartB} นี้ในระบบแล้วครับ");
         var old = _svc.GetInventoryForQR(f.OldCode ?? m.PartCode, null).FirstOrDefault(x => x.PtId == ptId);
         string changeLog = old == null ? null : Diff(old, m);

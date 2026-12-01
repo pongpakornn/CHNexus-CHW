@@ -801,12 +801,10 @@ namespace Nexus.Services
         // 🎯 ตรวจสอบค่าซ้ำในระบบผ่าน PartCode (partACode มิเรอร์จาก PartCode)
         // ซ้ำจริง = PRODUCT CODE + PART A + PART B เหมือนกัน (ตรงกับ UX_MST_PART_CODE_PARTA · STORE-SUB ใช้ '-' แยกกันด้วย PART B · 53_StoreSub_PartB_From_ERP.sql)
         // PartID of the row CheckDuplicateCodeAsync matched (same PRODUCT CODE + PART A + PART B)
-        public int FindPartId(string partACode, string partA, string partB)
+        public int FindPartId(string partACode, string partA, string partB, string partNo = null)
         {
             using (IDbConnection db = new SqlConnection(_connectionString))
-                return db.ExecuteScalar<int?>(@"SELECT TOP 1 PartID FROM Nexus.Parts WHERE PartCode = @PartACode AND ISNULL(PartA, '') = ISNULL(@PartA, '')" +
-                                              (Nexus.Helpers.DbSchema.HasPartB ? " AND ISNULL(PartB, '') = ISNULL(@PartB, '')" : "") + " ORDER BY PartID",
-                                              new { PartACode = partACode ?? "", PartA = string.IsNullOrWhiteSpace(partA) ? null : partA.Trim(), PartB = string.IsNullOrWhiteSpace(partB) ? null : partB.Trim() }) ?? 0;
+                return db.ExecuteScalar<int?>("SELECT TOP 1 PartID FROM Nexus.Parts WHERE " + SamePartSql + " ORDER BY PartID", SameParams(partACode, partA, partB, partNo)) ?? 0;
         }
 
         // Part is in (and visible in) this stock: main = IsShowInMaster, other = PartStocks row with IsShow = 1
@@ -826,13 +824,25 @@ namespace Nexus.Services
             }
         }
 
-        public async Task<bool> CheckDuplicateCodeAsync(string partACode, string partA = null, int exceptPtId = 0, string partB = null)
+        // same part = same PRODUCT CODE + PART A + PART B ("-" counts as empty) · PRODUCT CODE "-" with no PART A / B also compares PART NO
+        private static string SamePartSql => @"PartCode = @PartACode AND ISNULL(NULLIF(LTRIM(RTRIM(PartA)), '-'), '') = @PartA"
+            + (Nexus.Helpers.DbSchema.HasPartB ? " AND ISNULL(NULLIF(LTRIM(RTRIM(PartB)), '-'), '') = @PartB" : "")
+            + " AND (@PartACode <> '-' OR @PartA <> '' OR @PartB <> '' OR ISNULL(NULLIF(LTRIM(RTRIM(PartNumber)), '-'), '') = @PartNo)";
+        private static Dapper.DynamicParameters SameParams(string code, string a, string b, string no)
+        {
+            static string N(string v) { v = (v ?? "").Trim(); return v == "-" ? "" : v; }
+            var p = new Dapper.DynamicParameters();
+            p.Add("PartACode", (code ?? "").Trim()); p.Add("PartA", N(a)); p.Add("PartB", N(b)); p.Add("PartNo", N(no));
+            return p;
+        }
+
+        public async Task<bool> CheckDuplicateCodeAsync(string partACode, string partA = null, int exceptPtId = 0, string partB = null, string partNo = null)
         {
             using (IDbConnection db = new SqlConnection(_connectionString))
             {
-                string sql = @"SELECT COUNT(1) FROM Nexus.Parts WHERE PartCode = @PartACode
-                               AND ISNULL(PartA, '') = ISNULL(@PartA, '')" + (Nexus.Helpers.DbSchema.HasPartB ? " AND ISNULL(PartB, '') = ISNULL(@PartB, '')" : "") + " AND PartID <> @Except";
-                int count = await db.ExecuteScalarAsync<int>(sql, new { PartACode = partACode ?? "", PartA = string.IsNullOrWhiteSpace(partA) ? null : partA.Trim(), PartB = string.IsNullOrWhiteSpace(partB) ? null : partB.Trim(), Except = exceptPtId }).ConfigureAwait(false);
+                var p = SameParams(partACode, partA, partB, partNo);
+                p.Add("Except", exceptPtId);
+                int count = await db.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM Nexus.Parts WHERE " + SamePartSql + " AND PartID <> @Except", p).ConfigureAwait(false);
                 return count > 0;
             }
         }

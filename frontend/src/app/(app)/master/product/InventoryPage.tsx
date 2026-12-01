@@ -436,14 +436,14 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
 
 
   async function save(isEdit: boolean) {
-    if (!form.partCode.trim()) return toast.show("WARNING", "กรุณากรอกรหัสสินค้าก่อนทำการลงทะเบียนครับ", "warn");
     if (form.packSize.trim() && !/^\d+$/.test(form.packSize.trim())) return toast.show("WARNING", "PACKING ต้องเป็นตัวเลขเท่านั้นครับ", "warn");
     if (!inMain && others.length === 0) return toast.show("WARNING", "กรุณาเลือกคลัง (STOCK) อย่างน้อย 1 คลังครับ", "warn");
     setBusy(true);
     try {
       // ➕ ส่งเฉพาะช่องเพิ่มเองที่อยู่ในฟอร์มของคลังนี้ (ช่องอื่นของสินค้าไม่แตะ) · ว่าง = ล้างค่า
       const cf = Object.fromEntries(fieldKeys.filter((k) => k.startsWith("CF") && cfDefs.some((d) => d.key === k)).map((k) => [k, form.cf[k] ?? ""]));
-      const body = { ...form, cf, partWeight: showPartWeight ? form.partWeight : undefined, steelForm: coilForm && meta?.hasSteelForm ? form.steelForm : undefined, unit: meta?.hasPartUnit ? form.unit : undefined, inMain, otherStockIds: others, filterStkId: filter, oldCode };
+      // no PRODUCT CODE = "-" (นนท์ 2026-12-01; the part is told apart by PART A / PART B)
+      const body = { ...form, partCode: form.partCode.trim() || "-", cf, partWeight: showPartWeight ? form.partWeight : undefined, steelForm: coilForm && meta?.hasSteelForm ? form.steelForm : undefined, unit: meta?.hasPartUnit ? form.unit : undefined, inMain, otherStockIds: others, filterStkId: filter, oldCode };
       const r = await api<{ message: string; deduct?: DeductMore | null }>(isEdit ? `/products/${editId}` : "/products", { method: isEdit ? "PUT" : "POST", body });
       if (r.message.includes("⚠")) await dlg.alert({ title: isEdit ? "SAVE CHANGES" : "REGISTER", message: r.message, tone: "warn" });
       else toast.show(isEdit ? "SAVE CHANGES" : "REGISTER", r.message, "ok");
