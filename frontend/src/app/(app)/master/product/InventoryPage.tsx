@@ -83,6 +83,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   const [key, setKey] = useState("");
   const [page, setPage] = useState(0);
   const [groupCounts, setGroupCounts] = useState<Record<string, number>>({}); // จำนวนรายการทั้งหมดของแต่ละกลุ่ม (ทุกหน้า) // หน้าที่แสดง (ละ PAGE รายการ) · ค้นหา / เปลี่ยนคลัง = กลับหน้าแรก
+  const [grp, setGrp] = useState(""); // FILTER GROUP: "" = ทุกกลุ่ม
   const search = (v: string) => (setKey(v), setPage(0));
   const [rows, setRows] = useState<Part[] | null>(null);
   const [showF, setShowF] = useState<"ALL" | "SHOWN" | "HIDDEN">("ALL"); // filter on the loaded page (server pages by 100)
@@ -184,8 +185,11 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   }, [toast, applyDefaultStocks, type, stk]);
 
   const query = useCallback(
-    (skip: number) => api<{ total: number; layout: Layout; coilStkId: number | null; groups?: Record<string, number>; rows: Part[] }>("/products", { query: { key: k, stkId: filter ?? undefined, skip, take: PAGE, edp: edpOnly || undefined } }),
-    [k, filter, edpOnly],
+    async (skip: number) => {
+      // FILTER GROUP is applied on the server (still paged)
+      return api<{ total: number; layout: Layout; coilStkId: number | null; groups?: Record<string, number>; rows: Part[] }>("/products", { query: { key: k, stkId: filter ?? undefined, skip, take: PAGE, edp: edpOnly || undefined, group: grp || undefined } });
+    },
+    [k, filter, edpOnly, grp],
   );
 
   const reload = useCallback(async () => {
@@ -427,6 +431,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
       }
     }
     setEdpOnly(false);
+    setGrp("");
     setFilter(v);
     setPage(0);
     setCoils({});
@@ -951,6 +956,14 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                 options={[...(meta.canAll ? [{ value: "", label: "ALL STOCKS" }] : []), ...meta.stocks.map((s) => ({ value: String(s.stkId), label: s.code }))]}
                 onChange={(v) => changeFilter(v ? Number(v) : null)}
               />
+              {layout?.groupBy !== "NONE" && Object.keys(groupCounts).length > 0 && (
+                <MenuSelect
+                  className="w-[220px]"
+                  value={grp}
+                  options={[{ value: "", label: `ALL GROUPS (${Object.values(groupCounts).reduce((a, b) => a + b, 0)})` }, ...Object.entries(groupCounts).sort(([a], [b]) => a.localeCompare(b)).map(([g, n]) => ({ value: g, label: `${g} (${n})` }))]}
+                  onChange={(v) => (setGrp(v), setPage(0))}
+                />
+              )}
               {!!filterStock?.edpCol && (
                 <button
                   type="button"

@@ -98,7 +98,7 @@ public sealed class ProductsController : AppController
         list.Count <= max ? string.Join("\n", list) : string.Join("\n", list.Take(max)) + $"\n+{list.Count - max:N0}";
 
     [HttpGet]
-    public IActionResult List([FromQuery] string key, [FromQuery] int? stkId, [FromQuery] int skip = 0, [FromQuery] int take = 100, [FromQuery] bool edp = false)
+    public IActionResult List([FromQuery] string key, [FromQuery] int? stkId, [FromQuery] int skip = 0, [FromQuery] int take = 100, [FromQuery] bool edp = false, [FromQuery] string group = null)
     {
         if (Me?.CanViewProductControl != true) return Deny();
         if (StockDenied(stkId) is { } denied) return denied;
@@ -122,6 +122,8 @@ public sealed class ProductsController : AppController
         }
         var ordered = all.Select(p => (p, g: GroupOf(p))).OrderBy(x => x.g, StringComparer.OrdinalIgnoreCase).ToList();
         var groupCounts = ordered.GroupBy(x => x.g).ToDictionary(x => x.Key, x => x.Count());
+        // FILTER GROUP (นนท์ 2026-12-01): one group only, still paged here · counts above stay for every group
+        if (!string.IsNullOrWhiteSpace(group)) ordered = ordered.Where(x => string.Equals(x.g, group.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         var rows = ordered.Skip(Math.Max(0, skip)).Take(Math.Clamp(take, 1, 100000)).Select(x => x.p).ToList();
         // ข้อมูลเสริม (ProductControlViewModel.Decorate): หัวกลุ่ม + Coil ในคลัง
         var stock = stkId.HasValue ? _stocks.GetStock(stkId.Value) : null;
@@ -147,7 +149,7 @@ public sealed class ProductsController : AppController
             string N(decimal? v) => v == null ? "" : v.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
             return Ok(new
             {
-                total = all.Count, layout, coilStkId = coilStk, groups = groupCounts,
+                total = ordered.Count, layout, coilStkId = coilStk, groups = groupCounts,
                 rows = rows.Select(p =>
                 {
                     info.TryGetValue(p.PtId, out var x);
@@ -163,14 +165,14 @@ public sealed class ProductsController : AppController
         // ➕ ช่องกรอกเพิ่มเองที่อยู่ในคอลัมน์ของตาราง
         var cfIds = layout.Columns.Where(CustomFields.IsKey).Select(CustomFields.IdOf).ToList();
         if (cfIds.Count == 0)
-            return Ok(new { total = all.Count, layout, coilStkId = coilStk, groups = groupCounts, rows = rows.Select(p => Row(p, masters.TryGetValue(p.PtId, out int n) ? n : 0)) });
+            return Ok(new { total = ordered.Count, layout, coilStkId = coilStk, groups = groupCounts, rows = rows.Select(p => Row(p, masters.TryGetValue(p.PtId, out int n) ? n : 0)) });
         var cfVals = new CustomFieldService().GetValues(rows.Select(p => p.PtId), cfIds);
         // ค่าที่แสดง: ตัวเลข + หน่วย (12 KG)
         var cfDefs = new CustomFieldService().GetDefs().ToDictionary(d => d.FieldId);
         string cfShow(int id, string v) => cfDefs.TryGetValue(id, out var d) ? d.Display(v) : v;
         return Ok(new
         {
-            total = all.Count, layout, coilStkId = coilStk, groups = groupCounts,
+            total = ordered.Count, layout, coilStkId = coilStk, groups = groupCounts,
             rows = rows.Select(p => new { p = Row(p, masters.TryGetValue(p.PtId, out int n) ? n : 0), cf = cfVals.TryGetValue(p.PtId, out var v) ? v.ToDictionary(x => CustomFields.KeyOf(x.Key), x => cfShow(x.Key, x.Value)) : null })
                        .Select(x => MergeCf(x.p, x.cf))
         });
