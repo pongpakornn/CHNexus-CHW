@@ -1,8 +1,7 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { RowAction } from "@/components/button-action/RowAction";
-import { ActionMenu } from "@/components/menus/ActionMenu";
 import { ApprovalFlowButton } from "@/components/flow/ApprovalFlowPreview";
 import { DOW, dowOf, f0, thisMonth } from "@/lib/pp";
 import { PLAN_ROWS, ROWS, currentStep, daysIn, manualDays, rowTotal, statusTone, type PcItem, type PcWo } from "@/lib/pcwof";
@@ -37,12 +36,11 @@ type Props = {
   partEdit: boolean;
   me: string;
   busy: boolean;
-  importing: boolean;
   isNew: boolean;
   act: WoActs;
 };
 
-export const WoGroup = memo(function WoGroup({ w, idx, items, shown, pgStart, days, month, today, autoRows, autoOn, partEdit, me, busy, importing, isNew, act }: Props) {
+export const WoGroup = memo(function WoGroup({ w, idx, items, shown, pgStart, days, month, today, autoRows, autoOn, partEdit, me, busy, isNew, act }: Props) {
   const [wo, setWo] = useState<string | null>(null); // typed W/O no (null = show saved)
   const [openId, setOpenId] = useState<number | null>(null); // part popover (phone)
   const editable = w.canEdit;
@@ -94,20 +92,6 @@ export const WoGroup = memo(function WoGroup({ w, idx, items, shown, pgStart, da
         </label>
         <i className={`wof-chip is-${tone}`}>{w.status}</i>
         <div className="wof-np wof-info-act">
-          {editable && (
-            <>
-              <ActionMenu
-                actions={[
-                  { key: "file", title: "📂 DELIVERY FILE", detail: "เลือกไฟล์ DELIVERY SCHEDULE ของฝ่ายขาย กรองลูกค้า (ชีท) / Part แล้ว IMPORT ยอดแถว PLAN ลงช่อง Delivery ของ W/O นี้", color: "#2563eb", icon: "import", onClick: () => act.delivery(w.seq) },
-                  { key: "template", title: "TEMPLATE EXCEL", detail: "ดาวน์โหลด Template Excel ของ W/O นี้ (ชิ้นงาน x วัน) กรอกแล้ว IMPORT กลับ", color: "#7c3aed", icon: "template", onClick: () => act.template(w.seq) },
-                  { key: "import", title: importing ? "IMPORTING..." : "IMPORT EXCEL", detail: "นำเข้าตัวเลขจากไฟล์ Template เข้า W/O นี้ ตรวจตัวอย่างก่อนยืนยัน", color: "#0284c7", icon: "import", busy: importing, onClick: () => act.importFile(w.seq) },
-                ]}
-              />
-              <button type="button" className="cta-btn is-sm is-green" onClick={() => act.flow(w.seq, "send")}>
-                SEND FOR SIGN
-              </button>
-            </>
-          )}
           {w.canDelete && (
             <button type="button" className="cta-btn is-sm is-red" onClick={() => act.del(w.seq)}>
               DELETE W/O
@@ -335,3 +319,51 @@ export const WoGroup = memo(function WoGroup({ w, idx, items, shown, pgStart, da
     </section>
   );
 });
+
+// Header action tile: same look as the EXCEL fab (round coloured tile + two-line caption)
+export function WofTile({ tone, caption, label, onClick, className = "", children }: { tone: "teal" | "purple" | "green"; caption: [string, string]; label: string; onClick: () => void; className?: string; children: React.ReactNode }) {
+  return (
+    <button type="button" className={`wof-tile is-${tone} ${className}`} aria-label={label} title={label} onClick={onClick}>
+      <span className="wof-tile-fab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          {children}
+        </svg>
+      </span>
+      <span className="wof-tile-cap">
+        {caption[0]}
+        <br />
+        <small>{caption[1]}</small>
+      </span>
+    </button>
+  );
+}
+
+// SEND FOR SIGN: pen that writes a signature stroke (hover = loop once, click = play while sending, success = check). Reduced motion = static (see wof.css)
+export function SignTile({ title, onSend, className = "" }: { title: string; onSend: () => Promise<boolean>; className?: string }) {
+  const [st, setSt] = useState<"idle" | "busy" | "done">("idle");
+  const t = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(t.current), []);
+  async function go() {
+    if (st === "busy") return;
+    setSt("busy");
+    const ok = await onSend().catch(() => false);
+    setSt(ok ? "done" : "idle");
+    if (ok) t.current = setTimeout(() => setSt("idle"), 2200);
+  }
+  return (
+    <button type="button" className={`wof-tile wof-sign is-green is-${st} ${className}`} aria-label={title} title={title} aria-busy={st === "busy"} onClick={() => void go()}>
+      <span className="wof-tile-fab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path className="wof-pen" d="M15.5 3.5 20 8l-9 9-4.5.8.8-4.5z" />
+          <path className="wof-ink" pathLength={1} d="M3 21c2.5-3 3.5-1 5-1.5s1.5 1.5 4 1 3-1.5 5-1" />
+          <path className="wof-ok" pathLength={1} d="m6.5 12.5 3.5 3.5 7.5-8" />
+        </svg>
+      </span>
+      <span className="wof-tile-cap">
+        SIGN
+        <br />
+        <small>SEND</small>
+      </span>
+    </button>
+  );
+}

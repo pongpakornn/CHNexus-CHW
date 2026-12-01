@@ -485,8 +485,9 @@ public sealed class WorkOrderFollowService
         tr.Commit();
     }
 
-    // ---- AUTO rows (per user switch in Nexus.UserSettings 'WOF_AUTO', default OFF) · fills W/O #1 only
-    public bool AutoOn(string uid) => UserSettings.Get(uid, "WOF_AUTO", "0") == "1";
+    // ---- AUTO rows (per user switch in Nexus.UserSettings 'WOF_AUTO', default ON since นนท์ 2026-12-01: "Auto เสมอ") · fills W/O #1 only
+    //      manual cells are never overwritten, so ON by default is safe · a user can still switch it off
+    public bool AutoOn(string uid) => UserSettings.Get(uid, "WOF_AUTO", "1") == "1";
     public void SetAuto(string uid, bool on) => UserSettings.Set(uid, "WOF_AUTO", on ? "1" : "0");
 
     // PROD_D / PROD_N = actual EDP pieces (cards with IS_DONE = 1 = "Mark" pressed; PLH_DATE, not entry time), only days with data are written (as before).
