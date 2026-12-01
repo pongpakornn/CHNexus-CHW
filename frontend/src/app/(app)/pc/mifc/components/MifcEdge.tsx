@@ -38,6 +38,7 @@ function MovingToken({
   width,
   token,
   tokenDef,
+  size,
   paused,
 }: {
   path: string;
@@ -46,6 +47,7 @@ function MovingToken({
   width: number;
   token: ReturnType<typeof resolveToken>;
   tokenDef?: SymbolDef;
+  size?: number;
   paused: boolean;
 }) {
   const revealRef = useRef<SVGPathElement>(null);
@@ -97,7 +99,7 @@ function MovingToken({
       <path ref={revealRef} d={path} fill="none" stroke="#e53935" strokeWidth={Math.max(3, width + 1)} strokeLinecap="round" opacity={0.9} />
       <g ref={moveRef}>
         <g ref={scaleRef}>
-          {tokenDef ? <SymbolToken def={tokenDef} color={color} /> : <TokenArt token={token} color={color} />}
+          {tokenDef ? <SymbolToken def={tokenDef} color={color} size={size} /> : <TokenArt token={token} color={color} size={size} />}
         </g>
       </g>
     </g>
@@ -185,6 +187,7 @@ function MifcEdgeComponent(props: EdgeProps<MifcEdgeType>) {
           color={color}
           width={width}
           token={token}
+          size={data?.tokenSize}
           tokenDef={data?.tokenSymbol ? tools.symbol(data.tokenSymbol) : tools.tokenImage(token)}
           paused={run.status === "paused"}
         />

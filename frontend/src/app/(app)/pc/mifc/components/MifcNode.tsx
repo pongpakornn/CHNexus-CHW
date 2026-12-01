@@ -84,6 +84,9 @@ function MifcNodeComponent({ id, data, selected, width, height }: NodeProps<Mifc
   const picking = run.pickSourceId === id;
   const [editing, setEditing] = useState(false);
   const canEdit = run.editable && !!run.onEditLabel;
+  // ขนาดตัวอักษร from the Inspector: label = fontSize, sub label / stations = 85 % (unset = original sizes)
+  const fz = data.fontSize ? { fontSize: data.fontSize } : undefined;
+  const fz2 = data.fontSize ? { fontSize: Math.round(data.fontSize * 8.5) / 10 } : undefined;
   const decorative = def.kind === "area" || def.kind === "shape" || def.kind === "text";
 
   let body: React.ReactNode;
@@ -91,11 +94,11 @@ function MifcNodeComponent({ id, data, selected, width, height }: NodeProps<Mifc
     case "process":
       body = (
         <div className="flex h-full w-full flex-col overflow-hidden rounded-lg border-2 bg-white shadow-[0_4px_14px_rgba(15,23,42,0.08)]" style={{ borderColor: color }}>
-          <div className="px-2 py-1 text-center text-[12px] leading-tight font-bold text-white" style={{ background: `linear-gradient(135deg, ${color}, ${tint(color, "cc")})` }}>
+          <div className="px-2 py-1 text-center text-[12px] leading-tight font-bold text-white" style={{ background: `linear-gradient(135deg, ${color}, ${tint(color, "cc")})`, ...fz }}>
             <span className="line-clamp-2">{data.label}</span>
           </div>
           {data.subLabel && (
-            <div className="px-2 py-0.5 text-center text-[10px] font-semibold" style={{ background: tint(color), color }}>
+            <div className="px-2 py-0.5 text-center text-[10px] font-semibold" style={{ background: tint(color), color, ...fz2 }}>
               {data.subLabel}
             </div>
           )}
@@ -110,18 +113,18 @@ function MifcNodeComponent({ id, data, selected, width, height }: NodeProps<Mifc
       body = (
         <div className="relative h-full w-full">
           {data.label && (
-            <span className="absolute -top-5 left-1 text-[11px] font-bold whitespace-nowrap" style={{ color: data.textColor ?? "#dc2626" }}>
+            <span className="absolute -top-5 left-1 text-[11px] font-bold whitespace-nowrap" style={{ color: data.textColor ?? "#dc2626", ...fz }}>
               {data.label}
             </span>
           )}
           <div className="flex h-full w-full overflow-hidden rounded-sm border-2 bg-white shadow-sm" style={{ borderColor: color }}>
             {stations.map((s, i) => (
               <div key={i} className="flex min-w-0 flex-1 items-center justify-center border-l-2 first:border-l-0" style={{ borderColor: color }}>
-                <span className="rotate-180 text-[11px] font-bold whitespace-nowrap text-gray-900 [writing-mode:vertical-rl]">{s}</span>
+                <span className="rotate-180 text-[11px] font-bold whitespace-nowrap text-gray-900 [writing-mode:vertical-rl]" style={fz2}>{s}</span>
               </div>
             ))}
           </div>
-          {data.subLabel && <p className="mt-0.5 text-center text-[10px] font-bold text-blue-700">{data.subLabel}</p>}
+          {data.subLabel && <p className="mt-0.5 text-center text-[10px] font-bold text-blue-700" style={fz2}>{data.subLabel}</p>}
         </div>
       );
       break;
@@ -129,10 +132,10 @@ function MifcNodeComponent({ id, data, selected, width, height }: NodeProps<Mifc
     case "area":
       body = (
         <div className="h-full w-full rounded-xl border-2 border-dashed p-1.5" style={{ borderColor: color, background: tint(color, "0d") }}>
-          <span className="inline-block max-w-full truncate rounded px-1.5 py-0.5 text-[11px] font-bold" style={{ color, background: "rgba(255,255,255,.9)" }}>
+          <span className="inline-block max-w-full truncate rounded px-1.5 py-0.5 text-[11px] font-bold" style={{ color, background: "rgba(255,255,255,.9)", ...fz }}>
             {data.label}
           </span>
-          {data.subLabel && <p className="mt-1 px-1 text-[10px] text-gray-500">{data.subLabel}</p>}
+          {data.subLabel && <p className="mt-1 px-1 text-[10px] text-gray-500" style={fz2}>{data.subLabel}</p>}
         </div>
       );
       break;
@@ -158,7 +161,7 @@ function MifcNodeComponent({ id, data, selected, width, height }: NodeProps<Mifc
     case "data":
       body = (
         <div className="flex h-full w-full flex-col overflow-hidden rounded-md border-2 border-dotted bg-white shadow-sm" style={{ borderColor: color }}>
-          <div className="px-2 py-1 text-[11.5px] font-bold" style={{ color }}>
+          <div className="px-2 py-1 text-[11.5px] font-bold" style={{ color, ...fz }}>
             {data.label}
           </div>
           <div className="min-h-0 flex-1 overflow-hidden">
@@ -220,10 +223,10 @@ function MifcNodeComponent({ id, data, selected, width, height }: NodeProps<Mifc
                   {data.label}
                 </p>
               )}
-              {data.subLabel && <p className="truncate text-[10px] font-bold text-blue-700">{data.subLabel}</p>}
+              {data.subLabel && <p className="truncate text-[10px] font-bold text-blue-700" style={fz2}>{data.subLabel}</p>}
             </div>
           )}
-          {def.labelInside && data.subLabel && <p className="truncate text-[10px] font-bold text-blue-700">{data.subLabel}</p>}
+          {def.labelInside && data.subLabel && <p className="truncate text-[10px] font-bold text-blue-700" style={fz2}>{data.subLabel}</p>}
           {!!data.fields?.length && (
             <div className="mt-0.5 w-full rounded border bg-white/90" style={{ borderColor: tint(color, "55") }}>
               <Fields fields={data.fields} color={color} compact />

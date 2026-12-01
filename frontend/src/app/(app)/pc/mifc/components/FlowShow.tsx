@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { applyNodeChanges, Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, type EdgeTypes, type NodeTypes } from "@xyflow/react";
+import { applyNodeChanges, Background, BackgroundVariant, ConnectionMode, ReactFlow, ReactFlowProvider, useReactFlow, type EdgeTypes, type NodeTypes } from "@xyflow/react";
 import { ChevronLeft, ChevronRight, Maximize, Pause, Play, RotateCcw, StepForward, Table2, X } from "lucide-react";
 import "@xyflow/react/dist/style.css";
 import "./mifc.css";
@@ -246,6 +246,7 @@ function Player({ chart, doc, rootRef, onClose }: { chart: ChartDetail; doc: Flo
             nodes={nodes}
             onNodesChange={(c) => setNodes((n) => applyNodeChanges(c, n))}
             edges={edges}
+            connectionMode={ConnectionMode.Loose}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             nodesDraggable={false}
