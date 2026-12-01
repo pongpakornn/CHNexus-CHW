@@ -46,6 +46,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Big lists (Machine Information 1,000+ rows) use the Customer Information Pager (50 / page), never render everything.
 - Porting one of นนท์'s demo repos (flow-master, CHR-MIFC): clone read-only to scratchpad, keep its features and API shapes, drop its own login/name dialog/local mode/SignalR (use CHR-Nexus login, Mifc-style schema in CHR-Nexus, useLive), keep the canvas look he likes but chrome in house style; split team by file area (backend · list+canvas · tools/guide/menu).
 - sqlcmd sessions default QUOTED_IDENTIFIER OFF → writes to tables with filtered indexes fail there (Msg 1934) though the app works; add `SET QUOTED_IDENTIFIER ON` in manual checks.
+- MIFC / React Flow: every MifcNode handle is type "source" → any ReactFlow that shows MIFC nodes needs `connectionMode={ConnectionMode.Loose}` or no edge is drawn; read-only canvases still need onNodesChange(applyNodeChanges) for measured sizes.
 - Layers: Modal z-[90] (backdrop closes on mousedown) · Dialogs z-[95] · Toasts z-[100]. A full-screen window opened from inside a Modal goes at z-[92] and calls `pushOverlay()` so ESC closes only it.
 - Thai text piped to `python -` via stdin is mangled by the console codepage → put Python edit scripts with Thai in a UTF-8 file, or use the Edit tool.
 
