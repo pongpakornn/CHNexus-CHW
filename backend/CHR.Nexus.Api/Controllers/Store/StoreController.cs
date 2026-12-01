@@ -62,7 +62,13 @@ public sealed class StoreController : AppController
         if (Me?.CanViewStore != true) return Deny();
         var visible = _stocks.GetStocks().Where(s => Me.CanViewStock(s)).ToList();
         var coils = visible.Any(s => s.CountCoil) && DbSchema.HasCoilRegister ? new CoilService().GetSummary() : new();
-        var counts = new ProductControlService().GetStockPartCounts(visible);
+        // card number = what the stock table shows (SHOW ALL: shown rows only, same query as the page), not every linked part
+        var counts = new Dictionary<int, int>();
+        foreach (var s in visible)
+            try { if (_products.GetStatusCounts(s) is { } sc) counts[s.StkId] = sc.Total; }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"stock card count {s.Code}: {ex.Message}"); }   // fall back to the linked-part count below
+        var missing = visible.Where(s => !counts.ContainsKey(s.StkId)).ToList();
+        if (missing.Count > 0) foreach (var kv in new ProductControlService().GetStockPartCounts(missing)) counts[kv.Key] = kv.Value;
         return Ok(new
         {
             canCreate = Me.CanCreateStock, canFormats = Me.CanManageFormats, canEdit = Me.CanEditStore, canOrder = Me.IsMasterAdmin || Me.UserLevel == 1,

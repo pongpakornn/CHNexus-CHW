@@ -112,6 +112,7 @@ namespace Nexus.Services
             using (var conn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand($@"SELECT p.PartID, p.PartCode, p.Description, p.PackSize,
                                                       InStocks = STUFF((SELECT ',' + CAST(ps.StockID AS VARCHAR(10)) FROM Nexus.PartStocks ps WHERE ps.PartID = p.PartID FOR XML PATH('')), 1, 1, ''),
+                                                      ShownIn = STUFF((SELECT ',' + CAST(ps.StockID AS VARCHAR(10)) FROM Nexus.PartStocks ps WHERE ps.PartID = p.PartID AND ps.IsShow = 1 FOR XML PATH('')), 1, 1, ''),
                                                       InMain = CASE WHEN ISNULL(p.IsShowInMaster, 0) = 1 THEN 1 ELSE 0 END
                                                FROM Nexus.Parts p WITH (NOLOCK) WHERE p.IsActive = 1 AND {where}", conn))
             {
@@ -124,6 +125,7 @@ namespace Nexus.Services
                             Id = Convert.ToInt32(r["PartID"]), Code = r["PartCode"].ToString(), Name = r["Description"].ToString(),
                             Pack = r["PackSize"] == DBNull.Value ? 1 : Convert.ToInt32(r["PackSize"]),
                             Stocks = new HashSet<int>(r["InStocks"].ToString().Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)),
+                            Shown = new HashSet<int>(r["ShownIn"].ToString().Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)),
                             InMain = Convert.ToInt32(r["InMain"]) == 1
                         });
             }
@@ -141,6 +143,8 @@ namespace Nexus.Services
                 }
                 var mine = rows.Where(x => preferStocks.Any(s => x.Stocks.Contains(s) || (x.InMain && mainIds.Contains(s)))).ToList();
                 if (mine.Count == 1) hit = mine[0];
+                // still several in the receiving stock: the one SHOWN there wins (a hidden duplicate never does) · several shown = refuse as before
+                else if (mine.Count > 1 && mine.Count(x => preferStocks.Any(x.Shown.Contains)) == 1) hit = mine.First(x => preferStocks.Any(x.Shown.Contains));
             }
             if (hit == null)
             {
@@ -234,7 +238,7 @@ namespace Nexus.Services
         private class NameRow
         {
             public int Id; public string Code; public string Name; public int Pack; public string Norm;
-            public HashSet<int> Stocks; public bool InMain;
+            public HashSet<int> Stocks; public HashSet<int> Shown = new(); public bool InMain;
         }
 
         // ขนาดเหล็ก "1.000 X 175.00 X COIL" / "2.800 X 1285.00 X 810" -> 1X175XC / 2.8X1285X810 (null = ป้ายไม่มีขนาด)

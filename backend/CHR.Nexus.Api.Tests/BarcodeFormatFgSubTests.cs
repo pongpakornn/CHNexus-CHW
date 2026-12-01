@@ -31,4 +31,17 @@ public class BarcodeFormatFgSubTests
         Assert.Equal(60m, qty);
         Assert.Contains("B229-00003", codes);
     }
+
+    // script 110: real STORE-SUB label (lower case) -> PART B code b229-00004, qty 60, looked up by PART B
+    [Fact]
+    public void Sub_label_lower_case_reads_part_b_code()
+    {
+        const string label = "|2b229-00004                                 26wo0111240002    zk04     00002    60.00          60.00       pIECE";
+        var sub = Fmt("StoreSUB", 5, 7); sub.MatchBy = "PARTB";
+        Assert.Equal("PARTB", sub.MatchField);
+        Assert.False(Fmt("StoreFG", 6, 8).TryParse(label, out _, out _));
+        Assert.True(sub.TryParse(label, out var codes, out var qty));
+        Assert.Equal(60m, qty);
+        Assert.Contains(codes, c => string.Equals(c, "B229-00004", System.StringComparison.OrdinalIgnoreCase));
+    }
 }
