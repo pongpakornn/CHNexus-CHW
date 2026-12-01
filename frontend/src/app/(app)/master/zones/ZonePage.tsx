@@ -463,10 +463,10 @@ export function ZonePage() {
                           {rows.map(({ z, items }) => {
                             const open = !collapsed.has(String(z.id));
                             return (
-                              <article key={z.id} className={`zn-card ${z.status === "INACTIVE" ? "opacity-60" : ""} ${kind === "ZONE" && editId === z.id ? "is-picked" : ""}`}>
-                                <header className="zn-head">
+                              <article key={z.id} className={`zn-card ${z.status === "INACTIVE" ? "is-off opacity-60" : ""} ${kind === "ZONE" && editId === z.id ? "is-picked" : ""}`}>
+                                <header className="zn-head"><span className="zn-tile" aria-hidden>🏭</span>
                                   <div className="min-w-0">
-                                    <b className="font-mono text-[15px]">ZONE {z.code}</b>
+                                    <b className="zn-code">ZONE {z.code}</b>
                                     <div className="zn-name">{z.name || <span className="text-ink-soft">-</span>}</div>
                                   </div>
                                   <span className={`md-status shrink-0 ${z.status === "ACTIVE" ? "is-on" : ""}`}>{z.status}</span>

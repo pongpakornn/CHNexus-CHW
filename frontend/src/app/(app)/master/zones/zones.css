@@ -34,36 +34,84 @@
   }
 }
 .zn-card {
+  --zn: #2563eb;
+  position: relative;
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 10px;
-  border: 1px solid color-mix(in srgb, #2563eb 18%, var(--line));
-  border-radius: 14px;
-  padding: 14px;
-  background: color-mix(in srgb, #2563eb 4%, var(--surface, #fff));
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--zn) 20%, var(--line));
+  border-radius: 16px;
+  padding: 0 14px 14px;
+  background: var(--surface, #fff);
+  box-shadow: 0 1px 2px rgba(24, 24, 27, 0.05), 0 8px 18px -14px color-mix(in srgb, var(--zn) 40%, transparent);
+  animation: zn-in 0.5s var(--ease-drop) both;
   transition:
     transform 0.4s var(--ease-drop),
     box-shadow 0.4s var(--ease-drop);
 }
+.zn-card.is-off {
+  --zn: #71717a;
+}
+.zn-card:nth-child(3n + 2) {
+  animation-delay: 60ms;
+}
+.zn-card:nth-child(3n) {
+  animation-delay: 120ms;
+}
+@keyframes zn-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
 .zn-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 24px -16px color-mix(in srgb, #2563eb 55%, transparent);
+  transform: translateY(-3px);
+  box-shadow: 0 16px 28px -16px color-mix(in srgb, var(--zn) 60%, transparent);
 }
 .zn-card.is-picked,
 .zn-st.is-picked {
   outline: 2px solid #2563eb;
   outline-offset: -2px;
 }
+/* header band in the zone's state colour (blue = ACTIVE, grey = INACTIVE) */
 .zn-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: 10px;
+  margin: 0 -14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--zn) 16%, var(--line));
+  padding: 12px 14px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--zn) 16%, #fff), color-mix(in srgb, var(--zn) 3%, #fff) 70%);
+}
+.zn-head > .min-w-0 {
+  flex: 1;
+}
+.zn-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  font-size: 19px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zn) 28%, transparent), 0 4px 10px -6px var(--zn);
+}
+.zn-code {
+  display: block;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--zn) 70%, #18181b);
 }
 .zn-name {
   overflow-wrap: anywhere;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
 }
 .zn-chips {
   display: flex;
@@ -72,11 +120,14 @@
 }
 .zn-chip {
   display: inline-flex;
-  border-radius: 99px;
-  padding: 2px 10px;
+  align-items: center;
+  gap: 4px;
+  border-radius: 10px;
+  padding: 4px 10px;
   font-size: 11px;
   font-weight: 800;
   background: var(--g-100, #f1f1f3);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .zn-date {
   font-family: var(--font-mono, ui-monospace, monospace);
@@ -86,6 +137,8 @@
 .zn-acts {
   flex-wrap: wrap;
   justify-content: flex-start;
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
 }
 .zn-toggle {
   display: inline-flex;
@@ -93,7 +146,7 @@
   align-self: flex-start;
   gap: 6px;
   border-radius: 8px;
-  padding: 2px 6px;
+  padding: 4px 8px;
   font-size: 12px;
   font-weight: 800;
   transition: background 0.2s;
@@ -124,6 +177,8 @@
 .zn-fold-in {
   min-height: 0;
   overflow: hidden;
+  margin: 0 -4px;
+  padding: 0 4px;
 }
 .zn-empty {
   padding: 8px 4px;
@@ -133,7 +188,8 @@
 .zn-sts {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--line);
+  gap: 8px;
+  padding: 4px 0;
 }
 .zn-st {
   display: flex;
@@ -141,12 +197,20 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  border-bottom: 1px solid var(--line);
-  padding: 8px 4px;
-  transition: background 0.2s;
+  border: 1px solid var(--line);
+  border-left: 3px solid #2563eb;
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, #2563eb 3%, #fff);
+  transition:
+    background 0.2s,
+    transform 0.3s var(--ease-drop),
+    box-shadow 0.3s var(--ease-drop);
 }
 .zn-st:hover {
-  background: color-mix(in srgb, #2563eb 7%, transparent);
+  transform: translateY(-1px);
+  background: color-mix(in srgb, #2563eb 8%, #fff);
+  box-shadow: 0 6px 14px -10px #2563eb;
 }
 .zn-st-main {
   display: flex;
@@ -172,13 +236,22 @@
   flex-basis: 100%;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 11px;
+}
+.zn-st-meta > .font-mono {
+  border-radius: 8px;
+  padding: 1px 8px;
+  font-weight: 700;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .zn-store {
   display: inline-flex;
-  border-radius: 99px;
-  padding: 2px 10px;
+  align-items: center;
+  gap: 4px;
+  border-radius: 10px;
+  padding: 4px 10px;
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12px;
   font-weight: 800;
@@ -277,6 +350,7 @@
   .zn-toggle,
   .zn-st {
     transition: none;
+    animation: none;
   }
   .zn-pill:hover::after,
   .zn-pill:hover .zn-eye {
@@ -284,6 +358,7 @@
   }
   .zn-pill:hover,
   .zn-pill:active,
+  .zn-st:hover,
   .zn-card:hover {
     transform: none;
   }
