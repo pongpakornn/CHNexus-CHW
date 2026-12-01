@@ -446,8 +446,9 @@ export default function ScannerPage() {
   // ---------------------------------------------------------------- แสดงผล
   const modeStatus = modes.out ? "OUT" : modes.return ? "RETURN" : "IN";
   const rows = useMemo(
-    () => (today?.rows ?? []).filter((r) => r.status === modeStatus || (r.isDeductOut && modeStatus === "IN")),
-    [today, modeStatus],
+    // the STOCK picker filters BOTH tables (daily scan + movement summary) · นนท์ 2026-12-01
+    () => (today?.rows ?? []).filter((r) => (r.status === modeStatus || (r.isDeductOut && modeStatus === "IN")) && (summaryStk == null || r.stkId === summaryStk)),
+    [today, modeStatus, summaryStk],
   );
   const scopeStocks = useMemo(
     () => (ctx ? (ctx.scope.auto ? ctx.stocks : ctx.stocks.filter((s) => ctx.scope.ids.includes(s.stkId))) : []),
@@ -542,7 +543,7 @@ export default function ScannerPage() {
           {modes.out && !move && <Banner color="var(--scanout)" icon="out">SCAN OUT MODE — ตัดสต็อกออก</Banner>}
           {modes.return && <Banner color="var(--return)" icon="return">RETURN MODE — คืนเหล็กเข้าคลัง (กรอกจำนวนเอง)</Banner>}
           {modes.remainder && <Banner color="var(--teal)" icon="remainder">REMAINDER MODE — กรอกจำนวนเศษเอง ไม่นับกล่อง</Banner>}
-          {notAssigned && <Banner color="var(--danger)" icon="not">ยังไม่ได้เลือกคลังของ UserID นี้ กรุณาติดต่อ Admin</Banner>}
+          {notAssigned && <Banner color="var(--danger)" icon="not">{ctx?.scope.canChange ? "ยังไม่ได้เลือกคลังที่จะสแกน กดที่ช่อง STOCK เพื่อเลือกคลัง" : "ยังไม่ได้เลือกคลังของ UserID นี้ กรุณาติดต่อ Admin"}</Banner>}
         </div>
 
         {/* ช่องสแกน + EMPLOYEE / DEPARTMENT + LAYOUT + STOCK */}
@@ -644,8 +645,8 @@ export default function ScannerPage() {
           <div className={`sm:col-span-2 ${STOCK_SPAN[extras]}`}>
             <label className="sc-label">STOCK</label>
             <button
-              onClick={() => (notAssigned ? setLocked(ctx.contacts) : ctx.scope.canChange ? setShowScope(true) : null)}
-              title={notAssigned ? "ยังไม่ได้กำหนดคลังสแกน กรุณาติดต่อ Admin" : ctx.scope.assignMode && !ctx.scope.canChange ? "Stocks are set by the Admin (User Management)" : "Choose the stocks to scan"}
+              onClick={() => (ctx.scope.canChange ? setShowScope(true) : notAssigned ? setLocked(ctx.contacts) : null)}
+              title={notAssigned && !ctx.scope.canChange ? "ยังไม่ได้กำหนดคลังสแกน กรุณาติดต่อ Admin" : notAssigned ? "กดเพื่อเลือกคลังที่จะสแกน" : ctx.scope.assignMode && !ctx.scope.canChange ? "Stocks are set by the Admin (User Management)" : "Choose the stocks to scan"}
               className={`sc-stock ${notAssigned ? "is-off" : ""} ${ctx.scope.canChange || notAssigned ? "is-click" : ""}`}
             >
               <span className="sc-stock-ic">
