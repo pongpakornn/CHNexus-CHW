@@ -217,8 +217,29 @@ export function NodeInspector({
           </button>
         </div>
         <div>
-          <label className="label">ขนาดตัวอักษร: {d.fontSize ?? "อัตโนมัติ"}{d.fontSize ? "px" : ""}</label>
-          <input type="range" min={8} max={40} value={d.fontSize ?? 13} onChange={(e) => onChange({ fontSize: Number(e.target.value) })} className="w-full accent-accent" />
+          <label className="label">ขนาดตัวอักษร (px)</label>
+          <div className="flex items-center gap-1.5">
+            <button type="button" className="mifc-ghost px-2.5 py-1" aria-label="เล็กลง" onClick={() => onChange({ fontSize: Math.max(8, (d.fontSize ?? 12) - 1) })}>
+              −
+            </button>
+            <input
+              type="number"
+              min={8}
+              max={48}
+              className="input w-20 px-2 py-1.5 text-center text-xs"
+              placeholder="AUTO"
+              value={d.fontSize ?? ""}
+              onChange={(e) => onChange({ fontSize: e.target.value === "" ? undefined : Math.min(48, Math.max(8, Number(e.target.value) || 12)) })}
+            />
+            <button type="button" className="mifc-ghost px-2.5 py-1" aria-label="ใหญ่ขึ้น" onClick={() => onChange({ fontSize: Math.min(48, (d.fontSize ?? 12) + 1) })}>
+              +
+            </button>
+            {d.fontSize !== undefined && (
+              <button type="button" className="text-[11px] font-bold text-accent underline" onClick={() => onChange({ fontSize: undefined })}>
+                AUTO
+              </button>
+            )}
+          </div>
         </div>
         <div>
           <label className="label">สีตัวอักษร</label>
@@ -432,10 +453,18 @@ export function EdgeInspector({
                 !d.tokenSymbol && (d.token ?? "auto") === t.kind ? "border-accent bg-accent/10 text-accent" : "border-gray-200 text-gray-600 hover:bg-gray-50",
               )}
             >
-              <TokenIcon token={t.kind === "auto" ? autoToken : t.kind} size={26} />
+              {(() => {
+                const k = t.kind === "auto" ? autoToken : t.kind;
+                const pic = tools.tokenImage(k);
+                return pic ? <SymbolPreview def={pic} size={26} /> : <TokenIcon token={k} size={26} />;
+              })()}
               <span className="line-clamp-2 text-center">{t.kind === "auto" ? "อัตโนมัติ" : t.nameTh}</span>
             </button>
           ))}
+        </div>
+        <div>
+          <label className="label">ขนาดตัววิ่ง: {d.tokenSize ?? 40}px</label>
+          <input type="range" min={24} max={120} step={2} value={d.tokenSize ?? 40} onChange={(e) => onChange({ tokenSize: Number(e.target.value) })} className="w-full accent-accent" />
         </div>
         <SymbolTokenPicker value={d.tokenSymbol} onPick={(key) => onChange({ tokenSymbol: key })} />
       </Section>

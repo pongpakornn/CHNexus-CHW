@@ -129,6 +129,8 @@ export interface MifcEdgeData extends Record<string, unknown> {
   token?: TokenKind;
   /** any symbol (built-in / custom MIFC TOOLS key) as the runner; wins over `token` */
   tokenSymbol?: string;
+  /** runner size in px (default 40) */
+  tokenSize?: number;
   dash?: "auto" | StrokeStyle;
   width?: number;
   arrows?: ArrowHeads;
