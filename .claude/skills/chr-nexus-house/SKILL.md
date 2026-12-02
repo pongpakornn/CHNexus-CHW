@@ -26,7 +26,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Shared stocks (`Stocks.SharePartsFrom`, e.g. STORE-COAT/ZINC use SUB/FG parts) are hidden from the Master Data sidebar; separate stocks show.
 - WOF: several W/O per plan-month (`WoSeq`), each with own cells + approvals; AUTO fills W/O #1 only; Stock (ST) = STORE-FG daily scan IN, manual cells (`IsManual`) never overwritten.
 - WOF plans have ProdSource (EDP = AUTO pulls PROD from EDP, NONE = typed by hand); add new types in one place (`ProdSources` in WorkOrderFollowService + `PROD_SOURCES` in lib/pcwof.ts + DB CHECK). AUTO itself is a per-user setting (UserSettings WOF_AUTO).
-- Excel plan images: convert .xls via Excel COM to .xlsx, map drawing anchors to item blocks (block starts where col D = "OR"), skip images reused across blocks; save to `<ImagesRoot><STOCK><STOCK>-NN.ext` and fill ImageFileName only where blank. Part B = STORE-SUB part by PartB code.
+- Excel plan images: convert .xls via Excel COM to .xlsx, map drawing anchors to item blocks (block starts where col D = "OR"), skip images reused across blocks; save to `<ImagesRoot>/<STOCK>/<STOCK>-NN.ext` and fill ImageFileName only where blank. Part B = STORE-SUB part by PartB code.
 - DB scripts: `database/nexus/NN_Name.sql` + `_rollback.sql`, CHR-Nexus guard, re-runnable, print counts; dry-run wrapped in BEGIN TRAN … ROLLBACK (`-f i:65001,o:65001`, Windows path via `cygpath -w`) before running.
 - Status changes (send / sign / reject) re-check status under `UPDLOCK, HOLDLOCK` inside the transaction.
 
