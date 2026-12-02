@@ -61,7 +61,7 @@ public sealed class WorkOrderFollowController : AppController
         var m = wos[0];
         return new
         {
-            planId = p.PlanId, p.CustomerCode, customerName = cust.GetValueOrDefault(p.CustomerCode) ?? p.CustomerName,
+            planId = p.PlanId, prodSource = p.ProdSource, p.CustomerCode, customerName = cust.GetValueOrDefault(p.CustomerCode) ?? p.CustomerName,
             owner = new { userId = p.OwnerUserId, name = names.GetValueOrDefault(p.OwnerUserId, p.OwnerUserId), department = depts.GetValueOrDefault(p.OwnerUserId, "") },
             editors = editors.Select(u => new { userId = u, name = names.GetValueOrDefault(u, u) }),
             items,
@@ -104,7 +104,7 @@ public sealed class WorkOrderFollowController : AppController
         return Ok(Dtos(_svc.Plans(Same(owner, "me") ? Uid : null), m));
     }
 
-    public sealed record PlanCreate(string CustomerCode);
+    public sealed record PlanCreate(string CustomerCode, string ProdSource = null);
 
     [HttpPost("plans")]
     public IActionResult Create([FromBody] PlanCreate req)
@@ -114,17 +114,19 @@ public sealed class WorkOrderFollowController : AppController
         string code = Clip(req?.CustomerCode, 50);
         string name = code.Length == 0 ? null : _svc.CustomerName(code);
         if (name == null) return Fail("ไม่พบลูกค้านี้ใน Master Data");
+        string src = string.IsNullOrWhiteSpace(req?.ProdSource) ? "EDP" : req.ProdSource.Trim().ToUpperInvariant();
+        if (!WorkOrderFollowService.IsProdSource(src)) return Fail("แหล่งข้อมูลการผลิตไม่ถูกต้อง");
         if (_svc.PlanExists(Uid, code)) return Fail("คุณมีแผนของลูกค้านี้อยู่แล้ว");
         try
         {
-            int id = _svc.CreatePlan(Uid, code, name);
-            LogService.WriteLog(Uid, "PC_WOF_PLAN_CREATE", $"Plan #{id} | {code} {name}", code);
+            int id = _svc.CreatePlan(Uid, code, name, src);
+            LogService.WriteLog(Uid, "PC_WOF_PLAN_CREATE", $"Plan #{id} | {code} {name} | Source: {src}", code);
             return Ok(new { planId = id });
         }
         catch (Exception ex) { return Fail(ex, "สร้างแผนไม่สำเร็จ"); }
     }
 
-    public sealed record PlanUpdate(List<string> Editors);
+    public sealed record PlanUpdate(List<string> Editors = null, string ProdSource = null);   // null = unchanged
 
     [HttpPut("plans/{id:int}")]
     public IActionResult Update(int id, [FromBody] PlanUpdate req)
@@ -134,13 +136,23 @@ public sealed class WorkOrderFollowController : AppController
         var p = _svc.GetPlan(id);
         if (p == null) return Fail("ไม่พบแผนนี้");
         if (!IsAdmin && !IsOwner(p)) return Deny("เฉพาะเจ้าของแผนเท่านั้นที่เพิ่ม / ลบผู้แก้ไขได้");
-        var editors = (req?.Editors ?? new()).Select(u => (u ?? "").Trim()).Where(u => u.Length > 0 && !Same(u, p.OwnerUserId)).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
+        string src = string.IsNullOrWhiteSpace(req?.ProdSource) ? null : req.ProdSource.Trim().ToUpperInvariant();
+        if (src != null && !WorkOrderFollowService.IsProdSource(src)) return Fail("แหล่งข้อมูลการผลิตไม่ถูกต้อง");
+        var editors = req?.Editors?.Select(u => (u ?? "").Trim()).Where(u => u.Length > 0 && !Same(u, p.OwnerUserId)).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
         try
         {
-            var bad = editors.Where(u => !_svc.UserExists(u)).ToList();
-            if (bad.Count > 0) return Fail("ไม่พบผู้ใช้: " + string.Join(", ", bad));
-            _svc.SetEditors(id, editors);
-            LogService.WriteLog(Uid, "PC_WOF_PLAN_EDITORS", $"Plan #{id} | {p.CustomerCode} | Editors: {string.Join(", ", editors)}", p.CustomerCode);
+            if (editors != null)
+            {
+                var bad = editors.Where(u => !_svc.UserExists(u)).ToList();
+                if (bad.Count > 0) return Fail("ไม่พบผู้ใช้: " + string.Join(", ", bad));
+                _svc.SetEditors(id, editors);
+                LogService.WriteLog(Uid, "PC_WOF_PLAN_EDITORS", $"Plan #{id} | {p.CustomerCode} | Editors: {string.Join(", ", editors)}", p.CustomerCode);
+            }
+            if (src != null && src != p.ProdSource)
+            {
+                _svc.SetProdSource(id, src);
+                LogService.WriteLog(Uid, "PC_WOF_PLAN_SOURCE", $"Plan #{id} | {p.CustomerCode} | Source: {p.ProdSource} -> {src}", p.CustomerCode);
+            }
             return Ok();
         }
         catch (Exception ex) { return Fail(ex, "บันทึกไม่สำเร็จ"); }
@@ -194,8 +206,8 @@ public sealed class WorkOrderFollowController : AppController
         {
             try
             {
-                var (prod, st) = _svc.SyncAuto(id, m, itemRows);
-                autoRows.AddRange(new[] { "PROD_D", "PROD_N", "ST" });
+                var (prod, st) = _svc.SyncAuto(id, m, itemRows, p.ProdSource);
+                autoRows.AddRange(string.Equals(p.ProdSource, "EDP", StringComparison.OrdinalIgnoreCase) ? new[] { "PROD_D", "PROD_N", "ST" } : new[] { "ST" });
                 if (prod + st > 0) LogService.WriteLog(Uid, "PC_WOF_AUTO", $"Plan #{id} | {p.CustomerCode} | {Ym(m)} | W/O #1 | PROD {prod} cells | ST {st} cells changed", p.CustomerCode);
             }
             catch (Exception) { /* a failed sync must not block opening the plan: show stored values, no auto rows */ }

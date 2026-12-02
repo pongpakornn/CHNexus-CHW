@@ -8,6 +8,7 @@ import { ActionMenu } from "@/components/menus/ActionMenu";
 import { DeliveryFile } from "./DeliveryFile";
 import { WofBack } from "./WofBack";
 import { WoGroup, WofTile, SignTile, type WoActs } from "./WoGroup";
+import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Select } from "@/components/dropdowns/Select";
 import { MonthField } from "@/components/forms/MonthField";
 import { useDialogs } from "@/components/modals/Dialogs";
@@ -18,7 +19,7 @@ import type { ImportPreview } from "@/components/import/types";
 import { sameData, useLive } from "@/lib/live";
 import { useDebounced } from "@/lib/useDebounced";
 import { thisMonth } from "@/lib/pp";
-import { PAGE_SIZE, daysIn, initials, parseQty, type PcDetail, type PcItem, type PcMeta, type PcPart, type PcUser } from "@/lib/pcwof";
+import { PAGE_SIZE, PROD_SOURCES, daysIn, initials, parseQty, type PcDetail, type PcItem, type PcMeta, type PcPart, type PcUser } from "@/lib/pcwof";
 import "./wof.css";
 
 // 🗂 PC › WORK ORDER FOLLOW › แผน : ตารางแบบ WORKLOAD (ชิ้นงาน x แถว Excel x วัน) · 6 ชิ้นงาน / หน้า · เปลี่ยนเดือน = ชิ้นงานเดิม ตัวเลขของเดือนนั้น
@@ -95,6 +96,19 @@ export default function WofPlan({ id }: { id: number }) {
       .then((r) => setAutoOn(!!r.auto))
       .catch(() => setAutoOn(false));
   }, [meta?.ready]);
+  const [srcBusy, setSrcBusy] = useState(false);
+  async function changeSource(v: string) {
+    setSrcBusy(true);
+    try {
+      await api(`/pcwof/plans/${id}`, { method: "PUT", body: { prodSource: v } });
+      toast.show("Saved", "บันทึกแล้ว", "ok");
+      await load();
+    } catch (e) {
+      toast.show("ERROR", (e as Error).message, "error");
+    } finally {
+      setSrcBusy(false);
+    }
+  }
   async function toggleAuto(v: boolean) {
     if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn");
     setAutoOn(v);
@@ -450,11 +464,19 @@ export default function WofPlan({ id }: { id: number }) {
           <span>EDITORS</span>
           <b>{plan.editors.length ? plan.editors.map((e) => e.name).join(", ") : "-"}</b>
         </div>
-        <label className="wof-autosw wof-np" title="บันทึก ผลิตได้ Day/Night จาก EDP และ Stock จากการสแกนรับเข้า STORE-FG ให้อัตโนมัติ (เฉพาะ W/O แรก)">
+        <div className="wof-np">
+          <span>PROD SOURCE</span>
+          {isOwner ? (
+            <ComboBox value={plan.prodSource || "EDP"} onChange={(v) => v !== (plan.prodSource || "EDP") && void changeSource(v)} disabled={srcBusy} ariaLabel="PROD SOURCE" options={PROD_SOURCES} />
+          ) : (
+            <b>{PROD_SOURCES.find((s) => s.value === (plan.prodSource || "EDP"))?.label ?? plan.prodSource}</b>
+          )}
+        </div>
+        <label className="wof-autosw wof-np" title={plan.prodSource === "NONE" ? "แผนนี้เลือกแหล่งยอดผลิตเป็น MANUAL · ไม่ดึงยอดผลิตจาก EDP (สวิตช์นี้ไม่มีผลกับยอดผลิต)" : "บันทึก ผลิตได้ Day/Night จาก EDP และ Stock จากการสแกนรับเข้า STORE-FG ให้อัตโนมัติ (เฉพาะ W/O แรก)"}>
           <input type="checkbox" checked={!!autoOn} disabled={autoOn === null} onChange={(e) => void toggleAuto(e.target.checked)} />
           <i aria-hidden />
           <span>AUTO</span>
-          <small>บันทึก ผลิตได้ Day/Night จาก EDP และ Stock จากสแกนรับเข้า STORE-FG ให้อัตโนมัติ (W/O แรก)</small>
+          <small>{plan.prodSource === "NONE" ? "แหล่งยอดผลิต = MANUAL · ไม่ดึงยอดผลิตจาก EDP (กรอกเอง)" : "บันทึก ผลิตได้ Day/Night จาก EDP และ Stock จากสแกนรับเข้า STORE-FG ให้อัตโนมัติ (W/O แรก)"}</small>
         </label>
         <MonthField value={month} onChange={changeMonth} className="wof-np" />
         {isOwner && (
