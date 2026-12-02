@@ -1,0 +1,288 @@
+-- ============================================================================
+-- 115_Wof_Oraphan_Dec_Plans.sql : WORK ORDER FOLLOW plans for ORAPHAN (01041), Dec 2026  (CHR-Nexus only, ADDS DATA)
+--   นนท์ 2026-12-02: ORAPHAN's work = item blocks of "12. PLAN_ธ.ค. 2026.xls" (Work Follow of P'ผา), split by customer like RAMPAI.
+--   Each block's Part B code -> the STORE-SUB part (PartB); Part A code -> the part with that PartA. Blocks without an A/B code are not added.
+--   One plan per customer (Parts.Customer trimmed, must be active in Master.Customers - others are listed and skipped).
+--   Plans get ProdSource = 'NONE' (no EDP); AUTO of user 01041 set OFF (Nexus.UserSettings WOF_AUTO = '0', only if not set yet).
+--   Items: FromMonth = 2026-12-01, SortNo = Excel order (sheet, row). No cells (production left blank as asked).
+--   Every created row is logged in PC.Wof115Log -> 115_Wof_Oraphan_Dec_Plans_rollback.sql
+--   @Commit = 0 -> dry-run. Safe to re-run (existing plans reused, parts already in the plan skipped).
+-- ============================================================================
+SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;
+GO
+IF DB_NAME() <> N'CHR-Nexus' BEGIN RAISERROR(N'Run on CHR-Nexus only - nothing was changed', 16, 1); SET NOEXEC ON; END
+GO
+IF COL_LENGTH(N'PC.WoPlans', N'ProdSource') IS NULL BEGIN RAISERROR(N'Run 113_Wof_ProdSource.sql first - nothing was changed', 16, 1); SET NOEXEC ON; END
+GO
+BEGIN TRAN;
+IF OBJECT_ID(N'PC.Wof115Log', N'U') IS NULL
+CREATE TABLE PC.Wof115Log (LogID INT IDENTITY(1,1) PRIMARY KEY, Kind VARCHAR(10) NOT NULL, PlanID INT NULL, ItemID INT NULL, UserID VARCHAR(50) NULL, LoggedAt DATETIME2(0) NOT NULL DEFAULT SYSDATETIME());
+GO
+IF @@TRANCOUNT = 0 BEGIN RAISERROR(N'Transaction lost - nothing was changed', 16, 1); SET NOEXEC ON; END
+GO
+DECLARE @Commit BIT = 0;
+DECLARE @u NVARCHAR(50) = N'01041', @m DATE = '20261201';
+DECLARE @from INT = ISNULL((SELECT MAX(LogID) FROM PC.Wof115Log), 0);
+IF NOT EXISTS (SELECT 1 FROM Nexus.Users WHERE UserID = @u AND ISNULL(IsLocked, 0) = 0) THROW 50001, N'User 01041 not found or locked - nothing was changed', 1;
+DECLARE @sub INT = (SELECT StockID FROM Nexus.Stocks WHERE StockCode = N'STORE-SUB');
+
+CREATE TABLE #x (Seq INT PRIMARY KEY, Sheet NVARCHAR(50), XRow INT, Code VARCHAR(20));
+INSERT INTO #x VALUES
+(1,N'PM-200-16',6,'A116-00001'),
+(2,N'PM-200-16',11,'A122-00012'),
+(3,N'PM-200-16',11,'A122-00031'),
+(4,N'PM-200-16',16,'B124-00096'),
+(5,N'PM-200-16',21,'B171-00013'),
+(6,N'PM-200-16',26,'B113-00014'),
+(7,N'PM-200-16',31,'B113-00021'),
+(8,N'PM-200-16',36,'B122-00191'),
+(9,N'PM-200-16',42,'A116-00002'),
+(10,N'PM-200-16',47,'B122-00076'),
+(11,N'PM-200-16',52,'B193-00001'),
+(12,N'PM-200-16',57,'B122-00065'),
+(13,N'PM-200-16',62,'A159-00001'),
+(14,N'PM-200-16',67,'A159-00002'),
+(15,N'PM-200-16',72,'B160-00023'),
+(16,N'PM-200-16',78,'B122-00026'),
+(17,N'PM-200-16',83,'A116-00003'),
+(18,N'PM-200-16',88,'A116-00004'),
+(19,N'PM-200-16',93,'B122-00192'),
+(20,N'PM-200-16',98,'B124-00067'),
+(21,N'PM-200-16',103,'A116-00006'),
+(22,N'PM-200-16',108,'B109-00117'),
+(23,N'PM-200-16',119,'B122-00020'),
+(24,N'PM-200-16',124,'B116-00003'),
+(25,N'PM-200-16',129,'B116-00006'),
+(26,N'PM-200-16',134,'B160-00009'),
+(27,N'PM-200-16',139,'B160-00012'),
+(28,N'PM-200-16',144,'B160-00014'),
+(29,N'PM-200-16',150,'B122-00083'),
+(30,N'PM-200-16',155,'B122-00085'),
+(31,N'PM-200-16',160,'B122-00082'),
+(32,N'PM-200-16',165,'B122-00084'),
+(33,N'PM-200-16',170,'B109-00118'),
+(34,N'PM-200-16',175,'B109-00119'),
+(35,N'PM-200-16',180,'B122-00197'),
+(36,N'PM-200-09',6,'B124-00086'),
+(37,N'PM-200-09',11,'B124-00114'),
+(38,N'PM-200-09',16,'B124-00087'),
+(39,N'PM-200-19',6,'A160-00003'),
+(40,N'PM-200-19',11,'B148-00022'),
+(41,N'PM-200-19',16,'B124-00109'),
+(42,N'PM-200-19',21,'B124-00110'),
+(43,N'PM-200-19',26,'B124-00112'),
+(44,N'PM-200-19',31,'B124-00113'),
+(45,N'PM-200-19',36,'A129-00001'),
+(46,N'PM-200-19',57,'A122-00069'),
+(47,N'PM-200-19',62,'A122-00070'),
+(48,N'PM-200-19',67,'A122-00071'),
+(49,N'PM-200-19',72,'A122-00072'),
+(50,N'PM-200-19',78,'A122-00073'),
+(51,N'PM-200-19',83,'A122-00074'),
+(52,N'PM-200-19',88,'A122-00075'),
+(53,N'PM-200-19',93,'A122-00076'),
+(54,N'PM-300-02',6,'B133-00010'),
+(55,N'PM-300-02',11,'B133-00011'),
+(56,N'PM-300-02',16,'B102-00001'),
+(57,N'PM-300-02',21,'B102-00002'),
+(58,N'PM-300-04',6,'B160-00004'),
+(59,N'PM-300-04',11,'B160-00005'),
+(60,N'PM-300-04',16,'B124-00098'),
+(61,N'PM-300-04',21,'B116-00009'),
+(62,N'PM-300-04',26,'A711-00018'),
+(63,N'PM-300-04',31,'A711-00019'),
+(64,N'PM-300-04',36,'B113-00001'),
+(65,N'PM-300-04',41,'B113-00002'),
+(66,N'PM-300-04',46,'B122-00196'),
+(67,N'PM-300-04',51,'B124-00111'),
+(68,N'PM-300-04',56,'B110-00003'),
+(69,N'PM-300-04',61,'A122-00045'),
+(70,N'PM-300-04',61,'A122-00057'),
+(71,N'PM-300-04',66,'B160-00022'),
+(72,N'PM-300-04',71,'B124-00103'),
+(73,N'PM-300-04',76,'B171-00009'),
+(74,N'PM-300-04',81,'B109-00115'),
+(75,N'PM-300-04',86,'B109-00116'),
+(76,N'PM-300-04',91,'B133-00014'),
+(77,N'PM-300-04',96,'B165-00004'),
+(78,N'PM-300-04',101,'B148-00019'),
+(79,N'PM-300-04',106,'B148-00020'),
+(80,N'PM-300-04',111,'B165-00003'),
+(81,N'PM-300-04',116,'B124-00084'),
+(82,N'PM-300-04',121,'B171-00008'),
+(83,N'PM-300-04',126,'B124-00078'),
+(84,N'PM-300-04',131,'B171-00012'),
+(85,N'PM-300-04',136,'B165-00005'),
+(86,N'PM-300-04',141,'B165-00006'),
+(87,N'PM-300-07',6,'B124-00075'),
+(88,N'PM-300-07',11,'B103-00012'),
+(89,N'PM-300-07',16,'B103-00013'),
+(90,N'PM-300-07',21,'B148-00014'),
+(91,N'PM-300-07',26,'B148-00091'),
+(92,N'PM-300-07',31,'B148-00013'),
+(93,N'PM-300-07',36,'B122-00075'),
+(94,N'PM-300-07',41,'B124-00088'),
+(95,N'PM-300-07',46,'B116-00005'),
+(96,N'PM-300-07',51,'B124-00070'),
+(97,N'PM-300-07',56,'B124-00104'),
+(98,N'PM-300-07',61,'B160-00007'),
+(99,N'PM-300-07',66,'B160-00008'),
+(100,N'PM-300-07',71,'B109-00114'),
+(101,N'PM-300-07',76,'B160-00010'),
+(102,N'PM-300-07',81,'B103-00011'),
+(103,N'PM-300-07',86,'A165-00007'),
+(104,N'PM-300-07',91,'B122-00198'),
+(105,N'PM-200-31',6,'B110-00007'),
+(106,N'PM-200-31',11,'B148-00015'),
+(107,N'PM-200-31',16,'B133-00020'),
+(108,N'PM-200-31',21,'B133-00021'),
+(109,N'PM-200-31',26,'B133-00007'),
+(110,N'PM-200-31',31,'B133-00008'),
+(111,N'PM-200-31',36,'B110-00006'),
+(112,N'PM-200-31',42,'B116-00002'),
+(113,N'PM-200-31',47,'B110-00004'),
+(114,N'PM-200-31',52,'B124-00076'),
+(115,N'PM-200-31',57,'A105-00016'),
+(116,N'PM-200-31',62,'B133-00018'),
+(117,N'PM-200-31',67,'B133-00019'),
+(118,N'PM-200-31',72,'B124-00118'),
+(119,N'PM-200-31',78,'B124-00117'),
+(120,N'PM-200-31',83,'B122-00194'),
+(121,N'PM-200-31',88,'A122-00059'),
+(122,N'PM-200-31',98,'A109-00004'),
+(123,N'PM-200-31',103,'B133-00015'),
+(124,N'PM-200-31',108,'B133-00012'),
+(125,N'PM-200-31',113,'B133-00005'),
+(126,N'PM-200-31',118,'B133-00006'),
+(127,N'PM-200-31',144,'A122-00015'),
+(128,N'PM-200-31',149,'A176-00001'),
+(129,N'PM-400-02',6,'B133-00016'),
+(130,N'PM-400-02',11,'B133-00003'),
+(131,N'PM-400-02',16,'B133-00004'),
+(132,N'PM-400-02',21,'B129-00012'),
+(133,N'PM-400-02',26,'B129-00013'),
+(134,N'PM-400-02',31,'B133-00017'),
+(135,N'PM-400-02',36,'A917-00007'),
+(136,N'PM-400-02',42,'A717-00010'),
+(137,N'PM-400-02',47,'A717-00011'),
+(138,N'PM-400-02',52,'A917-00012'),
+(139,N'PM-400-02',57,'B116-00011'),
+(140,N'PM-400-02',62,'A917-00018'),
+(141,N'PM-400-02',67,'A917-00019'),
+(142,N'PM-80-08',6,'B110-00010'),
+(143,N'PM-80-08',11,'B124-00094'),
+(144,N'PM-80-08',16,'B107-00001'),
+(145,N'PM-80-08',21,'B124-00069'),
+(146,N'PM-80-08',26,'B113-00015'),
+(147,N'PM-80-08',31,'B113-00016'),
+(148,N'PM-80-08',36,'B103-00007'),
+(149,N'PM-80-08',42,'B103-00003'),
+(150,N'PM-80-08',47,'B124-00007'),
+(151,N'PM-80-08',52,'B122-00178'),
+(152,N'PM-80-08',57,'B122-00179'),
+(153,N'PM-80-08',62,'B160-00006'),
+(154,N'PM-80-08',67,'B124-00068'),
+(155,N'PM-80-08',72,'A105-00017'),
+(156,N'PM-80-08',78,'A105-00018'),
+(157,N'PM-80-08',83,'B124-00074'),
+(158,N'PM-80-08',98,'A711-00025'),
+(159,N'PM-80-08',103,'A711-00027'),
+(160,N'PM-80-08',108,'B160-00011'),
+(161,N'PM-200-19,02',6,'B116-00010'),
+(162,N'PM-200-19,02',11,'B122-00066'),
+(163,N'PM-200-19,02',16,'B122-00185'),
+(164,N'PM-200-19,02',21,'B160-00016'),
+(165,N'PM-200-19,02',26,'B160-00018'),
+(166,N'PM-200-19,02',31,'B124-00079'),
+(167,N'PM-200-19,02',36,'B124-00077'),
+(168,N'PM-200-19,02',42,'B124-00105'),
+(169,N'PM-200-19,02',47,'B124-00081'),
+(170,N'PM-200-19,02',52,'B110-00009'),
+(171,N'PM-200-19,02',57,'A953-00003'),
+(172,N'PM-200-19,02',62,'B122-00187'),
+(173,N'PM-200-19,02',67,'B124-00080'),
+(174,N'PM-200-19,02',72,'B160-00027'),
+(175,N'PM-200-19,02',78,'B160-00028'),
+(176,N'PM-200-19,02',88,'B124-00106'),
+(177,N'PM-200-19,02',93,'B124-00107'),
+(178,N'PM-200-19,02',98,'B124-00108'),
+(179,N'PM-200-19,02',103,'A122-00025'),
+(180,N'PM-200-19,02',108,'A122-00026'),
+(181,N'PM-200-19,02',114,'A122-00027'),
+(182,N'PM-200-19,02',119,'A122-00028'),
+(183,N'PM-200-19,02',124,'A122-00032'),
+(184,N'PM-200-19,02',129,'A122-00033'),
+(185,N'PM-200-19,02',134,'A122-00034'),
+(186,N'PM-200-19,02',139,'A122-00035'),
+(187,N'PM-200-19,02',144,'A122-00040'),
+(188,N'PM-200-19,02',150,'A122-00041'),
+(189,N'PM-200-19,02',155,'A122-00036'),
+(190,N'PM-200-19,02',160,'A122-00037'),
+(191,N'PM-200-19,02',165,'A122-00038'),
+(192,N'PM-200-19,02',170,'A122-00039'),
+(193,N'PM-200-19,02',175,'A122-00046'),
+(194,N'PM-200-19,02',180,'A122-00047'),
+(195,N'PM-200-19,02',186,'A122-00048'),
+(196,N'PM-200-19,02',191,'A122-00049'),
+(197,N'PM-200-19,02',196,'A122-00050'),
+(198,N'PM-200-19,02',201,'A122-00051'),
+(199,N'PM-200-19,02',206,'A122-00052'),
+(200,N'PM-200-19,02',211,'A122-00053'),
+(201,N'PM-200-19,02',216,'A122-00054'),
+(202,N'PM-200-19,02',222,'A122-00055'),
+(203,N'PM-200-19,02',227,'A122-00065'),
+(204,N'PM-200-19,02',232,'A122-00067'),
+(205,N'PM-200-19,02',237,'A122-00066'),
+(206,N'PM-200-19,02',242,'A122-00068'),
+(207,N'PM-200-19,02',247,'B124-00116'),
+(208,N'PM-200-19,02',252,'B124-00115');
+
+-- resolve parts (first block wins when a part appears twice)
+SELECT x.Seq, x.Sheet, x.XRow, x.Code, p.PartID, LTRIM(RTRIM(p.Customer)) COLLATE DATABASE_DEFAULT AS Cust
+INTO #r
+FROM #x x
+OUTER APPLY (SELECT TOP (1) pp.PartID, pp.Customer FROM Nexus.Parts pp
+             WHERE pp.IsActive = 1 AND ((x.Code LIKE 'B%' AND pp.PartB = x.Code AND EXISTS (SELECT 1 FROM Nexus.PartStocks s WHERE s.PartID = pp.PartID AND s.StockID = @sub))
+                                     OR (x.Code LIKE 'A%' AND pp.PartA = x.Code))
+             ORDER BY pp.PartID) p;
+DELETE r FROM #r r WHERE r.PartID IS NOT NULL AND EXISTS (SELECT 1 FROM #r o WHERE o.PartID = r.PartID AND o.Seq < r.Seq);
+
+SELECT N'SKIPPED' AS [Status], Sheet, XRow AS ExcelRow, Code, ISNULL(Cust, N'(no customer)') AS Customer,
+       CASE WHEN PartID IS NULL THEN N'part not found' ELSE N'customer not in Master' END AS Reason
+FROM #r r WHERE PartID IS NULL OR NOT EXISTS (SELECT 1 FROM Master.Customers mc WHERE mc.IsActive = 1 AND mc.CustomerCode = r.Cust)
+ORDER BY Seq;
+
+INSERT INTO PC.WoPlans (OwnerUserID, CustomerCode, CustomerName, ProdSource)
+    OUTPUT 'PLAN', inserted.PlanID INTO PC.Wof115Log (Kind, PlanID)
+SELECT @u, mc.CustomerCode, ISNULL(NULLIF(LTRIM(RTRIM(mc.CustomerName)), N''), mc.CustomerCode), 'NONE'
+FROM Master.Customers mc
+WHERE mc.IsActive = 1 AND mc.CustomerCode IN (SELECT Cust FROM #r WHERE PartID IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM PC.WoPlans w WHERE w.OwnerUserID = @u AND w.CustomerCode = mc.CustomerCode AND w.IsDeleted = 0);
+
+INSERT INTO PC.WoItems (PlanID, SortNo, PartID, PartCode, PartA, PartB, PartNo, PartName, PackSize, ImageFileName, Remark, FromMonth)
+    OUTPUT 'ITEM', inserted.PlanID, inserted.ItemID INTO PC.Wof115Log (Kind, PlanID, ItemID)
+SELECT pl.PlanID,
+       ISNULL((SELECT MAX(i.SortNo) FROM PC.WoItems i WHERE i.PlanID = pl.PlanID), 0) + ROW_NUMBER() OVER (PARTITION BY pl.PlanID ORDER BY r.Seq),
+       p.PartID,
+       LEFT(LTRIM(RTRIM(ISNULL(p.PartCode, ''))), 100), LEFT(LTRIM(RTRIM(ISNULL(p.PartA, N''))), 100), LEFT(LTRIM(RTRIM(ISNULL(p.PartB, N''))), 100),
+       LEFT(LTRIM(RTRIM(ISNULL(p.PartNumber, N''))), 100), LEFT(LTRIM(RTRIM(ISNULL(p.[Description], N''))), 200),
+       CASE WHEN p.PackSize > 0 THEN p.PackSize END, p.ImageFileName, NULL, @m
+FROM #r r
+JOIN PC.WoPlans pl ON pl.OwnerUserID = @u AND pl.CustomerCode = r.Cust AND pl.IsDeleted = 0
+JOIN Nexus.Parts p ON p.PartID = r.PartID
+WHERE NOT EXISTS (SELECT 1 FROM PC.WoItems i WHERE i.PlanID = pl.PlanID AND i.PartID = p.PartID
+                  AND (i.FromMonth IS NULL OR i.FromMonth <= @m) AND (i.ToMonth IS NULL OR i.ToMonth >= @m));
+
+IF NOT EXISTS (SELECT 1 FROM Nexus.UserSettings WHERE UserID = @u AND SettingKey = 'WOF_AUTO')
+BEGIN
+    INSERT INTO Nexus.UserSettings (UserID, SettingKey, SettingValue, UpdatedDate) VALUES (@u, 'WOF_AUTO', N'0', GETDATE());
+    INSERT INTO PC.Wof115Log (Kind, UserID) VALUES ('SETTING', @u);
+END
+
+SELECT pl.CustomerCode, pl.CustomerName, pl.ProdSource, COUNT(i.ItemID) AS Parts
+FROM PC.WoPlans pl LEFT JOIN PC.WoItems i ON i.PlanID = pl.PlanID
+WHERE pl.OwnerUserID = @u AND pl.IsDeleted = 0 GROUP BY pl.CustomerCode, pl.CustomerName, pl.ProdSource ORDER BY Parts DESC;
+SELECT Kind, COUNT(*) AS [Rows] FROM PC.Wof115Log WHERE LogID > @from GROUP BY Kind;
+
+IF @Commit = 1 COMMIT; ELSE BEGIN ROLLBACK; PRINT N'DRY-RUN - rolled back'; END
+GO

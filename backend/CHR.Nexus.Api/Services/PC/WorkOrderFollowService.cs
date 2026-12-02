@@ -94,7 +94,7 @@ public static class WorkOrderFollowRules
     }
 }
 
-public sealed record WoPlan(int PlanId, string OwnerUserId, string CustomerCode, string CustomerName);
+public sealed record WoPlan(int PlanId, string OwnerUserId, string CustomerCode, string CustomerName, string ProdSource);
 public sealed record WoMonth(int Seq, string WorkOrderNo, string Status, string SentBy, DateTime? SentAt);
 public sealed record WoApproval(int StepNo, string Status, string SignedBy, DateTime? SignedAt, string Remark);
 public sealed record WoFlowRow(int StepNo, string Title, string UserId);
@@ -105,10 +105,15 @@ public sealed record WoSums(int PlanId, string CustomerCode, decimal Pl, decimal
 public sealed class WorkOrderFollowService
 {
     private static SqlConnection Conn() => new(GlobalConfig.ConnStr);
-    private const string PlanCols = "PlanID AS PlanId, OwnerUserID AS OwnerUserId, CustomerCode, CustomerName";
+    private const string PlanCols = "PlanID AS PlanId, OwnerUserID AS OwnerUserId, CustomerCode, CustomerName, ProdSource";
     private const string ItemCols = "ItemID AS ItemId, SortNo, PartID AS PartId, PartCode, PartA, PartB, PartNo, PartName, PackSize, ImageFileName, Remark";
     private const string Vis = "(i.FromMonth IS NULL OR i.FromMonth <= @m) AND (i.ToMonth IS NULL OR i.ToMonth >= @m)";
     private const string PartCols = "PartID AS PartId, PartCode, ISNULL(PartA, '') AS PartA, ISNULL(PartB, '') AS PartB, ISNULL(PartNumber, '') AS PartNo, Description AS PartName, CONVERT(NVARCHAR(50), PackSize) AS PackSize, ImageFileName";
+
+    // where PROD_D / PROD_N come from (PC.WoPlans.ProdSource CHECK, script 113); add new types here AND in the CHECK
+    public static readonly string[] ProdSources = { "EDP", "NONE" };
+    public static bool IsProdSource(string v) => ProdSources.Contains(v, StringComparer.Ordinal);
+    public static string NormProdSource(string v) { v = (v ?? "").Trim().ToUpperInvariant(); return IsProdSource(v) ? v : "EDP"; }
 
     // ---- customers / plans
     // display name = Thai name (script 78) when filled, else CustomerName, else the code
@@ -165,10 +170,16 @@ public sealed class WorkOrderFollowService
         return c.ExecuteScalar<int>("SELECT COUNT(*) FROM PC.WoPlans WHERE OwnerUserID = @owner AND CustomerCode = @code AND IsDeleted = 0", new { owner, code }) > 0;
     }
 
-    public int CreatePlan(string owner, string code, string name)
+    public int CreatePlan(string owner, string code, string name, string prodSource = "EDP")
     {
         using var c = Conn();
-        return c.ExecuteScalar<int>("INSERT INTO PC.WoPlans (OwnerUserID, CustomerCode, CustomerName) OUTPUT INSERTED.PlanID VALUES (@owner, @code, @name)", new { owner, code, name });
+        return c.ExecuteScalar<int>("INSERT INTO PC.WoPlans (OwnerUserID, CustomerCode, CustomerName, ProdSource) OUTPUT INSERTED.PlanID VALUES (@owner, @code, @name, @src)", new { owner, code, name, src = NormProdSource(prodSource) });
+    }
+
+    public void SetProdSource(int id, string src)
+    {
+        using var c = Conn();
+        c.Execute("UPDATE PC.WoPlans SET ProdSource = @src, UpdatedAt = SYSDATETIME() WHERE PlanID = @id", new { id, src });
     }
 
     public void SetEditors(int id, IEnumerable<string> editors)
@@ -492,14 +503,14 @@ public sealed class WorkOrderFollowService
 
     // PROD_D / PROD_N = actual EDP pieces (cards with IS_DONE = 1 = "Mark" pressed; PLH_DATE, not entry time), only days with data are written (as before).
     // ST = daily scan IN of stock STORE-FG only: non-manual ST cells are made equal to it (stale ones removed), manual ST cells are never touched.
-    public (int Prod, int St) SyncAuto(int planId, DateTime month, List<ItemRow> items)
+    public (int Prod, int St) SyncAuto(int planId, DateTime month, List<ItemRow> items, string prodSource)
     {
         var byPart = items.Where(i => i.PartId != null).GroupBy(i => i.PartId.Value).ToDictionary(g => g.Key, g => g.Select(i => i.ItemId).ToList());
         if (byPart.Count == 0) return (0, 0);
         var parts = byPart.Keys.ToList();
         var m = month.Date;
         using var c = Conn();
-        var edp = c.Query<(int PartId, DateTime D, string Shift, decimal Q)>(@"SELECT d.PT_ID, h.PLH_DATE, h.SHIFT, SUM(ISNULL(d.QTY_ACT, 0))
+        var edp = prodSource != "EDP" ? new List<(int PartId, DateTime D, string Shift, decimal Q)>() : c.Query<(int PartId, DateTime D, string Shift, decimal Q)>(@"SELECT d.PT_ID, h.PLH_DATE, h.SHIFT, SUM(ISNULL(d.QTY_ACT, 0))
             FROM EDP.PlanCards d JOIN EDP.PlanHeaders h ON h.PLH_ID = d.PLH_ID
             WHERE d.PT_ID IN @parts AND ISNULL(d.IS_DONE, 0) = 1 AND h.PLH_DATE >= @m AND h.PLH_DATE < DATEADD(month, 1, @m) AND h.SHIFT IN ('D', 'N', 'DAY', 'NIGHT')  -- EDP stores DAY / NIGHT
             GROUP BY d.PT_ID, h.PLH_DATE, h.SHIFT", new { parts, m }).ToList();

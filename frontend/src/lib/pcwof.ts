@@ -8,11 +8,17 @@ export type PcPlan = {
   customerName: string;
   owner: PcUser;
   editors: PcUser[];
+  prodSource?: string; // where PRODUCED comes from: EDP | NONE (see PROD_SOURCES)
   items: number;
   month: { workOrderNo: string; status: PcStatus };
   wos?: { seq: number; workOrderNo: string; status: PcStatus }[]; // every W/O of the month, #1 first
   progress: { order: number; custOrder?: number; plan?: number; produced: number; delivered: number }; // order = สั่งผลิต, custOrder = Order row, plan = PLAN row
 };
+/** Selectable production sources; add new types here only. */
+export const PROD_SOURCES = [
+  { value: "EDP", label: "EDP PLANNING (AUTO)" },
+  { value: "NONE", label: "MANUAL (กรอกเอง)" },
+];
 export type PcCells = Record<string, Record<string, number>>; // ROWKEY -> day -> qty
 export type PcItem = { itemId: number; sortNo: number; partId: number; partCode: string; partA: string | null; partB: string | null; partNo: string; partName: string; packSize: number | null; imageUrl: string | null; remark: string | null; cells: PcCells };
 /** One W/O inside a plan-month: own status / approvals / cells. manual = itemId -> rowKey -> days typed by hand (only "ST"). */

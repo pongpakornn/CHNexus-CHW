@@ -13,7 +13,7 @@ import { useLive } from "@/lib/live";
 import { mergeByKey } from "@/lib/liveRows";
 import { WofBack } from "./WofBack";
 import { thisMonth } from "@/lib/pp";
-import { initials, pctOf, statusTone, type PcMeta, type PcPlan } from "@/lib/pcwof";
+import { initials, pctOf, statusTone, type PcMeta, PROD_SOURCES, type PcPlan } from "@/lib/pcwof";
 import "./wof.css";
 
 // 🗂 PC › WORK ORDER FOLLOW : การ์ดผู้บันทึก (เจ้าของแผน) → การ์ดแผนลูกค้าของผู้บันทึกนั้น · ?month=&owner=<userId> · + REGISTER PLAN
@@ -147,7 +147,7 @@ export default function WofList() {
                   </div>
                   <i className={`wof-chip is-${tone}`}>{s.month.status || "DRAFT"}</i>
                   <div className="wof-card-wo">
-                    W/O <b>{(s.wos?.length ? s.wos.map((w) => w.workOrderNo || "-").join(" · ") : s.month.workOrderNo) || "-"}</b> · {s.items} PARTS
+                    W/O <b>{(s.wos?.length ? s.wos.map((w) => w.workOrderNo || "-").join(" · ") : s.month.workOrderNo) || "-"}</b> · {s.items} PARTS{s.prodSource === "NONE" ? " · MANUAL" : ""}
                   </div>
                   <Bar label="PRODUCED" v={pctOf(s.progress.produced, base(s.progress))} a={s.progress.produced} b={base(s.progress)} top={Math.max(s.progress.produced, s.progress.delivered)} />
                   <Bar label="DELIVERED" v={pctOf(s.progress.delivered, base(s.progress))} a={s.progress.delivered} b={base(s.progress)} top={Math.max(s.progress.produced, s.progress.delivered)} tone="del" />
@@ -192,6 +192,7 @@ function Register({ onClose, onDone }: { onClose: () => void; onDone: (id: numbe
   const [cust, setCust] = useState<{ code: string; name: string }[] | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [src, setSrc] = useState("EDP");
   useEffect(() => {
     api<{ code: string; name: string }[]>("/pcwof/customers")
       .then(setCust)
@@ -201,7 +202,7 @@ function Register({ onClose, onDone }: { onClose: () => void; onDone: (id: numbe
   async function save() {
     setBusy(true);
     try {
-      const r = await api<{ planId: number }>("/pcwof/plans", { method: "POST", body: { customerCode: code } });
+      const r = await api<{ planId: number }>("/pcwof/plans", { method: "POST", body: { customerCode: code, prodSource: src } });
       toast.show("Saved", "ลงทะเบียนแผนแล้ว", "ok");
       onDone(r.planId);
     } catch (e) {
@@ -236,6 +237,10 @@ function Register({ onClose, onDone }: { onClose: () => void; onDone: (id: numbe
             placeholder={cust ? "พิมพ์ค้นหา / เลือกลูกค้า" : "กำลังโหลด…"}
             options={(cust ?? []).map((c) => ({ value: c.code, label: c.name && c.name !== c.code ? `${c.code} · ${c.name}` : c.code }))}
           />
+        </div>
+        <div className="wof-fld">
+          <span>PROD SOURCE</span>
+          <ComboBox value={src} onChange={setSrc} ariaLabel="PROD SOURCE" options={PROD_SOURCES} />
         </div>
         <label className="wof-fld">
           <span>CUSTOMER NAME</span>
