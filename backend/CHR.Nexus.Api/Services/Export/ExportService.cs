@@ -63,7 +63,7 @@ namespace Nexus.Services
                                 {
                                     // dashed cut line around each label; neighbours share the same edge so the lines meet
                                     l.Layer().Svg(size => CutLineSvg(size.Width, size.Height));
-                                    l.PrimaryLayer().AlignCenter().PaddingHorizontal(4).PaddingTop(8).Column(col =>
+                                    l.PrimaryLayer().PaddingHorizontal(4).PaddingTop(8).Column(col =>   // full cell width, items centred inside
                                 {
                                     // QR นี้ไม่ได้บันทึกลง Database - เป็น QR เฉพาะสำหรับ "คืนเหล็กที่เหลือจากการผลิต"
                                     // เข้ารหัสแค่ Product Code | Product Name ตามที่ต้องการ
@@ -75,7 +75,7 @@ namespace Nexus.Services
                                     byte[] qrBytes = qrCode.GetGraphic(20);
 
                                     // 1. แสดงรูป QR Code (ขนาดเท่าเดิม จัดกึ่งกลาง)
-                                    col.Item().Width(76).AlignCenter().Image(qrBytes);
+                                    col.Item().AlignCenter().Width(76).Image(qrBytes);   // AlignCenter before Width = box centred in the cell
 
                                     // 2. ข้อความใต้ QR ตามรูปแบบที่ 1: บรรทัดแรกตัวหนา บรรทัดต่อไปตัวเล็กสีเทา จัดกึ่งกลางใต้ QR พอดี
                                     bool first = true;
@@ -83,8 +83,8 @@ namespace Nexus.Services
                                     {
                                         string v = QrFormat.Value(item, key, coils);
                                         if (v.Length == 0) continue;
-                                        if (first) col.Item().Width(96).AlignCenter().PaddingTop(2).Text(v).Bold().FontSize(8.5f);
-                                        else col.Item().Width(96).AlignCenter().Text(v).FontSize(6.5f).FontColor(Colors.Grey.Medium);
+                                        if (first) col.Item().PaddingTop(2).Text(v).AlignCenter().Bold().FontSize(8.5f);
+                                        else col.Item().Text(v).AlignCenter().FontSize(6.5f).FontColor(Colors.Grey.Medium);
                                         first = false;
                                     }
 
