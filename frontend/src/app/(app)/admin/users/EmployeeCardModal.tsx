@@ -262,38 +262,37 @@ export function EmployeeCardModal({ open, users, onClose }: { open: boolean; use
 const keyOf = (c: Card) => c.userId;
 const empCard = (c: Card, o: CardOpts) => <EmployeeCardView c={c} {...o} />;
 
-// Card = same family as the Packing Card: CHR logo, centred QR, ID + name, label / underline rows (Thai labels)
+// Card = the Pick List card (logo left, QR right, label / underline rows) with every employee field · fills its A4 cell at any cards-per-page
 function EmployeeCardView({ c, s, qrMm, logoMm }: { c: Card } & CardOpts) {
   const style = { ...(s ? { "--s": s } : {}), ...(qrMm ? { "--qr": `${qrMm}mm` } : {}), ...(logoMm ? { "--logo": `${logoMm}mm` } : {}) } as React.CSSProperties;
-  const row = (l: string, v: string) => (
-    <div className="pk-row is-full">
-      <div className="pk-f" style={{ flex: 1 }}>
-        <span className="pk-l">{l}</span>
-        <span className="pk-u">
-          <span className="pk-v" data-lines="1">
-            {v}
+  const row = (fields: [string, string][], opt: { stars?: number[]; big?: boolean; full?: boolean } = {}) => (
+    <div className={`pk-row ${opt.full === false ? "" : "is-full"}`}>
+      {fields.map(([l, val], i) => (
+        <div key={l} className="pk-f" style={{ flex: opt.stars?.[i] ?? 1 }}>
+          <span className="pk-l">{l}</span>
+          <span className="pk-u">
+            <span className={`pk-v ${opt.big ? "emp-big" : ""}`} data-lines="1">
+              {val || "-"}
+            </span>
           </span>
-        </span>
-      </div>
+        </div>
+      ))}
     </div>
   );
   return (
-    <div className="emp-card" style={style}>
+    <div className="pk-card is-a4 is-emp" style={style}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/images/picklist/ch-logo.png" alt="CH. RADIATORS CO.,LTD." className="pk-logo" draggable={false} />
       <div className="pk-qr">
         <QrImage text={c.qr} size={96} className="pk-qr-img" />
       </div>
-      <b className="emp-id">{c.userId}</b>
-      <span className="pk-v emp-name" data-lines="1">
-        {c.fullName}
-      </span>
-      <div className="emp-rows">
-        {row("ตำแหน่ง", c.position)}
-        {row("ฝ่าย", c.division)}
-        {row("แผนก", c.section)}
-        {row("หน่วยงาน", c.department)}
-      </div>
+      <div className="pk-div" />
+      {row([["รหัสพนักงาน", c.userId]], { big: true, full: false })}
+      {row([["ชื่อ - สกุล", c.fullName]], { big: true })}
+      {row([["ตำแหน่ง", c.position]])}
+      {row([["ฝ่าย", c.division]])}
+      {row([["แผนก", c.section]])}
+      {row([["หน่วยงาน", c.department]])}
     </div>
   );
 }
