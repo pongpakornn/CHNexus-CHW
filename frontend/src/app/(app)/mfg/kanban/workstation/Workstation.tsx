@@ -7,7 +7,9 @@ import { Select } from "@/components/dropdowns/Select";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
-import { PdfFrame } from "@/components/files/PdfFrame";
+import { PdfPages } from "@/components/files/PdfPages";
+import { AnimatePresence, motion } from "framer-motion";
+import { isTopOverlay, pushOverlay } from "@/lib/overlayStack";
 import { useToast } from "@/components/notifications/Toasts";
 import { api, ApiError } from "@/lib/api";
 import { useLive } from "@/lib/live";
@@ -233,7 +235,7 @@ const DocViewer = memo(function DocViewer({ partId, partLabel }: { partId: numbe
   const src = doc ? `/api/mfg/workstation/docs/file/${doc.docId}` : "";
   const body = (h: string) =>
     !doc ? null : doc.contentType === "application/pdf" ? (
-      <PdfFrame key={doc.docId} src={src} className={h} />
+      <PdfPages key={doc.docId} src={src} fit="page" className={h} />
     ) : (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={src} alt={doc.fileName} className={`mx-auto w-full object-contain ${h}`} />
@@ -265,12 +267,54 @@ const DocViewer = memo(function DocViewer({ partId, partLabel }: { partId: numbe
       ) : (
         body("h-[62vh] min-h-80")
       )}
-      <Modal open={full} size="xl" title={`${label} · ${partLabel}${doc ? ` · v${doc.version}` : ""}`} onClose={() => setFull(false)}>
-        {full && body("h-[80vh]")}
-      </Modal>
+      <DocPop open={full && !!doc} title={`${label} · ${partLabel}${doc ? ` · v${doc.version}` : ""}`} onClose={() => setFull(false)}>
+        {body("h-[90dvh] w-[96vw]")}
+      </DocPop>
     </Card>
   );
 });
+
+/** PREVIEW: only the document pops up in the middle of the screen (no window frame) · click outside / Esc / × closes */
+function DocPop({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    if (!open) return;
+    const o = pushOverlay();
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && isTopOverlay(o.id)) onClose(); };
+    window.addEventListener("keydown", k);
+    return () => { o.pop(); window.removeEventListener("keydown", k); };
+  }, [open, onClose]);
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          role="dialog"
+          aria-label={title}
+          className="fixed inset-0 z-[90] grid place-items-center bg-black/55 backdrop-blur-sm"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.25 }}
+          onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+        >
+          <motion.div
+            className="relative grid place-items-center"
+            initial={{ scale: 0.94, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.96, opacity: 0 }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            onMouseDown={(e) => !(e.target instanceof HTMLCanvasElement || e.target instanceof HTMLImageElement) && onClose()}   // empty space around the sheet closes too
+          >
+            {children}
+          </motion.div>
+          <button type="button" aria-label="ปิด" title="ปิด (Esc)" onClick={onClose}
+            className="fixed right-4 top-4 grid size-11 place-items-center rounded-full bg-white/90 text-xl font-bold text-ink shadow-lg transition hover:scale-105 active:scale-95">
+            ×
+          </button>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
 
 /** full-screen employee card scan: scanner types + Enter · Thai layout keys rebuilt from e.code */
 function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point: Point; points: Point[]; canPick: boolean; onPick: (code: string) => void; onScan: (qr: string) => Promise<string | null>; onCancel?: () => void }) {
