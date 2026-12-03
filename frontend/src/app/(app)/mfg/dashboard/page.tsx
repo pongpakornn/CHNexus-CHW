@@ -1,6 +1,13 @@
-import KanbanDashboard from "../kanban/KanbanDashboard";
+import { Suspense } from "react";
+import MfgDashboard from "./MfgDashboard";
 
-// 🏭 MANUFACTURING › DASHBOARD (placeholder: reuses the Kanban dashboard until the production dashboard is built)
+// 🏭 MANUFACTURING › DASHBOARD (S9: ?view=group&zone=…&point=…)
 export const instant = false;
 
-export default KanbanDashboard;
+export default function Page() {
+  return (
+    <Suspense>
+      <MfgDashboard />
+    </Suspense>
+  );
+}
