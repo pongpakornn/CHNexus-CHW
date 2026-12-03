@@ -100,8 +100,8 @@
 .ws-fold-btn {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -146,6 +146,16 @@
 .ws-sc:hover {
   transform: translateY(-1px);
 }
+/* stack "x N ใบ" (one order, same step, not started) */
+.ws-sc-x {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: #4c1d95;
+}
 .ws-sc-hit {
   display: flex;
   gap: 10px;
@@ -164,7 +174,7 @@
   background: var(--surface-2);
 }
 .ws-sc-go {
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 10px;
   font-size: 12px;
 }

@@ -1,24 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useReducedMotion } from "framer-motion";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { Select } from "@/components/dropdowns/Select";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
-import { changedKeys, flashKeys, mergeList } from "@/lib/liveRows";
-import { AreaChart, Columns, Donut, Reveal } from "../../cims/stock-intel/IntelCharts";
+import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
+import { Columns, Donut, Reveal } from "../../cims/stock-intel/IntelCharts";
 import { KpiCard, Panel } from "../../cims/stock-intel/IntelPanel";
 import { n0, PartImg } from "../kanban/shared";
 import { deptOf, groupOf } from "../kanban/zoneKey";
+import { aggregate, hh, keep, LOSS_KINDS, mergeFacts, mergeOrders, MODE, tops, type Filter, type Mode, type MoveFact, type OeeRow, type OrderSum, type TimeFact } from "./facts";
+import { DetailTable, jumpTo, LossSection, NgSection, OeeSection, OrderSection, Section, StickyBar, TopSection, type Pick } from "./Insights";
 import "./mfgdash.css";
 
-// 📊 PRODUCTION › DASHBOARD (PLAN-production-floor.md S9, read-only) · API api/mfg/dashboard (?zone=) + api/mfg/dashboard/point?code=
+// 📊 PRODUCTION › DASHBOARD (PLAN-production-floor.md S9 + PLAN-1205 T1, read-only)
+//   T1: one page of sections (OVERVIEW · OEE · LOSS TIME · NG · TOP 5 · ORDERS · POINTS · DETAIL) + sticky nav; every chart / TOP card / order click = one Filter
+//   applied to the facts (facts.ts) for every section and the DETAIL table · live = coalesced reload, merged so unchanged slices keep their objects
+// · API api/mfg/dashboard (?zone=) + api/mfg/dashboard/point?code=
 //   whole-floor KPI + charts · OVERVIEW / BY GROUP toggle + ZONE Select → point cards (only points with an operator logged in) · click = live read-only detail of that point + BACK
 //   view state lives in the URL (?view=group&zone=…&point=…) and is read from useSearchParams, so BACK / Link only change the query
 //   timers: server `since` + clock offset (serverNow), ticked in <Elapsed> so a card re-renders only itself; live answers keep unchanged point objects (mergeList) and flash the changed ones
-type Mode = "IDLE" | "RUN" | "BREAK" | "REPAIR" | "CHANGEOVER";
 type PCard = { kanbanCode: string; partA: string | null; name: string; no: number; total: number; perBox: number; fg: number; ng: number };
 type PointRow = {
   code: string;
@@ -47,6 +52,10 @@ type Overview = {
   hours: number[];
   split: { run: number; brk: number; repair: number; changeover: number; idle: number };
   points: PointRow[];
+  reasons: boolean;
+  oee: { all: OeeRow; zones: OeeRow[]; points: OeeRow[] };
+  orders: OrderSum[];
+  facts: { time: TimeFact[]; moves: MoveFact[] };
 };
 type WCard = { cardId: number; no: number; total: number; kanbanCode: string; name: string; partId: number | null; partA: string | null; perBox: number; plannedStart: string | null; at: string | null; fg: number; ng: number; state: "WORK" | "WAIT" | "BUFFER" };
 type Detail = {
@@ -61,13 +70,6 @@ type Detail = {
   logs: { id: number; kind: Mode; seconds: number; reason: string | null; at: string; kanbanCode: string; no: number | null; operatorName: string | null }[];
 };
 
-const MODE: Record<Mode, { label: string; color: string }> = {
-  RUN: { label: "กำลังผลิต", color: "#16a34a" },
-  BREAK: { label: "พัก", color: "#d97706" },
-  REPAIR: { label: "ซ่อม", color: "#dc2626" },
-  CHANGEOVER: { label: "เปลี่ยนรุ่น", color: "#2563eb" },
-  IDLE: { label: "ว่าง", color: "#71717a" },
-};
 const fmt = (s: number) => [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
 const localDay = () => new Date().toLocaleDateString("sv-SE"); // yyyy-MM-dd of this device
 const effColor = (v: number) => (v >= 80 ? "#16a34a" : v >= 60 ? "#ca8a04" : "#dc2626");
@@ -169,7 +171,15 @@ function PointDetail({ code, back }: { code: string; back: string }) {
     const t = setTimeout(load, 0);
     return () => clearTimeout(t);
   }, [load]);
-  useLive(["kanban"], load);
+  const burst = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (burst.current && clearTimeout(burst.current)), []);
+  useLive(["kanban"], () => {
+    if (burst.current) return;
+    burst.current = setTimeout(() => {
+      burst.current = null;
+      void load();
+    }, 1500);
+  });
 
   const d = v?.detail;
   const cur = d?.cards.find((c) => c.cardId === d.state.cardId) ?? null;
@@ -195,9 +205,16 @@ function PointDetail({ code, back }: { code: string; back: string }) {
         <PageHeader icon="/icons/Dashboard.png" title={code} subtitle={d ? `ZONE ${d.point.zone}${d.point.name ? ` · ${d.point.name}` : ""} · ดูอย่างเดียว · อัพเดทสด` : "กำลังโหลด…"} />
       </div>
       {!d || !st ? (
-        err ? <Empty>{err}</Empty> : <Loading />
+        err ? <Empty>
+          โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่
+          <br />
+          <button type="button" className="fill-btn is-sm mt-3" onClick={() => void load()}>
+            RETRY
+          </button>
+        </Empty> : <Loading />
       ) : (
         <div className="flex flex-col gap-4">
+          {err && <p className="kbb-warn" role="status">ข้อมูลอาจไม่ล่าสุด · เชื่อมต่อไม่ได้ ลองใหม่อัตโนมัติเมื่อมีการอัพเดท</p>}
           <div className="grid gap-4 lg:grid-cols-3">
             <Reveal>
               <div className="md-box" style={{ "--c": MODE[mode].color } as React.CSSProperties}>
@@ -347,10 +364,30 @@ function PointDetail({ code, back }: { code: string; back: string }) {
   );
 }
 
+function mergeOverview(prev: Overview | null, r: Overview): Overview {
+  if (!prev) return r;
+  const next: Overview = {
+    ...r,
+    points: mergeByKey(prev.points, r.points, (p) => p.code),
+    facts: mergeFacts(prev.facts, r.facts),
+    orders: mergeOrders(prev.orders, r.orders),
+    oee: keep(prev.oee, r.oee),
+    kpi: keep(prev.kpi, r.kpi),
+    byZone: keep(prev.byZone, r.byZone),
+    hours: keep(prev.hours, r.hours),
+    split: keep(prev.split, r.split),
+    zones: keep(prev.zones, r.zones),
+  };
+  return (Object.keys(next) as (keyof Overview)[]).every((k) => k === "serverNow" || next[k] === prev[k]) ? prev : next;
+}
+
+const NO_ORDERS: Record<number, OrderSum> = {};
+
 export default function MfgDashboard() {
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
+  const reduce = useReducedMotion();
   const view = params.get("view") === "group" ? "group" : "overview";
   const zone = params.get("zone") || "ALL";
   const point = params.get("point");
@@ -378,8 +415,11 @@ export default function MfgDashboard() {
       if (id !== reqId.current) return;
       offRef.current = Date.parse(r.serverNow) - Date.now();
       setData((prev) => {
-        if (prev) flashKeys(changedKeys(prev.points, r.points, (x) => x.code), "data-pt");
-        return mergeList(prev, r, "points", (x) => x.code, ["serverNow"]);
+        if (prev) {
+          flashKeys(changedKeys(prev.points, r.points, (x) => x.code), "data-pt");
+          flashKeys(changedKeys(prev.orders, r.orders, (x) => x.id), "data-ord");
+        }
+        return mergeOverview(prev, r);
       });
       setErr(null);
     } catch (e) {
@@ -391,7 +431,70 @@ export default function MfgDashboard() {
     const t = setTimeout(load, 0);
     return () => clearTimeout(t);
   }, [load, point]);
-  useLive(["kanban"], () => (point || date ? undefined : load())); // history days do not change
+  // every FG / NG press sends "kanban": coalesce a burst into one reload (at most one per 1.5 s); history days do not change
+  const burst = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (burst.current && clearTimeout(burst.current)), []);
+  useLive(["kanban"], () => {
+    if (point || date || burst.current) return;
+    burst.current = setTimeout(() => {
+      burst.current = null;
+      void load();
+    }, 1500);
+  });
+
+  // ---------- cross-filter: zone lives in the URL (also filters the point cards), the rest is local; a click on the same mark again clears it
+  const [fx, setFx] = useState<Filter>({});
+  const filter = useMemo<Filter>(() => ({ ...fx, zone: zone === "ALL" ? undefined : zone }), [fx, zone]);
+  const setZone = useCallback((z: string) => router.replace(href({ zone: z === zone ? "" : z }), { scroll: false }), [router, href, zone]);
+  const pick = useCallback<Pick>(
+    (f) => {
+      if (f.zone !== undefined) return setZone(f.zone);
+      setFx((prev) => {
+        const keys = Object.keys(f) as (keyof Filter)[];
+        const same = keys.every((k) => prev[k] === f[k]);
+        const next = { ...prev };
+        for (const k of keys) {
+          if (same) delete next[k];
+          else (next as Record<string, unknown>)[k] = f[k];
+        }
+        return next;
+      });
+    },
+    [setZone],
+  );
+  const clearAll = useCallback(() => {
+    setFx({});
+    if (zone !== "ALL") setZone(zone);
+  }, [zone, setZone]);
+
+  const facts = data?.facts;
+  const dfx = useDeferredValue(filter);
+  const agg = useMemo(() => (facts ? aggregate(facts.time, facts.moves, dfx) : null), [facts, dfx]);
+  const top = useMemo(() => (agg ? tops(agg) : null), [agg]);
+  const orderOf = useMemo(() => (data ? Object.fromEntries(data.orders.map((o) => [o.id, o])) : NO_ORDERS), [data]);
+  const anyFilter = Object.values(filter).some((v) => v !== undefined);
+  const orders = useMemo(() => (!data || !agg ? [] : anyFilter ? data.orders.filter((o) => agg.orders.has(o.id)) : data.orders), [data, agg, anyFilter]);
+  const oeeScope = useMemo(() => {
+    if (!data) return { row: null, label: "" };
+    if (filter.point) return { row: data.oee.points.find((p) => p.key === filter.point) ?? null, label: `POINT ${filter.point}` };
+    if (filter.zone) return { row: data.oee.zones.find((z) => z.key === filter.zone) ?? null, label: `ZONE ${filter.zone}` };
+    return { row: data.oee.all, label: "ทั้งโรงงาน" };
+  }, [data, filter.point, filter.zone]);
+  const oeePoints = useMemo(() => (data ? data.oee.points.filter((p) => !filter.zone || p.zone === filter.zone) : []), [data, filter.zone]);
+
+  const chips = useMemo(() => {
+    const c: { label: string; clear: () => void }[] = [];
+    const un = (k: keyof Filter) => () => setFx((p) => ({ ...p, [k]: undefined }));
+    if (filter.zone) c.push({ label: `ZONE ${filter.zone}`, clear: () => setZone(filter.zone!) });
+    if (filter.point) c.push({ label: `POINT ${filter.point}`, clear: un("point") });
+    if (filter.hour != null) c.push({ label: `HOUR ${hh(filter.hour)}`, clear: un("hour") });
+    if (filter.kind) c.push({ label: filter.kind, clear: un("kind") });
+    if (filter.group) c.push({ label: filter.group, clear: un("group") });
+    if (filter.reason) c.push({ label: filter.reason, clear: un("reason") });
+    if (filter.order != null) c.push({ label: orderOf[filter.order]?.kanbanCode ?? `ORDER #${filter.order}`, clear: un("order") });
+    if (filter.op) c.push({ label: `👤 ${filter.op}`, clear: un("op") });
+    return c;
+  }, [filter, orderOf, setZone]);
 
   const zoneOpts = useMemo(() => [{ value: "ALL", label: "ALL ZONES" }, ...(data?.zones ?? []).map((z) => ({ value: z, label: z }))], [data]);
   const sections = useMemo(() => {
@@ -406,95 +509,127 @@ export default function MfgDashboard() {
   if (point) return <PointDetail code={point} back={href({ point: "" })} />;
 
   const k = data?.kpi;
-  const byZone = data?.byZone ?? [];
+  const a = agg;
+  const cov = a?.coverage;
   return (
     <PageBody className="md-gray md-partner kb">
-      <PageHeader icon="/icons/Dashboard.png" title="PRODUCTION DASHBOARD" subtitle={date ? `ย้อนหลังวันที่ ${date} · จุดงานที่มีพนักงานล็อกอินวันนั้น (ดูอย่างเดียว)` : "ภาพรวมโรงงานวันนี้ · จุดงานที่มีพนักงานล็อกอิน · กดที่จุดงานเพื่อดูสด (ดูอย่างเดียว)"} />
-      {!data || !k ? (
-        err ? <Empty>{err}</Empty> : <Loading />
+      <PageHeader icon="/icons/Dashboard.png" title="PRODUCTION DASHBOARD" subtitle={date ? `ย้อนหลังวันที่ ${date} · ดูอย่างเดียว` : "ภาพรวมโรงงานวันนี้ · อัพเดทสด · กดกราฟ / การ์ดเพื่อกรองทุกส่วน (ดูอย่างเดียว)"} />
+      {!data || !k || !a || !top ? (
+        err ? <Empty>
+          โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่
+          <br />
+          <button type="button" className="fill-btn is-sm mt-3" onClick={() => void load()}>
+            RETRY
+          </button>
+        </Empty> : <Loading />
       ) : (
-        <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
-            <KpiCard i={0} label="POINTS ONLINE" value={k.pointsOnline} total={k.pointsTotal} totalLabel="POINTS" tone="success" hint="จุดงานที่มีพนักงานสแกนบัตรอยู่" />
-            <KpiCard i={1} label="CARDS DONE" value={k.cardsDone} tone="info" hint="การ์ดที่ผลิตครบทุกจุดวันนี้" />
-            <KpiCard i={2} label="FG PCS" value={k.fg} tone="deep" hint="ชิ้นงานดี (FG) ที่นับวันนี้" />
-            <KpiCard i={3} label="NG PCS" value={k.ng} tone="danger" hint="ชิ้นงานเสีย (NG) วันนี้" />
-            <KpiCard i={4} label="YIELD" value={k.yield ?? 0} text={k.yield === null ? "-" : `${k.yield.toFixed(1)}%`} tone="accent" hint="FG / (FG + NG)" />
-            <KpiCard i={5} label="AVG EFFICIENCY" value={k.efficiency ?? 0} text={k.efficiency === null ? "-" : `${k.efficiency.toFixed(1)}%`} tone="warning" hint="เวลา RUN / เวลาทั้งหมดที่บันทึก (ทุกจุด)" />
-          </div>
+        <div className="flex flex-col gap-5">
+          {err && <p className="kbb-warn" role="status">ข้อมูลอาจไม่ล่าสุด · เชื่อมต่อไม่ได้ ลองใหม่อัตโนมัติเมื่อมีการอัพเดท</p>}
+          <StickyBar chips={chips} onClear={clearAll} />
 
-          {view === "overview" && (
+          <Section id="kpi" title="OVERVIEW" hint={anyFilter ? "ตัวเลขตามตัวกรองที่เลือก" : "ทั้งโรงงาน"}>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+              <KpiCard i={0} label="POINTS ONLINE" value={k.pointsOnline} total={k.pointsTotal} totalLabel="POINTS" tone="success" hint="จุดงานที่มีพนักงานสแกนบัตรอยู่" onClick={() => jumpTo("points", reduce)} />
+              <KpiCard i={1} label="CARDS DONE" value={k.cardsDone} tone="info" hint="การ์ดที่ผลิตครบทุกจุดวันนี้ (ทั้งโรงงาน)" onClick={() => jumpTo("orders", reduce)} />
+              <KpiCard i={2} label="FG PCS" value={a.fg} spark={a.fgH} tone="deep" hint="ชิ้นงานดี (FG) ตามตัวกรอง" onClick={() => jumpTo("detail", reduce)} />
+              <KpiCard i={3} label="NG PCS" value={a.ng} spark={a.ngH} tone="danger" hint="ชิ้นงานเสีย (NG) ตามตัวกรอง" onClick={() => jumpTo("ng", reduce)} />
+              <KpiCard i={4} label="YIELD %" value={a.yield == null ? 0 : Math.round(a.yield)} text={a.yield == null ? "-" : undefined} tone="accent" hint={a.yield == null ? "FG / (FG + NG)" : `FG / (FG + NG) = ${a.yield.toFixed(1)}%`} onClick={() => jumpTo("ng", reduce)} />
+              <KpiCard i={5} label="AVG EFFICIENCY %" value={a.eff == null ? 0 : Math.round(a.eff)} text={a.eff == null ? "-" : undefined} tone="warning" hint={a.eff == null ? "เวลา RUN / เวลาทั้งหมดที่บันทึก" : `เวลา RUN / เวลาทั้งหมดที่บันทึก = ${a.eff.toFixed(1)}%`} onClick={() => jumpTo("oee", reduce)} />
+            </div>
             <div className="grid gap-4 lg:grid-cols-3">
               <Reveal>
-                <Panel title="EFFICIENCY BY ZONE" subtitle="% เวลา RUN · กดแท่งเพื่อเลือก ZONE" table={{ head: ["ZONE", "EFF %"], rows: byZone.map((z) => [z.zone, z.eff]) }}>
-                  <Columns labels={byZone.map((z) => z.zone)} series={[{ name: "EFFICIENCY %", color: "#2563eb", values: byZone.map((z) => z.eff) }]} height={220} onPick={(i) => router.replace(href({ zone: byZone[i].zone }), { scroll: false })} active={byZone.findIndex((z) => z.zone === zone)} empty="ยังไม่มีเวลาที่บันทึกวันนี้" />
+                <Panel title="EFFICIENCY BY ZONE" subtitle="% เวลา RUN · กดแท่งเพื่อเลือก ZONE" table={{ head: ["ZONE", "EFF %"], rows: a.zones.map((z) => [z.zone, z.eff]) }}>
+                  <Columns labels={a.zones.map((z) => z.zone)} series={[{ name: "EFFICIENCY %", color: "#2563eb", values: a.zones.map((z) => z.eff) }]} height={220} onPick={(i) => setZone(a.zones[i].zone)} active={a.zones.findIndex((z) => z.zone === zone)} empty="ยังไม่มีเวลาที่บันทึก" />
                 </Panel>
               </Reveal>
               <Reveal i={1}>
-                <Panel title="FG PER HOUR" subtitle="ชิ้นงานดีต่อชั่วโมง · วันนี้" table={{ head: ["HOUR", "FG"], rows: data.hours.map((n, h) => [`${String(h).padStart(2, "0")}:00`, n]) }}>
-                  <AreaChart labels={data.hours.map((_, h) => String(h).padStart(2, "0"))} series={[{ name: "FG", color: "#8b5cf6", values: data.hours }]} height={220} empty="ยังไม่มีการนับวันนี้" />
+                <Panel title="FG PER HOUR" subtitle="ชิ้นงานดีต่อชั่วโมง · กดแท่งเพื่อกรองชั่วโมง" table={{ head: ["HOUR", "FG"], rows: a.fgH.map((n, h) => [hh(h), n]) }}>
+                  <Columns labels={a.fgH.map((_, h) => String(h).padStart(2, "0"))} series={[{ name: "FG", color: "#8b5cf6", values: a.fgH }]} height={220} onPick={(h) => pick({ hour: h })} active={filter.hour ?? null} empty="ยังไม่มีการนับ" />
                 </Panel>
               </Reveal>
               <Reveal i={2}>
-                <Panel title="TIME SPLIT" subtitle="นาที · ทุกจุดงานวันนี้">
-                  <Donut
-                    title="TOTAL"
-                    unit="MIN"
-                    slices={[
-                      { key: "run", label: "RUN · ผลิต", value: Math.round(data.split.run / 60), color: MODE.RUN.color },
-                      { key: "brk", label: "BREAK · พัก", value: Math.round(data.split.brk / 60), color: MODE.BREAK.color },
-                      { key: "repair", label: "REPAIR · ซ่อม", value: Math.round(data.split.repair / 60), color: MODE.REPAIR.color },
-                      { key: "co", label: "CHANGEOVER · เปลี่ยนรุ่น", value: Math.round(data.split.changeover / 60), color: MODE.CHANGEOVER.color },
-                      { key: "idle", label: "IDLE · ว่าง", value: Math.round(data.split.idle / 60), color: MODE.IDLE.color },
-                    ]}
-                  />
+                <Panel title="TIME SPLIT" subtitle="นาที · กดเพื่อกรองสถานะ">
+                  <Donut title="TOTAL" unit=" MIN" active={filter.kind ?? null} onPick={(m) => pick({ kind: m as Mode })} slices={(["RUN", ...LOSS_KINDS] as Mode[]).map((m) => ({ key: m, label: `${m} · ${MODE[m].label}`, value: Math.round(a.kinds[m] / 60), color: MODE[m].color }))} />
                 </Panel>
               </Reveal>
             </div>
-          )}
+          </Section>
 
-          <div className="md-tools">
-            <div className="flex gap-2" role="group" aria-label="มุมมอง">
-              {(["overview", "group"] as const).map((v) => (
-                <Link key={v} href={href({ view: v })} replace scroll={false} className={`fill-btn is-sm ${view === v ? "is-on" : ""}`} aria-current={view === v ? "true" : undefined}>
-                  {v === "overview" ? "OVERVIEW" : "BY GROUP"}
+          <Section id="oee" title="OEE" hint="AVAILABILITY × PERFORMANCE × QUALITY · ทั้งวัน (ตัวกรองชั่วโมง / สาเหตุไม่มีผลกับส่วนนี้)">
+            <OeeSection scope={oeeScope.row} scopeLabel={oeeScope.label} zones={data.oee.zones} points={oeePoints} filter={filter} pick={pick} onZone={setZone} />
+          </Section>
+
+          <Section id="loss" title="LOSS TIME" hint="เวลาที่ไม่ได้ผลิต แยกตามกลุ่ม OEE / สาเหตุ / จุดงาน × ชั่วโมง">
+            <LossSection kinds={a.kinds} lossGroup={a.lossGroup} lossReason={a.lossReason} reasonGroup={a.reasonGroup} points={a.points} filter={filter} pick={pick} />
+          </Section>
+
+          <Section id="ng" title="NG" hint="ชิ้นงานเสียตามสาเหตุ / ชั่วโมง / Kanban">
+            <NgSection ngGroup={a.ngGroup} ngReason={a.ngReason} reasonGroup={a.reasonGroup} ngH={a.ngH} ngOrder={a.ngOrder} orderName={orderOf} filter={filter} pick={pick} />
+          </Section>
+
+          <Section id="top" title="TOP 5" hint="ดีที่สุด / แย่ที่สุด · กดเพื่อกรอง">
+            <TopSection t={top} filter={filter} pick={pick} />
+          </Section>
+
+          <Section id="orders" title="ORDER SUMMARY" hint="สั่งผลิต (การ์ด × ชิ้น/กล่อง) เทียบ FG ที่จุดสุดท้าย / NG / คงเหลือ + สาเหตุจากข้อมูลจริง">
+            <OrderSection orders={orders} filter={filter} pick={pick} />
+          </Section>
+
+          <Section id="points" title="POINTS" hint={date ? "จุดงานที่มีพนักงานล็อกอินวันนั้น" : "จุดงานที่มีพนักงานล็อกอิน · กดเพื่อดูสด"}>
+            <div className="md-tools">
+              <div className="flex gap-2" role="group" aria-label="มุมมอง">
+                {(["overview", "group"] as const).map((v) => (
+                  <Link key={v} href={href({ view: v })} replace scroll={false} className={`fill-btn is-sm ${view === v ? "is-on" : ""}`} aria-current={view === v ? "true" : undefined}>
+                    {v === "overview" ? "OVERVIEW" : "BY GROUP"}
+                  </Link>
+                ))}
+              </div>
+              <div className="md-sel">
+                <Select value={zone} onChange={(z) => router.replace(href({ zone: z }), { scroll: false })} ariaLabel="ZONE" options={zoneOpts} />
+              </div>
+              <label className="md-date">
+                <span>DATE</span>
+                <input type="date" value={date || localDay()} max={localDay()} onChange={(e) => router.replace(href({ date: !e.target.value || e.target.value >= localDay() ? "" : e.target.value }), { scroll: false })} />
+              </label>
+              {date && (
+                <Link href={href({ date: "" })} replace scroll={false} className="fill-btn is-sm">
+                  ● TODAY
                 </Link>
-              ))}
+              )}
+              <span className="ml-auto text-[12px] font-extrabold text-ink-soft">
+                {n0(data.points.length)} {date ? "จุดงานที่ทำงานวันนั้น" : "จุดงานออนไลน์"}
+              </span>
             </div>
-            <div className="md-sel">
-              <Select value={zone} onChange={(z) => router.replace(href({ zone: z }), { scroll: false })} ariaLabel="ZONE" options={zoneOpts} />
-            </div>
-            <label className="md-date">
-              <span>DATE</span>
-              <input type="date" value={date || localDay()} max={localDay()} onChange={(e) => router.replace(href({ date: !e.target.value || e.target.value >= localDay() ? "" : e.target.value }), { scroll: false })} />
-            </label>
-            {date && (
-              <Link href={href({ date: "" })} replace scroll={false} className="fill-btn is-sm">
-                ● TODAY
-              </Link>
+            {sections.length === 0 ? (
+              <Empty>{zone === "ALL" ? "ยังไม่มีจุดงานที่มีพนักงานล็อกอิน" : `ZONE ${zone} ไม่มีจุดงานที่มีพนักงานล็อกอิน`}</Empty>
+            ) : (
+              sections.map(([title, rows], i) => (
+                <Reveal key={title} i={Math.min(i, 4)}>
+                  <section className="md-sec">
+                    <h3>
+                      {view === "group" ? "GROUP" : "ZONE"} <span>{title}</span>
+                      <i>{view === "group" ? [...new Set(rows.map((r) => deptOf(r.zone)))].join(" · ") : `${rows.length} จุด`}</i>
+                    </h3>
+                    <div className="md-grid">
+                      {rows.map((p) => (
+                        <PointTile key={p.code} p={p} href={href({ point: p.code })} offRef={offRef} />
+                      ))}
+                    </div>
+                  </section>
+                </Reveal>
+              ))
             )}
-            <span className="ml-auto text-[12px] font-extrabold text-ink-soft">{n0(data.points.length)} {date ? "จุดงานที่ทำงานวันนั้น" : "จุดงานออนไลน์"}</span>
-          </div>
+          </Section>
 
-          {sections.length === 0 ? (
-            <Empty>{zone === "ALL" ? "ยังไม่มีจุดงานที่มีพนักงานล็อกอิน" : `ZONE ${zone} ไม่มีจุดงานที่มีพนักงานล็อกอิน`}</Empty>
-          ) : (
-            sections.map(([title, rows], i) => (
-              <Reveal key={title} i={Math.min(i, 4)}>
-                <section className="md-sec">
-                  <h3>
-                    {view === "group" ? "GROUP" : "ZONE"} <span>{title}</span>
-                    <i>{view === "group" ? [...new Set(rows.map((r) => deptOf(r.zone)))].join(" · ") : `${rows.length} จุด`}</i>
-                  </h3>
-                  <div className="md-grid">
-                    {rows.map((p) => (
-                      <PointTile key={p.code} p={p} href={href({ point: p.code })} offRef={offRef} />
-                    ))}
-                  </div>
-                </section>
-              </Reveal>
-            ))
-          )}
+          <Section id="detail" title="DETAIL" hint="จุดงาน × ชั่วโมง ตามตัวกรองเดียวกับกราฟด้านบน">
+            <DetailTable rows={a.rows} pick={pick} />
+            <p className="md-cov">
+              <b>DATA COVERAGE</b> ข้อมูลจริงจาก LOG หน้างาน (WorkLogs / CardMoves) ของวันนั้น · เวลาแบ่งตามชั่วโมงนาฬิกาที่เกิดจริง · PERFORMANCE เทียบกับชั่วโมงที่ดีที่สุดของจุดนั้นเอง (ยังไม่มี Cycle time มาตรฐาน) · BREAK = หยุดตามแผน ไม่นับใน AVAILABILITY
+              {cov && cov.lossAll > 0 ? ` · เวลาเสียที่ไม่ระบุสาเหตุ ${Math.round((cov.lossNoReason / cov.lossAll) * 100)}%` : ""}
+              {cov && cov.ngNoReason > 0 ? ` · NG ไม่ระบุสาเหตุ ${n0(cov.ngNoReason)} ชิ้น` : ""}
+              {!data.reasons ? " · ยังไม่ได้รันสคริปต์ 128 (สาเหตุ OEE) จึงแยกตามสาเหตุไม่ได้" : ""}
+            </p>
+          </Section>
         </div>
       )}
     </PageBody>

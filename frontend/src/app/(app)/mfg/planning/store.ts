@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { api } from "@/lib/api";
 
 // 🏭 MANUFACTURING › PRODUCTION PLANNING SYSTEM - prepared screens (นนท์ 2026-11-30): no data yet, no mock-up rows, nothing saved to the database.
 //   One in-memory store shared by DASHBOARD / WORK ORDER / MACHINE DOWNTIME / PLAN STATUS (empty except the default PLAN STATUS set),
@@ -98,8 +99,24 @@ const set = (fn: (s: State) => State) => {
   state = fn(state);
   subs.forEach((f) => f());
 };
+// machines = Machine Information, press machines only for now (GET /master/machines/plan, นนท์ 2026-12-05) · loaded once on first use
+let machinesAsked = false;
+const loadMachines = () => {
+  if (machinesAsked || typeof window === "undefined") return;
+  machinesAsked = true;
+  api<{ code: string; group: string; zone: string | null }[]>("/master/machines/plan")
+    .then((r) => set((s) => ({ ...s, machines: r.map((m) => ({ code: m.code, name: m.group, dept: m.zone ?? "" })) })))
+    .catch(() => setTimeout(() => (machinesAsked = false), 30_000)); // failed: allow one retry after 30 s, never a request per render
+};
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  loadMachines();
+  return () => {
+    subs.delete(f);
+  };
+};
 /** read the whole sample store (re-renders on every change) */
-export const usePlanning = () => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), snap, snap);
+export const usePlanning = () => useSyncExternalStore(subscribe, snap, snap);
 const nextId = (rows: { id: number }[]) => rows.reduce((m, r) => Math.max(m, r.id), 0) + 1;
 
 export const planning = {

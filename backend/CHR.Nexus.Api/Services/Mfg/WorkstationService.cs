@@ -76,6 +76,27 @@ public static class WsFlow
             if (!IsStore(steps[i - 1])) return $"ข้ามจุดที่ {i} ({steps[i - 1].Point}) ไม่ได้ ต้องผลิตให้ครบก่อน";
         return null;
     }
+
+    /// <summary>เรียกกลับ: undo the last สั่งผลิต / ASSIGN of a card that has not started (started = pcs counted or a point is running it)
+    ///   released -> back to the STORE buffer it came from (no buffer before it: unreleased at the same step, machine cleared) ·
+    ///   unreleased with the supervisor's machine -> back to the zone QUEUE / fixed point · the result is never recallable again (double press = one move)
+    ///   returns (Thai error, StepIndex, AssignedPoint) after the recall</summary>
+    public static (string Error, int StepIndex, string Assigned) Recall(IReadOnlyList<WsStep> steps, int stepIndex, bool released, string status, string assigned, bool started)
+    {
+        int cur = stepIndex + 1;
+        if (status == "DONE" || cur < 1 || cur > steps.Count) return ("การ์ดใบนี้ผลิตครบทุกจุดแล้ว", stepIndex, assigned);
+        var s = steps[cur - 1];
+        if (IsStore(s)) return ($"การ์ดอยู่ที่ {s.Point} (BUFFER) แล้ว ไม่มีอะไรให้เรียกกลับ", stepIndex, assigned);
+        if (started) return ("การ์ดใบนี้เริ่มผลิตแล้ว เรียกกลับไม่ได้", stepIndex, assigned);
+        if (released)
+        {
+            int idx = stepIndex;
+            while (idx > 0 && IsStore(steps[idx - 1])) idx--;
+            return (null, idx, Fixed(steps[idx]));
+        }
+        return assigned != null && !Eq(assigned, Fixed(s)) ? (null, stepIndex, Fixed(s))
+             : ("การ์ดใบนี้ยังไม่ได้สั่งผลิต / มอบหมายเครื่อง ไม่มีอะไรให้เรียกกลับ", stepIndex, assigned);
+    }
 }
 
 public sealed class WsCardRow
@@ -223,8 +244,9 @@ public sealed class WorkstationService
                                                               new { ids = orderIds.Distinct().ToArray() }, tx)
          .ToLookup(s => s.Id, s => new WsStep(s.Seq, s.Zone, s.Point));
 
-    private static object Dto(WsCardRow r, List<WsStep> steps, string state, int? dispatchTo)
+    private static object Dto(WsCardRow r, List<WsStep> steps, string state, int? dispatchTo, bool running)
     {
+        bool recall = WsFlow.Recall(steps, r.StepIndex, r.Released, r.Status, r.AssignedPoint, running || r.Fg > 0 || r.Ng > 0).Error == null;
         int cur = r.StepIndex + 1;
         var at = cur <= steps.Count ? steps[cur - 1] : null;
         var next = cur < steps.Count ? steps[cur] : null;
@@ -233,7 +255,7 @@ public sealed class WorkstationService
         {
             r.CardId, r.OrderId, r.No, r.Total, r.KanbanCode, r.Name, r.PartId, r.PartA, r.PerBox, plannedStart = Iso(r.PlannedStart),
             stepSeq = cur, steps = steps.Count, at = at?.Point, atStore = at != null && WsFlow.IsStore(at), next = next?.Point,
-            r.Fg, r.Ng, state, dispatchTo, dispatchPoint = to?.Point, zone = at?.Zone,
+            r.Fg, r.Ng, state, dispatchTo, dispatchPoint = to?.Point, zone = at?.Zone, started = running || r.Fg > 0 || r.Ng > 0, recall,
         };
     }
 
@@ -279,8 +301,9 @@ public sealed class WorkstationService
         return new
         {
             point = p,
-            cards = strip.Select(x => Dto(x.Row, x.Steps, x.State, x.To)).ToList(),
-            state = new { mode = st.Mode, since = Iso(Max(st.ModeSince, today)), reason = st.Reason, cardId = st.CardId },
+            cards = strip.Select(x => Dto(x.Row, x.Steps, x.State, x.To, st.Mode != "IDLE" && st.CardId == x.Row.CardId)).ToList(),
+            // real start of the mode: the RUN / BREAK timer runs on over midnight (stats above stay per day)
+            state = new { mode = st.Mode, since = Iso(st.ModeSince), reason = st.Reason, cardId = st.CardId },
             serverNow = Iso(st.Now),
             stats = new
             {
@@ -297,10 +320,25 @@ public sealed class WorkstationService
                         OrderID = ISNULL(@orderId, OrderID), StepSeq = ISNULL(@seq, StepSeq), UpdatedBy = @uid WHERE PointCode = @code",
                   new { code, mode, now, reason, reasonId, cardId, orderId, seq, uid }, tx);
 
-    private static void Log(SqlConnection c, IDbTransaction tx, string code, int orderId, int seq, string kind, int seconds, int? cardId, string reason, WsActor a, int? reasonId = null) =>
-        c.Execute(@"INSERT INTO Kanban.WorkLogs (OrderID, StepSeq, Kind, Seconds, CardID, Reason, ReasonID, CreatedBy, PointCode, OperatorID, StationUserID)
-                    VALUES (@orderId, @seq, @kind, @seconds, @cardId, @reason, @reasonId, @uid, @code, @op, @uid)",
-                  new { orderId, seq, kind, seconds, cardId, reason, reasonId, uid = a.Uid, code, op = a.Operator }, tx);
+    private static void Log(SqlConnection c, IDbTransaction tx, string code, int orderId, int seq, string kind, int seconds, int? cardId, string reason, WsActor a, int? reasonId = null, DateTime? at = null) =>
+        c.Execute(@"INSERT INTO Kanban.WorkLogs (OrderID, StepSeq, Kind, Seconds, CardID, Reason, ReasonID, CreatedBy, PointCode, OperatorID, StationUserID, CreatedAt)
+                    VALUES (@orderId, @seq, @kind, @seconds, @cardId, @reason, @reasonId, @uid, @code, @op, @uid, ISNULL(@at, GETDATE()))",
+                  new { orderId, seq, kind, seconds, cardId, reason, reasonId, uid = a.Uid, code, op = a.Operator, at }, tx);
+
+    /// <summary>logs the mode time ModeSince -> now · a mode that ran over midnight is split so the time before 00:00 lands on the day before (nothing lost, daily totals right)
+    ///   RUN / BREAK / REPAIR...: one row per earlier day (last 7 days max) · IDLE: today only (a point idle over a night / weekend / holiday is not a loss of those days) · returns all seconds</summary>
+    private static int Span(SqlConnection c, IDbTransaction tx, string code, int orderId, int seq, string kind, State st, int? cardId, string reason, WsActor a, int? reasonId = null)
+    {
+        DateTime day = st.Now.Date;
+        if (kind != "IDLE")
+            for (DateTime d = Max(st.ModeSince.Date, day.AddDays(-7)); d < day; d = d.AddDays(1))
+            {
+                int s = Sec(Max(st.ModeSince, d), d.AddDays(1));
+                if (s > 0) Log(c, tx, code, orderId, seq, kind, s, cardId, reason, a, reasonId, d.AddDays(1).AddSeconds(-1));
+            }
+        Log(c, tx, code, orderId, seq, kind, Sec(Max(st.ModeSince, day), st.Now), cardId, reason, a, reasonId);
+        return Sec(st.ModeSince, st.Now);
+    }
 
     // ---------------------------------------------------------------- problem reasons (script 128, OEE "DOWN TIME" groups)
     public sealed record WsReason(int Id, string Group, string Reason);
@@ -338,8 +376,8 @@ public sealed class WorkstationService
         var st = Lock(c, tx, p.Code);
         if (st.Mode != "IDLE") throw new InvalidOperationException($"จุดนี้เริ่มงานแล้ว (สถานะ {st.Mode})");
         var (r, _) = Workable(c, tx, p, cardId);
-        int seq = r.StepIndex + 1, idle = Sec(Max(st.ModeSince, st.Now.Date), st.Now);
-        if (idle > 0) Log(c, tx, p.Code, r.OrderId, seq, "IDLE", idle, null, null, a);
+        int seq = r.StepIndex + 1, idle = Sec(st.ModeSince, st.Now);
+        if (idle > 0) Span(c, tx, p.Code, r.OrderId, seq, "IDLE", st, null, null, a);
         SetState(c, tx, p.Code, "RUN", st.Now, null, r.CardId, r.OrderId, seq, a.Uid);
         return idle;
     });
@@ -374,7 +412,7 @@ public sealed class WorkstationService
         c.Execute(@"INSERT INTO Kanban.CardMoves (CardID, OrderID, StepSeq, Result, CreatedBy, PointCode, OperatorID, StationUserID, ReqKey, ReasonID)
                     SELECT TOP (@pcs) @cardId, @orderId, @seq, @result, @uid, @code, @op, @uid, @reqKey, @reasonId FROM sys.all_columns x CROSS JOIN sys.all_columns y",
                   new { pcs, cardId, orderId = r.OrderId, seq, result, uid = a.Uid, code = p.Code, op = a.Operator, reqKey, reasonId = isFg ? null : reasonId }, tx);
-        Log(c, tx, p.Code, r.OrderId, seq, "RUN", Sec(Max(st.ModeSince, st.Now.Date), st.Now), cardId, null, a);
+        Span(c, tx, p.Code, r.OrderId, seq, "RUN", st, cardId, null, a);
         string next = null;
         if (complete)
         {
@@ -406,8 +444,7 @@ public sealed class WorkstationService
         bool ok = st.Mode == "RUN" ? SwitchModes.Contains(mode) : SwitchModes.Contains(st.Mode) && mode == "RUN";
         if (!ok) throw new InvalidOperationException(st.Mode == "IDLE" ? "กรุณากด START ก่อน" : $"เปลี่ยนสถานะจาก {st.Mode} เป็น {mode} ไม่ได้");
         if (st.OrderId is not int orderId || st.StepSeq is not int seq) throw new InvalidOperationException("กรุณากด START ก่อน");
-        int sec = Sec(Max(st.ModeSince, st.Now.Date), st.Now);
-        Log(c, tx, p.Code, orderId, seq, st.Mode, sec, null, st.Reason, a, st.ReasonId);
+        int sec = Span(c, tx, p.Code, orderId, seq, st.Mode, st, null, st.Reason, a, st.ReasonId);
         bool keep = mode != "RUN";
         SetState(c, tx, p.Code, mode, st.Now, keep ? reason : null, st.CardId, null, null, a.Uid, keep ? reasonId : null);
         return (st.Mode, sec);
@@ -417,16 +454,89 @@ public sealed class WorkstationService
     public (WsCardRow Card, string From, string To) Dispatch(int cardId, int toStep) => InTx((c, tx) =>
     {
         var (r, steps) = LockCard(c, tx, cardId);
-        if (WsFlow.DispatchError(steps, r.StepIndex, r.Released, r.Status, toStep) is { } err) throw new InvalidOperationException(err);
+        if (DispatchOne(c, tx, r, steps, toStep) is { } err) throw new InvalidOperationException(err);
+        return (r, PointAt(steps, r.StepIndex + 1), PointAt(steps, toStep));
+    });
+
+    private static string PointAt(List<WsStep> steps, int seq) => seq > steps.Count ? "DONE" : seq >= 1 ? steps[seq - 1].Point : "-";
+
+    // cards of one order, locked for the transaction (a second press / another supervisor waits here, then sees the new state)
+    private static List<WsCardRow> LockCards(SqlConnection c, IDbTransaction tx, int orderId, int[] cardIds) =>
+        c.Query<WsCardRow>(string.Format(CardSql, " WITH (UPDLOCK, HOLDLOCK)") + "WHERE cd.OrderID = @orderId AND cd.CardID IN @cardIds ORDER BY cd.CardID",
+                           new { orderId, cardIds }, tx).ToList();
+
+    public sealed record BulkResult(int Moved, int Asked, string KanbanCode, string From, string To);
+
+    /// <summary>สั่งผลิตทั้งกอง: every card of the stack that still sits at fromStep and may go to toStep (same rules as one card) · one transaction · returns how many moved</summary>
+    public BulkResult DispatchMany(int orderId, int fromStep, int toStep, int[] cardIds) => InTx((c, tx) =>
+    {
+        var rows = LockCards(c, tx, orderId, cardIds);
+        if (rows.Count == 0) throw new InvalidOperationException("ไม่พบการ์ดของ Kanban นี้ (อาจถูกลบไปแล้ว)");
+        var steps = Steps(c, new[] { orderId }, tx)[orderId].ToList();
+        int moved = 0;
+        foreach (var r in rows)
+            if (r.StepIndex + 1 == fromStep && DispatchOne(c, tx, r, steps, toStep) == null) moved++;
+        return new BulkResult(moved, cardIds.Length, rows[0].KanbanCode, PointAt(steps, fromStep), PointAt(steps, toStep));
+    });
+
+    // one card inside the caller's transaction (row already locked): Thai error = nothing written
+    private static string DispatchOne(SqlConnection c, IDbTransaction tx, WsCardRow r, List<WsStep> steps, int toStep)
+    {
+        if (WsFlow.DispatchError(steps, r.StepIndex, r.Released, r.Status, toStep) is { } err) return err;
         bool done = toStep > steps.Count;
         bool same = toStep == r.StepIndex + 1;   // released at its own step: keep the supervisor's machine
         c.Execute(@"UPDATE Kanban.Cards SET StepIndex = @idx, Released = 1, Status = @status, UpdatedAt = GETDATE(),
                         AssignedPoint = CASE WHEN @same = 1 THEN AssignedPoint ELSE @assigned END,
                         AssignedBy = CASE WHEN @same = 1 THEN AssignedBy END, AssignedAt = CASE WHEN @same = 1 THEN AssignedAt END
                     WHERE CardID = @cardId",
-                  new { idx = toStep - 1, status = done ? "DONE" : toStep > 1 ? "RUNNING" : r.Status, cardId, same, assigned = done ? null : WsFlow.Fixed(steps[toStep - 1]) }, tx);
-        string from = r.StepIndex < steps.Count ? steps[r.StepIndex].Point : "-";
-        return (r, from, done ? "DONE" : steps[toStep - 1].Point);
+                  new { idx = toStep - 1, status = done ? "DONE" : toStep > 1 ? "RUNNING" : r.Status, cardId = r.CardId, same, assigned = done ? null : WsFlow.Fixed(steps[toStep - 1]) }, tx);
+        return null;
+    }
+
+    // ---------------------------------------------------------------- เรียกกลับ (recall a สั่งผลิต / ASSIGN that has not started)
+    // running = a point holds the card in a non-IDLE mode · read after the card lock: START / UPDATE lock the card too, so they wait for us or we see them
+    private static HashSet<int> Running(SqlConnection c, IDbTransaction tx, IEnumerable<int> ids) =>
+        c.Query<int>("SELECT CardID FROM Kanban.PointState WHERE Mode <> 'IDLE' AND CardID IN @ids", new { ids = ids.ToArray() }, tx).ToHashSet();
+
+    // one card inside the caller's transaction: (Thai error, where it went back to)
+    private static (string Error, string To) RecallOne(SqlConnection c, IDbTransaction tx, WsCardRow r, List<WsStep> steps, bool running)
+    {
+        var (err, idx, assigned) = WsFlow.Recall(steps, r.StepIndex, r.Released, r.Status, r.AssignedPoint, running || r.Fg > 0 || r.Ng > 0);
+        if (err != null) return (err, null);
+        // back at the first step with no work logged anywhere = waiting again (QUEUE), so DeleteOrder / counts / Stuck() treat it as not started
+        c.Execute(@"UPDATE Kanban.Cards SET StepIndex = @idx, Released = 0, AssignedPoint = @assigned, AssignedBy = NULL, AssignedAt = NULL, UpdatedAt = GETDATE(),
+                           Status = CASE WHEN @idx = 0 AND Status = 'RUNNING'
+                                          AND NOT EXISTS (SELECT 1 FROM Kanban.CardStepPcs p WHERE p.CardID = @cardId AND (p.FgPcs > 0 OR p.NgPcs > 0))
+                                          AND NOT EXISTS (SELECT 1 FROM Kanban.WorkLogs w WHERE w.CardID = @cardId) THEN 'QUEUE' ELSE Status END
+                    WHERE CardID = @cardId", new { idx, assigned, cardId = r.CardId }, tx);
+        return (null, idx < r.StepIndex ? steps[idx].Point : assigned ?? "QUEUE");
+    }
+
+    /// <summary>เรียกกลับ 1 ใบ · returns (card, point it was at, where it went back to)</summary>
+    public (WsCardRow Card, string From, string To) Recall(int cardId) => InTx((c, tx) =>
+    {
+        var (r, steps) = LockCard(c, tx, cardId);
+        var (err, to) = RecallOne(c, tx, r, steps, Running(c, tx, new[] { cardId }).Count > 0);
+        if (err != null) throw new InvalidOperationException(err);
+        return (r, r.AssignedPoint ?? PointAt(steps, r.StepIndex + 1), to);
+    });
+
+    /// <summary>เรียกกลับทั้งกอง: every card of the stack still at step and not started · one transaction</summary>
+    public BulkResult RecallMany(int orderId, int step, int[] cardIds) => InTx((c, tx) =>
+    {
+        var rows = LockCards(c, tx, orderId, cardIds);
+        if (rows.Count == 0) throw new InvalidOperationException("ไม่พบการ์ดของ Kanban นี้ (อาจถูกลบไปแล้ว)");
+        var steps = Steps(c, new[] { orderId }, tx)[orderId].ToList();
+        var running = Running(c, tx, rows.Select(r => r.CardId));
+        int moved = 0;
+        string to = null;
+        foreach (var r in rows)
+        {
+            if (r.StepIndex + 1 != step) continue;
+            var (err, back) = RecallOne(c, tx, r, steps, running.Contains(r.CardId));
+            if (err == null) { moved++; to ??= back; }
+        }
+        return new BulkResult(moved, cardIds.Length, rows[0].KanbanCode, PointAt(steps, step), to ?? "-");
     });
 
     /// <summary>หัวหน้ามอบหมายเครื่อง: the card's current step works on point p (same zone, not started) · returns (card, machine before)</summary>
@@ -436,6 +546,8 @@ public sealed class WorkstationService
         bool running = c.ExecuteScalar<int>("SELECT COUNT(1) FROM Kanban.PointState WITH (UPDLOCK, HOLDLOCK) WHERE CardID = @cardId AND Mode <> 'IDLE'", new { cardId }, tx) > 0;
         if (WsFlow.AssignError(steps, r.StepIndex, r.Status, running || r.Fg > 0 || r.Ng > 0, p) is { } err) throw new InvalidOperationException(err);
         string from = WsFlow.Effective(steps[r.StepIndex], r.AssignedPoint);
+        // already on this machine (double press / two supervisors): nothing to write
+        if (string.Equals(from, p.Code, StringComparison.OrdinalIgnoreCase)) return (r, from);
         c.Execute("UPDATE Kanban.Cards SET AssignedPoint = @code, AssignedBy = @by, AssignedAt = GETDATE(), UpdatedAt = GETDATE() WHERE CardID = @cardId",
                   new { code = p.Code, by, cardId }, tx);
         return (r, from);

@@ -35,7 +35,7 @@ export function FlowChips({ p, code, self }: { p: Product; code: string; self?: 
   );
 }
 
-export type FlowView = "WAIT" | "SENT";
+export type FlowView = "WAIT" | "SENT" | "READY";
 
 // top-right switch of a flow-first stock (COAT): รอส่งชุบ <-> ส่งชุบแล้ว (the table flips)
 export function FlowViewSwitch({ value, onChange, self }: { value: FlowView; onChange: (v: FlowView) => void; self?: boolean }) {
@@ -46,8 +46,8 @@ export function FlowViewSwitch({ value, onChange, self }: { value: FlowView; onC
       aria-selected={value === v}
       title={th}
       onClick={() => value !== v && onChange(v)}
-      className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-extrabold tracking-wider transition duration-300 [transition-timing-function:var(--ease-drop)] active:scale-95 ${
-        value === v ? (v === "SENT" ? "bg-[#f59e0b] text-white shadow-[0_4px_14px_-4px_rgb(245_158_11/0.7)]" : "bg-[#6366f1] text-white shadow-[0_4px_14px_-4px_rgb(99_102_241/0.7)]") : "text-ink-soft hover:bg-surface-2"
+      className={`flex items-center gap-1.5 min-h-11 rounded-full px-3.5 py-1.5 text-[11px] font-extrabold tracking-wider transition duration-300 [transition-timing-function:var(--ease-drop)] active:scale-95 ${
+        value === v ? (v === "SENT" ? "bg-[#b45309] text-white shadow-[0_4px_14px_-4px_rgb(245_158_11/0.7)]" : v === "READY" ? "bg-[#15803d] text-white shadow-[0_4px_14px_-4px_rgb(34_165_89/0.7)]" : "bg-[#6366f1] text-white shadow-[0_4px_14px_-4px_rgb(99_102_241/0.7)]") : "text-ink-soft hover:bg-surface-2"
       }`}
     >
       <span aria-hidden>{icon}</span>
@@ -58,6 +58,7 @@ export function FlowViewSwitch({ value, onChange, self }: { value: FlowView; onC
     <div role="tablist" aria-label="มุมมอง FLOW" className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-sm">
       {self ? opt("WAIT", "⏳", "WAIT TO SEND", "สินค้ารอส่ง (ยังอยู่ในคลังนี้)") : opt("WAIT", "⏳", "WAIT COATING", "สินค้ารอส่งชุบ (ยังอยู่ในคลังนี้)")}
       {self ? opt("SENT", "🚚", "SENT OUT", "ยอดที่ส่งออกแล้ว รอรับกลับ (RETURN)") : opt("SENT", "🚚", "SENT TO COATING", "ยอดที่ส่งชุบแล้ว รอรับเข้าคลังถัดไป")}
+      {self && opt("READY", "✓", "READY", "ยอดที่รับกลับแล้ว พร้อมใช้งาน (RETURN)")}
     </div>
   );
 }

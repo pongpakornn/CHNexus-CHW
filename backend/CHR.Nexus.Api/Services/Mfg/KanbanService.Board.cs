@@ -6,7 +6,7 @@ namespace Nexus.Services;
 // 🗂 KANBAN › KANBAN BOARD (PLAN-production-floor.md S8) - read-only view of the cards of one day, placed by flow step
 //   column of a card = the point of its current step · a card inside a STORE step (buffer) sits in that STORE column, listed under the zone of the next work step
 //   status: WAIT (รอผลิต) · RUN (กำลังผลิต) · HOLD (รอสั่งผลิต: box full, waits for the buffer / next point) · DONE
-//   card list of a day = planned start that day OR a box move / card update that day · today also keeps every unfinished card that is running or on hold, and every open card planned since yesterday (carry-over after midnight)
+//   card list of a day = planned start that day OR a box move / card update that day · today also keeps EVERY open (not DONE) card whatever its age: work carries over midnight, it never restarts at 00:00
 public sealed partial class KanbanService
 {
     private const int BoardMax = 1500;
@@ -26,8 +26,9 @@ public sealed partial class KanbanService
             WHERE (ISNULL(o.PlannedStart, o.CreatedAt) >= @from AND ISNULL(o.PlannedStart, o.CreatedAt) < @to)
                OR (cd.UpdatedAt >= @from AND cd.UpdatedAt < @to)
                OR EXISTS (SELECT 1 FROM Kanban.CardMoves m WHERE m.CardID = cd.CardID AND m.CreatedAt >= @from AND m.CreatedAt < @to)
-               OR (@today = 1 AND cd.Status <> 'DONE' AND (cd.Status = 'RUNNING' OR cd.Released = 0 OR ISNULL(o.PlannedStart, o.CreatedAt) >= DATEADD(DAY, -1, @from)))
-            ORDER BY ISNULL(o.PlannedStart, o.CreatedAt), o.OrderID, cd.Seq", new { from, to, today }).ToList();
+               OR (@today = 1 AND cd.Status <> 'DONE')
+            -- the cap cuts DONE cards first, then open cards not yet started (the board sorts on its own)
+            ORDER BY CASE WHEN cd.Status = 'RUNNING' THEN 0 WHEN cd.Status <> 'DONE' THEN 1 ELSE 2 END, ISNULL(o.PlannedStart, o.CreatedAt), o.OrderID, cd.Seq", new { from, to, today }).ToList();
 
         var steps = rows.Count == 0
             ? new Dictionary<int, List<WsStep>>()
@@ -52,6 +53,7 @@ public sealed partial class KanbanService
             string zone = s.Zone, point = s.Point, status;
             int? to2 = null;
             bool assignable = false;
+            bool started = r.Fg > 0 || r.Ng > 0 || running.ContainsKey(r.CardId);
             if (done) status = "DONE";
             else if (WsFlow.IsStore(s))
             {
@@ -66,18 +68,19 @@ public sealed partial class KanbanService
             {
                 // machine = supervisor's assignment / fixed point (null = zone QUEUE, waits for ASSIGN) · re-assign while not started
                 point = WsFlow.Effective(s, r.AssignedPoint) ?? running.GetValueOrDefault(r.CardId);
-                assignable = r.Fg == 0 && r.Ng == 0 && !running.ContainsKey(r.CardId);
+                assignable = !started;
                 if (!r.Released) { status = "HOLD"; to2 = cur; }
                 else status = r.Fg > 0 || running.ContainsKey(r.CardId) ? "RUN" : "WAIT";
             }
             if (today && to2 is int t && WsFlow.DispatchError(st, r.StepIndex, r.Released, r.Status, t) != null) to2 = null;
-            if (!today || !canAssign) { to2 = null; assignable = false; }
+            bool recall = !done && WsFlow.Recall(st, r.StepIndex, r.Released, r.Status, r.AssignedPoint, started).Error == null;
+            if (!today || !canAssign) { to2 = null; assignable = false; recall = false; }
             string op = status == "RUN" && point != null ? operators.GetValueOrDefault(point) : null;
             cards.Add(new
             {
                 r.CardId, r.OrderId, r.No, r.Total, r.KanbanCode, r.Name, r.PartId, r.PartA, r.PerBox, r.Fg, r.Ng,
                 plannedStart = r.PlannedStart?.ToString("yyyy-MM-dd'T'HH:mm:ss"), status, zone, point, @operator = op,
-                dispatchTo = to2, close = to2 > st.Count, assignable, dispatchPoint = to2 is int d && d <= st.Count ? st[d - 1].Point : null,
+                step = cur, dispatchTo = to2, close = to2 > st.Count, assignable, recall, dispatchPoint = to2 is int d && d <= st.Count ? st[d - 1].Point : null,
             });
         }
 

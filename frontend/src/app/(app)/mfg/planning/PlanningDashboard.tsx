@@ -8,7 +8,6 @@ import { Select } from "@/components/dropdowns/Select";
 import { Checkbox } from "@/components/forms/Checkbox";
 import { CountUp, Reveal } from "@/components/motion/Reveal";
 import { today } from "@/lib/format";
-import { api } from "@/lib/api";
 import { BREAKS, PLANNERS, fromIso, hm, planning, toIso, usePlanning, type Downtime, type WorkOrder } from "./store";
 import "./planning.css";
 
@@ -38,21 +37,11 @@ export default function PlanningDashboard() {
   const [to, setTo] = useState(() => plusDays(today(), 3));
   const [machines, setMachines] = useState<string[]>([]); // [] = ALL
   const [planner, setPlanner] = useState("");
-  // MACHINE GROUP = machine name in Machine Information (นนท์ 2026-12-04: press machines first) · "" = ALL
-  const [mlist, setMlist] = useState<{ code: string; group: string }[]>([]);
+  // MACHINE GROUP = machine name in Machine Information · the API sends press machines only (2026-12-05) · "" = every machine listed
+  const mlist = useMemo(() => st.machines.map((m) => ({ code: m.code, group: m.name })), [st.machines]);
   const [group, setGroup] = useState("");
   const [applied, setApplied] = useState(() => ({ from: today(), to: plusDays(today(), 3), machines: [] as string[], planner: "", group: "" }));
-  useEffect(() => {
-    api<{ code: string; group: string }[]>("/master/machines/plan")
-      .then((r) => {
-        setMlist(r);
-        const press = [...new Set(r.map((m) => m.group))].find((g) => /press|ปั๊ม/i.test(g)) ?? "";
-        setGroup(press);
-        setApplied((a) => ({ ...a, group: press }));
-      })
-      .catch(() => setMlist([]));
-  }, []);
-  const groupOpts = useMemo(() => [{ value: "", label: "ALL" }, ...[...new Set(mlist.map((m) => m.group))].sort().map((g) => ({ value: g, label: `${g} (${mlist.filter((m) => m.group === g).length})` }))], [mlist]);
+  const groupOpts = useMemo(() => [{ value: "", label: `ALL (${mlist.length})` }, ...[...new Set(mlist.map((m) => m.group))].sort().map((g) => ({ value: g, label: `${g} (${mlist.filter((m) => m.group === g).length})` }))], [mlist]);
   const inGroup = useMemo(() => {
     const m = new Map(mlist.map((x) => [x.code, x.group]));
     return (code: string, g: string) => !g || m.get(code) === g;
@@ -85,7 +74,7 @@ export default function PlanningDashboard() {
   const px = (iso: string) => ((fromIso(iso).getTime() - t0) / 60_000 / 30) * CW;
 
   const allCodes = useMemo(
-    () => [...new Set([...mlist.map((m) => m.code), ...st.machines.map((m) => m.code), ...st.orders.map((o) => o.machine), ...st.downtimes.map((d) => d.machine)])].filter((c) => inGroup(c, group)).sort(),
+    () => [...new Set([...mlist.map((m) => m.code), ...st.orders.map((o) => o.machine), ...st.downtimes.map((d) => d.machine)])].filter((c) => inGroup(c, group)).sort(),
     [st, mlist, group, inGroup],
   );
   const groups: Group[] = useMemo(() => {
@@ -154,7 +143,7 @@ export default function PlanningDashboard() {
   };
 
   const msLabel = machines.length === 0 ? "ALL" : machines.length <= 2 ? machines.join(", ") : `${machines.length} MACHINES`;
-  const noMachines = mlist.length === 0 && st.machines.length === 0 && st.orders.length === 0 && st.downtimes.length === 0;
+  const noMachines = st.machines.length === 0 && st.orders.length === 0 && st.downtimes.length === 0;
 
   return (
     <PageBody>
@@ -289,13 +278,16 @@ export default function PlanningDashboard() {
               <Card key={g.machine} title={`${g.machine} (${g.orders.length})`}>
                 <div className="flex flex-col gap-2">
                   {g.dts.map((d) => (
-                    <div key={d.id} className="rounded-xl bg-[#8a8892] px-3 py-2 text-sm font-bold text-white">Down Time · {hm(d.begin)}-{hm(d.end)}</div>
+                    <div key={d.id} className="rounded-xl bg-[#5f5d68] px-3 py-2 text-sm font-bold text-white">Down Time · {hm(d.begin)}-{hm(d.end)}</div>
                   ))}
                   {g.orders.map((o) => {
                     const c = planning.status(o.statusId)?.color ?? "#aaaaaa";
                     return (
                       <button key={o.id} type="button" onClick={() => open(o.id)} className="rounded-xl border border-line/60 bg-surface p-3 text-left" style={{ borderLeft: `6px solid ${c}` }}>
                         <div className="text-sm font-extrabold">{partName(o)}</div>
+                        <span className="mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ color: `color-mix(in srgb, ${c} 70%, #000)`, background: `color-mix(in srgb, ${c} 14%, #fff)` }}>
+                          {planning.status(o.statusId)?.name ?? "-"}
+                        </span>
                         <div className="mt-0.5 text-xs font-bold text-ink-soft">{hm(o.start)}-{hm(o.end)} · {hrs(o.start, o.end).toFixed(1)} HR(S) · QTY {o.qty.toLocaleString()}</div>
                       </button>
                     );

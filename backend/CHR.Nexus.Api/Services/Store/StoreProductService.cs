@@ -51,7 +51,8 @@ namespace Nexus.Services
         }
 
         // hide completed parts of a flow-first stock: keep QtyStkb > 0 OR still out (OUT > IN at the next stock)
-        private static string FlowHideSql(int nextId, string view = "") => nextId == 0 ? ""
+        // one-stock flow (self = FlowTo is its own code): never hide a product, every view shows its own quantity (STORE-OUTS)
+        public static string FlowHideSql(int nextId, string view = "", bool self = false) => nextId == 0 || self ? ""
             : view == "SENT" ? $"AND PartID IN (SELECT PartID FROM ({FlowSumsSql}) f WHERE OutFirst > InNext) "
             : view == "WAIT" ? "AND ISNULL(QtyStkb, 0) > 0 "
             : $"AND (ISNULL(QtyStkb, 0) > 0 OR PartID IN (SELECT PartID FROM ({FlowSumsSql}) f WHERE OutFirst > InNext)) ";
@@ -185,7 +186,7 @@ namespace Nexus.Services
             using (SqlConnection conn = new SqlConnection(GlobalConfig.ConnStr))
             {
                 string sql = $@"SELECT DISTINCT GroupKey FROM Nexus.vw_StockMonitoring
-                               WHERE StkId = @stk AND GroupKey IS NOT NULL AND GroupKey <> '' {FlowHideSql(flowNext)}
+                               WHERE StkId = @stk AND GroupKey IS NOT NULL AND GroupKey <> '' {FlowHideSql(flowNext, "", stock.IsSelfFlow)}
                                ORDER BY GroupKey OPTION (MAX_GRANT_PERCENT = 5)";
                 SqlCommand cmd = new SqlCommand(sql, conn);
                 cmd.Parameters.AddWithValue("@stk", stock.StkId);
@@ -248,7 +249,7 @@ namespace Nexus.Services
                 SELECT COUNT(*),
                        ISNULL(SUM(CASE WHEN StockStatus IN ('OVER_MAX', 'NORMAL_GOOD') AND ISNULL([Max], 0) > 0 THEN 1 ELSE 0 END), 0),
                        ISNULL(SUM(CASE WHEN StockStatus IN ('UNDER_MIN', 'OUT_OF_STOCK') AND ISNULL([Min], 0) > 0 THEN 1 ELSE 0 END), 0)
-                FROM Nexus.vw_StockMonitoring WHERE StkId = @stk {FlowHideSql(flowNext)}OPTION (MAX_GRANT_PERCENT = 5)", conn))
+                FROM Nexus.vw_StockMonitoring WHERE StkId = @stk {FlowHideSql(flowNext, "", stock.IsSelfFlow)}OPTION (MAX_GRANT_PERCENT = 5)", conn))
             {
                 cmd.Parameters.AddWithValue("@stk", stock.StkId);
                 if (flowNext > 0) { cmd.Parameters.AddWithValue("@fa", stock.StkId); cmd.Parameters.AddWithValue("@fb", flowNext); }
@@ -394,7 +395,7 @@ namespace Nexus.Services
             using (SqlConnection conn = new SqlConnection(GlobalConfig.ConnStr))
             {
                 StringBuilder sql = new StringBuilder($"SELECT * FROM {viewName} WHERE StkId = @stk ");
-                sql.Append(FlowHideSql(flowNext, flowView));
+                sql.Append(FlowHideSql(flowNext, flowView, flowStock?.IsSelfFlow == true));
 
                 // search = words (a double space in a part name or "SPCC 1.2" still matches): EVERY word must be in one of the columns
                 var words = SearchWords(searchKeyword);

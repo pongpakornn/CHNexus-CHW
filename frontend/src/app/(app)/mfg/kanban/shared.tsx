@@ -82,7 +82,8 @@ export const STEP_FINAL = "FINAL";
 /** a flow step whose zone is STEP_STORE (STORE-SUB / STORE-FG) or STEP_FINAL (FINAL-xxx) is a point step, not a zone workstation */
 export const storeStepType = (zone: string): "STORE" | "FINAL" | null => (zone === STEP_STORE ? "STORE" : zone === STEP_FINAL ? "FINAL" : null);
 export type KanbanData = {
-  can: { add: boolean; edit: boolean; delete: boolean };
+  /** acc* = สะสมยอด / รับยอด buttons (MFG_KANBAN_ACC, old MFG_KANBAN ADD / DEL keep them) */
+  can: { add: boolean; edit: boolean; delete: boolean; accAdd?: boolean; accClear?: boolean; accDelete?: boolean };
   kanbans: Kanban[];
   orders: Order[];
   receipts: Receipt[];

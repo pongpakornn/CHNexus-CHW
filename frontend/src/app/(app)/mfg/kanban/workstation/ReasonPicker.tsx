@@ -84,7 +84,7 @@ export function ReasonPicker({ open, ask, reasons, sub, color, busy, onDone, onC
           <div className="grid max-h-[44dvh] grid-cols-1 gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((r) => (
               <button key={r.id} type="button" aria-pressed={pick?.id === r.id} className={`ws-btn text-left ${pick?.id === r.id ? "is-solid" : ""}`} style={css(pick?.id === r.id ? color : "var(--ink)")}
-                onClick={() => setPick(r)} onDoubleClick={() => !busy && onDone(r)}>
+                onClick={() => setPick(r)}>
                 {words.length > 0 && <span className="block text-[10px] font-bold uppercase opacity-70">{r.group}</span>}
                 {r.reason}
               </button>
