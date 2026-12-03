@@ -214,9 +214,10 @@ public sealed class WorkstationService
     }
 
     /// <summary>strip of the point: cards worked here (WORK) + waiting for สั่งผลิต here (WAIT) or in the STORE buffer before it (BUFFER)</summary>
-    private static List<(WsCardRow Row, List<WsStep> Steps, string State, int? To)> Strip(SqlConnection c, WsPoint p, IDbTransaction tx = null)
+    //   hint " WITH (READPAST)" inside a write transaction: skip cards another point holds locked (no deadlock between two tablets)
+    private static List<(WsCardRow Row, List<WsStep> Steps, string State, int? To)> Strip(SqlConnection c, WsPoint p, IDbTransaction tx = null, string hint = "")
     {
-        var rows = c.Query<WsCardRow>(string.Format(CardSql, "") + @"WHERE cd.Status <> 'DONE'
+        var rows = c.Query<WsCardRow>(string.Format(CardSql, hint) + @"WHERE cd.Status <> 'DONE'
               AND EXISTS (SELECT 1 FROM Kanban.OrderSteps s WHERE s.OrderID = cd.OrderID AND (s.Point = @code OR (s.Point = @all AND s.Zone = @zone)))
             ORDER BY ISNULL(o.PlannedStart, o.CreatedAt), o.OrderID, cd.Seq", new { code = p.Code, zone = p.Zone, all = WsFlow.AllStations }, tx).ToList();
         if (rows.Count == 0) return new();
@@ -314,6 +315,9 @@ public sealed class WorkstationService
         if (reqKey != null && c.ExecuteScalar<int>("SELECT COUNT(1) FROM Kanban.CardMoves WHERE ReqKey = @reqKey", new { reqKey }, tx) > 0)
             return new UpdateResult(null, 0, 0, 0, false, null, true);
         if (st.Mode != "RUN") throw new InvalidOperationException("กรุณากด START ก่อน (หรือจบพัก / ซ่อม / เปลี่ยนรุ่นก่อน)");
+        // RUN time belongs to the card being worked: switch only after its box is complete (or it left this point)
+        if (st.CardId is int busy && busy != cardId && Strip(c, p, tx, " WITH (READPAST)").Any(x => x.Row.CardId == busy && x.State == "WORK"))
+            throw new InvalidOperationException("จุดนี้กำลังผลิตการ์ดใบอื่นอยู่ · อัพเดทการ์ดใบนั้นให้ครบกล่องก่อน แล้วค่อยเลือกใบใหม่");
         var (r, steps) = Workable(c, tx, p, cardId);
         int seq = r.StepIndex + 1;
         c.Execute(@"IF NOT EXISTS (SELECT 1 FROM Kanban.CardStepPcs WITH (UPDLOCK, HOLDLOCK) WHERE CardID = @cardId AND StepSeq = @seq)
@@ -330,7 +334,7 @@ public sealed class WorkstationService
         c.Execute(@"INSERT INTO Kanban.CardMoves (CardID, OrderID, StepSeq, Result, CreatedBy, PointCode, OperatorID, StationUserID, ReqKey)
                     VALUES (@cardId, @orderId, @seq, @result, @uid, @code, @op, @uid, @reqKey)",
                   new { cardId, orderId = r.OrderId, seq, result, uid = a.Uid, code = p.Code, op = a.Operator, reqKey }, tx);
-        Log(c, tx, p.Code, r.OrderId, seq, "RUN", Sec(st.ModeSince, st.Now), cardId, null, a);
+        Log(c, tx, p.Code, r.OrderId, seq, "RUN", Sec(Max(st.ModeSince, st.Now.Date), st.Now), cardId, null, a);
         string next = null;
         if (complete)
         {
@@ -341,7 +345,7 @@ public sealed class WorkstationService
             if (n != 1) throw new InvalidOperationException("การ์ดใบนี้ถูกอัพเดทไปแล้ว กรุณาลองใหม่");
             next = last ? null : steps[seq].Point;
             // nothing else to work here -> IDLE (lost time counts again until the next START)
-            bool more = Strip(c, p, tx).Any(x => x.State == "WORK");
+            bool more = Strip(c, p, tx, " WITH (READPAST)").Any(x => x.State == "WORK");
             SetState(c, tx, p.Code, more ? "RUN" : "IDLE", st.Now, null, null, r.OrderId, seq, a.Uid);
         }
         else

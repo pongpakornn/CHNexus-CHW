@@ -321,6 +321,7 @@ export default function Workstation() {
   const [note, setNote] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const reqId = useRef(0);
+  const pending = useRef<{ cardId: number; result: string; key: string } | null>(null);
   // read inside stable callbacks (strip cards stay memoized while a POST runs)
   const busyRef = useRef(false);
   useEffect(() => {
@@ -469,8 +470,13 @@ export default function Workstation() {
   const update = async (result: "FG" | "NG") => {
     if (!sel || !workable || mode !== "RUN") return;
     const c = sel;
-    const v = await post("update", { cardId: c.cardId, result, reqKey: uuid() });
+    // one key per intended press: a failed / timed-out press is retried with the same key -> the server counts it once
+    const pk = pending.current;
+    const reqKey = pk && pk.cardId === c.cardId && pk.result === result ? pk.key : uuid();
+    pending.current = { cardId: c.cardId, result, key: reqKey };
+    const v = await post("update", { cardId: c.cardId, result, reqKey });
     if (!v) return;
+    pending.current = null;
     const after = v.detail.cards.find((x) => x.cardId === c.cardId);
     if (result === "NG") return toast.show("NG +1", `${c.kanbanCode} ใบที่ ${c.no} · NG ${after?.ng ?? c.ng + 1} ชิ้น (ไม่นับลงกล่อง)`, "error");
     if (after && after.state === "WORK") return;
