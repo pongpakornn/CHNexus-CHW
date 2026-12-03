@@ -40,10 +40,25 @@ public class WorkstationCalcTests
     }
 
     [Fact]
-    public void All_stations_step_matches_every_station_of_the_zone()
+    public void Unassigned_card_of_an_all_stations_step_cannot_start()
     {
         var flow = new[] { new WsStep(1, "PRESS2", WsFlow.AllStations) };
-        Assert.Equal("WORK", WsFlow.Place(flow, 0, true, ZoneJ).State);
+        var zoneK = new WsPoint("PRESS2-ZONE K", "PRESS2", null, "WORKSTATION");
+        Assert.Equal("ASSIGN", WsFlow.Place(flow, 0, true, ZoneJ).State);              // waits for the supervisor
+        Assert.Equal("WORK", WsFlow.Place(flow, 0, true, ZoneJ, "PRESS2-ZONE J").State);
+        Assert.Null(WsFlow.Place(flow, 0, true, zoneK, "PRESS2-ZONE J").State);         // assigned to another machine: hidden
+        Assert.Null(WsFlow.Place(flow, 0, true, Prog).State);                           // other zone
+    }
+
+    [Fact]
+    public void Assign_only_inside_the_zone_of_the_current_step_and_before_start()
+    {
+        Assert.NotNull(WsFlow.AssignError(Flow, 0, "QUEUE", false, ZoneJ));             // step 1 = PRESS1, ZONE J is PRESS2
+        Assert.Null(WsFlow.AssignError(Flow, 2, "RUNNING", false, ZoneJ));
+        Assert.NotNull(WsFlow.AssignError(Flow, 2, "RUNNING", true, ZoneJ));            // already started
+        Assert.NotNull(WsFlow.AssignError(Flow, 1, "RUNNING", false, ZoneJ));           // sits in STORE-SUB
+        Assert.Equal("PRESS2-ZONE K", WsFlow.Effective(Flow[2], "PRESS2-ZONE K"));
+        Assert.Equal("PRESS2-ZONE J", WsFlow.Effective(Flow[2], null));                 // fixed point = auto-assigned
     }
 
     [Fact]

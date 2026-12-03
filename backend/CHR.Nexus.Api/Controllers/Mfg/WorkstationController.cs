@@ -26,7 +26,7 @@ public sealed class WorkstationController : AppController
     private static readonly ConcurrentDictionary<string, Queue<DateTime>> Fails = new();
 
     private IActionResult Guard(bool ok) => !ok ? Deny()
-        : !DbSchema.HasStationFloor ? Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน") : null;
+        : !DbSchema.HasStationFloor || !DbSchema.HasCardAssign ? Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql + 122_Card_Assigned_Point.sql ก่อน") : null;
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s.Length > max ? s[..max] : s; }
 
     // นนท์ 2026-12-03: a personal (non-station) account opens หน้างาน only as หัวหน้า Control (MFG_KANBAN_ASSIGN) or admin
@@ -243,6 +243,28 @@ public sealed class WorkstationController : AppController
             return PhysicalFile(f.Value.Path, f.Value.ContentType);
         }
         catch (Exception ex) { return Fail(ex, "เปิดไฟล์เอกสารไม่สำเร็จ"); }
+    }
+
+    // ---------------------------------------------------------------- มอบหมายเครื่อง (หัวหน้าเลือกเครื่องเอง, script 122)
+    public sealed record AssignRequest(string PointCode);
+
+    [HttpPost("~/api/mfg/kanban/cards/{cardId:int}/assign")]
+    public IActionResult Assign(int cardId, [FromBody] AssignRequest req)
+    {
+        if (Guard(Me?.CanAssignKanban == true) is { } g) return g;
+        string code = Text(req?.PointCode, 100);
+        if (code == null) return Fail("กรุณาเลือกเครื่อง / จุดงาน");
+        try
+        {
+            var p = _svc.Point(code);
+            if (p == null) return Fail($"ไม่พบจุดงาน {code} (อาจถูกปิดใช้งาน)");
+            var (r, from) = _svc.Assign(cardId, p, Uid);
+            LogService.WriteLog(Uid, "KANBAN_ASSIGN", $"{Card(r)} | STEP {r.StepIndex + 1} | {from ?? "-"} > {p.Code}", r.KanbanCode);
+            LiveBus.Publish("kanban");
+            return Ok(new { message = $"มอบหมายการ์ด {r.KanbanCode} ใบที่ {r.No} ให้เครื่อง {p.Code} แล้ว" });
+        }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        catch (Exception ex) { return Fail(ex, "มอบหมายเครื่องไม่สำเร็จ"); }
     }
 
     // ---------------------------------------------------------------- สั่งผลิต (generic, Kanban Board S8 will reuse it)

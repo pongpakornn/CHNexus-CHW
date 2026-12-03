@@ -24,22 +24,41 @@ public static class WsFlow
     public static bool IsStore(WsStep s) =>
         s.Zone is "STORE" or "LINE-SIDE STORE" || (s.Point ?? "").StartsWith("STORE-", StringComparison.OrdinalIgnoreCase);
 
-    public static bool At(WsStep s, WsPoint p) =>
-        !IsStore(s) && (string.Equals(s.Point, p.Code, StringComparison.OrdinalIgnoreCase)
-                        || (s.Point == AllStations && string.Equals(s.Zone, p.Zone, StringComparison.OrdinalIgnoreCase)));
+    private static bool Eq(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>where a not-DONE card stands for point p: WORK (here, released) · WAIT (here, waits for สั่งผลิต) ·
-    /// BUFFER (in a STORE step whose next work step is p) · null = elsewhere · DispatchTo = step to send it to</summary>
-    public static (string State, int? DispatchTo) Place(IReadOnlyList<WsStep> steps, int stepIndex, bool released, WsPoint p)
+    /// <summary>fixed point of a work step · null = STORE or ALL stations (a supervisor assigns the machine, script 122)</summary>
+    public static string Fixed(WsStep s) => IsStore(s) || s.Point == AllStations ? null : s.Point;
+
+    /// <summary>machine a card works on at step s: the supervisor's assignment, else the step's fixed point</summary>
+    public static string Effective(WsStep s, string assigned) => IsStore(s) ? null : assigned ?? Fixed(s);
+
+    /// <summary>where a not-DONE card stands for point p: WORK (assigned here, released) · WAIT (assigned here, waits for สั่งผลิต) ·
+    /// ASSIGN (step of p's zone, no machine yet - not workable) · BUFFER (in a STORE step whose next fixed point is p) · null = elsewhere</summary>
+    public static (string State, int? DispatchTo) Place(IReadOnlyList<WsStep> steps, int stepIndex, bool released, WsPoint p, string assigned = null)
     {
         int cur = stepIndex + 1;
         if (cur < 1 || cur > steps.Count) return (null, null);
         var s = steps[cur - 1];
-        if (At(s, p)) return released ? ("WORK", null) : ("WAIT", cur);
-        if (!IsStore(s)) return (null, null);
+        if (!IsStore(s))
+        {
+            string eff = Effective(s, assigned);
+            if (eff == null) return Eq(s.Zone, p.Zone) ? ("ASSIGN", null) : (null, null);
+            return !Eq(eff, p.Code) ? (null, null) : released ? ("WORK", null) : ("WAIT", cur);
+        }
         int n = cur;
         while (n <= steps.Count && IsStore(steps[n - 1])) n++;
-        return n <= steps.Count && At(steps[n - 1], p) ? ("BUFFER", n) : (null, null);
+        return n <= steps.Count && Eq(Fixed(steps[n - 1]), p.Code) ? ("BUFFER", n) : (null, null);
+    }
+
+    /// <summary>Thai error, or null when the card may be assigned to point p (started = pcs counted or a point is running it)</summary>
+    public static string AssignError(IReadOnlyList<WsStep> steps, int stepIndex, string status, bool started, WsPoint p)
+    {
+        int cur = stepIndex + 1;
+        if (status == "DONE" || cur > steps.Count) return "การ์ดใบนี้ผลิตครบทุกจุดแล้ว";
+        var s = steps[cur - 1];
+        if (IsStore(s)) return $"การ์ดอยู่ที่ {s.Point} (BUFFER) · สั่งผลิตไปจุดถัดไปก่อน แล้วค่อยมอบหมายเครื่อง";
+        if (!Eq(s.Zone, p.Zone)) return $"เครื่อง {p.Code} ไม่ได้อยู่ใน ZONE {s.Zone} ของจุดที่การ์ดอยู่";
+        return started ? "การ์ดใบนี้เริ่มผลิตแล้ว ย้ายเครื่องไม่ได้" : null;
     }
 
     /// <summary>Thai error, or null when the card may be sent to toStep (Steps.Count + 1 = DONE when only STORE steps are left)</summary>
@@ -71,6 +90,7 @@ public sealed class WsCardRow
     public string Name { get; set; }
     public int? PartId { get; set; }
     public string PartA { get; set; }
+    public string AssignedPoint { get; set; }
     public int Fg { get; set; }
     public int Ng { get; set; }
 }
@@ -187,7 +207,7 @@ public sealed class WorkstationService
     }
 
     // ---------------------------------------------------------------- cards of a point
-    private const string CardSql = @"SELECT cd.CardID AS CardId, cd.OrderID AS OrderId, cd.Seq AS No, o.Cards AS Total, cd.StepIndex, cd.Status, cd.Released,
+    private const string CardSql = @"SELECT cd.CardID AS CardId, cd.OrderID AS OrderId, cd.Seq AS No, o.Cards AS Total, cd.StepIndex, cd.Status, cd.Released, cd.AssignedPoint,
                o.PerBox, o.PlannedStart, k.KanbanCode, k.KanbanName AS Name, k.PartID AS PartId, k.PartA, ISNULL(x.FgPcs, 0) AS Fg, ISNULL(x.NgPcs, 0) AS Ng
         FROM Kanban.Cards cd{0}
         JOIN Kanban.Orders o ON o.OrderID = cd.OrderID
@@ -209,7 +229,7 @@ public sealed class WorkstationService
         {
             r.CardId, r.OrderId, r.No, r.Total, r.KanbanCode, r.Name, r.PartId, r.PartA, r.PerBox, plannedStart = Iso(r.PlannedStart),
             stepSeq = cur, steps = steps.Count, at = at?.Point, atStore = at != null && WsFlow.IsStore(at), next = next?.Point,
-            r.Fg, r.Ng, state, dispatchTo, dispatchPoint = to?.Point,
+            r.Fg, r.Ng, state, dispatchTo, dispatchPoint = to?.Point, zone = at?.Zone,
         };
     }
 
@@ -218,11 +238,11 @@ public sealed class WorkstationService
     private static List<(WsCardRow Row, List<WsStep> Steps, string State, int? To)> Strip(SqlConnection c, WsPoint p, IDbTransaction tx = null, string hint = "")
     {
         var rows = c.Query<WsCardRow>(string.Format(CardSql, hint) + @"WHERE cd.Status <> 'DONE'
-              AND EXISTS (SELECT 1 FROM Kanban.OrderSteps s WHERE s.OrderID = cd.OrderID AND (s.Point = @code OR (s.Point = @all AND s.Zone = @zone)))
-            ORDER BY ISNULL(o.PlannedStart, o.CreatedAt), o.OrderID, cd.Seq", new { code = p.Code, zone = p.Zone, all = WsFlow.AllStations }, tx).ToList();
+              AND EXISTS (SELECT 1 FROM Kanban.OrderSteps s WHERE s.OrderID = cd.OrderID AND (s.Point = @code OR s.Zone = @zone))
+            ORDER BY ISNULL(o.PlannedStart, o.CreatedAt), o.OrderID, cd.Seq", new { code = p.Code, zone = p.Zone }, tx).ToList();
         if (rows.Count == 0) return new();
         var steps = Steps(c, rows.Select(r => r.OrderId), tx);
-        return rows.Select(r => { var s = steps[r.OrderId].ToList(); var (st, to) = WsFlow.Place(s, r.StepIndex, r.Released, p); return (r, s, st, to); })
+        return rows.Select(r => { var s = steps[r.OrderId].ToList(); var (st, to) = WsFlow.Place(s, r.StepIndex, r.Released, p, r.AssignedPoint); return (r, s, st, to); })
                    .Where(x => x.Item3 != null).ToList();
     }
 
@@ -288,7 +308,8 @@ public sealed class WorkstationService
     private static (WsCardRow Row, List<WsStep> Steps) Workable(SqlConnection c, IDbTransaction tx, WsPoint p, int cardId)
     {
         var (r, steps) = LockCard(c, tx, cardId);
-        var (state, _) = r.Status == "DONE" ? (null, null) : WsFlow.Place(steps, r.StepIndex, r.Released, p);
+        var (state, _) = r.Status == "DONE" ? (null, null) : WsFlow.Place(steps, r.StepIndex, r.Released, p, r.AssignedPoint);
+        if (state == "ASSIGN") throw new InvalidOperationException($"การ์ด {r.KanbanCode} ใบที่ {r.No} รอหัวหน้ามอบหมายเครื่อง");
         if (state == "WAIT" || state == "BUFFER") throw new InvalidOperationException($"การ์ด {r.KanbanCode} ใบที่ {r.No} ยังรอสั่งผลิต · ให้หัวหน้าสั่งผลิตก่อน");
         if (state != "WORK") throw new InvalidOperationException($"การ์ด {r.KanbanCode} ใบที่ {r.No} ไม่ได้อยู่ที่จุด {p.Code} แล้ว");
         return (r, steps);
@@ -339,9 +360,11 @@ public sealed class WorkstationService
         if (complete)
         {
             bool last = seq == steps.Count;
-            int n = c.Execute(@"UPDATE Kanban.Cards SET StepIndex = @seq, Released = 0, Status = @status, UpdatedAt = @now
+            // next step: its fixed point (or no machine yet) - never the machine of this step
+            int n = c.Execute(@"UPDATE Kanban.Cards SET StepIndex = @seq, Released = 0, Status = @status, UpdatedAt = @now,
+                                    AssignedPoint = @assigned, AssignedBy = NULL, AssignedAt = NULL
                                 WHERE CardID = @cardId AND StepIndex = @prev AND Status <> 'DONE'",
-                              new { seq, status = last ? "DONE" : "RUNNING", now = st.Now, cardId, prev = seq - 1 }, tx);
+                              new { seq, status = last ? "DONE" : "RUNNING", now = st.Now, cardId, prev = seq - 1, assigned = last ? null : WsFlow.Fixed(steps[seq]) }, tx);
             if (n != 1) throw new InvalidOperationException("การ์ดใบนี้ถูกอัพเดทไปแล้ว กรุณาลองใหม่");
             next = last ? null : steps[seq].Point;
             // nothing else to work here -> IDLE (lost time counts again until the next START)
@@ -375,9 +398,25 @@ public sealed class WorkstationService
         var (r, steps) = LockCard(c, tx, cardId);
         if (WsFlow.DispatchError(steps, r.StepIndex, r.Released, r.Status, toStep) is { } err) throw new InvalidOperationException(err);
         bool done = toStep > steps.Count;
-        c.Execute(@"UPDATE Kanban.Cards SET StepIndex = @idx, Released = 1, Status = @status, UpdatedAt = GETDATE() WHERE CardID = @cardId",
-                  new { idx = toStep - 1, status = done ? "DONE" : toStep > 1 ? "RUNNING" : r.Status, cardId }, tx);
+        bool same = toStep == r.StepIndex + 1;   // released at its own step: keep the supervisor's machine
+        c.Execute(@"UPDATE Kanban.Cards SET StepIndex = @idx, Released = 1, Status = @status, UpdatedAt = GETDATE(),
+                        AssignedPoint = CASE WHEN @same = 1 THEN AssignedPoint ELSE @assigned END,
+                        AssignedBy = CASE WHEN @same = 1 THEN AssignedBy END, AssignedAt = CASE WHEN @same = 1 THEN AssignedAt END
+                    WHERE CardID = @cardId",
+                  new { idx = toStep - 1, status = done ? "DONE" : toStep > 1 ? "RUNNING" : r.Status, cardId, same, assigned = done ? null : WsFlow.Fixed(steps[toStep - 1]) }, tx);
         string from = r.StepIndex < steps.Count ? steps[r.StepIndex].Point : "-";
         return (r, from, done ? "DONE" : steps[toStep - 1].Point);
+    });
+
+    /// <summary>หัวหน้ามอบหมายเครื่อง: the card's current step works on point p (same zone, not started) · returns (card, machine before)</summary>
+    public (WsCardRow Card, string From) Assign(int cardId, WsPoint p, string by) => InTx((c, tx) =>
+    {
+        var (r, steps) = LockCard(c, tx, cardId);
+        bool running = c.ExecuteScalar<int>("SELECT COUNT(1) FROM Kanban.PointState WITH (UPDLOCK, HOLDLOCK) WHERE CardID = @cardId AND Mode <> 'IDLE'", new { cardId }, tx) > 0;
+        if (WsFlow.AssignError(steps, r.StepIndex, r.Status, running || r.Fg > 0 || r.Ng > 0, p) is { } err) throw new InvalidOperationException(err);
+        string from = WsFlow.Effective(steps[r.StepIndex], r.AssignedPoint);
+        c.Execute("UPDATE Kanban.Cards SET AssignedPoint = @code, AssignedBy = @by, AssignedAt = GETDATE(), UpdatedAt = GETDATE() WHERE CardID = @cardId",
+                  new { code = p.Code, by, cardId }, tx);
+        return (r, from);
     });
 }

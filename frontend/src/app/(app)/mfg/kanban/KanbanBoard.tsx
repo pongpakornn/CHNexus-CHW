@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { Select } from "@/components/dropdowns/Select";
+import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
@@ -37,6 +38,7 @@ type BCard = {
   dispatchTo: number | null;
   close: boolean;
   dispatchPoint: string | null;
+  assignable: boolean;
 };
 type BZone = { code: string; name: string | null; points: { code: string; name: string | null; kind: string }[] };
 type Board = { date: string; today: boolean; can: { assign: boolean }; truncated: boolean; zones: BZone[]; cards: BCard[] };
@@ -56,10 +58,18 @@ const when = (s: string | null, day: string) => {
   return s.slice(0, 10) === day ? hm : `${d.toLocaleDateString("en-GB").slice(0, 5)} ${hm}`;
 };
 
-const KCard = memo(function KCard({ c, day, canAct, onDispatch }: { c: BCard; day: string; canAct: boolean; onDispatch: (c: BCard) => void }) {
+type Act = { onDispatch: (c: BCard) => void; onAssign: (c: BCard) => void; onDrop: (cardId: number, point: string) => void };
+
+const KCard = memo(function KCard({ c, day, canAct, act }: { c: BCard; day: string; canAct: boolean; act: Act }) {
   const pct = c.perBox ? Math.min(100, Math.round((c.fg / c.perBox) * 100)) : 0;
+  const drag = canAct && c.assignable;
   return (
-    <div data-card={c.cardId} className={`kbb-card ${ST[c.status].cls}`}>
+    <div
+      data-card={c.cardId}
+      className={`kbb-card ${ST[c.status].cls} ${drag ? "cursor-grab" : ""}`}
+      draggable={drag}
+      onDragStart={drag ? (e) => { e.dataTransfer.setData("text/kbb-card", String(c.cardId)); e.dataTransfer.effectAllowed = "move"; } : undefined}
+    >
       <div className="flex items-center gap-2">
         <span className="kbb-img">
           <PartImg partId={c.partId} className="size-full !text-lg" />
@@ -86,8 +96,13 @@ const KCard = memo(function KCard({ c, day, canAct, onDispatch }: { c: BCard; da
         {c.ng > 0 && <span className="text-danger">NG {n0(c.ng)}</span>}
       </div>
       {c.operator && <p className="kbb-op">👤 {c.operator}</p>}
+      {drag && (
+        <button type="button" className="kbb-go" onClick={() => act.onAssign(c)}>
+          ASSIGN{c.point && <small> · {c.point}</small>}
+        </button>
+      )}
       {canAct && c.dispatchTo != null && (
-        <button type="button" className="kbb-go" onClick={() => onDispatch(c)}>
+        <button type="button" className="kbb-go" onClick={() => act.onDispatch(c)}>
           {c.close ? "ปิดงาน" : "สั่งผลิต"}
           {c.dispatchPoint && <small> → {c.dispatchPoint}</small>}
         </button>
@@ -98,7 +113,7 @@ const KCard = memo(function KCard({ c, day, canAct, onDispatch }: { c: BCard; da
 
 type Col = { key: string; label: string; tag?: string; cards: BCard[] };
 
-const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, onDispatch }: { z: BZone; cards: BCard[]; day: string; canAct: boolean; onDispatch: (c: BCard) => void }) {
+const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act }: { z: BZone; cards: BCard[]; day: string; canAct: boolean; act: Act }) {
   const cols = useMemo(() => {
     const by = new Map<string, BCard[]>();
     for (const c of cards) by.set(c.point ?? QUEUE, [...(by.get(c.point ?? QUEUE) ?? []), c]);
@@ -120,14 +135,20 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, onDispatch }:
       </h3>
       <div className="kbb-cols">
         {cols.map((col) => (
-          <div key={col.key} className={`kbb-col ${col.tag === "BUFFER" ? "is-buffer" : ""}`}>
+          <div
+            key={col.key}
+            className={`kbb-col ${col.tag === "BUFFER" ? "is-buffer" : ""}`}
+            // desktop: drop a queued card on a machine column = ASSIGN (the API checks zone / not started)
+            onDragOver={canAct && col.key !== QUEUE && col.tag !== "BUFFER" ? (e) => e.dataTransfer.types.includes("text/kbb-card") && e.preventDefault() : undefined}
+            onDrop={canAct && col.key !== QUEUE && col.tag !== "BUFFER" ? (e) => { const id = Number(e.dataTransfer.getData("text/kbb-card")); if (id) act.onDrop(id, col.key); } : undefined}
+          >
             <header>
               <b className="truncate font-mono">{col.label}</b>
               {col.tag && <em>{col.tag}</em>}
               <span>{n0(col.cards.length)}</span>
             </header>
             <div className="kbb-stack">
-              {col.cards.length === 0 ? <p className="kbb-none">ไม่มีการ์ด</p> : col.cards.map((c) => <KCard key={c.cardId} c={c} day={day} canAct={canAct} onDispatch={onDispatch} />)}
+              {col.cards.length === 0 ? <p className="kbb-none">ไม่มีการ์ด</p> : col.cards.map((c) => <KCard key={c.cardId} c={c} day={day} canAct={canAct} act={act} />)}
             </div>
           </div>
         ))}
@@ -185,6 +206,46 @@ export default function KanbanBoard() {
     },
     [dlg, toast, load],
   );
+
+  // ASSIGN: pick a machine of the card's zone (button) or drop on its column (desktop)
+  const [assign, setAssign] = useState<{ c: BCard; point: string } | null>(null);
+  // read in the drop handler so `act` stays stable (memo zone blocks do not re-render on each live refresh)
+  const dataRef = useRef(data);
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+  const doAssign = useCallback(
+    async (cardId: number, point: string) => {
+      if (busy.current) return;
+      busy.current = true;
+      try {
+        const r = await api<{ message: string }>(`/mfg/kanban/cards/${cardId}/assign`, { method: "POST", body: { pointCode: point } });
+        toast.show("ASSIGN", r.message, "ok");
+        setAssign(null);
+      } catch (e) {
+        toast.show("ERROR", (e as Error).message, "error");
+      } finally {
+        busy.current = false;
+        load();
+      }
+    },
+    [toast, load],
+  );
+  const act = useMemo<Act>(
+    () => ({
+      onDispatch,
+      onAssign: (c) => setAssign({ c, point: c.point ?? "" }),
+      onDrop: (id, point) => {
+        const c = dataRef.current?.cards.find((x) => x.cardId === id);
+        if (c?.assignable && c.point !== point) doAssign(id, point);
+      },
+    }),
+    [onDispatch, doAssign],
+  );
+  const assignOpts = useMemo(() => {
+    const z = assign ? data?.zones.find((x) => x.code === assign.c.zone) : null;
+    return (z?.points ?? []).map((p) => ({ value: p.code, label: p.name ? `${p.code} · ${p.name}` : p.code }));
+  }, [assign, data]);
 
   const day = data?.date ?? localDay();
   const today = data?.today ?? !date;
@@ -260,7 +321,7 @@ export default function KanbanBoard() {
                     </h2>
                   )}
                   {s.items.map((b) => (
-                    <ZoneBlock key={b.z.code} z={b.z} cards={b.cards} day={day} canAct={canAct} onDispatch={onDispatch} />
+                    <ZoneBlock key={b.z.code} z={b.z} cards={b.cards} day={day} canAct={canAct} act={act} />
                   ))}
                 </div>
               </Rise>
@@ -273,9 +334,32 @@ export default function KanbanBoard() {
               </span>
             ))}
             <span>BUFFER = STORE-SUB / STORE-FG · กล่องเต็มรอสั่งผลิต</span>
+            <span>QUEUE = รอหัวหน้ามอบหมายเครื่อง (ASSIGN)</span>
           </div>
         </div>
       )}
+      <Modal
+        open={!!assign}
+        title={assign ? `ASSIGN · ${assign.c.kanbanCode} ใบที่ ${assign.c.no}/${assign.c.total}` : ""}
+        onClose={() => setAssign(null)}
+        footer={
+          <>
+            <button type="button" className="kbb-btn" onClick={() => setAssign(null)}>
+              ยกเลิก
+            </button>
+            <button type="button" className="kbb-go" disabled={!assign?.point} onClick={() => assign && doAssign(assign.c.cardId, assign.point)}>
+              ASSIGN
+            </button>
+          </>
+        }
+      >
+        <p className="mb-2 text-xs font-bold text-ink-soft">เลือกเครื่องใน ZONE {assign?.c.zone} · ย้ายเครื่องได้จนกว่าจะเริ่มผลิต</p>
+        {assignOpts.length ? (
+          <Select value={assign?.point ?? ""} onChange={(v) => setAssign((a) => (a ? { ...a, point: v } : a))} ariaLabel="เครื่อง" options={[{ value: "", label: "— เลือกเครื่อง —" }, ...assignOpts]} />
+        ) : (
+          <Empty>ZONE นี้ยังไม่มีสถานีงานที่เปิดใช้งาน</Empty>
+        )}
+      </Modal>
     </PageBody>
   );
 }
