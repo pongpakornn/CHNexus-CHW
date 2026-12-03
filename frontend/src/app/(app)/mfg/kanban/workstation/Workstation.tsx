@@ -46,6 +46,9 @@ type WCard = {
   state: "WORK" | "WAIT" | "BUFFER" | "ASSIGN";
   dispatchTo: number | null;
   dispatchPoint: string | null;
+  // pcs counted / a point runs it · recall = เรียกกลับ allowed (dispatched / assigned, not started)
+  started: boolean;
+  recall: boolean;
 };
 type Detail = {
   point: Point;
@@ -181,10 +184,30 @@ const BoxView = memo(function BoxView({ fg, ng, perBox }: { fg: number; ng: numb
   );
 });
 
-const StripCard = memo(function StripCard({ c, on, canAssign, onPick, onDispatch, onAssign }: { c: WCard; on: boolean; canAssign: boolean; onPick: (id: number) => void; onDispatch: (c: WCard) => void; onAssign: (c: WCard) => void }) {
+// cards of one order at the same step and state, not started = ONE stacked card "x N ใบ" (100 cards = 1 press) · started cards stay alone
+type WStack = { key: string; cards: WCard[] };
+const stackKey = (c: WCard) => (c.started ? `c${c.cardId}` : `${c.orderId}|${c.stepSeq}|${c.state}|${c.dispatchTo}|${c.recall}`);
+function stacksOf(cards: WCard[]): WStack[] {
+  const m = new Map<string, WStack>();
+  for (const c of cards) {
+    const k = stackKey(c);
+    const s = m.get(k);
+    if (s) s.cards.push(c);
+    else m.set(k, { key: k, cards: [c] });
+  }
+  return [...m.values()];
+}
+const ofCards = (s: WStack) => (s.cards.length > 1 ? `${s.cards.length} ใบ (ใบที่ ${s.cards[0].no}–${s.cards[s.cards.length - 1].no}/${s.cards[0].total})` : `ใบที่ ${s.cards[0].no}/${s.cards[0].total}`);
+
+type StripProps = { s: WStack; on: boolean; canAssign: boolean; canRecall: boolean; onPick: (id: number) => void; onDispatch: (s: WStack) => void; onRecall: (s: WStack) => void; onAssign: (c: WCard) => void };
+const StripCard = memo(
+  function StripCard({ s, on, canAssign, canRecall, onPick, onDispatch, onRecall, onAssign }: StripProps) {
+  const c = s.cards[0];
+  const n = s.cards.length;
   const color = stateColor(c);
   return (
     <li className={`ws-sc ${on ? "is-on" : ""}`} data-card={c.cardId}>
+      {n > 1 && <span className="ws-sc-x">x{n} ใบ</span>}
       <button type="button" className="ws-sc-hit" aria-pressed={on} onClick={() => onPick(c.cardId)}>
         <span className="ws-sc-img">
           <PartImg partId={c.partId} className="size-full !text-2xl" />
@@ -192,11 +215,11 @@ const StripCard = memo(function StripCard({ c, on, canAssign, onPick, onDispatch
         <span className="min-w-0 flex-1 text-left">
           <b className="block truncate font-mono text-sm" style={{ color: "var(--info)" }}>{c.kanbanCode}</b>
           <span className="block truncate text-xs font-semibold">{c.partA ?? c.name}</span>
-          <span className="block font-mono text-[11px] text-ink-soft">ใบที่ {c.no}/{c.total} · {time(c.plannedStart)}</span>
+          <span className="block font-mono text-[11px] text-ink-soft">{n > 1 ? `ใบที่ ${c.no}–${s.cards[n - 1].no}/${c.total}` : `ใบที่ ${c.no}/${c.total}`} · {time(c.plannedStart)}</span>
         </span>
       </button>
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex h-6 items-center gap-1.5 truncate rounded-full px-2 text-[11px] font-bold" style={{ color, background: `color-mix(in srgb, ${color} 12%, var(--surface))` }}>
+        <span className="inline-flex h-6 items-center gap-1.5 truncate rounded-full px-2 text-[11px] font-bold" style={{ color: `color-mix(in srgb, ${color} 70%, #000)`, background: `color-mix(in srgb, ${color} 12%, var(--surface))` }}>
           <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
           {stateText(c)}{c.state === "BUFFER" ? ` · ${c.at}` : ""}
         </span>
@@ -204,17 +227,27 @@ const StripCard = memo(function StripCard({ c, on, canAssign, onPick, onDispatch
       </div>
       {canAssign && c.state === "ASSIGN" && (
         <button type="button" className="ws-btn ws-sc-go" style={{ "--c": "var(--info)" } as React.CSSProperties} onClick={() => onAssign(c)}>
-          มอบหมายให้เครื่องนี้
+          มอบหมายให้เครื่องนี้{n > 1 && ` · ใบที่ ${c.no}`}
         </button>
       )}
       {canAssign && c.dispatchTo && (
-        <button type="button" className="ws-btn ws-sc-go" style={{ "--c": C.brk } as React.CSSProperties} onClick={() => onDispatch(c)}>
-          สั่งผลิต → {c.dispatchPoint}
+        <button type="button" className="ws-btn ws-sc-go" style={{ "--c": C.brk } as React.CSSProperties} onClick={() => onDispatch(s)}>
+          สั่งผลิต{n > 1 && ` ทั้งหมด ${n} ใบ`} → {c.dispatchPoint}
+        </button>
+      )}
+      {canRecall && c.recall && (
+        <button type="button" className="ws-btn ws-sc-go" style={{ "--c": "var(--ink-soft)" } as React.CSSProperties} onClick={() => onRecall(s)}>
+          เรียกกลับ{n > 1 && ` ทั้งหมด ${n} ใบ`}
         </button>
       )}
     </li>
   );
-});
+  },
+  // live: a stack is a new array each answer, its cards keep their objects (mergeByKey) -> re-render only stacks that changed
+  (a, b) =>
+    a.on === b.on && a.canAssign === b.canAssign && a.canRecall === b.canRecall && a.onPick === b.onPick && a.onDispatch === b.onDispatch && a.onRecall === b.onRecall && a.onAssign === b.onAssign &&
+    a.s.cards.length === b.s.cards.length && a.s.cards.every((c, i) => c === b.s.cards[i]),
+);
 
 /** documents of the selected card's part · Q-POINT first · several files of one type = 1 / 2 / 3 chips · PREVIEW = only the sheet over the screen */
 const DocViewer = memo(function DocViewer({ partId, partLabel }: { partId: number | null; partLabel: string }) {
@@ -384,6 +417,7 @@ function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point:
 export default function Workstation() {
   const toast = useToast();
   const dlg = useDialogs();
+  const { me: auth } = useAuth();
   const [me, setMe] = useState<Me | null>(null);
   const [meErr, setMeErr] = useState<string | null>(null);
   const [pick, setPick] = useState<string | null>(null);
@@ -401,6 +435,7 @@ export default function Workstation() {
   const pending = useRef<{ cardId: number; result: string; key: string; reason?: number } | null>(null);
   // read inside stable callbacks (strip cards stay memoized while a POST runs)
   const busyRef = useRef(false);
+  const fullRef = useRef(false);
   useEffect(() => {
     busyRef.current = busy;
   }, [busy]);
@@ -462,6 +497,7 @@ export default function Workstation() {
   const d = view?.detail ?? null;
   const cards = useMemo(() => d?.cards ?? [], [d]);
   const work = useMemo(() => cards.filter((c) => c.state === "WORK"), [cards]);
+  const stacks = useMemo(() => stacksOf(cards), [cards]);
   const sel = cards.find((c) => c.cardId === selId) ?? cards.find((c) => c.cardId === d?.state.cardId) ?? work[0] ?? cards[0] ?? null;
   const canUse = view?.can.use === true && !!view.operator;
   const lock = busy || !canUse;
@@ -522,41 +558,62 @@ export default function Workstation() {
     if (await post("logout")) toast.show("LOGOUT", "ออกจากการทำงานแล้ว · สแกนบัตรเพื่อเริ่มงานใหม่", "ok");
   };
   const onPick = useCallback((id: number) => setSelId(id), []);
-  const onDispatch = useCallback(
-    async (c: WCard) => {
-      if (!c.dispatchTo || busyRef.current) return;
-      if (!(await dlg.confirm({ title: "สั่งผลิต", message: `ส่งการ์ด ${c.kanbanCode} ใบที่ ${c.no}/${c.total} ไปผลิตที่ ${c.dispatchPoint} ?`, ok: "สั่งผลิต" }))) return;
-      setBusy(true);
-      try {
-        const r = await api<{ message: string }>(`/mfg/kanban/cards/${c.cardId}/dispatch`, { method: "POST", body: { toStep: c.dispatchTo } });
-        toast.show("สั่งผลิต", r.message, "ok");
-      } catch (e) {
-        toast.show("ERROR", (e as Error).message, "error");
-      } finally {
-        setBusy(false);
-        if (code) load(code);
-      }
-    },
-    [dlg, toast, code, load],
-  );
-
-  // หัวหน้ามอบหมายการ์ดที่ยังไม่มีเครื่อง ให้จุดที่เปิดอยู่
-  const onAssign = useCallback(
-    async (c: WCard) => {
+  // หัวหน้า: one confirm + one POST per press · busy is taken BEFORE the dialog (double click = one send; the API re-checks every card under lock too)
+  const supervise = useCallback(
+    async (title: string, message: string, send: () => Promise<{ message: string }>, danger = false) => {
       if (!code || busyRef.current) return;
-      if (!(await dlg.confirm({ title: "ASSIGN", message: `มอบหมายการ์ด ${c.kanbanCode} ใบที่ ${c.no}/${c.total} ให้เครื่อง ${code} ?`, ok: "ASSIGN" }))) return;
+      busyRef.current = true;
       setBusy(true);
       try {
-        const r = await api<{ message: string }>(`/mfg/kanban/cards/${c.cardId}/assign`, { method: "POST", body: { pointCode: code } });
-        toast.show("ASSIGN", r.message, "ok");
+        if (!(await dlg.confirm({ title, message, ok: title, danger }))) return;
+        toast.show(title, (await send()).message, "ok");
       } catch (e) {
         toast.show("ERROR", (e as Error).message, "error");
       } finally {
+        busyRef.current = false;
         setBusy(false);
         load(code);
       }
     },
     [dlg, toast, code, load],
+  );
+  // สั่งผลิต: one card, or the whole stack in one transaction
+  const onDispatch = useCallback(
+    (s: WStack) => {
+      const c = s.cards[0];
+      if (!c.dispatchTo) return;
+      supervise("สั่งผลิต", `ส่งการ์ด ${c.kanbanCode} ${ofCards(s)} ไปผลิตที่ ${c.dispatchPoint} ?`, () =>
+        s.cards.length > 1
+          ? api(`/mfg/kanban/orders/${c.orderId}/dispatch`, { method: "POST", body: { fromStep: c.stepSeq, toStep: c.dispatchTo, cardIds: s.cards.map((x) => x.cardId) } })
+          : api(`/mfg/kanban/cards/${c.cardId}/dispatch`, { method: "POST", body: { toStep: c.dispatchTo } }),
+      );
+    },
+    [supervise],
+  );
+  // เรียกกลับ: back to the buffer / queue while not started
+  const onRecall = useCallback(
+    (s: WStack) => {
+      const c = s.cards[0];
+      supervise(
+        "เรียกกลับ",
+        `เรียกการ์ด ${c.kanbanCode} ${ofCards(s)} กลับไปที่เดิม (BUFFER / QUEUE) ? ทำได้เฉพาะใบที่ยังไม่เริ่มผลิต`,
+        () =>
+          s.cards.length > 1
+            ? api(`/mfg/kanban/orders/${c.orderId}/recall`, { method: "POST", body: { step: c.stepSeq, cardIds: s.cards.map((x) => x.cardId) } })
+            : api(`/mfg/kanban/cards/${c.cardId}/recall`, { method: "POST" }),
+        true,
+      );
+    },
+    [supervise],
+  );
+
+  // หัวหน้ามอบหมายการ์ดที่ยังไม่มีเครื่อง ให้จุดที่เปิดอยู่
+  const onAssign = useCallback(
+    (c: WCard) =>
+      supervise("ASSIGN", `มอบหมายการ์ด ${c.kanbanCode} ใบที่ ${c.no}/${c.total} ให้เครื่อง ${code} ?`, () =>
+        api(`/mfg/kanban/cards/${c.cardId}/assign`, { method: "POST", body: { pointCode: code } }),
+      ),
+    [supervise, code],
   );
 
   const start = async () => {
@@ -571,6 +628,14 @@ export default function Workstation() {
   const update = async (result: "FG" | "NG", why?: Reason) => {
     if (!sel || !workable || mode !== "RUN") return;
     const c = sel;
+    // FG FULL BOX adds a whole box: confirm first (a mis-tap must not add a box); fullRef stops a second press while the dialog is open
+    if (result === "FG" && d?.point.kind !== "FINAL") {
+      if (fullRef.current) return;
+      fullRef.current = true;
+      const ok = await dlg.confirm({ title: "FG FULL BOX", message: `ผลิตครบกล่อง ${c.perBox} ชิ้น ? ยืนยันเพื่อเพิ่มหนึ่งกล่อง`, ok: "ยืนยัน" });
+      fullRef.current = false;
+      if (!ok) return;
+    }
     // one key per intended press: a failed / timed-out press is retried with the same key -> the server counts it once
     const pk = pending.current;
     const reqKey = pk && pk.cardId === c.cardId && pk.result === result && pk.reason === why?.id ? pk.key : uuid();
@@ -712,13 +777,13 @@ export default function Workstation() {
               }
             >
               <div className={`ws-fold ${stripOpen ? "is-open" : ""}`}>
-                <div className="ws-fold-in">
+                <div className="ws-fold-in" inert={!stripOpen || undefined}>
                   {cards.length === 0 ? (
                     <p className="p-6 text-center text-sm font-bold text-ink-soft">ยังไม่มีการ์ดที่จุดนี้</p>
                   ) : (
                     <ul className="ws-strip">
-                      {cards.map((c) => (
-                        <StripCard key={c.cardId} c={c} on={c.cardId === sel?.cardId} canAssign={view?.can.assign === true} onPick={onPick} onDispatch={onDispatch} onAssign={onAssign} />
+                      {stacks.map((s) => (
+                        <StripCard key={s.key} s={s} on={s.cards.some((c) => c.cardId === sel?.cardId)} canAssign={view?.can.assign === true} canRecall={view?.can.assign === true || auth?.can.mfgKanbanRecall === true} onPick={onPick} onDispatch={onDispatch} onRecall={onRecall} onAssign={onAssign} />
                       ))}
                     </ul>
                   )}

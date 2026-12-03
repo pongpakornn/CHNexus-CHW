@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowed, ROOT_MENU, SETUP_GROUPS, startPage, stationOnly, WORKSTATION_HREF } from "./menu";
+import { allowed, MFG_MENU, ROOT_MENU, SETUP_GROUPS, startPage, stationOnly, WORKSTATION_HREF } from "./menu";
 
 const setupHrefs = (can: Record<string, boolean>) =>
   allowed(ROOT_MENU, can).flatMap((m) => m.children ?? []).flatMap((c) => c.children ?? []).map((i) => i.href);
@@ -41,5 +41,28 @@ describe("start page (station-only users land on หน้างาน)", () => 
     expect(stationOnly({ mfgWorkstation: true, mfgKanban: true })).toBe(false);
     expect(startPage({ mfgWorkstation: true, mfgKanban: true })).toBe("/systems");
     expect(startPage({ mfgWorkstation: true, userMgmt: true })).toBe("/systems");
+  });
+});
+
+describe("MANUFACTURING fine rights (T7)", () => {
+  const hrefs = (can: Record<string, boolean>) => {
+    const flat = (m: { href: string; children?: { href: string }[] }): string[] => (m.children ? m.children.flatMap(flat) : [m.href]);
+    return allowed(MFG_MENU, can).flatMap(flat);
+  };
+  it("Production Planning pages are behind MFG_PLANNING (no right = hidden)", () => {
+    expect(hrefs({})).not.toContain("/mfg/planning");
+    expect(hrefs({ mfgPlanning: true })).toEqual(expect.arrayContaining(["/mfg/planning", "/mfg/planning/status"]));
+    expect(hrefs({ mfgPlanning: true })).not.toContain("/mfg/planning/work-order");
+    expect(hrefs({ mfgPlanning: true, mfgPlanningManage: true })).toEqual(expect.arrayContaining(["/mfg/planning/work-order", "/mfg/planning/downtime"]));
+  });
+  it("Kanban Board and สะสมยอด have their own keys", () => {
+    expect(hrefs({ mfgKanbanBoard: true })).toEqual(expect.arrayContaining(["/mfg/kanban/board"]));
+    expect(hrefs({ mfgKanbanBoard: true })).not.toContain("/mfg/kanban/stock");
+    expect(hrefs({ mfgKanbanAcc: true })).toEqual(expect.arrayContaining(["/mfg/kanban/stock"]));
+  });
+  it("a new MFG key next to WORKSTATION -> launcher, not station-only", () => {
+    expect(stationOnly({ mfgWorkstation: true, mfgPlanning: true })).toBe(false);
+    expect(stationOnly({ mfgWorkstation: true, mfgKanbanBoard: true })).toBe(false);
+    expect(startPage({ mfgPlanning: true })).toBe("/systems");
   });
 });

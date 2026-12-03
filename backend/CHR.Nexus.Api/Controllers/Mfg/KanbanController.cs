@@ -28,12 +28,12 @@ public sealed class KanbanController : AppController
     [HttpGet]
     public IActionResult All()
     {
-        if (Guard(MView) is { } g) return g;
+        if (Guard(MView || Me?.CanViewKanbanAcc == true) is { } g) return g;
         try
         {
             return Ok(new
             {
-                can = new { add = MAdd, edit = MEdit, delete = MDelete },
+                can = new { add = MAdd, edit = MEdit, delete = MDelete, accAdd = Me?.CanAddKanbanAcc == true, accClear = Me?.CanClearKanbanAcc == true, accDelete = Me?.CanDeleteKanbanAcc == true },   // สะสมยอด / รับยอด buttons (MFG_KANBAN_ACC)
                 kanbans = _svc.Kanbans(),
                 orders = _svc.Orders(),
                 receipts = _svc.Receipts(),
@@ -50,7 +50,7 @@ public sealed class KanbanController : AppController
     [HttpGet("board")]
     public IActionResult Board([FromQuery] string date)
     {
-        if (Guard(MView) is { } g) return g;
+        if (Guard(MView || Me?.CanViewKanbanBoard == true) is { } g) return g;
         if (!DbSchema.HasStationFloor) return Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน");
         DateTime day = DateTime.Today;
         if (!string.IsNullOrWhiteSpace(date) && !DateTime.TryParseExact(date.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) return Fail("วันที่ไม่ถูกต้อง (yyyy-MM-dd)");
@@ -241,7 +241,7 @@ public sealed class KanbanController : AppController
     [HttpPost("scans")]
     public IActionResult AddScan([FromBody] ScanRequest req)
     {
-        if (Guard(Me?.CanAddKanban == true) is { } g) return g;
+        if (Guard(Me?.CanAddKanbanAcc == true) is { } g) return g;
         var k = _svc.Kanban(req?.KanbanId ?? 0);
         if (k == null) return Fail("กรุณาเลือก Kanban");
         if (req.Qty is < 1 or > 100_000_000) return Fail("จำนวนต้องเป็นจำนวนเต็มมากกว่า 0");
@@ -259,7 +259,7 @@ public sealed class KanbanController : AppController
     [HttpDelete("scans/{id:int}")]
     public IActionResult DeleteScan(int id)
     {
-        if (Guard(Me?.CanDeleteKanban == true) is { } g) return g;
+        if (Guard(Me?.CanDeleteKanbanAcc == true) is { } g) return g;
         try
         {
             var s = _svc.DeleteScan(id);
@@ -271,11 +271,11 @@ public sealed class KanbanController : AppController
         catch (Exception ex) { return Fail(ex, "ลบไม่สำเร็จ"); }
     }
 
-    // CLEAR (script 129): total restarts at 0 by a marker row, history stays · same right as the manual ADD · id 0 = every Kanban with a total
+    // CLEAR (script 129): total restarts at 0 by a marker row, history stays · MFG_KANBAN_ACC DEL (old: MFG_KANBAN ADD) · id 0 = every Kanban with a total
     [HttpPost("kanbans/{id:int}/clear")]
     public IActionResult Clear(int id)
     {
-        if (Guard(Me?.CanAddKanban == true) is { } g) return g;
+        if (Guard(Me?.CanClearKanbanAcc == true) is { } g) return g;
         try
         {
             var list = id == 0 ? _svc.Kanbans().Where(k => k.Acc != 0).ToList() : new[] { _svc.Kanban(id) }.Where(k => k != null).ToList();
@@ -299,7 +299,7 @@ public sealed class KanbanController : AppController
     [HttpPost("receipts")]
     public IActionResult Receive([FromBody] ReceiveRequest req)
     {
-        if (Guard(Me?.CanAddKanban == true) is { } g) return g;
+        if (Guard(Me?.CanAddKanbanAcc == true) is { } g) return g;
         var k = _svc.Kanban(req?.KanbanId ?? 0);
         if (k == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
         try
@@ -315,7 +315,7 @@ public sealed class KanbanController : AppController
     [HttpDelete("receipts/{id:int}")]
     public IActionResult ReturnReceipt(int id)
     {
-        if (Guard(Me?.CanDeleteKanban == true) is { } g) return g;
+        if (Guard(Me?.CanDeleteKanbanAcc == true) is { } g) return g;
         try
         {
             var r = _svc.ReturnReceipt(id);

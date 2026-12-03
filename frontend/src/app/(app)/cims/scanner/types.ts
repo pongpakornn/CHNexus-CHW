@@ -39,6 +39,8 @@ export type ScannerContext = {
   who: { askEmployee: boolean; askDepartment: boolean; employeeHint: string; departmentHint: string; departments: string[] };
   /** 📍 LAYOUT: คลังที่เปิดปุ่ม LAYOUT (สิทธิ์ SCAN STOCKS) -> ช่อง LAYOUT + QR ตำแหน่งทั้งหมด (จับคู่ที่ Browser) */
   layout?: { enabled: boolean; hint: string; stocks: number[]; items: LayoutQr[] };
+  /** RETURN method remembered for this user ("" = never chosen) */
+  returnMode?: "" | "TYPE" | "PACK";
   codeHeader: string;
   contacts: string;
   formats: ScanFormat[];

@@ -149,7 +149,7 @@ export default function StockReceive() {
                           </td>
                           <td data-l="ACTION">
                             <div className="flex flex-wrap justify-center gap-2">
-                              {can.delete && (
+                              {can.accDelete && (
                                 <button type="button" className="btn-ghost" onClick={() => giveBack(r.id, r.code, r.qty)}>
                                   ↩ คืนยอด
                                 </button>
@@ -176,7 +176,7 @@ export default function StockReceive() {
               <Card title={`ยอดสะสมต่อ KANBAN • ${n0(kanbans.length)}`} actions={
                   <div className="flex flex-wrap items-center gap-2">
                     <SearchBox value={key} onChange={setKey} placeholder="ค้นหา CODE / PART / PRODUCT NAME" className="w-[240px] max-w-full" />
-                    {can.add && (
+                    {can.accClear && (
                       <button type="button" className="btn-ghost" disabled={!data.kanbans.some((k) => k.acc !== 0)} onClick={() => clear(null)} title="ล้างยอดสะสมทุก Kanban (ประวัติไม่ถูกลบ)">
                         ⟲ CLEAR ALL
                       </button>
@@ -218,12 +218,12 @@ export default function StockReceive() {
                                 <span className={`kb-fill block ${ready ? "is-ok" : ""}`} style={{ width: `${pct}%` }} />
                               </span>
                             </div>
-                            {can.add && (
+                            {can.accClear && (
                               <button type="button" className="btn-ghost" disabled={k.acc === 0} onClick={() => clear(k)} title="ล้างยอดสะสมเป็น 0 (ประวัติไม่ถูกลบ)">
                                 ⟲ CLEAR
                               </button>
                             )}
-                            {can.add && (
+                            {can.accAdd && (
                               <button type="button" className="btn bg-accent min-w-[120px]" disabled={!ready} onClick={() => receive(k)} title={ready ? "" : "ยอดสะสมยังไม่ถึงยอดที่กำหนด"}>
                                 ✔ รับยอด
                               </button>
@@ -240,7 +240,7 @@ export default function StockReceive() {
             {/* add accumulated qty + history */}
             <Rise i={2}>
               <Card title="＋ บันทึกยอดสะสม (สแกนขาย)" bodyClass="p-4" clip={false}>
-                {can.add && (
+                {can.accAdd && (
                   <div className="grid gap-3">
                     <label className="block min-w-0">
                       <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">KANBAN *</span>
@@ -275,7 +275,7 @@ export default function StockReceive() {
                           {s.by ? ` · ${s.by}` : ""}
                         </span>
                         <b className="font-mono text-success">+{n0(s.qty)}</b>
-                        {can.delete && (
+                        {can.accDelete && (
                           <button type="button" className="kb-step-x" aria-label="ลบ" onClick={() => delScan(s.id, s.code, s.qty)}>
                             ✕
                           </button>

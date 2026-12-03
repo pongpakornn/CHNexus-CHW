@@ -95,6 +95,7 @@ public sealed class ScannerController : ControllerBase
             // 📍 LAYOUT: คลังที่เปิดปุ่ม LAYOUT -> ช่อง LAYOUT (เติมเองเมื่อสแกน QR ตำแหน่ง) + รายการ QR ตำแหน่งทั้งหมด (Browser จับคู่เอง ไม่ต้องถาม Server)
             layout = LayoutCtx(list.Where(s => sc.AskLayout.Contains(s.StkId)).ToList(), HintFor(sc.AskLayout)),
             codeHeader = HeaderOf(list),
+            returnMode = UserSettings.Get(u.UserId, KeyReturnMode, "") == "PACK" ? "PACK" : UserSettings.Get(u.UserId, KeyReturnMode, "") == "TYPE" ? "TYPE" : "",   // RETURN method remembered per user
             // ⌛ ใช้ตรวจป้ายที่ยังมาไม่ครบ (ScanInViewModel.LooksIncomplete) - Browser รอตัวอักษรต่อแทนที่จะตัดรอบ
             formats = sc.Formats.Where(f => f.IsActive).Select(f => new
             {
@@ -132,6 +133,20 @@ public sealed class ScannerController : ControllerBase
         if (User_?.CanViewScannerMenu != true) return NoAccess();
         try { return Ok(new ScanProcessor(Scope(req.ClientScope), req).Process()); }
         catch (Exception ex) { return Ok(ScanResult.Err("เกิดข้อผิดพลาด: " + CHR.Nexus.Api.Web.AppController.Safe(ex, HttpContext, _me.UserId))); }
+    }
+
+    // RETURN method per UserID (Nexus.UserSettings, fallback UiPrefs): TYPE = typed qty · PACK = PackSize per scan
+    internal const string KeyReturnMode = "SCAN_RETURN_MODE";
+    public sealed record ReturnModeRequest(string Mode);
+
+    [HttpPost("return-mode")]
+    public IActionResult SaveReturnMode([FromBody] ReturnModeRequest req)
+    {
+        if (User_?.CanViewScannerMenu != true) return NoAccess();
+        string m = req?.Mode == "PACK" ? "PACK" : req?.Mode == "TYPE" ? "TYPE" : null;
+        if (m == null) return BadRequest(new { message = "Mode must be TYPE or PACK" });
+        UserSettings.Set(User_.UserId, KeyReturnMode, m);
+        return Ok(new { mode = m });
     }
 
     // 🏬 SCAN STOCKS: Level 1 เปลี่ยนของตัวเองได้ (บันทึกเป็นค่าของ UserID) / ฐานเดิม = EDIT ของ Multi-Scanner เลือกเอง (จำไว้ที่ Browser)

@@ -8,6 +8,7 @@ import { useToast } from "@/components/notifications/Toasts";
 import { Reveal } from "@/components/motion/Reveal";
 import { planning, usePlanning, type PlanStatus } from "../store";
 import { Dot, Field, InfoBanner } from "../PlanUi";
+import { useAuth } from "@/lib/auth";
 
 // 🎨 PRODUCTION PLANNING › PLAN STATUS: ID / NAME / COLOR table, VIEW (read-only) / EDIT / ADD / DELETE (not for system rows)
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -82,6 +83,7 @@ function StModal({ st, view, onClose }: { st?: PlanStatus; view: boolean; onClos
 
 export default function StatusPage() {
   const { statuses } = usePlanning();
+  const canEdit = !!useAuth().me?.can.mfgPlanningEdit; // MFG_PLANNING EDIT (UserSession)
   const [ed, setEd] = useState<{ id: number | "new"; view: boolean } | null>(null);
   const st = ed && ed.id !== "new" ? statuses.find((s) => s.id === ed.id) : undefined;
 
@@ -92,9 +94,11 @@ export default function StatusPage() {
         title="PLAN STATUS"
         subtitle="PRODUCTION PLANNING"
         actions={
-          <button className="btn bg-accent" onClick={() => setEd({ id: "new", view: false })}>
-            + ADD
-          </button>
+          canEdit && (
+            <button className="btn bg-accent" onClick={() => setEd({ id: "new", view: false })}>
+              + ADD
+            </button>
+          )
         }
       />
       <InfoBanner />
@@ -124,9 +128,11 @@ export default function StatusPage() {
                       <button className="btn bg-info px-2 py-1 text-xs" onClick={() => setEd({ id: s.id, view: true })}>
                         VIEW
                       </button>
-                      <button className="btn bg-accent px-2 py-1 text-xs" onClick={() => setEd({ id: s.id, view: false })}>
-                        EDIT
-                      </button>
+                      {canEdit && (
+                        <button className="btn bg-accent px-2 py-1 text-xs" onClick={() => setEd({ id: s.id, view: false })}>
+                          EDIT
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

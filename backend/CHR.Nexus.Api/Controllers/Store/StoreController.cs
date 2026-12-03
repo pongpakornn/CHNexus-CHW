@@ -298,7 +298,7 @@ public sealed class StoreController : AppController
         });
     }
 
-    private static string FlowView(string f) => f == "SENT" || f == "WAIT" ? f : "";   // whitelist
+    private static string FlowView(string f) => f == "SENT" || f == "WAIT" || f == "READY" ? f : "";   // whitelist
 
     // coating flow detail of one part (script 89) - stkId = either stock of the pair
     [HttpGet("{stkId:int}/flow/{partId:int}")]

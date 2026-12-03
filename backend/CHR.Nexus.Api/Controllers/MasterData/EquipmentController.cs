@@ -54,12 +54,16 @@ public sealed class EquipmentController : AppController
     }
 
     // PRODUCTION PLANNING › DASHBOARD (Gantt, display only, open to every signed-in user): ACTIVE machines · group = machine name (e.g. เครื่องปั๊ม (Press Machine))
+    // "เครื่องปั๊ม" / "Press Machine" only: "ปั๊มลม" (air compressor) and "Compressor" must not match
+    [NonAction] public static bool IsPress(string name) => name != null && (name.TrimStart().StartsWith("เครื่องปั๊ม", StringComparison.Ordinal) || name.Contains("Press Machine", StringComparison.OrdinalIgnoreCase));
+
     [HttpGet("machines/plan")]
     public IActionResult PlanMachines()
     {
         if (Me == null) return Deny();
         if (!DbSchema.HasEquipment) return Ok(Array.Empty<object>());
-        return Ok(_svc.Machines().Where(m => m.Status == "ACTIVE").Select(m => new { m.Code, group = m.Name ?? "-", m.Zone }));
+        // นนท์ 2026-12-05: press machines only for now ("เครื่องปั๊ม (Press Machine)") - "Compressor" must not match
+        return Ok(_svc.Machines().Where(m => m.Status == "ACTIVE" && IsPress(m.Name)).Select(m => new { m.Code, group = m.Name ?? "-", m.Zone }));
     }
 
     [HttpPost("machines")]

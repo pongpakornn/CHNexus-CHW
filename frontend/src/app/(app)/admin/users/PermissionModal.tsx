@@ -26,7 +26,7 @@ export const GROUPS: Grp[] = [
   { key: "CHEM", title: "CHEMICAL CONTROL", sub: "Inspection Record · Control Chart · Parameter Setup (ลงลายเซ็นตาม SIGN FLOW)", color: "#2563eb", icon: "/icons/DashboardChart.png", ids: ["ChemRecord", "ChemSetup"] },
   { key: "PC", title: "PC DIGITAL WORKSPACE", sub: "Work Order Follow · Dashboard · Setup Flow (อนุมัติ) · MIFC", color: "#4f46e5", icon: "/icons/ForecastOrder.png", ids: ["PC_WOF", "PC_MIFC"] },
   { key: "LG", title: "DELIVERY & LOGISTICS", sub: "Delivery Schedule", color: "#0369a1", icon: "/icons/ForecastOrder.png", ids: ["LG_DELIVERY"] },
-  { key: "MFG", title: "MANUFACTURING", sub: "Kanban · Kanban Board · สะสม / รับยอด · สั่งผลิต · หน้างาน (Workstation) · หัวหน้า Control (Assign) · Production Dashboard", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_KANBAN", "MFG_WORKSTATION", "MFG_KANBAN_ASSIGN", "MFG_DASHBOARD"] },
+  { key: "MFG", title: "MANUFACTURING", sub: "Production Planning · หน้างาน · หัวหน้า Control · Kanban · Kanban Board · สะสมยอด / รับยอด · Production Dashboard", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_DASHBOARD", "MFG_PLANNING", "MFG_WORKSTATION", "MFG_KANBAN_ASSIGN", "MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC"] },
   { key: "ADMIN", title: "USER MANAGEMENT", sub: "ผู้ใช้ · สิทธิ์ · Activity Log", color: "#4f46e5", icon: "/icons/management.png", ids: ["UserManagement", "ActivityLog"] },
   { key: "OTHER", title: "OTHER", sub: "ระบบอื่น ๆ", color: "#71717a", icon: "/icons/Systems.png" },
 ];
@@ -36,10 +36,16 @@ const STOCK_SUBS: Grp[] = [
   { key: "STOCK_SIDELINE", title: "CIMS • STORE SIDELINE", sub: "สโตร์ข้างไลน์ (สร้างจาก Zone & Workstation)", color: "#15803d", icon: "/icons/StoreWarehouse.png" },
   { key: "STOCK_FINAL", title: "CIMS • FINAL", sub: "จุด FINAL (สร้างจาก Zone & Workstation)", color: "#d97706", icon: "/icons/StoreWarehouse.png" },
 ];
-const SECTIONS: Grp[] = GROUPS.flatMap((g) => (g.key === "STOCK" ? [g, ...STOCK_SUBS] : [g]));
-const groupOf = (r: PermRow) => (r.group.startsWith("STOCK") ? r.group : (GROUPS.find((g) => g.ids?.some((id) => id.toLowerCase() === r.sysId.toLowerCase()))?.key ?? "OTHER"));
+// MANUFACTURING split like its menu (PRODUCTION PLANNING / PRODUCTION / KANBAN) in this modal · one MFG column on ACCESS CONTROL · column meaning = hint under each row
+const MFG_SUBS: Grp[] = [
+  { key: "MFG_PLAN", title: "MANUFACTURING • PRODUCTION PLANNING", sub: "Dashboard · Gantt · Plan Status (VIEW = ดู) · Work Order · Machine Downtime (ADD / EDIT / DEL = จัดการแผน)", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_DASHBOARD", "MFG_PLANNING"] },
+  { key: "MFG_PROD", title: "MANUFACTURING • PRODUCTION / หน้างาน", sub: "หน้างาน (VIEW = เปิด · ADD = ใช้งาน) · หัวหน้า Control (ADD = assign / สั่งผลิต · DEL = เรียกกลับ)", color: "#2563eb", icon: "/icons/MultiScanner.png", ids: ["MFG_WORKSTATION", "MFG_KANBAN_ASSIGN"] },
+  { key: "MFG_KB", title: "MANUFACTURING • KANBAN", sub: "Kanban (ทุกหน้า) · Kanban Board · สะสมยอด / รับยอด (ADD = ลงยอด / รับยอด · DEL = CLEAR / ลบ / คืนยอด)", color: "#2563eb", icon: "/icons/Kanban.png", ids: ["MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC"] },
+];
+const SECTIONS: Grp[] = GROUPS.flatMap((g) => (g.key === "STOCK" ? [g, ...STOCK_SUBS] : g.key === "MFG" ? MFG_SUBS : [g]));
+const groupOf = (r: PermRow) => (r.group.startsWith("STOCK") ? r.group : (SECTIONS.find((g) => g.ids?.some((id) => id.toLowerCase() === r.sysId.toLowerCase()))?.key ?? "OTHER"));
 // ชื่อในกลุ่มไม่ต้องซ้ำชื่อระบบ (EDP › Plan Setting -> Plan Setting)
-const shortTitle = (t: string) => t.replace(/^(EDP|Master Data|Production Plan|Chemical Control)\s*›\s*/i, "");
+const shortTitle = (t: string) => t.replace(/^(EDP|Master Data|Production Plan|Chemical Control|Manufacturing)\s*›\s*/i, "");
 const GKEY = "perm-groups-closed";
 
 // 🔑 PERMISSION / 👤 USER PROFILE (UserPermissionWindow) - สิทธิ์ทุกระบบ + ทุกคลัง

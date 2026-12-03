@@ -111,6 +111,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const [flip, setFlip] = useState(0);
   const flowViewRef = useRef<FlowView>("WAIT");
   const isFlowFirstRef = useRef(false);
+  const selfFlowRef = useRef(false);
   useEffect(() => {
     flowViewRef.current = flowView;
   }, [flowView]);
@@ -262,7 +263,8 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
     if (isFlowFirstRef.current) {
       const fits = (u: Partial<Product>) => (flowViewRef.current === "SENT" ? Number(u.flowSent ?? 0) > 0 : Number(u.qty ?? 0) > 0);
       const shown = new Set(cur.map((p) => p.partId));
-      if (r.rows.some((u) => fits(u) !== shown.has(u.partId!))) {
+      // self-flow: membership never changes by flow, and with a search/group filter "not shown" is normal -> never reload, patch rows below
+      if (!selfFlowRef.current && r.rows.some((u) => fits(u) !== shown.has(u.partId!))) {
         await reload(1);
         setMeta((m) => (m ? { ...m, counts: r.counts, coilSum: r.coilSum } : m));
         return;
@@ -405,7 +407,12 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
     pagesRef.current = pages;
     pageRef.current = curPage;
   }, [pages, curPage]);
-  const pageRows = useMemo(() => rows?.slice(curPage * PAGE, (curPage + 1) * PAGE) ?? null, [rows, curPage]);
+  // one-stock flow (STORE-OUTS): every product stays listed; SENT / READY views show their own quantity in the QTY column (read-only)
+  const selfView = !!meta?.stock?.isSelfFlow && flowView !== "WAIT";
+  const pageRows = useMemo(() => {
+    const cut = rows?.slice(curPage * PAGE, (curPage + 1) * PAGE) ?? null;
+    return selfView && cut ? cut.map((p) => ({ ...p, qty: String(flowView === "SENT" ? p.flowSent ?? 0 : p.flowDone ?? 0) })) : cut;
+  }, [rows, curPage, selfView, flowView]);
   // เปลี่ยนหน้า: ขึ้นบนสุดของตาราง + แถวทยอยเลื่อนเข้า
   const goPage = useCallback((n: number) => {
     setPage(n);
@@ -436,7 +443,8 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const isFlowFirst = !!mStock?.flowTo;
   useEffect(() => {
     isFlowFirstRef.current = isFlowFirst;
-  }, [isFlowFirst]);
+    selfFlowRef.current = !!mStock?.isSelfFlow;
+  }, [isFlowFirst, mStock?.isSelfFlow]);
   const mBase = meta?.columns;
   // UNIT column only when some part of this stock has a unit (other stocks stay unchanged); not saved in ColumnOrder
   const hasUnit = !!rows?.some((p) => p.unit);
@@ -468,7 +476,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       unit: mStock.unitDisplay,
       boxHeader: mStock.boxHeader,
       canEdit: !!mCanEdit,
-      canEditQty: !!mCanQty,
+      canEditQty: !!mCanQty && !selfView,
       isLiveView: mStock.isLiveView,
       manage,
       coilOpen: mCoil ? { coilId: mCoil.row.coilId, kind: mCoil.kind } : null,
@@ -477,7 +485,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       flow: mStock.flowTo || mStock.flowFrom ? mStock.code : null,
       flowSelf: !!mStock.isSelfFlow,
     };
-  }, [mStock, mCols, mCoilOrder, mCoilRemark, mCanEdit, mCanQty, mCoilReg, manage, mCoil, hideBusy, picked]);
+  }, [mStock, mCols, mCoilOrder, mCoilRemark, mCanEdit, mCanQty, selfView, mCoilReg, manage, mCoil, hideBusy, picked]);
 
   // หลังจัดการ Coil: ยอดล่าสุด + Coil ของสินค้านั้นเปิดให้เห็นผลทันที
   const afterManage = useCallback(

@@ -7,6 +7,7 @@ import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { useLive } from "@/lib/live";
 import { mergeList } from "@/lib/liveRows";
 import { n0, PartImg, Rise } from "./shared";
@@ -15,7 +16,8 @@ import "./board.css";
 
 // 🗂 KANBAN › KANBAN BOARD (PLAN-production-floor.md S8) · API GET api/kanban/board?date= · live topic "kanban"
 //   BY ZONE / BY GROUP (GROUP = part after the dash of ZoneCode DEPT-GROUP) · lanes (rows) = points of the zone (QUEUE, STORE buffers, workstations, FINAL)
-//   default = today · a past day is read-only · สั่งผลิต / ปิดงาน on a card that waits (MFG_KANBAN_ASSIGN, enforced by the API: the board only sends dispatchTo to those users)
+//   default = today · a past day is read-only · สั่งผลิต / ปิดงาน / เรียกกลับ on a card or a whole stack (MFG_KANBAN_ASSIGN, enforced by the API: the board only sends dispatchTo / recall to those users)
+//   open cards of earlier days stay on today's board (first column) until DONE
 //   live answers keep the object of every unchanged card (memo cards do not render) and flash only the changed ones
 type Status = "WAIT" | "RUN" | "HOLD" | "DONE";
 type BCard = {
@@ -35,10 +37,13 @@ type BCard = {
   zone: string;
   point: string | null;
   operator: string | null;
+  step: number;
   dispatchTo: number | null;
   close: boolean;
   dispatchPoint: string | null;
   assignable: boolean;
+  // เรียกกลับ: dispatched / assigned and not started yet
+  recall: boolean;
 };
 type BZone = { code: string; name: string | null; points: { code: string; name: string | null; kind: string }[] };
 type Board = { date: string; today: boolean; can: { assign: boolean }; truncated: boolean; zones: BZone[]; cards: BCard[] };
@@ -58,7 +63,7 @@ const when = (s: string | null, day: string) => {
   return s.slice(0, 10) === day ? hm : `${d.toLocaleDateString("en-GB").slice(0, 5)} ${hm}`;
 };
 
-type Act = { onDispatch: (c: BCard) => void; onAssign: (c: BCard) => void; onDrop: (cardId: number, point: string) => void };
+type Act = { onDispatch: (s: Stack) => void; onRecall: (s: Stack) => void; onAssign: (c: BCard) => void; onDrop: (cardId: number, point: string) => void };
 
 // ⏱ time grid (look of the WORKLOAD table, นนท์ 2026-12-03): columns = 30-minute slots of the day, the card sits in its planned-start slot
 const SLOT = 30 * 60_000;
@@ -80,13 +85,14 @@ function Clock() {
   return <b className="font-mono">{t ? `${new Date(t).toLocaleDateString("en-GB")} : ${new Date(t).toLocaleTimeString("en-GB")}` : "--"}</b>;
 }
 
-// cards of one order in the same slot / machine / state = ONE stacked card "x N ใบ" · ASSIGN / สั่งผลิต act on its first card
+// cards of one order in the same slot / machine / state / step = ONE stacked card "x N ใบ" · สั่งผลิต / เรียกกลับ act on the whole stack, ASSIGN / drag on its first card
 type Stack = { key: string; cards: BCard[]; late: boolean };
+const stackText = (s: Stack) => (s.cards.length > 1 ? `${s.cards.length} ใบ (ใบที่ ${s.cards[0].no}–${s.cards[s.cards.length - 1].no}/${s.cards[0].total})` : `ใบที่ ${s.cards[0].no}/${s.cards[0].total}`);
 const sameStack = (a: Stack, b: Stack) => a.late === b.late && a.cards.length === b.cards.length && a.cards.every((c, i) => c === b.cards[i]);
 
-type CardProps = { s: Stack; day: string; canAct: boolean; act: Act };
+type CardProps = { s: Stack; day: string; canAct: boolean; canRecall: boolean; act: Act };
 const KCard = memo(
-  function KCard({ s, day, canAct, act }: CardProps) {
+  function KCard({ s, day, canAct, canRecall, act }: CardProps) {
     const c = s.cards[0];
     const n = s.cards.length;
     const fg = s.cards.reduce((a, x) => a + x.fg, 0);
@@ -146,20 +152,26 @@ const KCard = memo(
           </button>
         )}
         {canAct && c.dispatchTo != null && (
-          <button type="button" className="kbb-go" onClick={() => act.onDispatch(c)}>
+          <button type="button" className="kbb-go" onClick={() => act.onDispatch(s)}>
             {c.close ? "ปิดงาน" : "สั่งผลิต"}
+            {n > 1 && ` ทั้งหมด ${n} ใบ`}
             {c.dispatchPoint && <small> → {c.dispatchPoint}</small>}
+          </button>
+        )}
+        {canRecall && c.recall && (
+          <button type="button" className="kbb-go is-back" onClick={() => act.onRecall(s)}>
+            เรียกกลับ{n > 1 && ` ทั้งหมด ${n} ใบ`}
           </button>
         )}
       </div>
     );
   },
-  (a, b) => sameStack(a.s, b.s) && a.day === b.day && a.canAct === b.canAct && a.act === b.act,
+  (a, b) => sameStack(a.s, b.s) && a.day === b.day && a.canAct === b.canAct && a.canRecall === b.canRecall && a.act === b.act,
 );
 
 type Row = { key: string; label: string; tag?: string; cards: BCard[] };
 
-const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act, slots, nowSlot }: { z: BZone; cards: BCard[]; day: string; canAct: boolean; act: Act; slots: number[]; nowSlot: number | null }) {
+const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, canRecall, act, slots, nowSlot }: { z: BZone; cards: BCard[]; day: string; canAct: boolean; canRecall: boolean; act: Act; slots: number[]; nowSlot: number | null }) {
   const rows = useMemo(() => {
     const by = new Map<string, BCard[]>();
     for (const c of cards) by.set(c.point ?? QUEUE, [...(by.get(c.point ?? QUEUE) ?? []), c]);
@@ -184,7 +196,7 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act, slots, n
       for (const c of [...r.cards].sort((a, b) => a.orderId - b.orderId || a.no - b.no)) {
         const col = colOf(c);
         const late = nowSlot != null && c.status === "WAIT" && !!c.plannedStart && slotOf(new Date(c.plannedStart).getTime()) < nowSlot;
-        const k = `${c.orderId}|${col}|${c.status}|${late}|${c.dispatchTo}|${c.dispatchPoint}|${c.assignable}|${c.close}|${c.operator}`;
+        const k = `${c.orderId}|${col}|${c.status}|${late}|${c.step}|${c.dispatchTo}|${c.dispatchPoint}|${c.assignable}|${c.recall}|${c.close}|${c.operator}`;
         const s = m.get(k);
         if (s) s.cards.push(c);
         else m.set(k, { key: k, cards: [c], late, col });
@@ -255,7 +267,7 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act, slots, n
                   {slots.map((t, i) => (
                     <td key={t} className={t === nowSlot ? "is-now" : nowSlot != null && t < nowSlot ? "is-past" : ""}>
                       {cells[ri][i]?.map((s) => (
-                        <KCard key={s.key} s={s} day={day} canAct={canAct} act={act} />
+                        <KCard key={s.key} s={s} day={day} canAct={canAct} canRecall={canRecall} act={act} />
                       ))}
                     </td>
                   ))}
@@ -288,6 +300,7 @@ function scrollToSlot(el: HTMLElement | null, t: number, smooth = true) {
 export default function KanbanBoard() {
   const dlg = useDialogs();
   const toast = useToast();
+  const { me } = useAuth();
   const [date, setDate] = useState(""); // "" = today
   const [by, setBy] = useState<"zone" | "group">("zone");
   const [zone, setZone] = useState("ALL");
@@ -314,15 +327,14 @@ export default function KanbanBoard() {
   }, [load]);
   useLive(["kanban"], load);
 
-  const onDispatch = useCallback(
-    async (c: BCard) => {
-      if (c.dispatchTo == null || busy.current) return;
-      const text = c.close ? `ปิดการ์ด ${c.kanbanCode} ใบที่ ${c.no}/${c.total} (ครบทุกจุดแล้ว) ?` : `ส่งการ์ด ${c.kanbanCode} ใบที่ ${c.no}/${c.total} ไปผลิตที่ ${c.dispatchPoint} ?`;
-      if (!(await dlg.confirm({ title: c.close ? "ปิดงาน" : "สั่งผลิต", message: text, ok: c.close ? "ปิดงาน" : "สั่งผลิต" }))) return;
+  // one confirm + one POST per press: busy is taken BEFORE the dialog, so a double click cannot send twice (the API re-checks every card under lock too)
+  const run = useCallback(
+    async (title: string, message: string, ok: string, send: () => Promise<{ message: string }>, danger = false) => {
+      if (busy.current) return;
       busy.current = true;
       try {
-        const r = await api<{ message: string }>(`/mfg/kanban/cards/${c.cardId}/dispatch`, { method: "POST", body: { toStep: c.dispatchTo } });
-        toast.show(c.close ? "ปิดงาน" : "สั่งผลิต", r.message, "ok");
+        if (!(await dlg.confirm({ title, message, ok, danger }))) return;
+        toast.show(title, (await send()).message, "ok");
       } catch (e) {
         toast.show("ERROR", (e as Error).message, "error");
       } finally {
@@ -331,6 +343,32 @@ export default function KanbanBoard() {
       }
     },
     [dlg, toast, load],
+  );
+  const onDispatch = useCallback(
+    (s: Stack) => {
+      const c = s.cards[0];
+      if (c.dispatchTo == null) return;
+      const title = c.close ? "ปิดงาน" : "สั่งผลิต";
+      const text = c.close ? `ปิดการ์ด ${c.kanbanCode} ${stackText(s)} (ครบทุกจุดแล้ว) ?` : `ส่งการ์ด ${c.kanbanCode} ${stackText(s)} ไปผลิตที่ ${c.dispatchPoint} ?`;
+      run(title, text, title, () =>
+        s.cards.length > 1
+          ? api(`/mfg/kanban/orders/${c.orderId}/dispatch`, { method: "POST", body: { fromStep: c.step, toStep: c.dispatchTo, cardIds: s.cards.map((x) => x.cardId) } })
+          : api(`/mfg/kanban/cards/${c.cardId}/dispatch`, { method: "POST", body: { toStep: c.dispatchTo } }),
+      );
+    },
+    [run],
+  );
+  const onRecall = useCallback(
+    (s: Stack) => {
+      const c = s.cards[0];
+      run("เรียกกลับ", `เรียกการ์ด ${c.kanbanCode} ${stackText(s)} กลับไปที่เดิม (BUFFER / QUEUE) ? ทำได้เฉพาะใบที่ยังไม่เริ่มผลิต`, "เรียกกลับ", () =>
+        s.cards.length > 1
+          ? api(`/mfg/kanban/orders/${c.orderId}/recall`, { method: "POST", body: { step: c.step, cardIds: s.cards.map((x) => x.cardId) } })
+          : api(`/mfg/kanban/cards/${c.cardId}/recall`, { method: "POST" }),
+        true,
+      );
+    },
+    [run],
   );
 
   // ASSIGN: pick a machine of the card's zone (button) or drop on its column (desktop)
@@ -360,13 +398,14 @@ export default function KanbanBoard() {
   const act = useMemo<Act>(
     () => ({
       onDispatch,
+      onRecall,
       onAssign: (c) => setAssign({ c, point: c.point ?? "" }),
       onDrop: (id, point) => {
         const c = dataRef.current?.cards.find((x) => x.cardId === id);
         if (c?.assignable && c.point !== point) doAssign(id, point);
       },
     }),
-    [onDispatch, doAssign],
+    [onDispatch, onRecall, doAssign],
   );
   const assignOpts = useMemo(() => {
     const z = assign ? data?.zones.find((x) => x.code === assign.c.zone) : null;
@@ -376,6 +415,7 @@ export default function KanbanBoard() {
   const day = data?.date ?? localDay();
   const today = data?.today ?? !date;
   const canAct = !!data?.can.assign && today;
+  const canRecall = (canAct || !!me?.can.mfgKanbanRecall) && today; // recall has its own right (MFG_KANBAN_RECALL), allowed server-side without assign
 
   // NOW column moves every 30 minutes: re-check twice a minute (today only)
   const [now, setNow] = useState(() => Date.now());
@@ -507,9 +547,16 @@ export default function KanbanBoard() {
     <PageBody className="md-gray md-partner kb">
       <PageHeader icon="/icons/DashboardChart.png" title="KANBAN BOARD" subtitle="KANBAN · การ์ดตาม ZONE / GROUP และจุดงาน · แสดงงานของวันนี้ (เลือกวันอื่นเพื่อดูย้อนหลัง)" />
       {!data ? (
-        err ? <Empty>{err}</Empty> : <Loading />
+        err ? <Empty>
+          โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่
+          <br />
+          <button type="button" className="fill-btn is-sm mt-3" onClick={() => void load()}>
+            RETRY
+          </button>
+        </Empty> : <Loading />
       ) : (
         <div ref={pageRef} className="flex flex-col gap-4">
+          {err && <p className="kbb-warn" role="status">ข้อมูลอาจไม่ล่าสุด · เชื่อมต่อไม่ได้ ลองใหม่อัตโนมัติเมื่อมีการอัพเดท</p>}
           <Rise>
             <div className="kbb-tools">
               <div className="flex gap-2" role="group" aria-label="จัดกลุ่ม">
@@ -566,7 +613,7 @@ export default function KanbanBoard() {
                     </h2>
                   )}
                   {s.items.map((b) => (
-                    <ZoneBlock key={b.z.code} z={b.z} cards={b.cards} day={day} canAct={canAct} act={act} slots={slots} nowSlot={nowSlot} />
+                    <ZoneBlock key={b.z.code} z={b.z} cards={b.cards} day={day} canAct={canAct} canRecall={canRecall} act={act} slots={slots} nowSlot={nowSlot} />
                   ))}
                 </div>
               </Rise>
@@ -581,7 +628,7 @@ export default function KanbanBoard() {
             <span>
               <i className="kbb-dot is-late" /> เลยเวลา · ยังไม่เริ่ม
             </span>
-            <span>คอลัมน์สีม่วง = ช่วงเวลาปัจจุบัน (30 นาที) · การ์ดซ้อน x N = ใบของ Kanban เดียวกันในช่วงเวลาเดียวกัน (ASSIGN / สั่งผลิต / ลาก = ทีละใบ เริ่มจากใบแรก)</span>
+            <span>คอลัมน์สีม่วง = ช่วงเวลาปัจจุบัน (30 นาที) · การ์ดซ้อน x N = ใบของ Kanban เดียวกันในช่วงเวลาเดียวกัน (สั่งผลิต / เรียกกลับ = ทั้งกอง · ASSIGN / ลาก = ทีละใบ เริ่มจากใบแรก)</span>
             <span>BUFFER = STORE-SUB / STORE-FG · กล่องเต็มรอสั่งผลิต</span>
             <span>QUEUE = รอหัวหน้ามอบหมายเครื่อง (ASSIGN)</span>
           </div>

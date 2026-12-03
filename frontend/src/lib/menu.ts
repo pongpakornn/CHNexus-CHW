@@ -280,7 +280,7 @@ const MIFC_ITEMS: MenuItem[] = [
 ];
 
 // 🏭 MANUFACTURING (MES): Production Scheduling & Work Order · Kanban · Product Structure (BOM) in one system
-//   on plan = every user sees it · real pages = replace /mfg/[slug] and add a can key per menu
+//   every page sits behind a right (MFG_PLANNING / MFG_KANBAN_BOARD / MFG_KANBAN_ACC ... computed in UserSession) · /mfg/[slug] = placeholders
 export const MFG: SystemDef = {
   key: "mfg",
   label: "MANUFACTURING",
@@ -300,15 +300,15 @@ export const MFG: SystemDef = {
       title: "MANUFACTURING • PRODUCTION PLANNING SYSTEM",
       icon: "/icons/ForecastOrder.png",
       children: [
-        { href: "/mfg/planning", label: "Dashboard", title: "PRODUCTION PLANNING • DASHBOARD", icon: "/icons/Dashboard.png", caption: "Production Planning" },
-        { href: "/mfg/planning/work-order", label: "Work Order", title: "PRODUCTION PLANNING • WORK ORDER", icon: "/icons/ForecastOrder.png" },
-        { href: "/mfg/planning/downtime", label: "Machine Downtime", title: "PRODUCTION PLANNING • MACHINE DOWNTIME", icon: "/icons/64engine_motorFF.png" },
+        { href: "/mfg/planning", label: "Dashboard", title: "PRODUCTION PLANNING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgPlanning", caption: "Production Planning" },
+        { href: "/mfg/planning/work-order", label: "Work Order", title: "PRODUCTION PLANNING • WORK ORDER", icon: "/icons/ForecastOrder.png", can: "mfgPlanningManage" },
+        { href: "/mfg/planning/downtime", label: "Machine Downtime", title: "PRODUCTION PLANNING • MACHINE DOWNTIME", icon: "/icons/64engine_motorFF.png", can: "mfgPlanningManage" },
         // 🏭 PRODUCTION + KANBAN (นนท์ 2026-12-03): same dropdown, a heading then the pages · one หน้างาน
-        { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", caption: "Production" },
+        { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", can: "mfgPlanning", caption: "Production" },
         { href: WORKSTATION_HREF, label: "หน้างาน", title: "PRODUCTION • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation" },
         { href: "/mfg/kanban", label: "Dashboard", title: "KANBAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban", caption: "Kanban" },
-        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanban" },
-        { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanban" },
+        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard" },
+        { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanbanAcc" },
         { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
       ],
     },
@@ -370,7 +370,7 @@ export function findItem(path: string, search: string): MenuItem | undefined {
 }
 
 // station-only user (only usable page = หน้างาน) -> lands there, no launcher
-//   only pages behind a right count: open screens without a `can` (Production Planning, still empty) are seen by everyone
+//   only pages behind a right count: open screens without a `can` are seen by everyone
 const leaves = (m: MenuItem): MenuItem[] => (m.children ? m.children.flatMap(leaves) : [m]);
 const rightPages = (s: SystemDef, can: Record<string, boolean>) => allowed(s.menu, can).flatMap(leaves).filter((m) => m.can);
 const realSystems = (can: Record<string, boolean>) => systemsFor(can).filter((s) => !s.soon && rightPages(s, can).length > 0);

@@ -40,4 +40,15 @@ public class StockManageFlowTests
         Assert.Equal((2, 2m, 4m), StoreProductService.FlowOf(0, 6, 4));   // all sent, 2 still out
         Assert.Equal((3, 0m, 6m), StoreProductService.FlowOf(0, 6, 6));   // all back = พร้อมใช้งาน, flow ends
     }
+
+    // STORE-OUTS keeps every product listed (0 after all sent); COAT / ZINC SQL stays as before
+    [Theory] [InlineData("")] [InlineData("WAIT")] [InlineData("SENT")] [InlineData("READY")]
+    public void Self_flow_never_hides_a_product(string view) => Assert.Equal("", StoreProductService.FlowHideSql(5, view, true));
+    [Fact] public void Coat_hide_sql_unchanged()
+    {
+        Assert.Contains("QtyStkb", StoreProductService.FlowHideSql(5, "WAIT"));
+        Assert.Contains("OutFirst > InNext", StoreProductService.FlowHideSql(5, "SENT"));
+        Assert.Contains("OutFirst > InNext", StoreProductService.FlowHideSql(5, ""));
+        Assert.Equal("", StoreProductService.FlowHideSql(0, "WAIT"));
+    }
 }

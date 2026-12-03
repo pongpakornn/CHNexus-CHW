@@ -129,6 +129,23 @@ namespace Nexus.Models
         public bool CanAssignKanban => P("MFG_KANBAN_ASSIGN", p => p.CanAdd);
         // PRODUCTION DASHBOARD (read-only) - MFG_DASHBOARD : VIEW = open · old MFG_KANBAN viewers keep it (old flag OR new key)
         public bool CanViewMfgDashboard => CanViewKanban || CanAssignKanban || P("MFG_DASHBOARD", p => p.CanView);
+        // MFG_KANBAN_ASSIGN DEL = RECALL (เรียกกลับ) a dispatched card · old ASSIGN (ADD) users keep it (old flag OR new key)
+        public bool CanRecallKanban => CanAssignKanban || P("MFG_KANBAN_ASSIGN", p => p.CanDelete);
+        // KANBAN BOARD - MFG_KANBAN_BOARD : VIEW = open the board · old MFG_KANBAN viewers + หัวหน้า Control (ASSIGN, dispatches from the board) keep it
+        public bool CanViewKanbanBoard => CanViewKanban || CanAssignKanban || P("MFG_KANBAN_BOARD", p => p.CanView);
+        // สะสมยอด / รับยอด - MFG_KANBAN_ACC : VIEW = open · ADD = manual ADD + รับยอด · DEL = CLEAR + delete a scan row + คืนยอด
+        //   old: MFG_KANBAN ADD keeps ADD + CLEAR, MFG_KANBAN DEL keeps delete scan / คืนยอด
+        public bool CanViewKanbanAcc => CanViewKanban || P("MFG_KANBAN_ACC", p => p.CanView);
+        public bool CanAddKanbanAcc => CanAddKanban || (CanViewKanbanAcc && P("MFG_KANBAN_ACC", p => p.CanAdd));
+        public bool CanClearKanbanAcc => CanAddKanban || (CanViewKanbanAcc && P("MFG_KANBAN_ACC", p => p.CanDelete));
+        public bool CanDeleteKanbanAcc => CanDeleteKanban || (CanViewKanbanAcc && P("MFG_KANBAN_ACC", p => p.CanDelete));
+        // PRODUCTION PLANNING SYSTEM - MFG_PLANNING : VIEW = Gantt dashboard + Plan Status · ADD / EDIT / DEL = Work Order + Machine Downtime + Plan Status edit
+        //   these pages were open to everyone before: anyone with an MFG right except หน้างาน-only keeps VIEW (station accounts stay station-only);
+        //   หัวหน้า Control (ASSIGN) keeps ADD / EDIT / DEL
+        public bool CanViewMfgPlanning => CanViewMfgDashboard || P("MFG_PLANNING", p => p.CanView);
+        public bool CanAddMfgPlanning => CanViewMfgPlanning && (CanAssignKanban || P("MFG_PLANNING", p => p.CanAdd));
+        public bool CanEditMfgPlanning => CanViewMfgPlanning && (CanAssignKanban || P("MFG_PLANNING", p => p.CanEdit));
+        public bool CanDeleteMfgPlanning => CanViewMfgPlanning && (CanAssignKanban || P("MFG_PLANNING", p => p.CanDelete));
 
         // 🧪 CHEMICAL CONTROL (schema ChemControl · ควบคุมคุณภาพน้ำยาเคมี)
         //    ChemRecord : VIEW = Dashboard / แผนภูมิควบคุม / Export · ADD = บันทึกผลการตรวจวัด + บันทึกการแก้ไข + ส่งอนุมัติ

@@ -9,7 +9,7 @@ namespace CHR.Nexus.Api.Controllers;
 
 // 🏭 PRODUCTION › หน้างาน (SystemID MFG_WORKSTATION, scripts 105 + 120) - PLAN-production-floor.md S5 / S7
 //   GET  me · GET point?code= · POST session?code= { qr } | logout?code= · POST start?code= { cardId } | update?code= { cardId, result, reqKey, reasonId } | mode?code= { mode, reasonId } · GET reasons
-//   GET  docs/{partId} · docs/file/{docId} (part documents for the viewer) · POST ~/api/mfg/kanban/cards/{cardId}/dispatch { toStep } (MFG_KANBAN_ASSIGN)
+//   GET  docs/{partId} · docs/file/{docId} (part documents for the viewer) · POST ~/api/mfg/kanban/cards/{cardId}/dispatch { toStep } | recall · orders/{orderId}/dispatch { fromStep, toStep, cardIds } | recall { step, cardIds } (MFG_KANBAN_ASSIGN)
 //   station account (Kanban.StationAccounts) = locked to its point · work POSTs need ADD + an operator card scan on that point
 //   every POST returns the same object as GET point + Activity Log (with OPERATOR) + live "kanban"
 [Route("api/mfg/workstation")]
@@ -268,6 +268,8 @@ public sealed class WorkstationController : AppController
             var p = _svc.Point(code);
             if (p == null) return Fail($"ไม่พบจุดงาน {code} (อาจถูกปิดใช้งาน)");
             var (r, from) = _svc.Assign(cardId, p, Uid);
+            if (string.Equals(from, p.Code, StringComparison.OrdinalIgnoreCase))   // double press: already there, nothing written / logged
+                return Ok(new { message = $"การ์ด {r.KanbanCode} ใบที่ {r.No} อยู่ที่เครื่อง {p.Code} แล้ว" });
             LogService.WriteLog(Uid, "KANBAN_ASSIGN", $"{Card(r)} | STEP {r.StepIndex + 1} | {from ?? "-"} > {p.Code}", r.KanbanCode);
             LiveBus.Publish("kanban");
             return Ok(new { message = $"มอบหมายการ์ด {r.KanbanCode} ใบที่ {r.No} ให้เครื่อง {p.Code} แล้ว" });
@@ -293,5 +295,71 @@ public sealed class WorkstationController : AppController
         }
         catch (InvalidOperationException ex) { return Fail(ex.Message); }
         catch (Exception ex) { return Fail(ex, "สั่งผลิตไม่สำเร็จ"); }
+    }
+
+    // ---------------------------------------------------------------- สั่งผลิต ทั้งกอง (stack "x N ใบ": cards of one order at the same step, same destination)
+    private const int StackMax = 1000;
+    public sealed record BulkDispatchRequest(int FromStep, int ToStep, int[] CardIds);
+
+    private static int[] Ids(int[] ids) => (ids ?? Array.Empty<int>()).Where(x => x > 0).Distinct().ToArray();
+
+    [HttpPost("~/api/mfg/kanban/orders/{orderId:int}/dispatch")]
+    public IActionResult DispatchStack(int orderId, [FromBody] BulkDispatchRequest req)
+    {
+        if (Guard(Me?.CanAssignKanban == true) is { } g) return g;
+        var ids = Ids(req?.CardIds);
+        if ((req?.ToStep ?? 0) <= 0 || req.FromStep <= 0) return Fail("กรุณาเลือกจุดปลายทาง");
+        if (ids.Length == 0 || ids.Length > StackMax) return Fail($"กรุณาเลือกการ์ด 1 - {StackMax} ใบ");
+        try
+        {
+            var b = _svc.DispatchMany(orderId, req.FromStep, req.ToStep, ids);
+            if (b.Moved == 0) return Fail("ไม่มีการ์ดที่รอสั่งผลิตในกองนี้แล้ว (อาจถูกสั่งผลิตไปแล้ว)");
+            LogService.WriteLog(Uid, "KANBAN_DISPATCH", $"ORDER #{orderId} {b.KanbanCode} | {b.Moved}/{b.Asked} CARDS | STEP {req.FromStep} {b.From} > STEP {req.ToStep} {b.To} | CARD IDS {string.Join(",", ids)}", b.KanbanCode);
+            LiveBus.Publish("kanban");
+            string skip = b.Moved < b.Asked ? $" (ข้าม {b.Asked - b.Moved} ใบที่ไม่ได้รอสั่งผลิตแล้ว)" : "";
+            return Ok(new { moved = b.Moved, message = (b.To == "DONE" ? $"ปิดการ์ด {b.KanbanCode} {b.Moved} ใบแล้ว" : $"สั่งผลิตการ์ด {b.KanbanCode} {b.Moved} ใบ ไปที่ {b.To} แล้ว") + skip });
+        }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        catch (Exception ex) { return Fail(ex, "สั่งผลิตไม่สำเร็จ"); }
+    }
+
+    // ---------------------------------------------------------------- เรียกกลับ: undo a สั่งผลิต / ASSIGN that has not started (WsFlow.Recall)
+    // one place for the right, so a finer right (T7) can replace it
+    private bool CanRecall => Me?.CanRecallKanban == true;   // MFG_KANBAN_ASSIGN DELETE (or ADD, old flag)
+
+    [HttpPost("~/api/mfg/kanban/cards/{cardId:int}/recall")]
+    public IActionResult Recall(int cardId)
+    {
+        if (Guard(CanRecall) is { } g) return g;
+        try
+        {
+            var (r, from, to) = _svc.Recall(cardId);
+            LogService.WriteLog(Uid, "KANBAN_RECALL", $"{Card(r)} | STEP {r.StepIndex + 1} {from} > {to}", r.KanbanCode);
+            LiveBus.Publish("kanban");
+            return Ok(new { message = $"เรียกการ์ด {r.KanbanCode} ใบที่ {r.No} กลับไปที่ {to} แล้ว" });
+        }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        catch (Exception ex) { return Fail(ex, "เรียกกลับไม่สำเร็จ"); }
+    }
+
+    public sealed record BulkRecallRequest(int Step, int[] CardIds);
+
+    [HttpPost("~/api/mfg/kanban/orders/{orderId:int}/recall")]
+    public IActionResult RecallStack(int orderId, [FromBody] BulkRecallRequest req)
+    {
+        if (Guard(CanRecall) is { } g) return g;
+        var ids = Ids(req?.CardIds);
+        if ((req?.Step ?? 0) <= 0 || ids.Length == 0 || ids.Length > StackMax) return Fail($"กรุณาเลือกการ์ด 1 - {StackMax} ใบ");
+        try
+        {
+            var b = _svc.RecallMany(orderId, req.Step, ids);
+            if (b.Moved == 0) return Fail("ไม่มีการ์ดที่เรียกกลับได้ในกองนี้ (เริ่มผลิตแล้ว หรือถูกเรียกกลับไปแล้ว)");
+            LogService.WriteLog(Uid, "KANBAN_RECALL", $"ORDER #{orderId} {b.KanbanCode} | {b.Moved}/{b.Asked} CARDS | STEP {req.Step} {b.From} > {b.To} | CARD IDS {string.Join(",", ids)}", b.KanbanCode);
+            LiveBus.Publish("kanban");
+            string skip = b.Moved < b.Asked ? $" (ข้าม {b.Asked - b.Moved} ใบที่เริ่มผลิตแล้ว / ย้ายไปแล้ว)" : "";
+            return Ok(new { moved = b.Moved, message = $"เรียกการ์ด {b.KanbanCode} {b.Moved} ใบ กลับไปที่ {b.To} แล้ว{skip}" });
+        }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        catch (Exception ex) { return Fail(ex, "เรียกกลับไม่สำเร็จ"); }
     }
 }
