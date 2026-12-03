@@ -1,5 +1,4 @@
 using CHR.Nexus.Api.Web;
-using CHR.Nexus.Api.Web.Auth;
 using Nexus.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,8 +10,6 @@ public sealed class EmployeeCardRequest { public List<string> UserIds { get; set
 [Route("api/users/employee-cards")]
 public sealed class EmployeeCardController : AppController
 {
-    public EmployeeCardController(IConfiguration cfg, JwtOptions jwt) => EmployeeCard.Init(cfg["Auth:EmployeeCardKey"] is { Length: > 0 } k ? k : jwt.Key);
-
     // Log = true only when the user really prints / exports (preview calls do not write the Activity Log)
     [HttpPost]
     public IActionResult Cards([FromBody] EmployeeCardRequest req)

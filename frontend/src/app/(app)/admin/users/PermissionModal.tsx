@@ -26,7 +26,7 @@ export const GROUPS: Grp[] = [
   { key: "CHEM", title: "CHEMICAL CONTROL", sub: "Inspection Record · Control Chart · Parameter Setup (ลงลายเซ็นตาม SIGN FLOW)", color: "#2563eb", icon: "/icons/DashboardChart.png", ids: ["ChemRecord", "ChemSetup"] },
   { key: "PC", title: "PC DIGITAL WORKSPACE", sub: "Work Order Follow · Dashboard · Setup Flow (อนุมัติ) · MIFC", color: "#4f46e5", icon: "/icons/ForecastOrder.png", ids: ["PC_WOF", "PC_MIFC"] },
   { key: "LG", title: "DELIVERY & LOGISTICS", sub: "Delivery Schedule", color: "#0369a1", icon: "/icons/ForecastOrder.png", ids: ["LG_DELIVERY"] },
-  { key: "MFG", title: "MANUFACTURING", sub: "Kanban · Dashboard · Kanban Board · สะสม / รับยอด · สั่งผลิต · หน้างาน (Workstation)", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_KANBAN", "MFG_WORKSTATION"] },
+  { key: "MFG", title: "MANUFACTURING", sub: "Kanban · Dashboard · Kanban Board · สะสม / รับยอด · สั่งผลิต · หน้างาน (Workstation) · สั่งผลิต (Assign)", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_KANBAN", "MFG_WORKSTATION", "MFG_KANBAN_ASSIGN"] },
   { key: "ADMIN", title: "USER MANAGEMENT", sub: "ผู้ใช้ · สิทธิ์ · Activity Log", color: "#4f46e5", icon: "/icons/management.png", ids: ["UserManagement", "ActivityLog"] },
   { key: "OTHER", title: "OTHER", sub: "ระบบอื่น ๆ", color: "#71717a", icon: "/icons/Systems.png" },
 ];

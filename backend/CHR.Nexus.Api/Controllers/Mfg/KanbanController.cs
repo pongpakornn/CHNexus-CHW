@@ -46,6 +46,18 @@ public sealed class KanbanController : AppController
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล KANBAN ไม่สำเร็จ"); }
     }
 
+    // KANBAN BOARD (S8): cards of one day by zone / point · ?date=yyyy-MM-dd (default today, past days are read-only: no assign buttons) · สั่งผลิต itself = POST cards/{id}/dispatch (MFG_KANBAN_ASSIGN, WorkstationController)
+    [HttpGet("board")]
+    public IActionResult Board([FromQuery] string date)
+    {
+        if (Guard(MView) is { } g) return g;
+        if (!DbSchema.HasStationFloor) return Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน");
+        DateTime day = DateTime.Today;
+        if (!string.IsNullOrWhiteSpace(date) && !DateTime.TryParseExact(date.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) return Fail("วันที่ไม่ถูกต้อง (yyyy-MM-dd)");
+        try { return Ok(_svc.Board(day, Me?.CanAssignKanban == true)); }
+        catch (Exception ex) { return Fail(ex, "โหลด KANBAN BOARD ไม่สำเร็จ"); }
+    }
+
     // ---------------------------------------------------------------- KANBAN MANAGEMENT
     // part list for the form (PART A / PART NO / Product Name typeahead · filtered by the picked customer on screen)
     [HttpGet("parts")]

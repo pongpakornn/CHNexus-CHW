@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using CHR.Nexus.Api.Web;
 using Microsoft.AspNetCore.Mvc;
@@ -6,91 +7,189 @@ using Nexus.Services;
 
 namespace CHR.Nexus.Api.Controllers;
 
-// 🏭 KANBAN › WORKSTATION (หน้างาน, SystemID MFG_WORKSTATION, script 105) - PLAN-workstation.md
-//   GET  orders · GET {orderId}/{seq} · POST {orderId}/{seq}/start | update { result } | mode { mode, reason, note }
-//   VIEW = GETs · ADD = POSTs · every POST returns the same object as GET + Activity Log + live "kanban" (Board / Dashboard refresh)
+// 🏭 PRODUCTION › หน้างาน (SystemID MFG_WORKSTATION, scripts 105 + 120) - PLAN-production-floor.md S5 / S7
+//   GET  me · GET point?code= · POST session?code= { qr } | logout?code= · POST start?code= { cardId } | update?code= { cardId, result, reqKey } | mode?code= { mode, reason, note }
+//   GET  docs/{partId} · docs/file/{docId} (part documents for the viewer) · POST ~/api/mfg/kanban/cards/{cardId}/dispatch { toStep } (MFG_KANBAN_ASSIGN)
+//   station account (Kanban.StationAccounts) = locked to its point · work POSTs need ADD + an operator card scan on that point
+//   every POST returns the same object as GET point + Activity Log (with OPERATOR) + live "kanban"
 [Route("api/mfg/workstation")]
 public sealed class WorkstationController : AppController
 {
     private readonly WorkstationService _svc = new();
+    private readonly PartDocumentService _docs;
+    public WorkstationController(IConfiguration cfg) => _docs = new PartDocumentService(cfg);
+
     public static readonly string[] RepairReasons = { "คุณภาพ (Quality)", "Robot", "เครื่องจักร", "แม่พิมพ์ / Jig", "วัตถุดิบไม่พอ", "ไฟฟ้า / ลม", "อื่นๆ" };
     private const string Other = "อื่นๆ";
+    private const int MaxFails = 5;
+    // shortcut: failed-scan counter lives in memory (one API process), upgrade to a table if the API ever runs on several nodes
+    private static readonly ConcurrentDictionary<string, Queue<DateTime>> Fails = new();
 
     private IActionResult Guard(bool ok) => !ok ? Deny()
-        : !DbSchema.HasWorkstation ? Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/105_Kanban_Workstation.sql ก่อน") : null;
+        : !DbSchema.HasStationFloor ? Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน") : null;
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s.Length > max ? s[..max] : s; }
 
-    // unknown order / step -> 404 with a Thai message
-    private IActionResult Find(int orderId, int seq, out WsOrder order)
+    // point must exist (ACTIVE) · a station account may open only its own point
+    private IActionResult Find(string code, out WsPoint p)
     {
-        order = _svc.Order(orderId);
-        if (order == null) return NotFound(new { message = "ไม่พบใบสั่งผลิตนี้ (อาจถูกลบไปแล้ว)" });
-        if (seq < 1 || seq > order.Steps.Count) return NotFound(new { message = $"ไม่พบจุดที่ {seq} ใน FLOW ของใบสั่งผลิตนี้ (มี {order.Steps.Count} จุด)" });
+        p = null;
+        code = Text(code, 100);
+        if (code == null) return Fail("กรุณาเลือกจุดงาน");
+        var bound = _svc.StationOf(Uid);
+        if (bound != null && !string.Equals(bound.Value.Point, code, StringComparison.OrdinalIgnoreCase))
+            return Deny($"บัญชีนี้ผูกกับจุด {bound.Value.Point} ใช้งานจุดอื่นไม่ได้");
+        p = _svc.Point(code);
+        return p == null ? NotFound(new { message = $"ไม่พบจุดงาน {code} (อาจถูกปิดใช้งาน)" }) : null;
+    }
+
+    private object Operator(WsPoint p)
+    {
+        var s = _svc.OpenSession(p.Code, Uid);
+        if (s == null) return null;
+        var u = _svc.User(s.OperatorUserId);
+        return new { userId = s.OperatorUserId, name = u?.FullName ?? s.OperatorUserId, position = u?.Position, since = s.LoginAt.ToString("yyyy-MM-dd'T'HH:mm:ss") };
+    }
+
+    private object View(WsPoint p) => new
+    {
+        detail = _svc.Detail(p),
+        @operator = Operator(p),
+        can = new { use = Me?.CanUseWorkstation == true, assign = Me?.CanAssignKanban == true },
+    };
+
+    // work POSTs: ADD right + point + an operator scanned in on this device
+    private IActionResult Work(string code, out WsPoint p, out WsActor a)
+    {
+        a = null;
+        p = null;
+        if (Guard(Me?.CanUseWorkstation == true) is { } g) return g;
+        if (Find(code, out p) is { } nf) return nf;
+        var s = _svc.OpenSession(p.Code, Uid);
+        if (s == null) return StatusCode(403, new { message = "กรุณาสแกนบัตรพนักงานก่อนเริ่มงาน", needScan = true });
+        a = new WsActor(Uid, s.OperatorUserId);
         return null;
     }
 
-    private static string Where(WsOrder o, int seq) => $"{o.KanbanCode} #{o.OrderId} | STEP {seq}/{o.Steps.Count} {o.Steps[seq - 1].Zone} · {o.Steps[seq - 1].Point}";
-
-    private IActionResult Done(WsOrder o, int seq, string action, string detail)
+    private IActionResult Done(WsPoint p, WsActor a, string action, string detail)
     {
-        LogService.WriteLog(Uid, action, $"Workstation: {Where(o, seq)} | {detail}", o.KanbanCode);
+        LogService.WriteLog(Uid, action, $"Workstation: {p.Code} ({p.Zone}) | {detail} | OPERATOR {a?.Operator ?? "-"}", p.Code);
         LiveBus.Publish("kanban");
-        return Ok(_svc.Detail(o, seq));
+        return Ok(View(p));
     }
 
-    [HttpGet("orders")]
-    public IActionResult Orders()
+    private static string Card(WsCardRow r) => $"CARD {r.KanbanCode} #{r.OrderId} {r.No}/{r.Total}";
+
+    [HttpGet("me")]
+    public IActionResult MeInfo()
     {
         if (Guard(Me?.CanViewWorkstation == true) is { } g) return g;
-        try { return Ok(_svc.Orders()); }
-        catch (Exception ex) { return Fail(ex, "โหลดใบสั่งผลิตไม่สำเร็จ"); }
+        try
+        {
+            var bound = _svc.StationOf(Uid);
+            var points = _svc.Points();
+            if (bound != null) points = points.Where(x => string.Equals(x.Code, bound.Value.Point, StringComparison.OrdinalIgnoreCase)).ToList();
+            return Ok(new { station = bound == null ? null : new { point = bound.Value.Point, zone = bound.Value.Zone }, points });
+        }
+        catch (Exception ex) { return Fail(ex, "โหลดจุดงานไม่สำเร็จ"); }
     }
 
-    [HttpGet("{orderId:int}/{seq:int}")]
-    public IActionResult Get(int orderId, int seq)
+    [HttpGet("point")]
+    public IActionResult Get([FromQuery] string code)
     {
         if (Guard(Me?.CanViewWorkstation == true) is { } g) return g;
-        try { return Find(orderId, seq, out var o) ?? Ok(_svc.Detail(o, seq)); }
+        try { return Find(code, out var p) ?? Ok(View(p)); }
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูลหน้างานไม่สำเร็จ"); }
     }
 
-    [HttpPost("{orderId:int}/{seq:int}/start")]
-    public IActionResult Start(int orderId, int seq)
+    // ---------------------------------------------------------------- operator card scan
+    public sealed record ScanRequest(string Qr);
+
+    [HttpPost("session")]
+    public IActionResult Scan([FromQuery] string code, [FromBody] ScanRequest req)
     {
         if (Guard(Me?.CanUseWorkstation == true) is { } g) return g;
         try
         {
-            if (Find(orderId, seq, out var o) is { } nf) return nf;
-            int idle = _svc.Start(o, seq, Uid);
-            return Done(o, seq, "KANBAN_WS_START", $"START | IDLE {idle}s");
+            if (Find(code, out var p) is { } nf) return nf;
+            var q = Fails.GetOrAdd($"{p.Code}|{Uid}", _ => new Queue<DateTime>());
+            lock (q)
+            {
+                while (q.Count > 0 && q.Peek() < DateTime.UtcNow.AddMinutes(-1)) q.Dequeue();
+                if (q.Count >= MaxFails) return StatusCode(429, new { message = "สแกนไม่สำเร็จหลายครั้ง กรุณารอ 1 นาทีแล้วลองใหม่" });
+            }
+            string qr = (req?.Qr ?? "").Trim();
+            string op = qr.Length is > 0 and <= 200 ? EmployeeCard.Verify(qr) : null;
+            var u = op == null ? null : _svc.User(op);
+            string err = op == null ? "บัตรไม่ถูกต้อง กรุณาสแกน QR บนบัตรพนักงาน" : u == null ? "ไม่พบพนักงานในระบบ" : u.IsLocked ? "บัญชีพนักงานนี้ถูกล็อก ติดต่อ Admin" : null;
+            if (err != null)
+            {
+                lock (q) q.Enqueue(DateTime.UtcNow);
+                LogService.WriteLog(Uid, "KANBAN_WS_SCAN_FAIL", $"Workstation: {p.Code} | {err}", p.Code);   // never log the scanned text
+                return Fail(err);
+            }
+            _svc.StartSession(p, u.UserId, Uid);
+            return Done(p, new WsActor(Uid, u.UserId), "KANBAN_WS_LOGIN", $"OPERATOR LOGIN {u.UserId} {u.FullName}");
         }
+        catch (Exception ex) { return Fail(ex, "สแกนบัตรไม่สำเร็จ"); }
+    }
+
+    [HttpPost("logout")]
+    public IActionResult Logout([FromQuery] string code)
+    {
+        if (Guard(Me?.CanViewWorkstation == true) is { } g) return g;
+        try
+        {
+            if (Find(code, out var p) is { } nf) return nf;
+            var s = _svc.OpenSession(p.Code, Uid);
+            _svc.EndSession(p.Code, Uid);
+            return Done(p, s == null ? null : new WsActor(Uid, s.OperatorUserId), "KANBAN_WS_LOGOUT", "OPERATOR LOGOUT");
+        }
+        catch (Exception ex) { return Fail(ex, "ออกจากระบบไม่สำเร็จ"); }
+    }
+
+    // ---------------------------------------------------------------- work
+    public sealed record StartRequest(int CardId);
+
+    [HttpPost("start")]
+    public IActionResult Start([FromQuery] string code, [FromBody] StartRequest req)
+    {
+        try
+        {
+            if (Work(code, out var p, out var a) is { } w) return w;
+            if ((req?.CardId ?? 0) <= 0) return Fail("กรุณาเลือกการ์ดที่จะผลิต");
+            int idle = _svc.Start(p, req.CardId, a);
+            return Done(p, a, "KANBAN_WS_START", $"START CARD {req.CardId} | IDLE {idle}s");
+        }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
         catch (Exception ex) { return Fail(ex, "เริ่มงานไม่สำเร็จ"); }
     }
 
-    public sealed record UpdateRequest(string Result);
+    public sealed record UpdateRequest(int CardId, string Result, Guid? ReqKey);
 
-    [HttpPost("{orderId:int}/{seq:int}/update")]
-    public IActionResult Update(int orderId, int seq, [FromBody] UpdateRequest req)
+    [HttpPost("update")]
+    public IActionResult Update([FromQuery] string code, [FromBody] UpdateRequest req)
     {
-        if (Guard(Me?.CanUseWorkstation == true) is { } g) return g;
         string result = (req?.Result ?? "").Trim().ToUpperInvariant();
         if (result is not ("FG" or "NG")) return Fail("ผลการอัพเดทต้องเป็น FG หรือ NG");
         try
         {
-            if (Find(orderId, seq, out var o) is { } nf) return nf;
-            var (no, sec, finished) = _svc.Update(o, seq, result, Uid);
-            return Done(o, seq, "KANBAN_WS_UPDATE", $"CARD {no}/{o.Cards} | {result} | RUN {sec}s{(finished ? " | STEP DONE" : "")}");
+            if (Work(code, out var p, out var a) is { } w) return w;
+            if (req.CardId <= 0) return Fail("กรุณาเลือกการ์ดที่จะผลิต");
+            var r = _svc.Update(p, req.CardId, result, req.ReqKey, a);
+            if (r.Duplicate) return Ok(View(p));   // double-click: already counted once
+            string box = $"{r.Fg}/{r.Card.PerBox} PCS · NG {r.Ng}";
+            return Done(p, a, "KANBAN_WS_UPDATE", $"{Card(r.Card)} | STEP {r.Seq} | {result} | {box}{(r.Complete ? $" | BOX COMPLETE > {r.Next ?? "DONE"}" : "")}");
         }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
         catch (Exception ex) { return Fail(ex, "อัพเดทไม่สำเร็จ"); }
     }
 
     // reason = one of RepairReasons (REPAIR only) · "อื่นๆ" needs a note (from note, or written after "อื่นๆ:" in reason) - stored "อื่นๆ: note"
     public sealed record ModeRequest(string Mode, string Reason, string Note);
 
-    [HttpPost("{orderId:int}/{seq:int}/mode")]
-    public IActionResult Mode(int orderId, int seq, [FromBody] ModeRequest req)
+    [HttpPost("mode")]
+    public IActionResult Mode([FromQuery] string code, [FromBody] ModeRequest req)
     {
-        if (Guard(Me?.CanUseWorkstation == true) is { } g) return g;
         string mode = (req?.Mode ?? "").Trim().ToUpperInvariant();
         if (mode != "RUN" && !WorkstationService.SwitchModes.Contains(mode)) return Fail("สถานะต้องเป็น RUN / BREAK / REPAIR / CHANGEOVER");
         string reason = null;
@@ -108,10 +207,54 @@ public sealed class WorkstationController : AppController
         }
         try
         {
-            if (Find(orderId, seq, out var o) is { } nf) return nf;
-            var (from, sec) = _svc.Mode(o, seq, mode, reason, Uid);
-            return Done(o, seq, "KANBAN_WS_MODE", $"{from} {sec}s > {mode}{(reason != null ? " | " + reason : "")}");
+            if (Work(code, out var p, out var a) is { } w) return w;
+            var (from, sec) = _svc.Mode(p, mode, reason, a);
+            return Done(p, a, "KANBAN_WS_MODE", $"{from} {sec}s > {mode}{(reason != null ? " | " + reason : "")}");
         }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
         catch (Exception ex) { return Fail(ex, "เปลี่ยนสถานะไม่สำเร็จ"); }
+    }
+
+    // ---------------------------------------------------------------- documents of the selected card's part (read-only)
+    [HttpGet("docs/{partId:int}")]
+    public IActionResult Docs(int partId)
+    {
+        if (Guard(Me?.CanViewWorkstation == true) is { } g) return g;
+        try { return Ok(_docs.Slots(partId)); }
+        catch (Exception ex) { return Fail(ex, "โหลดเอกสารไม่สำเร็จ"); }
+    }
+
+    [HttpGet("docs/file/{docId:int}")]
+    public IActionResult DocFile(int docId)
+    {
+        if (Guard(Me?.CanViewWorkstation == true) is { } g) return g;
+        try
+        {
+            var f = _docs.File(docId);
+            if (f == null) return NotFound(new { message = "ไม่พบไฟล์เอกสาร" });
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            Response.Headers["Content-Disposition"] = "inline";
+            return PhysicalFile(f.Value.Path, f.Value.ContentType);
+        }
+        catch (Exception ex) { return Fail(ex, "เปิดไฟล์เอกสารไม่สำเร็จ"); }
+    }
+
+    // ---------------------------------------------------------------- สั่งผลิต (generic, Kanban Board S8 will reuse it)
+    public sealed record DispatchRequest(int ToStep);
+
+    [HttpPost("~/api/mfg/kanban/cards/{cardId:int}/dispatch")]
+    public IActionResult Dispatch(int cardId, [FromBody] DispatchRequest req)
+    {
+        if (Guard(Me?.CanAssignKanban == true) is { } g) return g;
+        if ((req?.ToStep ?? 0) <= 0) return Fail("กรุณาเลือกจุดปลายทาง");
+        try
+        {
+            var (r, from, to) = _svc.Dispatch(cardId, req.ToStep);
+            LogService.WriteLog(Uid, "KANBAN_DISPATCH", $"{Card(r)} | {from} > STEP {req.ToStep} {to}", r.KanbanCode);
+            LiveBus.Publish("kanban");
+            return Ok(new { message = to == "DONE" ? "ปิดการ์ดแล้ว (ครบทุกจุด)" : $"สั่งผลิตการ์ด {r.KanbanCode} ใบที่ {r.No} ไปที่ {to} แล้ว" });
+        }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        catch (Exception ex) { return Fail(ex, "สั่งผลิตไม่สำเร็จ"); }
     }
 }

@@ -27,6 +27,29 @@ public sealed class ZoneController : AppController
         string.Join(" | ", f.Where(x => !Equals(x.Old?.ToString() ?? "", x.New?.ToString() ?? "")).Select(x => $"{x.Label}: {x.Old ?? "-"} > {x.New ?? "-"}")) is { Length: > 0 } s ? s : "no change";
     private bool Can(int id) => id == 0 ? Me?.CanAddZone == true : Me?.CanEditZone == true;
 
+    // STATION LOGIN (script 120): one Nexus user account per point -> หน้างาน opens locked to that point
+    //   request value null = keep · "" = remove · user id = bind (a user can be bound to one point only)
+    private readonly WorkstationService _ws = new();
+    private string LoginOf(string code) => DbSchema.HasStationFloor ? _ws.Bindings().FirstOrDefault(b => string.Equals(b.Point, code, StringComparison.OrdinalIgnoreCase)).UserId : null;
+    private string LoginErr(string user, string code)
+    {
+        if (string.IsNullOrEmpty(user)) return null;
+        if (!DbSchema.HasStationFloor) return "ฐานข้อมูลยังไม่รองรับ STATION LOGIN (database/nexus/120_Station_Login_Box_Count.sql)";
+        var u = _ws.User(user);
+        if (u == null) return $"ไม่พบผู้ใช้ \"{user}\" ใน User Management";
+        var other = _ws.Bindings().FirstOrDefault(b => string.Equals(b.UserId, user, StringComparison.OrdinalIgnoreCase) && !string.Equals(b.Point, code, StringComparison.OrdinalIgnoreCase));
+        return other.UserId != null ? $"ผู้ใช้ {user} เป็น STATION LOGIN ของจุด {other.Point} อยู่แล้ว\nกรุณาเอาออกจากจุดนั้นก่อน" : null;
+    }
+    private static string LoginReq(string s) => s == null ? null : Text(s, 50) ?? "";
+    // returns (before, after) for the Activity Log
+    private (string Old, string New) SaveLogin(string oldCode, string code, string zone, string req)
+    {
+        if (!DbSchema.HasStationFloor) return (null, null);
+        string cur = LoginOf(oldCode ?? code), want = req == null ? cur : req.Length == 0 ? null : _ws.User(req).UserId;
+        if (want != cur || !string.Equals(oldCode ?? code, code, StringComparison.Ordinal)) _ws.SetBinding(oldCode, code, zone, want, Uid);
+        return (cur, want);
+    }
+
     [HttpGet("zones")]
     public IActionResult All()
     {
@@ -42,6 +65,9 @@ public sealed class ZoneController : AppController
                 stores = _svc.Stores(),
                 machines,
                 storeFg = _svc.StoreFg(),
+                logins = DbSchema.HasStationFloor ? _ws.Bindings().Select(b => new { userId = b.UserId, point = b.Point }).ToList<object>() : new(),
+                users = DbSchema.HasStationFloor && (Me.CanAddZone || Me.CanEditZone)
+                    ? new UserAdminService().GetUsers().Where(u => !u.IsLocked).OrderBy(u => u.UserId).Select(u => new { id = u.UserId, name = u.Name }).ToList<object>() : new(),
             });
         }
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล ZONE ไม่สำเร็จ"); }
@@ -94,7 +120,7 @@ public sealed class ZoneController : AppController
     }
 
     // ---------------------------------------------------------------- WORKSTATION
-    public sealed record StationRequest(int ZoneId, string Code, string Name, string Machine, int? Operators, string Status, int? StoreId = null, int? FinalId = null);
+    public sealed record StationRequest(int ZoneId, string Code, string Name, string Machine, int? Operators, string Status, int? StoreId = null, int? FinalId = null, string StationUser = null);
 
     [HttpPost("stations")]
     public IActionResult AddStation([FromBody] StationRequest req) => SaveStation(0, req);
@@ -118,13 +144,17 @@ public sealed class ZoneController : AppController
         if (!Status.Contains(r.Status)) return Fail("STATUS ไม่ถูกต้อง");
         if (r.Machine != null && !_svc.MachineExists(r.Machine)) return Fail($"ไม่พบเครื่องจักร \"{r.Machine}\" ใน Machine Information");
         if (_svc.Exists("Workstations", "StationCode", r.Code, "StationID", id)) return Fail($"มี WORKSTATION CODE \"{r.Code}\" อยู่แล้ว");
+        string login = LoginReq(q?.StationUser);
+        if (LoginErr(login, old?.Code ?? r.Code) is { } le) return Fail(le);
         try
         {
             _svc.SaveStation(id, r, Uid);
+            var lg = SaveLogin(old?.Code, r.Code, zone.Code, login);
             string detail = old == null
-                ? $"{r.Code} | ZONE {zone.Code} | {r.Name ?? "-"} | MACHINE {r.Machine ?? "-"} | OPERATORS {r.Operators} | FINAL {fin?.Code ?? "-"} | {r.Status}"
+                ? $"{r.Code} | ZONE {zone.Code} | {r.Name ?? "-"} | MACHINE {r.Machine ?? "-"} | OPERATORS {r.Operators} | FINAL {fin?.Code ?? "-"} | STATION LOGIN {lg.New ?? "-"} | {r.Status}"
                 : $"{r.Code} | " + Changes(("Code", old.Code, r.Code), ("Zone", old.Zone, zone.Code), ("Name", old.Name, r.Name), ("Machine", old.Machine, r.Machine), ("Operators", old.Operators, r.Operators),
-                                           ("Line-side", old.StoreCode, null), ("Final", old.FinalCode, fin?.Code), ("Status", old.Status, r.Status));
+                                           ("Line-side", old.StoreCode, null), ("Final", old.FinalCode, fin?.Code), ("Status", old.Status, r.Status),
+                                           ("Station login", lg.Old, lg.New));
             LogService.WriteLog(Uid, old == null ? "MASTER_STATION_ADD" : "MASTER_STATION_EDIT", "WORKSTATION: " + detail, r.Code);
             return Ok(new { message = old == null ? $"เพิ่มสถานีงาน {r.Code} ใน ZONE {zone.Code} แล้ว" : $"บันทึกสถานีงาน {r.Code} แล้ว" });
         }
@@ -140,6 +170,7 @@ public sealed class ZoneController : AppController
         try
         {
             _svc.Delete("Workstations", "StationID", id);
+            if (DbSchema.HasStationFloor) _ws.Unbind(old.Code);
             LogService.WriteLog(Uid, "MASTER_STATION_DELETE", $"WORKSTATION: {old.Code} | ZONE {old.Zone} | {old.Name ?? "-"}", old.Code);
             return Ok(new { message = $"ลบสถานีงาน {old.Code} แล้ว" });
         }
@@ -148,7 +179,7 @@ public sealed class ZoneController : AppController
 
     // ---------------------------------------------------------------- FINAL points (Master.LineSideStores, StoreType FINAL only after script 116)
     //   FINAL = last flow point, works like a workstation (operator screen) · no stock card · STORE-SUB / STORE-FG are the flow stores
-    public sealed record StoreRequest(string Code, string Name, string Status, string Type = "FINAL");
+    public sealed record StoreRequest(string Code, string Name, string Status, string Type = "FINAL", string StationUser = null);
 
     [HttpPost("stores")]
     public IActionResult AddStore([FromBody] StoreRequest req) => SaveStore(0, req);
@@ -167,10 +198,14 @@ public sealed class ZoneController : AppController
         if (CodeErr("FINAL CODE", r.Code) is { } e) return Fail(e);
         if (!Status.Contains(r.Status)) return Fail("STATUS ไม่ถูกต้อง");
         if (id == 0 && _svc.Exists("LineSideStores", "StoreCode", r.Code, "StoreID", 0)) return Fail($"มีรหัส FINAL \"{r.Code}\" อยู่แล้ว");
+        string login = LoginReq(q?.StationUser);
+        if (LoginErr(login, r.Code) is { } le) return Fail(le);
         try
         {
             _svc.SaveStore(id, r, Uid);
-            string detail = old == null ? $"{r.Code} | {r.Name ?? "-"} | {r.Status}" : $"{r.Code} | " + Changes(("Name", old.Name, r.Name), ("Status", old.Status, r.Status));
+            var lg = SaveLogin(null, r.Code, "FINAL", login);
+            string detail = old == null ? $"{r.Code} | {r.Name ?? "-"} | STATION LOGIN {lg.New ?? "-"} | {r.Status}"
+                                        : $"{r.Code} | " + Changes(("Name", old.Name, r.Name), ("Status", old.Status, r.Status), ("Station login", lg.Old, lg.New));
             LogService.WriteLog(Uid, old == null ? "MASTER_LSSTORE_ADD" : "MASTER_LSSTORE_EDIT", "FINAL: " + detail, r.Code);
             return Ok(new { message = old == null ? $"เพิ่ม FINAL {r.Code} แล้ว" : $"บันทึก FINAL {r.Code} แล้ว" });
         }
@@ -189,6 +224,7 @@ public sealed class ZoneController : AppController
         try
         {
             _svc.Delete("LineSideStores", "StoreID", id);
+            if (DbSchema.HasStationFloor) _ws.Unbind(old.Code);
             LogService.WriteLog(Uid, "MASTER_LSSTORE_DELETE", $"{label}: {old.Code} | {old.Name ?? "-"}", old.Code);
             return Ok(new { message = $"ลบ {label} {old.Code} แล้ว" });
         }

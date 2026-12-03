@@ -88,7 +88,7 @@ public sealed class KFormula
     }
 }
 
-public sealed class KanbanService
+public sealed partial class KanbanService
 {
     public const int MaxCards = 2000;
     private static SqlConnection Conn() => new(GlobalConfig.ConnStr);

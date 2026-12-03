@@ -1,42 +1,94 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { Select } from "@/components/dropdowns/Select";
 import { Modal } from "@/components/modals/Modal";
+import { useDialogs } from "@/components/modals/Dialogs";
+import { PdfFrame } from "@/components/files/PdfFrame";
 import { useToast } from "@/components/notifications/Toasts";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useLive } from "@/lib/live";
-import { useAuth } from "@/lib/auth";
-import { n0, PartImg, Rise, storeStepType } from "../shared";
+import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
+import { n0, PartImg, Rise } from "../shared";
 import "./workstation.css";
 
-// 🏭 KANBAN › หน้างาน (WORKSTATION): one screen per step of a production order · API api/mfg/workstation (PLAN-workstation.md)
-//   every POST returns the full station object = replaces local state · timers = server `since` + clock offset (serverNow), no drift
+// 🏭 PRODUCTION › หน้างาน (WORKSTATION) · one screen = one flow POINT (zone workstation / FINAL) · API api/mfg/workstation (PLAN-production-floor.md S5 / S7)
+//   station account = locked to its point · operator scans the employee card first · 1 Kanban = 1 box = perBox pcs, UPDATE FG +1 pc
+//   every POST returns the full view = replaces local state · timers = server `since` + clock offset (serverNow), no drift
 type Mode = "IDLE" | "RUN" | "BREAK" | "REPAIR" | "CHANGEOVER";
-type WStep = { seq: number; zone: string; point: string };
-type WOrder = { orderId: number; kanbanCode: string; name: string; partId: number | null; partA: string | null; perBox: number; cards: number; plannedStart: string | null; steps: WStep[] };
-type Station = {
-  order: WOrder;
-  seq: number;
+type Point = { code: string; zone: string; name: string | null; kind: "WORKSTATION" | "FINAL" };
+type WCard = {
+  cardId: number;
+  orderId: number;
+  no: number;
   total: number;
-  passed: number;
-  queue: number;
-  pendingBefore: number;
-  locked: boolean;
-  current: { cardId: number; no: number } | null;
-  state: { mode: Mode; since: string | null; reason: string | null };
-  serverNow: string;
-  stats: { run: number; brk: number; repair: number; changeover: number; idle: number; fg: number; ng: number };
-  passedPerStep: number[];
+  kanbanCode: string;
+  name: string;
+  partId: number | null;
+  partA: string | null;
+  perBox: number;
+  plannedStart: string | null;
+  stepSeq: number;
+  steps: number;
+  at: string | null;
+  atStore: boolean;
+  next: string | null;
+  fg: number;
+  ng: number;
+  state: "WORK" | "WAIT" | "BUFFER";
+  dispatchTo: number | null;
+  dispatchPoint: string | null;
 };
-type Held = { key: string; data: Station; off: number };
+type Detail = {
+  point: Point;
+  cards: WCard[];
+  state: { mode: Mode; since: string | null; reason: string | null; cardId: number | null };
+  serverNow: string;
+  stats: { run: number; brk: number; repair: number; changeover: number; idle: number; fg: number; ng: number; boxes: number };
+};
+type Operator = { userId: string; name: string; position: string | null; since: string } | null;
+type View = { detail: Detail; operator: Operator; can: { use: boolean; assign: boolean } };
+type Held = { code: string; view: View; off: number };
+type Me = { station: { point: string; zone: string } | null; points: Point[] };
+type Doc = { docId: number; contentType: string; fileName: string; version: number };
+type Slot = { docType: string; current: Doc | null };
 
 const REASONS = ["คุณภาพ (Quality)", "Robot", "เครื่องจักร", "แม่พิมพ์ / Jig", "วัตถุดิบไม่พอ", "ไฟฟ้า / ลม", "อื่นๆ"];
 const OTHER = "อื่นๆ";
+const DOCS = [
+  { value: "QPOINT", label: "Q-POINT" },
+  { value: "WI_OP", label: "WI - การปฏิบัติงาน" },
+  { value: "WI_ABN", label: "WI - สิ่งผิดปกติ" },
+  { value: "SKILL", label: "OPERATOR SKILL" },
+  { value: "PACKING", label: "PACKING STANDARD" },
+];
 const fmt = (s: number) => [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
 const C = { run: "var(--success)", brk: "var(--warning)", repair: "var(--danger)", co: "var(--info)", idle: "var(--ink-soft)" };
+const STRIP_KEY = "ws-strip-open";
+const POINT_KEY = "ws-point";
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+// randomUUID needs https; the LAN runs on http -> build a v4 id from getRandomValues
+function uuid() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+// scanner keys typed while the Thai layout is on: rebuild the US character from the physical key (e.code)
+const US: Record<string, [string, string]> = { Minus: ["-", "_"], Equal: ["=", "+"], Semicolon: [";", ":"], Quote: ["'", '"'], Comma: [",", "<"], Period: [".", ">"], Slash: ["/", "?"], Backquote: ["`", "~"], BracketLeft: ["[", "{"], BracketRight: ["]", "}"], Backslash: ["\\", "|"], Space: [" ", " "] };
+function usChar(code: string, shift: boolean) {
+  if (/^Key[A-Z]$/.test(code)) return shift ? code[3] : code[3].toLowerCase();
+  if (/^Digit\d$/.test(code)) return shift ? ")!@#$%^&*("[Number(code[5])] : code[5];
+  return US[code]?.[shift ? 1 : 0] ?? null;
+}
+const stateText = (c: WCard) => (c.state === "WORK" ? (c.fg > 0 ? "กำลังผลิต" : "พร้อมผลิต") : "รอสั่งผลิต");
+const stateColor = (c: WCard) => (c.state === "WORK" ? (c.fg > 0 ? C.run : C.co) : C.brk);
+const time = (s: string | null) => (s ? new Date(s).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-");
 
 function Donut({ parts }: { parts: { label: string; value: number; color: string }[] }) {
   const total = parts.reduce((a, p) => a + p.value, 0);
@@ -44,7 +96,7 @@ function Donut({ parts }: { parts: { label: string; value: number; color: string
   let acc = 0;
   return (
     <div className="flex items-center gap-4">
-      <svg viewBox="0 0 42 42" className="size-32 shrink-0 -rotate-90" role="img" aria-label="สัดส่วนเวลา">
+      <svg viewBox="0 0 42 42" className="size-28 shrink-0 -rotate-90" role="img" aria-label="สัดส่วนเวลา">
         <circle cx="21" cy="21" r={r} fill="none" stroke="var(--surface-2)" strokeWidth="6" />
         {total > 0 &&
           parts.map((p) => {
@@ -59,7 +111,8 @@ function Donut({ parts }: { parts: { label: string; value: number; color: string
           <li key={p.label} className="flex items-center gap-2">
             <span className="size-2 shrink-0 rounded-full" style={{ background: p.color }} />
             <span className="flex-1 truncate text-ink-soft">{p.label}</span>
-            <span className="font-mono">{total ? Math.round((p.value / total) * 100) : 0}%</span>
+            <span className="font-mono">{fmt(p.value)}</span>
+            <span className="w-9 text-right font-mono">{total ? Math.round((p.value / total) * 100) : 0}%</span>
           </li>
         ))}
       </ul>
@@ -67,147 +120,370 @@ function Donut({ parts }: { parts: { label: string; value: number; color: string
   );
 }
 
-function Bars({ parts }: { parts: { label: string; value: number; display: string; color: string }[] }) {
-  const max = Math.max(1, ...parts.map((p) => p.value));
+const Key = ({ k }: { k: string }) => <kbd>{k}</kbd>;
+
+/** box of one Kanban card: pieces fill from the bottom (transform / opacity only) · big boxes = one fill bar */
+const BoxView = memo(function BoxView({ fg, ng, perBox }: { fg: number; ng: number; perBox: number }) {
+  const full = fg >= perBox;
+  const cols = perBox <= 20 ? 5 : 10;
+  const rows = Math.ceil(perBox / cols);
   return (
-    <div className="flex h-36 items-end gap-3">
-      {parts.map((p) => (
-        <div key={p.label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-          <span className="font-mono text-[10px] font-bold text-ink-soft">{p.display}</span>
-          <div className="ws-bar w-full" style={{ height: `${(p.value / max) * 75}%`, background: p.color }} />
-          <span className="w-full truncate text-center text-[10px] font-semibold text-ink-soft">{p.label}</span>
+    <div className="flex items-center gap-4">
+      <div className={`ws-box ${full ? "is-full" : ""}`} aria-hidden>
+        {perBox <= 60 ? (
+          <div className="ws-pcs" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+            {Array.from({ length: rows * cols }, (_, i) => {
+              const rank = (rows - 1 - Math.floor(i / cols)) * cols + (i % cols);
+              return rank < perBox ? <span key={i} className={`ws-pc ${rank < fg ? "is-on" : ""}`} /> : <span key={i} />;
+            })}
+          </div>
+        ) : (
+          <div className="ws-fill" style={{ transform: `scaleY(${Math.min(1, fg / perBox)})` }} />
+        )}
+      </div>
+      <div className="min-w-0">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-ink-soft">BOX</p>
+        <p className="font-mono text-3xl font-extrabold leading-none" style={{ color: full ? C.run : "var(--ink)" }}>
+          {n0(fg)} <span className="text-lg text-ink-soft">/ {n0(perBox)} PCS</span>
+        </p>
+        <p className="mt-1 font-mono text-xs font-bold" style={{ color: ng ? C.repair : "var(--ink-soft)" }}>NG {n0(ng)} PCS · ไม่นับลงกล่อง</p>
+      </div>
+    </div>
+  );
+});
+
+const StripCard = memo(function StripCard({ c, on, canAssign, onPick, onDispatch }: { c: WCard; on: boolean; canAssign: boolean; onPick: (id: number) => void; onDispatch: (c: WCard) => void }) {
+  const color = stateColor(c);
+  return (
+    <li className={`ws-sc ${on ? "is-on" : ""}`} data-card={c.cardId}>
+      <button type="button" className="ws-sc-hit" aria-pressed={on} onClick={() => onPick(c.cardId)}>
+        <span className="ws-sc-img">
+          <PartImg partId={c.partId} className="size-full !text-2xl" />
+        </span>
+        <span className="min-w-0 flex-1 text-left">
+          <b className="block truncate font-mono text-sm" style={{ color: "var(--info)" }}>{c.kanbanCode}</b>
+          <span className="block truncate text-xs font-semibold">{c.partA ?? c.name}</span>
+          <span className="block font-mono text-[11px] text-ink-soft">ใบที่ {c.no}/{c.total} · {time(c.plannedStart)}</span>
+        </span>
+      </button>
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex h-6 items-center gap-1.5 truncate rounded-full px-2 text-[11px] font-bold" style={{ color, background: `color-mix(in srgb, ${color} 12%, var(--surface))` }}>
+          <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
+          {stateText(c)}{c.state === "BUFFER" ? ` · ${c.at}` : ""}
+        </span>
+        <span className="font-mono text-[11px] font-bold text-ink-soft">{c.fg}/{c.perBox}</span>
+      </div>
+      {canAssign && c.dispatchTo && (
+        <button type="button" className="ws-btn ws-sc-go" style={{ "--c": C.brk } as React.CSSProperties} onClick={() => onDispatch(c)}>
+          สั่งผลิต → {c.dispatchPoint}
+        </button>
+      )}
+    </li>
+  );
+});
+
+/** documents of the selected card's part · Q-POINT first · PREVIEW = full screen */
+const DocViewer = memo(function DocViewer({ partId, partLabel }: { partId: number | null; partLabel: string }) {
+  const [type, setType] = useState("QPOINT");
+  const [slots, setSlots] = useState<{ partId: number; rows: Slot[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!partId) return;
+    let live = true;
+    api<Slot[]>(`/mfg/workstation/docs/${partId}`)
+      .then((rows) => live && (setSlots({ partId, rows }), setErr(null)))
+      .catch((e) => live && setErr((e as Error).message));
+    return () => { live = false; };
+  }, [partId]);
+  const doc = slots?.partId === partId ? (slots.rows.find((s) => s.docType === type)?.current ?? null) : undefined;
+  const label = DOCS.find((d) => d.value === type)?.label ?? type;
+  const src = doc ? `/api/mfg/workstation/docs/file/${doc.docId}` : "";
+  const body = (h: string) =>
+    !doc ? null : doc.contentType === "application/pdf" ? (
+      <PdfFrame key={doc.docId} src={src} className={h} />
+    ) : (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt={doc.fileName} className={`mx-auto w-full object-contain ${h}`} />
+    );
+  return (
+    <Card
+      title={`DOCUMENT · ${label}`}
+      clip={false}
+      bodyClass="p-3"
+      actions={
+        <div className="flex items-center gap-2">
+          <div className="w-52">
+            <Select value={type} onChange={setType} ariaLabel="ชนิดเอกสาร" options={DOCS} />
+          </div>
+          <button type="button" className="ws-btn !min-h-10 !py-2 text-xs" style={{ "--c": "var(--info)" } as React.CSSProperties} disabled={!doc} onClick={() => setFull(true)}>
+            PREVIEW
+          </button>
         </div>
-      ))}
+      }
+    >
+      {!partId ? (
+        <Empty>เลือกการ์ดจาก KANBAN BOARD เพื่อดูเอกสารของชิ้นงาน</Empty>
+      ) : err ? (
+        <Empty>{err}</Empty>
+      ) : doc === undefined ? (
+        <Loading />
+      ) : !doc ? (
+        <Empty>ยังไม่มีเอกสาร {label} ของชิ้นงาน {partLabel} · เพิ่มได้ที่ Master Data › Document Control</Empty>
+      ) : (
+        body("h-[62vh] min-h-80")
+      )}
+      <Modal open={full} size="xl" title={`${label} · ${partLabel}${doc ? ` · v${doc.version}` : ""}`} onClose={() => setFull(false)}>
+        {full && body("h-[80vh]")}
+      </Modal>
+    </Card>
+  );
+});
+
+/** full-screen employee card scan: scanner types + Enter · Thai layout keys rebuilt from e.code */
+function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point: Point; points: Point[]; canPick: boolean; onPick: (code: string) => void; onScan: (qr: string) => Promise<string | null>; onCancel?: () => void }) {
+  const [v, setV] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  const submit = async () => {
+    const qr = v.trim();
+    if (!qr || busy) return;
+    setBusy(true);
+    const err = await onScan(qr);
+    setBusy(false);
+    setV("");
+    setMsg(err);
+    ref.current?.focus();
+  };
+  return (
+    <div className="ws-gate" role="dialog" aria-modal="true" aria-label="สแกนบัตรพนักงาน" onMouseDown={(e) => e.target === e.currentTarget && ref.current?.focus()}>
+      <div className="ws-gate-box">
+        <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-soft">{point.kind === "FINAL" ? "FINAL" : `ZONE ${point.zone}`}</p>
+        <p className="font-mono text-2xl font-extrabold">{point.code}</p>
+        {canPick && (
+          <div className="mx-auto mt-3 w-full max-w-xs text-left">
+            <Select value={point.code} onChange={onPick} ariaLabel="จุดงาน" options={points.map((p) => ({ value: p.code, label: `${p.code} · ${p.kind === "FINAL" ? "FINAL" : `ZONE ${p.zone}`}` }))} />
+          </div>
+        )}
+        <div className="ws-gate-icon" aria-hidden>🪪</div>
+        <p className="text-xl font-extrabold">สแกนบัตรพนักงาน</p>
+        <p className="text-sm text-ink-soft">สแกน QR บนบัตรพนักงานเพื่อเริ่มงานที่จุดนี้</p>
+        <input
+          ref={ref}
+          autoFocus
+          value={v}
+          disabled={busy}
+          onChange={(e) => setV(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.code === "Enter" || e.code === "NumpadEnter" || e.key === "Enter") {
+              e.preventDefault();
+              submit();
+              return;
+            }
+            if (e.key.length === 1 && /[^\x20-\x7e]/.test(e.key)) {
+              const ch = usChar(e.code, e.shiftKey);
+              if (ch) {
+                e.preventDefault();
+                setV((x) => x + ch);
+              }
+            }
+          }}
+          autoComplete="off"
+          spellCheck={false}
+          aria-label="QR บัตรพนักงาน"
+          placeholder="รอสแกน…"
+          className="field mt-4 h-14 w-full text-center font-mono text-lg"
+        />
+        <p className="mt-2 min-h-5 text-sm font-bold" style={{ color: C.repair }} role="alert">{msg}</p>
+        {onCancel && (
+          <button type="button" className="ws-btn mt-2" style={{ "--c": "var(--ink-soft)" } as React.CSSProperties} onClick={onCancel}>ยกเลิก</button>
+        )}
+      </div>
     </div>
   );
 }
 
-const Key = ({ k }: { k: string }) => <kbd>{k}</kbd>;
-
 export default function Workstation() {
   const toast = useToast();
-  const params = useSearchParams();
-  const [orders, setOrders] = useState<WOrder[] | null>(null);
-  const [ordersErr, setOrdersErr] = useState<string | null>(null);
-  const [orderSel, setOrderSel] = useState<string | null>(null);
-  const [seqSel, setSeqSel] = useState<number | null>(null);
+  const dlg = useDialogs();
+  const [me, setMe] = useState<Me | null>(null);
+  const [meErr, setMeErr] = useState<string | null>(null);
+  const [pick, setPick] = useState<string | null>(null);
   const [held, setHeld] = useState<Held | null>(null);
-  const [err, setErr] = useState<{ key: string; msg: string } | null>(null);
+  const [err, setErr] = useState<{ code: string; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  // VIEW only (no ADD on MFG_WORKSTATION) = watch the station, buttons off (server checks again)
-  const canUse = useAuth().me?.can?.mfgWorkstationUse === true;
-  const lock = busy || !canUse;
+  const [selId, setSelId] = useState<number | null>(null);
+  const [stripOpen, setStripOpen] = useState(true);
+  const [scanAgain, setScanAgain] = useState(false);
   const [repairOpen, setRepairOpen] = useState(false);
   const [reason, setReason] = useState(REASONS[2]);
   const [note, setNote] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const reqId = useRef(0);
+  const pending = useRef<{ cardId: number; result: string; key: string } | null>(null);
+  // read inside stable callbacks (strip cards stay memoized while a POST runs)
+  const busyRef = useRef(false);
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
 
-  // deep link (?order=&seq=) → falls back to the first order that still has cards
-  const qOrder = params.get("order");
-  const qSeq = Number(params.get("seq")) || null;
-  const orderId = orderSel ?? (orders?.some((o) => String(o.orderId) === qOrder) ? qOrder : null) ?? (orders?.[0] ? String(orders[0].orderId) : null);
-  const seq = seqSel ?? (orderSel === null ? qSeq : null) ?? 1;
-  // opening an order without a chosen step: land on its first unfinished step (not step 1 that is already done)
-  const autoPick = useRef(qSeq === null);
-  const key = `${orderId}:${seq}`;
+  // station account = its own point · others: last point of this device, else the first one
+  const code = me?.station?.point ?? (pick && me?.points.some((p) => p.code === pick) ? pick : (me?.points[0]?.code ?? null));
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-
-  const loadOrders = useCallback(async () => {
-    try {
-      setOrders(await api<WOrder[]>("/mfg/workstation/orders"));
-      setOrdersErr(null);
-    } catch (e) {
-      setOrdersErr((e as Error).message);
-    }
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setStripOpen(store.get(STRIP_KEY) !== "0");
+      setPick(store.get(POINT_KEY));
+      api<Me>("/mfg/workstation/me").then(setMe, (e) => setMeErr((e as Error).message));
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
-  const accept = (k: string, d: Station) => setHeld({ key: k, data: d, off: Date.parse(d.serverNow) - Date.now() });
+  // live / GET answers merge card objects (unchanged cards keep their object -> memo rows skip render) + flash the changed ones
+  const accept = useCallback((c: string, v: View) => {
+    setHeld((prev) => {
+      const old = prev?.code === c ? prev.view.detail.cards : [];
+      if (old.length) flashKeys(changedKeys(old, v.detail.cards, (x) => x.cardId), "data-card");
+      const cards = mergeByKey(old, v.detail.cards, (x) => x.cardId);
+      return { code: c, view: { ...v, detail: { ...v.detail, cards } }, off: Date.parse(v.detail.serverNow) - Date.now() };
+    });
+  }, []);
 
-  const loadStation = useCallback(async (k: string, oid: string, s: number) => {
-    const id = ++reqId.current;
-    try {
-      const d = await api<Station>(`/mfg/workstation/${oid}/${s}`);
-      if (id !== reqId.current) return; // an older answer arrived after a newer one / after a POST
-      setHeld({ key: k, data: d, off: Date.parse(d.serverNow) - Date.now() });
-      setErr(null);
-      if (autoPick.current) {
-        autoPick.current = false;
-        const i = d.passedPerStep.findIndex((n) => n < d.order.cards);
-        if (i >= 0 && i + 1 !== s) setSeqSel(i + 1);
+  const load = useCallback(
+    async (c: string) => {
+      const id = ++reqId.current;
+      try {
+        const v = await api<View>("/mfg/workstation/point", { query: { code: c } });
+        if (id !== reqId.current) return; // an older answer arrived after a newer one / after a POST
+        accept(c, v);
+        setErr(null);
+      } catch (e) {
+        if (id === reqId.current) setErr({ code: c, msg: (e as Error).message });
       }
-    } catch (e) {
-      if (id === reqId.current) setErr({ key: k, msg: (e as Error).message });
-    }
-  }, []);
+    },
+    [accept],
+  );
 
   useEffect(() => {
-    const t = setTimeout(loadOrders, 0);
+    if (!code) return;
+    const t = setTimeout(() => load(code), 0);
     return () => clearTimeout(t);
-  }, [loadOrders]);
-  useEffect(() => {
-    if (!orderId) return;
-    const t = setTimeout(() => loadStation(key, orderId, seq), 0);
-    return () => clearTimeout(t);
-  }, [key, orderId, seq, loadStation]);
+  }, [code, load]);
   // other screens / tablets changed something: refresh quietly (not while our own POST is in flight)
   useLive(["kanban"], () => {
-    if (busy) return;
-    loadOrders();
-    if (orderId) loadStation(key, orderId, seq);
+    if (busy || !code) return;
+    return load(code);
   });
 
-  const cur = held?.key === key ? held : null;
-  const s = cur?.data ?? null;
-  const steps = useMemo(() => orders?.find((o) => String(o.orderId) === orderId)?.steps ?? s?.order.steps ?? [], [orders, orderId, s]);
-  const step = steps.find((x) => x.seq === seq);
-  const mode = s?.state.mode ?? "IDLE";
-  const since = s?.state.since ? Date.parse(s.state.since) : null;
+  const cur = held?.code === code ? held : null;
+  const view = cur?.view ?? null;
+  const d = view?.detail ?? null;
+  const cards = useMemo(() => d?.cards ?? [], [d]);
+  const work = useMemo(() => cards.filter((c) => c.state === "WORK"), [cards]);
+  const sel = cards.find((c) => c.cardId === selId) ?? cards.find((c) => c.cardId === d?.state.cardId) ?? work[0] ?? cards[0] ?? null;
+  const canUse = view?.can.use === true && !!view.operator;
+  const lock = busy || !canUse;
+  const mode = d?.state.mode ?? "IDLE";
+  const since = d?.state.since ? Date.parse(d.state.since) : null;
   const el = since !== null && cur ? Math.max(0, Math.floor((now + cur.off - since) / 1000)) : 0;
   const live = (m: Mode) => (mode === m ? el : 0);
   // server stats already include the running mode up to serverNow: add only the seconds since that response
-  const elAtServer = since !== null && s ? Math.max(0, Math.floor((Date.parse(s.serverNow) - since) / 1000)) : 0;
+  const elAtServer = since !== null && d ? Math.max(0, Math.floor((Date.parse(d.serverNow) - since) / 1000)) : 0;
   const grow = (m: Mode) => (mode === m ? Math.max(0, el - elAtServer) : 0);
-  const store = step ? storeStepType(step.zone) === "STORE" : false;
+  const workable = sel?.state === "WORK";
 
-  // POST → response replaces the station state
   const post = useCallback(
-    async (path: string, body?: unknown): Promise<Station | null> => {
-      if (!orderId || busy || !canUse) return null;
+    async (path: string, body?: unknown): Promise<View | null> => {
+      if (!code || busy) return null;
       setBusy(true);
       reqId.current++; // drop pending GETs
       try {
-        const d = await api<Station>(`/mfg/workstation/${orderId}/${seq}/${path}`, { method: "POST", body });
-        accept(key, d);
-        return d;
+        const v = await api<View>(`/mfg/workstation/${path}`, { method: "POST", body, query: { code } });
+        accept(code, v);
+        return v;
       } catch (e) {
         toast.show("ERROR", (e as Error).message, "error");
+        if (e instanceof ApiError && e.status === 403) load(code);
         return null;
       } finally {
         setBusy(false);
       }
     },
-    [orderId, seq, key, busy, canUse, toast],
+    [code, busy, accept, toast, load],
+  );
+
+  const pickPoint = useCallback((c: string) => {
+    setPick(c);
+    setSelId(null);
+    store.set(POINT_KEY, c);
+  }, []);
+  const toggleStrip = () => {
+    setStripOpen((o) => {
+      store.set(STRIP_KEY, o ? "0" : "1");
+      return !o;
+    });
+  };
+  const scan = async (qr: string): Promise<string | null> => {
+    if (!code) return null;
+    try {
+      const v = await api<View>("/mfg/workstation/session", { method: "POST", body: { qr }, query: { code } });
+      accept(code, v);
+      setScanAgain(false);
+      toast.show("OPERATOR", `${v.operator?.name ?? ""} เข้าทำงานที่ ${code}`, "ok");
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    }
+  };
+  const logout = async () => {
+    if (!(await dlg.confirm({ title: "LOGOUT", message: `ออกจากการทำงานที่จุด ${code} ?`, ok: "LOGOUT" }))) return;
+    if (await post("logout")) toast.show("LOGOUT", "ออกจากการทำงานแล้ว · สแกนบัตรเพื่อเริ่มงานใหม่", "ok");
+  };
+  const onPick = useCallback((id: number) => setSelId(id), []);
+  const onDispatch = useCallback(
+    async (c: WCard) => {
+      if (!c.dispatchTo || busyRef.current) return;
+      if (!(await dlg.confirm({ title: "สั่งผลิต", message: `ส่งการ์ด ${c.kanbanCode} ใบที่ ${c.no}/${c.total} ไปผลิตที่ ${c.dispatchPoint} ?`, ok: "สั่งผลิต" }))) return;
+      setBusy(true);
+      try {
+        const r = await api<{ message: string }>(`/mfg/kanban/cards/${c.cardId}/dispatch`, { method: "POST", body: { toStep: c.dispatchTo } });
+        toast.show("สั่งผลิต", r.message, "ok");
+      } catch (e) {
+        toast.show("ERROR", (e as Error).message, "error");
+      } finally {
+        setBusy(false);
+        if (code) load(code);
+      }
+    },
+    [dlg, toast, code, load],
   );
 
   const start = async () => {
-    if (!s?.current) return;
-    if (await post("start")) toast.show("START", `เริ่มงานที่จุด ${seq} · ${step?.point ?? ""}`, "ok");
+    if (!sel || !workable) return;
+    if (await post("start", { cardId: sel.cardId })) toast.show("START", `เริ่มงาน ${sel.kanbanCode} ใบที่ ${sel.no}/${sel.total}`, "ok");
   };
   const update = async (result: "FG" | "NG") => {
-    if (!s?.current || mode !== "RUN") return;
-    const no = s.current.no;
-    const d = await post("update", { result });
-    if (!d) return;
-    const next = d.queue === 0 && d.passed >= d.order.cards && seq < d.order.steps.length;
-    const msg = d.queue === 0 ? (next ? `จุด ${seq} ครบแล้ว · ไปจุดที่ ${seq + 1} กด START (F) เพื่อเริ่ม` : seq < d.order.steps.length ? `จุด ${seq} หมดคิวแล้ว` : "ครบทุกจุดแล้ว") : `เหลือที่จุดนี้ ${d.queue} ใบ`;
-    toast.show(`${result} · ใบที่ ${no}/${d.order.cards}`, msg, result === "FG" ? "ok" : "error");
-    // step finished → the screen moves to the next step by itself (no need to click the chip)
-    if (next) setSeqSel(seq + 1);
+    if (!sel || !workable || mode !== "RUN") return;
+    const c = sel;
+    // one key per intended press: a failed / timed-out press is retried with the same key -> the server counts it once
+    const pk = pending.current;
+    const reqKey = pk && pk.cardId === c.cardId && pk.result === result ? pk.key : uuid();
+    pending.current = { cardId: c.cardId, result, key: reqKey };
+    const v = await post("update", { cardId: c.cardId, result, reqKey });
+    if (!v) return;
+    pending.current = null;
+    const after = v.detail.cards.find((x) => x.cardId === c.cardId);
+    if (result === "NG") return toast.show("NG +1", `${c.kanbanCode} ใบที่ ${c.no} · NG ${after?.ng ?? c.ng + 1} ชิ้น (ไม่นับลงกล่อง)`, "error");
+    if (after && after.state === "WORK") return;
+    // box full: the card left this point (buffer / waits for สั่งผลิต) -> next card is picked by itself
+    setSelId(null);
+    const where = c.stepSeq >= c.steps ? "ครบทุกจุดแล้ว" : `ไปรอที่ ${c.next} · รอสั่งผลิต`;
+    toast.show(`กล่องครบ ${c.perBox}/${c.perBox} PCS`, `${c.kanbanCode} ใบที่ ${c.no}/${c.total} · ${where}`, "ok");
   };
   const setMode = async (m: Exclude<Mode, "IDLE">, text: string, kind: "ok" | "warn" | "error", why?: string) => {
     if (await post("mode", { mode: m, reason: why })) toast.show(m, text, kind);
@@ -221,13 +497,12 @@ export default function Workstation() {
     await setMode("REPAIR", `แจ้งซ่อมแล้ว · เริ่มจับเวลาเครื่องเสีย\n${why}`, "error", why);
   };
 
-  // keyboard F / N / B / M (ignored while typing or a modal is open)
+  // keyboard F / N / B / M (ignored while typing or a dialog - incl. the scan gate - is open)
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const onKey = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
-    // only a dialog that is really on screen blocks the keys (hidden alert markup must not)
-    const dialogOpen = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].some((d) => d.getClientRects().length > 0);
-    if (repairOpen || busy || e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || dialogOpen) return;
+    const dialogOpen = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].some((x) => x.getClientRects().length > 0);
+    if (lock || repairOpen || e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || dialogOpen) return;
     // physical key (e.code): F / N / B / M work on the Thai layout too (e.key would be ด / ื / ิ / ท)
     const k = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
     if (k === "f") {
@@ -250,166 +525,176 @@ export default function Workstation() {
     return () => window.removeEventListener("keydown", h);
   }, []);
 
-  // stats = logged seconds + the running segment
-  const st = s?.stats;
+  // stats (today, this point only) = logged seconds + the running segment
+  const st = d?.stats;
   const tRun = (st?.run ?? 0) + grow("RUN");
   const tBrk = (st?.brk ?? 0) + grow("BREAK");
   const tRep = (st?.repair ?? 0) + grow("REPAIR");
   const tCo = (st?.changeover ?? 0) + grow("CHANGEOVER");
-  const tIdle = (st?.idle ?? 0) + grow("IDLE");
+  const tIdle = (st?.idle ?? 0) + (work.length ? grow("IDLE") : 0);
   const allT = tRun + tBrk + tRep + tCo + tIdle;
   const fg = st?.fg ?? 0;
   const ng = st?.ng ?? 0;
   const eff = allT ? Math.round((tRun / allT) * 100) : 0;
   const yld = fg + ng ? Math.round((fg / (fg + ng)) * 100) : 0;
   const cycle = fg + ng ? Math.round(tRun / (fg + ng)) : 0;
-  const cards = s?.order.cards ?? 0;
-  const stationDone = (i: number) => !!s && cards > 0 && (s.passedPerStep[i] ?? 0) >= cards;
 
-  const statusText = !s ? "" : s.locked ? `รอจุดก่อนหน้าทำให้ครบ · ค้างอยู่ ${s.pendingBefore} ใบ` : mode === "RUN" ? "กำลังผลิต" : mode === "BREAK" ? "พักงาน (BREAK)" : mode === "REPAIR" ? `เครื่องเสีย · ${s.state.reason ?? "-"}` : mode === "CHANGEOVER" ? "เปลี่ยนรุ่น / ตั้งเครื่อง" : "รอเริ่มงาน · กำลังนับเวลาสูญเสีย";
-  const statusColor = !s ? "" : s.locked ? C.brk : mode === "RUN" ? C.run : mode === "BREAK" ? C.brk : mode === "REPAIR" ? C.repair : mode === "CHANGEOVER" ? C.co : C.idle;
-  const stack = Math.min(s?.queue ?? 0, 3);
+  const statusText = mode === "RUN" ? "กำลังผลิต" : mode === "BREAK" ? "พักงาน (BREAK)" : mode === "REPAIR" ? `เครื่องเสีย · ${d?.state.reason ?? "-"}` : mode === "CHANGEOVER" ? "เปลี่ยนรุ่น / ตั้งเครื่อง" : work.length ? "รอเริ่มงาน · กำลังนับเวลาสูญเสีย" : "ไม่มีการ์ดพร้อมผลิตที่จุดนี้";
+  const statusColor = mode === "RUN" ? C.run : mode === "BREAK" ? C.brk : mode === "REPAIR" ? C.repair : mode === "CHANGEOVER" ? C.co : C.idle;
+  const point = d?.point ?? me?.points.find((p) => p.code === code) ?? null;
+  const ready = cards.filter((c) => c.state === "WORK").length;
 
-  const header = <PageHeader icon="/icons/MultiScanner.png" title="หน้างาน (WORKSTATION)" subtitle="KANBAN · อัพเดทงานตามจุดของใบสั่งผลิต · จับเวลาผลิต พักงาน แจ้งซ่อม เปลี่ยนรุ่น" />;
+  const header = <PageHeader icon="/icons/MultiScanner.png" title="หน้างาน (WORKSTATION)" subtitle="PRODUCTION · 1 KANBAN = 1 กล่อง · อัพเดททีละชิ้น · จับเวลาผลิต พักงาน แจ้งซ่อม เปลี่ยนรุ่น" />;
+  const wrap = (x: React.ReactNode) => <PageBody className="md-gray md-partner kb">{header}{x}</PageBody>;
 
-  if (ordersErr && !orders) return <PageBody className="md-gray md-partner kb">{header}<Empty>{ordersErr}</Empty></PageBody>;
-  if (!orders) return <PageBody className="md-gray md-partner kb">{header}<Loading /></PageBody>;
-  if (orders.length === 0 || !orderId) return <PageBody className="md-gray md-partner kb">{header}<Empty>ไม่มีใบสั่งผลิตที่ค้างอยู่</Empty></PageBody>;
+  if (meErr && !me) return wrap(<Empty>{meErr}</Empty>);
+  if (!me) return wrap(<Loading />);
+  if (!code || !point) return wrap(<Empty>{me.station ? `จุด ${me.station.point} ของบัญชีนี้ถูกปิดใช้งาน · ติดต่อ Admin` : "ยังไม่มีจุดงาน (WORKSTATION / FINAL) ที่เปิดใช้งาน"}</Empty>);
 
-  return (
-    <PageBody className="md-gray md-partner kb">
-      {header}
-      <div className="flex flex-col gap-4">
-        <Rise>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="w-full sm:w-80">
-              <Select
-                ariaLabel="ใบสั่งผลิต"
-                value={orderId}
-                onChange={(v) => {
-                  setOrderSel(v);
-                  setSeqSel(null);
-                  autoPick.current = true;
-                }}
-                options={orders.map((o) => ({ value: String(o.orderId), label: `#${o.orderId} · ${o.kanbanCode} · ${o.name}` }))}
-              />
+  const gate = view?.can.use === true && (!view.operator || scanAgain);
+
+  return wrap(
+    <div className="flex flex-col gap-4">
+      {gate && <ScanGate point={point} points={me.points} canPick={!me.station && !view?.operator} onPick={pickPoint} onScan={scan} onCancel={view?.operator ? () => setScanAgain(false) : undefined} />}
+
+      <Rise>
+        <div className="flex flex-wrap items-center gap-3">
+          {me.station ? (
+            <span className="ws-chip is-on">🔒 {point.code}<span className="font-mono text-[11px] text-ink-soft">{point.kind === "FINAL" ? "FINAL" : `ZONE ${point.zone}`}</span></span>
+          ) : (
+            <div className="w-full sm:w-72">
+              <Select value={code} onChange={pickPoint} ariaLabel="จุดงาน" options={me.points.map((p) => ({ value: p.code, label: `${p.code} · ${p.kind === "FINAL" ? "FINAL" : `ZONE ${p.zone}`}` }))} />
             </div>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="จุดงาน">
-              {steps.map((x, i) => (
-                <button key={x.seq} type="button" aria-pressed={x.seq === seq} className={`ws-chip ${x.seq === seq ? "is-on" : ""}`} onClick={() => setSeqSel(x.seq)}>
-                  <b className={stationDone(i) ? "is-done" : ""}>{stationDone(i) ? "✓" : x.seq}</b>
-                  {x.point}
-                </button>
-              ))}
+          )}
+          {view?.operator ? (
+            <div className="ws-op">
+              <span className="ws-op-av" aria-hidden>👷</span>
+              <span className="min-w-0">
+                <b className="block truncate text-sm">{view.operator.name}</b>
+                <span className="block truncate text-[11px] font-semibold text-ink-soft">{view.operator.position ?? "-"} · {view.operator.userId} · เข้างาน {time(view.operator.since)}</span>
+              </span>
+              <button type="button" className="ws-btn !min-h-10 !py-2 text-xs" style={{ "--c": "var(--info)" } as React.CSSProperties} disabled={busy} onClick={() => setScanAgain(true)}>CHANGE OPERATOR</button>
+              <button type="button" className="ws-btn !min-h-10 !py-2 text-xs" style={{ "--c": C.repair } as React.CSSProperties} disabled={busy} onClick={logout}>LOGOUT</button>
             </div>
-          </div>
-        </Rise>
+          ) : view && !view.can.use ? (
+            <span className="text-xs font-bold text-ink-soft">ดูอย่างเดียว (ไม่มีสิทธิ์ ADD หน้างาน)</span>
+          ) : null}
+        </div>
+      </Rise>
 
-        {err && err.key === key && !s ? (
-          <Card>
-            <Empty>{err.msg}</Empty>
-          </Card>
-        ) : !s ? (
-          <Loading />
-        ) : (
+      {err && err.code === code && !d ? (
+        <Card>
+          <Empty>{err.msg}</Empty>
+        </Card>
+      ) : !d ? (
+        <Loading />
+      ) : (
+        <>
           <Rise i={1}>
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-              <Card className="xl:col-span-3" title={`KANBAN CARDS · จุดที่ ${seq}`} actions={<span className="font-mono text-xs font-bold text-ink-soft">ที่จุดนี้ {n0(s.queue)} ใบ · ผ่านแล้ว {n0(s.passed)}/{n0(cards)}</span>} clip={false} bodyClass="p-4">
-                <div className="ws-stack">
-                  {stack > 2 && <div className="ws-ghost" style={{ transform: "translate(12px,12px)" }} />}
-                  {stack > 1 && <div className="ws-ghost" style={{ transform: "translate(6px,6px)", opacity: 0.8 }} />}
-                  {s.current ? (
-                    <div key={s.current.cardId} className="ws-card">
-                      <span className="ws-img">
-                        <PartImg partId={s.order.partId} className="size-full !text-3xl" />
+            <Card
+              title={`KANBAN BOARD · ${point.code}`}
+              clip={false}
+              bodyClass="p-0"
+              actions={
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-xs font-bold text-ink-soft">พร้อมผลิต {n0(ready)} · รอสั่งผลิต {n0(cards.length - ready)}</span>
+                  <button type="button" className="ws-fold-btn" aria-expanded={stripOpen} aria-label={stripOpen ? "ย่อ KANBAN BOARD" : "ขยาย KANBAN BOARD"} onClick={toggleStrip}>
+                    <span className={stripOpen ? "is-open" : ""}>▾</span>
+                  </button>
+                </div>
+              }
+            >
+              <div className={`ws-fold ${stripOpen ? "is-open" : ""}`}>
+                <div className="ws-fold-in">
+                  {cards.length === 0 ? (
+                    <p className="p-6 text-center text-sm font-bold text-ink-soft">ยังไม่มีการ์ดที่จุดนี้</p>
+                  ) : (
+                    <ul className="ws-strip">
+                      {cards.map((c) => (
+                        <StripCard key={c.cardId} c={c} on={c.cardId === sel?.cardId} canAssign={view?.can.assign === true} onPick={onPick} onDispatch={onDispatch} />
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </Card>
+          </Rise>
+
+          <Rise i={2}>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="order-2 lg:order-1">
+                <DocViewer partId={sel?.partId ?? null} partLabel={sel ? (sel.partA ?? sel.kanbanCode) : ""} />
+              </div>
+
+              <div className="order-1 flex flex-col gap-4 lg:order-2">
+                <Card title={sel ? `${sel.kanbanCode} · ใบที่ ${sel.no}/${sel.total}` : "OPERATOR"} clip={false} bodyClass="space-y-4 p-4">
+                  {sel ? (
+                    <div className="flex items-center gap-3">
+                      <span className="ws-sc-img !size-16">
+                        <PartImg partId={sel.partId} className="size-full !text-2xl" />
                       </span>
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <b className="block font-mono text-base" style={{ color: "var(--info)" }}>{s.order.kanbanCode}</b>
-                            <span className="block truncate text-sm font-semibold">{s.order.name}</span>
-                          </div>
-                          <span className="font-mono text-xl font-extrabold">{String(s.current.no).padStart(2, "0")}/{String(cards).padStart(2, "0")}</span>
-                        </div>
-                        <div className="mt-auto flex items-center justify-between gap-2">
-                          <span className="inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[11px] font-bold" style={{ color: C.run, background: "color-mix(in srgb, var(--success) 12%, var(--surface))" }}>
-                            <span className="size-1.5 rounded-full" style={{ background: C.run }} /> จุด {seq} · {step?.point}
-                          </span>
-                          <span className="truncate font-mono text-[11px] font-bold text-ink-soft">{store ? "STORE" : "ZONE"} · {step?.zone}</span>
-                        </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-extrabold">{sel.name}</p>
+                        <p className="truncate font-mono text-[11px] font-bold text-ink-soft">
+                          {sel.partA ?? "-"} · จุด {sel.stepSeq}/{sel.steps} · {sel.state === "WORK" ? point.code : `${stateText(sel)} ${sel.at ?? ""}`}{sel.next ? ` → ${sel.next}` : ""}
+                        </p>
                       </div>
                     </div>
                   ) : (
-                    <div className="ws-card is-empty">{s.locked ? `รอจุดที่ ${seq - 1} ทำให้ครบก่อน (ค้าง ${n0(s.pendingBefore)} ใบ)` : "จุดนี้ทำครบทุกใบแล้ว ✓"}</div>
+                    <p className="text-sm font-bold text-ink-soft">ยังไม่มีการ์ดที่จุดนี้</p>
                   )}
-                  {s.queue > 3 && s.current && <span className="ws-more">+{s.queue - 3}</span>}
-                </div>
+                  {sel && <BoxView fg={sel.fg} ng={sel.ng} perBox={sel.perBox} />}
 
-                <div className="rounded-2xl border border-line/60 bg-surface-2 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-extrabold">{step?.point} <span className="font-mono text-xs text-ink-soft">· {store ? "STORE" : "ZONE"} {step?.zone}</span></p>
-                      <p className={`text-xs font-bold ${mode === "IDLE" && !s.locked ? "ws-pulse" : ""}`} style={{ color: statusColor }}>{statusText}</p>
+                  <div className="rounded-2xl border border-line/60 bg-surface-2 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className={`text-xs font-bold ${mode === "IDLE" && work.length ? "ws-pulse" : ""}`} style={{ color: statusColor }}>{statusText}</p>
+                      <div className="text-right">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-ink-soft">RUN TIME</p>
+                        <p className="font-mono text-3xl font-extrabold leading-none" style={{ color: C.run }}>{fmt(live("RUN"))}</p>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-ink-soft">RUN TIME</p>
-                      <p className="font-mono text-4xl font-extrabold leading-none" style={{ color: C.run }}>{fmt(live("RUN"))}</p>
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {([["BREAK", live("BREAK"), C.brk], ["REPAIR", live("REPAIR"), C.repair], ["CHANGEOVER", live("CHANGEOVER"), C.co], ["LOST", work.length ? live("IDLE") : 0, C.idle]] as const).map(([l, v, c]) => (
+                        <div key={l} className="rounded-xl border border-line/60 bg-surface px-3 py-2">
+                          <p className="text-[10px] font-extrabold tracking-wide text-ink-soft">{l}</p>
+                          <p className="font-mono text-lg font-extrabold" style={{ color: c }}>{fmt(v)}</p>
+                        </div>
+                      ))}
                     </div>
+                    {mode === "IDLE" ? (
+                      <button type="button" className="ws-btn is-solid mt-4 w-full" style={{ "--c": "var(--info)" } as React.CSSProperties} disabled={lock || !workable} onClick={start}>
+                        START<Key k="F" />
+                      </button>
+                    ) : (
+                      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                        <button type="button" className="ws-btn" style={{ "--c": C.run } as React.CSSProperties} disabled={lock || !workable || mode !== "RUN"} onClick={() => update("FG")}>UPDATE FG<Key k="F" /></button>
+                        <button type="button" className="ws-btn" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock || !workable || mode !== "RUN"} onClick={() => update("NG")}>UPDATE NG<Key k="N" /></button>
+                        <button type="button" className="ws-btn" style={{ "--c": C.brk } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "BREAK")} onClick={toggleBreak}>{mode === "BREAK" ? "ทำงานต่อ" : "BREAK"}<Key k="B" /></button>
+                        <button type="button" className="ws-btn" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "REPAIR")} onClick={() => (mode === "REPAIR" ? finishRepair() : setRepairOpen(true))}>{mode === "REPAIR" ? "ซ่อมเสร็จ" : "แจ้งซ่อม"}<Key k="M" /></button>
+                        <button type="button" className="ws-btn col-span-2 sm:col-span-1" style={{ "--c": C.co } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "CHANGEOVER")} onClick={toggleCo}>{mode === "CHANGEOVER" ? "เปลี่ยนเสร็จ" : "เปลี่ยนรุ่น"}</button>
+                      </div>
+                    )}
+                    {sel && !workable && <p className="mt-3 text-[11px] font-bold" style={{ color: C.brk }}>การ์ดใบนี้ยังรอสั่งผลิต · เลือกการ์ดที่ &quot;พร้อมผลิต&quot; เพื่อเริ่มงาน</p>}
                   </div>
-                  <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
-                    {([["BREAK", live("BREAK"), C.brk], ["REPAIR", live("REPAIR"), C.repair], ["CHANGEOVER", live("CHANGEOVER"), C.co], ["LOST", live("IDLE"), C.idle]] as const).map(([l, v, c]) => (
-                      <div key={l} className="rounded-xl border border-line/60 bg-surface px-3 py-2">
-                        <p className="text-[10px] font-extrabold tracking-wide text-ink-soft">{l}</p>
-                        <p className="font-mono text-lg font-extrabold" style={{ color: c }}>{fmt(v)}</p>
+                </Card>
+
+                <Card title={`ประสิทธิภาพวันนี้ · ${point.code}`} bodyClass="space-y-4 p-4">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {([["ประสิทธิภาพเวลา", `${eff}%`, C.run], ["FG / NG (PCS)", `${n0(fg)} / ${n0(ng)}`, "var(--ink)"], ["YIELD", `${yld}%`, C.co], ["กล่องครบ", n0(st?.boxes ?? 0), C.run]] as const).map(([l, v, c]) => (
+                      <div key={l} className="rounded-xl border border-line/60 bg-surface-2 p-2.5">
+                        <p className="text-[10px] font-bold text-ink-soft">{l}</p>
+                        <p className="font-mono text-lg font-extrabold" style={{ color: c }}>{v}</p>
                       </div>
                     ))}
                   </div>
-                  {mode === "IDLE" ? (
-                    <button type="button" className="ws-btn is-solid mt-4 w-full" style={{ "--c": "var(--info)" } as React.CSSProperties} disabled={lock || !s.current} onClick={start}>
-                      START<Key k="F" />
-                    </button>
-                  ) : (
-                    <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-5">
-                      <button type="button" className="ws-btn" style={{ "--c": C.run } as React.CSSProperties} disabled={lock || !s.current || mode !== "RUN"} onClick={() => update("FG")}>UPDATE FG<Key k="F" /></button>
-                      <button type="button" className="ws-btn" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock || !s.current || mode !== "RUN"} onClick={() => update("NG")}>UPDATE NG<Key k="N" /></button>
-                      <button type="button" className="ws-btn" style={{ "--c": C.brk } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "BREAK")} onClick={toggleBreak}>{mode === "BREAK" ? "ทำงานต่อ" : "BREAK"}<Key k="B" /></button>
-                      <button type="button" className="ws-btn" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "REPAIR")} onClick={() => (mode === "REPAIR" ? finishRepair() : setRepairOpen(true))}>{mode === "REPAIR" ? "ซ่อมเสร็จ" : "แจ้งซ่อม"}<Key k="M" /></button>
-                      <button type="button" className="ws-btn col-span-2 lg:col-span-1" style={{ "--c": C.co } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "CHANGEOVER")} onClick={toggleCo}>{mode === "CHANGEOVER" ? "เปลี่ยนเสร็จ" : "เปลี่ยนรุ่น"}</button>
-                    </div>
-                  )}
-                  {s.order.plannedStart && seq === 1 && (
-                    <p className="mt-3 text-[11px] font-semibold text-ink-soft">แผนเริ่ม <span className="font-mono">{new Date(s.order.plannedStart).toLocaleString("th-TH", { hour12: false })}</span></p>
-                  )}
-                </div>
-              </Card>
-
-              <Card className="xl:col-span-2" title={`ประสิทธิภาพจุดที่ ${seq}`} bodyClass="space-y-4 p-4">
-                <div className="grid grid-cols-3 gap-2">
-                  {([["ประสิทธิภาพเวลา", `${eff}%`, C.run], ["FG / NG", `${n0(fg)} / ${n0(ng)}`, "var(--ink)"], ["YIELD", `${yld}%`, C.co]] as const).map(([l, v, c]) => (
-                    <div key={l} className="rounded-xl border border-line/60 bg-surface-2 p-2.5">
-                      <p className="text-[10px] font-bold text-ink-soft">{l}</p>
-                      <p className="font-mono text-lg font-extrabold" style={{ color: c }}>{v}</p>
-                    </div>
-                  ))}
-                </div>
-                <div>
-                  <p className="mb-2 text-[11px] font-bold text-ink-soft">สัดส่วนเวลาทั้งหมด</p>
                   <Donut parts={[{ label: "ผลิต", value: tRun, color: C.run }, { label: "พัก", value: tBrk, color: C.brk }, { label: "ซ่อม", value: tRep, color: C.repair }, { label: "เปลี่ยนรุ่น", value: tCo, color: C.co }, { label: "สูญเสีย", value: tIdle, color: C.idle }]} />
-                </div>
-                <div>
-                  <p className="mb-2 text-[11px] font-bold text-ink-soft">เวลาแยกประเภท</p>
-                  <Bars parts={[["ผลิต", tRun, C.run], ["พัก", tBrk, C.brk], ["ซ่อม", tRep, C.repair], ["เปลี่ยนรุ่น", tCo, C.co], ["สูญเสีย", tIdle, C.idle]].map(([l, v, c]) => ({ label: l as string, value: v as number, display: fmt(v as number), color: c as string }))} />
-                </div>
-                <div>
-                  <p className="mb-2 text-[11px] font-bold text-ink-soft">ผลผลิตทุกจุด (ใบที่ผ่าน)</p>
-                  <Bars parts={steps.map((x, i) => ({ label: `จุด ${x.seq}`, value: s.passedPerStep[i] ?? 0, display: `${s.passedPerStep[i] ?? 0}/${cards}`, color: "var(--info)" }))} />
-                </div>
-                <p className="text-[11px] font-bold text-ink-soft">รอบเวลาเฉลี่ยต่อใบ <span className="font-mono text-ink">{fmt(cycle)}</span></p>
-              </Card>
+                  <p className="text-[11px] font-bold text-ink-soft">รอบเวลาเฉลี่ยต่อชิ้น <span className="font-mono text-ink">{fmt(cycle)}</span></p>
+                </Card>
+              </div>
             </div>
           </Rise>
-        )}
-      </div>
+        </>
+      )}
 
       <Modal
         open={repairOpen}
@@ -422,7 +707,7 @@ export default function Workstation() {
           </>
         }
       >
-        <p className="mb-3 text-xs font-bold text-ink-soft">{step?.point} · {step?.zone}</p>
+        <p className="mb-3 text-xs font-bold text-ink-soft">{point.code} · {point.kind === "FINAL" ? "FINAL" : `ZONE ${point.zone}`}</p>
         <div className="grid grid-cols-2 gap-2">
           {REASONS.map((r) => (
             <button key={r} type="button" aria-pressed={reason === r} className="ws-btn text-left" style={{ "--c": reason === r ? C.repair : "var(--ink-soft)" } as React.CSSProperties} onClick={() => setReason(r)}>
@@ -430,10 +715,8 @@ export default function Workstation() {
             </button>
           ))}
         </div>
-        {reason === OTHER && (
-          <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="ระบุปัญหา..." maxLength={150} className="mt-3 h-12 w-full rounded-xl border border-line px-3 text-sm" />
-        )}
+        {reason === OTHER && <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="ระบุปัญหา..." maxLength={150} className="mt-3 h-12 w-full rounded-xl border border-line px-3 text-sm" />}
       </Modal>
-    </PageBody>
+    </div>,
   );
 }

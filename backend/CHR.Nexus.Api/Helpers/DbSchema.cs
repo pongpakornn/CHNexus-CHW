@@ -264,6 +264,10 @@ namespace Nexus.Helpers
         // script 105: Kanban › Workstation (StationState / WorkLogs / CardMoves)
         private static bool _workstation;
         public static bool HasWorkstation => _workstation || (_workstation = HasKanban && TableExists("Kanban.StationState") == true && TableExists("Kanban.WorkLogs") == true && TableExists("Kanban.CardMoves") == true);
+        // script 120: station login + box counting (StationAccounts / StationSessions / PointState / CardStepPcs)
+        private static bool _stationFloor;
+        public static bool HasStationFloor => _stationFloor || (_stationFloor = HasWorkstation && TableExists("Kanban.PointState") == true && TableExists("Kanban.StationAccounts") == true
+                                                                              && TableExists("Kanban.StationSessions") == true && TableExists("Kanban.CardStepPcs") == true);
         // script 106: PC › MIFC (Mifc.Charts / ChartHistories / Tools)
         private static bool _mifc;
         public static bool HasMifc => _mifc || (_mifc = TableExists("Mifc.Charts") == true && TableExists("Mifc.ChartHistories") == true && TableExists("Mifc.Tools") == true);
