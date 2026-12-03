@@ -303,17 +303,15 @@ export const MFG: SystemDef = {
         { href: "/mfg/planning", label: "Dashboard", title: "PRODUCTION PLANNING • DASHBOARD", icon: "/icons/Dashboard.png", caption: "Production Planning" },
         { href: "/mfg/planning/work-order", label: "Work Order", title: "PRODUCTION PLANNING • WORK ORDER", icon: "/icons/ForecastOrder.png" },
         { href: "/mfg/planning/downtime", label: "Machine Downtime", title: "PRODUCTION PLANNING • MACHINE DOWNTIME", icon: "/icons/64engine_motorFF.png" },
+        // 🏭 PRODUCTION + KANBAN (นนท์ 2026-12-03): same dropdown, a heading then the pages · one หน้างาน
+        { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", caption: "Production" },
+        { href: WORKSTATION_HREF, label: "หน้างาน", title: "PRODUCTION • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation" },
+        { href: "/mfg/kanban", label: "Dashboard", title: "KANBAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban", caption: "Kanban" },
+        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanban" },
+        { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanban" },
+        { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
       ],
     },
-    // 🏭 PRODUCTION + KANBAN (นนท์ 2026-12-03): no dropdowns - a heading (caption) then the pages, หน้างาน in both groups
-    { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", caption: "Production" },
-    { href: WORKSTATION_HREF, label: "หน้างาน", title: "PRODUCTION • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation" },
-    //   same page; ?type=kanban only keeps the Kanban entry highlighted when opened from here
-    { href: `${WORKSTATION_HREF}?type=kanban`, label: "หน้างาน", title: "KANBAN • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation", caption: "Kanban" },
-    { href: "/mfg/kanban", label: "Dashboard", title: "KANBAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban" },
-    { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanban" },
-    { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanban" },
-    { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
   ],
 };
 
