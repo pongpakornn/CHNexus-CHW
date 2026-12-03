@@ -35,6 +35,8 @@ export type RowCfg = {
   picked: ReadonlySet<number>;
   /** stock code when this stock is part of the coating flow (shows the status chips + FLOW button) */
   flow: string | null;
+  /** one-stock flow (STORE-OUTS): chips say รอส่ง / ส่งออก instead of the coating words */
+  flowSelf?: boolean;
 };
 
 // คำสั่งจากแถว -> หน้าตาราง (อ็อบเจกต์คงที่ ไม่ทำให้แถววาดใหม่)
@@ -136,7 +138,7 @@ export const ProductRow = memo(function ProductRow({
             </button>
             {cfg.flow && (
               <span className="mt-1 flex flex-wrap items-center gap-1">
-                <FlowChips p={p} code={cfg.flow} />
+                <FlowChips p={p} code={cfg.flow} self={cfg.flowSelf} />
                 <FlowButton onClick={() => act.flow(p)} />
               </span>
             )}

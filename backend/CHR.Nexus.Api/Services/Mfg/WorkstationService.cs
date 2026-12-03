@@ -6,7 +6,7 @@ using Nexus.Core;
 namespace Nexus.Services;
 
 // 🏭 PRODUCTION › หน้างาน (scripts 105 + 120, PLAN-production-floor.md S5 / S7) - one screen = one flow POINT (zone workstation or FINAL)
-//   1 Kanban card = 1 box = Orders.PerBox pcs · UPDATE FG +1 pc (CardStepPcs) · NG counted apart, never fills the box
+//   1 Kanban card = 1 box = Orders.PerBox pcs · UPDATE FG: FINAL +1 pc, in-line point = whole box in one press (CardStepPcs) · NG +1 with a reason (script 128), never fills the box
 //   box full -> card passes the step (StepIndex + 1) with Released = 0: it waits in the next STORE buffer (STORE-SUB / FG) or for สั่งผลิต
 //   (dispatch, MFG_KANBAN_ASSIGN) - it never jumps to the next workstation by itself
 //   mode time per point (PointState) -> WorkLogs when the mode is left · every write locks the point row first (UPDLOCK, HOLDLOCK)
@@ -31,6 +31,9 @@ public static class WsFlow
 
     /// <summary>machine a card works on at step s: the supervisor's assignment, else the step's fixed point</summary>
     public static string Effective(WsStep s, string assigned) => IsStore(s) ? null : assigned ?? Fixed(s);
+
+    /// <summary>pcs one FG press adds (นนท์ 2026-12-04): FINAL = 1 pc · in-line point = the rest of the box in one press</summary>
+    public static int FgAdd(WsPoint p, int perBox, int fg) => p.Kind == "FINAL" ? 1 : Math.Max(perBox - fg, 0);
 
     /// <summary>where a not-DONE card stands for point p: WORK (assigned here, released) · WAIT (assigned here, waits for สั่งผลิต) ·
     /// ASSIGN (step of p's zone, no machine yet - not workable) · BUFFER (in a STORE step whose next fixed point is p) · null = elsewhere</summary>
@@ -107,6 +110,7 @@ public sealed class WorkstationService
         public string Mode { get; set; }
         public DateTime ModeSince { get; set; }
         public string Reason { get; set; }
+        public int? ReasonId { get; set; }
         public int? CardId { get; set; }
         public int? OrderId { get; set; }
         public int? StepSeq { get; set; }
@@ -247,7 +251,7 @@ public sealed class WorkstationService
     }
 
     private static State ReadState(SqlConnection c, string code, IDbTransaction tx = null) =>
-        c.QuerySingle<State>($@"SELECT ISNULL(s.Mode, 'IDLE') AS Mode, ISNULL(s.ModeSince, GETDATE()) AS ModeSince, s.Reason, s.CardID AS CardId, s.OrderID AS OrderId, s.StepSeq,
+        c.QuerySingle<State>($@"SELECT ISNULL(s.Mode, 'IDLE') AS Mode, ISNULL(s.ModeSince, GETDATE()) AS ModeSince, s.Reason, s.ReasonID AS ReasonId, s.CardID AS CardId, s.OrderID AS OrderId, s.StepSeq,
                 GETDATE() AS Now
             FROM (SELECT 1 AS x) d LEFT JOIN Kanban.PointState s{(tx != null ? " WITH (UPDLOCK, HOLDLOCK)" : "")} ON s.PointCode = @code", new { code }, tx);
 
@@ -288,15 +292,28 @@ public sealed class WorkstationService
     }
 
     // ---------------------------------------------------------------- writes
-    private static void SetState(SqlConnection c, IDbTransaction tx, string code, string mode, DateTime now, string reason, int? cardId, int? orderId, int? seq, string uid) =>
-        c.Execute(@"UPDATE Kanban.PointState SET Mode = @mode, ModeSince = @now, Reason = @reason, CardID = @cardId,
+    private static void SetState(SqlConnection c, IDbTransaction tx, string code, string mode, DateTime now, string reason, int? cardId, int? orderId, int? seq, string uid, int? reasonId = null) =>
+        c.Execute(@"UPDATE Kanban.PointState SET Mode = @mode, ModeSince = @now, Reason = @reason, ReasonID = @reasonId, CardID = @cardId,
                         OrderID = ISNULL(@orderId, OrderID), StepSeq = ISNULL(@seq, StepSeq), UpdatedBy = @uid WHERE PointCode = @code",
-                  new { code, mode, now, reason, cardId, orderId, seq, uid }, tx);
+                  new { code, mode, now, reason, reasonId, cardId, orderId, seq, uid }, tx);
 
-    private static void Log(SqlConnection c, IDbTransaction tx, string code, int orderId, int seq, string kind, int seconds, int? cardId, string reason, WsActor a) =>
-        c.Execute(@"INSERT INTO Kanban.WorkLogs (OrderID, StepSeq, Kind, Seconds, CardID, Reason, CreatedBy, PointCode, OperatorID, StationUserID)
-                    VALUES (@orderId, @seq, @kind, @seconds, @cardId, @reason, @uid, @code, @op, @uid)",
-                  new { orderId, seq, kind, seconds, cardId, reason, uid = a.Uid, code, op = a.Operator }, tx);
+    private static void Log(SqlConnection c, IDbTransaction tx, string code, int orderId, int seq, string kind, int seconds, int? cardId, string reason, WsActor a, int? reasonId = null) =>
+        c.Execute(@"INSERT INTO Kanban.WorkLogs (OrderID, StepSeq, Kind, Seconds, CardID, Reason, ReasonID, CreatedBy, PointCode, OperatorID, StationUserID)
+                    VALUES (@orderId, @seq, @kind, @seconds, @cardId, @reason, @reasonId, @uid, @code, @op, @uid)",
+                  new { orderId, seq, kind, seconds, cardId, reason, reasonId, uid = a.Uid, code, op = a.Operator }, tx);
+
+    // ---------------------------------------------------------------- problem reasons (script 128, OEE "DOWN TIME" groups)
+    public sealed record WsReason(int Id, string Group, string Reason);
+    private const string ReasonSql = "SELECT ReasonID AS Id, GroupCode AS [Group], Reason FROM Kanban.ProblemReasons WHERE IsActive = 1 ";
+    private static bool _reasons;
+    public bool HasReasons()
+    {
+        if (_reasons) return true;
+        using var c = Conn();
+        return _reasons = c.ExecuteScalar<int>("SELECT CASE WHEN OBJECT_ID(N'Kanban.ProblemReasons', N'U') IS NOT NULL AND COL_LENGTH(N'Kanban.PointState', N'ReasonID') IS NOT NULL THEN 1 ELSE 0 END") == 1;
+    }
+    public List<WsReason> Reasons() { using var c = Conn(); return c.Query<WsReason>(ReasonSql + "ORDER BY GroupSort, SortOrder").ToList(); }
+    public WsReason Reason(int id) { using var c = Conn(); return c.QueryFirstOrDefault<WsReason>(ReasonSql + "AND ReasonID = @id", new { id }); }
 
     private static (WsCardRow Row, List<WsStep> Steps) LockCard(SqlConnection c, IDbTransaction tx, int cardId)
     {
@@ -327,10 +344,10 @@ public sealed class WorkstationService
         return idle;
     });
 
-    public sealed record UpdateResult(WsCardRow Card, int Seq, int Fg, int Ng, bool Complete, string Next, bool Duplicate);
+    public sealed record UpdateResult(WsCardRow Card, int Seq, int Fg, int Ng, bool Complete, string Next, bool Duplicate, int Pcs = 1);
 
-    /// <summary>UPDATE FG (+1 pc in the box) / NG (+1 apart) on a card of this point · same reqKey twice = counted once</summary>
-    public UpdateResult Update(WsPoint p, int cardId, string result, Guid? reqKey, WsActor a) => InTx((c, tx) =>
+    /// <summary>UPDATE FG (FINAL +1 pc · in-line point = rest of the box, WsFlow.FgAdd) / NG (+1 apart, with a reason) · same reqKey twice = counted once</summary>
+    public UpdateResult Update(WsPoint p, int cardId, string result, Guid? reqKey, WsActor a, int? reasonId = null) => InTx((c, tx) =>
     {
         var st = Lock(c, tx, p.Code);
         if (reqKey != null && c.ExecuteScalar<int>("SELECT COUNT(1) FROM Kanban.CardMoves WHERE ReqKey = @reqKey", new { reqKey }, tx) > 0)
@@ -347,14 +364,16 @@ public sealed class WorkstationService
         var (fg, ng) = c.QuerySingle<(int, int)>("SELECT FgPcs, NgPcs FROM Kanban.CardStepPcs WITH (UPDLOCK) WHERE CardID = @cardId AND StepSeq = @seq", new { cardId, seq }, tx);
         bool isFg = result == "FG";
         if (isFg && fg >= r.PerBox) throw new InvalidOperationException($"กล่องนี้ครบ {r.PerBox} ชิ้นแล้ว");
-        if (isFg) fg++; else ng++;
+        int pcs = isFg ? WsFlow.FgAdd(p, r.PerBox, fg) : 1;
+        if (isFg) fg += pcs; else ng++;
         bool complete = isFg && fg >= r.PerBox;
         c.Execute(@"UPDATE Kanban.CardStepPcs SET FgPcs = @fg, NgPcs = @ng, PointCode = @code, UpdatedAt = @now,
                         CompletedAt = CASE WHEN @complete = 1 THEN @now ELSE CompletedAt END WHERE CardID = @cardId AND StepSeq = @seq",
                   new { fg, ng, code = p.Code, now = st.Now, complete, cardId, seq }, tx);
-        c.Execute(@"INSERT INTO Kanban.CardMoves (CardID, OrderID, StepSeq, Result, CreatedBy, PointCode, OperatorID, StationUserID, ReqKey)
-                    VALUES (@cardId, @orderId, @seq, @result, @uid, @code, @op, @uid, @reqKey)",
-                  new { cardId, orderId = r.OrderId, seq, result, uid = a.Uid, code = p.Code, op = a.Operator, reqKey }, tx);
+        // one CardMoves row per piece: dashboard / board readers COUNT rows as pcs
+        c.Execute(@"INSERT INTO Kanban.CardMoves (CardID, OrderID, StepSeq, Result, CreatedBy, PointCode, OperatorID, StationUserID, ReqKey, ReasonID)
+                    SELECT TOP (@pcs) @cardId, @orderId, @seq, @result, @uid, @code, @op, @uid, @reqKey, @reasonId FROM sys.all_columns x CROSS JOIN sys.all_columns y",
+                  new { pcs, cardId, orderId = r.OrderId, seq, result, uid = a.Uid, code = p.Code, op = a.Operator, reqKey, reasonId = isFg ? null : reasonId }, tx);
         Log(c, tx, p.Code, r.OrderId, seq, "RUN", Sec(Max(st.ModeSince, st.Now.Date), st.Now), cardId, null, a);
         string next = null;
         if (complete)
@@ -376,19 +395,21 @@ public sealed class WorkstationService
             c.Execute("UPDATE Kanban.Cards SET Status = 'RUNNING', UpdatedAt = @now WHERE CardID = @cardId", new { now = st.Now, cardId }, tx);
             SetState(c, tx, p.Code, "RUN", st.Now, null, cardId, r.OrderId, seq, a.Uid);
         }
-        return new UpdateResult(r, seq, fg, ng, complete, next, false);
+        return new UpdateResult(r, seq, fg, ng, complete, next, false, pcs);
     });
 
     /// <summary>RUN -> BREAK / REPAIR / CHANGEOVER and back to RUN · logs the time of the mode left · returns (mode left, seconds)</summary>
-    public (string From, int Seconds) Mode(WsPoint p, string mode, string reason, WsActor a) => InTx((c, tx) =>
+    //   reason (script 128) kept on the point while the mode runs, written to WorkLogs when the mode is left
+    public (string From, int Seconds) Mode(WsPoint p, string mode, string reason, WsActor a, int? reasonId = null) => InTx((c, tx) =>
     {
         var st = Lock(c, tx, p.Code);
         bool ok = st.Mode == "RUN" ? SwitchModes.Contains(mode) : SwitchModes.Contains(st.Mode) && mode == "RUN";
         if (!ok) throw new InvalidOperationException(st.Mode == "IDLE" ? "กรุณากด START ก่อน" : $"เปลี่ยนสถานะจาก {st.Mode} เป็น {mode} ไม่ได้");
         if (st.OrderId is not int orderId || st.StepSeq is not int seq) throw new InvalidOperationException("กรุณากด START ก่อน");
         int sec = Sec(Max(st.ModeSince, st.Now.Date), st.Now);
-        Log(c, tx, p.Code, orderId, seq, st.Mode, sec, null, st.Mode == "REPAIR" ? st.Reason : null, a);
-        SetState(c, tx, p.Code, mode, st.Now, mode == "REPAIR" ? reason : null, st.CardId, null, null, a.Uid);
+        Log(c, tx, p.Code, orderId, seq, st.Mode, sec, null, st.Reason, a, st.ReasonId);
+        bool keep = mode != "RUN";
+        SetState(c, tx, p.Code, mode, st.Now, keep ? reason : null, st.CardId, null, null, a.Uid, keep ? reasonId : null);
         return (st.Mode, sec);
     });
 

@@ -32,6 +32,8 @@ export type Kanban = {
   target: number;
   auto: boolean;
   acc: number;
+  scanQty?: number; // script 129: part of acc added by STORE-FG OUT scans since the last CLEAR
+  clearedAt?: string | null; // last CLEAR
   used: number;
   updatedBy: string | null;
   updatedDate: string;
@@ -63,7 +65,7 @@ export type Order = {
   steps: Step[];
 };
 export type Receipt = { id: number; kanbanId: number; code: string; name: string; customer: string | null; perBox: number; qty: number; status: "WAITING" | "ORDERED"; orderId: number | null; isAuto: boolean; receivedBy: string | null; receivedAt: string };
-export type Scan = { id: number; kanbanId: number; code: string; name: string; qty: number; ref: string | null; by: string | null; at: string };
+export type Scan = { id: number; kanbanId: number; code: string; name: string; qty: number; ref: string | null; by: string | null; at: string; source?: string | null };
 export type Stuck = { id: number; code: string; partA: string | null; seq: number; total: number; point: string; zone: string; minutes: number };
 export type Machine = { zone: string; code: string; name: string | null; type: string };
 /** Zone & Workstation Information (script 74): zone + its workstations · active workstations */

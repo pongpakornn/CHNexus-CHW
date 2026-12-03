@@ -271,6 +271,29 @@ public sealed class KanbanController : AppController
         catch (Exception ex) { return Fail(ex, "ลบไม่สำเร็จ"); }
     }
 
+    // CLEAR (script 129): total restarts at 0 by a marker row, history stays · same right as the manual ADD · id 0 = every Kanban with a total
+    [HttpPost("kanbans/{id:int}/clear")]
+    public IActionResult Clear(int id)
+    {
+        if (Guard(Me?.CanAddKanban == true) is { } g) return g;
+        try
+        {
+            var list = id == 0 ? _svc.Kanbans().Where(k => k.Acc != 0).ToList() : new[] { _svc.Kanban(id) }.Where(k => k != null).ToList();
+            if (id != 0 && list.Count == 0) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
+            int n = 0, pcs = 0;
+            foreach (var k in list)
+            {
+                int q = _svc.Clear(k.Id, Uid);
+                if (q == 0) continue;
+                n++; pcs += q;
+                LogService.WriteLog(Uid, "KANBAN_ACC_CLEAR", $"Kanban: {k.Code} | Cleared {q} (accumulated -> 0)", k.Code);
+            }
+            return Ok(new { message = n == 0 ? "ไม่มียอดสะสมให้ล้าง" : id == 0 ? $"ล้างยอดสะสม {n:N0} Kanban ({pcs:N0} ชิ้น) แล้ว" : $"ล้างยอดสะสม {list[0].Code} ({pcs:N0} ชิ้น) แล้ว" });
+        }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        catch (Exception ex) { return Fail(ex, "ล้างยอดสะสมไม่สำเร็จ"); }
+    }
+
     public sealed record ReceiveRequest(int KanbanId, int Qty);
 
     [HttpPost("receipts")]

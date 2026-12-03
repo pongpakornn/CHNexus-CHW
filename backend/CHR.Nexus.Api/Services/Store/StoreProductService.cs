@@ -34,11 +34,13 @@ namespace Nexus.Services
         private static string OtherSrcApply => Nexus.Helpers.DbSchema.HasTransferScanTx
             ? " OUTER APPLY (SELECT TOP 1 1 AS o FROM Nexus.StockTransfers st WHERE st.ScanTransactionID = t.TransactionID AND st.FromStockID <> @fa) os"
             : " OUTER APPLY (SELECT CAST(NULL AS INT) AS o) os";
+        //    one-stock flow (script 131, @fa = @fb, e.g. STORE-OUTS): "done" = RETURN scans at the same stock instead of IN at the next one
+        internal const string FlowDoneSql = "StockID = @fb AND ((@fa <> @fb AND TransactionType = 'IN' AND os.o IS NULL) OR (@fa = @fb AND TransactionType = 'RETURN'))";
         private static string FlowSumsSql => @"SELECT PartID,
                 SUM(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN Quantity ELSE 0 END) AS OutFirst,
-                SUM(CASE WHEN StockID = @fb AND TransactionType = 'IN' AND os.o IS NULL THEN Quantity ELSE 0 END) AS InNext
+                SUM(CASE WHEN " + FlowDoneSql + @" THEN Quantity ELSE 0 END) AS InNext
             FROM Nexus.ScanTransactions t" + OtherSrcApply + @"
-            WHERE ISNULL(IsCancelled, 0) = 0 AND ((StockID = @fa AND TransactionType = 'OUT') OR (StockID = @fb AND TransactionType = 'IN'))
+            WHERE ISNULL(IsCancelled, 0) = 0 AND ((StockID = @fa AND TransactionType = 'OUT') OR (StockID = @fb AND TransactionType IN ('IN', 'RETURN')))
             GROUP BY PartID";
 
         // stock id of the NEXT stock when this stock starts a flow (FlowTo), else 0
@@ -85,7 +87,7 @@ namespace Nexus.Services
                 }
                 decimal atFirst = 0, outFirst = 0, inNext = 0;
                 DateTime? lastIn = null, lastOut = null, lastDone = null;
-                const string ret = "StockID = @fb AND TransactionType = 'IN' AND os.o IS NULL";   // same rule as FlowSumsSql: IN cut from another stock is not a return
+                const string ret = FlowDoneSql;   // same rule as FlowSumsSql: IN cut from another stock is not a return · one-stock flow = RETURN
                 using (var c = new SqlCommand(@"
                     SELECT ISNULL((SELECT SUM(Quantity) FROM Nexus.PartStocks WHERE StockID = @fa AND PartID = @p), 0),
                            ISNULL(SUM(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN Quantity END), 0),
@@ -117,7 +119,7 @@ namespace Nexus.Services
             }
         }
 
-        internal static (int Stage, decimal Sent, decimal Done) FlowOf(decimal atFirst, decimal outFirst, decimal inNext)
+        public static (int Stage, decimal Sent, decimal Done) FlowOf(decimal atFirst, decimal outFirst, decimal inNext)
         {
             decimal sent = Math.Max(0, outFirst - inNext);
             return (atFirst > 0 ? 1 : sent > 0 ? 2 : 3, sent, inNext);
@@ -217,6 +219,10 @@ namespace Nexus.Services
                     FROM Nexus.vw_StorePcLive"
                 : @"SELECT COUNT(*), CHECKSUM_AGG(CHECKSUM(ps.PartID, ps.Quantity, ps.BoxQuantity, ps.MaxQuantity, ps.MinQuantity, ps.Remark, ps.IsShow, p.PackSize, p.IsActive))
                     FROM Nexus.PartStocks ps JOIN Nexus.Parts p ON p.PartID = ps.PartID WHERE ps.StockID IN (@stk, @partner)";
+            // one-stock flow: a RETURN scan does not change PartStocks -> watch those scans too (a 2nd token part)
+            if (!stock.IsMain && !stock.IsLiveView && stock.IsSelfFlow)
+                sql += @" UNION ALL SELECT COUNT(*), CHECKSUM_AGG(CHECKSUM(TransactionID, Quantity, IsCancelled))
+                    FROM Nexus.ScanTransactions WHERE StockID = @stk AND TransactionType = 'RETURN'";
             using (var conn = new SqlConnection(GlobalConfig.ConnStr))
             using (var cmd = new SqlCommand(sql, conn) { CommandTimeout = 10 })   // ช้าเกิน 10 วิ = ข้ามรอบ
             {
@@ -224,7 +230,11 @@ namespace Nexus.Services
                 cmd.Parameters.AddWithValue("@partner", stock.IsMain || stock.IsLiveView ? 0 : FlowPartnerId(stock));   // 0 = no flow partner
                 conn.Open();
                 using (var r = cmd.ExecuteReader())
-                    return r.Read() ? $"{r.GetInt32(0)}|{(r.IsDBNull(1) ? 0 : r.GetInt32(1))}" : "";
+                {
+                    var parts = new List<string>();
+                    while (r.Read()) parts.Add($"{r.GetInt32(0)}|{(r.IsDBNull(1) ? 0 : r.GetInt32(1))}");
+                    return string.Join("|", parts);   // one row = same token as before
+                }
             }
         }
 
@@ -255,7 +265,7 @@ namespace Nexus.Services
             var list = QueryMinimalUpdates("Nexus.vw_StockMonitoring", stock.StkId, null, stock.AllowDecimal, stock.MaxMinDecimal);
             int first = FlowNextId(stock) > 0 ? stock.StkId : FlowPartnerId(stock);
             int next = FlowNextId(stock) > 0 ? FlowNextId(stock) : stock.StkId;
-            if (list.Count == 0 || first == 0 || next == 0 || first == next) return list;
+            if (list.Count == 0 || first == 0 || next == 0) return list;   // first == next = one-stock flow (script 131)
             using (var conn = new SqlConnection(GlobalConfig.ConnStr))
             {
                 conn.Open();

@@ -60,6 +60,8 @@ namespace Nexus.Models
         private string _partA;
         public string PartA { get => _partA; set { _partA = value; OnPropertyChanged(); } }
         private string _partB;
+        public int? Stroke { get; set; }      // Nexus.Parts.Stroke (130)
+        public int? StrokePcs { get; set; }   // Nexus.Parts.StrokePcs: pieces made by Stroke press strokes
         public string PartB { get => _partB; set { _partB = value; OnPropertyChanged(); } }   // PART B (Nexus.Parts.PartB)
 
         // 🧲 Coil ที่อยู่ในคลังตอนนี้ (ทะเบียน Coil) - แสดงอย่างเดียว: Master Coil / เลข Coil ลูก

@@ -204,6 +204,16 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act, slots, n
     scrollToSlot(scroller.current, target, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day]);
+  // the axis grew / shrank at its start (an earlier card came or went): keep the same times on screen (no jump)
+  const firstSlot = useRef({ t: slots[0], day });
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const old = firstSlot.current;
+    firstSlot.current = { t: slots[0], day };
+    if (old.day !== day) return; // another day: the [day] effect above already placed it
+    const th = el?.querySelector<HTMLElement>("th[data-slot]");
+    if (el && th && old.t != null && old.t !== slots[0]) el.scrollLeft += ((old.t - slots[0]) / SLOT) * th.offsetWidth;
+  }, [slots, day]);
 
   return (
     <section className="kbb-zone">
@@ -258,6 +268,15 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act, slots, n
     </section>
   );
 });
+
+/** nearest scrolling ancestor (the app's main panel) or the page itself */
+function scrollParent(el: HTMLElement | null): HTMLElement {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return (document.scrollingElement as HTMLElement) ?? document.documentElement;
+}
 
 /** scroll one zone table so the slot is the first column after the sticky MACHINE column */
 function scrollToSlot(el: HTMLElement | null, t: number, smooth = true) {
@@ -364,8 +383,17 @@ export default function KanbanBoard() {
     const id = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(id);
   }, []);
-  // NOW only when this device's clock is inside the board's day (near midnight / clock skew = no NOW column)
-  const nowSlot = today && slotOf(now) >= dayStart(day) && slotOf(now) < dayStart(day) + 48 * SLOT ? slotOf(now) : null;
+  // today's board always has NOW (also when this device passed midnight before the server answered with the new day)
+  const nowSlot = today ? slotOf(now) : null;
+  // midnight: a board left open on "today" reloads itself into the new day (นนท์ 2026-12-04: opened at 00:30 and saw 16:00)
+  //   once per 30-s tick at most (a device clock ahead of the server must not hammer the API)
+  const rolled = useRef(0);
+  useEffect(() => {
+    if (date || !data?.today || data.date === new Date(now).toLocaleDateString("sv-SE") || rolled.current === now) return;
+    rolled.current = now;
+    const t = setTimeout(load, 0);
+    return () => clearTimeout(t);
+  }, [now, date, data, load]);
 
   // zones that have cards (or the picked zone) · BY GROUP = sections per GROUP, BY ZONE = one section per zone
   const blocks = useMemo(() => {
@@ -380,19 +408,89 @@ export default function KanbanBoard() {
       .map((z) => ({ z, cards: m.get(z.code) ?? [] }));
   }, [data, zone, by]);
 
-  // one time axis for every zone: the day's cards (+ NOW -2 h .. +6 h today, 08:00-17:00 another day), inside the day
+  // one time axis for every zone
+  //   today = the whole day + open cards of up to one day back (scroll left to see them) + NOW · the start stays put while time passes (no jumps)
+  //   another day = 08:00-17:00 + that day's cards, inside the day
   const slots = useMemo(() => {
     const d0 = dayStart(day);
-    const ts = blocks.flatMap((b) => b.cards).filter((c) => c.plannedStart).map((c) => slotOf(new Date(c.plannedStart!).getTime()));
-    let a = Math.min(...ts, nowSlot != null ? nowSlot - 4 * SLOT : d0 + 16 * SLOT);
-    let z = Math.max(...ts, nowSlot != null ? nowSlot + 12 * SLOT : d0 + 34 * SLOT);
-    a = Math.max(d0, a);
-    z = Math.min(d0 + 47 * SLOT, Math.max(a, z));
+    const ts = blocks.flatMap((b) => b.cards).map((c) => (c.plannedStart ? slotOf(new Date(c.plannedStart).getTime()) : NaN)).filter(Number.isFinite);
+    let a: number, z: number;
+    if (nowSlot != null) {
+      a = Math.max(d0 - 48 * SLOT, Math.min(d0, nowSlot, ...ts));
+      z = Math.max(d0 + 47 * SLOT, nowSlot + 4 * SLOT); // later cards sit in the last column
+    } else {
+      a = Math.max(d0, Math.min(d0 + 16 * SLOT, ...ts));
+      z = Math.min(d0 + 47 * SLOT, Math.max(a, d0 + 34 * SLOT, ...ts));
+    }
     return Array.from({ length: (z - a) / SLOT + 1 }, (_, i) => a + i * SLOT);
   }, [blocks, day, nowSlot]);
-  const toNow = () => {
-    if (nowSlot != null) document.querySelectorAll<HTMLElement>(".kbt-scroll").forEach((el) => scrollToSlot(el, nowSlot));
+  const toNow = useCallback((smooth = true) => {
+    if (nowSlot != null) document.querySelectorAll<HTMLElement>(".kbt-scroll").forEach((el) => scrollToSlot(el, nowSlot, smooth));
+  }, [nowSlot]);
+
+  // 🔁 SHOW (TV monitor, like Store SHOW PRODUCTION): every zone follows NOW + the page glides down through the zones and starts over
+  //    wheel / touch / key = pause 5 s · remembered on this device
+  const [show, setShow] = useState(() => {
+    try {
+      return localStorage.getItem("kbb.show") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const flipShow = (v: boolean) => {
+    setShow(v);
+    try {
+      localStorage.setItem("kbb.show", v ? "1" : "0");
+    } catch {}
   };
+  useEffect(() => {
+    if (show && today) toNow();
+  }, [show, today, toNow]);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const ready = !!data;
+  useEffect(() => {
+    if (!show || !ready) return;
+    const sc = scrollParent(pageRef.current);
+    let pause = performance.now() + 1500;
+    let pos = sc.scrollTop;
+    let last = performance.now();
+    let raf = 0;
+    const hold = () => {
+      pause = performance.now() + 5000;
+    };
+    const opts = { passive: true } as const;
+    sc.addEventListener("wheel", hold, opts);
+    sc.addEventListener("touchstart", hold, opts);
+    sc.addEventListener("pointerdown", hold, opts);
+    window.addEventListener("keydown", hold);
+    const step = (t: number) => {
+      const dt = Math.min(100, t - last);
+      last = t;
+      if (t < pause) pos = sc.scrollTop;
+      else {
+        const end = sc.scrollHeight - sc.clientHeight;
+        if (end <= 1) pos = 0;
+        else if (pos >= end - 1) {
+          // bottom: wait, then back to the top
+          pos = 0;
+          pause = t + 4000;
+          sc.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          pos = Math.min(end, pos + dt * 0.03); // 30 px / s
+          sc.scrollTop = pos;
+        }
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(raf);
+      sc.removeEventListener("wheel", hold);
+      sc.removeEventListener("touchstart", hold);
+      sc.removeEventListener("pointerdown", hold);
+      window.removeEventListener("keydown", hold);
+    };
+  }, [show, ready]);
 
   const sections = useMemo(() => {
     if (by === "zone") return blocks.map((b) => ({ key: b.z.code, title: null as string | null, items: [b] }));
@@ -411,7 +509,7 @@ export default function KanbanBoard() {
       {!data ? (
         err ? <Empty>{err}</Empty> : <Loading />
       ) : (
-        <div className="flex flex-col gap-4">
+        <div ref={pageRef} className="flex flex-col gap-4">
           <Rise>
             <div className="kbb-tools">
               <div className="flex gap-2" role="group" aria-label="จัดกลุ่ม">
@@ -436,10 +534,17 @@ export default function KanbanBoard() {
               <span className={`kbb-badge ${today ? "" : "is-past"}`}>{today ? "LIVE · TODAY" : `ย้อนหลัง · ดูอย่างเดียว · ${dateLabel}`}</span>
               <span className="ml-auto flex flex-wrap items-center justify-end gap-2 text-[12px] font-extrabold text-ink-soft">
                 {today && (
-                  <button type="button" className="kbb-btn" onClick={toNow} title="เลื่อนทุกตารางไปช่วงเวลาปัจจุบัน">
+                  <button type="button" className="kbb-btn" onClick={() => toNow()} title="เลื่อนทุกตารางไปช่วงเวลาปัจจุบัน">
                     ● NOW
                   </button>
                 )}
+                <button type="button" onClick={() => flipShow(!show)} className="kbb-show" aria-pressed={show} title="โหมดจอมอนิเตอร์: ตารางตามเวลาปัจจุบัน + เลื่อนหน้าลงวนอัตโนมัติ (หมุนล้อ / แตะ = หยุด 5 วินาที)">
+                  SHOW
+                  <span className={`kbb-sw ${show ? "is-on" : ""}`}>
+                    <i />
+                    <b>{show ? "ON" : "OFF"}</b>
+                  </span>
+                </button>
                 <span className="kbb-clock">
                   DATE : <Clock />
                 </span>

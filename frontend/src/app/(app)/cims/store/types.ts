@@ -26,6 +26,10 @@ export type Stock = {
   /** coating flow: next / previous stock code (COAT -> ZINC); null = not part of a flow */
   flowTo?: string | null;
   flowFrom?: string | null;
+  /** one-stock flow (script 131, STORE-OUTS): FlowTo = own code · IN = waiting · OUT = sent · RETURN = ready */
+  isSelfFlow?: boolean;
+  /** MANAGE STOCK menus of this stock (script 131): null = default (coil stock: all · other: none) */
+  manageMenus?: string | null;
   cardStyle: string;
   coilRowColumns: string | null;
   columnOrder: string | null;

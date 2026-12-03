@@ -8,6 +8,7 @@ import { Select } from "@/components/dropdowns/Select";
 import { Checkbox } from "@/components/forms/Checkbox";
 import { CountUp, Reveal } from "@/components/motion/Reveal";
 import { today } from "@/lib/format";
+import { api } from "@/lib/api";
 import { BREAKS, PLANNERS, fromIso, hm, planning, toIso, usePlanning, type Downtime, type WorkOrder } from "./store";
 import "./planning.css";
 
@@ -37,7 +38,25 @@ export default function PlanningDashboard() {
   const [to, setTo] = useState(() => plusDays(today(), 3));
   const [machines, setMachines] = useState<string[]>([]); // [] = ALL
   const [planner, setPlanner] = useState("");
-  const [applied, setApplied] = useState(() => ({ from: today(), to: plusDays(today(), 3), machines: [] as string[], planner: "" }));
+  // MACHINE GROUP = machine name in Machine Information (นนท์ 2026-12-04: press machines first) · "" = ALL
+  const [mlist, setMlist] = useState<{ code: string; group: string }[]>([]);
+  const [group, setGroup] = useState("");
+  const [applied, setApplied] = useState(() => ({ from: today(), to: plusDays(today(), 3), machines: [] as string[], planner: "", group: "" }));
+  useEffect(() => {
+    api<{ code: string; group: string }[]>("/master/machines/plan")
+      .then((r) => {
+        setMlist(r);
+        const press = [...new Set(r.map((m) => m.group))].find((g) => /press|ปั๊ม/i.test(g)) ?? "";
+        setGroup(press);
+        setApplied((a) => ({ ...a, group: press }));
+      })
+      .catch(() => setMlist([]));
+  }, []);
+  const groupOpts = useMemo(() => [{ value: "", label: "ALL" }, ...[...new Set(mlist.map((m) => m.group))].sort().map((g) => ({ value: g, label: `${g} (${mlist.filter((m) => m.group === g).length})` }))], [mlist]);
+  const inGroup = useMemo(() => {
+    const m = new Map(mlist.map((x) => [x.code, x.group]));
+    return (code: string, g: string) => !g || m.get(code) === g;
+  }, [mlist]);
   const [now, setNow] = useState<Date | null>(null);
   const [msOpen, setMsOpen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -65,7 +84,10 @@ export default function PlanningDashboard() {
   const RW = days.length * 48 * CW;
   const px = (iso: string) => ((fromIso(iso).getTime() - t0) / 60_000 / 30) * CW;
 
-  const allCodes = useMemo(() => [...new Set([...st.machines.map((m) => m.code), ...st.orders.map((o) => o.machine), ...st.downtimes.map((d) => d.machine)])].sort(), [st]);
+  const allCodes = useMemo(
+    () => [...new Set([...mlist.map((m) => m.code), ...st.machines.map((m) => m.code), ...st.orders.map((o) => o.machine), ...st.downtimes.map((d) => d.machine)])].filter((c) => inGroup(c, group)).sort(),
+    [st, mlist, group, inGroup],
+  );
   const groups: Group[] = useMemo(() => {
     const inRange = (a: string, b: string) => fromIso(a).getTime() < t1 && fromIso(b).getTime() > t0;
     const by = new Map<string, Group>();
@@ -74,13 +96,14 @@ export default function PlanningDashboard() {
       if (!x) by.set(m, (x = { machine: m, orders: [], dts: [] }));
       return x;
     };
-    const okM = (m: string) => !applied.machines.length || applied.machines.includes(m);
+    const okM = (m: string) => inGroup(m, applied.group) && (!applied.machines.length || applied.machines.includes(m));
     // นนท์ 2026-11-30: one row per machine of the system (display only) - a machine with no plan in the range still shows as an empty row
+    for (const m of mlist) if (okM(m.code)) g(m.code);
     for (const m of st.machines) if (okM(m.code)) g(m.code);
     for (const o of st.orders) if (okM(o.machine) && (!applied.planner || o.planner === applied.planner) && inRange(o.setupStart ?? o.start, o.end)) g(o.machine).orders.push(o);
     for (const d of st.downtimes) if (okM(d.machine) && inRange(d.begin, d.end)) g(d.machine).dts.push(d);
     return [...by.values()].sort((a, b) => a.machine.localeCompare(b.machine)).map((x) => ({ ...x, orders: x.orders.sort((p, q) => p.start.localeCompare(q.start)) }));
-  }, [st, applied, t0, t1]);
+  }, [st, mlist, inGroup, applied, t0, t1]);
 
   const woCount = groups.reduce((s, g) => s + g.orders.length, 0);
   const qty = groups.reduce((s, g) => s + g.orders.reduce((a, o) => a + o.qty, 0), 0);
@@ -131,7 +154,7 @@ export default function PlanningDashboard() {
   };
 
   const msLabel = machines.length === 0 ? "ALL" : machines.length <= 2 ? machines.join(", ") : `${machines.length} MACHINES`;
-  const noMachines = st.machines.length === 0 && st.orders.length === 0 && st.downtimes.length === 0;
+  const noMachines = mlist.length === 0 && st.machines.length === 0 && st.orders.length === 0 && st.downtimes.length === 0;
 
   return (
     <PageBody>
@@ -141,6 +164,10 @@ export default function PlanningDashboard() {
           <div className="pg-fl">
             <b>DATE RANGE</b>
             <DateRange from={from} to={to} quick={false} onChange={(a, b) => (setFrom(a), setTo(b))} />
+          </div>
+          <div className="pg-fl w-[240px]">
+            <b>MACHINE GROUP</b>
+            <Select value={group} onChange={(v) => (setGroup(v), setMachines([]))} ariaLabel="MACHINE GROUP" options={groupOpts} />
           </div>
           <div className="pg-fl pg-ms" ref={msRef}>
             <b>MACHINE(S)</b>
@@ -162,7 +189,7 @@ export default function PlanningDashboard() {
             <b>PLANNER</b>
             <Select value={planner} onChange={setPlanner} ariaLabel="PLANNER" options={[{ value: "", label: "ALL" }, ...PLANNERS.map((p) => ({ value: p, label: p }))]} />
           </div>
-          <button type="button" className="cta-btn is-purple" onClick={() => setApplied({ from, to, machines, planner })}>
+          <button type="button" className="cta-btn is-purple" onClick={() => setApplied({ from, to, machines, planner, group })}>
             SEARCH
           </button>
         </div>

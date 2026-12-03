@@ -1,0 +1,43 @@
+using Nexus.Models;
+using Nexus.Services;
+using Xunit;
+
+namespace CHR.Nexus.Api.Tests;
+
+// PLAN-1204 S7 (MANAGE STOCK menus per stock) + S8 (one-stock flow STORE-OUTS), script 131
+public class StockManageFlowTests
+{
+    private static StockModel Coil(string menus = null) => new() { Code = "STORE-MAT", CountCoil = true, ShowManageStock = true, ManageMenus = menus };
+    private static StockModel Plain(string menus = null) => new() { Code = "STORE-SUB", CountCoil = false, ShowManageStock = true, ManageMenus = menus };
+
+    // MAT / PANTA (NULL) = every menu, exactly as before
+    [Fact] public void Coil_stock_null_has_all_menus() => Assert.Equal(StockModel.ManageMenuKeys, Coil().ManageMenusOn);
+    // other stocks: nothing until EDIT STOCK turns menus on
+    [Fact] public void Plain_stock_null_has_none() => Assert.Empty(Plain().ManageMenusOn);
+    // ADD MASTER COIL (and the coil-only ADJUST / HISTORY) never on a stock that does not count coils
+    [Fact] public void Plain_stock_never_gets_coil_menus() => Assert.Equal(new[] { "HIDE" }, Plain("ADD,ADJUST,HIDE,HISTORY").ManageMenusOn);
+    [Fact] public void Disabled_menu_is_rejected() { var s = Coil("HIDE,HISTORY"); Assert.False(s.ManageAllows("ADD")); Assert.True(s.ManageAllows("HIDE")); }
+    [Fact] public void Master_switch_off_closes_everything() { var s = Coil(); s.ShowManageStock = false; Assert.Empty(s.ManageMenusOn); }
+    [Fact] public void Default_list_is_stored_as_null() => Assert.Null(StockModel.NormManageMenus("HISTORY,ADD,HIDE,ADJUST", true));
+    [Fact] public void Plain_stock_hide_is_stored() => Assert.Equal("HIDE", StockModel.NormManageMenus("ADD,HIDE", false));
+    [Fact] public void Plain_stock_nothing_is_null() => Assert.Null(StockModel.NormManageMenus("ADD", false));
+    [Fact] public void Coil_stock_none_is_empty_not_null() => Assert.Equal("", StockModel.NormManageMenus("", true));
+
+    // one-stock flow: FlowTo = own code; RETURN there keeps the stock (record-only), COAT / ZINC RETURN as before
+    [Fact] public void Self_flow_detected() => Assert.True(new StockModel { Code = "STORE-OUTS", FlowTo = "store-outs" }.IsSelfFlow);
+    [Fact] public void Coat_is_not_self_flow() => Assert.False(new StockModel { Code = "STORE-COAT", FlowTo = "STORE-ZINC" }.IsSelfFlow);
+    [Fact] public void Return_keeps_stock_only_on_self_flow()
+    {
+        Assert.True(ScanService.ReturnKeepsStock(new StockModel { Code = "STORE-OUTS", FlowTo = "STORE-OUTS" }, "RETURN"));
+        Assert.False(ScanService.ReturnKeepsStock(new StockModel { Code = "STORE-OUTS", FlowTo = "STORE-OUTS" }, "IN"));
+        Assert.False(ScanService.ReturnKeepsStock(new StockModel { Code = "STORE-COAT", FlowTo = "STORE-ZINC" }, "RETURN"));
+    }
+
+    // stage rule (same for COAT and OUTS): IN 10, OUT 6, RETURN 4 -> waiting 4, sent 2, done 4, stage 1 (still has รอส่ง)
+    [Fact] public void Self_flow_stages()
+    {
+        Assert.Equal((1, 2m, 4m), StoreProductService.FlowOf(4, 6, 4));
+        Assert.Equal((2, 2m, 4m), StoreProductService.FlowOf(0, 6, 4));   // all sent, 2 still out
+        Assert.Equal((3, 0m, 6m), StoreProductService.FlowOf(0, 6, 6));   // all back = พร้อมใช้งาน, flow ends
+    }
+}

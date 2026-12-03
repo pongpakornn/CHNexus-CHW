@@ -394,8 +394,8 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     setForm({ ...formOf(p) });
     setCoilText(null);
     try {
-      const d = await api<{ partWeight: number | null; steelForm?: string | null; unit?: string | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
-      setForm((f) => (f.partCode === p.partCode ? { ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", unit: d.unit ?? "", cf: { ...(d.cf ?? {}) } } : f));
+      const d = await api<{ partWeight: number | null; steelForm?: string | null; unit?: string | null; stroke?: number | null; strokePcs?: number | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
+      setForm((f) => (f.partCode === p.partCode ? { ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", unit: d.unit ?? "", stroke: d.stroke == null ? "" : String(d.stroke), strokePcs: d.strokePcs == null ? "" : String(d.strokePcs), cf: { ...(d.cf ?? {}) } } : f));
     } catch {
       /* ใช้ข้อมูลจากรายการแนะนำ */
     }
@@ -411,34 +411,15 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     const f = document.getElementById("reg-form");
     if (f && f.getBoundingClientRect().top < 0) f.scrollIntoView({ behavior: "smooth", block: "start" });
     try {
-      const d = await api<{ stockIds: number[]; coilText: string | null; partWeight: number | null; steelForm?: string | null; unit?: string | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
+      const d = await api<{ stockIds: number[]; coilText: string | null; partWeight: number | null; steelForm?: string | null; unit?: string | null; stroke?: number | null; strokePcs?: number | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
       setInMain(p.isShowMain);
       setOthers(d.stockIds);
       setCoilText(d.coilText);
-      setForm((f) => ({ ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", unit: d.unit ?? "", cf: { ...(d.cf ?? {}) } }));
+      setForm((f) => ({ ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", unit: d.unit ?? "", stroke: d.stroke == null ? "" : String(d.stroke), strokePcs: d.strokePcs == null ? "" : String(d.strokePcs), cf: { ...(d.cf ?? {}) } }));
     } catch {
       /* แสดงข้อมูลได้แม้โหลดคลังไม่สำเร็จ */
     }
   }
-
-  async function changeFilter(v: number | null) {
-    if (!editId && !viewId && v != null) {
-      setFormStk(v);
-      const s = meta?.stocks.find((x) => x.stkId === v);
-      if (s?.canAdd) {
-        setInMain(s.isMain);
-        setOthers(s.isMain ? [] : [s.stkId]);
-      }
-    }
-    setEdpOnly(false);
-    setGrp("");
-    setFilter(v);
-    setPage(0);
-    setCoils({});
-    api("/products/filter", { method: "POST", body: v }).catch(() => {});
-  }
-
-
 
   async function save(isEdit: boolean) {
     if (form.packSize.trim() && !/^\d+$/.test(form.packSize.trim())) return toast.show("WARNING", "PACKING ต้องเป็นตัวเลขเท่านั้นครับ", "warn");
@@ -448,7 +429,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
       // ➕ ส่งเฉพาะช่องเพิ่มเองที่อยู่ในฟอร์มของคลังนี้ (ช่องอื่นของสินค้าไม่แตะ) · ว่าง = ล้างค่า
       const cf = Object.fromEntries(fieldKeys.filter((k) => k.startsWith("CF") && cfDefs.some((d) => d.key === k)).map((k) => [k, form.cf[k] ?? ""]));
       // no PRODUCT CODE = "-" (นนท์ 2026-12-01; the part is told apart by PART A / PART B)
-      const body = { ...form, partCode: form.partCode.trim() || "-", cf, partWeight: showPartWeight ? form.partWeight : undefined, steelForm: coilForm && meta?.hasSteelForm ? form.steelForm : undefined, unit: meta?.hasPartUnit ? form.unit : undefined, inMain, otherStockIds: others, filterStkId: filter, oldCode };
+      const body = { ...form, partCode: form.partCode.trim() || "-", cf, partWeight: showPartWeight ? form.partWeight : undefined, steelForm: coilForm && meta?.hasSteelForm ? form.steelForm : undefined, unit: meta?.hasPartUnit ? form.unit : undefined, stroke: meta?.hasPartStroke ? form.stroke : undefined, strokePcs: meta?.hasPartStroke ? form.strokePcs : undefined, inMain, otherStockIds: others, filterStkId: filter, oldCode };
       const r = await api<{ message: string; deduct?: DeductMore | null }>(isEdit ? `/products/${editId}` : "/products", { method: isEdit ? "PUT" : "POST", body });
       if (r.message.includes("⚠")) await dlg.alert({ title: isEdit ? "SAVE CHANGES" : "REGISTER", message: r.message, tone: "warn" });
       else toast.show(isEdit ? "SAVE CHANGES" : "REGISTER", r.message, "ok");
@@ -619,6 +600,10 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
         return <td key={c} className="text-right">{p.packSize}</td>;
       case "BIN":
         return <td key={c}>{p.location}</td>;
+      case "STROKE":
+        return <td key={c} className="text-right">{p.stroke ?? ""}</td>;
+      case "STROKEPCS":
+        return <td key={c} className="text-right">{p.strokePcs ?? ""}</td>;
       // คลังที่นับ Coil: ป้ายสรุป (กด = กางรายการ Coil จัดกลุ่มตาม Master แก้ / ลบได้) · คลังอื่นแสดงข้อความเดิม
       case "MOTHER":
         return (
@@ -766,7 +751,6 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                     CLEAR
                   </button>
                 )}
-                {formStock && <span className="md-status is-on">STOCK · {formStock.code}</span>}
               </>
             }
             bodyClass="p-4 md:p-5"
@@ -870,6 +854,12 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                         return FIELDS[k] ? <Fragment key={k}>{input(FIELDS[k][0], FIELDS[k][1], FIELDS[k][2])}</Fragment> : k.startsWith("CF") ? <Fragment key={k}>{cfInput(k)}</Fragment> : null;
                     }
                   })}
+                  {meta.hasPartStroke && (
+                    <>
+                      {input("STROKE", "stroke", { numeric: true, placeholder: "1" })}
+                      {input("STROKE PCS", "strokePcs", { numeric: true, placeholder: "2" })}
+                    </>
+                  )}
                   {meta.hasPartUnit && (
                     <label className="block">
                       <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">UNIT</span>
@@ -950,12 +940,6 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
           title={`PRODUCTS • ${total.toLocaleString()}`}
           actions={
             <>
-              <MenuSelect
-                className="w-[200px]"
-                value={filter == null ? "" : String(filter)}
-                options={[...(meta.canAll ? [{ value: "", label: "ALL STOCKS" }] : []), ...meta.stocks.map((s) => ({ value: String(s.stkId), label: s.code }))]}
-                onChange={(v) => changeFilter(v ? Number(v) : null)}
-              />
               {layout?.groupBy !== "NONE" && Object.keys(groupCounts).length > 0 && (
                 <MenuSelect
                   className="w-[220px]"

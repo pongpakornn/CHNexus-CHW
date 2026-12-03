@@ -6,7 +6,7 @@ namespace Nexus.Services;
 // 🗂 KANBAN › KANBAN BOARD (PLAN-production-floor.md S8) - read-only view of the cards of one day, placed by flow step
 //   column of a card = the point of its current step · a card inside a STORE step (buffer) sits in that STORE column, listed under the zone of the next work step
 //   status: WAIT (รอผลิต) · RUN (กำลังผลิต) · HOLD (รอสั่งผลิต: box full, waits for the buffer / next point) · DONE
-//   card list of a day = planned start that day OR a box move / card update that day · today also keeps every unfinished card that is running or on hold (carry-over)
+//   card list of a day = planned start that day OR a box move / card update that day · today also keeps every unfinished card that is running or on hold, and every open card planned since yesterday (carry-over after midnight)
 public sealed partial class KanbanService
 {
     private const int BoardMax = 1500;
@@ -26,7 +26,7 @@ public sealed partial class KanbanService
             WHERE (ISNULL(o.PlannedStart, o.CreatedAt) >= @from AND ISNULL(o.PlannedStart, o.CreatedAt) < @to)
                OR (cd.UpdatedAt >= @from AND cd.UpdatedAt < @to)
                OR EXISTS (SELECT 1 FROM Kanban.CardMoves m WHERE m.CardID = cd.CardID AND m.CreatedAt >= @from AND m.CreatedAt < @to)
-               OR (@today = 1 AND cd.Status <> 'DONE' AND (cd.Status = 'RUNNING' OR cd.Released = 0))
+               OR (@today = 1 AND cd.Status <> 'DONE' AND (cd.Status = 'RUNNING' OR cd.Released = 0 OR ISNULL(o.PlannedStart, o.CreatedAt) >= DATEADD(DAY, -1, @from)))
             ORDER BY ISNULL(o.PlannedStart, o.CreatedAt), o.OrderID, cd.Seq", new { from, to, today }).ToList();
 
         var steps = rows.Count == 0

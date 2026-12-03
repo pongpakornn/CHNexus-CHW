@@ -14,6 +14,8 @@ export type Meta = {
   hasSteelForm?: boolean;
   /** per-part unit (Parts.Unit) available */
   hasPartUnit?: boolean;
+  /** Parts.Stroke / StrokePcs available (script 130) */
+  hasPartStroke?: boolean;
   /** 3D part model API available (click part image -> 3D viewer) */
   hasPartModel?: boolean;
   partUnits?: string[];
@@ -38,6 +40,8 @@ export type Part = {
   partB: string;
   partNo: string;
   model: string;
+  stroke?: number | null;
+  strokePcs?: number | null;
   isShow: boolean;
   isShowMain: boolean;
   imageFileName: string | null;
@@ -74,6 +78,9 @@ export type Form = {
   steelForm: string;
   /** per-part unit KG / TON / SHEET / PCS · "" = not set */
   unit: string;
+  /** press STROKE / STROKE PCS (positive integers) · "" = not set */
+  stroke: string;
+  strokePcs: string;
   /** ➕ ค่าช่องเพิ่มเอง { CF12: "..." } */
   cf: Record<string, string>;
 };
@@ -99,6 +106,8 @@ export const EMPTY_FORM: Form = {
   partWeight: "",
   steelForm: "",
   unit: "",
+  stroke: "",
+  strokePcs: "",
   cf: {},
 };
 
@@ -123,5 +132,7 @@ export const formOf = (p: Part): Form => ({
   partWeight: "",
   steelForm: "",
   unit: "",
+  stroke: p.stroke == null ? "" : String(p.stroke),
+  strokePcs: p.strokePcs == null ? "" : String(p.strokePcs),
   cf: { ...(p.cf ?? {}) },
 });

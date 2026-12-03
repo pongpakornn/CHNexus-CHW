@@ -10,22 +10,25 @@ import type { Product } from "./types";
 
 // 🔀 coating flow (นนท์ 2026-12-03): 1) scan IN at STORE-COAT = stock + "รอส่งชุบ" · 2) scan OUT = "ส่งชุบ" (sent accumulates)
 //    3) scan IN at STORE-ZINC = sent goes down, ZINC stock up, "พร้อมใช้งาน" · chips next to PD CODE + FLOW button (Flow preview)
+//    one-stock flow (script 131, STORE-OUTS "Store Out Source"): IN = รอส่ง · OUT = ส่งออก (ผู้รับจ้าง) · RETURN at the same stock = พร้อมใช้งาน
 const nz = (n?: number | null) => Number(n ?? 0);
+const words = (self?: boolean) => (self ? { wait: "รอส่ง", sent: "ส่งออก" } : { wait: "รอส่งชุบ", sent: "ส่งชุบ" });
 
-export function FlowChips({ p, code }: { p: Product; code: string }) {
+export function FlowChips({ p, code, self }: { p: Product; code: string; self?: boolean }) {
   const st = p.flowStage;
   if (!st) return null;
+  const w = words(self);
   const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-extrabold leading-none";
   return (
     <>
       {st === 3 ? (
         <span className={`${chip} bg-[#e8f5e9] text-[#2e7d32]`}>✓ พร้อมใช้งาน</span>
       ) : st === 2 ? (
-        <span className={`${chip} bg-[#fff3e0] text-[#b45309]`}>🚚 ส่งชุบ {nz(p.flowSent).toLocaleString()}</span>
+        <span className={`${chip} bg-[#fff3e0] text-[#b45309]`}>🚚 {w.sent} {nz(p.flowSent).toLocaleString()}</span>
       ) : (
         <>
-          <span className={`${chip} bg-[#e8eaf6] text-[#3949ab]`} title={`อยู่ที่ ${code}`}>⏳ รอส่งชุบ</span>
-          {nz(p.flowSent) > 0 && <span className={`${chip} bg-[#fff3e0] text-[#b45309]`}>🚚 ส่งชุบ {nz(p.flowSent).toLocaleString()}</span>}
+          <span className={`${chip} bg-[#e8eaf6] text-[#3949ab]`} title={`อยู่ที่ ${code}`}>⏳ {w.wait}</span>
+          {nz(p.flowSent) > 0 && <span className={`${chip} bg-[#fff3e0] text-[#b45309]`}>🚚 {w.sent} {nz(p.flowSent).toLocaleString()}</span>}
         </>
       )}
     </>
@@ -35,7 +38,7 @@ export function FlowChips({ p, code }: { p: Product; code: string }) {
 export type FlowView = "WAIT" | "SENT";
 
 // top-right switch of a flow-first stock (COAT): รอส่งชุบ <-> ส่งชุบแล้ว (the table flips)
-export function FlowViewSwitch({ value, onChange }: { value: FlowView; onChange: (v: FlowView) => void }) {
+export function FlowViewSwitch({ value, onChange, self }: { value: FlowView; onChange: (v: FlowView) => void; self?: boolean }) {
   const opt = (v: FlowView, icon: string, label: string, th: string) => (
     <button
       type="button"
@@ -52,9 +55,9 @@ export function FlowViewSwitch({ value, onChange }: { value: FlowView; onChange:
     </button>
   );
   return (
-    <div role="tablist" aria-label="มุมมอง FLOW ชุบ" className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-sm">
-      {opt("WAIT", "⏳", "WAIT COATING", "สินค้ารอส่งชุบ (ยังอยู่ในคลังนี้)")}
-      {opt("SENT", "🚚", "SENT TO COATING", "ยอดที่ส่งชุบแล้ว รอรับเข้าคลังถัดไป")}
+    <div role="tablist" aria-label="มุมมอง FLOW" className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-sm">
+      {self ? opt("WAIT", "⏳", "WAIT TO SEND", "สินค้ารอส่ง (ยังอยู่ในคลังนี้)") : opt("WAIT", "⏳", "WAIT COATING", "สินค้ารอส่งชุบ (ยังอยู่ในคลังนี้)")}
+      {self ? opt("SENT", "🚚", "SENT OUT", "ยอดที่ส่งออกแล้ว รอรับกลับ (RETURN)") : opt("SENT", "🚚", "SENT TO COATING", "ยอดที่ส่งชุบแล้ว รอรับเข้าคลังถัดไป")}
     </div>
   );
 }
@@ -107,6 +110,8 @@ export function FlowModal({ stkId, part, onClose }: { stkId: string | number; pa
 
   const cols = useMemo<FlowColumn[]>(() => {
     if (!d) return [];
+    const self = d.first.code === d.next.code;   // one-stock flow: RETURN at the same stock = ready
+    const w = words(self);
     const node = (id: string, title: string, sub: string, at: string | null, color: string, icon: string) => ({
       id,
       title,
@@ -116,9 +121,9 @@ export function FlowModal({ stkId, part, onClose }: { stkId: string | number; pa
       icon,
     });
     return [
-      { key: "a", label: "①", nodes: [node("a", d.first.code, `รอส่งชุบ ${nz(d.atFirst).toLocaleString()}`, d.lastIn, "#6366f1", "⏳")] },
-      { key: "b", label: "②", nodes: [node("b", "ส่งชุบ", `${nz(d.sent).toLocaleString()} · รอรับเข้า ${d.next.code}`, d.lastOut, "#f59e0b", "🚚")] },
-      { key: "c", label: "③", nodes: [node("c", d.next.code, `พร้อมใช้งาน · รับเข้าแล้ว ${nz(d.done).toLocaleString()}`, d.lastDone, "#22a559", "✓")] },
+      { key: "a", label: "①", nodes: [node("a", d.first.code, `${w.wait} ${nz(d.atFirst).toLocaleString()}`, d.lastIn, "#6366f1", "⏳")] },
+      { key: "b", label: "②", nodes: [node("b", w.sent, `${nz(d.sent).toLocaleString()} · ${self ? "รอรับกลับ (RETURN)" : `รอรับเข้า ${d.next.code}`}`, d.lastOut, "#f59e0b", "🚚")] },
+      { key: "c", label: "③", nodes: [node("c", self ? "RETURN" : d.next.code, `พร้อมใช้งาน · ${self ? "รับกลับแล้ว" : "รับเข้าแล้ว"} ${nz(d.done).toLocaleString()}`, d.lastDone, "#22a559", "✓")] },
     ];
   }, [d]);
 
@@ -133,7 +138,7 @@ export function FlowModal({ stkId, part, onClose }: { stkId: string | number; pa
         <Loading />
       ) : (
         <div className="fd-center">
-          <FlowDiagram columns={cols} holdAt={Math.min(Math.max(d.stage, 1), 3) - 1} ariaLabel={`FLOW ของ ${label}: ${d.first.code} → ส่งชุบ → ${d.next.code}`} />
+          <FlowDiagram columns={cols} holdAt={Math.min(Math.max(d.stage, 1), 3) - 1} ariaLabel={`FLOW ของ ${label}: ${d.first.code} → ${words(d.first.code === d.next.code).sent} → ${d.first.code === d.next.code ? "RETURN" : d.next.code}`} />
         </div>
       )}
     </Modal>,

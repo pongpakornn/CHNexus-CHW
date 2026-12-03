@@ -65,6 +65,7 @@ public sealed class ScanResult
     public string Focus { get; set; }                 // employee / department / layout
     public List<StockChoiceDto> Candidates { get; set; }
     public bool QtyDecimal { get; set; }
+    public decimal? PackSize { get; set; }            // NeedQty of RETURN: the part's Packing (popup choice "qty = PACKING")
     [System.Text.Json.Serialization.JsonIgnore]
     public (string Title, string Message, bool Ok)? Toast { get; set; }
     public string ToastTitle => Toast?.Title;
@@ -480,11 +481,14 @@ public sealed class ScanProcessor
         if (_req.EnteredQty == null)
             return new ScanResult
             {
-                Kind = "NeedQty", Title = "คืนเหล็กเข้าคลัง", QtyDecimal = stock.AllowDecimal,
-                Message = $"{part.PartName}\nProduct Code: {part.PartCode}\n\nกรุณากรอกจำนวนที่รับคืนเข้าคลัง",
+                Kind = "NeedQty", QtyDecimal = stock.AllowDecimal, PackSize = _scanService.PackSizeOf(part.PartId),
+                // one-stock flow (STORE-OUTS): RETURN = back from the subcontractor, ready to use
+                Title = stock.IsSelfFlow ? "รับกลับจากผู้รับจ้าง (พร้อมใช้งาน)" : "คืนเหล็กเข้าคลัง",
+                Message = $"{part.PartName}\nProduct Code: {part.PartCode}\n\n" + (stock.IsSelfFlow ? $"เลือกจำนวนที่รับกลับ {stock.Code}" : "เลือกจำนวนที่รับคืนเข้าคลัง"),
                 Candidates = new List<StockChoiceDto> { new() { StkId = stock.StkId, Code = stock.Code, Name = stock.Name } }
             };
-        if (_req.EnteredQty.Value <= 0) return new ScanResult { Kind = "Ignored" };
+        if (_req.EnteredQty.Value > 1_000_000) return ScanResult.Warn($"จำนวนที่รับคืนมากเกินไป (สูงสุด 1,000,000)\n\nCode: {rawBarcodeFull}");
+        if (_req.EnteredQty.Value <= 0) return ScanResult.Warn($"จำนวนที่รับคืนต้องมากกว่า 0\n\nCode: {rawBarcodeFull}");
         decimal qty = Qty.Round(_req.EnteredQty.Value, stock.AllowDecimal);
 
         if (!IsTestMode)

@@ -340,6 +340,38 @@ namespace Nexus.Services
         }
 
         // ⚖️ น้ำหนักสินค้า (KG) ของคลังที่ไม่นับ Coil (Nexus.Parts.WeightKG) - null = ไม่ได้ใส่
+        /// <summary>Stroke / StrokePcs of the given parts (only parts that have a value)</summary>
+        public Dictionary<int, (int? Stroke, int? Pcs)> GetStrokes(IEnumerable<int> ids)
+        {
+            var r = new Dictionary<int, (int?, int?)>();
+            if (!Nexus.Helpers.DbSchema.HasPartStroke) return r;
+            var list = ids.Distinct().ToList();
+            if (list.Count == 0) return r;
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT PartID, Stroke, StrokePcs FROM Nexus.Parts WHERE PartID IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@ids, ',')) AND (Stroke IS NOT NULL OR StrokePcs IS NOT NULL)", conn))
+            {
+                cmd.Parameters.AddWithValue("@ids", string.Join(",", list));
+                conn.Open();
+                using (var rd = cmd.ExecuteReader())
+                    while (rd.Read()) r[rd.GetInt32(0)] = (rd.IsDBNull(1) ? (int?)null : rd.GetInt32(1), rd.IsDBNull(2) ? (int?)null : rd.GetInt32(2));
+            }
+            return r;
+        }
+
+        /// <summary>sets Stroke / StrokePcs (null = clear)</summary>
+        public void SetStroke(int ptId, int? stroke, int? pcs)
+        {
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("UPDATE Nexus.Parts SET Stroke = @s, StrokePcs = @c WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.AddWithValue("@s", (object)stroke ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@c", (object)pcs ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                cmd.ExecuteNonQuery();
+            }
+        }
+
         public decimal? GetPartWeight(int ptId)
         {
             using (var conn = new SqlConnection(_connectionString))

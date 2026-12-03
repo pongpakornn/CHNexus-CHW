@@ -30,6 +30,8 @@ public sealed class KanbanRow
     public int Target { get; set; }
     public bool Auto { get; set; }
     public int Acc { get; set; }
+    public int ScanQty { get; set; }         // script 129: part of the accumulated added by STORE-FG OUT scans since the last CLEAR
+    public DateTime? ClearedAt { get; set; } // last CLEAR (null = never)
     public int Used { get; set; }           // orders + scans + receipts (delete blocked when > 0)
     public string UpdatedBy { get; set; }
     public DateTime UpdatedDate { get; set; }
@@ -94,8 +96,14 @@ public sealed partial class KanbanService
     private static SqlConnection Conn() => new(GlobalConfig.ConnStr);
     private sealed record StepRow(int Id, int Seq, string Zone, string Point);
 
-    private const string AccSql = @"ISNULL((SELECT SUM(s.Qty) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID), 0)
-                                  - ISNULL((SELECT SUM(r.Qty) FROM Kanban.Receipts r WHERE r.KanbanID = k.KanbanID), 0)";
+    // script 129: - SUM(AccClears) (CLEAR markers) · AccExtra = SCAN part since the last CLEAR + when it was cleared
+    private static string AccSql => @"ISNULL((SELECT SUM(s.Qty) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID), 0)
+                                  - ISNULL((SELECT SUM(r.Qty) FROM Kanban.Receipts r WHERE r.KanbanID = k.KanbanID), 0)"
+                                  + (KanbanAccumService.Ready ? " - ISNULL((SELECT SUM(x.Qty) FROM Kanban.AccClears x WHERE x.KanbanID = k.KanbanID), 0)" : "");
+    private static string AccExtra => KanbanAccumService.Ready
+        ? @"lc.ClearedAt, ISNULL((SELECT SUM(s.Qty) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID AND s.Source = 'SCAN' AND (lc.ClearedAt IS NULL OR s.CreatedAt > lc.ClearedAt)), 0) AS ScanQty,"
+        : "";
+    private static string AccExtraJoin => KanbanAccumService.Ready ? "OUTER APPLY (SELECT MAX(x.ClearedAt) AS ClearedAt FROM Kanban.AccClears x WHERE x.KanbanID = k.KanbanID) lc" : "";
 
     public List<KanbanRow> Kanbans(int? id = null)
     {
@@ -103,7 +111,7 @@ public sealed partial class KanbanService
         var rows = c.Query<KanbanRow>($@"SELECT k.KanbanID AS Id, k.KanbanCode AS Code, k.KanbanName AS Name, k.PartID AS PartId, k.PartA, k.PartNo, k.CustomerCode AS Customer, cu.CustomerName,
                    k.PerBox, k.OrderQty, k.Zone, k.Note, k.FormulaID AS FormulaId, ISNULL(fo.FormulaName, df.FormulaName) AS FormulaName,
                    ISNULL(ru.TargetQty, 0) AS Target, ISNULL(ru.AutoReceive, 0) AS Auto,
-                   {AccSql} AS Acc,
+                   {AccSql} AS Acc, {AccExtra}
                    (SELECT COUNT(1) FROM Kanban.Orders o WHERE o.KanbanID = k.KanbanID) + (SELECT COUNT(1) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID)
                    + (SELECT COUNT(1) FROM Kanban.Receipts r WHERE r.KanbanID = k.KanbanID) AS Used,
                    k.UpdatedBy, k.UpdatedDate, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType,
@@ -113,6 +121,7 @@ public sealed partial class KanbanService
             LEFT JOIN Master.Customers cu ON cu.CustomerCode = k.CustomerCode
             LEFT JOIN Kanban.Formulas fo ON fo.FormulaID = k.FormulaID
             OUTER APPLY (SELECT TOP 1 FormulaName FROM Kanban.Formulas WHERE IsDefault = 1) df
+            {AccExtraJoin}
             WHERE @id IS NULL OR k.KanbanID = @id
             ORDER BY k.KanbanCode", new { id }).ToList();
         var steps = c.Query<StepRow>("SELECT KanbanID AS Id, Seq, Zone, Point FROM Kanban.FlowSteps WHERE @id IS NULL OR KanbanID = @id ORDER BY KanbanID, Seq", new { id })
@@ -171,7 +180,8 @@ public sealed partial class KanbanService
     public object Scans(int top = 200)
     {
         using var c = Conn();
-        return c.Query(@"SELECT TOP (@top) s.ScanID AS id, s.KanbanID AS kanbanId, k.KanbanCode AS code, k.KanbanName AS name, s.Qty AS qty, s.RefNo AS ref, s.CreatedBy AS [by], s.CreatedAt AS at
+        return c.Query(@"SELECT TOP (@top) s.ScanID AS id, s.KanbanID AS kanbanId, k.KanbanCode AS code, k.KanbanName AS name, s.Qty AS qty, s.RefNo AS ref, s.CreatedBy AS [by], s.CreatedAt AS at"
+                         + (KanbanAccumService.Ready ? ", s.Source AS source" : "") + @"
                          FROM Kanban.Scans s JOIN Kanban.Kanbans k ON k.KanbanID = s.KanbanID ORDER BY s.ScanID DESC", new { top }).ToList();
     }
 
@@ -342,16 +352,34 @@ public sealed partial class KanbanService
         return got;
     }
 
-    public int AddScan(int id, int qty, string refNo, string uid)
+    /// <summary>manual ADD (scanTxId null) or a STORE-FG OUT scan (KanbanAccumService) · returns pieces AUTO-received, -1 = this scan was already added</summary>
+    public int AddScan(int id, int qty, string refNo, string uid, int? scanTxId = null)
     {
         using var c = Conn();
         c.Open();
         using var tx = c.BeginTransaction();
         Lock(c, tx, id);
-        c.Execute("INSERT INTO Kanban.Scans (KanbanID, Qty, RefNo, CreatedBy) VALUES (@id, @qty, @refNo, @uid)", new { id, qty, refNo, uid }, tx);
+        if (scanTxId == null)
+            c.Execute("INSERT INTO Kanban.Scans (KanbanID, Qty, RefNo, CreatedBy) VALUES (@id, @qty, @refNo, @uid)", new { id, qty, refNo, uid }, tx);
+        else if (c.Execute(@"INSERT INTO Kanban.Scans (KanbanID, Qty, RefNo, CreatedBy, Source, ScanTransactionID) SELECT @id, @qty, @refNo, @uid, 'SCAN', @scanTxId
+                             WHERE NOT EXISTS (SELECT 1 FROM Kanban.Scans WHERE ScanTransactionID = @scanTxId AND KanbanID = @id)", new { id, qty, refNo, uid, scanTxId }, tx) == 0)
+            return -1;   // tx disposed = rolled back (nothing written)
         int got = AutoReceive(c, tx, id, uid);
         tx.Commit();
         return got;
+    }
+
+    /// <summary>CLEAR (script 129): a marker row holding the current total -> shown total restarts at 0 · history rows stay · returns pieces cleared</summary>
+    public int Clear(int id, string uid)
+    {
+        if (!KanbanAccumService.Ready) throw new InvalidOperationException("ฐานข้อมูลยังไม่มีตาราง CLEAR กรุณารันสคริปต์ database/nexus/129_Kanban_Fg_Accum.sql ก่อน");
+        using var c = Conn();
+        c.Open();
+        using var tx = c.BeginTransaction();
+        int acc = Lock(c, tx, id);
+        if (acc != 0) c.Execute("INSERT INTO Kanban.AccClears (KanbanID, Qty, ClearedBy) VALUES (@id, @acc, @uid)", new { id, acc, uid }, tx);
+        tx.Commit();
+        return acc;
     }
 
     public (int KanbanId, int Qty, string Ref) DeleteScan(int scanId)
