@@ -26,8 +26,12 @@ public sealed class WorkstationController : AppController
     private static readonly ConcurrentDictionary<string, Queue<DateTime>> Fails = new();
 
     private IActionResult Guard(bool ok) => !ok ? Deny()
-        : !DbSchema.HasStationFloor ? Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน") : null;
+        : !DbSchema.HasStationFloor || !DbSchema.HasCardAssign ? Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql + 122_Card_Assigned_Point.sql ก่อน") : null;
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s.Length > max ? s[..max] : s; }
+
+    // นนท์ 2026-12-03: a personal (non-station) account opens หน้างาน only as หัวหน้า Control (MFG_KANBAN_ASSIGN) or admin
+    private bool PersonalOk => Me != null && (Me.IsMasterAdmin || Me.UserLevel == 1 || Me.CanAssignKanban);
+    private const string PersonalDenied = "หน้านี้ใช้ได้เฉพาะบัญชีประจำจุด หรือหัวหน้า / Admin";
 
     // point must exist (ACTIVE) · a station account may open only its own point
     private IActionResult Find(string code, out WsPoint p)
@@ -36,6 +40,7 @@ public sealed class WorkstationController : AppController
         code = Text(code, 100);
         if (code == null) return Fail("กรุณาเลือกจุดงาน");
         var bound = _svc.StationOf(Uid);
+        if (bound == null && !PersonalOk) return Deny(PersonalDenied);
         if (bound != null && !string.Equals(bound.Value.Point, code, StringComparison.OrdinalIgnoreCase))
             return Deny($"บัญชีนี้ผูกกับจุด {bound.Value.Point} ใช้งานจุดอื่นไม่ได้");
         p = _svc.Point(code);
@@ -86,6 +91,7 @@ public sealed class WorkstationController : AppController
         try
         {
             var bound = _svc.StationOf(Uid);
+            if (bound == null && !PersonalOk) return Deny(PersonalDenied);
             var points = _svc.Points();
             if (bound != null) points = points.Where(x => string.Equals(x.Code, bound.Value.Point, StringComparison.OrdinalIgnoreCase)).ToList();
             return Ok(new { station = bound == null ? null : new { point = bound.Value.Point, zone = bound.Value.Zone }, points });
@@ -118,9 +124,9 @@ public sealed class WorkstationController : AppController
                 if (q.Count >= MaxFails) return StatusCode(429, new { message = "สแกนไม่สำเร็จหลายครั้ง กรุณารอ 1 นาทีแล้วลองใหม่" });
             }
             string qr = (req?.Qr ?? "").Trim();
-            string op = qr.Length is > 0 and <= 200 ? EmployeeCard.Verify(qr) : null;
+            var (op, cardErr) = qr.Length is > 0 and <= 200 ? EmployeeCard.Check(qr) : (null, "บัตรไม่ถูกต้อง กรุณาสแกน QR บนบัตรพนักงาน");
             var u = op == null ? null : _svc.User(op);
-            string err = op == null ? "บัตรไม่ถูกต้อง กรุณาสแกน QR บนบัตรพนักงาน" : u == null ? "ไม่พบพนักงานในระบบ" : u.IsLocked ? "บัญชีพนักงานนี้ถูกล็อก ติดต่อ Admin" : null;
+            string err = op == null ? cardErr : u == null ? "ไม่พบพนักงานในระบบ" : u.IsLocked ? "บัญชีพนักงานนี้ถูกล็อก ติดต่อ Admin" : null;
             if (err != null)
             {
                 lock (q) q.Enqueue(DateTime.UtcNow);
@@ -237,6 +243,28 @@ public sealed class WorkstationController : AppController
             return PhysicalFile(f.Value.Path, f.Value.ContentType);
         }
         catch (Exception ex) { return Fail(ex, "เปิดไฟล์เอกสารไม่สำเร็จ"); }
+    }
+
+    // ---------------------------------------------------------------- มอบหมายเครื่อง (หัวหน้าเลือกเครื่องเอง, script 122)
+    public sealed record AssignRequest(string PointCode);
+
+    [HttpPost("~/api/mfg/kanban/cards/{cardId:int}/assign")]
+    public IActionResult Assign(int cardId, [FromBody] AssignRequest req)
+    {
+        if (Guard(Me?.CanAssignKanban == true) is { } g) return g;
+        string code = Text(req?.PointCode, 100);
+        if (code == null) return Fail("กรุณาเลือกเครื่อง / จุดงาน");
+        try
+        {
+            var p = _svc.Point(code);
+            if (p == null) return Fail($"ไม่พบจุดงาน {code} (อาจถูกปิดใช้งาน)");
+            var (r, from) = _svc.Assign(cardId, p, Uid);
+            LogService.WriteLog(Uid, "KANBAN_ASSIGN", $"{Card(r)} | STEP {r.StepIndex + 1} | {from ?? "-"} > {p.Code}", r.KanbanCode);
+            LiveBus.Publish("kanban");
+            return Ok(new { message = $"มอบหมายการ์ด {r.KanbanCode} ใบที่ {r.No} ให้เครื่อง {p.Code} แล้ว" });
+        }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        catch (Exception ex) { return Fail(ex, "มอบหมายเครื่องไม่สำเร็จ"); }
     }
 
     // ---------------------------------------------------------------- สั่งผลิต (generic, Kanban Board S8 will reuse it)

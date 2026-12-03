@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/modals/Modal";
+import { useDialogs } from "@/components/modals/Dialogs";
 import { Checkbox } from "@/components/forms/Checkbox";
 import { useToast } from "@/components/notifications/Toasts";
 import { QrImage } from "@/components/print/QrImage";
@@ -11,14 +12,17 @@ import { api } from "@/lib/api";
 import type { User } from "./types";
 
 // 🪪 PRINT EMPLOYEE CARD: pick users · cards per A4 (4 / 6 / 8 / 10) · live preview · PRINT / EXPORT PDF
-//   QR = "CHR-EMP:<UserID>:<sig>" signed by the server (POST /users/employee-cards) so a typed UserID is not a login card
-type Card = { userId: string; fullName: string; position: string; division: string; section: string; department: string; qr: string };
+//   QR = "CHR-EMP:<UserID>[:<version>]:<sig>" signed by the server (POST /users/employee-cards) so a typed UserID is not a login card
+//   lost card: CANCEL CARD (old card stops working) -> the next PRINT issues version + 1 (REISSUE) · script 121
+type Card = { userId: string; fullName: string; position: string; division: string; section: string; department: string; qr: string; version: number; cancelled: boolean };
 const OPTIONS: Layout[] = ["A4-4", "A4-6", "A4-8", "A4-10"];
 const layoutOf = (k: Layout) => [...BIG_LAYOUTS, ...LAYOUTS].find((l) => l.key === k)!;
 const LAYOUT_KEY = "chr.empcard.layout";
 
 export function EmployeeCardModal({ open, users, onClose }: { open: boolean; users: User[]; onClose: () => void }) {
   const toast = useToast();
+  const dlg = useDialogs();
+  const [reload, setReload] = useState(0);
   const [key, setKey] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [layout, setLayout] = useState<Layout>("A4-6");
@@ -82,7 +86,20 @@ export function EmployeeCardModal({ open, users, onClose }: { open: boolean; use
       alive = false;
       clearTimeout(t);
     };
-  }, [open, ids, toast]);
+  }, [open, ids, toast, reload]);
+
+  async function cancelCard(u: User) {
+    if (!(await dlg.confirm({ title: "CANCEL CARD", message: `ยกเลิกบัตรพนักงานของ ${u.userId} ${u.name} ?
+บัตรเดิมจะสแกนเข้างานไม่ได้อีก · พิมพ์บัตรใหม่ได้ทันที (REISSUE)`, ok: "CANCEL CARD", danger: true }))) return;
+    try {
+      const r = await api<{ message: string }>(`/users/employee-cards/${encodeURIComponent(u.userId)}/cancel`, { method: "POST" });
+      toast.show("CANCEL CARD", r.message, "ok");
+      setReload((x) => x + 1);
+    } catch (e) {
+      toast.show("ERROR", (e as Error).message, "error");
+    }
+  }
+  const cardOf = useMemo(() => new Map(cards.map((c) => [c.userId, c])), [cards]);
 
   function pick(v: Layout) {
     setLayout(v);
@@ -188,6 +205,20 @@ export function EmployeeCardModal({ open, users, onClose }: { open: boolean; use
                       </span>
                     }
                   />
+                  {sel.has(u.userId) && cardOf.get(u.userId) && (
+                    <div className="mt-1 flex items-center justify-between gap-2 pl-7">
+                      {cardOf.get(u.userId)!.cancelled ? (
+                        <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-extrabold text-[#b45309]">REISSUE · บัตรใหม่ V{cardOf.get(u.userId)!.version}</span>
+                      ) : (
+                        <>
+                          <span className="font-mono text-[10px] font-bold text-ink-soft">CARD V{cardOf.get(u.userId)!.version}</span>
+                          <button type="button" className="text-[11px] font-extrabold text-[var(--danger)]" onClick={() => cancelCard(u)}>
+                            CANCEL CARD
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

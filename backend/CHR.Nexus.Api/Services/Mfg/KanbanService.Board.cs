@@ -17,7 +17,7 @@ public sealed partial class KanbanService
         var now = c.ExecuteScalar<DateTime>("SELECT GETDATE()");
         DateTime from = day.Date, to = from.AddDays(1);
         bool today = from == now.Date;
-        var rows = c.Query<WsCardRow>($@"SELECT TOP ({BoardMax}) cd.CardID AS CardId, cd.OrderID AS OrderId, cd.Seq AS No, o.Cards AS Total, cd.StepIndex, cd.Status, cd.Released,
+        var rows = c.Query<WsCardRow>($@"SELECT TOP ({BoardMax}) cd.CardID AS CardId, cd.OrderID AS OrderId, cd.Seq AS No, o.Cards AS Total, cd.StepIndex, cd.Status, cd.Released, {(global::Nexus.Helpers.DbSchema.HasCardAssign ? "cd.AssignedPoint" : "CAST(NULL AS NVARCHAR(100)) AS AssignedPoint")},
                    o.PerBox, o.PlannedStart, k.KanbanCode, k.KanbanName AS Name, k.PartID AS PartId, k.PartA, ISNULL(x.FgPcs, 0) AS Fg, ISNULL(x.NgPcs, 0) AS Ng
             FROM Kanban.Cards cd
             JOIN Kanban.Orders o ON o.OrderID = cd.OrderID
@@ -51,6 +51,7 @@ public sealed partial class KanbanService
             var s = st[cur - 1];
             string zone = s.Zone, point = s.Point, status;
             int? to2 = null;
+            bool assignable = false;
             if (done) status = "DONE";
             else if (WsFlow.IsStore(s))
             {
@@ -63,18 +64,20 @@ public sealed partial class KanbanService
             }
             else
             {
-                if (s.Point == WsFlow.AllStations) point = running.GetValueOrDefault(r.CardId);   // null = zone queue
+                // machine = supervisor's assignment / fixed point (null = zone QUEUE, waits for ASSIGN) · re-assign while not started
+                point = WsFlow.Effective(s, r.AssignedPoint) ?? running.GetValueOrDefault(r.CardId);
+                assignable = r.Fg == 0 && r.Ng == 0 && !running.ContainsKey(r.CardId);
                 if (!r.Released) { status = "HOLD"; to2 = cur; }
                 else status = r.Fg > 0 || running.ContainsKey(r.CardId) ? "RUN" : "WAIT";
             }
             if (today && to2 is int t && WsFlow.DispatchError(st, r.StepIndex, r.Released, r.Status, t) != null) to2 = null;
-            if (!today || !canAssign) to2 = null;
+            if (!today || !canAssign) { to2 = null; assignable = false; }
             string op = status == "RUN" && point != null ? operators.GetValueOrDefault(point) : null;
             cards.Add(new
             {
                 r.CardId, r.OrderId, r.No, r.Total, r.KanbanCode, r.Name, r.PartId, r.PartA, r.PerBox, r.Fg, r.Ng,
                 plannedStart = r.PlannedStart?.ToString("yyyy-MM-dd'T'HH:mm:ss"), status, zone, point, @operator = op,
-                dispatchTo = to2, close = to2 > st.Count, dispatchPoint = to2 is int d && d <= st.Count ? st[d - 1].Point : null,
+                dispatchTo = to2, close = to2 > st.Count, assignable, dispatchPoint = to2 is int d && d <= st.Count ? st[d - 1].Point : null,
             });
         }
 

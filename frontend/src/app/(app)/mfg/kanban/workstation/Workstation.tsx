@@ -36,7 +36,8 @@ type WCard = {
   next: string | null;
   fg: number;
   ng: number;
-  state: "WORK" | "WAIT" | "BUFFER";
+  // ASSIGN = step of this zone without a machine yet (หัวหน้ามอบหมายเครื่อง) - not workable
+  state: "WORK" | "WAIT" | "BUFFER" | "ASSIGN";
   dispatchTo: number | null;
   dispatchPoint: string | null;
 };
@@ -86,7 +87,7 @@ function usChar(code: string, shift: boolean) {
   if (/^Digit\d$/.test(code)) return shift ? ")!@#$%^&*("[Number(code[5])] : code[5];
   return US[code]?.[shift ? 1 : 0] ?? null;
 }
-const stateText = (c: WCard) => (c.state === "WORK" ? (c.fg > 0 ? "กำลังผลิต" : "พร้อมผลิต") : "รอสั่งผลิต");
+const stateText = (c: WCard) => (c.state === "WORK" ? (c.fg > 0 ? "กำลังผลิต" : "พร้อมผลิต") : c.state === "ASSIGN" ? "รอหัวหน้ามอบหมายเครื่อง" : "รอสั่งผลิต");
 const stateColor = (c: WCard) => (c.state === "WORK" ? (c.fg > 0 ? C.run : C.co) : C.brk);
 const time = (s: string | null) => (s ? new Date(s).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-");
 
@@ -152,7 +153,7 @@ const BoxView = memo(function BoxView({ fg, ng, perBox }: { fg: number; ng: numb
   );
 });
 
-const StripCard = memo(function StripCard({ c, on, canAssign, onPick, onDispatch }: { c: WCard; on: boolean; canAssign: boolean; onPick: (id: number) => void; onDispatch: (c: WCard) => void }) {
+const StripCard = memo(function StripCard({ c, on, canAssign, onPick, onDispatch, onAssign }: { c: WCard; on: boolean; canAssign: boolean; onPick: (id: number) => void; onDispatch: (c: WCard) => void; onAssign: (c: WCard) => void }) {
   const color = stateColor(c);
   return (
     <li className={`ws-sc ${on ? "is-on" : ""}`} data-card={c.cardId}>
@@ -173,6 +174,11 @@ const StripCard = memo(function StripCard({ c, on, canAssign, onPick, onDispatch
         </span>
         <span className="font-mono text-[11px] font-bold text-ink-soft">{c.fg}/{c.perBox}</span>
       </div>
+      {canAssign && c.state === "ASSIGN" && (
+        <button type="button" className="ws-btn ws-sc-go" style={{ "--c": "var(--info)" } as React.CSSProperties} onClick={() => onAssign(c)}>
+          มอบหมายให้เครื่องนี้
+        </button>
+      )}
       {canAssign && c.dispatchTo && (
         <button type="button" className="ws-btn ws-sc-go" style={{ "--c": C.brk } as React.CSSProperties} onClick={() => onDispatch(c)}>
           สั่งผลิต → {c.dispatchPoint}
@@ -463,6 +469,25 @@ export default function Workstation() {
     [dlg, toast, code, load],
   );
 
+  // หัวหน้ามอบหมายการ์ดที่ยังไม่มีเครื่อง ให้จุดที่เปิดอยู่
+  const onAssign = useCallback(
+    async (c: WCard) => {
+      if (!code || busyRef.current) return;
+      if (!(await dlg.confirm({ title: "ASSIGN", message: `มอบหมายการ์ด ${c.kanbanCode} ใบที่ ${c.no}/${c.total} ให้เครื่อง ${code} ?`, ok: "ASSIGN" }))) return;
+      setBusy(true);
+      try {
+        const r = await api<{ message: string }>(`/mfg/kanban/cards/${c.cardId}/assign`, { method: "POST", body: { pointCode: code } });
+        toast.show("ASSIGN", r.message, "ok");
+      } catch (e) {
+        toast.show("ERROR", (e as Error).message, "error");
+      } finally {
+        setBusy(false);
+        load(code);
+      }
+    },
+    [dlg, toast, code, load],
+  );
+
   const start = async () => {
     if (!sel || !workable) return;
     if (await post("start", { cardId: sel.cardId })) toast.show("START", `เริ่มงาน ${sel.kanbanCode} ใบที่ ${sel.no}/${sel.total}`, "ok");
@@ -611,7 +636,7 @@ export default function Workstation() {
                   ) : (
                     <ul className="ws-strip">
                       {cards.map((c) => (
-                        <StripCard key={c.cardId} c={c} on={c.cardId === sel?.cardId} canAssign={view?.can.assign === true} onPick={onPick} onDispatch={onDispatch} />
+                        <StripCard key={c.cardId} c={c} on={c.cardId === sel?.cardId} canAssign={view?.can.assign === true} onPick={onPick} onDispatch={onDispatch} onAssign={onAssign} />
                       ))}
                     </ul>
                   )}
@@ -674,7 +699,7 @@ export default function Workstation() {
                         <button type="button" className="ws-btn col-span-2 sm:col-span-1" style={{ "--c": C.co } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "CHANGEOVER")} onClick={toggleCo}>{mode === "CHANGEOVER" ? "เปลี่ยนเสร็จ" : "เปลี่ยนรุ่น"}</button>
                       </div>
                     )}
-                    {sel && !workable && <p className="mt-3 text-[11px] font-bold" style={{ color: C.brk }}>การ์ดใบนี้ยังรอสั่งผลิต · เลือกการ์ดที่ &quot;พร้อมผลิต&quot; เพื่อเริ่มงาน</p>}
+                    {sel && !workable && <p className="mt-3 text-[11px] font-bold" style={{ color: C.brk }}>การ์ดใบนี้{sel.state === "ASSIGN" ? "รอหัวหน้ามอบหมายเครื่อง" : "ยังรอสั่งผลิต"} · เลือกการ์ดที่ &quot;พร้อมผลิต&quot; เพื่อเริ่มงาน</p>}
                   </div>
                 </Card>
 

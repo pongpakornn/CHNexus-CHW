@@ -40,10 +40,25 @@ public class WorkstationCalcTests
     }
 
     [Fact]
-    public void All_stations_step_matches_every_station_of_the_zone()
+    public void Unassigned_card_of_an_all_stations_step_cannot_start()
     {
         var flow = new[] { new WsStep(1, "PRESS2", WsFlow.AllStations) };
-        Assert.Equal("WORK", WsFlow.Place(flow, 0, true, ZoneJ).State);
+        var zoneK = new WsPoint("PRESS2-ZONE K", "PRESS2", null, "WORKSTATION");
+        Assert.Equal("ASSIGN", WsFlow.Place(flow, 0, true, ZoneJ).State);              // waits for the supervisor
+        Assert.Equal("WORK", WsFlow.Place(flow, 0, true, ZoneJ, "PRESS2-ZONE J").State);
+        Assert.Null(WsFlow.Place(flow, 0, true, zoneK, "PRESS2-ZONE J").State);         // assigned to another machine: hidden
+        Assert.Null(WsFlow.Place(flow, 0, true, Prog).State);                           // other zone
+    }
+
+    [Fact]
+    public void Assign_only_inside_the_zone_of_the_current_step_and_before_start()
+    {
+        Assert.NotNull(WsFlow.AssignError(Flow, 0, "QUEUE", false, ZoneJ));             // step 1 = PRESS1, ZONE J is PRESS2
+        Assert.Null(WsFlow.AssignError(Flow, 2, "RUNNING", false, ZoneJ));
+        Assert.NotNull(WsFlow.AssignError(Flow, 2, "RUNNING", true, ZoneJ));            // already started
+        Assert.NotNull(WsFlow.AssignError(Flow, 1, "RUNNING", false, ZoneJ));           // sits in STORE-SUB
+        Assert.Equal("PRESS2-ZONE K", WsFlow.Effective(Flow[2], "PRESS2-ZONE K"));
+        Assert.Equal("PRESS2-ZONE J", WsFlow.Effective(Flow[2], null));                 // fixed point = auto-assigned
     }
 
     [Fact]
@@ -63,9 +78,25 @@ public class WorkstationCalcTests
     {
         EmployeeCard.Init("unit-test-key-0123456789-abcdefghij");
         string qr = EmployeeCard.Sign("2124");
-        Assert.Equal("2124", EmployeeCard.Verify(qr));
-        Assert.Null(EmployeeCard.Verify("2124"));
-        Assert.Null(EmployeeCard.Verify("CHR-EMP:2124:0000000000000000"));
-        Assert.Null(EmployeeCard.Verify(qr.Replace("2124", "2125")));
+        Assert.Equal(("2124", 0), EmployeeCard.Parse(qr));
+        Assert.Null(EmployeeCard.Parse("2124"));
+        Assert.Null(EmployeeCard.Parse("CHR-EMP:2124:0000000000000000"));
+        Assert.Null(EmployeeCard.Parse(qr.Replace("2124", "2125")));
+    }
+
+    [Fact]
+    public void Only_the_current_card_version_logs_in()
+    {
+        EmployeeCard.Init("unit-test-key-0123456789-abcdefghij");
+        Assert.Equal(("2124", 2), EmployeeCard.Parse(EmployeeCard.Sign("2124", 2)));
+        // v1 signature cannot be relabelled as v2
+        Assert.Null(EmployeeCard.Parse(EmployeeCard.Sign("2124", 1).Replace(":1:", ":2:")));
+        Assert.True(EmployeeCard.IsCurrent(0, null, false));     // printed before script 121, never cancelled
+        Assert.False(EmployeeCard.IsCurrent(0, 0, true));        // v0 cancelled
+        Assert.False(EmployeeCard.IsCurrent(0, 1, false));       // old card after reissue
+        Assert.False(EmployeeCard.IsCurrent(1, 1, true));        // revoked
+        Assert.True(EmployeeCard.IsCurrent(1, 1, false));
+        Assert.Equal(1, EmployeeCard.PrintVersion(new EmployeeCard.State("2124", 0, true)));
+        Assert.Equal(0, EmployeeCard.PrintVersion(null));
     }
 }
