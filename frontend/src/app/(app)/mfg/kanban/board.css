@@ -124,108 +124,213 @@
   color: #4c1d95;
 }
 
-/* point lanes: one row per machine (name left, cards flow left to right, the lane scrolls sideways itself) */
-.kbb-cols {
-  display: grid;
-  gap: 8px;
-}
-.kbb-col {
-  display: grid;
-  grid-template-columns: 170px minmax(0, 1fr);
-  min-width: 0;
-  border: 1px solid #e2e5ee;
+/* ⏱ zone time grid = look of the WORKLOAD table (first board, 2026-11-24): DarkGray header + sticky MACHINE column, white text,
+   full grid lines · current 30-minute slot = system purple · past slots = soft gray · one row per machine */
+.kbt-scroll {
+  --kbt-n: 170px; /* MACHINE column */
+  --kbt-c: 196px; /* one 30-minute slot */
+  --kbt-line: #e2e5ee;
+  overflow: auto;
+  max-height: calc(100dvh - 250px);
+  border: 1px solid var(--kbt-line);
   border-radius: 14px;
-  background: #f7f7fa;
+  background: #fff;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
-.kbb-col.is-buffer {
-  background: #fffbeb;
-  border-color: #fde68a;
-}
-.kbb-col > header {
-  display: flex;
-  flex-wrap: wrap;
-  align-content: center;
-  align-items: center;
-  gap: 4px 6px;
-  padding: 9px 12px;
-  border-right: 1px solid #e2e5ee;
+.kbt {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
   font-size: 12px;
 }
-.kbb-col > header b {
-  flex: 1 1 100%;
+.kbt th,
+.kbt td {
+  border-right: 1px solid var(--kbt-line);
+  border-bottom: 1px solid var(--kbt-line);
 }
-.kbb-col > header em {
+.kbt thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  width: var(--kbt-c);
+  min-width: var(--kbt-c);
+  height: 44px;
+  padding: 4px 8px;
+  background: #3f3f46;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-align: center;
+  border-right-color: rgb(255 255 255 / 0.14);
+  border-bottom-color: rgb(255 255 255 / 0.14);
+}
+.kbt thead th.is-past {
+  background: #52525b;
+  color: rgb(255 255 255 / 0.7);
+}
+.kbt thead th.is-now {
+  background: #4c1d95; /* system purple = now */
+}
+.kbt-day {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: rgb(255 255 255 / 0.6);
+}
+.kbt-now {
+  display: inline-block;
+  margin-left: 6px;
   padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 9.5px;
+  background: rgb(255 255 255 / 0.2);
+}
+.kbt td {
+  height: 96px;
+  padding: 6px;
+  vertical-align: top;
+  background: #fff;
+  transition: background-color 0.2s;
+}
+.kbt td.is-past {
+  background: #fafafa;
+}
+.kbt td.is-now {
+  background: #f5f3ff;
+}
+.kbt tbody tr:hover td {
+  background: #f6f5ff;
+}
+.kbt td > .kbb-card + .kbb-card {
+  margin-top: 10px;
+}
+/* sticky MACHINE column (solid, nothing shows through) */
+.kbt-stick {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: var(--kbt-n) !important;
+  min-width: var(--kbt-n) !important;
+  max-width: var(--kbt-n);
+}
+.kbt-corner {
+  z-index: 6 !important;
+  background: #27272a !important;
+  box-shadow: 4px 0 8px -4px rgb(0 0 0 / 0.35);
+}
+.kbt-name {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: middle;
+  color: #fff;
+  background: #52525b;
+  box-shadow: 4px 0 8px -4px rgb(15 23 42 / 0.25);
+}
+.kbt-name span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.kbt-name em {
+  display: inline-block;
+  margin: 3px 6px 0 0;
+  padding: 0 7px;
   border-radius: 99px;
   font-size: 9.5px;
   font-style: normal;
   font-weight: 800;
-  letter-spacing: 0.06em;
-  color: #4c1d95;
-  background: #ede9fe;
+  background: rgb(255 255 255 / 0.18);
 }
-.kbb-col.is-buffer > header em {
-  color: #92400e;
+.kbt-name small {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: rgb(255 255 255 / 0.7);
+}
+.kbt tr.is-buffer .kbt-name {
+  background: #78716c;
+}
+.kbt tr.is-buffer .kbt-name em {
+  color: #451a03;
   background: #fde68a;
 }
-.kbb-col > header span {
-  min-width: 22px;
-  padding: 0 6px;
-  border-radius: 99px;
-  font-size: 10.5px;
-  font-weight: 800;
-  line-height: 18px;
-  text-align: center;
-  background: rgb(15 23 42 / 0.08);
-}
-.kbb-stack {
-  display: flex;
-  gap: 8px;
-  padding: 8px;
-  align-items: flex-start;
-  min-height: 64px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.kbb-stack > .kbb-card {
-  flex: 0 0 248px;
-}
-.kbb-none {
-  align-self: center;
-  padding: 14px 4px;
-  font-size: 11.5px;
-  color: var(--ink-soft);
-}
 
-/* card */
+/* card: status colour --c (left bar, x N, progress bar, status pill) · stacked layers when it holds several cards */
 .kbb-card {
+  --c: #71717a;
   position: relative;
-  border: 1px solid #e2e5ee;
-  border-left: 4px solid #a1a1aa;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, #fff);
+  border-left: 4px solid var(--c);
   border-radius: 10px;
-  padding: 8px 10px;
+  padding: 8px 10px 8px;
   background: #fff;
   font-size: 12px;
+  box-shadow: 0 8px 18px -14px rgb(15 23 42 / 0.6);
   transition:
-    transform 0.25s var(--ease-drop),
+    transform 0.4s var(--ease-drop),
     box-shadow 0.25s var(--ease-drop);
 }
+.kbb-card.is-stack {
+  margin: 6px 6px 0 0;
+  box-shadow:
+    3px -3px 0 -1px #fff,
+    3px -3px 0 0 color-mix(in srgb, var(--c) 30%, #e4e4e7),
+    6px -6px 0 -1px #fff,
+    6px -6px 0 0 color-mix(in srgb, var(--c) 20%, #e4e4e7),
+    0 8px 18px -14px rgb(15 23 42 / 0.6);
+}
 .kbb-card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 18px -12px rgb(30 30 60 / 0.4);
+  transform: translateY(-2px);
 }
 .kbb-card.live-flash {
   animation: live-flash 1.6s var(--ease-drop);
 }
 .kbb-card.is-run {
-  border-left-color: #2563eb;
+  --c: #2563eb;
 }
 .kbb-card.is-hold {
-  border-left-color: #d97706;
+  --c: #d97706;
   background: #fffdf5;
 }
 .kbb-card.is-done {
-  border-left-color: #15803d;
+  --c: #15803d;
+  opacity: 0.85;
+}
+.kbb-card.is-late {
+  --c: #dc2626;
+  background: #fff5f5;
+  animation: kbb-pulse 2.2s ease-in-out 0.6s infinite;
+}
+/* a late card that changes still flashes (same specificity as .is-late -> listed after it) */
+.kbb-card.is-late.live-flash {
+  animation:
+    live-flash 1.6s var(--ease-drop),
+    kbb-pulse 2.2s ease-in-out 0.6s infinite;
+}
+@keyframes kbb-pulse {
+  50% {
+    border-color: #fca5a5;
+  }
+}
+.kbb-card .kb-fill {
+  background: var(--c);
+}
+.kbb-x {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--c);
 }
 .kbb-img {
   display: block;
@@ -235,12 +340,6 @@
   overflow: hidden;
   border-radius: 8px;
   background: #f4f4f6;
-}
-.kbb-no {
-  flex: none;
-  font-size: 10.5px;
-  font-weight: 800;
-  color: var(--ink-soft);
 }
 .kbb-meta {
   display: flex;
@@ -257,20 +356,8 @@
   border-radius: 99px;
   font-size: 10.5px;
   font-weight: 800;
-  color: #3f3f46;
-  background: #e4e4e7;
-}
-.kbb-st.is-run {
-  color: #1d4ed8;
-  background: #dbeafe;
-}
-.kbb-st.is-hold {
-  color: #92400e;
-  background: #fef3c7;
-}
-.kbb-st.is-done {
-  color: #166534;
-  background: #dcfce7;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, #fff);
 }
 .kbb-op {
   margin-top: 4px;
@@ -331,20 +418,22 @@
 .kbb-dot.is-done {
   background: #15803d;
 }
+.kbb-dot.is-late {
+  background: #dc2626;
+}
+.kbb-clock {
+  white-space: nowrap;
+  color: #27272a;
+}
 
 @media (max-width: 640px) {
-  .kbb-col {
-    grid-template-columns: minmax(0, 1fr);
+  .kbt-scroll {
+    --kbt-n: 104px;
+    --kbt-c: 172px;
+    max-height: calc(100dvh - 220px);
   }
-  .kbb-col > header {
-    border-right: 0;
-    border-bottom: 1px solid #e2e5ee;
-  }
-  .kbb-col > header b {
-    flex: 0 1 auto;
-  }
-  .kbb-stack > .kbb-card {
-    flex-basis: min(248px, 82%);
+  .kbt-name {
+    padding: 6px 8px;
   }
   .kbb-sel {
     width: 100%;
@@ -358,5 +447,8 @@
   }
   .kbb-card.live-flash {
     animation-duration: 1ms;
+  }
+  .kbb-card.is-late {
+    animation: none;
   }
 }
