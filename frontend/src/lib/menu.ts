@@ -90,6 +90,7 @@ export const MASTER_ITEM: MenuItem = {
     { href: "/master/zones", label: "Zone & Workstation", title: "PRODUCT CONTROL • ZONE & WORKSTATION INFORMATION", icon: "/icons/StoreWarehouse.png", can: "zone" },
     // 📋 KANBAN MANAGEMENT (ย้ายมาจาก Manufacturing): ข้อมูลกลางของการ์ด Kanban · สิทธิ์ MASTER DATA
     { href: "/master/kanban", label: "Kanban Management", title: "MASTER DATA • KANBAN MANAGEMENT", icon: "/icons/Kanban.png", can: "masterData" },
+    { href: "/master/documents", label: "Document Control", title: "MASTER DATA • DOCUMENT CONTROL", icon: "/icons/Kanban.png", can: "masterData" },
     // 📈 PRODUCTION PLAN STD: เครื่องจักร + Target Eff + Plan SPH · ตาราง Product ของเครื่อง (PART A / PART B / Process)
     { href: "/master/production-plan", label: "Machine STD", title: "MASTER DATA • PRODUCTION PLAN STD", icon: "/icons/64engine_motorFF.png", can: "ppSetup", caption: "Production Plan" },
     { href: "/master/production-plan/products", label: "Machine Products", title: "MASTER DATA • MACHINE PRODUCTS", icon: "/icons/InventoryRegistration.png", can: "ppSetup" },
@@ -289,20 +290,7 @@ export const MFG: SystemDef = {
   color: "#2563eb",
   soon: true,
   menu: [
-    // 🏭 KANBAN CONTROL (script 72, SystemID MFG_KANBAN): group like Product Control · Dashboard first
-    {
-      href: "#mfg-kanban",
-      label: "Kanban",
-      title: "MANUFACTURING • KANBAN",
-      icon: "/icons/Kanban.png",
-      children: [
-        { href: "/mfg/kanban", label: "Dashboard", title: "KANBAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban", caption: "Kanban" },
-        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanban" },
-        { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanban" },
-        { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
-        { href: "/mfg/kanban/workstation", label: "หน้างาน (Workstation)", title: "KANBAN • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation" },
-      ],
-    },
+    { href: "/mfg/dashboard", label: "Dashboard", title: "MANUFACTURING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban" },
     // 🗓 PRODUCTION PLANNING SYSTEM (นนท์ 2026-11-30, was "Production Scheduling & Work Order"): group like Kanban · screens prepared, no data yet (PLAN-production-planning.md)
     {
       href: "#mfg-planning",
@@ -314,6 +302,27 @@ export const MFG: SystemDef = {
         { href: "/mfg/planning/work-order", label: "Work Order", title: "PRODUCTION PLANNING • WORK ORDER", icon: "/icons/ForecastOrder.png" },
         { href: "/mfg/planning/downtime", label: "Machine Downtime", title: "PRODUCTION PLANNING • MACHINE DOWNTIME", icon: "/icons/64engine_motorFF.png" },
         { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION PLANNING • PLAN STATUS", icon: "/icons/ProductControl.png" },
+      ],
+    },
+    // 🏭 PRODUCTION (PLAN-production-floor): shop-floor screens
+    {
+      href: "#mfg-production",
+      label: "Production",
+      title: "MANUFACTURING • PRODUCTION",
+      icon: "/icons/MultiScanner.png",
+      children: [{ href: "/mfg/kanban/workstation", label: "หน้างาน", title: "PRODUCTION • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation", caption: "Production" }],
+    },
+    // 🏭 KANBAN CONTROL (script 72, SystemID MFG_KANBAN): group like Product Control · Dashboard first
+    {
+      href: "#mfg-kanban",
+      label: "Kanban",
+      title: "MANUFACTURING • KANBAN",
+      icon: "/icons/Kanban.png",
+      children: [
+        { href: "/mfg/kanban", label: "Dashboard", title: "KANBAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban", caption: "Kanban" },
+        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanban" },
+        { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanban" },
+        { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
       ],
     },
   ],

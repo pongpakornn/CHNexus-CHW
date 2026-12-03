@@ -36,7 +36,8 @@ export type Kanban = {
   updatedBy: string | null;
   updatedDate: string;
   steps: Step[];
-  sideLine?: { code: string; name: string | null; qty: number; hasStock: boolean }[]; // line-side stores of the flow stations
+  subQty: number | null; // STORE-SUB qty of the part
+  kanbanType: string;
 };
 export type Order = {
   id: number;
@@ -65,19 +66,19 @@ export type Receipt = { id: number; kanbanId: number; code: string; name: string
 export type Scan = { id: number; kanbanId: number; code: string; name: string; qty: number; ref: string | null; by: string | null; at: string };
 export type Stuck = { id: number; code: string; partA: string | null; seq: number; total: number; point: string; zone: string; minutes: number };
 export type Machine = { zone: string; code: string; name: string | null; type: string };
-/** Zone & Workstation Information (script 74): zone + its line-side store · active workstations */
+/** Zone & Workstation Information (script 74): zone + its workstations · active workstations */
 export type ZoneInfo = { code: string; name: string | null; status: string; store: string | null; storeName: string | null };
 export type Station = { zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number; store?: string | null; final?: string | null };
-/** LINE-SIDE STORE / FINAL of Zone & Workstation Information (script 102) = flow points too */
-export type FlowStore = { code: string; name: string | null; type: "LINESIDE" | "FINAL" };
+/** STORE-SUB / STORE-FG (type STORE) and FINAL points = flow points too */
+export type FlowStore = { code: string; name: string | null; type: "STORE" | "FINAL" };
 /** card formula (script 75): CARDS = ROUND( QTY x (1 + ALLOWANCE % / 100) / PACKING ) · at least 1 card */
 export type Formula = { id: number; name: string; roundMode: "UP" | "NEAREST" | "DOWN"; allowancePct: number; isDefault: boolean; used: number; updatedBy: string | null; updatedDate: string };
 /** flow point = every workstation of the zone (parallel) */
 export const ALL_STATIONS = "ALL";
-export const STEP_LINESIDE = "LINE-SIDE STORE";
+export const STEP_STORE = "STORE";
 export const STEP_FINAL = "FINAL";
-/** a flow step whose zone is STEP_LINESIDE / STEP_FINAL is a store step (point = store code) */
-export const storeStepType = (zone: string): "LINESIDE" | "FINAL" | null => (zone === STEP_LINESIDE ? "LINESIDE" : zone === STEP_FINAL ? "FINAL" : null);
+/** a flow step whose zone is STEP_STORE (STORE-SUB / STORE-FG) or STEP_FINAL (FINAL-xxx) is a point step, not a zone workstation */
+export const storeStepType = (zone: string): "STORE" | "FINAL" | null => (zone === STEP_STORE ? "STORE" : zone === STEP_FINAL ? "FINAL" : null);
 export type KanbanData = {
   can: { add: boolean; edit: boolean; delete: boolean };
   kanbans: Kanban[];
@@ -261,16 +262,16 @@ export function KanbanCard({ k, stage }: { k: { code: string; partId: number | n
 export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { steps: Step[]; onChange: (s: Step[]) => void; options: KanbanData["options"]; disabled?: boolean; max?: number }) {
   const zoneOpts = useMemo(() => {
     const base = options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined }));
-    const has = (t: "LINESIDE" | "FINAL") => options.stores?.some((x) => x.type === t);
-    return [...base, ...(has("LINESIDE") ? [{ value: STEP_LINESIDE, label: STEP_LINESIDE, sub: "สโตร์ข้างไลน์ (ขั้นตอนหลังผลิต)" }] : []), ...(has("FINAL") ? [{ value: STEP_FINAL, label: STEP_FINAL, sub: "จุด FINAL" }] : [])];
+    const has = (t: "STORE" | "FINAL") => options.stores?.some((x) => x.type === t);
+    return [...base, { value: STEP_STORE, label: STEP_STORE, sub: "STORE-SUB / STORE-FG" }, ...(has("FINAL") ? [{ value: STEP_FINAL, label: STEP_FINAL, sub: "จุด FINAL" }] : [])];
   }, [options.zones, options.zoneInfo, options.stores]);
   // point of a zone: ALL workstations (parallel) · one workstation · a machine of the zone · points used before
   const pointOpts = useCallback(
     (zone: string, prevZone?: string) => {
       const sType = storeStepType(zone);
       if (sType) {
-        // stores of this type; the ones used by the previous step's workstations first
-        const mine = new Set(options.stations.filter((x) => x.zone === prevZone).map((x) => (sType === "FINAL" ? x.final : x.store)).filter(Boolean));
+        // STORE = STORE-SUB / STORE-FG · FINAL = active FINAL points (the ones of the previous step's workstations first)
+        const mine = new Set(sType === "FINAL" ? options.stations.filter((x) => x.zone === prevZone).map((x) => x.final).filter(Boolean) : []);
         return (options.stores ?? [])
           .filter((x) => x.type === sType)
           .sort((a, b) => Number(mine.has(b.code)) - Number(mine.has(a.code)))

@@ -58,7 +58,16 @@ public sealed class KanbanController : AppController
 
     // PartId = Part Information row · PART A / PART NO / Product Name are copied from it on the server (screen values are not trusted)
     // PerBox = PACKING (auto from the part's PackSize, editable) · FormulaId null = default formula · OrderQty / Note are no longer edited (kept as they are)
-    public sealed record KanbanRequest(string Code, int? PartId, string Customer, int PerBox, int? FormulaId, string Zone);
+    // KanbanType = Kanban.KanbanTypes code (script 117) · null = keep the current type (new Kanban: PRODUCTION)
+    public sealed record KanbanRequest(string Code, int? PartId, string Customer, int PerBox, int? FormulaId, string Zone, string KanbanType = null);
+
+    [HttpGet("types")]
+    public IActionResult Types()
+    {
+        if (Guard(MView) is { } g) return g;
+        try { return Ok(_svc.Types()); }
+        catch (Exception ex) { return Fail(ex, "โหลด KANBAN TYPE ไม่สำเร็จ"); }
+    }
 
     [HttpPost("kanbans")]
     public IActionResult Add([FromBody] KanbanRequest req) => Save(0, req);
@@ -85,13 +94,15 @@ public sealed class KanbanController : AppController
         if (id != 0 && old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
         (r.OrderQty, r.Note) = (old?.OrderQty ?? r.PerBox, old?.Note);
         if (r.Zone != old?.Zone && !ZoneService.ZoneExists(r.Zone)) return Fail($"ไม่พบ ZONE \"{r.Zone}\" ใน Master Data › Zone & Workstation Information");
+        r.KanbanType = Up(q.KanbanType, 20) ?? old?.KanbanType ?? "PRODUCTION";
+        if (DbSchema.HasKanbanType && r.KanbanType != old?.KanbanType && !KanbanService.TypeActive(r.KanbanType)) return Fail($"ไม่พบ KANBAN TYPE \"{r.KanbanType}\" (หรือปิดใช้งานอยู่) กรุณาเลือกใหม่");
         if (_svc.CodeExists(r.Code, id)) return Fail($"มีรหัสงาน \"{r.Code}\" อยู่แล้ว");
         try
         {
             int newId = _svc.Save(id, r, Uid);
-            string now = $"{r.Code} | {r.PartA} | {r.PartNo ?? "-"} | {r.Name} | {r.Customer ?? "-"} | PACKING {r.PerBox} | FORMULA {r.FormulaName} | ZONE {r.Zone ?? "-"}";
+            string now = $"{r.Code} | {r.PartA} | {r.PartNo ?? "-"} | {r.Name} | {r.Customer ?? "-"} | PACKING {r.PerBox} | FORMULA {r.FormulaName} | ZONE {r.Zone ?? "-"} | TYPE {r.KanbanType}";
             LogService.WriteLog(Uid, old == null ? "KANBAN_ADD" : "KANBAN_EDIT",
-                old == null ? "Kanban: " + now : $"Kanban: {old.Code} | {old.PartA ?? "-"} | {old.PartNo ?? "-"} | {old.Name} | {old.Customer ?? "-"} | PACKING {old.PerBox} | FORMULA {old.FormulaName ?? "-"} | ZONE {old.Zone ?? "-"} > {now}", r.Code);
+                old == null ? "Kanban: " + now : $"Kanban: {old.Code} | {old.PartA ?? "-"} | {old.PartNo ?? "-"} | {old.Name} | {old.Customer ?? "-"} | PACKING {old.PerBox} | FORMULA {old.FormulaName ?? "-"} | ZONE {old.Zone ?? "-"} | TYPE {old.KanbanType ?? "-"} > {now}", r.Code);
             return Ok(new { id = newId, message = old == null ? $"บันทึก Kanban {r.Code} แล้ว · ตั้งค่า FLOW ต่อได้เลย" : $"บันทึก Kanban {r.Code} แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึกไม่สำเร็จ"); }
@@ -167,7 +178,7 @@ public sealed class KanbanController : AppController
         if (steps.Count > 20) return (steps, "FLOW กำหนดได้ไม่เกิน 20 จุด");
         int bad = steps.FindIndex(s => s.Zone == null || s.Point == null);
         if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: กรุณาเลือก ZONE และสถานีงาน / เครื่องจักรให้ครบ");
-        // a step is a production zone, or LINE-SIDE STORE / FINAL with one of those stores as its point
+        // a step is a production zone, STORE (point STORE-SUB / STORE-FG) or FINAL (point = a FINAL point), script 116
         bad = steps.FindIndex(s => ZoneService.IsStoreStep(s.Zone) && !ZoneService.StoreStepOk(s.Zone, s.Point));
         if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: ไม่พบ {steps[bad].Zone} \"{steps[bad].Point}\" ใน Zone & Workstation Information (หรือปิดใช้งานอยู่)");
         bad = steps.FindIndex(s => !ZoneService.IsStoreStep(s.Zone) && !ZoneService.ZoneExists(s.Zone));

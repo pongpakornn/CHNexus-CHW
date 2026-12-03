@@ -28,8 +28,8 @@ type Card = {
 type Data = { canCreate: boolean; canFormats: boolean; canEdit: boolean; canOrder: boolean; stocks: Card[] };
 
 /** stock groups (script 87 / 103), also used by the CIMS dashboard stock list */
-export const GROUPS = [["", "STORE ( MAX - MIN )"], ["COATING", "SUBCONTRACT STORE"], ["SIDELINE", "STORE SIDELINE"], ["FINAL", "FINAL"]] as const;
-export const groupOf = (g: string | null | undefined) => (g === "COATING" || g === "SIDELINE" || g === "FINAL" ? g : "");
+export const GROUPS = [["", "STORE ( MAX - MIN )"], ["COATING", "SUBCONTRACT STORE"]] as const;
+export const groupOf = (g: string | null | undefined) => (g === "COATING" ? g : "");
 const grp = (c: Card) => groupOf(c.stockGroup);
 
 // 🏬 การ์ดคลัง (StockCardsView) - คลิกการ์ด = เปิดตารางของคลังนั้น

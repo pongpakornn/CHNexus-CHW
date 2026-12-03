@@ -53,7 +53,7 @@ public sealed class StoreRow
     public string Code { get; set; }
     public string Name { get; set; }
     public string Status { get; set; }
-    public string Type { get; set; } = "LINESIDE";   // LINESIDE / FINAL / FG (script 102)
+    public string Type { get; set; } = "FINAL";      // FINAL only after script 116 (LINESIDE cleared)
     public int? NextId { get; set; }                 // LINE-SIDE -> FINAL -> STORE FG
     public string NextCode { get; set; }
     public string NextName { get; set; }
@@ -120,14 +120,17 @@ public sealed class ZoneService
         return c.QueryFirstOrDefault("SELECT StockCode AS code, StockName AS name FROM Nexus.Stocks WHERE StockCode = 'STORE-FG'");
     }
 
-    /// <summary>Kanban flow step "LINE-SIDE STORE" / "FINAL" (นนท์ 2026-11-30): its point must be an ACTIVE store of that type</summary>
-    public static bool IsStoreStep(string zone) => zone is "LINE-SIDE STORE" or "FINAL";
+    /// <summary>Kanban flow step types besides a zone (script 116): STORE = STORE-SUB / STORE-FG buffer · FINAL = an ACTIVE FINAL point (workstation-type)</summary>
+    public const string StepStore = "STORE", StepFinal = "FINAL";
+    public static readonly string[] FlowStoreCodes = { "STORE-SUB", "STORE-FG" };
+    public static bool IsStoreStep(string zone) => zone is StepStore or StepFinal;
     public static bool StoreStepOk(string zone, string point)
     {
-        if (!DbSchema.HasStoreChain || string.IsNullOrEmpty(point)) return false;
+        if (string.IsNullOrEmpty(point)) return false;
+        if (zone == StepStore) return FlowStoreCodes.Contains(point);
+        if (!DbSchema.HasStoreChain) return false;
         using var c = Conn();
-        return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.LineSideStores WHERE StoreCode = @point AND Status = 'ACTIVE' AND StoreType = @type",
-                                    new { point, type = zone == "FINAL" ? "FINAL" : "LINESIDE" }) > 0;
+        return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.LineSideStores WHERE StoreCode = @point AND Status = 'ACTIVE' AND StoreType = 'FINAL'", new { point }) > 0;
     }
 
     public bool MachineExists(string code)
@@ -175,33 +178,6 @@ public sealed class ZoneService
             c.Execute("UPDATE Master.LineSideStores SET StoreName = @Name, Status = @Status, " + (chain ? "NextStoreID = @NextId, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StoreID = @id", p);
     }
 
-    /// <summary>
-    /// stock card on Store (Max-Min) for a LINE-SIDE STORE (group SIDELINE) or FINAL (group FINAL), set up like STORE-COAT (script 103):
-    /// every setting + barcode formats + Product Control layout copied, parts shared from STORE-SUB / STORE-FG (not in Master Data).
-    /// No user rights rows (Nexus.Permissions is shared with CIMS -> ACCESS CONTROL). Returns false when the code already is a stock / no template.
-    /// </summary>
-    public bool EnsureStockCard(string code, string name, string group, string uid)
-    {
-        if (!DbSchema.HasStockGroup || code.Length > 30) return false;
-        using var c = Conn();
-        c.Open();
-        using var tx = c.BeginTransaction();
-        int? src = c.ExecuteScalar<int?>("SELECT StockID FROM Nexus.Stocks WHERE StockCode = 'STORE-COAT'", transaction: tx);
-        if (src == null || c.ExecuteScalar<int>("SELECT COUNT(1) FROM Nexus.Stocks WITH (UPDLOCK, HOLDLOCK) WHERE StockCode = @code", new { code }, tx) > 0) return false;
-        string cols = c.ExecuteScalar<string>(@"SELECT STRING_AGG(QUOTENAME(name), ', ') FROM sys.columns
-            WHERE object_id = OBJECT_ID(N'Nexus.Stocks') AND is_identity = 0 AND is_computed = 0
-              AND name NOT IN (N'StockCode', N'StockName', N'SortNo', N'CreatedBy', N'CreatedDate', N'UpdatedBy', N'UpdatedDate', N'IsMain',
-                               N'PRExportPath', N'PRExcelMap', N'PRExcelStartRow', N'StockGroup', N'FlowTo')", transaction: tx);
-        int id = c.ExecuteScalar<int>($@"INSERT INTO Nexus.Stocks (StockCode, StockName, SortNo, CreatedBy, IsMain, StockGroup, FlowTo, {cols})
-            SELECT @code, @name, (SELECT ISNULL(MAX(SortNo), 0) + 1 FROM Nexus.Stocks), @by, 0, @group, NULL, {cols} FROM Nexus.Stocks WHERE StockID = @src;
-            SELECT CAST(SCOPE_IDENTITY() AS INT);", new { code, name, group, src, by = uid }, tx);
-        c.Execute("INSERT INTO Nexus.StockBarcodeFormats (StockID, FormatID) SELECT @id, FormatID FROM Nexus.StockBarcodeFormats WHERE StockID = @src", new { id, src }, tx);
-        c.Execute(@"INSERT INTO Nexus.ProductControlSettings (StockID, ColumnOrder, GroupBy, QrContent, UpdatedBy, UpdatedDate, QrFields, QrLabel, FormFields, QrSep)
-                    SELECT @id, ColumnOrder, GroupBy, QrContent, @uid, GETDATE(), QrFields, QrLabel, FormFields, QrSep FROM Nexus.ProductControlSettings WHERE StockID = @src", new { id, src, uid }, tx);
-        tx.Commit();
-        return true;
-    }
-
     public void Delete(string table, string idCol, int id)
     {
         using var c = Conn();
@@ -220,13 +196,12 @@ public sealed class ZoneService
         return (zones, stations);
     }
 
-    /// <summary>active LINE-SIDE STOREs and FINALs as Kanban flow points (Set Flow, นนท์ 2026-11-30) · STORE FG is not registered here</summary>
+    /// <summary>store-type flow points (Set Flow, script 116): STORE-SUB / STORE-FG (type STORE) + active FINAL points (type FINAL)</summary>
     public List<dynamic> FlowStores()
     {
-        if (!DbSchema.HasStoreChain) return new();
         using var c = Conn();
-        return c.Query(@"SELECT StoreCode AS code, StoreName AS name, StoreType AS type FROM Master.LineSideStores
-                         WHERE Status = 'ACTIVE' AND StoreType IN ('LINESIDE', 'FINAL')
-                         ORDER BY CASE StoreType WHEN 'LINESIDE' THEN 1 ELSE 2 END, StoreCode").ToList();
+        return c.Query(@"SELECT StockCode AS code, StockName AS name, 'STORE' AS type FROM Nexus.Stocks WHERE StockCode IN @codes"
+                       + (DbSchema.HasStoreChain ? " UNION ALL SELECT StoreCode, StoreName, 'FINAL' FROM Master.LineSideStores WHERE Status = 'ACTIVE' AND StoreType = 'FINAL'" : "")
+                       + " ORDER BY type DESC, code", new { codes = FlowStoreCodes }).ToList();
     }
 }

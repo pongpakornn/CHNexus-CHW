@@ -233,7 +233,7 @@ export default function DashboardPage() {
               <div className={`fold ${folded ? "is-closed" : ""}`} inert={folded}>
                 <div>
                   <div key={kind} className="view-in grid gap-5 border-t border-line/60 p-4">
-                  {/* grouped like Store (Max-Min): STORE (MAX-MIN) · SUBCONTRACT STORE · STORE SIDELINE · FINAL */}
+                  {/* grouped like Store (Max-Min): STORE (MAX-MIN) · SUBCONTRACT STORE */}
                   {GROUPS.map(([g, label]) => {
                     const rows = cards.stocks.map((s, i) => [s, i] as const).filter(([s]) => groupOf(s.stockGroup) === g);
                     if (rows.length === 0) return null;

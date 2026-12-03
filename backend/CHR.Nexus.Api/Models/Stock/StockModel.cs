@@ -105,7 +105,7 @@ namespace Nexus.Models
             string.IsNullOrWhiteSpace(CoilRowColumns) || CoilRowColumns.Split(',').Any(k => string.Equals(k.Trim(), key, StringComparison.OrdinalIgnoreCase));
         // name of the coil count (script 81): NULL = COIL · LOT · TAG - only the label, 1 = 1 label in the coil register
         public string CountUnit { get; set; }
-        // group on the Store ALL STOCKS page (script 87): NULL = STORE (MAX-MIN) · COATING · SIDELINE
+        // group on the Store ALL STOCKS page (script 87): NULL = STORE (MAX-MIN) · COATING (SIDELINE / FINAL cleared, script 116)
         public string StockGroup { get; set; }
         // script 88: comma-separated stock codes (e.g. STORE-SUB,STORE-FG) - a scan IN may take a part of those stocks without registering it here
         public string SharePartsFrom { get; set; }
