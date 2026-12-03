@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { Select } from "@/components/dropdowns/Select";
 import { Modal } from "@/components/modals/Modal";
@@ -8,7 +8,7 @@ import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
-import { changedKeys, flashKeys, mergeList } from "@/lib/liveRows";
+import { mergeList } from "@/lib/liveRows";
 import { n0, PartImg, Rise } from "./shared";
 import { deptOf, groupOf } from "./zoneKey";
 import "./board.css";
@@ -60,65 +60,111 @@ const when = (s: string | null, day: string) => {
 
 type Act = { onDispatch: (c: BCard) => void; onAssign: (c: BCard) => void; onDrop: (cardId: number, point: string) => void };
 
-const KCard = memo(function KCard({ c, day, canAct, act }: { c: BCard; day: string; canAct: boolean; act: Act }) {
-  const pct = c.perBox ? Math.min(100, Math.round((c.fg / c.perBox) * 100)) : 0;
-  const drag = canAct && c.assignable;
-  return (
-    <div
-      data-card={c.cardId}
-      className={`kbb-card ${ST[c.status].cls} ${drag ? "cursor-grab" : ""}`}
-      draggable={drag}
-      onDragStart={drag ? (e) => { e.dataTransfer.setData("text/kbb-card", String(c.cardId)); e.dataTransfer.effectAllowed = "move"; } : undefined}
-    >
-      <div className="flex items-center gap-2">
-        <span className="kbb-img">
-          <PartImg partId={c.partId} className="size-full !text-lg" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <b className="block truncate font-mono text-[12.5px]">{c.kanbanCode}</b>
-          <small className="block truncate">{c.partA || c.name}</small>
+// ⏱ time grid (look of the WORKLOAD table, นนท์ 2026-12-03): columns = 30-minute slots of the day, the card sits in its planned-start slot
+const SLOT = 30 * 60_000;
+const slotOf = (t: number) => Math.floor(t / SLOT) * SLOT;
+const hm = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const dm = (t: number) => new Date(t).toLocaleDateString("en-GB").slice(0, 5);
+const dayStart = (day: string) => new Date(`${day}T00:00:00`).getTime();
+const RANK: Record<Status, number> = { RUN: 0, HOLD: 1, WAIT: 2, DONE: 3 };
+
+/** live clock in its own component (ticks every second without re-rendering the board) */
+function Clock() {
+  const [t, setT] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setT(Date.now());
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, 1000);
+    return () => (clearTimeout(first), clearInterval(id));
+  }, []);
+  return <b className="font-mono">{t ? `${new Date(t).toLocaleDateString("en-GB")} : ${new Date(t).toLocaleTimeString("en-GB")}` : "--"}</b>;
+}
+
+// cards of one order in the same slot / machine / state = ONE stacked card "x N ใบ" · ASSIGN / สั่งผลิต act on its first card
+type Stack = { key: string; cards: BCard[]; late: boolean };
+const sameStack = (a: Stack, b: Stack) => a.late === b.late && a.cards.length === b.cards.length && a.cards.every((c, i) => c === b.cards[i]);
+
+type CardProps = { s: Stack; day: string; canAct: boolean; act: Act };
+const KCard = memo(
+  function KCard({ s, day, canAct, act }: CardProps) {
+    const c = s.cards[0];
+    const n = s.cards.length;
+    const fg = s.cards.reduce((a, x) => a + x.fg, 0);
+    const box = s.cards.reduce((a, x) => a + x.perBox, 0);
+    const ng = s.cards.reduce((a, x) => a + x.ng, 0);
+    const pct = box ? Math.min(100, Math.round((fg / box) * 100)) : 0;
+    const drag = canAct && c.assignable;
+    // live: a changed stack flashes once (not on first paint)
+    const el = useRef<HTMLDivElement>(null);
+    const seen = useRef(false);
+    useEffect(() => {
+      if (!seen.current) return void (seen.current = true);
+      const e = el.current;
+      if (!e) return;
+      e.classList.remove("live-flash");
+      void e.offsetWidth;
+      e.classList.add("live-flash");
+    }, [s]);
+    return (
+      <div
+        ref={el}
+        data-card={c.cardId}
+        className={`kbb-card ${s.late ? "is-late" : ST[c.status].cls} ${n > 1 ? "is-stack" : ""} ${drag ? "cursor-grab" : ""}`}
+        title={`${c.kanbanCode} · ${s.late ? "เลยเวลาเริ่มตามแผน ยังไม่เริ่มผลิต" : ST[c.status].label} · เริ่มตามแผน ${when(c.plannedStart, day)}`}
+        draggable={drag}
+        onDragStart={drag ? (e) => { e.dataTransfer.setData("text/kbb-card", String(c.cardId)); e.dataTransfer.effectAllowed = "move"; } : undefined}
+        onAnimationEnd={(e) => e.target === e.currentTarget && e.animationName === "live-flash" && e.currentTarget.classList.remove("live-flash")}
+      >
+        <span className="kbb-x">{n > 1 ? `x${n} ใบ` : `${c.no}/${c.total}`}</span>
+        <div className="flex items-center gap-2 pr-9">
+          <span className="kbb-img">
+            <PartImg partId={c.partId} className="size-full !text-lg" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <b className="block truncate font-mono text-[12px]">{c.kanbanCode}</b>
+            <small className="block truncate">{c.partA || c.name}</small>
+          </div>
         </div>
-        <span className="kbb-no">
-          {c.no}/{c.total}
-        </span>
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <span className="kb-track flex-1">
+            <span className="kb-fill block" style={{ width: `${pct}%` }} />
+          </span>
+          <b className="font-mono text-[10.5px]">
+            {n0(fg)}/{n0(box)}
+          </b>
+        </div>
+        <div className="kbb-meta">
+          <span className="kbb-st">{s.late ? "เลยเวลา" : ST[c.status].label}</span>
+          <span title="เริ่มตามแผน">⏱ {when(c.plannedStart, day)}</span>
+          {n > 1 && <span>ใบ {s.cards[0].no}–{s.cards[n - 1].no}/{c.total}</span>}
+          {ng > 0 && <span className="text-danger">NG {n0(ng)}</span>}
+        </div>
+        {c.operator && <p className="kbb-op">👤 {c.operator}</p>}
+        {drag && (
+          <button type="button" className="kbb-go" onClick={() => act.onAssign(c)}>
+            ASSIGN{c.point && <small> · {c.point}</small>}
+          </button>
+        )}
+        {canAct && c.dispatchTo != null && (
+          <button type="button" className="kbb-go" onClick={() => act.onDispatch(c)}>
+            {c.close ? "ปิดงาน" : "สั่งผลิต"}
+            {c.dispatchPoint && <small> → {c.dispatchPoint}</small>}
+          </button>
+        )}
       </div>
-      <div className="mt-1.5 flex items-center gap-1.5">
-        <span className="kb-track flex-1">
-          <span className={`kb-fill block ${pct >= 100 ? "is-ok" : ""}`} style={{ width: `${pct}%` }} />
-        </span>
-        <b className="font-mono text-[10.5px]">
-          {n0(c.fg)}/{n0(c.perBox)} PCS
-        </b>
-      </div>
-      <div className="kbb-meta">
-        <span className={`kbb-st ${ST[c.status].cls}`}>{ST[c.status].label}</span>
-        <span title="เริ่มตามแผน">⏱ {when(c.plannedStart, day)}</span>
-        {c.ng > 0 && <span className="text-danger">NG {n0(c.ng)}</span>}
-      </div>
-      {c.operator && <p className="kbb-op">👤 {c.operator}</p>}
-      {drag && (
-        <button type="button" className="kbb-go" onClick={() => act.onAssign(c)}>
-          ASSIGN{c.point && <small> · {c.point}</small>}
-        </button>
-      )}
-      {canAct && c.dispatchTo != null && (
-        <button type="button" className="kbb-go" onClick={() => act.onDispatch(c)}>
-          {c.close ? "ปิดงาน" : "สั่งผลิต"}
-          {c.dispatchPoint && <small> → {c.dispatchPoint}</small>}
-        </button>
-      )}
-    </div>
-  );
-});
+    );
+  },
+  (a, b) => sameStack(a.s, b.s) && a.day === b.day && a.canAct === b.canAct && a.act === b.act,
+);
 
-type Col = { key: string; label: string; tag?: string; cards: BCard[] };
+type Row = { key: string; label: string; tag?: string; cards: BCard[] };
 
-const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act }: { z: BZone; cards: BCard[]; day: string; canAct: boolean; act: Act }) {
-  const cols = useMemo(() => {
+const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act, slots, nowSlot }: { z: BZone; cards: BCard[]; day: string; canAct: boolean; act: Act; slots: number[]; nowSlot: number | null }) {
+  const rows = useMemo(() => {
     const by = new Map<string, BCard[]>();
     for (const c of cards) by.set(c.point ?? QUEUE, [...(by.get(c.point ?? QUEUE) ?? []), c]);
     const known = new Set(z.points.map((p) => p.code));
-    const out: Col[] = [];
+    const out: Row[] = [];
     if (by.has(QUEUE)) out.push({ key: QUEUE, label: "QUEUE", tag: "รอเครื่อง", cards: by.get(QUEUE)! });
     // STORE buffers first (a full box waits there before the point), then workstations, FINAL last
     for (const k of [...by.keys()].filter((k) => k !== QUEUE && !known.has(k)).sort()) out.push({ key: k, label: k, tag: "BUFFER", cards: by.get(k)! });
@@ -126,6 +172,39 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act }: { z: B
       out.push({ key: p.code, label: p.code, tag: p.kind === "FINAL" ? "FINAL" : undefined, cards: by.get(p.code) ?? [] });
     return out;
   }, [z, cards]);
+
+  // stacks per row and column (older / later than the window = first / last column; no planned time = first column)
+  const cells = useMemo(() => {
+    if (slots.length === 0) return rows.map(() => [] as Stack[][]);
+    const first = slots[0];
+    const last = slots[slots.length - 1];
+    const colOf = (c: BCard) => (c.plannedStart ? Math.round((Math.min(last, Math.max(first, slotOf(new Date(c.plannedStart).getTime()))) - first) / SLOT) : 0);
+    return rows.map((r) => {
+      const m = new Map<string, Stack & { col: number }>();
+      for (const c of [...r.cards].sort((a, b) => a.orderId - b.orderId || a.no - b.no)) {
+        const col = colOf(c);
+        const late = nowSlot != null && c.status === "WAIT" && !!c.plannedStart && slotOf(new Date(c.plannedStart).getTime()) < nowSlot;
+        const k = `${c.orderId}|${col}|${c.status}|${late}|${c.dispatchTo}|${c.dispatchPoint}|${c.assignable}|${c.close}|${c.operator}`;
+        const s = m.get(k);
+        if (s) s.cards.push(c);
+        else m.set(k, { key: k, cards: [c], late, col });
+      }
+      const byCol: Stack[][] = slots.map(() => []);
+      for (const s of m.values()) byCol[s.col].push(s);
+      for (const list of byCol) list.sort((a, b) => RANK[a.cards[0].status] - RANK[b.cards[0].status] || a.cards[0].orderId - b.cards[0].orderId);
+      return byCol;
+    });
+  }, [rows, slots, nowSlot]);
+
+  // opens at NOW (today) or at the first card (another day)
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const firstUsed = Math.min(...cells.map((r) => r.findIndex((l) => l.length > 0)).filter((i) => i >= 0), slots.length - 1);
+    const target = nowSlot ?? slots[Math.max(0, firstUsed)];
+    scrollToSlot(scroller.current, target, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day]);
+
   return (
     <section className="kbb-zone">
       <h3>
@@ -133,29 +212,59 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act }: { z: B
         {z.name && <i>{z.name}</i>}
         <b>{n0(cards.length)} ใบ</b>
       </h3>
-      <div className="kbb-cols">
-        {cols.map((col) => (
-          <div
-            key={col.key}
-            className={`kbb-col ${col.tag === "BUFFER" ? "is-buffer" : ""}`}
-            // desktop: drop a queued card on a machine lane = ASSIGN (the API checks zone / not started)
-            onDragOver={canAct && col.key !== QUEUE && col.tag !== "BUFFER" ? (e) => e.dataTransfer.types.includes("text/kbb-card") && e.preventDefault() : undefined}
-            onDrop={canAct && col.key !== QUEUE && col.tag !== "BUFFER" ? (e) => { const id = Number(e.dataTransfer.getData("text/kbb-card")); if (id) act.onDrop(id, col.key); } : undefined}
-          >
-            <header>
-              <b className="truncate font-mono">{col.label}</b>
-              {col.tag && <em>{col.tag}</em>}
-              <span>{n0(col.cards.length)}</span>
-            </header>
-            <div className="kbb-stack">
-              {col.cards.length === 0 ? <p className="kbb-none">ไม่มีการ์ด</p> : col.cards.map((c) => <KCard key={c.cardId} c={c} day={day} canAct={canAct} act={act} />)}
-            </div>
-          </div>
-        ))}
+      <div ref={scroller} className="kbt-scroll">
+        <table className="kbt">
+          <thead>
+            <tr>
+              <th className="kbt-stick kbt-corner">MACHINE</th>
+              {slots.map((t, i) => (
+                <th key={t} data-slot={t} className={t === nowSlot ? "is-now" : nowSlot != null && t < nowSlot ? "is-past" : ""}>
+                  {(i === 0 || hm(t) === "00:00") && <span className="kbt-day">{dm(t)}</span>}
+                  {hm(t)}
+                  {t === nowSlot && <span className="kbt-now">NOW</span>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, ri) => {
+              const drop = canAct && r.key !== QUEUE && r.tag !== "BUFFER";
+              return (
+                <tr
+                  key={r.key}
+                  className={r.tag === "BUFFER" ? "is-buffer" : ""}
+                  // desktop: drop a queued card on a machine row = ASSIGN (the API checks zone / not started)
+                  onDragOver={drop ? (e) => e.dataTransfer.types.includes("text/kbb-card") && e.preventDefault() : undefined}
+                  onDrop={drop ? (e) => { const id = Number(e.dataTransfer.getData("text/kbb-card")); if (id) act.onDrop(id, r.key); } : undefined}
+                >
+                  <th scope="row" className="kbt-stick kbt-name">
+                    <span className="font-mono">{r.label}</span>
+                    {r.tag && <em>{r.tag}</em>}
+                    <small>{n0(r.cards.length)} ใบ</small>
+                  </th>
+                  {slots.map((t, i) => (
+                    <td key={t} className={t === nowSlot ? "is-now" : nowSlot != null && t < nowSlot ? "is-past" : ""}>
+                      {cells[ri][i]?.map((s) => (
+                        <KCard key={s.key} s={s} day={day} canAct={canAct} act={act} />
+                      ))}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </section>
   );
 });
+
+/** scroll one zone table so the slot is the first column after the sticky MACHINE column */
+function scrollToSlot(el: HTMLElement | null, t: number, smooth = true) {
+  const th = el?.querySelector<HTMLElement>(`[data-slot="${t}"]`);
+  const stick = el?.querySelector<HTMLElement>(".kbt-corner");
+  if (el && th) el.scrollTo({ left: th.offsetLeft - (stick?.offsetWidth ?? 0), behavior: smooth ? "smooth" : "auto" });
+}
 
 export default function KanbanBoard() {
   const dlg = useDialogs();
@@ -173,10 +282,8 @@ export default function KanbanBoard() {
     try {
       const b = await api<Board>("/kanban/board", { query: date ? { date } : undefined });
       if (id !== reqId.current) return;
-      setData((prev) => {
-        if (prev && prev.date === b.date) flashKeys(changedKeys(prev.cards, b.cards, (x) => x.cardId), "data-card");
-        return prev && prev.date === b.date ? mergeList(prev, b, "cards", (x) => x.cardId) : b;
-      });
+      // unchanged cards keep their object -> only changed stacks re-render (and flash themselves)
+      setData((prev) => (prev && prev.date === b.date ? mergeList(prev, b, "cards", (x) => x.cardId) : b));
       setErr(null);
     } catch (e) {
       if (id === reqId.current) setErr((e as Error).message);
@@ -251,6 +358,15 @@ export default function KanbanBoard() {
   const today = data?.today ?? !date;
   const canAct = !!data?.can.assign && today;
 
+  // NOW column moves every 30 minutes: re-check twice a minute (today only)
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  // NOW only when this device's clock is inside the board's day (near midnight / clock skew = no NOW column)
+  const nowSlot = today && slotOf(now) >= dayStart(day) && slotOf(now) < dayStart(day) + 48 * SLOT ? slotOf(now) : null;
+
   // zones that have cards (or the picked zone) · BY GROUP = sections per GROUP, BY ZONE = one section per zone
   const blocks = useMemo(() => {
     if (!data) return [];
@@ -263,6 +379,20 @@ export default function KanbanBoard() {
       .sort((a, b) => (by === "group" ? groupOf(a.code).localeCompare(groupOf(b.code)) : 0) || a.code.localeCompare(b.code))
       .map((z) => ({ z, cards: m.get(z.code) ?? [] }));
   }, [data, zone, by]);
+
+  // one time axis for every zone: the day's cards (+ NOW -2 h .. +6 h today, 08:00-17:00 another day), inside the day
+  const slots = useMemo(() => {
+    const d0 = dayStart(day);
+    const ts = blocks.flatMap((b) => b.cards).filter((c) => c.plannedStart).map((c) => slotOf(new Date(c.plannedStart!).getTime()));
+    let a = Math.min(...ts, nowSlot != null ? nowSlot - 4 * SLOT : d0 + 16 * SLOT);
+    let z = Math.max(...ts, nowSlot != null ? nowSlot + 12 * SLOT : d0 + 34 * SLOT);
+    a = Math.max(d0, a);
+    z = Math.min(d0 + 47 * SLOT, Math.max(a, z));
+    return Array.from({ length: (z - a) / SLOT + 1 }, (_, i) => a + i * SLOT);
+  }, [blocks, day, nowSlot]);
+  const toNow = () => {
+    if (nowSlot != null) document.querySelectorAll<HTMLElement>(".kbt-scroll").forEach((el) => scrollToSlot(el, nowSlot));
+  };
 
   const sections = useMemo(() => {
     if (by === "zone") return blocks.map((b) => ({ key: b.z.code, title: null as string | null, items: [b] }));
@@ -304,7 +434,17 @@ export default function KanbanBoard() {
                 </button>
               )}
               <span className={`kbb-badge ${today ? "" : "is-past"}`}>{today ? "LIVE · TODAY" : `ย้อนหลัง · ดูอย่างเดียว · ${dateLabel}`}</span>
-              <span className="ml-auto text-[12px] font-extrabold text-ink-soft">{n0(total)} ใบ</span>
+              <span className="ml-auto flex flex-wrap items-center justify-end gap-2 text-[12px] font-extrabold text-ink-soft">
+                {today && (
+                  <button type="button" className="kbb-btn" onClick={toNow} title="เลื่อนทุกตารางไปช่วงเวลาปัจจุบัน">
+                    ● NOW
+                  </button>
+                )}
+                <span className="kbb-clock">
+                  DATE : <Clock />
+                </span>
+                <span>{n0(total)} ใบ</span>
+              </span>
             </div>
           </Rise>
           {data.truncated && <p className="kbb-warn">แสดงเฉพาะ 1,500 ใบแรก กรุณาเลือกวันที่ที่แคบลง</p>}
@@ -321,7 +461,7 @@ export default function KanbanBoard() {
                     </h2>
                   )}
                   {s.items.map((b) => (
-                    <ZoneBlock key={b.z.code} z={b.z} cards={b.cards} day={day} canAct={canAct} act={act} />
+                    <ZoneBlock key={b.z.code} z={b.z} cards={b.cards} day={day} canAct={canAct} act={act} slots={slots} nowSlot={nowSlot} />
                   ))}
                 </div>
               </Rise>
@@ -333,6 +473,10 @@ export default function KanbanBoard() {
                 <i className={`kbb-dot ${ST[s].cls}`} /> {ST[s].label}
               </span>
             ))}
+            <span>
+              <i className="kbb-dot is-late" /> เลยเวลา · ยังไม่เริ่ม
+            </span>
+            <span>คอลัมน์สีม่วง = ช่วงเวลาปัจจุบัน (30 นาที) · การ์ดซ้อน x N = ใบของ Kanban เดียวกันในช่วงเวลาเดียวกัน (ASSIGN / สั่งผลิต / ลาก = ทีละใบ เริ่มจากใบแรก)</span>
             <span>BUFFER = STORE-SUB / STORE-FG · กล่องเต็มรอสั่งผลิต</span>
             <span>QUEUE = รอหัวหน้ามอบหมายเครื่อง (ASSIGN)</span>
           </div>
