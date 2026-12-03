@@ -69,6 +69,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - Full-screen popups must `createPortal(..., document.body)`: cards / page motion use transform, which traps `position: fixed` inside the card (happened with workstation PREVIEW). Shared viewer = `components/files/DocPop` (sheet only, several files ‹ ›).
 - Uploaded files go under `Storage:ImagesRoot` (\.56 .... CHR Nexus - Images\<Folder>\) like part images, with the old local folder kept as a read fallback.
+- Station-only users (only WORKSTATION right) land on the workstation page: `stationOnly(can)` in `lib/menu.ts` drives `startPage` + the SystemsPage redirect; their exit button = logout, others go back to /systems.
+- House `Select` menus cap their height to the space left in the viewport, scroll inside and open upward when < 220px below: never give a menu a fixed tall max-height.
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
