@@ -76,5 +76,9 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Check the BUG LOG (`Nexus.BugLogs`, newest LastAt) first when นนท์ shows an error popup: it has the exact SQL / stack.
 - Kanban Board look นนท์ wants = WORKLOAD table (dark sticky name column #52525b, dark 30-min slot header, NOW purple #4c1d95, past gray) with rows = machines of the zone; cards stack "x N ใบ" per order/slot/state, status colour drives bar + pill. Check git history (first version) when he says "แบบเดิม".
 
+- Stock CODE is locked after create (FlowTo / SharePartsFrom / Kanban flows / Permissions match by code); only the NAME is renamable. Find a special stock by a flag (e.g. `WritesStorePc` = STORE-FG), never by its code text.
+- One-stock flow = FlowTo = own code (SUBCONTRACT stores only): IN waiting · OUT sent · RETURN ready, RETURN there does not add stock. Workstation: in-line FG = one press fills the box (server decides), FINAL per piece; problem reasons = Kanban.ProblemReasons (OEE DOWN TIME).
+- Machine groups = Master.Machines.MachineName (e.g. "เครื่องปั๊ม (Press Machine)", codes PM-*); planning screens read `/master/machines/plan` (ACTIVE only, any signed-in user).
+- Thai literals in edit scripts: never pipe through stdin and never put `\n` escapes in a heredoc'd Python string (became real newlines in C#) - use the Edit tool for Thai one-liners.
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
