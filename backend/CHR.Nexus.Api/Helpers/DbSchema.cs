@@ -391,6 +391,10 @@ namespace Nexus.Helpers
         public static bool HasStoreGroupSteel => _groupSteel || (_groupSteel = ViewHas("Nexus.vw_StockMonitoring", "'STEEL'") == true);
         public static bool HasPartUnit => _partUnit || (_partUnit = ColumnIn("Nexus.Parts", "Unit") == true && ViewHas("Nexus.vw_StockMonitoring", "AS Unit") == true);
 
+        // 130_Part_Stroke.sql: Nexus.Parts.Stroke / StrokePcs (press stroke -> pieces per stroke)
+        private static bool _partStroke;
+        public static bool HasPartStroke => _partStroke || (_partStroke = ColumnIn("Nexus.Parts", "StrokePcs") == true && ColumnIn("Nexus.Parts", "Stroke") == true);
+
         private static bool? ViewHas(string view, string text)
         {
             try
@@ -559,6 +563,9 @@ namespace Nexus.Helpers
         // database/nexus/89_Stock_Flow_To.sql: Nexus.Stocks.FlowTo (code of the next stock in a flow: STORE-COAT -> STORE-ZINC)
         private static bool? _flowTo;
         public static bool HasFlowTo => _flowTo ?? (_flowTo = ColumnExists("FlowTo")) ?? false;
+        // database/nexus/131_Stock_Manage_Menus_StoreOuts.sql: Nexus.Stocks.ManageMenus (MANAGE STOCK menus per stock, NULL = default)
+        private static bool? _manageMenus;
+        public static bool HasManageMenus => _manageMenus ?? (_manageMenus = ColumnExists("ManageMenus")) ?? false;
 
         // database/nexus/58_PR_Department_Users.sql: Nexus.DepartmentUsers (UserID -> PR department)
         private static bool? _deptUsers;

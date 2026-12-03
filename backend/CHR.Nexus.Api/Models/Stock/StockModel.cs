@@ -112,6 +112,33 @@ namespace Nexus.Models
         // script 89: code of the next stock in a flow (STORE-COAT -> STORE-ZINC) · FlowFrom = the stock that flows INTO this one (not a column, set by GetStocks)
         public string FlowTo { get; set; }
         public string FlowFrom { get; set; }
+        // script 131: one-stock flow (STORE-OUTS): FlowTo = own code · IN = waiting · OUT = sent · RETURN at the same stock = ready (ends the flow)
+        public bool IsSelfFlow => !string.IsNullOrEmpty(FlowTo) && string.Equals(FlowTo, Code, StringComparison.OrdinalIgnoreCase);
+
+        // script 131: MANAGE STOCK menus this stock uses (comma list of ManageMenuKeys) · NULL = as before (coil stock: all · other stock: none)
+        public string ManageMenus { get; set; }
+        public static readonly string[] ManageMenuKeys = { "ADD", "ADJUST", "HIDE", "HISTORY" };
+        // work on the Coil register / Coil log only -> never for a stock that does not count coils
+        public static readonly string[] CoilOnlyMenus = { "ADD", "ADJUST", "HISTORY" };
+        public string[] ManageMenusOn
+        {
+            get
+            {
+                if (!ShowManageStock || IsLiveView) return Array.Empty<string>();
+                var keys = ManageMenus == null ? (CountCoil ? ManageMenuKeys : Array.Empty<string>())
+                    : ManageMenus.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(k => k.ToUpperInvariant());
+                return ManageMenuKeys.Where(k => keys.Contains(k) && (CountCoil || !CoilOnlyMenus.Contains(k))).ToArray();
+            }
+        }
+        public bool ManageAllows(string menu) => ManageMenusOn.Contains(menu);
+        /// <summary>value to store: NULL when it equals the default of this stock (MAT / PANTA stay NULL)</summary>
+        public static string NormManageMenus(string v, bool countCoil)
+        {
+            if (v == null) return null;
+            var keys = ManageMenuKeys.Where(k => v.Split(',').Any(x => string.Equals(x.Trim(), k, StringComparison.OrdinalIgnoreCase)) && (countCoil || !CoilOnlyMenus.Contains(k))).ToArray();
+            var def = countCoil ? ManageMenuKeys : Array.Empty<string>();
+            return keys.SequenceEqual(def) ? null : string.Join(",", keys);
+        }
         public string[] ShareCodes => string.IsNullOrWhiteSpace(SharePartsFrom) ? System.Array.Empty<string>()
             : SharePartsFrom.Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries);
         /// <summary>normalized SharePartsFrom (upper, distinct, not this stock, max 200) · null = none</summary>

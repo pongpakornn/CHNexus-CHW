@@ -51,6 +51,52 @@
 .kbb-btn:active {
   transform: scale(0.96);
 }
+/* SHOW switch (same look as Store SHOW PRODUCTION) */
+.kbb-show {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.kbb-sw {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 64px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: #373737;
+  transition: background-color 0.25s var(--ease-drop);
+}
+.kbb-sw.is-on {
+  justify-content: flex-start;
+  background: #487bdb;
+}
+.kbb-sw i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 28px;
+  height: 24px;
+  border-radius: 4px;
+  background: #f3f3f3;
+  transition: translate 0.3s var(--ease-drop);
+}
+.kbb-sw.is-on i {
+  translate: 32px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kbb-sw,
+  .kbb-sw i {
+    transition: none;
+  }
+}
 .kbb-badge {
   border-radius: 99px;
   padding: 5px 12px;

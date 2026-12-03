@@ -1,4 +1,4 @@
-using CHR.Nexus.Api.Web;
+﻿using CHR.Nexus.Api.Web;
 using Nexus.Helpers;
 using Nexus.Models;
 using Nexus.Services;
@@ -134,7 +134,9 @@ public sealed class StoreController : AppController
         if (!new[] { "KG", "PCS", "SHEET", "BOX", "COIL", "UNIT" }.Contains(s.MaxMinBasis)) s.MaxMinBasis = "UNIT";
         s.CountUnit = s.CountUnit is "LOT" or "TAG" ? s.CountUnit : null;   // COIL = default (NULL)
         s.StockGroup = s.StockGroup is "COATING" ? s.StockGroup : null;   // NULL = STORE (MAX-MIN) · COATING = SUBCONTRACT STORE (SIDELINE / FINAL cleared, script 116)
-        s.FlowTo = (s.FlowTo ?? "").Trim().ToUpperInvariant(); if (s.FlowTo.Length == 0 || s.FlowTo == code.ToUpperInvariant()) s.FlowTo = null;   // next stock of a flow (script 89)
+        s.FlowTo = (s.FlowTo ?? "").Trim().ToUpperInvariant(); if (s.FlowTo.Length == 0) s.FlowTo = null;   // next stock of a flow (script 89) · own code = one-stock flow (script 131)
+        // one-stock flow only for SUBCONTRACT stores (RETURN there does not add stock) · elsewhere own code = no flow, as before
+        if (s.FlowTo != null && string.Equals(s.FlowTo, code, StringComparison.OrdinalIgnoreCase) && (s.StockGroup != "COATING" || s.IsMain)) s.FlowTo = null;
         if (!usesSupplier) s.FormatIds = new List<int>();
         // ประเภทคลัง (ไอคอนบนเว็บ): คลังใหม่ต้องเลือก · คลังเดิมที่ยังไม่มีค่า = ดูจากรหัสคลังเหมือนเดิม
         s.StockType = StockTypes.Contains(s.StockType ?? "") ? s.StockType : null;
@@ -170,15 +172,17 @@ public sealed class StoreController : AppController
     {
         if (Me?.CanEditStore != true) return Deny("คุณไม่มีสิทธิ์แก้ไขคลังนี้");
         var original = _stocks.GetStock(stkId);
-        if (original == null) return NotFound();
+        if (original == null || !Me.CanViewStock(original)) return NotFound();
         s.StkId = stkId;
         s.IsMain = original.IsMain;
         s.LiveSource = original.LiveSource;
+        if (!string.Equals((s.Code ?? "").Trim(), original.Code, StringComparison.OrdinalIgnoreCase))
+            return Fail("เปลี่ยน STOCK CODE หลังสร้างคลังแล้วไม่ได้ (ผูกกับ FLOW / คลังร่วม / Kanban / สิทธิ์) · แก้ได้เฉพาะชื่อคลัง");
         if (ValidateStock(s, out var clean) is { } bad) return bad;
         try
         {
             _stocks.UpdateStock(clean, Uid);
-            LogService.WriteLog(Uid, "STOCK_UPDATE", $"Updated stock {original.Code} -> {clean.Code} ({clean.Name}) | Unit: {clean.Unit}", clean.Code);
+            LogService.WriteLog(Uid, "STOCK_UPDATE", $"Updated stock {original.Code} -> {clean.Code} ({clean.Name}) | Unit: {clean.Unit} | FlowTo: {original.FlowTo ?? "-"} -> {clean.FlowTo ?? "-"} | ManageMenus: {original.ManageMenus ?? "default"} -> {clean.ManageMenus ?? "default"}", clean.Code);
             return Ok(new { message = $"บันทึกการตั้งค่าคลัง {clean.Code} สำเร็จ" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึกข้อมูลคลังไม่สำเร็จ"); }
@@ -245,10 +249,17 @@ public sealed class StoreController : AppController
             canImport = !s.IsLiveView && Me.CanImportStock(s),
             hasCoilRegister = DbSchema.HasCoilRegister,
             coilRemark = DbSchema.HasCoilRegister && DbSchema.HasCoilRemark,
-            // 🧲 ปุ่ม MANAGE STOCK (คลังนับ Coil: EDIT + APPROVE ของคลังนี้)
-            canManage = DbSchema.HasCoilRegister && Me.CanManageCoils(s)
+            // 🧲 ปุ่ม MANAGE STOCK: EDIT + APPROVE ของคลังนี้ + เมนูที่คลังเปิดไว้ (script 131; NULL = คลังนับ Coil ทุกเมนู)
+            canManage = CanManage(s, null),
+            manageMenus = s.ManageMenusOn
         });
     }
+
+    // MANAGE STOCK right = EDIT + APPROVE of the stock (same as PANTA / MAT managers) + the stock has the menu on (menu null = any)
+    //   coil stocks also need the Coil register (as before)
+    private bool CanManage(StockModel s, string menu) =>
+        s != null && Me.CanEditStockQty(s) && (!s.CountCoil || DbSchema.HasCoilRegister)
+        && (menu == null ? s.ManageMenusOn.Length > 0 : s.ManageAllows(menu));
 
     private static object Row(StoreProductModel p, Dictionary<string, string> cf = null) => new
     {
@@ -405,7 +416,7 @@ public sealed class StoreController : AppController
         var s = VisibleStock(stkId);
         if (s == null) return Deny("คุณไม่มีสิทธิ์ดูคลังนี้");
         if (s.IsLiveView) return Fail(StockModel.LiveViewMessage);
-        if (!Me.CanManageCoils(s)) return Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK ของคลัง {s.Code}");
+        if (!CanManage(s, "HIDE")) return Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK > HIDE ของคลัง {s.Code} (หรือคลังนี้ไม่ได้เปิดเมนู HIDE)");
         // PartID decides the row (PartCode is only for the log: '-' is shared by many items)
         if (!new ProductControlService().UpdateShowStatus(req.PartCode ?? "", req.Show, Uid, s.StkId, partId)) return Fail("บันทึกไม่สำเร็จ");
         LogService.WriteLog(Uid, "STORE_SHOW_HIDE", $"| Stock: {s.Code} | {(req.Show ? "SHOW" : "HIDE")} | PartID: {partId}", req.PartCode);
@@ -424,7 +435,7 @@ public sealed class StoreController : AppController
         var s = VisibleStock(stkId);
         if (s == null) return Deny("คุณไม่มีสิทธิ์ดูคลังนี้");
         if (s.IsLiveView) return Fail(StockModel.LiveViewMessage);
-        if (!Me.CanManageCoils(s)) return Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK ของคลัง {s.Code}");
+        if (!CanManage(s, "HIDE")) return Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK > HIDE ของคลัง {s.Code} (หรือคลังนี้ไม่ได้เปิดเมนู HIDE)");
         var svc = new ProductControlService();
         int ok = 0;
         foreach (int id in ids)

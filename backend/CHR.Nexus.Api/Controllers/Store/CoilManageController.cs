@@ -1,4 +1,4 @@
-using CHR.Nexus.Api.Web;
+﻿using CHR.Nexus.Api.Web;
 using Nexus.Helpers;
 using Nexus.Models;
 using Nexus.Services;
@@ -14,13 +14,15 @@ public sealed class CoilManageController : AppController
 {
     private readonly StockService _stocks = new();
 
-    private (StockModel Stock, IActionResult Error) Allowed(int stkId)
+    // menu = the MANAGE STOCK menu this call belongs to (ADD / ADJUST / HISTORY) - the stock must have it on (script 131)
+    private (StockModel Stock, IActionResult Error) Allowed(int stkId, string menu)
     {
         if (Me?.CanViewStore != true) return (null, Deny());
         var s = _stocks.GetStock(stkId);
         if (s == null || !Me.CanViewStock(s)) return (null, Deny("คุณไม่มีสิทธิ์ดูคลังนี้"));
         if (!DbSchema.HasCoilRegister) return (null, Fail("ฐานข้อมูลยังไม่มีทะเบียน Coil"));
         if (!Me.CanManageCoils(s)) return (null, Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK ของคลัง {s.Code}\n(ต้องมี EDIT + APPROVE ของคลังนี้ที่หน้ากำหนดสิทธิ์)"));
+        if (!s.ManageAllows(menu)) return (null, Deny($"คลัง {s.Code} ไม่ได้เปิดเมนู MANAGE STOCK > {menu}\n(ตั้งค่าได้ที่ EDIT STOCK > MANAGE STOCK)"));
         return (s, null);
     }
 
@@ -46,7 +48,7 @@ public sealed class CoilManageController : AppController
     [HttpGet("info")]
     public IActionResult Info(int stkId)
     {
-        var (s, err) = Allowed(stkId);
+        var (s, err) = Allowed(stkId, "ADD");
         if (err != null) return err;
         var src = Svc().DeductSource(s);
         return Ok(new { source = src?.Code, hasLog = DbSchema.HasCoilManageLog });
@@ -57,7 +59,7 @@ public sealed class CoilManageController : AppController
     [HttpPost("add")]
     public IActionResult Add(int stkId, [FromBody] AddRequest req)
     {
-        var (s, err) = Allowed(stkId);
+        var (s, err) = Allowed(stkId, "ADD");
         if (err != null) return err;
         if (req == null || req.PartId <= 0) return Fail("ไม่พบสินค้า");
         if (!Kg(req.WeightKg, out decimal kg)) return Fail("กรุณากรอก WEIGHT (KG) เป็นตัวเลขมากกว่า 0");
@@ -73,7 +75,7 @@ public sealed class CoilManageController : AppController
     [HttpPut("coils/{coilId:int}")]
     public IActionResult Edit(int stkId, int coilId, [FromBody] EditRequest req)
     {
-        var (s, err) = Allowed(stkId);
+        var (s, err) = Allowed(stkId, "ADJUST");
         if (err != null) return err;
         if (req == null) return Fail("ข้อมูลไม่ครบ");
         if (!Kg(req.WeightKg, out decimal kg)) return Fail("กรุณากรอก WEIGHT (KG) เป็นตัวเลขมากกว่า 0");
@@ -83,7 +85,7 @@ public sealed class CoilManageController : AppController
     [HttpPost("coils/{coilId:int}/transfer")]
     public IActionResult Transfer(int stkId, int coilId)
     {
-        var (s, err) = Allowed(stkId);
+        var (s, err) = Allowed(stkId, "ADJUST");
         if (err != null) return err;
         return Run(() => Done(Svc().Transfer(s.StkId, coilId, Uid), "COIL_MANAGE_TRANSFER", ""), "โอนย้าย Coil ไม่สำเร็จ");
     }
@@ -93,7 +95,7 @@ public sealed class CoilManageController : AppController
     [HttpPost("coils/{coilId:int}/adjust")]
     public IActionResult Adjust(int stkId, int coilId, [FromBody] AdjustRequest req)
     {
-        var (s, err) = Allowed(stkId);
+        var (s, err) = Allowed(stkId, "ADJUST");
         if (err != null) return err;
         return Run(() => Done(Svc().Adjust(s.StkId, coilId, req?.Mode, req?.Reason, Uid), "COIL_MANAGE_ADJUST", ""), "ปรับปรุงยอดไม่สำเร็จ");
     }
@@ -102,7 +104,7 @@ public sealed class CoilManageController : AppController
     [HttpGet("history")]
     public IActionResult History(int stkId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] string key)
     {
-        var (s, err) = Allowed(stkId);
+        var (s, err) = Allowed(stkId, "HISTORY");
         if (err != null) return err;
         DateTime f = (from ?? DateTime.Today).Date, t = (to ?? DateTime.Today).Date;
         if (t < f) (f, t) = (t, f);

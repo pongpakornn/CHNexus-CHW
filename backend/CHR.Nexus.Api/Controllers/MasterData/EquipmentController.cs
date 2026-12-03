@@ -53,6 +53,15 @@ public sealed class EquipmentController : AppController
         return (r, Num(r.SetupMin, "STD SETUP TIME") ?? Num(r.ChangeMoldMin, "CHANGE MOLD TIME") ?? Num(r.Speed, "MACHINE SPEED"));
     }
 
+    // PRODUCTION PLANNING › DASHBOARD (Gantt, display only, open to every signed-in user): ACTIVE machines · group = machine name (e.g. เครื่องปั๊ม (Press Machine))
+    [HttpGet("machines/plan")]
+    public IActionResult PlanMachines()
+    {
+        if (Me == null) return Deny();
+        if (!DbSchema.HasEquipment) return Ok(Array.Empty<object>());
+        return Ok(_svc.Machines().Where(m => m.Status == "ACTIVE").Select(m => new { m.Code, group = m.Name ?? "-", m.Zone }));
+    }
+
     [HttpPost("machines")]
     public IActionResult AddMachine([FromBody] MachineRequest req) => SaveMachine(0, req);
 

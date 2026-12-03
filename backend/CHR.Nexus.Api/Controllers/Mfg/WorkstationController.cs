@@ -8,7 +8,7 @@ using Nexus.Services;
 namespace CHR.Nexus.Api.Controllers;
 
 // 🏭 PRODUCTION › หน้างาน (SystemID MFG_WORKSTATION, scripts 105 + 120) - PLAN-production-floor.md S5 / S7
-//   GET  me · GET point?code= · POST session?code= { qr } | logout?code= · POST start?code= { cardId } | update?code= { cardId, result, reqKey } | mode?code= { mode, reason, note }
+//   GET  me · GET point?code= · POST session?code= { qr } | logout?code= · POST start?code= { cardId } | update?code= { cardId, result, reqKey, reasonId } | mode?code= { mode, reasonId } · GET reasons
 //   GET  docs/{partId} · docs/file/{docId} (part documents for the viewer) · POST ~/api/mfg/kanban/cards/{cardId}/dispatch { toStep } (MFG_KANBAN_ASSIGN)
 //   station account (Kanban.StationAccounts) = locked to its point · work POSTs need ADD + an operator card scan on that point
 //   every POST returns the same object as GET point + Activity Log (with OPERATOR) + live "kanban"
@@ -19,14 +19,12 @@ public sealed class WorkstationController : AppController
     private readonly PartDocumentService _docs;
     public WorkstationController(IConfiguration cfg) => _docs = new PartDocumentService(cfg);
 
-    public static readonly string[] RepairReasons = { "คุณภาพ (Quality)", "Robot", "เครื่องจักร", "แม่พิมพ์ / Jig", "วัตถุดิบไม่พอ", "ไฟฟ้า / ลม", "อื่นๆ" };
-    private const string Other = "อื่นๆ";
     private const int MaxFails = 5;
     // shortcut: failed-scan counter lives in memory (one API process), upgrade to a table if the API ever runs on several nodes
     private static readonly ConcurrentDictionary<string, Queue<DateTime>> Fails = new();
 
     private IActionResult Guard(bool ok) => !ok ? Deny()
-        : !DbSchema.HasStationFloor || !DbSchema.HasCardAssign ? Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql + 122_Card_Assigned_Point.sql ก่อน") : null;
+        : !DbSchema.HasStationFloor || !DbSchema.HasCardAssign || !_svc.HasReasons() ? Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql + 122_Card_Assigned_Point.sql + 128_Kanban_Problem_Reasons.sql ก่อน") : null;
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s.Length > max ? s[..max] : s; }
 
     // นนท์ 2026-12-03: a personal (non-station) account opens หน้างาน only as หัวหน้า Control (MFG_KANBAN_ASSIGN) or admin
@@ -83,6 +81,16 @@ public sealed class WorkstationController : AppController
     }
 
     private static string Card(WsCardRow r) => $"CARD {r.KanbanCode} #{r.OrderId} {r.No}/{r.Total}";
+    private static string Why(WorkstationService.WsReason r) => $"{r.Group}: {r.Reason}";
+
+    // problem reasons (script 128): NG + REPAIR / BREAK / CHANGEOVER picker
+    [HttpGet("reasons")]
+    public IActionResult ReasonList()
+    {
+        if (Guard(Me?.CanViewWorkstation == true) is { } g) return g;
+        try { return Ok(_svc.Reasons()); }
+        catch (Exception ex) { return Fail(ex, "โหลดรายการสาเหตุไม่สำเร็จ"); }
+    }
 
     [HttpGet("me")]
     public IActionResult MeInfo()
@@ -173,7 +181,8 @@ public sealed class WorkstationController : AppController
         catch (Exception ex) { return Fail(ex, "เริ่มงานไม่สำเร็จ"); }
     }
 
-    public sealed record UpdateRequest(int CardId, string Result, Guid? ReqKey);
+    // NG needs ReasonId (script 128) · FG pcs are decided by the server (WsFlow.FgAdd), never by the client
+    public sealed record UpdateRequest(int CardId, string Result, Guid? ReqKey, int? ReasonId);
 
     [HttpPost("update")]
     public IActionResult Update([FromQuery] string code, [FromBody] UpdateRequest req)
@@ -184,40 +193,34 @@ public sealed class WorkstationController : AppController
         {
             if (Work(code, out var p, out var a) is { } w) return w;
             if (req.CardId <= 0) return Fail("กรุณาเลือกการ์ดที่จะผลิต");
-            var r = _svc.Update(p, req.CardId, result, req.ReqKey, a);
+            WorkstationService.WsReason why = null;
+            if (result == "NG" && (req.ReasonId is not int rid || (why = _svc.Reason(rid)) == null)) return Fail("กรุณาเลือกสาเหตุของงานเสีย (NG) จากรายการ");
+            var r = _svc.Update(p, req.CardId, result, req.ReqKey, a, why?.Id);
             if (r.Duplicate) return Ok(View(p));   // double-click: already counted once
             string box = $"{r.Fg}/{r.Card.PerBox} PCS · NG {r.Ng}";
-            return Done(p, a, "KANBAN_WS_UPDATE", $"{Card(r.Card)} | STEP {r.Seq} | {result} | {box}{(r.Complete ? $" | BOX COMPLETE > {r.Next ?? "DONE"}" : "")}");
+            string what = why != null ? $"NG | {Why(why)}" : $"FG +{r.Pcs}";
+            return Done(p, a, "KANBAN_WS_UPDATE", $"{Card(r.Card)} | STEP {r.Seq} | {what} | {box}{(r.Complete ? $" | BOX COMPLETE > {r.Next ?? "DONE"}" : "")}");
         }
         catch (InvalidOperationException ex) { return Fail(ex.Message); }
         catch (Exception ex) { return Fail(ex, "อัพเดทไม่สำเร็จ"); }
     }
 
-    // reason = one of RepairReasons (REPAIR only) · "อื่นๆ" needs a note (from note, or written after "อื่นๆ:" in reason) - stored "อื่นๆ: note"
-    public sealed record ModeRequest(string Mode, string Reason, string Note);
+    // ReasonId = Kanban.ProblemReasons (script 128): required for REPAIR, optional for BREAK / CHANGEOVER, ignored for RUN
+    public sealed record ModeRequest(string Mode, int? ReasonId);
 
     [HttpPost("mode")]
     public IActionResult Mode([FromQuery] string code, [FromBody] ModeRequest req)
     {
         string mode = (req?.Mode ?? "").Trim().ToUpperInvariant();
         if (mode != "RUN" && !WorkstationService.SwitchModes.Contains(mode)) return Fail("สถานะต้องเป็น RUN / BREAK / REPAIR / CHANGEOVER");
-        string reason = null;
-        if (mode == "REPAIR")
-        {
-            reason = Text(req.Reason, 200);
-            if (reason == null) return Fail("กรุณาเลือกสาเหตุการซ่อม");
-            if (reason.StartsWith(Other))
-            {
-                string note = Text(req.Note, 200) ?? Text(reason[Other.Length..].TrimStart(' ', ':', '-', '·'), 200);
-                if (note == null) return Fail("สาเหตุ \"อื่นๆ\" กรุณาระบุรายละเอียด");
-                reason = Text($"{Other}: {note}", 200);
-            }
-            else if (!RepairReasons.Contains(reason)) return Fail("สาเหตุการซ่อมไม่ถูกต้อง กรุณาเลือกจากรายการ");
-        }
+        if (mode == "REPAIR" && req.ReasonId == null) return Fail("กรุณาเลือกสาเหตุการซ่อม");
         try
         {
             if (Work(code, out var p, out var a) is { } w) return w;
-            var (from, sec) = _svc.Mode(p, mode, reason, a);
+            WorkstationService.WsReason why = null;
+            if (mode != "RUN" && req.ReasonId is int rid && (why = _svc.Reason(rid)) == null) return Fail("สาเหตุไม่ถูกต้อง กรุณาเลือกจากรายการ");
+            string reason = why == null ? null : Text(Why(why), 200);
+            var (from, sec) = _svc.Mode(p, mode, reason, a, why?.Id);
             return Done(p, a, "KANBAN_WS_MODE", $"{from} {sec}s > {mode}{(reason != null ? " | " + reason : "")}");
         }
         catch (InvalidOperationException ex) { return Fail(ex.Message); }

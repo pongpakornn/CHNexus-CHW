@@ -44,6 +44,8 @@ type Meta = {
   coilRemark?: boolean;
   /** 🧲 ปุ่ม MANAGE STOCK (EDIT + APPROVE ของคลังนับ Coil) */
   canManage?: boolean;
+  /** menus this stock uses in the MANAGE STOCK dock (script 131; API rejects the others) */
+  manageMenus?: string[];
 };
 type Live = { stock: boolean; settings?: string; structure?: string | null; coils?: string | null };
 
@@ -473,6 +475,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       hideBusy,
       picked,
       flow: mStock.flowTo || mStock.flowFrom ? mStock.code : null,
+      flowSelf: !!mStock.isSelfFlow,
     };
   }, [mStock, mCols, mCoilOrder, mCoilRemark, mCanEdit, mCanQty, mCoilReg, manage, mCoil, hideBusy, picked]);
 
@@ -995,11 +998,11 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
 
       <ManageBar mode={manage} onExit={() => (setManage(""), setPicked(new Set()))} picked={picked.size} busy={hideBusy !== null} onHide={hideSelected} />
       {/* 🧲 MANAGE STOCK ลอยติดวงกลมโปรไฟล์ (เฉพาะคลังนี้ + ผู้มีสิทธิ์) */}
-      {manageAllowed && <ManageDock stockCode={s.code} mode={manage} onPick={pickMode} onHistory={() => setMHistory(true)} />}
+      {manageAllowed && <ManageDock stockCode={s.code} menus={meta?.manageMenus ?? []} mode={manage} onPick={pickMode} onHistory={() => setMHistory(true)} />}
 
       {isFlowFirst && (
         <div className="-mb-1 flex justify-end">
-          <FlowViewSwitch value={flowView} onChange={(v) => (setFlowView(v), setFlip((n) => n + 1))} />
+          <FlowViewSwitch self={!!mStock?.isSelfFlow} value={flowView} onChange={(v) => (setFlowView(v), setFlip((n) => n + 1))} />
         </div>
       )}
       <div ref={wrapRef} className={flip ? `flow-flip-${flip % 2}` : ""}>

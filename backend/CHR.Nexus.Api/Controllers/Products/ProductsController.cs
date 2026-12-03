@@ -55,6 +55,7 @@ public sealed class ProductsController : AppController
             hasCoilRegister = DbSchema.HasCoilRegister,
             hasSteelForm = DbSchema.HasSteelForm,
             hasPartUnit = DbSchema.HasPartUnit,
+            hasPartStroke = DbSchema.HasPartStroke,
             hasPartModel = true /* 3D viewer ON (นนท์ 2026-11-30) */,
             partUnits = ProductControlService.PartUnits
         });
@@ -80,7 +81,7 @@ public sealed class ProductsController : AppController
     private static object Row(ProductControlModel p, int masterCount = 0) => new
     {
         p.PtId, p.PartCode, p.PartName, p.PackSize, p.Category, p.Location, p.QRCodeData, p.Max, p.Min, p.Stock, supplier = p.CustomerCode,
-        p.Customer, p.PartA, p.PartB, p.PartNo, p.Model, p.IsShow, p.IsShowMain, p.IsActive, p.ImageFileName,
+        p.Customer, p.PartA, p.PartB, p.PartNo, p.Model, p.Stroke, p.StrokePcs, p.IsShow, p.IsShowMain, p.IsActive, p.ImageFileName,
         p.MotherCoil, p.CoilNo, p.CoilCount, masterCount, p.GroupKey,
         imageUrl = string.IsNullOrWhiteSpace(p.ImageFileName) ? null : $"/api/images/file?name={Uri.EscapeDataString(p.ImageFileName)}"
     };
@@ -131,8 +132,10 @@ public sealed class ProductsController : AppController
         bool needCoils = coilStk.HasValue || layout.Columns.Contains("MOTHER") || layout.Columns.Contains("COILNO");
         var coils = needCoils ? new ProductControlLayoutService().GetCoils(stkId) : null;
         var masters = new Dictionary<int, int>();
+        var strokes = DbSchema.HasPartStroke && (layout.Columns.Contains("STROKE") || layout.Columns.Contains("STROKEPCS")) ? _svc.GetStrokes(rows.Select(r => r.PtId)) : null;
         foreach (var p in rows)
         {
+            if (strokes != null && strokes.TryGetValue(p.PtId, out var sk)) { p.Stroke = sk.Stroke; p.StrokePcs = sk.Pcs; }
             p.GroupKey = GroupOf(p) is { Length: > 0 } g ? g : "-";
             if (coils != null && coils.TryGetValue(p.PtId, out var c))
             {
@@ -204,7 +207,8 @@ public sealed class ProductsController : AppController
         string steelForm = DbSchema.HasSteelForm && _svc.GetSteelForms().TryGetValue(ptId, out var sf) ? sf : null;
         var cf = new CustomFieldService().GetValues(new[] { ptId }).TryGetValue(ptId, out var cv) ? cv.ToDictionary(x => CustomFields.KeyOf(x.Key), x => x.Value) : new Dictionary<string, string>();
         string unit = DbSchema.HasPartUnit ? _svc.GetPartUnit(ptId) : null;
-        return Ok(new { stockIds = ids, coilText, partWeight = weight, steelForm, unit, cf });
+        var stroke = _svc.GetStrokes(new[] { ptId }).TryGetValue(ptId, out var sk) ? sk : default;
+        return Ok(new { stockIds = ids, coilText, partWeight = weight, steelForm, unit, cf, stroke = stroke.Stroke, strokePcs = stroke.Pcs });
     }
 
     [HttpGet("{ptId:int}/coils")]
@@ -325,6 +329,8 @@ public sealed class ProductsController : AppController
         public string CoilKg { get; set; }
         public string PartWeight { get; set; }   // null = ไม่ได้แสดงช่องนี้ (ไม่แก้ค่าเดิม) / "" = ล้าง
         public string SteelForm { get; set; }    // M / S / C · null = not on the form (keep) / "" = clear
+        public string Stroke { get; set; }       // press strokes (positive integer) · null = not on the form (keep) / "" = clear
+        public string StrokePcs { get; set; }    // pieces made by Stroke strokes (positive integer) · same rules
         public string Unit { get; set; }         // KG / TON / SHEET / PCS · null = not on the form (keep) / "" = clear
         public int? FilterStkId { get; set; }
         public string OldCode { get; set; }
@@ -381,6 +387,17 @@ public sealed class ProductsController : AppController
                 if (changed.Count > 0) LogService.WriteLog(Uid, "EDIT_PART_FIELDS", $" | Custom fields : {string.Join("  |  ", changed)}", m.PartACode);
             }
             catch (InvalidOperationException ex) { notes.Add("⚠ " + ex.Message); }
+        }
+        if ((f.Stroke != null || f.StrokePcs != null) && ptId > 0 && DbSchema.HasPartStroke)
+        {
+            int? Pos(string v) => int.TryParse((v ?? "").Trim(), out int x) && x > 0 ? x : null;
+            var old = _svc.GetStrokes(new[] { ptId }).TryGetValue(ptId, out var o) ? o : default;
+            int? ns = f.Stroke != null ? Pos(f.Stroke) : old.Stroke, np = f.StrokePcs != null ? Pos(f.StrokePcs) : old.Pcs;
+            if (ns != old.Stroke || np != old.Pcs)
+            {
+                _svc.SetStroke(ptId, ns, np);
+                LogService.WriteLog(Uid, "EDIT_PART_FIELDS", $" | STROKE: {old.Stroke}->{ns}  |  STROKE PCS: {old.Pcs}->{np}", m.PartACode);
+            }
         }
         if (f.PartWeight != null && ptId > 0 && DbSchema.HasPartWeight)
             _svc.SetPartWeight(ptId, Qty.TryParse(f.PartWeight.Replace(",", "").Trim(), out decimal w) && w > 0 ? w : null);
@@ -466,6 +483,8 @@ public sealed class ProductsController : AppController
         if (string.IsNullOrWhiteSpace(f.PartCode)) f.PartCode = "-";   // no PRODUCT CODE = "-" (นนท์ 2026-12-01), told apart by PART A / PART B / PART NO
         string ps = (f.PackSize ?? "").Trim();
         if (ps.Length > 0 && !ps.All(char.IsDigit)) return "PACKSIZE ต้องเป็นตัวเลขเท่านั้นครับ";
+        foreach (var (v, n) in new[] { (f.Stroke, "STROKE"), (f.StrokePcs, "STROKE PCS") })
+            if (!string.IsNullOrWhiteSpace(v) && !(int.TryParse(v.Trim(), out int sv) && sv > 0)) return $"{n} ต้องเป็นจำนวนเต็มบวกครับ";
         if (stocks.Count > 0 && !f.InMain && (f.OtherStockIds == null || f.OtherStockIds.Count == 0)) return "กรุณาเลือกคลัง (STOCK) อย่างน้อย 1 คลังครับ";
         return null;
     }
@@ -494,7 +513,7 @@ public sealed class ProductsController : AppController
             // keep every stock it already had, never overwrite its details / custom fields / weight from this form
             f.InMain = f.InMain || have.Any(s => s.IsMain);
             f.OtherStockIds = (f.OtherStockIds ?? new()).Union(have.Where(s => !s.IsMain).Select(s => s.StkId)).ToList();
-            f.Cf = null; f.PartWeight = null; f.SteelForm = null; f.Unit = null;
+            f.Cf = null; f.PartWeight = null; f.SteelForm = null; f.Unit = null; f.Stroke = null; f.StrokePcs = null;
             var dn = AfterSave(m, f, dupId, coil);
             return Ok(new { ptId = dupId, partCode = m.PartCode, message = $"มีสินค้า {m.PartACode} อยู่แล้ว → เพิ่มเข้าคลัง {string.Join(", ", want.Select(s => s.Code))} ให้แล้ว (ข้อมูลเดิมไม่เปลี่ยน)" + (dn.Count > 0 ? "\n\n" + string.Join("\n\n", dn) : ""), deduct = DeductFollowUp(dupId) });
         }

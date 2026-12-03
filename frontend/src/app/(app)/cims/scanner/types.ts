@@ -86,6 +86,8 @@ export type ScanResult = {
   focus: "employee" | "department" | "layout" | null;
   candidates: { stkId: number; code: string; name: string }[] | null;
   qtyDecimal: boolean;
+  /** NeedQty of RETURN: the part's Packing (popup choice "qty = PACKING"), null = not set */
+  packSize?: number | null;
   toastTitle: string | null;
   toastMessage: string | null;
   toastOk: boolean | null;

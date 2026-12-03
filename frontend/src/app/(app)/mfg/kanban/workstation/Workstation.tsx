@@ -8,7 +8,6 @@ import { useAuth } from "@/lib/auth";
 import { stationOnly } from "@/lib/menu";
 import { Select } from "@/components/dropdowns/Select";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
-import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { PdfPages } from "@/components/files/PdfPages";
 import { DocPop } from "@/components/files/DocPop";
@@ -17,10 +16,11 @@ import { api, ApiError } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
 import { n0, PartImg, Rise } from "../shared";
+import { ReasonPicker, type Ask, type Reason } from "./ReasonPicker";
 import "./workstation.css";
 
 // 🏭 PRODUCTION › หน้างาน (WORKSTATION) · one screen = one flow POINT (zone workstation / FINAL) · API api/mfg/workstation (PLAN-production-floor.md S5 / S7)
-//   station account = locked to its point · operator scans the employee card first · 1 Kanban = 1 box = perBox pcs, UPDATE FG +1 pc
+//   station account = locked to its point · operator scans the employee card first · 1 Kanban = 1 box = perBox pcs, FG: FINAL +1 pc · in-line point = whole box in one press (server rule) · NG / REPAIR / BREAK / CHANGEOVER ask a reason (ReasonPicker)
 //   every POST returns the full view = replaces local state · timers = server `since` + clock offset (serverNow), no drift
 type Mode = "IDLE" | "RUN" | "BREAK" | "REPAIR" | "CHANGEOVER";
 type Point = { code: string; zone: string; name: string | null; kind: "WORKSTATION" | "FINAL" };
@@ -61,8 +61,6 @@ type Me = { station: { point: string; zone: string } | null; points: Point[] };
 type Doc = { docId: number; contentType: string; fileName: string; version: number };
 type Slot = { docType: string; current: Doc | null; files?: Doc[] };
 
-const REASONS = ["คุณภาพ (Quality)", "Robot", "เครื่องจักร", "แม่พิมพ์ / Jig", "วัตถุดิบไม่พอ", "ไฟฟ้า / ลม", "อื่นๆ"];
-const OTHER = "อื่นๆ";
 const DOCS = [
   { value: "QPOINT", label: "Q-POINT" },
   { value: "WI_OP", label: "WI - การปฏิบัติงาน" },
@@ -395,12 +393,12 @@ export default function Workstation() {
   const [selId, setSelId] = useState<number | null>(null);
   const [stripOpen, setStripOpen] = useState(true);
   const [scanAgain, setScanAgain] = useState(false);
-  const [repairOpen, setRepairOpen] = useState(false);
-  const [reason, setReason] = useState(REASONS[2]);
-  const [note, setNote] = useState("");
+  // reason picker: n = key (fresh picker per open), kept mounted while closing for the exit animation
+  const [ask, setAsk] = useState<{ kind: Ask; n: number; open: boolean }>({ kind: "NG", n: 0, open: false });
+  const [reasons, setReasons] = useState<Reason[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const reqId = useRef(0);
-  const pending = useRef<{ cardId: number; result: string; key: string } | null>(null);
+  const pending = useRef<{ cardId: number; result: string; key: string; reason?: number } | null>(null);
   // read inside stable callbacks (strip cards stay memoized while a POST runs)
   const busyRef = useRef(false);
   useEffect(() => {
@@ -565,34 +563,45 @@ export default function Workstation() {
     if (!sel || !workable) return;
     if (await post("start", { cardId: sel.cardId })) toast.show("START", `เริ่มงาน ${sel.kanbanCode} ใบที่ ${sel.no}/${sel.total}`, "ok");
   };
-  const update = async (result: "FG" | "NG") => {
+  const openAsk = (kind: Ask) => {
+    setAsk((a) => ({ kind, n: a.n + 1, open: true }));
+    if (!reasons) api<Reason[]>("/mfg/workstation/reasons").then(setReasons, (e) => toast.show("ERROR", (e as Error).message, "error"));
+  };
+  const closeAsk = () => setAsk((a) => ({ ...a, open: false }));
+  const update = async (result: "FG" | "NG", why?: Reason) => {
     if (!sel || !workable || mode !== "RUN") return;
     const c = sel;
     // one key per intended press: a failed / timed-out press is retried with the same key -> the server counts it once
     const pk = pending.current;
-    const reqKey = pk && pk.cardId === c.cardId && pk.result === result ? pk.key : uuid();
-    pending.current = { cardId: c.cardId, result, key: reqKey };
-    const v = await post("update", { cardId: c.cardId, result, reqKey });
+    const reqKey = pk && pk.cardId === c.cardId && pk.result === result && pk.reason === why?.id ? pk.key : uuid();
+    pending.current = { cardId: c.cardId, result, key: reqKey, reason: why?.id };
+    const v = await post("update", { cardId: c.cardId, result, reqKey, reasonId: why?.id });
     if (!v) return;
     pending.current = null;
     const after = v.detail.cards.find((x) => x.cardId === c.cardId);
-    if (result === "NG") return toast.show("NG +1", `${c.kanbanCode} ใบที่ ${c.no} · NG ${after?.ng ?? c.ng + 1} ชิ้น (ไม่นับลงกล่อง)`, "error");
+    if (result === "NG") return toast.show("NG +1", `${c.kanbanCode} ใบที่ ${c.no} · NG ${after?.ng ?? c.ng + 1} ชิ้น (ไม่นับลงกล่อง)\n${why?.reason ?? ""}`, "error");
     if (after && after.state === "WORK") return;
     // box full: the card left this point (buffer / waits for สั่งผลิต) -> next card is picked by itself
     setSelId(null);
     const where = c.stepSeq >= c.steps ? "ครบทุกจุดแล้ว" : `ไปรอที่ ${c.next} · รอสั่งผลิต`;
     toast.show(`กล่องครบ ${c.perBox}/${c.perBox} PCS`, `${c.kanbanCode} ใบที่ ${c.no}/${c.total} · ${where}`, "ok");
   };
-  const setMode = async (m: Exclude<Mode, "IDLE">, text: string, kind: "ok" | "warn" | "error", why?: string) => {
-    if (await post("mode", { mode: m, reason: why })) toast.show(m, text, kind);
+  const setMode = async (m: Exclude<Mode, "IDLE">, text: string, kind: "ok" | "warn" | "error", why?: Reason | null) => {
+    if (await post("mode", { mode: m, reasonId: why?.id })) toast.show(m, why ? `${text}\n${why.reason}` : text, kind);
   };
-  const toggleBreak = () => (mode === "BREAK" ? setMode("RUN", "เริ่มงานต่อ", "ok") : mode === "RUN" ? setMode("BREAK", "พักงาน · หยุดเวลาผลิต", "warn") : undefined);
-  const toggleCo = () => (mode === "CHANGEOVER" ? setMode("RUN", "เปลี่ยนรุ่นเสร็จ", "ok") : mode === "RUN" ? setMode("CHANGEOVER", "เริ่มเปลี่ยนรุ่น / ตั้งเครื่อง", "warn") : undefined);
+  const toggleBreak = () => (mode === "BREAK" ? setMode("RUN", "เริ่มงานต่อ", "ok") : mode === "RUN" ? openAsk("BREAK") : undefined);
+  const toggleCo = () => (mode === "CHANGEOVER" ? setMode("RUN", "เปลี่ยนรุ่นเสร็จ", "ok") : mode === "RUN" ? openAsk("CHANGEOVER") : undefined);
   const finishRepair = () => setMode("RUN", "ซ่อมเสร็จ · กลับมาผลิตต่อ", "ok");
-  const startRepair = async () => {
-    const why = reason === OTHER ? `${OTHER}: ${note.trim() || "-"}` : reason;
-    setRepairOpen(false);
-    await setMode("REPAIR", `แจ้งซ่อมแล้ว · เริ่มจับเวลาเครื่องเสีย\n${why}`, "error", why);
+  const askNg = () => {
+    if (sel && workable && mode === "RUN") openAsk("NG");
+  };
+  // picker answer: NG +1 / switch mode with the reason (null = skipped, BREAK / CHANGEOVER only)
+  const onReason = (why: Reason | null) => {
+    closeAsk();
+    if (ask.kind === "NG") return why && update("NG", why);
+    if (ask.kind === "REPAIR") return why && setMode("REPAIR", "แจ้งซ่อมแล้ว · เริ่มจับเวลาเครื่องเสีย", "error", why);
+    if (ask.kind === "BREAK") return setMode("BREAK", "พักงาน · หยุดเวลาผลิต", "warn", why);
+    return setMode("CHANGEOVER", "เริ่มเปลี่ยนรุ่น / ตั้งเครื่อง", "warn", why);
   };
 
   // keyboard F / N / B / M (ignored while typing or a dialog - incl. the scan gate - is open)
@@ -600,18 +609,18 @@ export default function Workstation() {
   const onKey = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
     const dialogOpen = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].some((x) => x.getClientRects().length > 0);
-    if (lock || repairOpen || e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || dialogOpen) return;
+    if (lock || ask.open || e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || dialogOpen) return;
     // physical key (e.code): F / N / B / M work on the Thai layout too (e.key would be ด / ื / ิ / ท)
     const k = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
     if (k === "f") {
       e.preventDefault();
       if (mode === "IDLE") start();
       else update("FG");
-    } else if (k === "n") update("NG");
+    } else if (k === "n") askNg();
     else if (k === "b") toggleBreak();
     else if (k === "m") {
       if (mode === "REPAIR") finishRepair();
-      else if (mode === "RUN") setRepairOpen(true);
+      else if (mode === "RUN") openAsk("REPAIR");
     }
   };
   useEffect(() => {
@@ -637,7 +646,7 @@ export default function Workstation() {
   const yld = fg + ng ? Math.round((fg / (fg + ng)) * 100) : 0;
   const cycle = fg + ng ? Math.round(tRun / (fg + ng)) : 0;
 
-  const statusText = mode === "RUN" ? "กำลังผลิต" : mode === "BREAK" ? "พักงาน (BREAK)" : mode === "REPAIR" ? `เครื่องเสีย · ${d?.state.reason ?? "-"}` : mode === "CHANGEOVER" ? "เปลี่ยนรุ่น / ตั้งเครื่อง" : work.length ? "รอเริ่มงาน · กำลังนับเวลาสูญเสีย" : "ไม่มีการ์ดพร้อมผลิตที่จุดนี้";
+  const statusText = mode === "RUN" ? "กำลังผลิต" : mode === "BREAK" ? `พักงาน (BREAK)${d?.state.reason ? ` · ${d.state.reason}` : ""}` : mode === "REPAIR" ? `เครื่องเสีย · ${d?.state.reason ?? "-"}` : mode === "CHANGEOVER" ? `เปลี่ยนรุ่น / ตั้งเครื่อง${d?.state.reason ? ` · ${d.state.reason}` : ""}` : work.length ? "รอเริ่มงาน · กำลังนับเวลาสูญเสีย" : "ไม่มีการ์ดพร้อมผลิตที่จุดนี้";
   const statusColor = mode === "RUN" ? C.run : mode === "BREAK" ? C.brk : mode === "REPAIR" ? C.repair : mode === "CHANGEOVER" ? C.co : C.idle;
   const point = d?.point ?? me?.points.find((p) => p.code === code) ?? null;
   const ready = cards.filter((c) => c.state === "WORK").length;
@@ -765,10 +774,10 @@ export default function Workstation() {
                       </button>
                     ) : (
                       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                        <button type="button" className="ws-btn" style={{ "--c": C.run } as React.CSSProperties} disabled={lock || !workable || mode !== "RUN"} onClick={() => update("FG")}>UPDATE FG<Key k="F" /></button>
-                        <button type="button" className="ws-btn" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock || !workable || mode !== "RUN"} onClick={() => update("NG")}>UPDATE NG<Key k="N" /></button>
+                        <button type="button" className="ws-btn" style={{ "--c": C.run } as React.CSSProperties} disabled={lock || !workable || mode !== "RUN"} onClick={() => update("FG")}>{point.kind === "FINAL" ? "UPDATE FG" : "FG FULL BOX"}<Key k="F" /></button>
+                        <button type="button" className="ws-btn" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock || !workable || mode !== "RUN"} onClick={askNg}>UPDATE NG<Key k="N" /></button>
                         <button type="button" className="ws-btn" style={{ "--c": C.brk } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "BREAK")} onClick={toggleBreak}>{mode === "BREAK" ? "ทำงานต่อ" : "BREAK"}<Key k="B" /></button>
-                        <button type="button" className="ws-btn" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "REPAIR")} onClick={() => (mode === "REPAIR" ? finishRepair() : setRepairOpen(true))}>{mode === "REPAIR" ? "ซ่อมเสร็จ" : "แจ้งซ่อม"}<Key k="M" /></button>
+                        <button type="button" className="ws-btn" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "REPAIR")} onClick={() => (mode === "REPAIR" ? finishRepair() : openAsk("REPAIR"))}>{mode === "REPAIR" ? "ซ่อมเสร็จ" : "แจ้งซ่อม"}<Key k="M" /></button>
                         <button type="button" className="ws-btn col-span-2 sm:col-span-1" style={{ "--c": C.co } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "CHANGEOVER")} onClick={toggleCo}>{mode === "CHANGEOVER" ? "เปลี่ยนเสร็จ" : "เปลี่ยนรุ่น"}</button>
                       </div>
                     )}
@@ -794,27 +803,17 @@ export default function Workstation() {
         </>
       )}
 
-      <Modal
-        open={repairOpen}
-        title="แจ้งซ่อม · เลือกสาเหตุที่เครื่องเดินต่อไม่ได้"
-        onClose={() => setRepairOpen(false)}
-        footer={
-          <>
-            <button type="button" className="ws-btn" style={{ "--c": "var(--ink-soft)" } as React.CSSProperties} onClick={() => setRepairOpen(false)}>ยกเลิก</button>
-            <button type="button" className="ws-btn is-solid" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock} onClick={startRepair}>แจ้งซ่อม</button>
-          </>
-        }
-      >
-        <p className="mb-3 text-xs font-bold text-ink-soft">{point.code} · {point.kind === "FINAL" ? "FINAL" : `ZONE ${point.zone}`}</p>
-        <div className="grid grid-cols-2 gap-2">
-          {REASONS.map((r) => (
-            <button key={r} type="button" aria-pressed={reason === r} className="ws-btn text-left" style={{ "--c": reason === r ? C.repair : "var(--ink-soft)" } as React.CSSProperties} onClick={() => setReason(r)}>
-              {r}
-            </button>
-          ))}
-        </div>
-        {reason === OTHER && <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="ระบุปัญหา..." maxLength={150} className="mt-3 h-12 w-full rounded-xl border border-line px-3 text-sm" />}
-      </Modal>
+      <ReasonPicker
+        key={ask.n}
+        open={ask.open}
+        ask={ask.kind}
+        reasons={reasons}
+        sub={`${point.code} · ${point.kind === "FINAL" ? "FINAL" : `ZONE ${point.zone}`}${ask.kind === "NG" && sel ? ` · ${sel.kanbanCode} ใบที่ ${sel.no}/${sel.total}` : ""}`}
+        color={ask.kind === "NG" || ask.kind === "REPAIR" ? C.repair : ask.kind === "BREAK" ? C.brk : C.co}
+        busy={lock}
+        onDone={onReason}
+        onClose={closeAsk}
+      />
     </div>,
   );
 }

@@ -48,7 +48,8 @@ function subscribeSize(cb: () => void) {
 }
 const sizeNow = () => `${document.documentElement.clientWidth}x${document.documentElement.clientHeight}`;
 
-export function ManageDock({ stockCode, mode, onPick, onHistory }: { stockCode: string; mode: ManageMode; onPick: (m: "ADD" | "ADJUST" | "HIDE") => void; onHistory: () => void }) {
+// menus = the menus this stock uses (EDIT STOCK > MANAGE STOCK, script 131) - the others are not shown (the API rejects them too)
+export function ManageDock({ stockCode, menus, mode, onPick, onHistory }: { stockCode: string; menus: string[]; mode: ManageMode; onPick: (m: "ADD" | "ADJUST" | "HIDE") => void; onHistory: () => void }) {
   const corner = useSyncExternalStore(subscribeCorner, readCorner, () => "br" as Corner);
   const profile = useBubbleCorner();
   const size = useSyncExternalStore(subscribeSize, sizeNow, () => "0x0");
@@ -91,7 +92,7 @@ export function ManageDock({ stockCode, mode, onPick, onHistory }: { stockCode: 
   const pos = drag ?? home;
   const clamp = (v: number, max: number) => Math.min(Math.max(v, 4), max);
 
-  const items: Item[] = [
+  const all: Item[] = [
     {
       key: "ADD",
       title: "ADD MASTER COIL",
@@ -126,10 +127,11 @@ export function ManageDock({ stockCode, mode, onPick, onHistory }: { stockCode: 
       icon: <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-3 4M6.2 6.2C3.9 7.6 2.5 10 2 12c1 2.5 5 7 10 7a9.8 9.8 0 0 0 5.8-1.8M9.9 9.9a3 3 0 0 0 4.2 4.2" />,
     },
   ];
+  const items = all.filter((it) => menus.includes(it.key));
   // กางเข้าหากลางจอ: มุมขวาล่าง = ขึ้น → ซ้าย · ซ้ายล่าง = ขึ้น → ขวา · ขวาบน = ลง → ซ้าย · ซ้ายบน = ลง → ขวา (90°)
   const base = top ? (right ? 180 : 270) : right ? 90 : 0;
   const at = (i: number) => {
-    const deg = base + (90 * i) / (items.length - 1);
+    const deg = base + (items.length > 1 ? (90 * i) / (items.length - 1) : 45);   // 1 menu = middle of the arc
     const rad = (deg * Math.PI) / 180;
     return { dx: Math.round(Math.cos(rad) * R), dy: Math.round(-Math.sin(rad) * R) };
   };

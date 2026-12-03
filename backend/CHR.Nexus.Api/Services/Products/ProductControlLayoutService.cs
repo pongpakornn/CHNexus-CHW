@@ -145,7 +145,7 @@ namespace Nexus.Services
             ("IMAGE", "IMAGE"), ("SUPPLIER", "SUPPLIER"), ("CUSTOMER", "CUSTOMER"), ("CATEGORY", "CATEGORY"),
             ("PARTA", "PART A"), ("PARTB", "PART B"), ("MODEL", "MODEL"), ("CODE", "PRODUCT CODE"), ("PARTNO", "PART NO"),
             ("NAME", "PRODUCT NAME"), ("PACKSIZE", "PACKING"), ("BIN", "BIN"), ("MOTHER", "MASTER COIL"), ("COILNO", "NUMBER COIL"),
-            ("QRCODE", "QR CODE")
+            ("QRCODE", "QR CODE"), ("STROKE", "STROKE"), ("STROKEPCS", "STROKE PCS")
         };
         public static readonly string[] Groups = { "CATEGORY", "CUSTOMER", "SUPPLIER", "NONE" };
 

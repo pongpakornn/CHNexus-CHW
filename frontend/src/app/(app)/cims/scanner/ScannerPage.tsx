@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading } from "@/components/layout/Page";
 import { fmtDate } from "@/lib/format";
 import { Modal } from "@/components/modals/Modal";
+import { ChoiceCard } from "@/components/buttons/ChoiceCard";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
 import { hasThai, toEnglish } from "@/lib/thaiKeyboard";
@@ -107,6 +108,8 @@ export default function ScannerPage() {
   const [choose, setChoose] = useState<{ result: ScanResult; pending: Pending } | null>(null);
   const [qtyAsk, setQtyAsk] = useState<{ result: ScanResult; pending: Pending } | null>(null);
   const [qtyValue, setQtyValue] = useState("");
+  // RETURN popup: TYPE = จำนวนที่พิมพ์เอง · PACK = จำนวนตาม PACKING ของสินค้า
+  const [qtyPick, setQtyPick] = useState<"TYPE" | "PACK">("TYPE");
   const [showScope, setShowScope] = useState(false);
   const [showDisplay, setShowDisplay] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -328,6 +331,7 @@ export default function ScannerPage() {
         return;
       case "NeedQty":
         setQtyValue("");
+        setQtyPick("TYPE");
         setQtyAsk({ result: r, pending: { ...p, chosenStockId: p.chosenStockId ?? r.candidates?.[0]?.stkId } });
         return;
     }
@@ -445,6 +449,9 @@ export default function ScannerPage() {
 
   // ---------------------------------------------------------------- แสดงผล
   const modeStatus = modes.out ? "OUT" : modes.return ? "RETURN" : "IN";
+  // NeedQty in RETURN mode = choose typed qty or the part's PACKING (REMAINDER keeps the plain number box)
+  const askReturn = modes.return && !!qtyAsk;
+  const packSize = qtyAsk?.result.packSize && qtyAsk.result.packSize > 0 ? qtyAsk.result.packSize : null;
   const rows = useMemo(
     // the STOCK picker filters BOTH tables (daily scan + movement summary) · นนท์ 2026-12-01
     () => (today?.rows ?? []).filter((r) => (r.status === modeStatus || (r.isDeductOut && modeStatus === "IN")) && (summaryStk == null || r.stkId === summaryStk)),
@@ -541,7 +548,7 @@ export default function ScannerPage() {
           {modes.test && <Banner color="var(--warning)" icon="test">TEST MODE ACTIVE (NOT SAVED) — ทดลองสแกน ไม่บันทึกยอด</Banner>}
           {move && <Banner color="var(--info)" icon="adjust">MOVE LOCATION MODE — สแกน QR LAYOUT ปลายทาง แล้วสแกนป้าย Coil ทีละม้วน (ไม่เปลี่ยนยอดคลัง)</Banner>}
           {modes.out && !move && <Banner color="var(--scanout)" icon="out">SCAN OUT MODE — ตัดสต็อกออก</Banner>}
-          {modes.return && <Banner color="var(--return)" icon="return">RETURN MODE — คืนเหล็กเข้าคลัง (กรอกจำนวนเอง)</Banner>}
+          {modes.return && <Banner color="var(--return)" icon="return">RETURN MODE — คืนเข้าคลัง (กรอกจำนวนเอง หรือ ตาม PACKING)</Banner>}
           {modes.remainder && <Banner color="var(--teal)" icon="remainder">REMAINDER MODE — กรอกจำนวนเศษเอง ไม่นับกล่อง</Banner>}
           {notAssigned && <Banner color="var(--danger)" icon="not">{ctx?.scope.canChange ? "ยังไม่ได้เลือกคลังที่จะสแกน กดที่ช่อง STOCK เพื่อเลือกคลัง" : "ยังไม่ได้เลือกคลังของ UserID นี้ กรุณาติดต่อ Admin"}</Banner>}
         </div>
@@ -856,7 +863,7 @@ export default function ScannerPage() {
           id="qty-form"
           onSubmit={(e) => {
             e.preventDefault();
-            const v = Number(qtyValue);
+            const v = askReturn && qtyPick === "PACK" ? Number(qtyAsk!.result.packSize ?? 0) : Number(qtyValue);
             if (!Number.isFinite(v) || v <= 0) return toast.show("WARNING", "กรุณากรอกจำนวนที่มากกว่า 0", "warn");
             if (!qtyAsk!.result.qtyDecimal && !Number.isInteger(v)) return toast.show("WARNING", "คลังนี้กรอกได้เฉพาะจำนวนเต็ม", "warn");
             const p = { ...qtyAsk!.pending, enteredQty: v };
@@ -865,13 +872,35 @@ export default function ScannerPage() {
           }}
         >
           <p className="mb-4 whitespace-pre-line text-sm font-semibold">{qtyAsk?.result.message}</p>
-          <input
-            autoFocus
-            className="field !h-14 !text-center !text-2xl"
-            inputMode="decimal"
-            value={qtyValue}
-            onChange={(e) => setQtyValue(e.target.value.replace(/[^0-9.]/g, ""))}
-          />
+          {askReturn && (
+            <div className="mb-3 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="RETURN QTY">
+              <ChoiceCard color="#2563eb" icon={<span aria-hidden>⌨️</span>} title="TYPE QTY" detail="กรอกจำนวนเอง" on={qtyPick === "TYPE"} onClick={() => setQtyPick("TYPE")} />
+              <ChoiceCard
+                color="#16a34a"
+                icon={<span aria-hidden>📦</span>}
+                title={`PACKING${packSize ? ` (${qtyText(packSize)})` : ""}`}
+                detail={packSize ? `รับคืนเท่ากับ PACKING ${qtyText(packSize)}` : "สินค้านี้ยังไม่ได้ตั้ง PACKING"}
+                on={qtyPick === "PACK"}
+                disabled={!packSize}
+                delay={1}
+                onClick={() => setQtyPick("PACK")}
+              />
+            </div>
+          )}
+          {askReturn && qtyPick === "PACK" ? (
+            <div className="field !flex !h-14 items-center justify-center !text-2xl font-extrabold" aria-live="polite">
+              {qtyText(packSize ?? 0)}
+            </div>
+          ) : (
+            <input
+              autoFocus
+              className="field !h-14 !text-center !text-2xl"
+              inputMode="decimal"
+              aria-label="QTY"
+              value={qtyValue}
+              onChange={(e) => setQtyValue(e.target.value.replace(/[^0-9.]/g, ""))}
+            />
+          )}
         </form>
       </Modal>
 
