@@ -11,11 +11,11 @@ import { type CardOpts, BIG_LAYOUTS, LAYOUTS, type Layout, LayoutOption, SheetPr
 import { api } from "@/lib/api";
 import type { User } from "./types";
 
-// 🪪 PRINT EMPLOYEE CARD: pick users · cards per A4 (4 / 6 / 8 / 10) · live preview · PRINT / EXPORT PDF
+// 🪪 PRINT EMPLOYEE CARD: pick users · cards per A4 (4 / 6 / 8 / 10 / 28) · live preview · PRINT / EXPORT PDF
 //   QR = "CHR-EMP:<UserID>[:<version>]:<sig>" signed by the server (POST /users/employee-cards) so a typed UserID is not a login card
 //   lost card: CANCEL CARD (old card stops working) -> the next PRINT issues version + 1 (REISSUE) · script 121
 type Card = { userId: string; fullName: string; position: string; division: string; section: string; department: string; qr: string; version: number; cancelled: boolean };
-const OPTIONS: Layout[] = ["A4-4", "A4-6", "A4-8", "A4-10"];
+const OPTIONS: Layout[] = ["A4-4", "A4-6", "A4-8", "A4-10", "A4-28"];
 const layoutOf = (k: Layout) => [...BIG_LAYOUTS, ...LAYOUTS].find((l) => l.key === k)!;
 const LAYOUT_KEY = "chr.empcard.layout";
 
@@ -265,13 +265,13 @@ const empCard = (c: Card, o: CardOpts) => <EmployeeCardView c={c} {...o} />;
 // Card = the Pick List card (logo left, QR right, label / underline rows) with every employee field · fills its A4 cell at any cards-per-page
 function EmployeeCardView({ c, s, qrMm, logoMm }: { c: Card } & CardOpts) {
   const style = { ...(s ? { "--s": s } : {}), ...(qrMm ? { "--qr": `${qrMm}mm` } : {}), ...(logoMm ? { "--logo": `${logoMm}mm` } : {}) } as React.CSSProperties;
-  const row = (fields: [string, string][], opt: { stars?: number[]; big?: boolean; full?: boolean } = {}) => (
+  const row = (fields: [string, string][], opt: { stars?: number[]; full?: boolean } = {}) => (
     <div className={`pk-row ${opt.full === false ? "" : "is-full"}`}>
       {fields.map(([l, val], i) => (
         <div key={l} className="pk-f" style={{ flex: opt.stars?.[i] ?? 1 }}>
           <span className="pk-l">{l}</span>
           <span className="pk-u">
-            <span className={`pk-v ${opt.big ? "emp-big" : ""}`} data-lines="1">
+            <span className="pk-v" data-lines="1">
               {val || "-"}
             </span>
           </span>
@@ -287,8 +287,8 @@ function EmployeeCardView({ c, s, qrMm, logoMm }: { c: Card } & CardOpts) {
         <QrImage text={c.qr} size={96} className="pk-qr-img" />
       </div>
       <div className="pk-div" />
-      {row([["รหัสพนักงาน", c.userId]], { big: true, full: false })}
-      {row([["ชื่อ - สกุล", c.fullName]], { big: true })}
+      {row([["รหัสพนักงาน", c.userId]], { full: false })}
+      {row([["ชื่อ - สกุล", c.fullName]])}
       {row([["ตำแหน่ง", c.position]])}
       {row([["ฝ่าย", c.division]])}
       {row([["แผนก", c.section]])}

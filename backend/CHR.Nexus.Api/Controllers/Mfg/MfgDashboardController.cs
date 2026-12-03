@@ -14,7 +14,7 @@ public sealed class MfgDashboardController : AppController
 {
     private readonly MfgDashboardService _svc = new();
 
-    private IActionResult Guard() => Me?.CanViewKanban != true ? Deny()
+    private IActionResult Guard() => Me?.CanViewMfgDashboard != true ? Deny()
         : !DbSchema.HasStationFloor ? Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน") : null;
 
     [HttpGet]
