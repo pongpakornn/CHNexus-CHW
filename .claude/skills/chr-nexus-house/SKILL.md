@@ -71,6 +71,9 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Uploaded files go under `Storage:ImagesRoot` (\.56 .... CHR Nexus - Images\<Folder>\) like part images, with the old local folder kept as a read fallback.
 - Station-only users (only WORKSTATION right) land on the workstation page: `stationOnly(can)` in `lib/menu.ts` drives `startPage` + the SystemsPage redirect; their exit button = logout, others go back to /systems.
 - House `Select` menus cap their height to the space left in the viewport, scroll inside and open upward when < 220px below: never give a menu a fixed tall max-height.
+- `SELECT ... INTO #tmp` with SqlParameters runs inside sp_executesql and the temp table is gone after that call: build session temp tables in a parameter-less command (ints inlined) before the parameterized queries.
+- Menu `soon: true` hides a system from `stationOnly` / `startPage`; open menu items without `can` are seen by everyone, so start-page logic counts only pages behind a right. Top-level menu items may carry `caption` = group heading (MANUFACTURING: PRODUCTION / KANBAN, no dropdowns).
+- Check the BUG LOG (`Nexus.BugLogs`, newest LastAt) first when นนท์ shows an error popup: it has the exact SQL / stack.
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
