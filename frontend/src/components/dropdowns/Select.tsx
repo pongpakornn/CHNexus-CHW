@@ -12,7 +12,7 @@ export type SelectOption = { value: string; label: React.ReactNode };
 export function Select({ value, onChange, options, ariaLabel }: { value: string; onChange: (v: string) => void; options: SelectOption[]; ariaLabel?: string }) {
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(-1);
-  const [pos, setPos] = useState({ top: 0, left: 0, width: 0 });
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; width: number; max: number }>({ top: 0, left: 0, width: 0, max: 320 });
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
@@ -39,7 +39,12 @@ export function Select({ value, onChange, options, ariaLabel }: { value: string;
   };
   const toggle = () => {
     const r = box.current?.getBoundingClientRect();
-    if (!open && r) setPos({ top: r.bottom + 6, left: r.left, width: r.width });
+    if (!open && r) {
+      // เมนูสูงไม่เกินที่ว่างในจอ (เลื่อนในเมนูได้) · ที่ล่างไม่พอ = เปิดขึ้นด้านบน
+      const below = window.innerHeight - r.bottom - 14;
+      const above = r.top - 14;
+      setPos(below < 220 && above > below ? { bottom: window.innerHeight - r.top + 6, left: r.left, width: r.width, max: above } : { top: r.bottom + 6, left: r.left, width: r.width, max: below });
+    }
     setHi(idx);
     setOpen((o) => !o);
   };
@@ -79,9 +84,9 @@ export function Select({ value, onChange, options, ariaLabel }: { value: string;
       </button>
       {typeof document !== "undefined" &&
         createPortal(
-      <div ref={list} style={{ top: pos.top, left: pos.left, width: pos.width }} className={`fold fixed z-[120] ${open ? "" : "is-closed pointer-events-none"}`}>
+      <div ref={list} style={{ top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width }} className={`fold fixed z-[120] ${open ? "" : "is-closed pointer-events-none"}`}>
         <div>
-          <div id={listId} role="listbox" className="dd-list grid gap-0.5 rounded-xl border border-line bg-surface p-1.5 shadow-[0_18px_40px_-14px_rgb(20_40_100/0.35)]">
+          <div id={listId} role="listbox" style={{ maxHeight: pos.max }} className="dd-list grid overflow-y-auto overscroll-contain gap-0.5 rounded-xl border border-line bg-surface p-1.5 shadow-[0_18px_40px_-14px_rgb(20_40_100/0.35)]">
             {options.map((o, i) => (
               <button
                 key={o.value}

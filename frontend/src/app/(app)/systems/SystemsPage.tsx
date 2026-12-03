@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { PageBody } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
 import { useDialogs } from "@/components/modals/Dialogs";
-import { allowed, systemsFor, type MenuItem } from "@/lib/menu";
+import { allowed, stationOnly, systemsFor, WORKSTATION_HREF, type MenuItem } from "@/lib/menu";
 
 // 🧭 เลือกระบบ (หลัง Login): แผงพื้นฟ้าอ่อน = หัวข้อซ้าย + ภาพ Smart Factory Stamping Cell ขวา + การ์ดระบบด้านล่าง
 //   เปิดหน้า: แสงกวาดผ่านแผง · หัวข้อโผล่ทีละคำ · ขีดยืดออก · ภาพเลื่อนเข้าจากขวาแล้วลอยเบา ๆ · การ์ดลอยขึ้นทีละใบ
@@ -36,6 +38,11 @@ const HIDDEN: string[] = []; // นนท์ 2026-11-30: MANUFACTURING (Kanban) 
 export default function SystemsPage() {
   const { me } = useAuth();
   const can = me?.can ?? {};
+  const router = useRouter();
+  const stationUser = !!me && stationOnly(can);
+  useEffect(() => {
+    if (stationUser) router.replace(WORKSTATION_HREF);
+  }, [stationUser, router]);
   const all = systemsFor(can);
   // live system not listed in GROUPS (new one in lib/menu.ts) -> shown in the first group so it never disappears
   const known = new Set([...GROUPS.flatMap((g) => g.items), ...HIDDEN]);

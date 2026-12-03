@@ -124,9 +124,12 @@ public sealed class WorkstationController : AppController
                 if (q.Count >= MaxFails) return StatusCode(429, new { message = "สแกนไม่สำเร็จหลายครั้ง กรุณารอ 1 นาทีแล้วลองใหม่" });
             }
             string qr = (req?.Qr ?? "").Trim();
-            var (op, cardErr) = qr.Length is > 0 and <= 200 ? EmployeeCard.Check(qr) : (null, "บัตรไม่ถูกต้อง กรุณาสแกน QR บนบัตรพนักงาน");
+            // card QR (signed, version checked) or a typed employee ID (no scanners on the floor): same rate limit, lock check and log
+            bool typed = qr.Length > 0 && !qr.StartsWith(EmployeeCard.Prefix, StringComparison.Ordinal);
+            var (op, cardErr) = typed ? (qr.Length <= 20 ? qr : null, "ไม่พบรหัสพนักงานนี้")
+                              : qr.Length is > 0 and <= 200 ? EmployeeCard.Check(qr) : (null, "กรุณากรอกรหัสพนักงาน หรือสแกน QR บนบัตรพนักงาน");
             var u = op == null ? null : _svc.User(op);
-            string err = op == null ? cardErr : u == null ? "ไม่พบพนักงานในระบบ" : u.IsLocked ? "บัญชีพนักงานนี้ถูกล็อก ติดต่อ Admin" : null;
+            string err = op == null ? cardErr : u == null ? (typed ? "ไม่พบรหัสพนักงานนี้" : "ไม่พบพนักงานในระบบ") : u.IsLocked ? "บัญชีพนักงานนี้ถูกล็อก ติดต่อ Admin" : null;
             if (err != null)
             {
                 lock (q) q.Enqueue(DateTime.UtcNow);
@@ -134,7 +137,7 @@ public sealed class WorkstationController : AppController
                 return Fail(err);
             }
             _svc.StartSession(p, u.UserId, Uid);
-            return Done(p, new WsActor(Uid, u.UserId), "KANBAN_WS_LOGIN", $"OPERATOR LOGIN {u.UserId} {u.FullName}");
+            return Done(p, new WsActor(Uid, u.UserId), "KANBAN_WS_LOGIN", $"OPERATOR LOGIN {u.UserId} {u.FullName}{(typed ? " | BY ID" : "")}");
         }
         catch (Exception ex) { return Fail(ex, "สแกนบัตรไม่สำเร็จ"); }
     }

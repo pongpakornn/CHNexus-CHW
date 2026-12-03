@@ -382,7 +382,16 @@ export function findItem(path: string, search: string): MenuItem | undefined {
   return best;
 }
 
+// station-only user (only usable page = หน้างาน) -> lands there, no launcher
+export const WORKSTATION_HREF = "/mfg/kanban/workstation";
+export function stationOnly(can: Record<string, boolean>): boolean {
+  const sys = systemsFor(can).filter((s) => !s.soon);
+  const leaves = (m: MenuItem): MenuItem[] => (m.children ? m.children.flatMap(leaves) : [m]);
+  return sys.length === 1 && sys[0].key === "mfg" && allowed(sys[0].menu, can).flatMap(leaves).every((m) => m.href === WORKSTATION_HREF);
+}
+
 // หน้าแรกหลัง Login = หน้าเลือกระบบ (มีสิทธิ์อย่างน้อย 1 ระบบ)
 export function startPage(can: Record<string, boolean>): string | null {
+  if (stationOnly(can)) return WORKSTATION_HREF;
   return systemsFor(can).some((s) => !s.soon) ? "/systems" : null; // an on-plan system alone does not count
 }
