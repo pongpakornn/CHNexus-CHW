@@ -119,15 +119,15 @@ export default function AccessPage() {
             <>
               <Card className="hidden lg:block">
                 <div className="max-h-[calc(100dvh-230px)] overflow-auto">
-                  <table className="data-table t-center um-table w-full">
+                  <table data-stack className="data-table t-center um-table ac-table w-full">
                     <thead className="sticky top-0 z-10">
                       <tr>
                         <th>USER</th>
                         <th>LEVEL</th>
                         <th>STATUS</th>
-                        <th className="max-[1440px]:hidden">POSITION / UNIT</th>
+                        <th className="max-[1700px]:hidden">POSITION / UNIT</th>
                         {cols.map((g) => (
-                          <th key={g.key} title={g.sub}>
+                          <th key={g.key} title={g.sub} className="ac-g" style={{ "--g": g.color } as React.CSSProperties}>
                             {g.title}
                           </th>
                         ))}
@@ -162,7 +162,7 @@ export default function AccessPage() {
                             <td>
                               <span className={`um-status ${u.isLocked ? "is-locked" : u.isOnline ? "is-on" : ""}`}>{u.statusText}</span>
                             </td>
-                            <td className="text-xs font-semibold text-ink-soft max-[1440px]:hidden">
+                            <td className="text-xs font-semibold text-ink-soft max-[1700px]:hidden">
                               <div className="mx-auto max-w-[260px] truncate" title={u.subText}>
                                 {u.subText}
                               </div>

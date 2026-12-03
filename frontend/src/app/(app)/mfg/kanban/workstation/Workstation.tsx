@@ -2,7 +2,9 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
+import Link from "next/link";
 import { Select } from "@/components/dropdowns/Select";
+import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { PdfFrame } from "@/components/files/PdfFrame";
@@ -64,6 +66,30 @@ const DOCS = [
   { value: "SKILL", label: "OPERATOR SKILL" },
   { value: "PACKING", label: "PACKING STANDARD" },
 ];
+// point picker: ZONE first, then the points inside it · both type-to-search (100+ points do not fit one list)
+const zoneKey = (p: Point) => (p.kind === "FINAL" ? "FINAL" : p.zone);
+function PointPicker({ points, value, onPick, compact }: { points: Point[]; value: string; onPick: (code: string) => void; compact?: boolean }) {
+  const cur = points.find((p) => p.code === value);
+  const [zone, setZone] = useState(cur ? zoneKey(cur) : "");
+  const zones = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of points) m.set(zoneKey(p), (m.get(zoneKey(p)) ?? 0) + 1);
+    return [...m].sort((a, b) => (a[0] === "FINAL" ? 1 : b[0] === "FINAL" ? -1 : a[0].localeCompare(b[0]))).map(([z, n]) => ({ value: z, label: z === "FINAL" ? "FINAL" : `ZONE ${z}`, sub: `${n} จุด` }));
+  }, [points]);
+  const inZone = useMemo(() => points.filter((p) => zoneKey(p) === zone).map((p) => ({ value: p.code, label: p.code, sub: p.name ?? undefined })), [points, zone]);
+  const pickZone = (z: string) => {
+    if (!z) return;
+    setZone(z);
+    const list = points.filter((p) => zoneKey(p) === z);
+    if (list.length === 1) onPick(list[0].code);   // one point in the zone = open it right away
+  };
+  return (
+    <div className={`grid gap-2 ${compact ? "grid-cols-1" : "sm:grid-cols-2"}`}>
+      <ComboBox value={zone} onChange={pickZone} ariaLabel="ZONE" options={zones} placeholder="1) เลือก ZONE" />
+      <ComboBox value={cur && zoneKey(cur) === zone ? value : ""} onChange={(v) => v && onPick(v)} ariaLabel="จุดงาน" options={inZone} disabled={!zone} placeholder={zone ? "2) เลือกจุดงานใน ZONE นี้" : "เลือก ZONE ก่อน"} />
+    </div>
+  );
+}
 const fmt = (s: number) => [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
 const C = { run: "var(--success)", brk: "var(--warning)", repair: "var(--danger)", co: "var(--info)", idle: "var(--ink-soft)" };
 const STRIP_KEY = "ws-strip-open";
@@ -268,8 +294,8 @@ function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point:
         <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-soft">{point.kind === "FINAL" ? "FINAL" : `ZONE ${point.zone}`}</p>
         <p className="font-mono text-2xl font-extrabold">{point.code}</p>
         {canPick && (
-          <div className="mx-auto mt-3 w-full max-w-xs text-left">
-            <Select value={point.code} onChange={onPick} ariaLabel="จุดงาน" options={points.map((p) => ({ value: p.code, label: `${p.code} · ${p.kind === "FINAL" ? "FINAL" : `ZONE ${p.zone}`}` }))} />
+          <div className="mx-auto mt-3 w-full max-w-sm text-left">
+            <PointPicker points={points} value={point.code} onPick={onPick} compact />
           </div>
         )}
         <div className="ws-gate-icon" aria-hidden>🪪</div>
@@ -302,9 +328,12 @@ function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point:
           className="field mt-4 h-14 w-full text-center font-mono text-lg"
         />
         <p className="mt-2 min-h-5 text-sm font-bold" style={{ color: C.repair }} role="alert">{msg}</p>
-        {onCancel && (
-          <button type="button" className="ws-btn mt-2" style={{ "--c": "var(--ink-soft)" } as React.CSSProperties} onClick={onCancel}>ยกเลิก</button>
-        )}
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
+          {onCancel && (
+            <button type="button" className="ws-btn" style={{ "--c": "var(--ink-soft)" } as React.CSSProperties} onClick={onCancel}>ยกเลิก</button>
+          )}
+          <Link href="/systems" className="ws-btn inline-flex items-center" style={{ "--c": "var(--danger)" } as React.CSSProperties}>← ออกจากหน้างาน</Link>
+        </div>
       </div>
     </div>
   );
@@ -587,8 +616,8 @@ export default function Workstation() {
           {me.station ? (
             <span className="ws-chip is-on">🔒 {point.code}<span className="font-mono text-[11px] text-ink-soft">{point.kind === "FINAL" ? "FINAL" : `ZONE ${point.zone}`}</span></span>
           ) : (
-            <div className="w-full sm:w-72">
-              <Select value={code} onChange={pickPoint} ariaLabel="จุดงาน" options={me.points.map((p) => ({ value: p.code, label: `${p.code} · ${p.kind === "FINAL" ? "FINAL" : `ZONE ${p.zone}`}` }))} />
+            <div className="w-full sm:w-[34rem]">
+              <PointPicker points={me.points} value={code} onPick={pickPoint} />
             </div>
           )}
           {view?.operator ? (
