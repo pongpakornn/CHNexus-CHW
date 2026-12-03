@@ -439,18 +439,14 @@ export default function SetKanban() {
                 <Empty>{all.length ? "ไม่พบรายการที่ค้นหา" : "ยังไม่มีรายการ Kanban"}</Empty>
               ) : (
                 <div className="overflow-auto">
-                  <table className="data-table t-center w-full">
+                  <table data-stack className="data-table t-center kb-mt w-full">
                     <thead className="sticky top-0 z-10">
                       <tr>
-                        <th className="w-14 text-center">NO.</th>
-                        <th>KANBAN CODE</th>
+                        <th className="w-12 text-center">NO.</th>
+                        <th>KANBAN</th>
                         <th>PART</th>
-                        <th>PART NO</th>
                         <th>PRODUCT NAME</th>
-                        <th>TYPE</th>
-                        <th>CUSTOMER</th>
-                        <th>PACKING</th>
-                        <th>สูตรคำนวณ</th>
+                        <th>PACKING · สูตร</th>
                         <th>FLOW</th>
                         <th>สถานะ</th>
                         <th>ACTION</th>
@@ -459,57 +455,53 @@ export default function SetKanban() {
                     <tbody>
                       {rows.map((k, i) => (
                         <tr key={k.id} className={`cursor-pointer ${row?.id === k.id ? "is-picked" : ""}`} title="คลิกเพื่อดู PREVIEW" onClick={() => row?.id !== k.id && open(k, true)}>
-                          <td data-l="NO." className="text-center">
-                            {i + 1}
+                          <td className="text-center">{i + 1}</td>
+                          <td>
+                            <b className="block whitespace-nowrap font-mono">{k.code}</b>
+                            <span className={`kb-pill mt-1 ${k.kanbanType === "WITHDRAWAL" ? "is-warn" : "is-blue"}`}>{typeName(k.kanbanType)}</span>
                           </td>
-                          <td data-l="KANBAN CODE" className="font-mono font-extrabold">
-                            {k.code}
-                          </td>
-                          <td data-l="PART" className="text-left">
+                          <td className="text-left">
                             <span className="inline-flex items-center gap-2">
-                              <span className="size-9 shrink-0 overflow-hidden rounded-lg border border-line/70 bg-white p-0.5">
+                              <span className="size-10 shrink-0 overflow-hidden rounded-lg border border-line/70 bg-white p-0.5">
                                 <PartImg partId={k.partId} className="size-full !text-lg" />
                               </span>
-                              <b className="font-mono">{k.partA || "-"}</b>
+                              <span className="min-w-0">
+                                <b className="block whitespace-nowrap font-mono">{k.partA || "-"}</b>
+                                <span className="block whitespace-nowrap font-mono text-[11px] font-bold text-ink-soft">{k.partNo || "-"}</span>
+                              </span>
                             </span>
                           </td>
-                          <td data-l="PART NO" className="font-mono">
-                            {k.partNo || "-"}
+                          <td className="text-left font-semibold">
+                            <span className="block min-w-[180px]">{k.name}</span>
+                            <span className="text-[11px] font-bold text-ink-soft" title={k.customerName ?? undefined}>
+                              {k.customer || "-"}
+                              {k.zone ? ` · ${k.zone}` : ""}
+                            </span>
                           </td>
-                          <td data-l="PRODUCT NAME" className="text-left font-semibold">
-                            {k.name}
-                            {k.zone && <div className="text-[11px] font-bold text-ink-soft">{k.zone}</div>}
+                          <td>
+                            <b className="block font-mono">{n0(k.perBox)}</b>
+                            <span className="text-[11px] font-bold text-ink-soft">{k.formulaName ?? "-"}</span>
                           </td>
-                          <td data-l="TYPE">
-                            <span className={`kb-pill ${k.kanbanType === "WITHDRAWAL" ? "is-warn" : "is-blue"}`}>{typeName(k.kanbanType)}</span>
-                          </td>
-                          <td data-l="CUSTOMER" title={k.customerName ?? undefined}>
-                            {k.customer || "-"}
-                          </td>
-                          <td data-l="PACKING" className="font-mono">
-                            {n0(k.perBox)}
-                          </td>
-                          <td data-l="สูตรคำนวณ" className="text-xs font-bold">
-                            {k.formulaName ?? "-"}
-                          </td>
-                          <td data-l="FLOW" className="text-left">
+                          <td className="text-left">
                             <FlowChips steps={k.steps} />
                           </td>
-                          <td data-l="สถานะ">
+                          <td>
                             <ReadyPill ready={isReady(k)} />
                           </td>
-                          <td data-l="ACTION" onClick={(e) => e.stopPropagation()}>
-                            <RowActions>
-                              <RowAction kind="view" active={row?.id === k.id && view} onClick={() => (row?.id === k.id && view ? reset() : open(k, true))} />
-                              {can.edit && <RowAction kind="edit" active={row?.id === k.id && !view} onClick={() => (row?.id === k.id && !view ? reset() : open(k, false))} />}
+                          <td onClick={(e) => e.stopPropagation()}>
+                            <div className="kb-act">
+                              <RowActions>
+                                <RowAction kind="view" active={row?.id === k.id && view} onClick={() => (row?.id === k.id && view ? reset() : open(k, true))} />
+                                {can.edit && <RowAction kind="edit" active={row?.id === k.id && !view} onClick={() => (row?.id === k.id && !view ? reset() : open(k, false))} />}
+                                {can.delete && <RowAction kind="delete" title={k.used ? "มีประวัติการใช้งานแล้ว ลบไม่ได้" : "DELETE"} onClick={() => remove(k)} />}
+                              </RowActions>
                               <FlowBtn icon={FLOW_ICON} onClick={() => setFlowFor(k.id)} title="SET FLOW">
                                 SET FLOW
                               </FlowBtn>
                               <FlowBtn icon={EYE} disabled={!isReady(k)} onClick={() => setPreviewFor(k.id)} title={isReady(k) ? "PREVIEW FLOW" : "ต้อง SET FLOW ก่อน"}>
-                                PREVIEW FLOW
+                                PREVIEW
                               </FlowBtn>
-                              {can.delete && <RowAction kind="delete" title={k.used ? "มีประวัติการใช้งานแล้ว ลบไม่ได้" : "DELETE"} onClick={() => remove(k)} />}
-                            </RowActions>
+                            </div>
                           </td>
                         </tr>
                       ))}

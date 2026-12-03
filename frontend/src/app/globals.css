@@ -3784,12 +3784,7 @@ div.swap-in:has(> .show-strip) {
 
 /* EMPLOYEE CARD (Pick List card family): logo · QR · ID · name · position · division · section · department */
 .pk-card.is-emp.is-a4 {
-  grid-template-rows: auto auto 1.15fr 1.15fr 1fr 1fr 1fr 1fr;
-}
-.pk-card.is-emp .pk-v.emp-big {
-  font-size: calc(17px * var(--s));
-  font-weight: 900;
-  letter-spacing: 0.02em;
+  grid-template-rows: auto auto 1fr 1fr 1fr 1fr 1fr 1fr;
 }
 
 /* แผ่น A4: ตาราง cols × rows · เส้นประรอบช่อง = แนวตัด · เลขหน้าด้านล่าง */
@@ -5987,6 +5982,28 @@ html:has(#chr-splash.cs-hold) .page-in > * {
 /* USER: ชิดซ้าย (หัวคอลัมน์ยังอยู่กลาง) */
 .t-center td.um-user {
   text-align: left !important;
+}
+/* KANBAN MANAGEMENT table: combined columns + ACTION wraps inside its cell (never clipped) · phone = cards (FitTables data-stack) */
+.kb-mt .kb-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 150px;
+  max-width: 260px;
+  margin-inline: auto;
+}
+.kb-mt.is-stacked .kb-act {
+  justify-content: flex-end;
+  max-width: none;
+  min-width: 0;
+}
+.kb-mt .kb-flow {
+  max-width: 420px;
+}
+.kb-mt.is-stacked .kb-flow {
+  justify-content: flex-end;
 }
 /* ACCESS CONTROL: 13 permission groups stay a table on desktop (data-stack) · group headers wrap narrow with their colour · USER column sticks while scrolling */
 .ac-table th.ac-g {

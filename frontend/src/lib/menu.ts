@@ -290,7 +290,7 @@ export const MFG: SystemDef = {
   color: "#2563eb",
   soon: true,
   menu: [
-    { href: "/mfg/dashboard", label: "Dashboard", title: "MANUFACTURING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban" },
+    { href: "/mfg/dashboard", label: "Dashboard", title: "MANUFACTURING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgDashboard" },
     // 🗓 PRODUCTION PLANNING SYSTEM (นนท์ 2026-11-30, was "Production Scheduling & Work Order"): group like Kanban · screens prepared, no data yet (PLAN-production-planning.md)
     {
       href: "#mfg-planning",

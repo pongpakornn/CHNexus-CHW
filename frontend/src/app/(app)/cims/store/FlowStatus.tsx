@@ -7,7 +7,8 @@ import { FlowDiagram, type FlowColumn } from "@/components/flow/FlowDiagram";
 import { api } from "@/lib/api";
 import type { Product } from "./types";
 
-// 🔀 coating flow (STORE-COAT -> ส่งชุบ -> STORE-ZINC): status chips next to PD CODE + FLOW button that opens the Flow preview
+// 🔀 coating flow (นนท์ 2026-12-03): 1) scan IN at STORE-COAT = stock + "รอส่งชุบ" · 2) scan OUT = "ส่งชุบ" (sent accumulates)
+//    3) scan IN at STORE-ZINC = sent goes down, ZINC stock up, "พร้อมใช้งาน" · chips next to PD CODE + FLOW button (Flow preview)
 const nz = (n?: number | null) => Number(n ?? 0);
 
 export function FlowChips({ p, code }: { p: Product; code: string }) {
@@ -17,12 +18,12 @@ export function FlowChips({ p, code }: { p: Product; code: string }) {
   return (
     <>
       {st === 3 ? (
-        <span className={`${chip} bg-[#e8f5e9] text-[#2e7d32]`}>✓ เสร็จสมบูรณ์</span>
+        <span className={`${chip} bg-[#e8f5e9] text-[#2e7d32]`}>✓ พร้อมใช้งาน</span>
       ) : st === 2 ? (
-        <span className={`${chip} bg-[#fff3e0] text-[#b45309]`}>🚚 ส่งชุบแล้ว {nz(p.flowSent).toLocaleString()}</span>
+        <span className={`${chip} bg-[#fff3e0] text-[#b45309]`}>🚚 ส่งชุบ {nz(p.flowSent).toLocaleString()}</span>
       ) : (
         <>
-          <span className={`${chip} bg-[#e8eaf6] text-[#3949ab]`}>📍 AT {code}</span>
+          <span className={`${chip} bg-[#e8eaf6] text-[#3949ab]`} title={`อยู่ที่ ${code}`}>⏳ รอส่งชุบ</span>
           {nz(p.flowSent) > 0 && <span className={`${chip} bg-[#fff3e0] text-[#b45309]`}>🚚 ส่งชุบ {nz(p.flowSent).toLocaleString()}</span>}
         </>
       )}
@@ -87,9 +88,9 @@ export function FlowModal({ stkId, part, onClose }: { stkId: string | number; pa
       icon,
     });
     return [
-      { key: "a", label: "①", nodes: [node("a", d.first.code, `รับเข้า ${nz(d.atFirst).toLocaleString()}`, d.lastIn, "#6366f1", "📍")] },
-      { key: "b", label: "②", nodes: [node("b", "ส่งชุบ", `${nz(d.sent).toLocaleString()} รอกลับ`, d.lastOut, "#f59e0b", "🚚")] },
-      { key: "c", label: "③", nodes: [node("c", d.next.code, `เสร็จสมบูรณ์ · กลับแล้ว ${nz(d.done).toLocaleString()}`, d.lastDone, "#22a559", "✓")] },
+      { key: "a", label: "①", nodes: [node("a", d.first.code, `รอส่งชุบ ${nz(d.atFirst).toLocaleString()}`, d.lastIn, "#6366f1", "⏳")] },
+      { key: "b", label: "②", nodes: [node("b", "ส่งชุบ", `${nz(d.sent).toLocaleString()} · รอรับเข้า ${d.next.code}`, d.lastOut, "#f59e0b", "🚚")] },
+      { key: "c", label: "③", nodes: [node("c", d.next.code, `พร้อมใช้งาน · รับเข้าแล้ว ${nz(d.done).toLocaleString()}`, d.lastDone, "#22a559", "✓")] },
     ];
   }, [d]);
 

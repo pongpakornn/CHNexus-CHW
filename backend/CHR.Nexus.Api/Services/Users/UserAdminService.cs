@@ -112,7 +112,8 @@ namespace Nexus.Services
             ("PC_MIFC",     "PC Digital Workspace › MIFC", "VIEW = open charts / tools / guide  •  ADD = new chart  •  EDIT = edit / save chart, manage tools  •  DEL = delete chart / tool"),
             ("LG_DELIVERY", "Delivery & Logistics › Delivery Schedule", "VIEW = open / export  •  ADD = IMPORT DELIVERY SCHEDULE"),
             ("MFG_WORKSTATION", "Manufacturing › Workstation (หน้างาน)", "VIEW = open  •  ADD = start / update FG NG / break / repair / changeover"),
-            ("MFG_KANBAN_ASSIGN", "Manufacturing › Kanban Assign (สั่งผลิต)", "ADD = send a waiting Kanban card from the buffer (STORE-SUB / STORE-FG) to the next point"),
+            ("MFG_KANBAN_ASSIGN", "Manufacturing › หัวหน้า Control (Assign / สั่งผลิต)", "ADD = assign the machine of a Kanban card (Kanban Board) + send a waiting card from the buffer (STORE-SUB / STORE-FG) + open หน้างาน with a personal account"),
+            ("MFG_DASHBOARD", "Manufacturing › Production Dashboard", "VIEW = open the read-only production dashboard (MFG_KANBAN viewers already see it)"),
             ("MFG_KANBAN",  "Manufacturing › Kanban", "VIEW = dashboard / open  •  ADD = set kanban / add accumulated qty / receive / production order  •  EDIT = edit kanban / set flow / target + auto  •  DEL = delete kanban / scan / order / return qty"),
             ("PackingCard", "Pick List",                  "VIEW = open the page"),
             ("MAXMINCALC",  "Max-Min Calculator",         "VIEW = open (also Master Data › Customer / Company Workdays)  •  EDIT = edit / import / calculate"),
@@ -624,7 +625,7 @@ namespace Nexus.Services
             ("PRODUCTION PLAN", new[] { "PpDashboard", "PpCapacity" }),
             ("PC DIGITAL WORKSPACE", new[] { "PC_WOF", "PC_MIFC" }),
             ("DELIVERY & LOGISTICS", new[] { "LG_DELIVERY" }),
-            ("MANUFACTURING", new[] { "MFG_KANBAN", "MFG_WORKSTATION", "MFG_KANBAN_ASSIGN" }),
+            ("MANUFACTURING", new[] { "MFG_KANBAN", "MFG_WORKSTATION", "MFG_KANBAN_ASSIGN", "MFG_DASHBOARD" }),
             ("CHEMICAL CONTROL", new[] { "ChemRecord", "ChemSetup" }),
             ("USER MANAGEMENT", new[] { "UserManagement", "ActivityLog" }),
         };
