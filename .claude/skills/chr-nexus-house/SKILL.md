@@ -74,6 +74,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - `SELECT ... INTO #tmp` with SqlParameters runs inside sp_executesql and the temp table is gone after that call: build session temp tables in a parameter-less command (ints inlined) before the parameterized queries.
 - Menu `soon: true` hides a system from `stationOnly` / `startPage`; open menu items without `can` are seen by everyone, so start-page logic counts only pages behind a right. Sub-groups go INSIDE one dropdown with `caption` headings on the first child (MANUFACTURING: PRODUCTION PLANNING / PRODUCTION / KANBAN), never as loose top-level items; one menu entry per page.
 - Check the BUG LOG (`Nexus.BugLogs`, newest LastAt) first when นนท์ shows an error popup: it has the exact SQL / stack.
+- Kanban Board look นนท์ wants = WORKLOAD table (dark sticky name column #52525b, dark 30-min slot header, NOW purple #4c1d95, past gray) with rows = machines of the zone; cards stack "x N ใบ" per order/slot/state, status colour drives bar + pill. Check git history (first version) when he says "แบบเดิม".
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
