@@ -132,7 +132,9 @@ export function FlowModal({ stkId, part, onClose }: { stkId: string | number; pa
       ) : !d ? (
         <Loading />
       ) : (
-        <FlowDiagram columns={cols} holdAt={Math.min(Math.max(d.stage, 1), 3) - 1} ariaLabel={`FLOW ของ ${label}: ${d.first.code} → ส่งชุบ → ${d.next.code}`} />
+        <div className="fd-center">
+          <FlowDiagram columns={cols} holdAt={Math.min(Math.max(d.stage, 1), 3) - 1} ariaLabel={`FLOW ของ ${label}: ${d.first.code} → ส่งชุบ → ${d.next.code}`} />
+        </div>
       )}
     </Modal>,
     document.body,

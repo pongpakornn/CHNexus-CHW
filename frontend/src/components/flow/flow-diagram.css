@@ -38,6 +38,11 @@
     transition: none;
   }
 }
+/* opt-in: center a short flow in its box (Store coating FLOW popup) - wider flows still scroll from the left */
+.fd-center .fd {
+  justify-content: center;
+  padding-left: 16px;
+}
 .fd-scroll {
   overflow-x: auto;
   overscroll-behavior-x: contain;
