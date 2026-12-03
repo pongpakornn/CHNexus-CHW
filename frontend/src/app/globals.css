@@ -969,6 +969,13 @@ input[type="date"].field:hover::-webkit-calendar-picker-indicator {
   box-shadow: inset 0 0 0 1px #e2d9f7;
 }
 
+/* 🔀 COAT: WAIT COATING <-> SENT TO COATING flips the table (two names so every click replays) */
+@keyframes flow-flip-a { from { opacity: 0.2; transform: perspective(1400px) rotateY(-14deg) scale(0.985); } }
+@keyframes flow-flip-b { from { opacity: 0.2; transform: perspective(1400px) rotateY(14deg) scale(0.985); } }
+.flow-flip-0 { animation: flow-flip-a 0.55s var(--ease-drop) backwards; transform-origin: center; }
+.flow-flip-1 { animation: flow-flip-b 0.55s var(--ease-drop) backwards; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .flow-flip-0, .flow-flip-1 { animation: none; } }
+
 /* 🔀 เปลี่ยนตัวกรองหน้าคลัง: ระหว่างโหลดจางลง -> ข้อมูลใหม่ทยอยเลื่อนเข้า (เฉพาะ 30 แถวแรก ที่เหลืออยู่นอกจอ ไม่ต้องเสียแรง) */
 .swap-out {
   opacity: 0.45;
@@ -10534,6 +10541,10 @@ table.lqp code {
   display: grid;
   gap: 1px;
   padding: 4px 10px 8px 34px;
+}
+.sb-cap-top {
+  margin: 10px 0 2px 26px;
+  white-space: nowrap;
 }
 .sb-cap {
   margin: 8px 0 3px 14px;

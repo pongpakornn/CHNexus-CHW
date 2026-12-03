@@ -20,6 +20,9 @@ export type SystemKey = "root" | "cims" | "edp" | "pp" | "chem" | "pc" | "wof" |
 // การ์ดหน้าเลือกระบบ: name = ชื่อบนการ์ด · sub = คำอธิบายสั้น · art = ภาพประกอบการ์ด · color = สีแถบ/เงาการ์ด · desc = tooltip
 export type SystemDef = { key: string; label: string; name: string; sub: string; art: string; title: string; desc: string; icon: string; color: string; menu: MenuItem[]; soon?: boolean };
 
+// หน้างาน (Kanban workstation): MANUFACTURING menu + station-only start page
+export const WORKSTATION_HREF = "/mfg/kanban/workstation";
+
 // ประเภทคลัง -> ชื่อเมนู Product Control
 export const STOCK_TYPES: { type: string; label: string; icon: string }[] = [
   { type: "PRODUCT", label: "Part Information", icon: "/icons/ProductControl.png" },
@@ -288,7 +291,6 @@ export const MFG: SystemDef = {
   desc: "Manufacturing Execution System: Production Planning System · Kanban",
   icon: "/icons/ForecastOrder.png",
   color: "#2563eb",
-  soon: true,
   menu: [
     { href: "/mfg/dashboard", label: "Dashboard", title: "MANUFACTURING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgDashboard" },
     // 🗓 PRODUCTION PLANNING SYSTEM (นนท์ 2026-11-30, was "Production Scheduling & Work Order"): group like Kanban · screens prepared, no data yet (PLAN-production-planning.md)
@@ -301,30 +303,17 @@ export const MFG: SystemDef = {
         { href: "/mfg/planning", label: "Dashboard", title: "PRODUCTION PLANNING • DASHBOARD", icon: "/icons/Dashboard.png", caption: "Production Planning" },
         { href: "/mfg/planning/work-order", label: "Work Order", title: "PRODUCTION PLANNING • WORK ORDER", icon: "/icons/ForecastOrder.png" },
         { href: "/mfg/planning/downtime", label: "Machine Downtime", title: "PRODUCTION PLANNING • MACHINE DOWNTIME", icon: "/icons/64engine_motorFF.png" },
-        { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION PLANNING • PLAN STATUS", icon: "/icons/ProductControl.png" },
       ],
     },
-    // 🏭 PRODUCTION (PLAN-production-floor): shop-floor screens
-    {
-      href: "#mfg-production",
-      label: "Production",
-      title: "MANUFACTURING • PRODUCTION",
-      icon: "/icons/MultiScanner.png",
-      children: [{ href: "/mfg/kanban/workstation", label: "หน้างาน", title: "PRODUCTION • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation", caption: "Production" }],
-    },
-    // 🏭 KANBAN CONTROL (script 72, SystemID MFG_KANBAN): group like Product Control · Dashboard first
-    {
-      href: "#mfg-kanban",
-      label: "Kanban",
-      title: "MANUFACTURING • KANBAN",
-      icon: "/icons/Kanban.png",
-      children: [
-        { href: "/mfg/kanban", label: "Dashboard", title: "KANBAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban", caption: "Kanban" },
-        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanban" },
-        { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanban" },
-        { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
-      ],
-    },
+    // 🏭 PRODUCTION + KANBAN (นนท์ 2026-12-03): no dropdowns - a heading (caption) then the pages, หน้างาน in both groups
+    { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", caption: "Production" },
+    { href: WORKSTATION_HREF, label: "หน้างาน", title: "PRODUCTION • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation" },
+    //   same page; ?type=kanban only keeps the Kanban entry highlighted when opened from here
+    { href: `${WORKSTATION_HREF}?type=kanban`, label: "หน้างาน", title: "KANBAN • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation", caption: "Kanban" },
+    { href: "/mfg/kanban", label: "Dashboard", title: "KANBAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban" },
+    { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanban" },
+    { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanban" },
+    { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
   ],
 };
 
@@ -383,15 +372,17 @@ export function findItem(path: string, search: string): MenuItem | undefined {
 }
 
 // station-only user (only usable page = หน้างาน) -> lands there, no launcher
-export const WORKSTATION_HREF = "/mfg/kanban/workstation";
+//   only pages behind a right count: open screens without a `can` (Production Planning, still empty) are seen by everyone
+const leaves = (m: MenuItem): MenuItem[] => (m.children ? m.children.flatMap(leaves) : [m]);
+const rightPages = (s: SystemDef, can: Record<string, boolean>) => allowed(s.menu, can).flatMap(leaves).filter((m) => m.can);
+const realSystems = (can: Record<string, boolean>) => systemsFor(can).filter((s) => !s.soon && rightPages(s, can).length > 0);
 export function stationOnly(can: Record<string, boolean>): boolean {
-  const sys = systemsFor(can).filter((s) => !s.soon);
-  const leaves = (m: MenuItem): MenuItem[] => (m.children ? m.children.flatMap(leaves) : [m]);
-  return sys.length === 1 && sys[0].key === "mfg" && allowed(sys[0].menu, can).flatMap(leaves).every((m) => m.href === WORKSTATION_HREF);
+  const sys = realSystems(can);
+  return sys.length === 1 && sys[0].key === "mfg" && rightPages(sys[0], can).every((m) => m.href.split("?")[0] === WORKSTATION_HREF);
 }
 
 // หน้าแรกหลัง Login = หน้าเลือกระบบ (มีสิทธิ์อย่างน้อย 1 ระบบ)
 export function startPage(can: Record<string, boolean>): string | null {
   if (stationOnly(can)) return WORKSTATION_HREF;
-  return systemsFor(can).some((s) => !s.soon) ? "/systems" : null; // an on-plan system alone does not count
+  return realSystems(can).length > 0 ? "/systems" : null; // open (no-right) screens alone do not count
 }

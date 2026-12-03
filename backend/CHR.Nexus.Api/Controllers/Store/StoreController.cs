@@ -259,13 +259,13 @@ public sealed class StoreController : AppController
     };
 
     [HttpGet("{stkId:int}/products")]
-    public IActionResult Products(int stkId, [FromQuery] string key, [FromQuery] string cat, [FromQuery] string filter, [FromQuery] int skip = 0, [FromQuery] int take = 100)
+    public IActionResult Products(int stkId, [FromQuery] string key, [FromQuery] string cat, [FromQuery] string filter, [FromQuery] int skip = 0, [FromQuery] int take = 100, [FromQuery] string flow = "")
     {
         if (Me?.CanViewStore != true) return Deny();
         var s = VisibleStock(stkId);
         if (s == null) return Deny("คุณไม่มีสิทธิ์ดูคลังนี้");
         string catFilter = string.IsNullOrEmpty(cat) || cat == AllLabel(s) ? "" : cat;
-        var rows = _products.GetProducts(s, key ?? "", catFilter, filter ?? "", Math.Max(0, skip), Math.Clamp(take, 1, 100000));
+        var rows = _products.GetProducts(s, key ?? "", catFilter, filter ?? "", Math.Max(0, skip), Math.Clamp(take, 1, 100000), FlowView(flow));
         // ➕ ค่าช่องกรอกเพิ่มเองที่เปิดแสดงในตารางคลังนี้
         var cfIds = VisibleColumns(s).Where(CustomFields.IsKey).Select(CustomFields.IdOf).ToList();
         if (cfIds.Count == 0) return Ok(new { token = _products.GetChangeToken(s), rows = rows.Select(p => Row(p)) });
@@ -286,6 +286,8 @@ public sealed class StoreController : AppController
             rows = rows.Select(p => Row(p, vals.TryGetValue(ids[p], out var v) ? v.ToDictionary(x => CustomFields.KeyOf(x.Key), x => cfDefs.TryGetValue(x.Key, out var d) ? d.Display(x.Value) : x.Value) : null))
         });
     }
+
+    private static string FlowView(string f) => f == "SENT" || f == "WAIT" ? f : "";   // whitelist
 
     // coating flow detail of one part (script 89) - stkId = either stock of the pair
     [HttpGet("{stkId:int}/flow/{partId:int}")]
@@ -318,7 +320,7 @@ public sealed class StoreController : AppController
             token = now, changed = true,
             counts = counts == null ? null : new { counts.Value.Total, counts.Value.Max, counts.Value.Min, counts.Value.NoOrder },
             coilSum = CoilSum(s, counts != null),
-            rows = _products.GetStockNumbers(s).Select(p => new { p.PartId, p.PartCode, p.Qty, p.Max, p.Min, p.Remark, p.StockStatus, p.StockBox, p.StockPcs })
+            rows = _products.GetStockNumbers(s).Select(p => new { p.PartId, p.PartCode, p.Qty, p.Max, p.Min, p.Remark, p.StockStatus, p.StockBox, p.StockPcs, p.FlowStage, p.FlowSent, p.FlowDone })
         });
     }
 
@@ -525,13 +527,13 @@ public sealed class StoreController : AppController
 
     // ---------------------------------------------------------------- 📤 Export / Template
     [HttpGet("{stkId:int}/export")]
-    public IActionResult Export(int stkId, [FromQuery] string key, [FromQuery] string cat, [FromQuery] string filter)
+    public IActionResult Export(int stkId, [FromQuery] string key, [FromQuery] string cat, [FromQuery] string filter, [FromQuery] string flow = "")
     {
         if (Me?.CanViewStore != true) return Deny();
         var s = VisibleStock(stkId);
         if (s == null) return Deny();
         string catFilter = string.IsNullOrEmpty(cat) || cat == AllLabel(s) ? "" : cat;
-        var rows = _products.GetProducts(s, key ?? "", catFilter, filter ?? "", 0, 1000000).OrderBy(p => p.GroupKey).ThenBy(p => p.PartCode).ToList();
+        var rows = _products.GetProducts(s, key ?? "", catFilter, filter ?? "", 0, 1000000, FlowView(flow)).OrderBy(p => p.GroupKey).ThenBy(p => p.PartCode).ToList();
         if (rows.Count == 0) return Fail("ไม่มีข้อมูลในตารางให้ Export");
         try
         {

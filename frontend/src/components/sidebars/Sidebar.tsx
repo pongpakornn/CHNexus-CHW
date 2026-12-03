@@ -105,6 +105,7 @@ export function SidebarNav({ items, compact, onExpand, onNavigate }: { items: Me
             const active = current?.href === m.href;
             return (
               <div key={m.href} data-top>
+                {m.caption && <div className={`sb-cap sb-cap-top sb-text ${hide(compact)}`}>{m.caption}</div>}
                 <Link href={m.href} data-active={active} title={compact ? m.label : undefined} className={topCls(active)}>
                   {top(m, active, m.ready === false && <span className={`sb-text ml-auto rounded bg-white/15 px-1.5 text-[10px] font-bold ${hide(compact)}`}>SOON</span>)}
                 </Link>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Modal } from "@/components/modals/Modal";
 import { Loading } from "@/components/layout/Page";
 import { FlowDiagram, type FlowColumn } from "@/components/flow/FlowDiagram";
@@ -28,6 +29,33 @@ export function FlowChips({ p, code }: { p: Product; code: string }) {
         </>
       )}
     </>
+  );
+}
+
+export type FlowView = "WAIT" | "SENT";
+
+// top-right switch of a flow-first stock (COAT): รอส่งชุบ <-> ส่งชุบแล้ว (the table flips)
+export function FlowViewSwitch({ value, onChange }: { value: FlowView; onChange: (v: FlowView) => void }) {
+  const opt = (v: FlowView, icon: string, label: string, th: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={value === v}
+      title={th}
+      onClick={() => value !== v && onChange(v)}
+      className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-extrabold tracking-wider transition duration-300 [transition-timing-function:var(--ease-drop)] active:scale-95 ${
+        value === v ? (v === "SENT" ? "bg-[#f59e0b] text-white shadow-[0_4px_14px_-4px_rgb(245_158_11/0.7)]" : "bg-[#6366f1] text-white shadow-[0_4px_14px_-4px_rgb(99_102_241/0.7)]") : "text-ink-soft hover:bg-surface-2"
+      }`}
+    >
+      <span aria-hidden>{icon}</span>
+      {label}
+    </button>
+  );
+  return (
+    <div role="tablist" aria-label="มุมมอง FLOW ชุบ" className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-sm">
+      {opt("WAIT", "⏳", "WAIT COATING", "สินค้ารอส่งชุบ (ยังอยู่ในคลังนี้)")}
+      {opt("SENT", "🚚", "SENT TO COATING", "ยอดที่ส่งชุบแล้ว รอรับเข้าคลังถัดไป")}
+    </div>
   );
 }
 
@@ -94,15 +122,19 @@ export function FlowModal({ stkId, part, onClose }: { stkId: string | number; pa
     ];
   }, [d]);
 
-  return (
-    <Modal open wide title={`FLOW • ${part.partCode}`} onClose={onClose}>
+  // SUB parts have PartCode "-" -> show PART B / name instead
+  const label = [part.partCode, part.partB, part.partName].find((x) => x && x.trim() && x.trim() !== "-") ?? "";
+  // portal: the store page has transformed parents that trap position:fixed (the header stayed above the backdrop)
+  return createPortal(
+    <Modal open wide title={`FLOW • ${label}`} onClose={onClose}>
       {err ? (
         <p className="py-6 text-center font-bold text-[#dc143c]">โหลดข้อมูล FLOW ไม่สำเร็จ: {err}</p>
       ) : !d ? (
         <Loading />
       ) : (
-        <FlowDiagram columns={cols} holdAt={Math.min(Math.max(d.stage, 1), 3) - 1} ariaLabel={`FLOW ของ ${part.partCode}: ${d.first.code} → ส่งชุบ → ${d.next.code}`} />
+        <FlowDiagram columns={cols} holdAt={Math.min(Math.max(d.stage, 1), 3) - 1} ariaLabel={`FLOW ของ ${label}: ${d.first.code} → ส่งชุบ → ${d.next.code}`} />
       )}
-    </Modal>
+    </Modal>,
+    document.body,
   );
 }
