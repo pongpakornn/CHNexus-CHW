@@ -17,7 +17,7 @@ public sealed class EmployeeCardController : AppController
     [HttpPost]
     public IActionResult Cards([FromBody] EmployeeCardRequest req)
     {
-        if (Me?.CanViewUserMgmt != true) return Deny();
+        if (Me?.CanEditUser != true) return Deny();   // signed QR = future scan credential -> edit right, not view
         var ids = (req?.UserIds ?? new()).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Take(500).ToList();
         if (ids.Count == 0) return Fail("กรุณาเลือกผู้ใช้อย่างน้อย 1 คน");
         var all = new UserAdminService().GetUsers().ToDictionary(u => u.UserId, StringComparer.OrdinalIgnoreCase);

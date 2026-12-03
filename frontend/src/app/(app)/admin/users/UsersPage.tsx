@@ -191,7 +191,7 @@ export default function UsersPage() {
                       { key: "import", title: busy ? "IMPORTING..." : "IMPORT USER / PERMISSION", detail: "นำเข้าผู้ใช้และสิทธิ์จากไฟล์ Excel (.xlsx) ตามรูปแบบ Template", color: "#0284c7", icon: "import" as const, busy, onClick: () => fileRef.current?.click() },
                     ]
                   : []),
-                { key: "card", title: "PRINT EMPLOYEE CARD", detail: "พิมพ์ / Export PDF บัตรพนักงาน (QR + ตำแหน่ง ฝ่าย แผนก หน่วยงาน) เลือกคนและจำนวนใบต่อ A4", color: "#16a34a", icon: "export" as const, onClick: () => setCardOpen(true) },
+                ...(can.edit ? [{ key: "card", title: "PRINT EMPLOYEE CARD", detail: "พิมพ์ / Export PDF บัตรพนักงาน (QR + ตำแหน่ง ฝ่าย แผนก หน่วยงาน) เลือกคนและจำนวนใบต่อ A4", color: "#16a34a", icon: "export" as const, onClick: () => setCardOpen(true) }] : []),
               ]}
             />
             {can.import && (
