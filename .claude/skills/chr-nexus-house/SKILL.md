@@ -41,7 +41,9 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - View state that lives in the query (`?owner=`) must be read from `useSearchParams`, not `useState(() => params…)`: a Link/BACK to the same page only changes the URL.
 - Never keep a build output folder (`publish/`) inside a .NET project folder without `DefaultItemExcludes`; it gets re-published into itself.
 - Check API response shapes against the frontend types (string vs number ids, object vs string `signedBy`).
-- Shared-part stocks (SharePartsFrom set: COAT, ZINC, SIDELINE, FINAL) are set up by copying STORE-COAT, never listed in Master Data stock filters/sidebar; stock groups = NULL (STORE MAX-MIN) · COATING (shown "SUBCONTRACT STORE") · SIDELINE · FINAL.
+- Shared-part stocks (SharePartsFrom set: COAT, ZINC) are set up by copying STORE-COAT, never listed in Master Data stock filters/sidebar; stock groups = NULL (STORE MAX-MIN) · COATING (shown "SUBCONTRACT STORE") only.
+- Production flow (script 116, นนท์ 2026-12-03): no line-side stores. Flow points = zone workstation · STORE (STORE-SUB / STORE-FG = buffer where a full Kanban waits) · FINAL (workstation-type operator screen, no stock card). 1 Kanban = 1 box = PackSize pcs, updated 1 pc at a time.
+- Files shown in an iframe: the API sends X-Frame-Options DENY → fetch as blob and frame a blob: URL. Signed QR / credentials need an edit right, never a view right.
 - `q` helper output is cp874: Thai survives but symbols (₂ ³ ᵗ) become "?" → for data copies verify with a cross-DB join against the source (exact match count), fix from the source.
 - Live timers: the server sends `since` + `serverNow` (DB clock, no timezone) and stats already include the running segment up to serverNow → the client ticks from (serverNow offset) and adds only the seconds since the response (no double count).
 - "Stock missing from a picker" is usually per-stock rights (SystemID = stock code in Nexus.Permissions, shared with CIMS): check the user's rows before changing filters; never script rights.
