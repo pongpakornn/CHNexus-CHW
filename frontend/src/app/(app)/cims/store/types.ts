@@ -96,6 +96,12 @@ export type Product = {
   flowDone?: number | null;
 };
 
+// PD CODE on screen: STORE-SUB parts keep PartCode "-" -> show PART B instead (display only, edits still key on partCode)
+export const codeOf = (p: Pick<Product, "partCode" | "partB">) => {
+  const c = (p.partCode ?? "").trim();
+  return (!c || c === "-") && p.partB ? p.partB : p.partCode;
+};
+
 export type Counts = { total: number; max: number; min: number; noOrder: number } | null;
 
 // สีสถานะ (StatusToColorConverter): ยังไม่ตั้ง MAX-MIN = เทา · ต่ำกว่า MIN = แดง · หมด = แดงเข้ม · เกิน MAX = เขียวแก่ · ปกติ = เขียว

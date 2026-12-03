@@ -3,7 +3,7 @@
 import { Fragment, memo, useState } from "react";
 import { Loading } from "@/components/layout/Page";
 import { StatusLamp } from "./StatusLamp";
-import { STATUS_COLOR, type Product } from "./types";
+import { STATUS_COLOR, codeOf, type Product } from "./types";
 import { FlowButton, FlowChips } from "./FlowStatus";
 import { AddCoilButton, CoilActions, HideButton, type CoilAct, type ManageMode } from "./CoilManageButtons";
 
@@ -131,7 +131,7 @@ export const ProductRow = memo(function ProductRow({
               onClick={() => act.toggle(p)}
               title={cfg.coilsOn ? "กดเพื่อดู Master Coil / Coil ลูก" : undefined}
             >
-              {p.partCode}
+              {codeOf(p)}
               {cfg.coilsOn && !cfg.rowToggle && <span className="text-[10px]">{coil ? "▲" : "▼"}</span>}
             </button>
             {cfg.flow && (

@@ -5,7 +5,7 @@ import { Loading } from "@/components/layout/Page";
 import { StatusLamp } from "./StatusLamp";
 import { FlowButton, FlowChips } from "./FlowStatus";
 import { CoilRemark, masterOf, type CoilRow, type CoilState, type Field, type RowActions, type RowCfg } from "./TableRows";
-import { STATUS_COLOR, cardTone, type Product } from "./types";
+import { STATUS_COLOR, cardTone, codeOf, type Product } from "./types";
 import { AddCoilButton, CoilActions, HideButton } from "./CoilManageButtons";
 
 // 📱 จอมือถือ (กว้าง < 768): แสดงสินค้าเป็นการ์ดแทนตาราง (ไม่ต้องเลื่อนซ้าย-ขวาเพื่อดูยอด)
@@ -128,7 +128,7 @@ export const ProductCard = memo(function ProductCard({ p, no, cfg, labels, coil,
   const meta = META.filter(([c, k]) => has(c) && p[k]);
   // หัวการ์ด = PD CODE (ว่าง -> PART NO) · ตัวที่ขึ้นเป็นหัวแล้วไม่ซ้ำในป้ายด้านล่าง
   const val = (v: string) => (v && v.trim() !== "-" ? v : "");
-  const title = (has("CODE") && val(p.partCode)) || val(p.partNo) || p.partCode;
+  const title = (has("CODE") && val(codeOf(p))) || val(p.partNo) || codeOf(p);
   const metaShown = meta.filter(([, k]) => p[k] !== title && val(p[k] as string));
   // ช่องตัวเลข: 4 ช่อง = 2x2 · อื่น ๆ = 3 คอลัมน์ (ไม่มีช่องเดี่ยวค้างแถวท้าย)
   const nTiles = (has("MAXMIN") ? 2 : 0) + ["BOX", "QTY", "PCS"].filter(has).length;
