@@ -28,10 +28,15 @@ namespace Nexus.Services
 
         // ---- coating flow (script 89): per part OUT of the first stock / IN of the next stock (scans, not cancelled) ----
         // @fa = first stock id (OUT scans), @fb = next stock id (IN scans); one grouped query filtered by StockID + TransactionType
-        private const string FlowSumsSql = @"SELECT PartID,
+        //    IN at the next stock that was cut from ANOTHER stock (StockTransfers SCAN row, FromStockID <> first) is not a coating return -> not counted
+        //    (SUM cannot hold a subquery -> OUTER APPLY sets os.o = 1 on such rows)
+        private static string OtherSrcApply => Nexus.Helpers.DbSchema.HasTransferScanTx
+            ? " OUTER APPLY (SELECT TOP 1 1 AS o FROM Nexus.StockTransfers st WHERE st.ScanTransactionID = t.TransactionID AND st.FromStockID <> @fa) os"
+            : " OUTER APPLY (SELECT CAST(NULL AS INT) AS o) os";
+        private static string FlowSumsSql => @"SELECT PartID,
                 SUM(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN Quantity ELSE 0 END) AS OutFirst,
-                SUM(CASE WHEN StockID = @fb AND TransactionType = 'IN' THEN Quantity ELSE 0 END) AS InNext
-            FROM Nexus.ScanTransactions
+                SUM(CASE WHEN StockID = @fb AND TransactionType = 'IN' AND os.o IS NULL THEN Quantity ELSE 0 END) AS InNext
+            FROM Nexus.ScanTransactions t" + OtherSrcApply + @"
             WHERE ISNULL(IsCancelled, 0) = 0 AND ((StockID = @fa AND TransactionType = 'OUT') OR (StockID = @fb AND TransactionType = 'IN'))
             GROUP BY PartID";
 
@@ -77,14 +82,15 @@ namespace Nexus.Services
                 }
                 decimal atFirst = 0, outFirst = 0, inNext = 0;
                 DateTime? lastIn = null, lastOut = null, lastDone = null;
+                const string ret = "StockID = @fb AND TransactionType = 'IN' AND os.o IS NULL";   // same rule as FlowSumsSql: IN cut from another stock is not a return
                 using (var c = new SqlCommand(@"
                     SELECT ISNULL((SELECT SUM(Quantity) FROM Nexus.PartStocks WHERE StockID = @fa AND PartID = @p), 0),
                            ISNULL(SUM(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN Quantity END), 0),
-                           ISNULL(SUM(CASE WHEN StockID = @fb AND TransactionType = 'IN' THEN Quantity END), 0),
+                           ISNULL(SUM(CASE WHEN " + ret + @" THEN Quantity END), 0),
                            MAX(CASE WHEN StockID = @fa AND TransactionType = 'IN' THEN TransactionDate END),
                            MAX(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN TransactionDate END),
-                           MAX(CASE WHEN StockID = @fb AND TransactionType = 'IN' THEN TransactionDate END)
-                    FROM Nexus.ScanTransactions
+                           MAX(CASE WHEN " + ret + @" THEN TransactionDate END)
+                    FROM Nexus.ScanTransactions t" + OtherSrcApply + @"
                     WHERE PartID = @p AND ISNULL(IsCancelled, 0) = 0 AND (StockID = @fa OR (StockID = @fb AND TransactionType = 'IN'))", conn))
                 {
                     c.Parameters.AddWithValue("@p", partId);
@@ -428,7 +434,8 @@ namespace Nexus.Services
                 }
                 else if (list.Count > 0 && !string.IsNullOrEmpty(flowStock?.FlowFrom))
                 {
-                    var sums = LoadFlowSums(conn, 0, stkId);
+                    int fromId = new StockService().GetStocks().FirstOrDefault(s => string.Equals(s.Code, flowStock.FlowFrom, StringComparison.OrdinalIgnoreCase))?.StkId ?? 0;
+                    var sums = LoadFlowSums(conn, fromId, stkId);   // real first id so IN cut from COAT still counts, other stocks do not
                     foreach (var x in list) { sums.TryGetValue(x.PartId, out var sm); x.FlowStage = 3; x.FlowDone = sm.In; }
                 }
                 // PART B is in Nexus.Parts.PartB (the Store view has no such column) -> read it for the loaded rows only
