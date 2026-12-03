@@ -8,8 +8,7 @@ import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { PdfPages } from "@/components/files/PdfPages";
-import { AnimatePresence, motion } from "framer-motion";
-import { isTopOverlay, pushOverlay } from "@/lib/overlayStack";
+import { DocPop } from "@/components/files/DocPop";
 import { useToast } from "@/components/notifications/Toasts";
 import { api, ApiError } from "@/lib/api";
 import { useLive } from "@/lib/live";
@@ -57,7 +56,7 @@ type View = { detail: Detail; operator: Operator; can: { use: boolean; assign: b
 type Held = { code: string; view: View; off: number };
 type Me = { station: { point: string; zone: string } | null; points: Point[] };
 type Doc = { docId: number; contentType: string; fileName: string; version: number };
-type Slot = { docType: string; current: Doc | null };
+type Slot = { docType: string; current: Doc | null; files?: Doc[] };
 
 const REASONS = ["คุณภาพ (Quality)", "Robot", "เครื่องจักร", "แม่พิมพ์ / Jig", "วัตถุดิบไม่พอ", "ไฟฟ้า / ลม", "อื่นๆ"];
 const OTHER = "อื่นๆ";
@@ -216,30 +215,28 @@ const StripCard = memo(function StripCard({ c, on, canAssign, onPick, onDispatch
   );
 });
 
-/** documents of the selected card's part · Q-POINT first · PREVIEW = full screen */
+/** documents of the selected card's part · Q-POINT first · several files of one type = 1 / 2 / 3 chips · PREVIEW = only the sheet over the screen */
 const DocViewer = memo(function DocViewer({ partId, partLabel }: { partId: number | null; partLabel: string }) {
   const [type, setType] = useState("QPOINT");
   const [slots, setSlots] = useState<{ partId: number; rows: Slot[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [full, setFull] = useState(false);
+  const [idx, setIdx] = useState(0);
+  const [pop, setPop] = useState(false);
   useEffect(() => {
     if (!partId) return;
     let live = true;
     api<Slot[]>(`/mfg/workstation/docs/${partId}`)
-      .then((rows) => live && (setSlots({ partId, rows }), setErr(null)))
+      .then((rows) => live && (setSlots({ partId, rows }), setErr(null), setIdx(0)))
       .catch((e) => live && setErr((e as Error).message));
     return () => { live = false; };
   }, [partId]);
-  const doc = slots?.partId === partId ? (slots.rows.find((s) => s.docType === type)?.current ?? null) : undefined;
+  const slot = slots?.partId === partId ? slots.rows.find((s) => s.docType === type) : undefined;
+  const files = useMemo(() => (slot ? (slot.files?.length ? slot.files : slot.current ? [slot.current] : []) : null), [slot]);
+  const doc = files === null ? undefined : (files[Math.min(idx, files.length - 1)] ?? null);
   const label = DOCS.find((d) => d.value === type)?.label ?? type;
-  const src = doc ? `/api/mfg/workstation/docs/file/${doc.docId}` : "";
-  const body = (h: string) =>
-    !doc ? null : doc.contentType === "application/pdf" ? (
-      <PdfPages key={doc.docId} src={src} fit="page" className={h} />
-    ) : (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={src} alt={doc.fileName} className={`mx-auto w-full object-contain ${h}`} />
-    );
+  const srcOf = (d: Doc) => `/api/mfg/workstation/docs/file/${d.docId}`;
+  const popFiles = useMemo(() => (pop && files ? files.map((d) => ({ key: d.docId, src: `/api/mfg/workstation/docs/file/${d.docId}`, isPdf: d.contentType === "application/pdf", name: d.fileName })) : null), [pop, files]);
+  const closePop = useCallback(() => setPop(false), []);
   return (
     <Card
       title={`DOCUMENT · ${label}`}
@@ -248,9 +245,9 @@ const DocViewer = memo(function DocViewer({ partId, partLabel }: { partId: numbe
       actions={
         <div className="flex items-center gap-2">
           <div className="w-52">
-            <Select value={type} onChange={setType} ariaLabel="ชนิดเอกสาร" options={DOCS} />
+            <Select value={type} onChange={(v) => { setType(v); setIdx(0); }} ariaLabel="ชนิดเอกสาร" options={DOCS} />
           </div>
-          <button type="button" className="ws-btn !min-h-10 !py-2 text-xs" style={{ "--c": "var(--info)" } as React.CSSProperties} disabled={!doc} onClick={() => setFull(true)}>
+          <button type="button" className="ws-btn !min-h-10 !py-2 text-xs" style={{ "--c": "var(--info)" } as React.CSSProperties} disabled={!doc} onClick={() => setPop(true)}>
             PREVIEW
           </button>
         </div>
@@ -265,56 +262,29 @@ const DocViewer = memo(function DocViewer({ partId, partLabel }: { partId: numbe
       ) : !doc ? (
         <Empty>ยังไม่มีเอกสาร {label} ของชิ้นงาน {partLabel} · เพิ่มได้ที่ Master Data › Document Control</Empty>
       ) : (
-        body("h-[62vh] min-h-80")
+        <>
+          {files && files.length > 1 && (
+            <div className="mb-2 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="ไฟล์เอกสาร">
+              {files.map((d, k) => (
+                <button key={d.docId} type="button" role="tab" aria-selected={d.docId === doc.docId} title={d.fileName} onClick={() => setIdx(k)}
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold transition ${d.docId === doc.docId ? "bg-[#2563eb] text-white shadow" : "bg-[#eef2ff] text-[#2563eb] hover:bg-[#dbe4ff]"}`}>
+                  ไฟล์ {k + 1}
+                </button>
+              ))}
+            </div>
+          )}
+          {doc.contentType === "application/pdf" ? (
+            <PdfPages key={doc.docId} src={srcOf(doc)} fit="page" className="h-[62vh] min-h-80" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={srcOf(doc)} alt={doc.fileName} className="mx-auto h-[62vh] min-h-80 w-full object-contain" />
+          )}
+        </>
       )}
-      <DocPop open={full && !!doc} title={`${label} · ${partLabel}${doc ? ` · v${doc.version}` : ""}`} onClose={() => setFull(false)}>
-        {body("h-[90dvh] w-[96vw]")}
-      </DocPop>
+      <DocPop files={popFiles} start={Math.max(0, files?.findIndex((d) => d.docId === doc?.docId) ?? 0)} title={`${label} · ${partLabel}`} onClose={closePop} />
     </Card>
   );
 });
-
-/** PREVIEW: only the document pops up in the middle of the screen (no window frame) · click outside / Esc / × closes */
-function DocPop({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    if (!open) return;
-    const o = pushOverlay();
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && isTopOverlay(o.id)) onClose(); };
-    window.addEventListener("keydown", k);
-    return () => { o.pop(); window.removeEventListener("keydown", k); };
-  }, [open, onClose]);
-  return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          role="dialog"
-          aria-label={title}
-          className="fixed inset-0 z-[90] grid place-items-center bg-black/55 backdrop-blur-sm"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25 }}
-          onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-        >
-          <motion.div
-            className="relative grid place-items-center"
-            initial={{ scale: 0.94, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.96, opacity: 0 }}
-            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            onMouseDown={(e) => !(e.target instanceof HTMLCanvasElement || e.target instanceof HTMLImageElement) && onClose()}   // empty space around the sheet closes too
-          >
-            {children}
-          </motion.div>
-          <button type="button" aria-label="ปิด" title="ปิด (Esc)" onClick={onClose}
-            className="fixed right-4 top-4 grid size-11 place-items-center rounded-full bg-white/90 text-xl font-bold text-ink shadow-lg transition hover:scale-105 active:scale-95">
-            ×
-          </button>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
 
 /** full-screen employee card scan: scanner types + Enter · Thai layout keys rebuilt from e.code */
 function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point: Point; points: Point[]; canPick: boolean; onPick: (code: string) => void; onScan: (qr: string) => Promise<string | null>; onCancel?: () => void }) {

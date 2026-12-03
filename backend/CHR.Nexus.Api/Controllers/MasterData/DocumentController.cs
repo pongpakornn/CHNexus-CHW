@@ -55,7 +55,7 @@ public sealed class DocumentController : AppController
 
     [HttpPost("{partId:int}/{docType}")]
     [RequestSizeLimit(PartDocumentService.MaxBytes + 1024 * 1024)]
-    public async Task<IActionResult> Upload(int partId, string docType, IFormFile file)
+    public async Task<IActionResult> Upload(int partId, string docType, IFormFile file, [FromQuery] int? seq)   // seq = replace file N · none = add a new file
     {
         if (Me?.CanEditMasterData != true) return Deny();
         docType = (docType ?? "").ToUpperInvariant();
@@ -63,10 +63,10 @@ public sealed class DocumentController : AppController
         try
         {
             if (!_svc.PartExists(partId)) return Fail("ไม่พบสินค้านี้");
-            var (doc, err) = await _svc.SaveAsync(partId, docType, file, Uid);
+            var (doc, err) = await _svc.SaveAsync(partId, docType, file, Uid, seq);
             if (err != null) return Fail(err);
-            LogService.WriteLog(Uid, "MASTER_DOCUMENT_UPLOAD", $"DOCUMENT: PART {partId} | {Label[docType]} v{doc.Version} | {doc.FileName} | {doc.SizeBytes} bytes", partId.ToString());
-            return Ok(new { message = $"อัพโหลด {Label[docType]} เวอร์ชัน {doc.Version} แล้ว", doc });
+            LogService.WriteLog(Uid, "MASTER_DOCUMENT_UPLOAD", $"DOCUMENT: PART {partId} | {Label[docType]} #{doc.Seq} v{doc.Version} | {(seq == null ? "ADD" : "REPLACE")} | {doc.FileName} | {doc.SizeBytes} bytes", partId.ToString());
+            return Ok(new { message = seq == null ? $"เพิ่ม {Label[docType]} ไฟล์ที่ {doc.Seq} แล้ว" : $"อัพโหลด {Label[docType]} ไฟล์ที่ {doc.Seq} เวอร์ชัน {doc.Version} แล้ว", doc });
         }
         catch (Exception ex) { return Fail(ex, "อัพโหลดเอกสารไม่สำเร็จ"); }
     }
