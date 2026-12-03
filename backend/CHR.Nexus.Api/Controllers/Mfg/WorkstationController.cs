@@ -29,6 +29,10 @@ public sealed class WorkstationController : AppController
         : !DbSchema.HasStationFloor ? Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน") : null;
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s.Length > max ? s[..max] : s; }
 
+    // นนท์ 2026-12-03: a personal (non-station) account opens หน้างาน only as หัวหน้า Control (MFG_KANBAN_ASSIGN) or admin
+    private bool PersonalOk => Me != null && (Me.IsMasterAdmin || Me.UserLevel == 1 || Me.CanAssignKanban);
+    private const string PersonalDenied = "หน้านี้ใช้ได้เฉพาะบัญชีประจำจุด หรือหัวหน้า / Admin";
+
     // point must exist (ACTIVE) · a station account may open only its own point
     private IActionResult Find(string code, out WsPoint p)
     {
@@ -36,6 +40,7 @@ public sealed class WorkstationController : AppController
         code = Text(code, 100);
         if (code == null) return Fail("กรุณาเลือกจุดงาน");
         var bound = _svc.StationOf(Uid);
+        if (bound == null && !PersonalOk) return Deny(PersonalDenied);
         if (bound != null && !string.Equals(bound.Value.Point, code, StringComparison.OrdinalIgnoreCase))
             return Deny($"บัญชีนี้ผูกกับจุด {bound.Value.Point} ใช้งานจุดอื่นไม่ได้");
         p = _svc.Point(code);
@@ -86,6 +91,7 @@ public sealed class WorkstationController : AppController
         try
         {
             var bound = _svc.StationOf(Uid);
+            if (bound == null && !PersonalOk) return Deny(PersonalDenied);
             var points = _svc.Points();
             if (bound != null) points = points.Where(x => string.Equals(x.Code, bound.Value.Point, StringComparison.OrdinalIgnoreCase)).ToList();
             return Ok(new { station = bound == null ? null : new { point = bound.Value.Point, zone = bound.Value.Zone }, points });
@@ -118,9 +124,9 @@ public sealed class WorkstationController : AppController
                 if (q.Count >= MaxFails) return StatusCode(429, new { message = "สแกนไม่สำเร็จหลายครั้ง กรุณารอ 1 นาทีแล้วลองใหม่" });
             }
             string qr = (req?.Qr ?? "").Trim();
-            string op = qr.Length is > 0 and <= 200 ? EmployeeCard.Verify(qr) : null;
+            var (op, cardErr) = qr.Length is > 0 and <= 200 ? EmployeeCard.Check(qr) : (null, "บัตรไม่ถูกต้อง กรุณาสแกน QR บนบัตรพนักงาน");
             var u = op == null ? null : _svc.User(op);
-            string err = op == null ? "บัตรไม่ถูกต้อง กรุณาสแกน QR บนบัตรพนักงาน" : u == null ? "ไม่พบพนักงานในระบบ" : u.IsLocked ? "บัญชีพนักงานนี้ถูกล็อก ติดต่อ Admin" : null;
+            string err = op == null ? cardErr : u == null ? "ไม่พบพนักงานในระบบ" : u.IsLocked ? "บัญชีพนักงานนี้ถูกล็อก ติดต่อ Admin" : null;
             if (err != null)
             {
                 lock (q) q.Enqueue(DateTime.UtcNow);

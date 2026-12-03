@@ -63,9 +63,25 @@ public class WorkstationCalcTests
     {
         EmployeeCard.Init("unit-test-key-0123456789-abcdefghij");
         string qr = EmployeeCard.Sign("2124");
-        Assert.Equal("2124", EmployeeCard.Verify(qr));
-        Assert.Null(EmployeeCard.Verify("2124"));
-        Assert.Null(EmployeeCard.Verify("CHR-EMP:2124:0000000000000000"));
-        Assert.Null(EmployeeCard.Verify(qr.Replace("2124", "2125")));
+        Assert.Equal(("2124", 0), EmployeeCard.Parse(qr));
+        Assert.Null(EmployeeCard.Parse("2124"));
+        Assert.Null(EmployeeCard.Parse("CHR-EMP:2124:0000000000000000"));
+        Assert.Null(EmployeeCard.Parse(qr.Replace("2124", "2125")));
+    }
+
+    [Fact]
+    public void Only_the_current_card_version_logs_in()
+    {
+        EmployeeCard.Init("unit-test-key-0123456789-abcdefghij");
+        Assert.Equal(("2124", 2), EmployeeCard.Parse(EmployeeCard.Sign("2124", 2)));
+        // v1 signature cannot be relabelled as v2
+        Assert.Null(EmployeeCard.Parse(EmployeeCard.Sign("2124", 1).Replace(":1:", ":2:")));
+        Assert.True(EmployeeCard.IsCurrent(0, null, false));     // printed before script 121, never cancelled
+        Assert.False(EmployeeCard.IsCurrent(0, 0, true));        // v0 cancelled
+        Assert.False(EmployeeCard.IsCurrent(0, 1, false));       // old card after reissue
+        Assert.False(EmployeeCard.IsCurrent(1, 1, true));        // revoked
+        Assert.True(EmployeeCard.IsCurrent(1, 1, false));
+        Assert.Equal(1, EmployeeCard.PrintVersion(new EmployeeCard.State("2124", 0, true)));
+        Assert.Equal(0, EmployeeCard.PrintVersion(null));
     }
 }
