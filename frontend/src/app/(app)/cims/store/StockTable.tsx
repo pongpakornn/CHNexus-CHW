@@ -20,7 +20,7 @@ import { Layout3DButton } from "./Layout3DButton";
 import { ManageDock } from "./ManageDock";
 import { PickingExport, type PickData, type PickingReq } from "@/app/(app)/master/product/PickingExport";
 import { PickListModal } from "./PickListModal";
-import { FlowModal } from "./FlowStatus";
+import { FlowModal, FlowViewSwitch, type FlowView } from "./FlowStatus";
 import { flashKeys } from "@/lib/liveRows";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
@@ -104,6 +104,14 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set()); // HIDE mode: ticked PartIDs
   // เปลี่ยนตัวกรอง (การ์ด MAX / MIN / ... / หมวด / ค้นหา): ระหว่างโหลด = ตารางจางลง (out) -> ได้ข้อมูล = แถวทยอยเลื่อนเข้า (in)
   const [swap, setSwap] = useState<"idle" | "out" | "in">("idle");
+  // 🔀 coating flow-first stock (COAT): WAIT = still here (รอส่งชุบ) · SENT = out at coating (ส่งชุบแล้ว) - the table flips between the two
+  const [flowView, setFlowView] = useState<FlowView>("WAIT");
+  const [flip, setFlip] = useState(0);
+  const flowViewRef = useRef<FlowView>("WAIT");
+  const isFlowFirstRef = useRef(false);
+  useEffect(() => {
+    flowViewRef.current = flowView;
+  }, [flowView]);
   const swapT = useRef<ReturnType<typeof setTimeout>>(undefined);
   const k = useDebounced(key, 500);
   // search-box suggestions (NUMBER COIL / MASTER COIL / product), debounced, max 10 from the server
@@ -163,8 +171,8 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
 
   // ข้อมูลทั้งคลังตามตัวกรองโหลดครั้งเดียว -> ตารางแสดงทีละหน้า (PAGE รายการ) · SHOW CARD / SHOW PRODUCTION วนครบทุกรายการ
   const query = useCallback(
-    () => api<{ token: string | null; rows: Product[] }>(`/store/${stkId}/products`, { query: { key: k, cat, filter, skip: 0, take: 100000, } }),
-    [stkId, k, cat, filter],
+    () => api<{ token: string | null; rows: Product[] }>(`/store/${stkId}/products`, { query: { key: k, cat, filter, skip: 0, take: 100000, flow: flowView } }),
+    [stkId, k, cat, filter, flowView],
   );
 
   // โหลดใหม่ทั้งชุด (keep > 0 = เรียลไทม์โหลดโครงตารางใหม่: อยู่หน้าเดิม ไม่เล่นอนิเมชันเปลี่ยนตัวกรอง)
@@ -248,13 +256,23 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         }
       return p;
     });
+    // flow-first stock: a scan can move a part between WAIT and SENT -> reload the list in place (same page, no animation)
+    if (isFlowFirstRef.current) {
+      const fits = (u: Partial<Product>) => (flowViewRef.current === "SENT" ? Number(u.flowSent ?? 0) > 0 : Number(u.qty ?? 0) > 0);
+      const shown = new Set(cur.map((p) => p.partId));
+      if (r.rows.some((u) => fits(u) !== shown.has(u.partId!))) {
+        await reload(1);
+        setMeta((m) => (m ? { ...m, counts: r.counts, coilSum: r.coilSum } : m));
+        return;
+      }
+    }
     if (hit.length === 0) return;
     setRows(next);
     // แถวที่เพิ่งแก้เองไม่ต้องกระพริบ (กระพริบเฉพาะที่เปลี่ยนจากเครื่องอื่น / การสแกน)
     const others = hit.filter((id) => !selfRef.current.has(id));
     if (others.length > 0 && others.length <= 50) flashRows(others);
     setMeta((m) => (m && (JSON.stringify(m.counts) !== JSON.stringify(r.counts) || JSON.stringify(m.coilSum) !== JSON.stringify(r.coilSum)) ? { ...m, counts: r.counts, coilSum: r.coilSum } : m));
-  }, [stkId]);
+  }, [stkId, reload]);
 
   // ⚡ เรียลไทม์ทันที: เซิร์ฟเวอร์แจ้ง "store:{คลัง}" เมื่อตัวเลข / ตั้งค่าคลัง / โครงตาราง / ทะเบียน Coil เปลี่ยน (สแกน / แก้ / ตัด Coil / STORE-PC)
   //    -> ดึงเฉพาะที่เปลี่ยน (StoreMaxMinView.AttachLiveStructure) · กำลังแก้ช่องอยู่ = รอแก้เสร็จแล้วค่อยดึง (ไม่ทับค่าที่พิมพ์)
@@ -413,6 +431,10 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
 
   // ⚡ ค่าคงที่ของแถว: เปลี่ยนเฉพาะตอนตั้งค่าคลังเปลี่ยน (ตัวเลขเรียลไทม์ทุก 3 วินาทีไม่ทำให้ทุกแถววาดใหม่)
   const mStock = meta?.stock;
+  const isFlowFirst = !!mStock?.flowTo;
+  useEffect(() => {
+    isFlowFirstRef.current = isFlowFirst;
+  }, [isFlowFirst]);
   const mBase = meta?.columns;
   // UNIT column only when some part of this stock has a unit (other stocks stay unchanged); not saved in ColumnOrder
   const hasUnit = !!rows?.some((p) => p.unit);
@@ -753,7 +775,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       detail: `ส่งออกรายการสินค้าของคลัง ${s.code} เป็นไฟล์ Excel ตามที่กรองอยู่ตอนนี้ (สถานะ / ${meta.groupLabel} / คำค้นหา)`,
       color: "#16a34a",
       icon: "export",
-      onClick: () => download(`/store/${stkId}/export`, { key: k, cat, filter }).catch((e) => toast.show("ERROR", e.message, "error")),
+      onClick: () => download(`/store/${stkId}/export`, { key: k, cat, filter, flow: isFlowFirst ? flowView : "" }).catch((e) => toast.show("ERROR", e.message, "error")),
     },
     {
       key: "picklist",
@@ -975,7 +997,12 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       {/* 🧲 MANAGE STOCK ลอยติดวงกลมโปรไฟล์ (เฉพาะคลังนี้ + ผู้มีสิทธิ์) */}
       {manageAllowed && <ManageDock stockCode={s.code} mode={manage} onPick={pickMode} onHistory={() => setMHistory(true)} />}
 
-      <div ref={wrapRef}>
+      {isFlowFirst && (
+        <div className="-mb-1 flex justify-end">
+          <FlowViewSwitch value={flowView} onChange={(v) => (setFlowView(v), setFlip((n) => n + 1))} />
+        </div>
+      )}
+      <div ref={wrapRef} className={flip ? `flow-flip-${flip % 2}` : ""}>
       <div
         ref={scrollRef}
         className={`swap-${swap} ${asCards ? "mc-wrap" : "rounded-2xl border border-line/60 bg-surface shadow-sm"} ${production ? "prod-scroll max-h-[75dvh] overflow-hidden" : asCards ? "" : "max-h-[calc(100dvh-330px)] min-h-[320px] overflow-auto"}`}

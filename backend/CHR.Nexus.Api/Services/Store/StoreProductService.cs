@@ -19,11 +19,12 @@ namespace Nexus.Services
         private static bool IsOtherStock(StockModel stock) => stock != null && !stock.IsMain;
         private static bool UseStockView(StockModel stock) => stock != null && stock.StkId > 0;
 
-        public List<StoreProductModel> GetProducts(StockModel stock, string searchKeyword, string category, string filterType, int skip, int take)
+        // flowView (flow-first stocks only, นนท์ 2026-12-03): "SENT" = parts out at coating (sent > 0) · "WAIT" = still here (qty > 0) · "" = both
+        public List<StoreProductModel> GetProducts(StockModel stock, string searchKeyword, string category, string filterType, int skip, int take, string flowView = "")
         {
             if (!UseStockView(stock)) return GetProducts(searchKeyword, category, filterType, skip, take);
             // hidden products are not listed here at all (show them again in Master Data > Product Control)
-            return QueryProducts("Nexus.vw_StockMonitoring", stock.StkId, searchKeyword, category, filterType, skip, take, stock.AllowDecimal, stock.MaxMinDecimal, stock);
+            return QueryProducts("Nexus.vw_StockMonitoring", stock.StkId, searchKeyword, category, filterType, skip, take, stock.AllowDecimal, stock.MaxMinDecimal, stock, flowView);
         }
 
         // ---- coating flow (script 89): per part OUT of the first stock / IN of the next stock (scans, not cancelled) ----
@@ -48,8 +49,10 @@ namespace Nexus.Services
         }
 
         // hide completed parts of a flow-first stock: keep QtyStkb > 0 OR still out (OUT > IN at the next stock)
-        private static string FlowHideSql(int nextId) => nextId == 0 ? "" :
-            $"AND (ISNULL(QtyStkb, 0) > 0 OR PartID IN (SELECT PartID FROM ({FlowSumsSql}) f WHERE OutFirst > InNext)) ";
+        private static string FlowHideSql(int nextId, string view = "") => nextId == 0 ? ""
+            : view == "SENT" ? $"AND PartID IN (SELECT PartID FROM ({FlowSumsSql}) f WHERE OutFirst > InNext) "
+            : view == "WAIT" ? "AND ISNULL(QtyStkb, 0) > 0 "
+            : $"AND (ISNULL(QtyStkb, 0) > 0 OR PartID IN (SELECT PartID FROM ({FlowSumsSql}) f WHERE OutFirst > InNext)) ";
 
         internal static Dictionary<int, (decimal Out, decimal In)> LoadFlowSums(SqlConnection conn, int firstId, int nextId)
         {
@@ -71,7 +74,7 @@ namespace Nexus.Services
             {
                 conn.Open();
                 string code = null, partB = null, name = null;
-                using (var c = new SqlCommand("SELECT PartCode, " + (Nexus.Helpers.DbSchema.HasPartB ? "PartB" : "CAST(NULL AS NVARCHAR(100))") + ", PartName FROM Nexus.Parts WHERE PartID = @p", conn))
+                using (var c = new SqlCommand("SELECT PartCode, " + (Nexus.Helpers.DbSchema.HasPartB ? "PartB" : "CAST(NULL AS NVARCHAR(100))") + ", Description FROM Nexus.Parts WHERE PartID = @p", conn))
                 {
                     c.Parameters.AddWithValue("@p", partId);
                     using (var r = c.ExecuteReader())
@@ -129,11 +132,9 @@ namespace Nexus.Services
             {
                 conn.Open();
                 // read the (heavy) view once per keystroke; the coil query and every branch below run over #s on this same connection
-                using (var pre = new SqlCommand("SELECT PartID, PartCode, PartName, PartA, PartNo, Customer, Model, Category, Supplier, Bin, Remark, PackSize INTO #s FROM Nexus.vw_StockMonitoring WITH (NOLOCK) WHERE StkId = @stk", conn) { CommandTimeout = 10 })
-                {
-                    pre.Parameters.AddWithValue("@stk", stock.StkId);
+                //   no parameters here: a parameterized batch runs in sp_executesql and #s would be dropped when it ends (bugs 18-20); StkId is an int
+                using (var pre = new SqlCommand("DROP TABLE IF EXISTS #s; SELECT PartID, PartCode, PartName, PartA, PartNo, Customer, Model, Category, Supplier, Bin, Remark, PackSize INTO #s FROM Nexus.vw_StockMonitoring WITH (NOLOCK) WHERE StkId = " + stock.StkId.ToString(System.Globalization.CultureInfo.InvariantCulture), conn) { CommandTimeout = 10 })
                     pre.ExecuteNonQuery();
-                }
                 if (Nexus.Helpers.DbSchema.HasCoilRegister)
                     using (var cmd = new SqlCommand(@"SELECT TOP 6 c.CoilNo, c.MotherCoil, p.PartCode
                         FROM Nexus.Coils c JOIN Nexus.Parts p ON p.PartID = c.PartID
@@ -215,11 +216,12 @@ namespace Nexus.Services
                 ? @"SELECT COUNT(*), CHECKSUM_AGG(CHECKSUM(PT_ID, Quantity, BOXQ, QMAX, QMIN, RMK, PackSize, ImageFileName, Description))
                     FROM Nexus.vw_StorePcLive"
                 : @"SELECT COUNT(*), CHECKSUM_AGG(CHECKSUM(ps.PartID, ps.Quantity, ps.BoxQuantity, ps.MaxQuantity, ps.MinQuantity, ps.Remark, ps.IsShow, p.PackSize, p.IsActive))
-                    FROM Nexus.PartStocks ps JOIN Nexus.Parts p ON p.PartID = ps.PartID WHERE ps.StockID = @stk";
+                    FROM Nexus.PartStocks ps JOIN Nexus.Parts p ON p.PartID = ps.PartID WHERE ps.StockID IN (@stk, @partner)";
             using (var conn = new SqlConnection(GlobalConfig.ConnStr))
             using (var cmd = new SqlCommand(sql, conn) { CommandTimeout = 10 })   // ช้าเกิน 10 วิ = ข้ามรอบ
             {
                 cmd.Parameters.AddWithValue("@stk", stock.StkId);
+                cmd.Parameters.AddWithValue("@partner", stock.IsMain || stock.IsLiveView ? 0 : FlowPartnerId(stock));   // 0 = no flow partner
                 conn.Open();
                 using (var r = cmd.ExecuteReader())
                     return r.Read() ? $"{r.GetInt32(0)}|{(r.IsDBNull(1) ? 0 : r.GetInt32(1))}" : "";
@@ -247,8 +249,36 @@ namespace Nexus.Services
         }
 
         // ตัวเลขล่าสุดของทั้งคลัง (เฉพาะคอลัมน์ที่เปลี่ยนได้) - ใช้ตอน GetChangeToken บอกว่ามีการเปลี่ยน
-        public List<StoreProductModel> GetStockNumbers(StockModel stock) =>
-            QueryMinimalUpdates("Nexus.vw_StockMonitoring", stock.StkId, null, stock.AllowDecimal, stock.MaxMinDecimal);
+        //   flow stocks also get FlowStage / FlowSent / FlowDone (same rule as the table) so the chips follow every scan live
+        public List<StoreProductModel> GetStockNumbers(StockModel stock)
+        {
+            var list = QueryMinimalUpdates("Nexus.vw_StockMonitoring", stock.StkId, null, stock.AllowDecimal, stock.MaxMinDecimal);
+            int first = FlowNextId(stock) > 0 ? stock.StkId : FlowPartnerId(stock);
+            int next = FlowNextId(stock) > 0 ? FlowNextId(stock) : stock.StkId;
+            if (list.Count == 0 || first == 0 || next == 0 || first == next) return list;
+            using (var conn = new SqlConnection(GlobalConfig.ConnStr))
+            {
+                conn.Open();
+                var sums = LoadFlowSums(conn, first, next);
+                bool isFirst = first == stock.StkId;
+                foreach (var x in list)
+                {
+                    sums.TryGetValue(x.PartId, out var sm);
+                    if (!isFirst) { x.FlowStage = 3; x.FlowDone = sm.In; continue; }
+                    var (stage, sent, done) = FlowOf(decimal.TryParse(x.Qty, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var q) ? q : 0, sm.Out, sm.In);
+                    x.FlowStage = stage; x.FlowSent = sent; x.FlowDone = done;
+                }
+            }
+            return list;
+        }
+
+        // the other stock of a flow pair (FlowTo or FlowFrom), else 0
+        internal static int FlowPartnerId(StockModel s)
+        {
+            string code = !string.IsNullOrEmpty(s?.FlowTo) ? s.FlowTo : s?.FlowFrom;
+            if (string.IsNullOrEmpty(code)) return 0;
+            return new StockService().GetStocks().FirstOrDefault(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase))?.StkId ?? 0;
+        }
 
         // box: แก้ STOCK (BOX) -> คลังอื่นเก็บ BoxQuantity (Trigger คำนวณ QTY = BOX x Pack Size) / คลังหลักแปลงเป็นจำนวน x Pack Size
         // ptId: แถวที่แก้ (PRODUCT CODE ซ้ำได้ถ้า PART A ต่างกัน) - 0 = หาจากรหัสแบบเดิม
@@ -346,7 +376,7 @@ namespace Nexus.Services
         // search text -> words (spaces / tabs, max 6)
         internal static string[] SearchWords(string s) => (s ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Take(6).ToArray();
 
-        private List<StoreProductModel> QueryProducts(string viewName, int stkId, string searchKeyword, string category, string filterType, int skip, int take, bool dec = false, bool? mmDec = null, StockModel flowStock = null)
+        private List<StoreProductModel> QueryProducts(string viewName, int stkId, string searchKeyword, string category, string filterType, int skip, int take, bool dec = false, bool? mmDec = null, StockModel flowStock = null, string flowView = "")
         {
             var list = new List<StoreProductModel>();
             var atFirst = new Dictionary<int, decimal>();
@@ -354,7 +384,7 @@ namespace Nexus.Services
             using (SqlConnection conn = new SqlConnection(GlobalConfig.ConnStr))
             {
                 StringBuilder sql = new StringBuilder($"SELECT * FROM {viewName} WHERE StkId = @stk ");
-                sql.Append(FlowHideSql(flowNext));
+                sql.Append(FlowHideSql(flowNext, flowView));
 
                 // search = words (a double space in a part name or "SPCC 1.2" still matches): EVERY word must be in one of the columns
                 var words = SearchWords(searchKeyword);
