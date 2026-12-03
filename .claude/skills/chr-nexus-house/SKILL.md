@@ -67,5 +67,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - Documents on shop-floor screens: `components/files/PdfPages` (pdf.js, white sheet, fit="page") - no browser PDF toolbar; PREVIEW = only the document over a blurred backdrop (no Modal frame). Full viewer `PdfFrame` stays for admin pages.
 
+- Full-screen popups must `createPortal(..., document.body)`: cards / page motion use transform, which traps `position: fixed` inside the card (happened with workstation PREVIEW). Shared viewer = `components/files/DocPop` (sheet only, several files ‹ ›).
+- Uploaded files go under `Storage:ImagesRoot` (\.56 .... CHR Nexus - Images\<Folder>\) like part images, with the old local folder kept as a read fallback.
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
