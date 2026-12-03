@@ -168,7 +168,7 @@ namespace Nexus.Services
                     ("PRODUCT CODE *", "รหัสสินค้า (บังคับ) · มีในระบบแล้ว = อัพเดท · ยังไม่มี = ลงทะเบียนใหม่ (ต้องมี PRODUCT NAME) · ดูรายการที่ชีท PRODUCT CODE"),
                     ("PRODUCT NAME", "ชื่อสินค้า · ว่าง = ไม่เปลี่ยน"),
                 };
-                if (stock.UseMaxMin) how.Add(($"{stock.MaxHeader} / {stock.MinHeader}", "ค่า MAX / MIN ของคลังนี้ · ว่าง = ไม่เปลี่ยน" + (stock.AllowDecimal ? " · ทศนิยมได้" : "")));
+                if (stock.UseMaxMin) how.Add(($"{stock.MaxHeader} / {stock.MinHeader}", "ค่า MAX / MIN ของคลังนี้ · ว่าง = ไม่เปลี่ยน" + (stock.AllowDecimal ? " · ทศนิยมได้" : "") + (stock.MaxMinInBox ? " · คลังนี้กรอกเป็นจำนวนกล่อง (BOX) ไม่ใช่จำนวนชิ้น" : "")));
                 if (stock.CountCoil)
                 {
                     how.Add((stock.BoxHeader, "จำนวน Coil · แถวที่มี NUMBER COIL = 1 Coil ต่อแถว (ใส่ 1 หรือว่าง) · สินค้าที่ยังไม่มี Coil ในทะเบียน = จำนวน Coil รวม"));
@@ -344,14 +344,16 @@ namespace Nexus.Services
             var byKey = new Dictionary<string, int>();
             var byKey2 = new Dictionary<string, List<int>>();
             var byCode = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            var packOf = new Dictionary<int, int>();
             using (var conn = new SqlConnection(_cs))
-            using (var cmd = new SqlCommand("SELECT PartID, LTRIM(RTRIM(PartCode)), ISNULL(PartA, ''), " + (Nexus.Helpers.DbSchema.HasPartB ? "ISNULL(PartB, '')" : "''") + " FROM Nexus.Parts", conn))
+            using (var cmd = new SqlCommand("SELECT PartID, LTRIM(RTRIM(PartCode)), ISNULL(PartA, ''), " + (Nexus.Helpers.DbSchema.HasPartB ? "ISNULL(PartB, '')" : "''") + ", TRY_CAST(PackSize AS INT) FROM Nexus.Parts", conn))
             {
                 conn.Open();
                 using (var rd = cmd.ExecuteReader())
                     while (rd.Read())
                     {
                         int id = rd.GetInt32(0); string code = rd.GetString(1);
+                        if (!rd.IsDBNull(4)) packOf[id] = rd.GetInt32(4);
                         byKey[K(code, rd.GetString(2), rd.GetString(3))] = id;
                         string k2 = K(code, rd.GetString(2));
                         if (!byKey2.TryGetValue(k2, out var l2)) byKey2[k2] = l2 = new List<int>();
@@ -391,6 +393,17 @@ namespace Nexus.Services
                 else x.IsNew = true;
             }
 
+            // MAX / MIN ของคลังที่เทียบเป็นกล่อง (MaxMinBasis BOX) แต่ตัวเลขในไฟล์เป็นจำนวนชิ้น (= กล่อง x PACK SIZE) -> ไม่ให้ผ่าน (script 123: เคยทำให้สถานะแดงตลอด)
+            foreach (var x in rows.Where(v => v.IsValid && (v.Max.HasValue || v.Min.HasValue) && v.Stocks.Any(k => k.MaxMinInBox)))
+            {
+                int pack = x.PackSize ?? (x.PtId > 0 && packOf.TryGetValue(x.PtId, out int pk) ? pk : 0);
+                if (LooksLikePcs(x.Max, x.Min, pack))
+                {
+                    var bad = x.Max ?? x.Min.Value;
+                    x.Error = $"MAX / MIN ของคลังนี้ต้องกรอกเป็นจำนวนกล่อง (BOX) · {bad:0.##} ดูเหมือนเป็นจำนวนชิ้น (= {bad / pack:0.##} กล่อง x PACK {pack}) · ถ้าเป็นจำนวนกล่องจริง แก้ทีละรายการที่ช่อง MAX / MIN ในตาราง";
+                }
+            }
+
             // คลังที่ Coil เข้า = คลังแรกของสินค้า (แถวแรก) ที่เปิด STOCK (COIL) / Coil ที่อยู่คลังอื่นห้ามทับ / Coil ซ้ำในไฟล์ = ข้าม
             if (rows.Any(v => v.IsValid && v.CoilNo != null))
             {
@@ -410,6 +423,15 @@ namespace Nexus.Services
                     x.Error = $"สินค้าแถว {x.CoilOwner.RowNumber} ไม่ผ่าน ({x.CoilOwner.Error})";
             }
             return rows;
+        }
+
+        /// <summary>a BOX-basis MAX / MIN that is really a PCS figure: pack >= 20 and every given value is a whole multiple of the pack (>= 1 pack).
+        /// shortcut: a real box count that happens to be such a multiple is also caught; the row edit in the table is the way around it.</summary>
+        public static bool LooksLikePcs(decimal? max, decimal? min, int pack)
+        {
+            if (pack < 20 || (max == null && min == null)) return false;
+            bool Pcs(decimal? v) => v == null || (v.Value >= pack && v.Value % pack == 0);
+            return Pcs(max) && Pcs(min) && (max ?? min) > 0;
         }
 
         // ทั้งไฟล์ใน Transaction เดียว - พังแถวเดียวยกเลิกทั้งหมด
