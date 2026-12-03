@@ -79,6 +79,10 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Stock CODE is locked after create (FlowTo / SharePartsFrom / Kanban flows / Permissions match by code); only the NAME is renamable. Find a special stock by a flag (e.g. `WritesStorePc` = STORE-FG), never by its code text.
 - One-stock flow = FlowTo = own code (SUBCONTRACT stores only): IN waiting · OUT sent · RETURN ready, RETURN there does not add stock. Workstation: in-line FG = one press fills the box (server decides), FINAL per piece; problem reasons = Kanban.ProblemReasons (OEE DOWN TIME).
 - Machine groups = Master.Machines.MachineName (e.g. "เครื่องปั๊ม (Press Machine)", codes PM-*); planning screens read `/master/machines/plan` (ACTIVE only, any signed-in user).
-- Thai literals in edit scripts: never pipe through stdin and never put `\n` escapes in a heredoc'd Python string (became real newlines in C#) - use the Edit tool for Thai one-liners.
+- Thai literals in edit scripts: never pipe through stdin and never put `\n` escapes in a heredoc'd Python string (became real newlines in C#) - use the Edit tool for Thai one-liners.- Kanban actions that move cards (dispatch / assign / recall) re-check the step under `UPDLOCK, HOLDLOCK` so a double press or retry is a no-op; a stack = one bulk endpoint in one transaction (never N single calls); every one can be recalled until work starts (recall to step 1 = back to QUEUE). Cards carry over midnight; time logs split per day (IDLE counts today only).
+- Machine pickers in planning = press machines only (`EquipmentController.IsPress`: name starts with "เครื่องปั๊ม" or contains "Press Machine"; "Compressor" / "ปั๊มลม" must not match). `[HttpGet]` must sit directly on the action, not on a helper above it.
+- Shop-floor taps that add quantity (FG full box) ask a confirm; no double-click shortcuts that save; touch targets 44px.
+- Mouse pointer "disappearing" on scanner PCs = Windows "Hide pointer while typing" (barcode keystrokes), not app CSS.
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
