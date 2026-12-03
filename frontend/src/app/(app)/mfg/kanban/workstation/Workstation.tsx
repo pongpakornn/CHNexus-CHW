@@ -290,14 +290,26 @@ const DocViewer = memo(function DocViewer({ partId, partLabel }: { partId: numbe
 });
 
 /** exit หน้างาน: red round icon like the header Logout (.logout-btn) · station-only user = logout, others = back to /systems */
-function ExitButton() {
+function ExitButton({ className = "" }: { className?: string }) {
   const { me, logout } = useAuth();
   const router = useRouter();
   const out = !!me && stationOnly(me.can);
   return (
-    <button type="button" className="logout-btn" title="ออกจากหน้างาน" aria-label="ออกจากหน้างาน" onClick={() => (out ? logout() : router.push("/systems"))}>
+    <button type="button" className={`logout-btn ${className}`} title="ออกจากหน้างาน" aria-label="ออกจากหน้างาน" onClick={() => (out ? logout() : router.push("/systems"))}>
       <span className="logout-ico"><Icon name="logout" className="size-5" /></span>
       <span className="logout-txt">ออกจากหน้างาน</span>
+    </button>
+  );
+}
+
+/** ย้อนกลับ: back to the page before หน้างาน (or the launcher) · hidden for station-only users (no other page) */
+function BackButton() {
+  const { me } = useAuth();
+  const router = useRouter();
+  if (!me || stationOnly(me.can)) return null;
+  return (
+    <button type="button" className="ws-btn h-10 min-w-28 text-sm" style={{ "--c": "var(--ink-soft)" } as React.CSSProperties} onClick={() => (window.history.length > 1 ? router.back() : router.push("/systems"))}>
+      ← ย้อนกลับ
     </button>
   );
 }
@@ -321,6 +333,7 @@ function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point:
   return (
     <div className="ws-gate" role="dialog" aria-modal="true" aria-label="สแกนบัตรพนักงาน" onMouseDown={(e) => e.target === e.currentTarget && ref.current?.focus()}>
       <div className="ws-gate-box">
+        <ExitButton className="ws-gate-exit" />
         <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-soft">{point.kind === "FINAL" ? "FINAL" : `ZONE ${point.zone}`}</p>
         <p className="font-mono text-2xl font-extrabold">{point.code}</p>
         {canPick && (
@@ -355,15 +368,15 @@ function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point:
           spellCheck={false}
           aria-label="รหัสพนักงาน"
           placeholder="รหัสพนักงาน"
-          className="field mt-4 h-14 w-full text-center font-mono text-lg"
+          className="field mt-4 h-12 w-full text-center font-mono text-lg"
         />
         <p className="mt-2 min-h-5 text-sm font-bold" style={{ color: C.repair }} role="alert">{msg}</p>
-        <button type="button" className="ws-btn is-solid mt-1 h-14 w-full max-w-sm text-lg" style={{ "--c": "var(--accent)" } as React.CSSProperties} disabled={busy || !v.trim()} onClick={submit}>ยืนยัน</button>
-        <div className="mt-3 flex flex-wrap justify-center gap-2">
+        <div className="mt-1 flex flex-wrap justify-center gap-2">
+          <BackButton />
           {onCancel && (
-            <button type="button" className="ws-btn" style={{ "--c": "var(--ink-soft)" } as React.CSSProperties} onClick={onCancel}>ยกเลิก</button>
+            <button type="button" className="ws-btn h-10 min-w-28 text-sm" style={{ "--c": "var(--ink-soft)" } as React.CSSProperties} onClick={onCancel}>ยกเลิก</button>
           )}
-          <ExitButton />
+          <button type="button" className="ws-btn is-solid h-10 min-w-36 text-sm" style={{ "--c": "var(--accent)" } as React.CSSProperties} disabled={busy || !v.trim()} onClick={submit}>ยืนยัน</button>
         </div>
       </div>
     </div>
