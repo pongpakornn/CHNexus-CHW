@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { stamp } from "@/lib/format";
 import { useDebounced } from "@/lib/useDebounced";
 import { FlowPreview } from "./FlowPreview";
+import { PartDocs } from "./PartDocs";
 import { describe, FormulaModal } from "./FormulaModal";
 import { FlowChips, FlowEditor, formulaOf, isReady, KanbanCard, n0, PartImg, ReadyPill, Rise, useKanbanData, useParts, useRun, type Kanban, type KanbanData, type Part, type Step } from "./shared";
 
@@ -365,6 +366,7 @@ export default function SetKanban() {
                       )}
                       {fx && <p className="self-end pb-2 text-[11px] font-bold text-ink-soft">ƒx {describe(fx)} · ใช้ตอนสั่งผลิต</p>}
                       {row && !row.partId && !f.partId && <p className="text-xs font-bold text-warning sm:col-span-2">Kanban นี้สร้างก่อนมีช่อง PART · กรุณาเลือก PART ก่อนบันทึก (เดิม: {row.name})</p>}
+                      <PartDocs partId={f.partId} partLabel={part?.partA ?? part?.partNo ?? part?.name ?? ""} />
                     </div>
                     {/* card preview (like the Pick List label preview) + creation steps */}
                     <div className="grid content-start gap-3 rounded-2xl border border-line/70 bg-[radial-gradient(120%_100%_at_100%_0%,#eff6ff,transparent_60%)] p-3 lg:col-span-2 2xl:col-span-1">

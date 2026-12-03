@@ -222,10 +222,13 @@ public sealed class WorkstationController : AppController
     }
 
     // ---------------------------------------------------------------- documents of the selected card's part (read-only)
+    // read-only part docs: หน้างาน + the KANBAN create form (Kanban / Master Data viewers)
+    private bool DocView => Me?.CanViewWorkstation == true || Me?.CanViewKanban == true || Me?.CanViewMasterData == true;
+
     [HttpGet("docs/{partId:int}")]
     public IActionResult Docs(int partId)
     {
-        if (Guard(Me?.CanViewWorkstation == true) is { } g) return g;
+        if (Guard(DocView) is { } g) return g;
         try { return Ok(_docs.Slots(partId)); }
         catch (Exception ex) { return Fail(ex, "โหลดเอกสารไม่สำเร็จ"); }
     }
@@ -233,7 +236,7 @@ public sealed class WorkstationController : AppController
     [HttpGet("docs/file/{docId:int}")]
     public IActionResult DocFile(int docId)
     {
-        if (Guard(Me?.CanViewWorkstation == true) is { } g) return g;
+        if (Guard(DocView) is { } g) return g;
         try
         {
             var f = _docs.File(docId);
