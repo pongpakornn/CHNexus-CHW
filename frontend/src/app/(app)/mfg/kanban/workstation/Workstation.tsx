@@ -2,7 +2,10 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Icon } from "@/components/icons";
+import { useAuth } from "@/lib/auth";
+import { stationOnly } from "@/lib/menu";
 import { Select } from "@/components/dropdowns/Select";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Modal } from "@/components/modals/Modal";
@@ -286,7 +289,20 @@ const DocViewer = memo(function DocViewer({ partId, partLabel }: { partId: numbe
   );
 });
 
-/** full-screen employee card scan: scanner types + Enter · Thai layout keys rebuilt from e.code */
+/** exit หน้างาน: red round icon like the header Logout (.logout-btn) · station-only user = logout, others = back to /systems */
+function ExitButton() {
+  const { me, logout } = useAuth();
+  const router = useRouter();
+  const out = !!me && stationOnly(me.can);
+  return (
+    <button type="button" className="logout-btn" title="ออกจากหน้างาน" aria-label="ออกจากหน้างาน" onClick={() => (out ? logout() : router.push("/systems"))}>
+      <span className="logout-ico"><Icon name="logout" className="size-5" /></span>
+      <span className="logout-txt">ออกจากหน้างาน</span>
+    </button>
+  );
+}
+
+/** full-screen employee ID / card scan: scanner types + Enter · Thai layout keys rebuilt from e.code */
 function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point: Point; points: Point[]; canPick: boolean; onPick: (code: string) => void; onScan: (qr: string) => Promise<string | null>; onCancel?: () => void }) {
   const [v, setV] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
@@ -313,8 +329,8 @@ function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point:
           </div>
         )}
         <div className="ws-gate-icon" aria-hidden>🪪</div>
-        <p className="text-xl font-extrabold">สแกนบัตรพนักงาน</p>
-        <p className="text-sm text-ink-soft">สแกน QR บนบัตรพนักงานเพื่อเริ่มงานที่จุดนี้</p>
+        <p className="text-xl font-extrabold">รหัสพนักงาน</p>
+        <p className="text-sm text-ink-soft">กรอกรหัสพนักงาน แล้วกด ยืนยัน เพื่อเริ่มงานที่จุดนี้ (หรือสแกน QR บนบัตร)</p>
         <input
           ref={ref}
           autoFocus
@@ -337,16 +353,17 @@ function ScanGate({ point, points, canPick, onPick, onScan, onCancel }: { point:
           }}
           autoComplete="off"
           spellCheck={false}
-          aria-label="QR บัตรพนักงาน"
-          placeholder="รอสแกน…"
+          aria-label="รหัสพนักงาน"
+          placeholder="รหัสพนักงาน"
           className="field mt-4 h-14 w-full text-center font-mono text-lg"
         />
         <p className="mt-2 min-h-5 text-sm font-bold" style={{ color: C.repair }} role="alert">{msg}</p>
-        <div className="mt-2 flex flex-wrap justify-center gap-2">
+        <button type="button" className="ws-btn is-solid mt-1 h-14 w-full max-w-sm text-lg" style={{ "--c": "var(--accent)" } as React.CSSProperties} disabled={busy || !v.trim()} onClick={submit}>ยืนยัน</button>
+        <div className="mt-3 flex flex-wrap justify-center gap-2">
           {onCancel && (
             <button type="button" className="ws-btn" style={{ "--c": "var(--ink-soft)" } as React.CSSProperties} onClick={onCancel}>ยกเลิก</button>
           )}
-          <Link href="/systems" className="ws-btn inline-flex items-center" style={{ "--c": "var(--danger)" } as React.CSSProperties}>← ออกจากหน้างาน</Link>
+          <ExitButton />
         </div>
       </div>
     </div>

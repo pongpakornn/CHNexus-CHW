@@ -14,7 +14,7 @@ import { deptOf, groupOf } from "./zoneKey";
 import "./board.css";
 
 // 🗂 KANBAN › KANBAN BOARD (PLAN-production-floor.md S8) · API GET api/kanban/board?date= · live topic "kanban"
-//   BY ZONE / BY GROUP (GROUP = part after the dash of ZoneCode DEPT-GROUP) · columns = points of the zone (QUEUE, STORE buffers, workstations, FINAL)
+//   BY ZONE / BY GROUP (GROUP = part after the dash of ZoneCode DEPT-GROUP) · lanes (rows) = points of the zone (QUEUE, STORE buffers, workstations, FINAL)
 //   default = today · a past day is read-only · สั่งผลิต / ปิดงาน on a card that waits (MFG_KANBAN_ASSIGN, enforced by the API: the board only sends dispatchTo to those users)
 //   live answers keep the object of every unchanged card (memo cards do not render) and flash only the changed ones
 type Status = "WAIT" | "RUN" | "HOLD" | "DONE";
@@ -138,7 +138,7 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, act }: { z: B
           <div
             key={col.key}
             className={`kbb-col ${col.tag === "BUFFER" ? "is-buffer" : ""}`}
-            // desktop: drop a queued card on a machine column = ASSIGN (the API checks zone / not started)
+            // desktop: drop a queued card on a machine lane = ASSIGN (the API checks zone / not started)
             onDragOver={canAct && col.key !== QUEUE && col.tag !== "BUFFER" ? (e) => e.dataTransfer.types.includes("text/kbb-card") && e.preventDefault() : undefined}
             onDrop={canAct && col.key !== QUEUE && col.tag !== "BUFFER" ? (e) => { const id = Number(e.dataTransfer.getData("text/kbb-card")); if (id) act.onDrop(id, col.key); } : undefined}
           >

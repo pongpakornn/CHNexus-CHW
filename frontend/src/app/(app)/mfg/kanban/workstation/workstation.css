@@ -272,3 +272,8 @@
     transition: none;
   }
 }
+
+.ws-gate .logout-btn:hover,
+.ws-gate .logout-btn:focus-visible {
+  width: 170px;
+}

@@ -13,7 +13,10 @@ type PdfPage = {
 
 export function PdfPages({ src, className = "", fit = "width" }: { src: string; className?: string; fit?: "width" | "page" }) {
   const box = useRef<HTMLDivElement>(null);
-  const [pdf, setPdf] = useState<Pdf | null>(null);
+  // the loaded doc is tied to its src: a new src never draws with the old (already destroyed) doc
+  //   (bug 22: "Cannot read properties of null (reading 'sendWithPromise')" = getPage on a destroyed doc)
+  const [loaded, setLoaded] = useState<{ src: string; doc: Pdf } | null>(null);
+  const pdf = loaded?.src === src ? loaded.doc : null;
   const [err, setErr] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
@@ -27,7 +30,7 @@ export function PdfPages({ src, className = "", fit = "width" }: { src: string; 
       const lib = await import("pdfjs-dist");
       lib.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
       doc = (await lib.getDocument({ data }).promise) as unknown as Pdf;
-      if (live) setPdf(doc); else doc.destroy();
+      if (live) setLoaded({ src, doc }); else doc.destroy();
     })().catch(() => live && setErr(true));
     return () => { live = false; doc?.destroy(); };
   }, [src]);
@@ -63,7 +66,8 @@ function Sheet({ pdf, n, w, h }: { pdf: Pdf; n: number; w: number; h: number }) 
   useEffect(() => {
     if (w <= 0) return;
     let task: { cancel: () => void } | null = null, live = true;
-    pdf.getPage(n).then((p) => {
+    // getPage throws synchronously once the doc is destroyed -> run it inside the promise chain and swallow (never crash the page)
+    Promise.resolve().then(() => pdf.getPage(n)).then((p) => {
       if (!live || !cv.current) return;
       const base = p.getViewport({ scale: 1 });
       const css = h > 0 ? Math.min(w / base.width, h / base.height) : w / base.width;   // CSS px per PDF point
@@ -77,7 +81,7 @@ function Sheet({ pdf, n, w, h }: { pdf: Pdf; n: number; w: number; h: number }) 
       const t = p.render({ canvasContext: ctx, viewport: vp });
       task = t;
       t.promise.catch(() => {});   // cancelled by a newer size
-    });
+    }).catch(() => {});
     return () => { live = false; task?.cancel(); };
   }, [pdf, n, w, h]);
   return <canvas ref={cv} className="block max-w-full bg-white shadow-[0_2px_14px_rgba(0,0,0,.18)]" />;
