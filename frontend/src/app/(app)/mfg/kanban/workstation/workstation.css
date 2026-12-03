@@ -1,60 +1,4 @@
-/* 🏭 WORKSTATION: stacked card + big touch buttons · motion = var(--ease-drop), off under reduced motion */
-.ws-stack {
-  position: relative;
-  height: 9.5rem;
-  margin: 0 12px 22px 0;
-}
-.ws-ghost {
-  position: absolute;
-  inset: 0;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-}
-.ws-card {
-  position: relative;
-  display: flex;
-  gap: 14px;
-  height: 100%;
-  padding: 12px;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--info) 35%, var(--line));
-  background: var(--surface);
-  box-shadow: 0 6px 18px rgb(15 23 42 / 0.08);
-  animation: ws-settle 0.5s var(--ease-drop) both;
-}
-.ws-card.is-empty {
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  color: var(--ink-soft);
-  font-weight: 700;
-  font-size: 14px;
-  animation: none;
-}
-.ws-img {
-  display: grid;
-  place-items: center;
-  flex: none;
-  height: 100%;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--surface-2);
-}
-.ws-more {
-  position: absolute;
-  top: -10px;
-  right: -8px;
-  z-index: 2;
-  padding: 2px 9px;
-  border-radius: 99px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #fff;
-  background: var(--info);
-  box-shadow: 0 0 0 2px var(--surface);
-}
+/* 🏭 WORKSTATION (หน้างาน): strip of kanban cards + box + big touch buttons · motion = var(--ease-drop), transform / opacity only, off under reduced motion */
 .ws-btn {
   min-height: 48px;
   padding: 10px 14px;
@@ -100,62 +44,231 @@
   border-radius: 12px;
   border: 1px solid var(--line);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 800;
+  font-family: ui-monospace, monospace;
   background: var(--surface);
   color: var(--ink-soft);
-  transition:
-    background-color 0.25s var(--ease-drop),
-    border-color 0.25s var(--ease-drop),
-    transform 0.25s var(--ease-drop);
-}
-.ws-chip:active {
-  transform: scale(0.97);
 }
 .ws-chip.is-on {
   color: var(--info);
   border-color: var(--info);
   background: color-mix(in srgb, var(--info) 10%, var(--surface));
 }
-.ws-chip b {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  font-size: 11px;
-  background: var(--surface-2);
-}
-.ws-chip b.is-done {
-  color: var(--success);
-  background: color-mix(in srgb, var(--success) 15%, var(--surface));
-}
 .ws-pulse {
   animation: ws-pulse 1.6s var(--ease-drop) infinite;
 }
-.ws-bar {
-  min-height: 2px;
-  border-radius: 4px 4px 0 0;
-  transition: height 0.5s var(--ease-drop);
+
+/* operator bar */
+.ws-op {
+  display: flex;
+  flex: 1 1 360px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px 6px 6px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
 }
-@keyframes ws-settle {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.97);
-  }
+.ws-op > .min-w-0 {
+  flex: 1 1 160px;
 }
+.ws-op-av {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 20px;
+  background: color-mix(in srgb, var(--info) 12%, var(--surface));
+}
+
+/* KANBAN BOARD strip: fold with grid-template-rows (0fr <-> 1fr) */
+.ws-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.35s var(--ease-drop);
+}
+.ws-fold.is-open {
+  grid-template-rows: 1fr;
+}
+.ws-fold-in {
+  min-height: 0;
+  overflow: hidden;
+}
+.ws-fold-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-soft);
+}
+.ws-fold-btn span {
+  display: inline-block;
+  transform: rotate(-90deg);
+  transition: transform 0.3s var(--ease-drop);
+}
+.ws-fold-btn span.is-open {
+  transform: rotate(0deg);
+}
+.ws-strip {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+.ws-sc {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  width: 240px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  scroll-snap-align: start;
+  transition:
+    border-color 0.25s var(--ease-drop),
+    box-shadow 0.25s var(--ease-drop),
+    transform 0.25s var(--ease-drop);
+}
+.ws-sc.is-on {
+  border-color: var(--info);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--info) 25%, transparent);
+}
+.ws-sc:hover {
+  transform: translateY(-1px);
+}
+.ws-sc-hit {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  text-align: left;
+}
+.ws-sc-img {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.ws-sc-go {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+/* box: pieces fill from the bottom */
+.ws-box {
+  flex: none;
+  width: 148px;
+  padding: 8px;
+  border-radius: 6px 6px 12px 12px;
+  border: 2px solid color-mix(in srgb, #b45309 55%, var(--line));
+  border-top-style: dashed;
+  background: color-mix(in srgb, #f59e0b 8%, var(--surface));
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.3s var(--ease-drop);
+}
+.ws-box.is-full {
+  border-color: var(--success);
+}
+.ws-pcs {
+  display: grid;
+  gap: 3px;
+}
+.ws-pcs > span {
+  aspect-ratio: 1;
+}
+.ws-pc {
+  border-radius: 3px;
+  background: var(--success);
+  opacity: 0.12;
+  transform: scale(0.55);
+  transition:
+    opacity 0.35s var(--ease-drop),
+    transform 0.35s var(--ease-drop);
+}
+.ws-pc.is-on {
+  opacity: 1;
+  transform: scale(1);
+}
+.ws-fill {
+  height: 96px;
+  border-radius: 4px;
+  background: var(--success);
+  transform-origin: bottom;
+  transition: transform 0.4s var(--ease-drop);
+}
+
+/* employee card scan: full screen gate */
+.ws-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bg, #f1f5f9) 92%, transparent);
+  animation: ws-fade 0.25s var(--ease-drop) both;
+}
+.ws-gate-box {
+  width: min(460px, 100%);
+  padding: 28px 24px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 24px 60px rgb(15 23 42 / 0.18);
+  text-align: center;
+  animation: ws-rise 0.35s var(--ease-drop) both;
+}
+.ws-gate-icon {
+  margin: 18px auto 6px;
+  font-size: 56px;
+  line-height: 1;
+}
+
 @keyframes ws-pulse {
   50% {
     opacity: 0.45;
   }
 }
+@keyframes ws-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ws-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .ws-card,
-  .ws-pulse {
+  .ws-pulse,
+  .ws-gate,
+  .ws-gate-box {
     animation: none;
   }
   .ws-btn,
-  .ws-chip,
-  .ws-bar {
+  .ws-sc,
+  .ws-fold,
+  .ws-fold-btn span,
+  .ws-pc,
+  .ws-fill,
+  .ws-box {
     transition: none;
   }
 }

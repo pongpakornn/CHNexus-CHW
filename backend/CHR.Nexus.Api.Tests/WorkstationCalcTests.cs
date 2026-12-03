@@ -5,30 +5,67 @@ namespace CHR.Nexus.Api.Tests;
 
 public class WorkstationCalcTests
 {
-    // 3 steps · card 1 passed step 1 and 2 · card 2 passed step 1 · card 3 waits at step 1 · card 4 DONE
-    private static readonly WsCard[] Cards =
+    // PRESS1 PROG 300-02 -> STORE-SUB -> PRESS2 ZONE J -> legacy line-side store -> FINAL-EDP
+    private static readonly WsStep[] Flow =
     {
-        new(11, 1, 2, "RUNNING"), new(12, 2, 1, "RUNNING"), new(13, 3, 0, "QUEUE"), new(14, 4, 3, "DONE"),
+        new(1, "PRESS1", "PROG 300-02"), new(2, "STORE", "STORE-SUB"), new(3, "PRESS2", "PRESS2-ZONE J"),
+        new(4, "PAINTPART", "STORE-SL(EDP)"), new(5, "FINAL", "FINAL-EDP"),
     };
+    private static readonly WsPoint Prog = new("PROG 300-02", "PRESS1", null, "WORKSTATION");
+    private static readonly WsPoint ZoneJ = new("PRESS2-ZONE J", "PRESS2", null, "WORKSTATION");
+    private static readonly WsPoint Final = new("FINAL-EDP", "FINAL", null, "FINAL");
 
     [Fact]
-    public void Step1_works_the_first_queued_card()
+    public void Legacy_line_side_steps_count_as_store()
     {
-        var c = WsCalc.Of(Cards, 1, 3);
-        Assert.False(c.Locked);
-        Assert.Equal(1, c.Queue);
-        Assert.Equal(13, c.Current.CardId);
-        Assert.Equal(new[] { 3, 2, 1 }, c.PassedPerStep);
-        Assert.Equal(3, c.Passed);
-        Assert.Equal(4, c.Total);
+        Assert.True(WsFlow.IsStore(new WsStep(1, "LINE-SIDE STORE", "X")));
+        Assert.True(WsFlow.IsStore(Flow[3]));
+        Assert.False(WsFlow.IsStore(Flow[4]));
     }
 
     [Fact]
-    public void Later_step_is_locked_until_every_card_passed_the_previous_one()
+    public void Card_is_worked_only_where_it_is_released()
     {
-        var c = WsCalc.Of(Cards, 3, 3);
-        Assert.True(c.Locked);
-        Assert.Equal(2, c.PendingBefore);   // cards 2 and 3 have not passed step 2
-        Assert.Equal(11, c.Current.CardId);
+        Assert.Equal(("WORK", (int?)null), WsFlow.Place(Flow, 0, true, Prog));
+        Assert.Equal(("WAIT", (int?)1), WsFlow.Place(Flow, 0, false, Prog));
+        Assert.Equal(((string)null, (int?)null), WsFlow.Place(Flow, 0, true, ZoneJ));
+    }
+
+    [Fact]
+    public void Full_box_waits_in_the_store_buffer_of_the_next_point()
+    {
+        // passed step 1 -> sits at STORE-SUB (step 2) -> shown on ZONE J as BUFFER, dispatch to step 3
+        Assert.Equal(("BUFFER", (int?)3), WsFlow.Place(Flow, 1, false, ZoneJ));
+        Assert.Equal(("BUFFER", (int?)5), WsFlow.Place(Flow, 3, false, Final));
+    }
+
+    [Fact]
+    public void All_stations_step_matches_every_station_of_the_zone()
+    {
+        var flow = new[] { new WsStep(1, "PRESS2", WsFlow.AllStations) };
+        Assert.Equal("WORK", WsFlow.Place(flow, 0, true, ZoneJ).State);
+    }
+
+    [Fact]
+    public void Dispatch_goes_through_store_steps_only()
+    {
+        Assert.Null(WsFlow.DispatchError(Flow, 1, false, "RUNNING", 3));        // STORE-SUB -> ZONE J
+        Assert.Null(WsFlow.DispatchError(Flow, 0, false, "RUNNING", 1));        // waiting at its own point
+        Assert.NotNull(WsFlow.DispatchError(Flow, 0, true, "QUEUE", 1));        // already released
+        Assert.NotNull(WsFlow.DispatchError(Flow, 0, false, "QUEUE", 3));       // would skip PROG 300-02
+        Assert.NotNull(WsFlow.DispatchError(Flow, 1, false, "RUNNING", 2));     // target is a store
+        Assert.NotNull(WsFlow.DispatchError(Flow, 1, false, "DONE", 3));
+        Assert.NotNull(WsFlow.DispatchError(Flow, 1, false, "RUNNING", 9));
+    }
+
+    [Fact]
+    public void Typed_user_id_is_not_an_employee_card()
+    {
+        EmployeeCard.Init("unit-test-key-0123456789-abcdefghij");
+        string qr = EmployeeCard.Sign("2124");
+        Assert.Equal("2124", EmployeeCard.Verify(qr));
+        Assert.Null(EmployeeCard.Verify("2124"));
+        Assert.Null(EmployeeCard.Verify("CHR-EMP:2124:0000000000000000"));
+        Assert.Null(EmployeeCard.Verify(qr.Replace("2124", "2125")));
     }
 }

@@ -48,6 +48,7 @@ public sealed record MeDto(
             ["mfgKanban"] = s.CanViewKanban,
             ["mfgWorkstation"] = s.CanViewWorkstation,
             ["mfgWorkstationUse"] = s.CanUseWorkstation,
+            ["mfgKanbanAssign"] = s.CanAssignKanban,
             ["PC_WOF"] = s.CanViewPcWof,   // PC DIGITAL WORKSPACE > WORK ORDER FOLLOW (frontend lib/menu.ts PC_PERM)
             ["pcMifc"] = s.CanViewMifc,   // PC DIGITAL WORKSPACE > MIFC
             ["pcMifcAdd"] = s.CanAddMifc,

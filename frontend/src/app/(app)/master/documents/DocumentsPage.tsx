@@ -6,6 +6,7 @@ import { Modal } from "@/components/modals/Modal";
 import { useToast } from "@/components/notifications/Toasts";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Select } from "@/components/dropdowns/Select";
+import { PdfFrame } from "@/components/files/PdfFrame";
 import { api, deviceName } from "@/lib/api";
 import { stamp } from "@/lib/format";
 
@@ -25,23 +26,6 @@ const TYPES: { type: string; label: string }[] = [
 const MAX = 20 * 1024 * 1024;
 const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const fileUrl = (id: number) => `/api/master/documents/file/${id}`;
-
-// The API sends X-Frame-Options: DENY, so a PDF cannot be framed by URL; a blob: URL has no headers and can.
-function PdfFrame({ src }: { src: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [err, setErr] = useState(false);
-  useEffect(() => {
-    let u: string | null = null, live = true;
-    fetch(src, { credentials: "include" })
-      .then((r) => (r.ok ? r.blob() : Promise.reject(r.status)))
-      .then((b) => { if (!live) return; u = URL.createObjectURL(b); setUrl(u); })
-      .catch(() => live && setErr(true));
-    return () => { live = false; if (u) URL.revokeObjectURL(u); };
-  }, [src]);
-  if (err) return <p className="py-10 text-center text-sm text-muted">เปิดไฟล์ไม่ได้ ลองใหม่อีกครั้ง</p>;
-  if (!url) return <Loading />;
-  return <iframe title="PREVIEW" src={url} className="h-[78vh] w-full rounded-lg border border-line bg-white" />;
-}
 
 // XHR instead of fetch: upload progress (api() has no progress callback)
 function upload(path: string, file: File, onProgress: (pct: number) => void) {

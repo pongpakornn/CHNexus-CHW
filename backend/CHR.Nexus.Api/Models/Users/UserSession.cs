@@ -125,6 +125,8 @@ namespace Nexus.Models
         // KANBAN › WORKSTATION (หน้างาน, script 105) - MFG_WORKSTATION : VIEW = open · ADD = start / update FG NG / break / repair / changeover
         public bool CanViewWorkstation => P("MFG_WORKSTATION", p => p.CanView);
         public bool CanUseWorkstation => CanViewWorkstation && P("MFG_WORKSTATION", p => p.CanAdd);
+        // PRODUCTION › สั่งผลิต (script 120) - MFG_KANBAN_ASSIGN : ADD = send a waiting Kanban card from the buffer to the next point
+        public bool CanAssignKanban => P("MFG_KANBAN_ASSIGN", p => p.CanAdd);
 
         // 🧪 CHEMICAL CONTROL (schema ChemControl · ควบคุมคุณภาพน้ำยาเคมี)
         //    ChemRecord : VIEW = Dashboard / แผนภูมิควบคุม / Export · ADD = บันทึกผลการตรวจวัด + บันทึกการแก้ไข + ส่งอนุมัติ
