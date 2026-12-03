@@ -69,6 +69,7 @@ const MODE: Record<Mode, { label: string; color: string }> = {
   IDLE: { label: "ว่าง", color: "#71717a" },
 };
 const fmt = (s: number) => [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
+const localDay = () => new Date().toLocaleDateString("sv-SE"); // yyyy-MM-dd of this device
 const effColor = (v: number) => (v >= 80 ? "#16a34a" : v >= 60 ? "#ca8a04" : "#dc2626");
 const hm = (s: string) => new Date(s).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -353,16 +354,17 @@ export default function MfgDashboard() {
   const view = params.get("view") === "group" ? "group" : "overview";
   const zone = params.get("zone") || "ALL";
   const point = params.get("point");
+  const date = params.get("date") ?? ""; // "" = today (live) · yyyy-MM-dd = history
 
   const href = useCallback(
-    (o: { view?: string; zone?: string; point?: string }) => {
-      const m = { view: view === "group" ? "group" : "", zone: zone === "ALL" ? "" : zone, point: point ?? "", ...o };
+    (o: { view?: string; zone?: string; point?: string; date?: string }) => {
+      const m = { view: view === "group" ? "group" : "", zone: zone === "ALL" ? "" : zone, point: point ?? "", date, ...o };
       const p = new URLSearchParams();
       for (const [k, x] of Object.entries(m)) if (x && x !== "ALL" && x !== "overview") p.set(k, x);
       const s = p.toString();
       return `${pathname}${s ? `?${s}` : ""}`;
     },
-    [pathname, view, zone, point],
+    [pathname, view, zone, point, date],
   );
 
   const [data, setData] = useState<Overview | null>(null);
@@ -372,7 +374,7 @@ export default function MfgDashboard() {
   const load = useCallback(async () => {
     const id = ++reqId.current;
     try {
-      const r = await api<Overview>("/mfg/dashboard", { query: zone === "ALL" ? undefined : { zone } });
+      const r = await api<Overview>("/mfg/dashboard", { query: { ...(zone === "ALL" ? {} : { zone }), ...(date ? { date } : {}) } });
       if (id !== reqId.current) return;
       offRef.current = Date.parse(r.serverNow) - Date.now();
       setData((prev) => {
@@ -383,13 +385,13 @@ export default function MfgDashboard() {
     } catch (e) {
       if (id === reqId.current) setErr((e as Error).message);
     }
-  }, [zone]);
+  }, [zone, date]);
   useEffect(() => {
     if (point) return;
     const t = setTimeout(load, 0);
     return () => clearTimeout(t);
   }, [load, point]);
-  useLive(["kanban"], () => (point ? undefined : load()));
+  useLive(["kanban"], () => (point || date ? undefined : load())); // history days do not change
 
   const zoneOpts = useMemo(() => [{ value: "ALL", label: "ALL ZONES" }, ...(data?.zones ?? []).map((z) => ({ value: z, label: z }))], [data]);
   const sections = useMemo(() => {
@@ -407,7 +409,7 @@ export default function MfgDashboard() {
   const byZone = data?.byZone ?? [];
   return (
     <PageBody className="md-gray md-partner kb">
-      <PageHeader icon="/icons/Dashboard.png" title="PRODUCTION DASHBOARD" subtitle="ภาพรวมโรงงานวันนี้ · จุดงานที่มีพนักงานล็อกอิน · กดที่จุดงานเพื่อดูสด (ดูอย่างเดียว)" />
+      <PageHeader icon="/icons/Dashboard.png" title="PRODUCTION DASHBOARD" subtitle={date ? `ย้อนหลังวันที่ ${date} · จุดงานที่มีพนักงานล็อกอินวันนั้น (ดูอย่างเดียว)` : "ภาพรวมโรงงานวันนี้ · จุดงานที่มีพนักงานล็อกอิน · กดที่จุดงานเพื่อดูสด (ดูอย่างเดียว)"} />
       {!data || !k ? (
         err ? <Empty>{err}</Empty> : <Loading />
       ) : (
@@ -462,7 +464,16 @@ export default function MfgDashboard() {
             <div className="md-sel">
               <Select value={zone} onChange={(z) => router.replace(href({ zone: z }), { scroll: false })} ariaLabel="ZONE" options={zoneOpts} />
             </div>
-            <span className="ml-auto text-[12px] font-extrabold text-ink-soft">{n0(data.points.length)} จุดงานออนไลน์</span>
+            <label className="md-date">
+              <span>DATE</span>
+              <input type="date" value={date || localDay()} max={localDay()} onChange={(e) => router.replace(href({ date: !e.target.value || e.target.value >= localDay() ? "" : e.target.value }), { scroll: false })} />
+            </label>
+            {date && (
+              <Link href={href({ date: "" })} replace scroll={false} className="fill-btn is-sm">
+                ● TODAY
+              </Link>
+            )}
+            <span className="ml-auto text-[12px] font-extrabold text-ink-soft">{n0(data.points.length)} {date ? "จุดงานที่ทำงานวันนั้น" : "จุดงานออนไลน์"}</span>
           </div>
 
           {sections.length === 0 ? (

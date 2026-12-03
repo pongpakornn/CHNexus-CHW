@@ -3,7 +3,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { STOCK_TYPES, stockIcon } from "@/lib/stockIcons";
 import { StatusLamp } from "./StatusLamp";
-import { STATUS_COLOR, cardTone, type Product, type Stock } from "./types";
+import { STATUS_COLOR, cardTone, codeOf, type Product, type Stock } from "./types";
 
 type Kind = "MAX" | "MIN" | "BOX" | "QTY" | "PCS";
 type Stat = { kind: Kind; label: string; get: (p: Product) => string };
@@ -110,7 +110,7 @@ function lookOf(s: Stock): Look {
     unit,
     basis,
     width: Math.max(440, stats.length * 118 + 40),
-    title: (p) => (s.colPartNo ? p.partNo : s.colCode ? p.partCode : s.colPartA ? p.partA : s.colPartB ? p.partB : p.partCode),
+    title: (p) => (s.colPartNo ? p.partNo : s.colCode ? codeOf(p) : s.colPartA ? p.partA : s.colPartB ? p.partB : codeOf(p)),
     custLine: s.colCustomer && s.groupBy !== "CUSTOMER",
     pdLine: s.colCode && s.colPartNo, // หัวข้อใหญ่เป็น PART NO -> PD CODE แสดงบรรทัดแยก
     useMaxMin: s.useMaxMin,
@@ -189,7 +189,7 @@ const ShowCard = memo(function ShowCard({ p, look, width }: { p: Product; look: 
           )}
         </div>
         {look.custLine && <div className="mt-1 truncate text-[11px] font-bold text-[#6f6976]">{p.customer}</div>}
-        {look.pdLine && <div className="mt-1 truncate text-[12px] font-bold text-accent">{p.partCode}</div>}
+        {look.pdLine && <div className="mt-1 truncate text-[12px] font-bold text-accent">{codeOf(p)}</div>}
         <div className="mt-1 truncate text-[22px] font-black leading-tight text-[#1e2a5a]">{look.title(p) || "-"}</div>
         {look.colName && <div className="truncate text-[13px] font-semibold text-[#6f7590]">{p.partName}</div>}
       </div>

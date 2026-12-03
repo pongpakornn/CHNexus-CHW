@@ -40,6 +40,8 @@ public sealed class ZoneController : AppController
         var other = _ws.Bindings().FirstOrDefault(b => string.Equals(b.UserId, user, StringComparison.OrdinalIgnoreCase) && !string.Equals(b.Point, code, StringComparison.OrdinalIgnoreCase));
         return other.UserId != null ? $"ผู้ใช้ {user} เป็น STATION LOGIN ของจุด {other.Point} อยู่แล้ว\nกรุณาเอาออกจากจุดนั้นก่อน" : null;
     }
+    // sequential connections, same connection string -> stays a local SQL transaction (checked: no DTC promotion)
+    private static System.Transactions.TransactionScope Tx() => new(System.Transactions.TransactionScopeOption.Required, new System.Transactions.TransactionOptions { IsolationLevel = System.Transactions.IsolationLevel.ReadCommitted });
     private static string LoginReq(string s) => s == null ? null : Text(s, 50) ?? "";
     // returns (before, after) for the Activity Log
     private (string Old, string New) SaveLogin(string oldCode, string code, string zone, string req)
@@ -148,8 +150,13 @@ public sealed class ZoneController : AppController
         if (LoginErr(login, old?.Code ?? r.Code) is { } le) return Fail(le);
         try
         {
-            _svc.SaveStation(id, r, Uid);
-            var lg = SaveLogin(old?.Code, r.Code, zone.Code, login);
+            (string Old, string New) lg;
+            using (var ts = Tx())   // station + STATION LOGIN saved together or not at all
+            {
+                _svc.SaveStation(id, r, Uid);
+                lg = SaveLogin(old?.Code, r.Code, zone.Code, login);
+                ts.Complete();
+            }
             string detail = old == null
                 ? $"{r.Code} | ZONE {zone.Code} | {r.Name ?? "-"} | MACHINE {r.Machine ?? "-"} | OPERATORS {r.Operators} | FINAL {fin?.Code ?? "-"} | STATION LOGIN {lg.New ?? "-"} | {r.Status}"
                 : $"{r.Code} | " + Changes(("Code", old.Code, r.Code), ("Zone", old.Zone, zone.Code), ("Name", old.Name, r.Name), ("Machine", old.Machine, r.Machine), ("Operators", old.Operators, r.Operators),
@@ -202,8 +209,13 @@ public sealed class ZoneController : AppController
         if (LoginErr(login, r.Code) is { } le) return Fail(le);
         try
         {
-            _svc.SaveStore(id, r, Uid);
-            var lg = SaveLogin(null, r.Code, "FINAL", login);
+            (string Old, string New) lg;
+            using (var ts = Tx())
+            {
+                _svc.SaveStore(id, r, Uid);
+                lg = SaveLogin(null, r.Code, "FINAL", login);
+                ts.Complete();
+            }
             string detail = old == null ? $"{r.Code} | {r.Name ?? "-"} | STATION LOGIN {lg.New ?? "-"} | {r.Status}"
                                         : $"{r.Code} | " + Changes(("Name", old.Name, r.Name), ("Status", old.Status, r.Status), ("Station login", lg.Old, lg.New));
             LogService.WriteLog(Uid, old == null ? "MASTER_LSSTORE_ADD" : "MASTER_LSSTORE_EDIT", "FINAL: " + detail, r.Code);
