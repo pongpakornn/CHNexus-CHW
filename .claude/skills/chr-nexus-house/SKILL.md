@@ -63,5 +63,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Layers: Modal z-[90] (backdrop closes on mousedown) · Dialogs z-[95] · Toasts z-[100]. A full-screen window opened from inside a Modal goes at z-[92] and calls `pushOverlay()` so ESC closes only it.
 - Thai text piped to `python -` via stdin is mangled by the console codepage → put Python edit scripts with Thai in a UTF-8 file, or use the Edit tool.
 
+- T-SQL: SUM(CASE ... EXISTS(...)) fails (Msg 130) -> OUTER APPLY a flag column and test it in the CASE. Coating flow ignores ZINC IN rows cut from another stock (StockTransfers.FromStockID <> COAT).
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
