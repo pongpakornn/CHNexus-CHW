@@ -124,8 +124,7 @@ export default function AccessPage() {
                       <tr>
                         <th>USER</th>
                         <th>LEVEL</th>
-                        <th>STATUS</th>
-                        <th className="max-[1700px]:hidden">POSITION / UNIT</th>
+                        <th className="max-[1500px]:hidden">STATUS</th>
                         {cols.map((g) => (
                           <th key={g.key} title={g.sub} className="ac-g" style={{ "--g": g.color } as React.CSSProperties}>
                             {g.title}
@@ -149,7 +148,7 @@ export default function AccessPage() {
                                   <span className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-surface ${u.isLocked ? "bg-danger" : u.isOnline ? "bg-success" : "bg-[#bdbdbd]"}`} />
                                 </span>
                                 <span className="min-w-0">
-                                  <b className="block max-w-[220px] truncate text-[#1f2350]">{u.name}</b>
+                                  <b className="block max-w-[170px] truncate text-[#1f2350]" title={[u.name, u.subText, u.subText2].filter(Boolean).join("\n")}>{u.name}</b>
                                   <span className="text-[11px] font-bold text-ink-soft">ID : {u.userId}</span>
                                 </span>
                               </div>
@@ -159,16 +158,8 @@ export default function AccessPage() {
                                 {u.levelText}
                               </span>
                             </td>
-                            <td>
+                            <td className="max-[1500px]:hidden">
                               <span className={`um-status ${u.isLocked ? "is-locked" : u.isOnline ? "is-on" : ""}`}>{u.statusText}</span>
-                            </td>
-                            <td className="text-xs font-semibold text-ink-soft max-[1700px]:hidden">
-                              <div className="mx-auto max-w-[260px] truncate" title={u.subText}>
-                                {u.subText}
-                              </div>
-                              <div className="mx-auto max-w-[260px] truncate" title={u.subText2}>
-                                {u.subText2}
-                              </div>
                             </td>
                             {cols.map((g) => (
                               <td key={g.key}>
@@ -266,7 +257,7 @@ function GroupChip({ g, list }: { g: (typeof GROUPS)[number]; list: Acc[] }) {
   if (list.length === 0) return <span className="text-ink-soft/50">—</span>;
   return (
     <span
-      className="inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-extrabold"
+      className="inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10.5px] font-extrabold"
       style={{ background: `color-mix(in srgb, ${g.color} 12%, transparent)`, color: g.color }}
       title={list.map((a) => `${a.sysId}: ${flags(a)}`).join("\n")}
     >
