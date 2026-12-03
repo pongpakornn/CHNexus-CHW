@@ -364,11 +364,11 @@
   }
 }
 
-/* ZONE / WORKSTATION / LINE-SIDE STORE switch: wider than the house 330px so "LINE-SIDE STORE" fits its third */
-/* 4 kinds: ZONE · WORKSTATION · LINE-SIDE STORE · FINAL (STORE FG = the one STORE-FG stock, not registered here) */
+/* ZONE / WORKSTATION / FINAL switch */
+/* 3 kinds (STORE FG = the one STORE-FG stock, not registered here) */
 .md-seg.zn-kinds {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  min-width: min(560px, 100%);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: min(420px, 100%);
 }
 .md-seg.zn-kinds .md-seg-glider {
   width: calc((100% - 8px) / 4);

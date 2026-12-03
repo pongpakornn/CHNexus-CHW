@@ -282,6 +282,9 @@ namespace Nexus.Helpers
         private static bool? _stationStores;
         public static bool HasStationStores => _stationStores ?? (_stationStores = ColumnIn("Master.Workstations", "FinalID")) ?? false;
         public static bool HasStoreChain => _storeChain ?? (_storeChain = ColumnIn("Master.LineSideStores", "NextStoreID")) ?? false;
+        // script 117: Kanban.Kanbans.KanbanType + lookup Kanban.KanbanTypes (PRODUCTION / WITHDRAWAL)
+        private static bool _kanbanType;
+        public static bool HasKanbanType => _kanbanType || (_kanbanType = ColumnIn("Kanban.Kanbans", "KanbanType") == true);
 
         // 🏭 EDP PLANNING (26_EDP_Planning.sql): EDP.PlanHeaders / EDP.PlanCards / EDP.vw_Parts (view)
         private static bool _edp;

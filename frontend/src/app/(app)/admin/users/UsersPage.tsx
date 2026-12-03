@@ -10,6 +10,7 @@ import { api, download, upload } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { useRouter } from "next/navigation";
 import { ContactModal } from "./ContactModal";
+import { EmployeeCardModal } from "./EmployeeCardModal";
 import { PermissionModal } from "./PermissionModal";
 import type { Can, User } from "./types";
 import { UserEditModal } from "./UserEditModal";
@@ -37,6 +38,7 @@ export default function UsersPage() {
   const [edit, setEdit] = useState<{ user: User | null } | null>(null);
   const [perm, setPerm] = useState<{ userId: string; readOnly: boolean } | null>(null);
   const [contact, setContact] = useState<((saved: boolean) => void) | null>(null);
+  const [cardOpen, setCardOpen] = useState(false); // 🪪 PRINT EMPLOYEE CARD
   const [logOpen, setLogOpen] = useState(false); // 🕘 ACTIVITY LOG (ทุกระบบ) ในหน้าต่าง
   const { me: auth } = useAuth();
   const canLog = !!auth && (auth.userLevel === 1 || !!auth.can.activityLog);
@@ -179,16 +181,21 @@ export default function UsersPage() {
                 ...(can.add ? [{ key: "add", title: "ADD USER", detail: "เพิ่มผู้ใช้ใหม่ กำหนดระดับ (Level) และสิทธิ์การใช้งานแต่ละหน้า", color: "#16a34a", icon: "user" as const, onClick: () => setEdit({ user: null }) }] : []),
               ]}
             />
+            <ActionMenu
+              caption={["EXCEL", "EXPORT · IMPORT"]}
+              label="เมนู Excel ผู้ใช้"
+              actions={[
+                ...(can.import
+                  ? [
+                      { key: "template", title: "TEMPLATE EXCEL", detail: "ไฟล์ต้นแบบสำหรับนำเข้าผู้ใช้และสิทธิ์ (User / Permission)", color: "#7c3aed", icon: "template" as const, onClick: template },
+                      { key: "import", title: busy ? "IMPORTING..." : "IMPORT USER / PERMISSION", detail: "นำเข้าผู้ใช้และสิทธิ์จากไฟล์ Excel (.xlsx) ตามรูปแบบ Template", color: "#0284c7", icon: "import" as const, busy, onClick: () => fileRef.current?.click() },
+                    ]
+                  : []),
+                ...(can.edit ? [{ key: "card", title: "PRINT EMPLOYEE CARD", detail: "พิมพ์ / Export PDF บัตรพนักงาน (QR + ตำแหน่ง ฝ่าย แผนก หน่วยงาน) เลือกคนและจำนวนใบต่อ A4", color: "#16a34a", icon: "export" as const, onClick: () => setCardOpen(true) }] : []),
+              ]}
+            />
             {can.import && (
               <>
-                <ActionMenu
-                  caption={["EXCEL", "TEMPLATE · IMPORT"]}
-                  label="เมนู Excel ผู้ใช้"
-                  actions={[
-                    { key: "template", title: "TEMPLATE EXCEL", detail: "ไฟล์ต้นแบบสำหรับนำเข้าผู้ใช้และสิทธิ์ (User / Permission)", color: "#7c3aed", icon: "template", onClick: template },
-                    { key: "import", title: busy ? "IMPORTING..." : "IMPORT USER / PERMISSION", detail: "นำเข้าผู้ใช้และสิทธิ์จากไฟล์ Excel (.xlsx) ตามรูปแบบ Template", color: "#0284c7", icon: "import", busy, onClick: () => fileRef.current?.click() },
-                  ]}
-                />
                 <input
                   ref={fileRef}
                   type="file"
@@ -217,6 +224,7 @@ export default function UsersPage() {
           </>
         }
       />
+      <EmployeeCardModal open={cardOpen} users={users ?? []} onClose={() => setCardOpen(false)} />
 
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox value={key} onChange={setKey} placeholder="Search User ID, name, position, department or level..." className="min-w-[240px] flex-1" />

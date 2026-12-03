@@ -109,7 +109,7 @@ export default function StockReceive() {
                         <th>KANBAN</th>
                         <th>CUSTOMER</th>
                         <th>QTY</th>
-                        <th>STOCK SIDE LINE</th>
+                        <th>STOCK SUB</th>
                         <th>ใบ KANBAN</th>
                         <th>รับเมื่อ</th>
                         <th>ACTION</th>
@@ -126,24 +126,10 @@ export default function StockReceive() {
                           <td data-l="QTY" className="font-mono font-bold">
                             {n0(r.qty)}
                           </td>
-                          <td data-l="STOCK SIDE LINE">
+                          <td data-l="STOCK SUB" className="font-mono font-bold">
                             {(() => {
-                              const sl = data.kanbans.find((k) => k.id === r.kanbanId)?.sideLine ?? [];
-                              if (sl.length === 0) return <span title="FLOW ของ Kanban นี้ยังไม่มี LINE-SIDE STORE">-</span>;
-                              return (
-                                <div className="flex flex-col items-center gap-0.5">
-                                  {sl.map((s) => (
-                                    <div key={s.code} className="flex flex-wrap items-baseline justify-center gap-x-1.5" title={s.name ?? s.code}>
-                                      <span className="font-mono text-[11px] text-ink-soft">{s.code}</span>
-                                      {s.hasStock ? (
-                                        <span className={`font-extrabold tabular-nums ${s.qty > 0 ? "text-ink" : "text-ink-soft"}`}>{n0(s.qty)}</span>
-                                      ) : (
-                                        <span className="text-[11px] text-ink-soft">ยังไม่มีการ์ดคลัง</span>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              );
+                              const q = data.kanbans.find((k) => k.id === r.kanbanId)?.subQty;
+                              return q == null ? "-" : n0(q);
                             })()}
                           </td>
                           <td data-l="ใบ KANBAN">

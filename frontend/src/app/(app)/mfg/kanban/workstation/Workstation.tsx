@@ -172,7 +172,7 @@ export default function Workstation() {
   // server stats already include the running mode up to serverNow: add only the seconds since that response
   const elAtServer = since !== null && s ? Math.max(0, Math.floor((Date.parse(s.serverNow) - since) / 1000)) : 0;
   const grow = (m: Mode) => (mode === m ? Math.max(0, el - elAtServer) : 0);
-  const store = step ? storeStepType(step.zone) : null;
+  const store = step ? storeStepType(step.zone) === "STORE" : false;
 
   // POST → response replaces the station state
   const post = useCallback(

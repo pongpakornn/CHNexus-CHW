@@ -273,7 +273,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
             </div>
             <div>
               <span className="mb-1 block text-xs font-bold text-ink-soft">GROUP</span>
-              <Select ariaLabel="Group" value={s.stockGroup ?? ""} onChange={(v) => set("stockGroup", v || null)} options={[["", "STORE (MAX-MIN)"], ["COATING", "SUBCONTRACT STORE"], ["SIDELINE", "STORE SIDELINE"], ["FINAL", "FINAL"]].map(([value, label]) => ({ value, label }))} />
+              <Select ariaLabel="Group" value={s.stockGroup ?? ""} onChange={(v) => set("stockGroup", v || null)} options={[["", "STORE (MAX-MIN)"], ["COATING", "SUBCONTRACT STORE"]].map(([value, label]) => ({ value, label }))} />
             </div>
             <div>
               <span className="mb-1 block text-xs font-bold text-ink-soft">UNIT</span>

@@ -479,7 +479,7 @@ namespace Nexus.Services
             cmd.Parameters.AddWithValue("@showmng", s.ShowManageStock);
             cmd.Parameters.AddWithValue("@pentapk", s.PentaPicking);
             cmd.Parameters.AddWithValue("@cunit", s.CountUnit is "LOT" or "TAG" ? s.CountUnit : (object)DBNull.Value);
-            cmd.Parameters.AddWithValue("@sgrp", s.StockGroup is "COATING" or "SIDELINE" or "FINAL" ? s.StockGroup : (object)DBNull.Value);
+            cmd.Parameters.AddWithValue("@sgrp", s.StockGroup is "COATING" ? s.StockGroup : (object)DBNull.Value);
             cmd.Parameters.AddWithValue("@share", (object)StockModel.NormShare(s.SharePartsFrom, s.Code) ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@flowto", string.IsNullOrWhiteSpace(s.FlowTo) ? (object)DBNull.Value : s.FlowTo);
         }
