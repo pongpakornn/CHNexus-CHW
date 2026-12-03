@@ -10,11 +10,11 @@ import { PdfFrame } from "@/components/files/PdfFrame";
 import { api, deviceName } from "@/lib/api";
 import { stamp } from "@/lib/format";
 
-// 📄 MASTER DATA › DOCUMENT CONTROL: 5 production documents per part (versioned) · view = MASTER DATA · IMPORT = MASTER DATA edit (server checks again)
+// 📄 MASTER DATA › DOCUMENT CONTROL: 5 production documents per part, several files per type (script 124: ไฟล์ 1, 2, 3 ... each versioned) · view = MASTER DATA · IMPORT = MASTER DATA edit (server checks again)
 type Customer = { code: string; name: string; parts: number };
 type Part = { partId: number; partA: string | null; partB: string | null; partNumber: string | null; name: string | null; customer: string };
-type Doc = { docId: number; docType: string; fileName: string; contentType: string; sizeBytes: number; version: number; isActive: boolean; uploadedBy: string | null; uploadedAt: string };
-type Slot = { docType: string; current: Doc | null; versions: number };
+type Doc = { docId: number; docType: string; seq: number; fileName: string; contentType: string; sizeBytes: number; version: number; isActive: boolean; uploadedBy: string | null; uploadedAt: string };
+type Slot = { docType: string; current: Doc | null; files?: Doc[]; versions: number };
 
 const TYPES: { type: string; label: string }[] = [
   { type: "QPOINT", label: "Q-POINT" },
@@ -113,21 +113,23 @@ export function DocumentsPage() {
     return { a: o((p) => p.partA), b: o((p) => p.partB), no: o((p) => p.partNumber), name: o((p) => p.name) };
   }, [parts]);
 
-  const startImport = (type: string) => {
-    target.current = type;
+  // seq = re-import file N (new version of that file) · undefined = + ADD FILE (next number)
+  const startImport = (type: string, seq?: number) => {
+    target.current = seq ? `${type}:${seq}` : `${type}:ADD`;
     if (pick.current) {
       pick.current.value = "";
       pick.current.click();
     }
   };
   const onFile = async (f: File | undefined) => {
-    const type = target.current;
+    const type = target.current;   // progress key "QPOINT:2" / "QPOINT:ADD"
     if (!f || !partId || !type) return;
+    const [docType, seq] = type.split(":");
     if (f.size > MAX) return toast.show("WARNING", "ไฟล์ใหญ่เกิน 20 MB", "warn");
     if (!/\.(pdf|png|jpe?g|webp)$/i.test(f.name)) return toast.show("WARNING", "รองรับเฉพาะไฟล์ PDF / PNG / JPG / WEBP", "warn");
     setProgress((p) => ({ ...p, [type]: 0 }));
     try {
-      const r = await upload(`/master/documents/${partId}/${type}`, f, (pct) => setProgress((p) => ({ ...p, [type]: pct })));
+      const r = await upload(`/master/documents/${partId}/${docType}${seq === "ADD" ? "" : `?seq=${seq}`}`, f, (pct) => setProgress((p) => ({ ...p, [type]: pct })));
       toast.show("SAVED", r.message, "ok");
       loadSlots(partId);
     } catch (e) {
@@ -220,41 +222,54 @@ export function DocumentsPage() {
                   </thead>
                   <tbody>
                     {slots.map((s) => {
-                      const d = s.current;
-                      const pct = progress[s.docType];
-                      return (
-                        <tr key={s.docType}>
-                          <td data-l="TYPE" className="font-extrabold">
-                            {label(s.docType)}
-                          </td>
-                          <td data-l="FILE" className="max-w-[260px] truncate" title={d?.fileName}>
-                            {d ? `${d.fileName} (${kb(d.sizeBytes)})` : <span className="text-ink-soft">ยังไม่มีเอกสาร</span>}
-                          </td>
-                          <td data-l="VERSION">{d ? `v${d.version}` : "-"}</td>
-                          <td data-l="UPLOADED BY">{d?.uploadedBy ?? "-"}</td>
-                          <td data-l="DATE">{d ? stamp(d.uploadedAt) : "-"}</td>
-                          <td data-l="ACTION">
-                            <div className="flex flex-wrap items-center justify-center gap-2">
-                              <button type="button" className="btn-ghost" disabled={!d} onClick={() => d && setPreview(d)}>
-                                PREVIEW
-                              </button>
-                              {canUpload && (
-                                <button type="button" className="btn bg-accent" disabled={pct !== undefined} onClick={() => startImport(s.docType)}>
-                                  {pct !== undefined ? `${pct}%` : "IMPORT"}
+                      const files = s.files?.length ? s.files : s.current ? [s.current] : [];
+                      const addPct = progress[`${s.docType}:ADD`];
+                      const rows: (Doc | null)[] = files.length ? files : [null];
+                      return rows.map((d, k) => {
+                        const pct = d ? progress[`${s.docType}:${d.seq}`] : addPct;
+                        const last = k === rows.length - 1;
+                        return (
+                          <tr key={`${s.docType}-${d?.docId ?? "none"}`} className={k > 0 ? "[&>td]:border-t-0" : ""}>
+                            <td data-l="TYPE" className="font-extrabold">
+                              {k === 0 ? label(s.docType) : <span className="text-ink-soft">↳</span>}
+                              {files.length > 1 && <span className="ml-1.5 rounded-full bg-[#eef2ff] px-2 py-0.5 text-[10.5px] text-[#2563eb]">ไฟล์ {k + 1}</span>}
+                            </td>
+                            <td data-l="FILE" className="max-w-[260px] truncate" title={d?.fileName}>
+                              {d ? `${d.fileName} (${kb(d.sizeBytes)})` : <span className="text-ink-soft">ยังไม่มีเอกสาร</span>}
+                            </td>
+                            <td data-l="VERSION">{d ? `v${d.version}` : "-"}</td>
+                            <td data-l="UPLOADED BY">{d?.uploadedBy ?? "-"}</td>
+                            <td data-l="DATE">{d ? stamp(d.uploadedAt) : "-"}</td>
+                            <td data-l="ACTION">
+                              <div className="flex flex-wrap items-center justify-center gap-2">
+                                <button type="button" className="btn-ghost" disabled={!d} onClick={() => d && setPreview(d)}>
+                                  PREVIEW
                                 </button>
-                              )}
-                              <button type="button" className="btn-ghost" disabled={s.versions === 0} onClick={() => openHistory(s.docType)}>
-                                HISTORY{s.versions ? ` (${s.versions})` : ""}
-                              </button>
-                            </div>
-                            {pct !== undefined && (
-                              <div className="mt-1 h-1 w-full overflow-hidden rounded bg-gray-200">
-                                <div className="h-full bg-accent transition-[width]" style={{ width: `${pct}%` }} />
+                                {canUpload && (
+                                  <button type="button" className="btn bg-accent" title={d ? `อัพโหลดไฟล์ ${k + 1} ใหม่ (เวอร์ชันใหม่)` : "นำเข้าเอกสาร"} disabled={pct !== undefined} onClick={() => startImport(s.docType, d?.seq)}>
+                                    {pct !== undefined ? `${pct}%` : "IMPORT"}
+                                  </button>
+                                )}
+                                {canUpload && d && last && (
+                                  <button type="button" className="btn-ghost" title="เพิ่มไฟล์ถัดไปของเอกสารชนิดนี้" disabled={addPct !== undefined} onClick={() => startImport(s.docType)}>
+                                    {addPct !== undefined ? `${addPct}%` : "＋ ADD FILE"}
+                                  </button>
+                                )}
+                                {k === 0 && (
+                                  <button type="button" className="btn-ghost" disabled={s.versions === 0} onClick={() => openHistory(s.docType)}>
+                                    HISTORY{s.versions ? ` (${s.versions})` : ""}
+                                  </button>
+                                )}
                               </div>
-                            )}
-                          </td>
-                        </tr>
-                      );
+                              {pct !== undefined && (
+                                <div className="mt-1 h-1 w-full overflow-hidden rounded bg-gray-200">
+                                  <div className="h-full bg-accent transition-[width]" style={{ width: `${pct}%` }} />
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      });
                     })}
                   </tbody>
                 </table>
@@ -281,6 +296,7 @@ export function DocumentsPage() {
           <table className="data-table t-center w-full">
             <thead>
               <tr>
+                <th>FILE NO.</th>
                 <th>VERSION</th>
                 <th>FILE</th>
                 <th>UPLOADED BY</th>
@@ -291,6 +307,7 @@ export function DocumentsPage() {
             <tbody>
               {history?.rows.map((d) => (
                 <tr key={d.docId} className={d.isActive ? "" : "opacity-70"}>
+                  <td data-l="FILE NO.">ไฟล์ {d.seq ?? 1}</td>
                   <td data-l="VERSION">
                     v{d.version}
                     {d.isActive ? " (CURRENT)" : ""}
