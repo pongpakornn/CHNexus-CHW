@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { Select } from "@/components/dropdowns/Select";
+import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
@@ -10,8 +11,10 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useLive } from "@/lib/live";
 import { mergeList } from "@/lib/liveRows";
-import { n0, PartImg, Rise } from "./shared";
+import { n0, PartImg, Rise, SETUP_TYPE, TypePill } from "./shared";
 import { deptOf, groupOf } from "./zoneKey";
+import { barPct, trackIds, type Status } from "./boardRules";
+import { BoardHistory, CardDetail } from "./BoardDetail";
 import "./board.css";
 
 // 🗂 KANBAN › KANBAN BOARD (PLAN-production-floor.md S8) · API GET api/kanban/board?date= · live topic "kanban"
@@ -19,13 +22,15 @@ import "./board.css";
 //   default = today · a past day is read-only · สั่งผลิต / ปิดงาน / เรียกกลับ on a card or a whole stack (MFG_KANBAN_ASSIGN, enforced by the API: the board only sends dispatchTo / recall to those users)
 //   open cards of earlier days stay on today's board (first column) until DONE
 //   live answers keep the object of every unchanged card (memo cards do not render) and flash only the changed ones
-type Status = "WAIT" | "RUN" | "HOLD" | "DONE";
+//   every zone grid shares ONE horizontal position (scroll one = all move · Shift + wheel anywhere on the board) · opens at NOW
+//   TRACK = pick a Kanban: its cards glow and the board follows them when they move · card click = detail · HISTORY = finished cards
 type BCard = {
   cardId: number;
   orderId: number;
   no: number;
   total: number;
   kanbanCode: string;
+  kanbanType?: string;
   name: string;
   partId: number | null;
   partA: string | null;
@@ -38,6 +43,7 @@ type BCard = {
   point: string | null;
   operator: string | null;
   step: number;
+  doneAt: string | null;
   dispatchTo: number | null;
   close: boolean;
   dispatchPoint: string | null;
@@ -52,7 +58,8 @@ const ST: Record<Status, { label: string; cls: string }> = {
   WAIT: { label: "รอผลิต", cls: "is-wait" },
   RUN: { label: "กำลังผลิต", cls: "is-run" },
   HOLD: { label: "รอสั่งผลิต", cls: "is-hold" },
-  DONE: { label: "DONE", cls: "is-done" },
+  WAITING: { label: "WAITING · รอปิดงาน", cls: "is-waiting" },
+  DONE: { label: "เสร็จ", cls: "is-done" },
 };
 const QUEUE = "";
 const localDay = () => new Date().toLocaleDateString("sv-SE"); // yyyy-MM-dd of this device
@@ -63,7 +70,7 @@ const when = (s: string | null, day: string) => {
   return s.slice(0, 10) === day ? hm : `${d.toLocaleDateString("en-GB").slice(0, 5)} ${hm}`;
 };
 
-type Act = { onDispatch: (s: Stack) => void; onRecall: (s: Stack) => void; onAssign: (c: BCard) => void; onDrop: (cardId: number, point: string) => void };
+type Act = { onDispatch: (s: Stack) => void; onRecall: (s: Stack) => void; onAssign: (c: BCard) => void; onDrop: (cardId: number, point: string) => void; onOpen: (s: Stack) => void };
 
 // ⏱ time grid (look of the WORKLOAD table, นนท์ 2026-12-03): columns = 30-minute slots of the day, the card sits in its planned-start slot
 const SLOT = 30 * 60_000;
@@ -71,7 +78,7 @@ const slotOf = (t: number) => Math.floor(t / SLOT) * SLOT;
 const hm = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dm = (t: number) => new Date(t).toLocaleDateString("en-GB").slice(0, 5);
 const dayStart = (day: string) => new Date(`${day}T00:00:00`).getTime();
-const RANK: Record<Status, number> = { RUN: 0, HOLD: 1, WAIT: 2, DONE: 3 };
+const RANK: Record<Status, number> = { WAITING: 0, RUN: 1, HOLD: 2, WAIT: 3, DONE: 4 };
 
 /** live clock in its own component (ticks every second without re-rendering the board) */
 function Clock() {
@@ -90,15 +97,16 @@ type Stack = { key: string; cards: BCard[]; late: boolean };
 const stackText = (s: Stack) => (s.cards.length > 1 ? `${s.cards.length} ใบ (ใบที่ ${s.cards[0].no}–${s.cards[s.cards.length - 1].no}/${s.cards[0].total})` : `ใบที่ ${s.cards[0].no}/${s.cards[0].total}`);
 const sameStack = (a: Stack, b: Stack) => a.late === b.late && a.cards.length === b.cards.length && a.cards.every((c, i) => c === b.cards[i]);
 
-type CardProps = { s: Stack; day: string; canAct: boolean; canRecall: boolean; act: Act };
+type CardProps = { s: Stack; day: string; canAct: boolean; canRecall: boolean; act: Act; hit: boolean };
 const KCard = memo(
-  function KCard({ s, day, canAct, canRecall, act }: CardProps) {
+  function KCard({ s, day, canAct, canRecall, act, hit }: CardProps) {
     const c = s.cards[0];
     const n = s.cards.length;
-    const fg = s.cards.reduce((a, x) => a + x.fg, 0);
     const box = s.cards.reduce((a, x) => a + x.perBox, 0);
     const ng = s.cards.reduce((a, x) => a + x.ng, 0);
-    const pct = box ? Math.min(100, Math.round((fg / box) * 100)) : 0;
+    const pct = barPct(c.status, c.step, s.cards.reduce((a, x) => a + x.fg, 0), box);
+    // a finished step shows a full box (its pcs live on the step before)
+    const fg = pct === 100 ? box : s.cards.reduce((a, x) => a + x.fg, 0);
     const drag = canAct && c.assignable;
     // live: a changed stack flashes once (not on first paint)
     const el = useRef<HTMLDivElement>(null);
@@ -115,22 +123,26 @@ const KCard = memo(
       <div
         ref={el}
         data-card={c.cardId}
-        className={`kbb-card ${s.late ? "is-late" : ST[c.status].cls} ${n > 1 ? "is-stack" : ""} ${drag ? "cursor-grab" : ""}`}
-        title={`${c.kanbanCode} · ${s.late ? "เลยเวลาเริ่มตามแผน ยังไม่เริ่มผลิต" : ST[c.status].label} · เริ่มตามแผน ${when(c.plannedStart, day)}`}
+        className={`kbb-card ${s.late ? "is-late" : ST[c.status].cls} ${n > 1 ? "is-stack" : ""} ${hit ? "is-track" : ""} ${drag ? "cursor-grab" : "cursor-pointer"}`}
+        title={`${c.kanbanCode} · ${s.late ? "เลยเวลาเริ่มตามแผน ยังไม่เริ่มผลิต" : ST[c.status].label} · เริ่มตามแผน ${when(c.plannedStart, day)} · คลิกดูรายละเอียด`}
         draggable={drag}
         onDragStart={drag ? (e) => { e.dataTransfer.setData("text/kbb-card", String(c.cardId)); e.dataTransfer.effectAllowed = "move"; } : undefined}
+        onClick={(e) => !(e.target as HTMLElement).closest("button") && act.onOpen(s)}
         onAnimationEnd={(e) => e.target === e.currentTarget && e.animationName === "live-flash" && e.currentTarget.classList.remove("live-flash")}
       >
         <span className="kbb-x">{n > 1 ? `x${n} ใบ` : `${c.no}/${c.total}`}</span>
-        <div className="flex items-center gap-2 pr-9">
+        <button type="button" className="kbb-open" onClick={() => act.onOpen(s)} aria-label={`รายละเอียด ${c.kanbanCode} ${stackText(s)}`}>
           <span className="kbb-img">
             <PartImg partId={c.partId} className="size-full !text-lg" />
           </span>
-          <div className="min-w-0 flex-1">
-            <b className="block truncate font-mono text-[12px]">{c.kanbanCode}</b>
+          <span className="min-w-0 flex-1">
+            <b className="block truncate font-mono text-[12px]">
+              {c.kanbanCode}
+              {c.kanbanType === SETUP_TYPE && <TypePill type={SETUP_TYPE} className="ml-1 align-middle !text-[9.5px]" />}
+            </b>
             <small className="block truncate">{c.partA || c.name}</small>
-          </div>
-        </div>
+          </span>
+        </button>
         <div className="mt-1.5 flex items-center gap-1.5">
           <span className="kb-track flex-1">
             <span className="kb-fill block" style={{ width: `${pct}%` }} />
@@ -140,7 +152,7 @@ const KCard = memo(
           </b>
         </div>
         <div className="kbb-meta">
-          <span className="kbb-st">{s.late ? "เลยเวลา" : ST[c.status].label}</span>
+          <span className="kbb-st">{s.late ? "เลยเวลา" : c.kanbanType === SETUP_TYPE && c.status !== "DONE" && c.status !== "WAITING" ? `SETUP · ${ST[c.status].label}` : ST[c.status].label}</span>
           <span title="เริ่มตามแผน">⏱ {when(c.plannedStart, day)}</span>
           {n > 1 && <span>ใบ {s.cards[0].no}–{s.cards[n - 1].no}/{c.total}</span>}
           {ng > 0 && <span className="text-danger">NG {n0(ng)}</span>}
@@ -166,12 +178,13 @@ const KCard = memo(
       </div>
     );
   },
-  (a, b) => sameStack(a.s, b.s) && a.day === b.day && a.canAct === b.canAct && a.canRecall === b.canRecall && a.act === b.act,
+  (a, b) => sameStack(a.s, b.s) && a.day === b.day && a.canAct === b.canAct && a.canRecall === b.canRecall && a.act === b.act && a.hit === b.hit,
 );
 
 type Row = { key: string; label: string; tag?: string; cards: BCard[] };
 
-const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, canRecall, act, slots, nowSlot }: { z: BZone; cards: BCard[]; day: string; canAct: boolean; canRecall: boolean; act: Act; slots: number[]; nowSlot: number | null }) {
+type ZoneProps = { z: BZone; cards: BCard[]; day: string; canAct: boolean; canRecall: boolean; act: Act; slots: number[]; nowSlot: number | null; hits: Set<number>; sx: { current: number } };
+const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, canRecall, act, slots, nowSlot, hits, sx }: ZoneProps) {
   const rows = useMemo(() => {
     const by = new Map<string, BCard[]>();
     for (const c of cards) by.set(c.point ?? QUEUE, [...(by.get(c.point ?? QUEUE) ?? []), c]);
@@ -208,24 +221,11 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, canRecall, ac
     });
   }, [rows, slots, nowSlot]);
 
-  // opens at NOW (today) or at the first card (another day)
+  // a zone that appears takes the board's shared horizontal position (the board places / syncs it after that)
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const firstUsed = Math.min(...cells.map((r) => r.findIndex((l) => l.length > 0)).filter((i) => i >= 0), slots.length - 1);
-    const target = nowSlot ?? slots[Math.max(0, firstUsed)];
-    scrollToSlot(scroller.current, target, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day]);
-  // the axis grew / shrank at its start (an earlier card came or went): keep the same times on screen (no jump)
-  const firstSlot = useRef({ t: slots[0], day });
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    const old = firstSlot.current;
-    firstSlot.current = { t: slots[0], day };
-    if (old.day !== day) return; // another day: the [day] effect above already placed it
-    const th = el?.querySelector<HTMLElement>("th[data-slot]");
-    if (el && th && old.t != null && old.t !== slots[0]) el.scrollLeft += ((old.t - slots[0]) / SLOT) * th.offsetWidth;
-  }, [slots, day]);
+    if (scroller.current) scroller.current.scrollLeft = sx.current;
+  }, [sx]);
 
   return (
     <section className="kbb-zone">
@@ -267,7 +267,7 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, canRecall, ac
                   {slots.map((t, i) => (
                     <td key={t} className={t === nowSlot ? "is-now" : nowSlot != null && t < nowSlot ? "is-past" : ""}>
                       {cells[ri][i]?.map((s) => (
-                        <KCard key={s.key} s={s} day={day} canAct={canAct} canRecall={canRecall} act={act} />
+                        <KCard key={s.key} s={s} day={day} canAct={canAct} canRecall={canRecall} act={act} hit={hits.size > 0 && s.cards.some((x) => hits.has(x.cardId))} />
                       ))}
                     </td>
                   ))}
@@ -281,20 +281,11 @@ const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, canRecall, ac
   );
 });
 
-/** nearest scrolling ancestor (the app's main panel) or the page itself */
-function scrollParent(el: HTMLElement | null): HTMLElement {
-  for (let p = el?.parentElement; p; p = p.parentElement) {
-    const o = getComputedStyle(p).overflowY;
-    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p;
-  }
-  return (document.scrollingElement as HTMLElement) ?? document.documentElement;
-}
-
-/** scroll one zone table so the slot is the first column after the sticky MACHINE column */
-function scrollToSlot(el: HTMLElement | null, t: number, smooth = true) {
-  const th = el?.querySelector<HTMLElement>(`[data-slot="${t}"]`);
-  const stick = el?.querySelector<HTMLElement>(".kbt-corner");
-  if (el && th) el.scrollTo({ left: th.offsetLeft - (stick?.offsetWidth ?? 0), behavior: smooth ? "smooth" : "auto" });
+/** scrollLeft that puts slot t right after the sticky MACHINE column of a zone grid (measured on screen, no offsetParent guessing) */
+function slotX(el: HTMLElement, t: number) {
+  const th = el.querySelector<HTMLElement>(`th[data-slot="${t}"]`);
+  const stick = el.querySelector<HTMLElement>(".kbt-corner");
+  return th ? el.scrollLeft + th.getBoundingClientRect().left - el.getBoundingClientRect().left - el.clientLeft - (stick?.offsetWidth ?? 0) : null;
 }
 
 export default function KanbanBoard() {
@@ -373,6 +364,8 @@ export default function KanbanBoard() {
 
   // ASSIGN: pick a machine of the card's zone (button) or drop on its column (desktop)
   const [assign, setAssign] = useState<{ c: BCard; point: string } | null>(null);
+  const [detail, setDetail] = useState<{ ids: number[]; step: number; label: string } | null>(null);
+  const [history, setHistory] = useState(false);
   // read in the drop handler so `act` stays stable (memo zone blocks do not re-render on each live refresh)
   const dataRef = useRef(data);
   useEffect(() => {
@@ -404,6 +397,7 @@ export default function KanbanBoard() {
         const c = dataRef.current?.cards.find((x) => x.cardId === id);
         if (c?.assignable && c.point !== point) doAssign(id, point);
       },
+      onOpen: (s) => setDetail({ ids: s.cards.map((x) => x.cardId), step: s.cards[0].step, label: s.late ? "เลยเวลา · ยังไม่เริ่ม" : ST[s.cards[0].status].label }),
     }),
     [onDispatch, onRecall, doAssign],
   );
@@ -464,73 +458,113 @@ export default function KanbanBoard() {
     }
     return Array.from({ length: (z - a) / SLOT + 1 }, (_, i) => a + i * SLOT);
   }, [blocks, day, nowSlot]);
-  const toNow = useCallback((smooth = true) => {
-    if (nowSlot != null) document.querySelectorAll<HTMLElement>(".kbt-scroll").forEach((el) => scrollToSlot(el, nowSlot, smooth));
-  }, [nowSlot]);
-
-  // 🔁 SHOW (TV monitor, like Store SHOW PRODUCTION): every zone follows NOW + the page glides down through the zones and starts over
-  //    wheel / touch / key = pause 5 s · remembered on this device
-  const [show, setShow] = useState(() => {
-    try {
-      return localStorage.getItem("kbb.show") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const flipShow = (v: boolean) => {
-    setShow(v);
-    try {
-      localStorage.setItem("kbb.show", v ? "1" : "0");
-    } catch {}
-  };
-  useEffect(() => {
-    if (show && today) toNow();
-  }, [show, today, toNow]);
-  const pageRef = useRef<HTMLDivElement>(null);
+  // ↔ ONE horizontal scroll for the whole board (นนท์ 2026-12-06: "ต้องเลื่อนทั้ง 2 ตาราง"): every zone grid keeps the same scrollLeft
+  //    sx = the shared position · a grid that scrolls (drag, trackpad, scrollbar, smooth jump) pushes it to the others · Shift + wheel anywhere on the board
+  const boardRef = useRef<HTMLDivElement>(null);
+  const sx = useRef(0);
   const ready = !!data;
+  const grids = useCallback(() => [...(boardRef.current?.querySelectorAll<HTMLElement>(".kbt-scroll") ?? [])], []);
+  /** move every grid to x (smooth = the first grid glides, the sync below carries the rest frame by frame) */
+  const setX = useCallback(
+    (x: number, smooth = false) => {
+      const [first, ...rest] = grids();
+      if (!first) return;
+      if (smooth) return first.scrollTo({ left: x, behavior: "smooth" });
+      first.scrollLeft = x;
+      sx.current = first.scrollLeft;
+      rest.forEach((el) => (el.scrollLeft = sx.current));
+    },
+    [grids],
+  );
   useEffect(() => {
-    if (!show || !ready) return;
-    const sc = scrollParent(pageRef.current);
-    let pause = performance.now() + 1500;
-    let pos = sc.scrollTop;
-    let last = performance.now();
-    let raf = 0;
-    const hold = () => {
-      pause = performance.now() + 5000;
+    const box = boardRef.current;
+    if (!box) return;
+    const onScroll = (e: Event) => {
+      const t = e.target as HTMLElement;
+      if (!t.classList?.contains("kbt-scroll") || Math.abs(t.scrollLeft - sx.current) < 1) return;
+      sx.current = t.scrollLeft;
+      grids().forEach((el) => el !== t && Math.abs(el.scrollLeft - sx.current) >= 1 && (el.scrollLeft = sx.current));
     };
-    const opts = { passive: true } as const;
-    sc.addEventListener("wheel", hold, opts);
-    sc.addEventListener("touchstart", hold, opts);
-    sc.addEventListener("pointerdown", hold, opts);
-    window.addEventListener("keydown", hold);
-    const step = (t: number) => {
-      const dt = Math.min(100, t - last);
-      last = t;
-      if (t < pause) pos = sc.scrollTop;
-      else {
-        const end = sc.scrollHeight - sc.clientHeight;
-        if (end <= 1) pos = 0;
-        else if (pos >= end - 1) {
-          // bottom: wait, then back to the top
-          pos = 0;
-          pause = t + 4000;
-          sc.scrollTo({ top: 0, behavior: "smooth" });
-        } else {
-          pos = Math.min(end, pos + dt * 0.03); // 30 px / s
-          sc.scrollTop = pos;
-        }
-      }
-      raf = requestAnimationFrame(step);
+    const onWheel = (e: WheelEvent) => {
+      const d = e.shiftKey ? e.deltaX || e.deltaY : 0;
+      const first = grids()[0];
+      if (!d || !first || (e.target as HTMLElement).closest("[role=dialog]")) return;
+      e.preventDefault();
+      first.scrollLeft += e.deltaMode === 1 ? d * 40 : d;
     };
-    raf = requestAnimationFrame(step);
+    box.addEventListener("scroll", onScroll, true);
+    box.addEventListener("wheel", onWheel, { passive: false });
     return () => {
-      cancelAnimationFrame(raf);
-      sc.removeEventListener("wheel", hold);
-      sc.removeEventListener("touchstart", hold);
-      sc.removeEventListener("pointerdown", hold);
-      window.removeEventListener("keydown", hold);
+      box.removeEventListener("scroll", onScroll, true);
+      box.removeEventListener("wheel", onWheel);
     };
-  }, [show, ready]);
+  }, [ready, grids]);
+
+  // NOW (today) / first card (another day) as the first column after MACHINE
+  const firstCard = useMemo(() => {
+    const ts = blocks.flatMap((b) => b.cards).map((c) => (c.plannedStart ? slotOf(new Date(c.plannedStart).getTime()) : NaN)).filter(Number.isFinite);
+    return ts.length ? Math.max(slots[0], Math.min(...ts)) : slots[0];
+  }, [blocks, slots]);
+  const toNow = useCallback(
+    (smooth = true) => {
+      const el = grids()[0];
+      const x = el ? slotX(el, nowSlot ?? firstCard) : null;
+      if (x != null) setX(x, smooth);
+    },
+    [grids, setX, nowSlot, firstCard],
+  );
+  // open at NOW: first data, another day, zone or grouping (zones remount) · placed before paint and once more on the next frame (late layout)
+  const hasBlocks = blocks.length > 0;
+  const place = useRef(toNow);
+  useEffect(() => {
+    place.current = toNow;
+  }, [toNow]);
+  useLayoutEffect(() => {
+    if (!ready || !hasBlocks) return;
+    place.current(false);
+    const raf = requestAnimationFrame(() => place.current(false));
+    return () => cancelAnimationFrame(raf);
+  }, [ready, hasBlocks, day, zone, by]);
+  // the axis grew / shrank at its start (an earlier card came or went): keep the same times on screen (no jump)
+  const firstSlot = useRef({ t: slots[0], day });
+  useLayoutEffect(() => {
+    const old = firstSlot.current;
+    firstSlot.current = { t: slots[0], day };
+    const th = boardRef.current?.querySelector<HTMLElement>("th[data-slot]");
+    if (old.day === day && th && old.t !== slots[0]) setX(sx.current + ((old.t - slots[0]) / SLOT) * th.offsetWidth);
+  }, [slots, day, setX]);
+
+  // 🎯 TRACK a Kanban: its cards glow, the board scrolls to the first one and follows it when it moves (zone / machine / step / status / time)
+  const [track, setTrack] = useState("");
+  // string key first: a live refresh with the same hits keeps the same Set, so memo ZoneBlocks are not re-rendered
+  const hitKey = useMemo(() => [...trackIds(data?.cards ?? [], track)].join(","), [data, track]);
+  const hits = useMemo(() => new Set(hitKey ? hitKey.split(",").map(Number) : []), [hitKey]);
+  const tracked = useMemo(() => (data?.cards ?? []).filter((c) => hits.has(c.cardId)), [data, hits]);
+  const trackSig = tracked.map((c) => `${c.cardId}:${c.zone}:${c.point}:${c.step}:${c.status}:${c.plannedStart}`).join("|");
+  useEffect(() => {
+    if (!trackSig) return;
+    // 350 ms settle: typing in TRACK changes the hits per key, scroll once when the user pauses
+    const raf = setTimeout(() => {
+      const el = boardRef.current?.querySelector<HTMLElement>(".kbb-card.is-track");
+      const grid = el?.closest<HTMLElement>(".kbt-scroll");
+      if (!el || !grid) return;
+      // page: card in the middle of the screen · grid: card column right after MACHINE (shared x moves every zone)
+      el.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      const stick = grid.querySelector<HTMLElement>(".kbt-corner")?.offsetWidth ?? 0;
+      const cell = el.closest("td") ?? el;
+      setX(grid.scrollLeft + cell.getBoundingClientRect().left - grid.getBoundingClientRect().left - grid.clientLeft - stick, true);
+    }, 350);
+    return () => clearTimeout(raf);
+  }, [trackSig, setX]);
+  const trackOpts = useMemo(() => {
+    const m = new Map<string, { name: string; n: number }>();
+    for (const c of data?.cards ?? []) {
+      const v = m.get(c.kanbanCode);
+      if (v) v.n++;
+      else m.set(c.kanbanCode, { name: c.partA || c.name, n: 1 });
+    }
+    return [...m].sort(([a], [b]) => a.localeCompare(b)).map(([code, v]) => ({ value: code, label: code, sub: `${v.name} · ${n0(v.n)} ใบ` }));
+  }, [data]);
 
   const sections = useMemo(() => {
     if (by === "zone") return blocks.map((b) => ({ key: b.z.code, title: null as string | null, items: [b] }));
@@ -555,7 +589,7 @@ export default function KanbanBoard() {
           </button>
         </Empty> : <Loading />
       ) : (
-        <div ref={pageRef} className="flex flex-col gap-4">
+        <div ref={boardRef} className="flex flex-col gap-4">
           {err && <p className="kbb-warn" role="status">ข้อมูลอาจไม่ล่าสุด · เชื่อมต่อไม่ได้ ลองใหม่อัตโนมัติเมื่อมีการอัพเดท</p>}
           <Rise>
             <div className="kbb-tools">
@@ -585,12 +619,8 @@ export default function KanbanBoard() {
                     ● NOW
                   </button>
                 )}
-                <button type="button" onClick={() => flipShow(!show)} className="kbb-show" aria-pressed={show} title="โหมดจอมอนิเตอร์: ตารางตามเวลาปัจจุบัน + เลื่อนหน้าลงวนอัตโนมัติ (หมุนล้อ / แตะ = หยุด 5 วินาที)">
-                  SHOW
-                  <span className={`kbb-sw ${show ? "is-on" : ""}`}>
-                    <i />
-                    <b>{show ? "ON" : "OFF"}</b>
-                  </span>
+                <button type="button" className="kbb-btn" onClick={() => setHistory(true)} title="การ์ดที่เสร็จในวันนี้ + WAITING (รอปิดงาน)">
+                  HISTORY
                 </button>
                 <span className="kbb-clock">
                   DATE : <Clock />
@@ -599,7 +629,26 @@ export default function KanbanBoard() {
               </span>
             </div>
           </Rise>
-          {data.truncated && <p className="kbb-warn">แสดงเฉพาะ 1,500 ใบแรก กรุณาเลือกวันที่ที่แคบลง</p>}
+          <div className={`kbb-track ${track ? "is-on" : ""}`}>
+            <b>TRACK</b>
+            <div className="kbb-sel">
+              <ComboBox value={track} onChange={setTrack} options={trackOpts} free={(t) => t.trim() || null} ariaLabel="TRACK KANBAN" placeholder="พิมพ์ / เลือก KANBAN CODE หรือ PART" mono />
+            </div>
+            {track && (
+              <>
+                <span role="status">
+                  {tracked.length
+                    ? `พบ ${n0(tracked.length)} ใบ · ${[...new Set(tracked.map((c) => `${c.zone}${c.point ? ` › ${c.point}` : ""}`))].slice(0, 4).join(", ")} · ติดตามอัตโนมัติ`
+                    : "ไม่พบการ์ดของ Kanban นี้บนบอร์ดวันนี้"}
+                  {zone !== "ALL" && tracked.some((c) => c.zone !== zone) && " (บางใบอยู่นอก ZONE ที่เลือก)"}
+                </span>
+                <button type="button" className="kbb-btn" onClick={() => setTrack("")}>
+                  ✕ CLEAR
+                </button>
+              </>
+            )}
+          </div>
+          {data.truncated &&<p className="kbb-warn">แสดงเฉพาะ 1,500 ใบแรก กรุณาเลือกวันที่ที่แคบลง</p>}
           {sections.length === 0 ? (
             <Empty>{zone === "ALL" ? (today ? "วันนี้ยังไม่มีการ์ดที่ต้องผลิต" : "ไม่มีการ์ดในวันที่เลือก") : `ไม่มีการ์ดใน ZONE ${zone}`}</Empty>
           ) : (
@@ -613,7 +662,7 @@ export default function KanbanBoard() {
                     </h2>
                   )}
                   {s.items.map((b) => (
-                    <ZoneBlock key={b.z.code} z={b.z} cards={b.cards} day={day} canAct={canAct} canRecall={canRecall} act={act} slots={slots} nowSlot={nowSlot} />
+                    <ZoneBlock key={b.z.code} z={b.z} cards={b.cards} day={day} canAct={canAct} canRecall={canRecall} act={act} slots={slots} nowSlot={nowSlot} hits={hits} sx={sx} />
                   ))}
                 </div>
               </Rise>
@@ -630,6 +679,8 @@ export default function KanbanBoard() {
             </span>
             <span>คอลัมน์สีม่วง = ช่วงเวลาปัจจุบัน (30 นาที) · การ์ดซ้อน x N = ใบของ Kanban เดียวกันในช่วงเวลาเดียวกัน (สั่งผลิต / เรียกกลับ = ทั้งกอง · ASSIGN / ลาก = ทีละใบ เริ่มจากใบแรก)</span>
             <span>BUFFER = STORE-SUB / STORE-FG · กล่องเต็มรอสั่งผลิต</span>
+            <span>WAITING = ผลิตครบทุกจุดแล้ว เหลือแค่ STORE · รอผู้รับผิดชอบกด ปิดงาน</span>
+            <span>Shift + ล้อเมาส์ = เลื่อนซ้าย-ขวาทุกตารางพร้อมกัน · คลิกการ์ด = รายละเอียด / NG</span>
             <span>QUEUE = รอหัวหน้ามอบหมายเครื่อง (ASSIGN)</span>
           </div>
         </div>
@@ -656,6 +707,14 @@ export default function KanbanBoard() {
           <Empty>ZONE นี้ยังไม่มีสถานีงานที่เปิดใช้งาน</Empty>
         )}
       </Modal>
+      <CardDetail ids={detail?.ids ?? null} step={detail?.step ?? 0} label={detail?.label ?? ""} onClose={() => setDetail(null)} />
+      <BoardHistory
+        open={history}
+        cards={data?.cards ?? []}
+        day={day}
+        onClose={() => setHistory(false)}
+        onOpen={(c) => setDetail({ ids: [c.cardId], step: c.step, label: ST[c.status].label })}
+      />
     </PageBody>
   );
 }

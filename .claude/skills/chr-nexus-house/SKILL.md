@@ -81,7 +81,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Machine groups = Master.Machines.MachineName (e.g. "เครื่องปั๊ม (Press Machine)", codes PM-*); planning screens read `/master/machines/plan` (ACTIVE only, any signed-in user).
 - Thai literals in edit scripts: never pipe through stdin and never put `\n` escapes in a heredoc'd Python string (became real newlines in C#) - use the Edit tool for Thai one-liners.- Kanban actions that move cards (dispatch / assign / recall) re-check the step under `UPDLOCK, HOLDLOCK` so a double press or retry is a no-op; a stack = one bulk endpoint in one transaction (never N single calls); every one can be recalled until work starts (recall to step 1 = back to QUEUE). Cards carry over midnight; time logs split per day (IDLE counts today only).
 - Machine pickers in planning = press machines only (`EquipmentController.IsPress`: name starts with "เครื่องปั๊ม" or contains "Press Machine"; "Compressor" / "ปั๊มลม" must not match). `[HttpGet]` must sit directly on the action, not on a helper above it.
-- Shop-floor taps that add quantity (FG full box) ask a confirm; no double-click shortcuts that save; touch targets 44px.
+- Shop-floor FG (button / F key) saves at once, NO confirm (นนท์ 2026-12-06: confirm per box wastes time); guard double fire with a busy ref + reqKey instead; no double-click shortcuts that save; touch targets 44px.
+- Kanban types live in Kanban.KanbanTypes (PRODUCTION / WITHDRAWAL / SETUP); SETUP card time logs as CHANGEOVER (WsFlow.LogKind), never adds FG stock / accumulation, excluded from FG / yield.
 - Mouse pointer "disappearing" on scanner PCs = Windows "Hide pointer while typing" (barcode keystrokes), not app CSS.
 
 ## Release

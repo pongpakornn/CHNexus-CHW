@@ -1,14 +1,14 @@
 "use client";
 
 import { useReducedMotion } from "framer-motion";
-import { memo, useEffect, useState } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { PillSwitch } from "@/components/charts/ChartHeader";
 import { Empty } from "@/components/layout/Page";
 import { fmtN } from "@/lib/stockIntel";
-import { BarList, Columns, Donut, Gauge, Legend, Lollipop, NoData, PAL, Reveal, Rings, type BarItem } from "../../cims/stock-intel/IntelCharts";
+import { BarList, Columns, CountUp, Donut, Gauge, Legend, Lollipop, NoData, PAL, Reveal, Rings, type BarItem } from "../../cims/stock-intel/IntelCharts";
 import { Panel, Spark } from "../../cims/stock-intel/IntelPanel";
 import { PartImg } from "../kanban/shared";
-import { hh, LOSS_KINDS, MODE, type Agg, type Filter, type Mode, type OeeRow, type OrderSum, type PointAgg } from "./facts";
+import { hh, hitP, LOSS_KINDS, MODE, type Agg, type DaySum, type Filter, type Mode, type OeeRow, type OrderSum, type PointAgg, type Problem, type ZoneStat } from "./facts";
 
 // 📊 PRODUCTION DASHBOARD sections (PLAN-1205 T1) · every section is React.memo and gets only its own slice (kept by reference when unchanged)
 //   a click on any mark calls pick({...}) = toggles that filter; the page filters every section + the DETAIL table with the same predicate (facts.ts)
@@ -32,10 +32,13 @@ const groupColor = (g: string | null) => (g && GROUPS.includes(g) ? GROUP_COLOR[
 // ---------- section shell + sticky nav (same as CIMS › STOCK INTELLIGENCE)
 
 export const SECTIONS = [
+  { v: "summary", l: "SUMMARY" },
   { v: "kpi", l: "OVERVIEW" },
   { v: "oee", l: "OEE" },
+  { v: "zones", l: "ZONES" },
   { v: "loss", l: "LOSS TIME" },
   { v: "ng", l: "NG" },
+  { v: "problems", l: "PROBLEMS" },
   { v: "top", l: "TOP 5" },
   { v: "orders", l: "ORDERS" },
   { v: "points", l: "POINTS" },
@@ -60,10 +63,20 @@ export const jumpTo = (id: string, reduce: boolean | null) => requestAnimationFr
 /** sticky nav + filter chips; owns its own "which section is on screen" state so scrolling never re-renders the dashboard */
 export const StickyBar = memo(function StickyBar({ chips, onClear }: { chips: { label: string; clear: () => void }[]; onClear: () => void }) {
   const reduce = useReducedMotion();
-  const [sec, setSec] = useState("kpi");
+  const [sec, setSec] = useState(SECTIONS[0].v);
+  const lock = useRef(0); // a tab click owns the highlight while its smooth scroll runs
   useEffect(() => {
+    const box = () => (document.querySelector("[data-sec]")?.closest("main") as HTMLElement | null) ?? document.scrollingElement;
+    // the last sections are short and can never reach the top: at the page bottom the last one is the active one
+    const atBottom = () => {
+      const el = box();
+      return !!el && el.scrollHeight > el.clientHeight && el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
+    };
+    const last = SECTIONS[SECTIONS.length - 1].v;
     const io = new IntersectionObserver(
       (es) => {
+        if (Date.now() < lock.current) return;
+        if (atBottom()) return setSec(last);
         const v = es.filter((e) => e.isIntersecting).sort((x, y) => x.boundingClientRect.top - y.boundingClientRect.top)[0];
         const id = (v?.target as HTMLElement | undefined)?.dataset.sec;
         if (id) setSec(id);
@@ -71,12 +84,24 @@ export const StickyBar = memo(function StickyBar({ chips, onClear }: { chips: { 
       { rootMargin: "-15% 0px -70% 0px" },
     );
     document.querySelectorAll("[data-sec]").forEach((e) => io.observe(e));
-    return () => io.disconnect();
+    const onScroll = () => {
+      if (Date.now() >= lock.current && atBottom()) setSec(last);
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      io.disconnect();
+      document.removeEventListener("scroll", onScroll, { capture: true });
+    };
   }, []);
+  const go = (id: string) => {
+    lock.current = Date.now() + 1200;
+    setSec(id);
+    jumpTo(id, reduce);
+  };
   return (
     <div className="sticky top-0 z-30 -mx-1 grid gap-1.5 rounded-[18px] px-1 py-1.5 [background:color-mix(in_srgb,var(--bg,#f3f5fb)_94%,transparent)]">
       <div className="overflow-x-auto">
-        <PillSwitch value={sec} onChange={(id) => jumpTo(id, reduce)} options={SECTIONS} label="PRODUCTION DASHBOARD SECTIONS" />
+        <PillSwitch value={sec} onChange={go} options={SECTIONS} label="PRODUCTION DASHBOARD SECTIONS" />
       </div>
       {chips.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" aria-label="ตัวกรองที่เลือก">
@@ -430,7 +455,7 @@ export const DetailTable = dm(function DetailTable({ rows, pick }: { rows: Row[]
   return (
     <div className="overflow-hidden rounded-[22px] border border-[#e2e4f0] bg-surface">
       <div className="max-h-[560px] overflow-auto">
-        <table className="data-table md-detail" data-stack>
+        <table className="data-table md-detail w-full" data-stack>
           <thead>
             <tr>
               <th>HOUR</th>
@@ -452,6 +477,312 @@ export const DetailTable = dm(function DetailTable({ rows, pick }: { rows: Row[]
         </table>
       </div>
       {rows.length > LIMIT && <p className="border-t border-line px-4 py-2 text-xs font-semibold text-ink-soft">แสดง {LIMIT} จาก {fmtN(rows.length)} แถว · เลือกตัวกรองเพื่อดูส่วนที่เหลือ</p>}
+    </div>
+  );
+});
+
+// ---------- TODAY SUMMARY (executive table, whole floor, day vs the day before)
+
+const hrs = (s: number) => `${(s / 3600).toFixed(1)} ชม.`;
+const pct1 = (v: number | null) => (v == null ? "-" : `${(v * 100).toFixed(1)}%`);
+type SumRow = { key: string; label: string; meaning: string; v: (d: DaySum) => number | null; fmt: (v: number) => string; good?: "up" | "down" };
+const lossLabel = (k: string) => (k in MODE ? `${k} · ไม่ระบุสาเหตุ` : k);
+const SUM_ROWS = (keys: string[]): { group: string; rows: SumRow[] }[] => [
+  {
+    group: "OUTPUT",
+    rows: [
+      { key: "fg", label: "FG PCS", meaning: "ชิ้นงานดีที่กดที่จุดงาน (ไม่นับ Kanban SETUP)", v: (d) => d.fg, fmt: fmtN, good: "up" },
+      { key: "ng", label: "NG PCS", meaning: "ชิ้นงานเสีย", v: (d) => d.ng, fmt: fmtN, good: "down" },
+      { key: "yield", label: "YIELD / FPY %", meaning: "FG ÷ (FG + NG) · ยังไม่มีงานซ่อม (rework) ในระบบ จึงเท่ากับ FPY", v: (d) => d.yield, fmt: pct1, good: "up" },
+    ],
+  },
+  {
+    group: "OEE",
+    rows: [
+      { key: "oee", label: "OEE %", meaning: "A × P × Q · ประสิทธิผลโดยรวมของจุดงาน", v: (d) => d.oee, fmt: pct1, good: "up" },
+      { key: "a", label: "AVAILABILITY %", meaning: "เวลา RUN ÷ เวลาวางแผน (ไม่รวมพัก)", v: (d) => d.a, fmt: pct1, good: "up" },
+      { key: "p", label: "PERFORMANCE %", meaning: "ชิ้นที่ทำได้ ÷ ชิ้นที่ควรได้ (เทียบชั่วโมงที่ดีที่สุดของจุดนั้น)", v: (d) => d.p, fmt: pct1, good: "up" },
+      { key: "q", label: "QUALITY %", meaning: "FG ÷ (FG + NG)", v: (d) => d.q, fmt: pct1, good: "up" },
+    ],
+  },
+  {
+    group: "TIME",
+    rows: [
+      { key: "run", label: "RUN HOURS", meaning: "เวลาผลิตจริงรวมทุกจุดงาน", v: (d) => d.run, fmt: hrs, good: "up" },
+      { key: "loss", label: "LOSS HOURS", meaning: "เวลาที่ไม่ได้ผลิต (ซ่อม / เปลี่ยนรุ่น / พัก / ว่าง)", v: (d) => d.loss, fmt: hrs, good: "down" },
+      ...keys.map<SumRow>((k) => ({ key: `l:${k}`, label: `· ${lossLabel(k)}`, meaning: "เวลาเสียของกลุ่มนี้", v: (d) => d.lossBy.find((x) => x.key === k)?.sec ?? 0, fmt: hrs, good: "down" })),
+    ],
+  },
+  {
+    group: "MAINTENANCE",
+    rows: [
+      { key: "mttr", label: "MTTR", meaning: "เวลาซ่อมเฉลี่ยต่อครั้ง (เวลา REPAIR ÷ จำนวนครั้ง)", v: (d) => d.mttr, fmt: (v) => `${fmtN(Math.round(v / 60))} นาที`, good: "down" },
+      { key: "mtbf", label: "MTBF", meaning: "เวลาเดินเครื่องเฉลี่ยก่อนเสีย (เวลา RUN ÷ จำนวนครั้งที่ซ่อม)", v: (d) => d.mtbf, fmt: hrs, good: "up" },
+      { key: "repairs", label: "REPAIRS", meaning: "จำนวนครั้งที่กดซ่อม", v: (d) => d.repairs, fmt: fmtN, good: "down" },
+    ],
+  },
+  {
+    group: "FLOW",
+    rows: [
+      { key: "wip", label: "WIP CARDS", meaning: "การ์ดที่กำลังผลิตอยู่ตอนนี้ (มีเฉพาะวันนี้)", v: (d) => d.wip, fmt: fmtN },
+      { key: "cards", label: "CARDS DONE", meaning: "การ์ดที่ผลิตครบทุกจุดในวันนั้น", v: (d) => d.cardsDone, fmt: fmtN, good: "up" },
+      { key: "odone", label: "ORDERS DONE", meaning: "Kanban order ที่การ์ดครบทุกใบในวันนั้น", v: (d) => d.ordersDone, fmt: fmtN, good: "up" },
+      { key: "oopen", label: "ORDERS OPEN", meaning: "Kanban order ที่ยังผลิตไม่ครบ (มีเฉพาะวันนี้)", v: (d) => d.ordersOpen, fmt: fmtN },
+    ],
+  },
+];
+
+function Delta({ a, b, r }: { a: number | null; b: number | null; r: SumRow }) {
+  if (a == null || b == null || a === b) return <span className="text-ink-soft">-</span>;
+  const up = a > b;
+  const tone = !r.good ? "#64748b" : up === (r.good === "up") ? "#16a34a" : "#dc2626";
+  return (
+    <b style={{ color: tone }}>
+      {up ? "▲" : "▼"} {r.fmt(Math.abs(a - b))}
+    </b>
+  );
+}
+
+/** a day without any logged time / pieces shows "-" (not 0) except the "now" values WIP / ORDERS OPEN / done counts */
+const LIVE_KEYS = new Set(["wip", "oopen", "cards", "odone"]);
+
+export const SummarySection = dm(function SummarySection({ day, prev, dayLabel, prevLabel }: { day: DaySum; prev: DaySum; dayLabel: string; prevLabel: string }) {
+  const keys = [...new Set([...day.lossBy, ...prev.lossBy].map((x) => x.key))];
+  const val = (d: DaySum, r: SumRow) => (d.has || LIVE_KEYS.has(r.key) ? r.v(d) : null);
+  const reason = (d: DaySum) => (d.topReason ? `${d.topReason} · ${fmtN(min(d.topReasonSec))} นาที` : "-");
+  return (
+    <Reveal>
+      <div className="overflow-hidden rounded-[22px] border border-[#e2e4f0] bg-surface">
+        <table className="data-table md-sum w-full" data-stack>
+          <thead>
+            <tr>
+              <th>METRIC</th>
+              <th className="text-right">{dayLabel}</th>
+              <th className="text-right">{prevLabel}</th>
+              <th className="text-right">CHANGE</th>
+              <th>MEANING</th>
+            </tr>
+          </thead>
+          {SUM_ROWS(keys).map((g) => (
+            <tbody key={g.group}>
+              <tr className="md-sum-g">
+                <td colSpan={5}>{g.group}</td>
+              </tr>
+              {g.rows.map((r) => {
+                const a = val(day, r), b = val(prev, r);
+                return (
+                  <tr key={r.key}>
+                    <td className="font-extrabold">{r.label}</td>
+                    <td className="text-right text-[14px] font-extrabold tabular-nums">{a == null ? "-" : <CountUp value={a} format={r.fmt} />}</td>
+                    <td className="text-right tabular-nums text-ink-soft">{b == null ? "-" : r.fmt(b)}</td>
+                    <td className="text-right tabular-nums">
+                      <Delta a={a} b={b} r={r} />
+                    </td>
+                    <td className="text-[12px] text-ink-soft">{r.meaning}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
+          <tbody>
+            <tr>
+              <td className="font-extrabold">TOP LOSS REASON</td>
+              <td className="text-right font-extrabold">{reason(day)}</td>
+              <td className="text-right text-ink-soft">{reason(prev)}</td>
+              <td className="text-right text-ink-soft">-</td>
+              <td className="text-[12px] text-ink-soft">สาเหตุที่เสียเวลามากที่สุด (จากที่พนักงานเลือก)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </Reveal>
+  );
+});
+
+// ---------- ZONE EFFICIENCY (one card per zone, click = zone filter)
+
+export const ZoneSection = dm(function ZoneSection({ zones, active, onZone }: { zones: ZoneStat[]; active: string | null; onZone: (z: string) => void }) {
+  if (!zones.length) return <Empty>ยังไม่มีเวลา / ชิ้นงานที่บันทึกของ ZONE ใด · ข้อมูลจะขึ้นเมื่อพนักงานล็อกอินและเริ่มกด RUN / FG ที่หน้างาน</Empty>;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      {zones.map((z, i) => {
+        const o = z.oee;
+        const tot = z.run + z.loss;
+        const apq = [
+          ["A", o?.a ?? null, "#2563eb"],
+          ["P", o?.p ?? null, "#8b5cf6"],
+          ["Q", o?.q ?? null, "#ec4899"],
+        ] as const;
+        const nums = [
+          ["FG", fmtN(z.fg), "#16a34a"],
+          ["NG", fmtN(z.ng), z.ng ? "#db2777" : undefined],
+          ["RUN %", tot ? `${Math.round((z.run / tot) * 100)}%` : "-", undefined],
+          ["ONLINE", fmtN(z.online), undefined],
+        ] as const;
+        return (
+          <Reveal key={z.zone} i={Math.min(i, 4)}>
+            <button type="button" onClick={() => onZone(z.zone)} aria-pressed={active === z.zone} className={`md-zone ${active === z.zone ? "is-on" : ""}`}>
+              <div className="flex items-start justify-between gap-2">
+                <span className="min-w-0 text-left">
+                  <small className="md-cap">ZONE</small>
+                  <b className="block truncate text-[16px]">{z.zone}</b>
+                </span>
+                <span className="text-right">
+                  <small className="md-cap">OEE</small>
+                  <b className="block text-[22px] leading-none tabular-nums text-[#1b3fae]">{o?.oee == null ? "-" : <CountUp value={o.oee * 100} format={(v) => `${v.toFixed(1)}%`} />}</b>
+                </span>
+              </div>
+              <div className="grid gap-1">
+                {apq.map(([l, v, c]) => (
+                  <span key={l} className="md-apq">
+                    <i>{l}</i>
+                    <span className="kb-track flex-1">
+                      <span className="si-w block h-full" style={{ width: `${(v ?? 0) * 100}%` }}>
+                        <span className="si-bar block size-full rounded-full" style={{ background: c, "--d": `${200 + i * 60}ms` } as React.CSSProperties} />
+                      </span>
+                    </span>
+                    <b>{pctTxt(v)}</b>
+                  </span>
+                ))}
+              </div>
+              <div className="grid grid-cols-4 gap-1 text-center">
+                {nums.map(([l, v, c]) => (
+                  <span key={l} className="grid">
+                    <small className="text-[9.5px] font-extrabold tracking-wide text-ink-soft">{l}</small>
+                    <b className="text-[13px] tabular-nums" style={{ color: c }}>{v}</b>
+                  </span>
+                ))}
+              </div>
+              <small className="text-left text-[11px] font-semibold text-ink-soft">
+                RUN {fmtN(min(z.run))} นาที · LOSS {fmtN(min(z.loss))} นาที
+              </small>
+              <small className="text-left text-[11px] font-bold">
+                <span className="text-[#16a34a]">BEST {z.best ? `${z.best.key} ${pctTxt(z.best.oee)}` : "-"}</span>
+                {" · "}
+                <span className="text-[#dc2626]">WORST {z.worst ? `${z.worst.key} ${pctTxt(z.worst.oee)}` : "-"}</span>
+              </small>
+            </button>
+          </Reveal>
+        );
+      })}
+    </div>
+  );
+});
+
+// ---------- PROBLEMS (event list: which job, where, when, why, how long)
+
+const PKINDS = ["ALL", "REPAIR", "CHANGEOVER", "BREAK", "IDLE", "NG"] as const;
+const kindLabel = (k: Problem["k"]) => (k === "NG" ? "NG · ของเสีย" : `${k} · ${MODE[k].label}`);
+const kindColor = (k: Problem["k"]) => (k === "NG" ? "#ec4899" : MODE[k].color);
+const PLIMIT = 200;
+const tm = (s: string) => s.slice(11, 16);
+export const problemKey = (e: Problem) => `${e.k}|${e.p}|${e.start}|${e.cardId}|${e.r}|${e.op}`;
+
+const ProblemRow = memo(function ProblemRow({ e, pick }: { e: Problem; pick: Pick }) {
+  const end = e.end && tm(e.end) !== tm(e.start) ? `–${tm(e.end)}` : "";
+  return (
+    <tr>
+      <td className="whitespace-nowrap font-mono">
+        {tm(e.start)}
+        {end}
+        {e.k !== "NG" && !e.end && <em className="md-live">กำลังเกิด</em>}
+      </td>
+      <td>
+        {e.p ? (
+          <button type="button" className="md-link font-mono" onClick={() => pick({ point: e.p! })}>
+            {e.p}
+          </button>
+        ) : (
+          "-"
+        )}
+        <small className="block text-ink-soft">{e.z}</small>
+      </td>
+      <td className="whitespace-nowrap">
+        <span className="md-dot" style={{ background: kindColor(e.k) }} />
+        {kindLabel(e.k)}
+      </td>
+      <td>
+        {e.kanbanCode ? (
+          <button type="button" className="md-link font-mono" onClick={() => pick({ order: e.o })}>
+            {e.kanbanCode}
+          </button>
+        ) : (
+          "-"
+        )}
+        {e.no != null && <small className="block text-ink-soft">การ์ดใบ {e.no}/{e.total}</small>}
+      </td>
+      <td>{e.partA ?? "-"}</td>
+      <td>
+        {e.r ? (
+          <button type="button" className="md-link" onClick={() => pick({ reason: e.r! })}>
+            {e.r}
+          </button>
+        ) : (
+          <span className="text-ink-soft">ไม่ระบุสาเหตุ</span>
+        )}
+        {e.g && <small className="block text-ink-soft">{e.g}</small>}
+      </td>
+      <td className="text-right font-extrabold tabular-nums" style={{ color: e.k === "NG" ? "#db2777" : undefined }}>
+        {e.k === "NG" ? `${fmtN(e.n)} PCS` : `${fmtN(Math.max(1, min(e.s)))} นาที`}
+      </td>
+      <td>{e.op ?? "-"}</td>
+    </tr>
+  );
+});
+
+export const ProblemSection = dm(function ProblemSection({ items, filter, pick }: { items: Problem[]; filter: Filter; pick: Pick }) {
+  const [kind, setKind] = useState<(typeof PKINDS)[number]>("ALL");
+  const [q, setQ] = useState("");
+  const dq = useDeferredValue(q.trim().toLowerCase());
+  const rows = useMemo(
+    () => items.filter((e) => hitP(e, filter) && (kind === "ALL" || e.k === kind) && (!dq || [e.p, e.kanbanCode, e.partA, e.r, e.g, e.op].some((x) => x?.toLowerCase().includes(dq)))),
+    [items, filter, kind, dq],
+  );
+  const lossMin = min(rows.reduce((a, e) => a + (e.k === "NG" ? 0 : e.s), 0));
+  const ngPcs = rows.reduce((a, e) => a + (e.k === "NG" ? e.n : 0), 0);
+  return (
+    <div className="grid gap-3">
+      <div className="md-tools">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="ประเภทปัญหา">
+          {PKINDS.map((k) => (
+            <button key={k} type="button" className={`fill-btn is-sm ${kind === k ? "is-on" : ""}`} aria-pressed={kind === k} onClick={() => setKind(k)}>
+              {k}
+            </button>
+          ))}
+        </div>
+        <input className="md-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา KANBAN / จุดงาน / สาเหตุ / พนักงาน" aria-label="ค้นหาปัญหา" />
+        <span className="ml-auto text-[12px] font-extrabold text-ink-soft">
+          {fmtN(rows.length)} รายการ · เวลาเสีย {fmtN(lossMin)} นาที · NG {fmtN(ngPcs)} PCS
+        </span>
+      </div>
+      {rows.length === 0 ? (
+        <Empty>{items.length ? "ไม่มีปัญหาตามตัวกรองที่เลือก" : "ยังไม่มีปัญหาที่บันทึก · เมื่อหน้างานกด ซ่อม / เปลี่ยนรุ่น / พัก หรือกด NG จะขึ้นที่นี่ พร้อม Kanban การ์ด และสาเหตุ"}</Empty>
+      ) : (
+        <div className="overflow-hidden rounded-[22px] border border-[#e2e4f0] bg-surface">
+          <div className="max-h-[520px] overflow-auto">
+            <table className="data-table md-detail w-full" data-stack>
+              <thead>
+                <tr>
+                  <th>TIME</th>
+                  <th>POINT</th>
+                  <th>TYPE</th>
+                  <th>KANBAN / CARD</th>
+                  <th>PART A</th>
+                  <th>REASON</th>
+                  <th className="text-right">DURATION / PCS</th>
+                  <th>OPERATOR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.slice(0, PLIMIT).map((e) => (
+                  <ProblemRow key={problemKey(e)} e={e} pick={pick} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {rows.length > PLIMIT && <p className="border-t border-line px-4 py-2 text-xs font-semibold text-ink-soft">แสดง {PLIMIT} จาก {fmtN(rows.length)} รายการล่าสุด · เลือกตัวกรองเพื่อดูส่วนที่เหลือ</p>}
+        </div>
+      )}
     </div>
   );
 });

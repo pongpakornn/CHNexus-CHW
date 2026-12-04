@@ -52,52 +52,6 @@
 .kbb-btn:active {
   transform: scale(0.96);
 }
-/* SHOW switch (same look as Store SHOW PRODUCTION) */
-.kbb-show {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 800;
-}
-.kbb-sw {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  width: 64px;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 700;
-  color: #fff;
-  background: #373737;
-  transition: background-color 0.25s var(--ease-drop);
-}
-.kbb-sw.is-on {
-  justify-content: flex-start;
-  background: #2f5fc4;
-}
-.kbb-sw i {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 28px;
-  height: 24px;
-  border-radius: 4px;
-  background: #f3f3f3;
-  transition: translate 0.3s var(--ease-drop);
-}
-.kbb-sw.is-on i {
-  translate: 32px 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .kbb-sw,
-  .kbb-sw i {
-    transition: none;
-  }
-}
 .kbb-badge {
   border-radius: 99px;
   padding: 5px 12px;
@@ -348,6 +302,10 @@
   --c: #d97706;
   background: #fffdf5;
 }
+.kbb-card.is-waiting {
+  --c: #db2777; /* finished, waits for ปิดงาน: pink so the owner sees it */
+  background: #fff5fa;
+}
 .kbb-card.is-done {
   --c: #15803d;
   opacity: 0.85;
@@ -470,6 +428,9 @@
 .kbb-dot.is-hold {
   background: #d97706;
 }
+.kbb-dot.is-waiting {
+  background: #db2777;
+}
 .kbb-dot.is-done {
   background: #15803d;
 }
@@ -505,5 +466,111 @@
   }
   .kbb-card.is-late {
     animation: none;
+  }
+}
+
+/* card head = button (keyboard path to the detail) */
+.kbb-open {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding-right: 36px;
+  text-align: left;
+  border-radius: 8px;
+}
+.kbb-open:focus-visible {
+  outline: 2px solid #4c1d95;
+  outline-offset: 2px;
+}
+/* TRACK: picked Kanban glows (outline, no layout shift) */
+.kbb-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  transition: border-color 0.25s var(--ease-drop), background-color 0.25s var(--ease-drop);
+}
+.kbb-track > b {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #4c1d95;
+}
+.kbb-track.is-on {
+  border-style: solid;
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+.kbb-card.is-track {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgb(245 158 11 / 0.22), 0 8px 18px -14px rgb(15 23 42 / 0.6);
+}
+/* status chip in HISTORY */
+.kbb-chip {
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #15803d;
+  background: #dcfce7;
+}
+.kbb-chip.is-waiting {
+  color: #9d174d;
+  background: #fce7f3;
+}
+/* card detail */
+.kbd-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.kbd-img {
+  display: block;
+  flex: none;
+  width: 120px;
+  height: 120px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #f4f4f6;
+}
+.kbd-facts {
+  display: grid;
+  flex: 1 1 260px;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+.kbd-facts dt {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+}
+.kbd-facts dd {
+  font-weight: 700;
+}
+.kbd-h {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.kbd-cur td {
+  background: #f5f3ff;
+  font-weight: 800;
+}
+@media (max-width: 640px) {
+  .kbd-img {
+    width: 88px;
+    height: 88px;
   }
 }

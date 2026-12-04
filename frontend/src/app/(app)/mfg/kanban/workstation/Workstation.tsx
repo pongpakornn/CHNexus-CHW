@@ -15,7 +15,7 @@ import { useToast } from "@/components/notifications/Toasts";
 import { api, ApiError } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
-import { n0, PartImg, Rise } from "../shared";
+import { n0, PartImg, Rise, SETUP_TYPE, TypePill } from "../shared";
 import { ReasonPicker, type Ask, type Reason } from "./ReasonPicker";
 import "./workstation.css";
 
@@ -35,6 +35,7 @@ type WCard = {
   partA: string | null;
   perBox: number;
   plannedStart: string | null;
+  kanbanType: string;
   stepSeq: number;
   steps: number;
   at: string | null;
@@ -53,7 +54,8 @@ type WCard = {
 type Detail = {
   point: Point;
   cards: WCard[];
-  state: { mode: Mode; since: string | null; reason: string | null; cardId: number | null };
+  // kind = what the running time is logged as (RUN on a SETUP card = CHANGEOVER)
+  state: { mode: Mode; since: string | null; reason: string | null; cardId: number | null; kind?: Mode };
   serverNow: string;
   stats: { run: number; brk: number; repair: number; changeover: number; idle: number; fg: number; ng: number; boxes: number };
 };
@@ -213,7 +215,7 @@ const StripCard = memo(
           <PartImg partId={c.partId} className="size-full !text-2xl" />
         </span>
         <span className="min-w-0 flex-1 text-left">
-          <b className="block truncate font-mono text-sm" style={{ color: "var(--info)" }}>{c.kanbanCode}</b>
+          <b className="flex items-center gap-1.5 truncate font-mono text-sm" style={{ color: "var(--info)" }}>{c.kanbanCode}{c.kanbanType === SETUP_TYPE && <TypePill type={SETUP_TYPE} className="!px-1.5 !py-0 !text-[10px]" />}</b>
           <span className="block truncate text-xs font-semibold">{c.partA ?? c.name}</span>
           <span className="block font-mono text-[11px] text-ink-soft">{n > 1 ? `ใบที่ ${c.no}–${s.cards[n - 1].no}/${c.total}` : `ใบที่ ${c.no}/${c.total}`} · {time(c.plannedStart)}</span>
         </span>
@@ -504,10 +506,11 @@ export default function Workstation() {
   const mode = d?.state.mode ?? "IDLE";
   const since = d?.state.since ? Date.parse(d.state.since) : null;
   const el = since !== null && cur ? Math.max(0, Math.floor((now + cur.off - since) / 1000)) : 0;
-  const live = (m: Mode) => (mode === m ? el : 0);
+  const tmode = d?.state.kind ?? mode;
+  const live = (m: Mode) => (tmode === m ? el : 0);
   // server stats already include the running mode up to serverNow: add only the seconds since that response
   const elAtServer = since !== null && d ? Math.max(0, Math.floor((Date.parse(d.serverNow) - since) / 1000)) : 0;
-  const grow = (m: Mode) => (mode === m ? Math.max(0, el - elAtServer) : 0);
+  const grow = (m: Mode) => (tmode === m ? Math.max(0, el - elAtServer) : 0);
   const workable = sel?.state === "WORK";
 
   const post = useCallback(
@@ -626,21 +629,20 @@ export default function Workstation() {
   };
   const closeAsk = () => setAsk((a) => ({ ...a, open: false }));
   const update = async (result: "FG" | "NG", why?: Reason) => {
-    if (!sel || !workable || mode !== "RUN") return;
+    if (!sel || !workable || mode !== "RUN" || fullRef.current) return;
     const c = sel;
-    // FG FULL BOX adds a whole box: confirm first (a mis-tap must not add a box); fullRef stops a second press while the dialog is open
-    if (result === "FG" && d?.point.kind !== "FINAL") {
-      if (fullRef.current) return;
-      fullRef.current = true;
-      const ok = await dlg.confirm({ title: "FG FULL BOX", message: `ผลิตครบกล่อง ${c.perBox} ชิ้น ? ยืนยันเพื่อเพิ่มหนึ่งกล่อง`, ok: "ยืนยัน" });
+    // no confirm (นนท์ 2026-12-06): FG updates at once · fullRef = one press one POST (a 2nd F / click before `busy` re-renders is dropped)
+    fullRef.current = true;
+    let v: View | null;
+    try {
+      // one key per intended press: a failed / timed-out press is retried with the same key -> the server counts it once
+      const pk = pending.current;
+      const reqKey = pk && pk.cardId === c.cardId && pk.result === result && pk.reason === why?.id ? pk.key : uuid();
+      pending.current = { cardId: c.cardId, result, key: reqKey, reason: why?.id };
+      v = await post("update", { cardId: c.cardId, result, reqKey, reasonId: why?.id });
+    } finally {
       fullRef.current = false;
-      if (!ok) return;
     }
-    // one key per intended press: a failed / timed-out press is retried with the same key -> the server counts it once
-    const pk = pending.current;
-    const reqKey = pk && pk.cardId === c.cardId && pk.result === result && pk.reason === why?.id ? pk.key : uuid();
-    pending.current = { cardId: c.cardId, result, key: reqKey, reason: why?.id };
-    const v = await post("update", { cardId: c.cardId, result, reqKey, reasonId: why?.id });
     if (!v) return;
     pending.current = null;
     const after = v.detail.cards.find((x) => x.cardId === c.cardId);
@@ -649,7 +651,7 @@ export default function Workstation() {
     // box full: the card left this point (buffer / waits for สั่งผลิต) -> next card is picked by itself
     setSelId(null);
     const where = c.stepSeq >= c.steps ? "ครบทุกจุดแล้ว" : `ไปรอที่ ${c.next} · รอสั่งผลิต`;
-    toast.show(`กล่องครบ ${c.perBox}/${c.perBox} PCS`, `${c.kanbanCode} ใบที่ ${c.no}/${c.total} · ${where}`, "ok");
+    toast.show(c.kanbanType === SETUP_TYPE ? "SETUP เสร็จ" : `กล่องครบ ${c.perBox}/${c.perBox} PCS`, `${c.kanbanCode} ใบที่ ${c.no}/${c.total} · ${where}`, "ok");
   };
   const setMode = async (m: Exclude<Mode, "IDLE">, text: string, kind: "ok" | "warn" | "error", why?: Reason | null) => {
     if (await post("mode", { mode: m, reasonId: why?.id })) toast.show(m, why ? `${text}\n${why.reason}` : text, kind);
@@ -711,10 +713,14 @@ export default function Workstation() {
   const yld = fg + ng ? Math.round((fg / (fg + ng)) * 100) : 0;
   const cycle = fg + ng ? Math.round(tRun / (fg + ng)) : 0;
 
-  const statusText = mode === "RUN" ? "กำลังผลิต" : mode === "BREAK" ? `พักงาน (BREAK)${d?.state.reason ? ` · ${d.state.reason}` : ""}` : mode === "REPAIR" ? `เครื่องเสีย · ${d?.state.reason ?? "-"}` : mode === "CHANGEOVER" ? `เปลี่ยนรุ่น / ตั้งเครื่อง${d?.state.reason ? ` · ${d.state.reason}` : ""}` : work.length ? "รอเริ่มงาน · กำลังนับเวลาสูญเสีย" : "ไม่มีการ์ดพร้อมผลิตที่จุดนี้";
-  const statusColor = mode === "RUN" ? C.run : mode === "BREAK" ? C.brk : mode === "REPAIR" ? C.repair : mode === "CHANGEOVER" ? C.co : C.idle;
+  const setupRun = mode === "RUN" && tmode === "CHANGEOVER";
+  const statusText = setupRun ? "กำลัง SETUP เครื่องจักร · นับเวลาเป็น CHANGEOVER" : mode === "RUN" ? "กำลังผลิต" : mode === "BREAK" ? `พักงาน (BREAK)${d?.state.reason ? ` · ${d.state.reason}` : ""}` : mode === "REPAIR" ? `เครื่องเสีย · ${d?.state.reason ?? "-"}` : mode === "CHANGEOVER" ? `เปลี่ยนรุ่น / ตั้งเครื่อง${d?.state.reason ? ` · ${d.state.reason}` : ""}` : work.length ? "รอเริ่มงาน · กำลังนับเวลาสูญเสีย" : "ไม่มีการ์ดพร้อมผลิตที่จุดนี้";
+  const statusColor = setupRun ? C.co : mode === "RUN" ? C.run : mode === "BREAK" ? C.brk : mode === "REPAIR" ? C.repair : mode === "CHANGEOVER" ? C.co : C.idle;
   const point = d?.point ?? me?.points.find((p) => p.code === code) ?? null;
-  const ready = cards.filter((c) => c.state === "WORK").length;
+  // strip header: WORK = released at this point = สั่งผลิตแล้ว (Cards.Released, set by สั่งผลิต) · WAIT / BUFFER = รอสั่งผลิต · ASSIGN = รอมอบหมายเครื่อง
+  const ready = work.length;
+  const waitN = cards.filter((c) => c.state === "WAIT" || c.state === "BUFFER").length;
+  const assignN = cards.length - ready - waitN;
 
   const header = <PageHeader icon="/icons/MultiScanner.png" title="หน้างาน (WORKSTATION)" subtitle="PRODUCTION · 1 KANBAN = 1 กล่อง · อัพเดททีละชิ้น · จับเวลาผลิต พักงาน แจ้งซ่อม เปลี่ยนรุ่น" />;
   const wrap = (x: React.ReactNode) => <PageBody className="md-gray md-partner kb">{header}{x}</PageBody>;
@@ -768,8 +774,14 @@ export default function Workstation() {
               clip={false}
               bodyClass="p-0"
               actions={
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-xs font-bold text-ink-soft">พร้อมผลิต {n0(ready)} · รอสั่งผลิต {n0(cards.length - ready)}</span>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {ready > 0 && (
+                    <span className="kb-pill is-ok" title="การ์ดที่หัวหน้าสั่งผลิตมาที่จุดนี้แล้ว (พร้อมผลิต / กำลังผลิต)">
+                      {waitN + assignN === 0 ? "สั่งผลิตครบแล้ว" : "สั่งผลิตแล้ว"} {n0(ready)} ใบ
+                    </span>
+                  )}
+                  {waitN > 0 && <span className="kb-pill is-warn">รอสั่งผลิต {n0(waitN)} ใบ</span>}
+                  {assignN > 0 && <span className="kb-pill is-blue">รอมอบหมายเครื่อง {n0(assignN)} ใบ</span>}
                   <button type="button" className="ws-fold-btn" aria-expanded={stripOpen} aria-label={stripOpen ? "ย่อ KANBAN BOARD" : "ขยาย KANBAN BOARD"} onClick={toggleStrip}>
                     <span className={stripOpen ? "is-open" : ""}>▾</span>
                   </button>
@@ -806,7 +818,7 @@ export default function Workstation() {
                         <PartImg partId={sel.partId} className="size-full !text-2xl" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-extrabold">{sel.name}</p>
+                        <p className="flex items-center gap-2 truncate text-sm font-extrabold">{sel.kanbanType === SETUP_TYPE && <TypePill type={SETUP_TYPE} name="สั่ง Setup เครื่องจักร" />}<span className="truncate">{sel.name}</span></p>
                         <p className="truncate font-mono text-[11px] font-bold text-ink-soft">
                           {sel.partA ?? "-"} · จุด {sel.stepSeq}/{sel.steps} · {sel.state === "WORK" ? point.code : `${stateText(sel)} ${sel.at ?? ""}`}{sel.next ? ` → ${sel.next}` : ""}
                         </p>
@@ -839,7 +851,7 @@ export default function Workstation() {
                       </button>
                     ) : (
                       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                        <button type="button" className="ws-btn" style={{ "--c": C.run } as React.CSSProperties} disabled={lock || !workable || mode !== "RUN"} onClick={() => update("FG")}>{point.kind === "FINAL" ? "UPDATE FG" : "FG FULL BOX"}<Key k="F" /></button>
+                        <button type="button" className="ws-btn" style={{ "--c": C.run } as React.CSSProperties} disabled={lock || !workable || mode !== "RUN"} onClick={() => update("FG")}>{sel?.kanbanType === SETUP_TYPE ? "SETUP DONE" : point.kind === "FINAL" ? "UPDATE FG" : "FG FULL BOX"}<Key k="F" /></button>
                         <button type="button" className="ws-btn" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock || !workable || mode !== "RUN"} onClick={askNg}>UPDATE NG<Key k="N" /></button>
                         <button type="button" className="ws-btn" style={{ "--c": C.brk } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "BREAK")} onClick={toggleBreak}>{mode === "BREAK" ? "ทำงานต่อ" : "BREAK"}<Key k="B" /></button>
                         <button type="button" className="ws-btn" style={{ "--c": C.repair } as React.CSSProperties} disabled={lock || (mode !== "RUN" && mode !== "REPAIR")} onClick={() => (mode === "REPAIR" ? finishRepair() : openAsk("REPAIR"))}>{mode === "REPAIR" ? "ซ่อมเสร็จ" : "แจ้งซ่อม"}<Key k="M" /></button>

@@ -35,6 +35,12 @@ public static class WsFlow
     /// <summary>pcs one FG press adds (นนท์ 2026-12-04): FINAL = 1 pc · in-line point = the rest of the box in one press</summary>
     public static int FgAdd(WsPoint p, int perBox, int fg) => p.Kind == "FINAL" ? 1 : Math.Max(perBox - fg, 0);
 
+    /// <summary>Kanban type SETUP (script 135, สั่ง Setup เครื่องจักร)</summary>
+    public const string Setup = "SETUP";
+
+    /// <summary>WorkLogs kind of a mode: RUN on a SETUP card = CHANGEOVER (setup loss, not production time) · others unchanged</summary>
+    public static string LogKind(string mode, string kanbanType) => mode == "RUN" && kanbanType == Setup ? "CHANGEOVER" : mode;
+
     /// <summary>where a not-DONE card stands for point p: WORK (assigned here, released) · WAIT (assigned here, waits for สั่งผลิต) ·
     /// ASSIGN (step of p's zone, no machine yet - not workable) · BUFFER (in a STORE step whose next fixed point is p) · null = elsewhere</summary>
     public static (string State, int? DispatchTo) Place(IReadOnlyList<WsStep> steps, int stepIndex, bool released, WsPoint p, string assigned = null)
@@ -117,6 +123,7 @@ public sealed class WsCardRow
     public string AssignedPoint { get; set; }
     public int Fg { get; set; }
     public int Ng { get; set; }
+    public string KanbanType { get; set; }   // script 117 / 135: PRODUCTION / WITHDRAWAL / SETUP
 }
 
 public sealed class WorkstationService
@@ -232,8 +239,9 @@ public sealed class WorkstationService
     }
 
     // ---------------------------------------------------------------- cards of a point
-    private const string CardSql = @"SELECT cd.CardID AS CardId, cd.OrderID AS OrderId, cd.Seq AS No, o.Cards AS Total, cd.StepIndex, cd.Status, cd.Released, cd.AssignedPoint,
-               o.PerBox, o.PlannedStart, k.KanbanCode, k.KanbanName AS Name, k.PartID AS PartId, k.PartA, ISNULL(x.FgPcs, 0) AS Fg, ISNULL(x.NgPcs, 0) AS Ng
+    private static string CardSql => @"SELECT cd.CardID AS CardId, cd.OrderID AS OrderId, cd.Seq AS No, o.Cards AS Total, cd.StepIndex, cd.Status, cd.Released, cd.AssignedPoint,
+               o.PerBox, o.PlannedStart, k.KanbanCode, k.KanbanName AS Name, k.PartID AS PartId, k.PartA, ISNULL(x.FgPcs, 0) AS Fg, ISNULL(x.NgPcs, 0) AS Ng, "
+        + (global::Nexus.Helpers.DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION' AS KanbanType") + @"
         FROM Kanban.Cards cd{0}
         JOIN Kanban.Orders o ON o.OrderID = cd.OrderID
         JOIN Kanban.Kanbans k ON k.KanbanID = o.KanbanID
@@ -253,7 +261,7 @@ public sealed class WorkstationService
         var to = dispatchTo is int d && d <= steps.Count ? steps[d - 1] : null;
         return new
         {
-            r.CardId, r.OrderId, r.No, r.Total, r.KanbanCode, r.Name, r.PartId, r.PartA, r.PerBox, plannedStart = Iso(r.PlannedStart),
+            r.CardId, r.OrderId, r.No, r.Total, r.KanbanCode, r.Name, r.PartId, r.PartA, r.PerBox, plannedStart = Iso(r.PlannedStart), r.KanbanType,
             stepSeq = cur, steps = steps.Count, at = at?.Point, atStore = at != null && WsFlow.IsStore(at), next = next?.Point,
             r.Fg, r.Ng, state, dispatchTo, dispatchPoint = to?.Point, zone = at?.Zone, started = running || r.Fg > 0 || r.Ng > 0, recall,
         };
@@ -297,13 +305,15 @@ public sealed class WorkstationService
         var boxes = c.ExecuteScalar<int>("SELECT COUNT(1) FROM Kanban.CardStepPcs WHERE PointCode = @code AND CompletedAt >= @today", new { code = p.Code, today });
         // the running mode counts too (from midnight at most) · an IDLE point with nothing to work does not lose time
         bool hasWork = strip.Any(x => x.State == "WORK");
-        if (!(st.Mode == "IDLE" && !hasWork)) sums[st.Mode] = sums.GetValueOrDefault(st.Mode) + Sec(Max(st.ModeSince, today), st.Now);
+        string kind = WsFlow.LogKind(st.Mode, TypeOf(c, st.OrderId));
+        if (!(st.Mode == "IDLE" && !hasWork)) sums[kind] = sums.GetValueOrDefault(kind) + Sec(Max(st.ModeSince, today), st.Now);
         return new
         {
             point = p,
             cards = strip.Select(x => Dto(x.Row, x.Steps, x.State, x.To, st.Mode != "IDLE" && st.CardId == x.Row.CardId)).ToList(),
             // real start of the mode: the RUN / BREAK timer runs on over midnight (stats above stay per day)
-            state = new { mode = st.Mode, since = Iso(st.ModeSince), reason = st.Reason, cardId = st.CardId },
+            // kind = what the running time is logged as (RUN on a SETUP card = CHANGEOVER) -> the client ticks that timer
+            state = new { mode = st.Mode, since = Iso(st.ModeSince), reason = st.Reason, cardId = st.CardId, kind },
             serverNow = Iso(st.Now),
             stats = new
             {
@@ -313,6 +323,11 @@ public sealed class WorkstationService
             },
         };
     }
+
+    // Kanban type of an order (SETUP time logs as CHANGEOVER) · null = no order / before script 117
+    private static string TypeOf(SqlConnection c, int? orderId, IDbTransaction tx = null) =>
+        orderId == null || !global::Nexus.Helpers.DbSchema.HasKanbanType ? null
+            : c.ExecuteScalar<string>("SELECT k.KanbanType FROM Kanban.Orders o JOIN Kanban.Kanbans k ON k.KanbanID = o.KanbanID WHERE o.OrderID = @orderId", new { orderId }, tx);
 
     // ---------------------------------------------------------------- writes
     private static void SetState(SqlConnection c, IDbTransaction tx, string code, string mode, DateTime now, string reason, int? cardId, int? orderId, int? seq, string uid, int? reasonId = null) =>
@@ -412,7 +427,7 @@ public sealed class WorkstationService
         c.Execute(@"INSERT INTO Kanban.CardMoves (CardID, OrderID, StepSeq, Result, CreatedBy, PointCode, OperatorID, StationUserID, ReqKey, ReasonID)
                     SELECT TOP (@pcs) @cardId, @orderId, @seq, @result, @uid, @code, @op, @uid, @reqKey, @reasonId FROM sys.all_columns x CROSS JOIN sys.all_columns y",
                   new { pcs, cardId, orderId = r.OrderId, seq, result, uid = a.Uid, code = p.Code, op = a.Operator, reqKey, reasonId = isFg ? null : reasonId }, tx);
-        Span(c, tx, p.Code, r.OrderId, seq, "RUN", st, cardId, null, a);
+        Span(c, tx, p.Code, r.OrderId, seq, WsFlow.LogKind("RUN", r.KanbanType), st, cardId, null, a);
         string next = null;
         if (complete)
         {
@@ -444,7 +459,7 @@ public sealed class WorkstationService
         bool ok = st.Mode == "RUN" ? SwitchModes.Contains(mode) : SwitchModes.Contains(st.Mode) && mode == "RUN";
         if (!ok) throw new InvalidOperationException(st.Mode == "IDLE" ? "กรุณากด START ก่อน" : $"เปลี่ยนสถานะจาก {st.Mode} เป็น {mode} ไม่ได้");
         if (st.OrderId is not int orderId || st.StepSeq is not int seq) throw new InvalidOperationException("กรุณากด START ก่อน");
-        int sec = Span(c, tx, p.Code, orderId, seq, st.Mode, st, null, st.Reason, a, st.ReasonId);
+        int sec = Span(c, tx, p.Code, orderId, seq, WsFlow.LogKind(st.Mode, TypeOf(c, orderId, tx)), st, null, st.Reason, a, st.ReasonId);
         bool keep = mode != "RUN";
         SetState(c, tx, p.Code, mode, st.Now, keep ? reason : null, st.CardId, null, null, a.Uid, keep ? reasonId : null);
         return (st.Mode, sec);

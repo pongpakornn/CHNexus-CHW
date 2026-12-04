@@ -170,3 +170,44 @@ export function mergeFacts(prev: { time: TimeFact[]; moves: MoveFact[] }, next: 
   return time === prev.time && moves === prev.moves ? prev : { time, moves };
 }
 export const mergeOrders = (prev: OrderSum[], next: OrderSum[]) => mergeByKey(prev, next, (o) => o.id);
+
+// ---------- PROBLEMS (event list) · TODAY SUMMARY · ZONE EFFICIENCY (PLAN-1206 D)
+
+/** one loss segment (k = REPAIR / BREAK / CHANGEOVER / IDLE, s seconds, end null = still open) or NG pieces of one card / reason (k = NG, n pcs) */
+export type Problem = {
+  p: string | null; z: string; h: number; k: Mode | "NG"; g: string | null; r: string | null; o: number; op: string | null;
+  start: string; end: string | null; s: number; n: number; cardId: number | null; kanbanCode: string | null; no: number | null; total: number | null; partA: string | null;
+};
+export type DaySum = {
+  has: boolean; fg: number; ng: number; yield: number | null; oee: number | null; a: number | null; p: number | null; q: number | null;
+  run: number; loss: number; lossBy: { key: string; sec: number }[]; mttr: number | null; mtbf: number | null; repairs: number;
+  wip: number | null; cardsDone: number; ordersDone: number; ordersOpen: number | null; topReason: string | null; topReasonSec: number;
+};
+
+/** same predicate as the charts; a kind filter keeps only that loss kind (NG events have no kind) */
+export const hitP = (e: Problem, x: Filter) => base(e, x) && (!x.kind || e.k === x.kind);
+export const mergeProblems = (prev: Problem[], next: Problem[]) => mergeByKey(prev, next, (e) => `${e.k}|${e.p}|${e.start}|${e.cardId}|${e.r}|${e.op}`);
+
+export type ZoneStat = { zone: string; fg: number; ng: number; run: number; loss: number; online: number; oee: OeeRow | null; best: OeeRow | null; worst: OeeRow | null };
+/** one card per zone: pieces / time from the point aggregates, OEE from the API rows, best / worst point by OEE (worst only when 2+ points have one) */
+export function zoneStats(points: PointAgg[], oeeZones: OeeRow[], oeePoints: OeeRow[], online: Record<string, number>): ZoneStat[] {
+  const m = new Map<string, ZoneStat>();
+  const get = (zone: string) => {
+    let s = m.get(zone);
+    if (!s) m.set(zone, (s = { zone, fg: 0, ng: 0, run: 0, loss: 0, online: 0, oee: null, best: null, worst: null }));
+    return s;
+  };
+  for (const p of points) {
+    if (p.z === "-") continue;
+    const s = get(p.z);
+    s.fg += p.fg; s.ng += p.ng; s.run += p.run; s.loss += p.loss;
+  }
+  for (const [z, n] of Object.entries(online)) get(z).online = n;
+  for (const s of m.values()) {
+    s.oee = oeeZones.find((z) => z.key === s.zone) ?? null;
+    const ranked = oeePoints.filter((p) => p.zone === s.zone && p.oee != null).sort((a, b) => (b.oee ?? 0) - (a.oee ?? 0));
+    s.best = ranked[0] ?? null;
+    s.worst = ranked.length > 1 ? ranked[ranked.length - 1] : null;
+  }
+  return [...m.values()].sort((a, b) => a.zone.localeCompare(b.zone));
+}

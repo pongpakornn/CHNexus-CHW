@@ -406,7 +406,47 @@
   line-height: 1.5;
 }
 .md-cov b { margin-right: 6px; color: #1f2350; font-weight: 800; letter-spacing: 0.06em; }
+/* PLAN-1206 D: TODAY SUMMARY table · ZONE cards · PROBLEMS list · point TIMELINE */
+.md-sum thead th { background: #3f3f46; color: #fff; }
+.md-sum .md-sum-g td { padding-top: 10px; padding-bottom: 4px; background: #f5f3ff; color: #5b21b6; font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; }
+.md-sum.is-stacked .md-sum-g { display: none; }
+.md-zone {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 14px;
+  border: 1px solid #e2e4f0;
+  border-top: 4px solid #1b3fae;
+  border-radius: 18px;
+  background: #fff;
+  text-align: left;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.md-zone:hover { transform: translateY(-2px); box-shadow: 0 22px 44px -22px rgb(37 99 235 / 0.35); }
+.md-zone:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.md-zone.is-on { box-shadow: 0 0 0 2px #7c3aed, 0 18px 40px -22px #7c3aed; }
+.md-apq { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+.md-apq i { width: 12px; font-style: normal; font-weight: 800; color: var(--ink-soft); }
+.md-apq b { width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.md-search {
+  width: 300px;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #d4d8ea;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+}
+.md-search:focus { outline: 2px solid #2563eb; outline-offset: 1px; }
+.md-live { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 10.5px; font-style: normal; font-weight: 800; }
+.md-tl-bar { position: relative; height: 34px; overflow: hidden; border-radius: 10px; background: #f3f4fa; }
+.md-tl-bar > span { position: absolute; top: 0; bottom: 0; min-width: 2px; }
+.md-tl-ticks { position: relative; height: 16px; font-size: 10px; font-weight: 700; color: var(--ink-soft); }
+.md-tl-ticks > span { position: absolute; transform: translateX(-50%); }
+.md-help { padding: 10px 14px; border-radius: 14px; background: #eef2ff; color: #1e1b4b; font-size: 12.5px; font-weight: 600; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) {
-  .md-chip, .md-top, .md-ord { transition: none; }
-  .md-top:hover, .md-ord:hover, .md-chip:active { transform: none; }
+  .md-chip, .md-top, .md-ord, .md-zone { transition: none; }
+  .md-top:hover, .md-ord:hover, .md-zone:hover, .md-chip:active { transform: none; }
 }

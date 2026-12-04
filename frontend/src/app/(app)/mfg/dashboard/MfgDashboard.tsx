@@ -9,12 +9,12 @@ import { Select } from "@/components/dropdowns/Select";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
-import { Columns, Donut, Reveal } from "../../cims/stock-intel/IntelCharts";
+import { Columns, Donut, Legend, NoData, Reveal } from "../../cims/stock-intel/IntelCharts";
 import { KpiCard, Panel } from "../../cims/stock-intel/IntelPanel";
 import { n0, PartImg } from "../kanban/shared";
 import { deptOf, groupOf } from "../kanban/zoneKey";
-import { aggregate, hh, keep, LOSS_KINDS, mergeFacts, mergeOrders, MODE, tops, type Filter, type Mode, type MoveFact, type OeeRow, type OrderSum, type TimeFact } from "./facts";
-import { DetailTable, jumpTo, LossSection, NgSection, OeeSection, OrderSection, Section, StickyBar, TopSection, type Pick } from "./Insights";
+import { aggregate, hh, keep, LOSS_KINDS, mergeFacts, mergeOrders, mergeProblems, MODE, tops, zoneStats, type DaySum, type Filter, type Mode, type MoveFact, type OeeRow, type OrderSum, type Problem, type TimeFact } from "./facts";
+import { DetailTable, jumpTo, LossSection, NgSection, OeeSection, OrderSection, ProblemSection, Section, StickyBar, SummarySection, TopSection, ZoneSection, type Pick } from "./Insights";
 import "./mfgdash.css";
 
 // 📊 PRODUCTION › DASHBOARD (PLAN-production-floor.md S9 + PLAN-1205 T1, read-only)
@@ -56,23 +56,63 @@ type Overview = {
   oee: { all: OeeRow; zones: OeeRow[]; points: OeeRow[] };
   orders: OrderSum[];
   facts: { time: TimeFact[]; moves: MoveFact[] };
+  zoneOnline: Record<string, number>;
+  summary: { day: DaySum; prev: DaySum };
+  problems: Problem[];
 };
 type WCard = { cardId: number; no: number; total: number; kanbanCode: string; name: string; partId: number | null; partA: string | null; perBox: number; plannedStart: string | null; at: string | null; fg: number; ng: number; state: "WORK" | "WAIT" | "BUFFER" };
 type Detail = {
   detail: {
     point: { code: string; zone: string; name: string | null; kind: string };
     cards: WCard[];
-    state: { mode: Mode; since: string | null; reason: string | null; cardId: number | null };
+    state: { mode: Mode; since: string | null; reason: string | null; cardId: number | null; kind?: Mode }; // kind = logged kind (SETUP card RUN -> CHANGEOVER)
     serverNow: string;
     stats: { run: number; brk: number; repair: number; changeover: number; idle: number; fg: number; ng: number; boxes: number };
   };
   operator: { userId: string; name: string; position: string | null; since: string } | null;
-  logs: { id: number; kind: Mode; seconds: number; reason: string | null; at: string; kanbanCode: string; no: number | null; operatorName: string | null }[];
+  logs: { id: number; kind: Mode; seconds: number; reason: string | null; grp: string | null; start: string; at: string; kanbanCode: string; no: number | null; operatorName: string | null }[];
+  worked: { cardId: number; kanbanCode: string; name: string; partA: string | null; partId: number | null; no: number; total: number; perBox: number; fg: number; ng: number; runSec: number; firstAt: string | null; lastAt: string | null }[];
+  ng: { id: number; kanbanCode: string; partA: string | null; no: number; total: number; reason: string | null; grp: string | null; pcs: number; firstAt: string; lastAt: string; operatorName: string | null }[];
 };
+
+/** today's modes of one point as one bar (first segment .. now), hour ticks under it */
+function Timeline({ segs, now }: { segs: { key: string | number; start: number; end: number; kind: Mode; title: string }[]; now: number }) {
+  if (!segs.length) return <NoData text="วันนี้จุดนี้ยังไม่มีช่วงเวลาที่บันทึก (ยังไม่ได้กด RUN / พัก / ซ่อม)" />;
+  const t0 = Math.min(...segs.map((s) => s.start)), t1 = Math.max(now, ...segs.map((s) => s.end));
+  const span = Math.max(1, t1 - t0);
+  const at = (t: number) => `${((t - t0) / span) * 100}%`;
+  const step = span > 8 * 3600e3 ? 2 : 1;
+  const first = new Date(t0);
+  first.setMinutes(0, 0, 0);
+  const ticks: number[] = [];
+  for (let h = first.getTime() + 3600e3; h < t1; h += step * 3600e3) ticks.push(h);
+  return (
+    <div className="grid gap-1.5">
+      <div className="md-tl-bar" role="img" aria-label="ไทม์ไลน์สถานะวันนี้">
+        {segs.map((s) => (
+          <span key={s.key} title={s.title} style={{ left: at(s.start), width: `${((s.end - s.start) / span) * 100}%`, background: MODE[s.kind]?.color ?? "#94a3b8" }} />
+        ))}
+      </div>
+      <div className="md-tl-ticks">
+        {ticks.map((t) => (
+          <span key={t} style={{ left: at(t) }}>
+            {new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+          </span>
+        ))}
+      </div>
+      <Legend items={(["RUN", ...LOSS_KINDS] as Mode[]).map((m) => ({ label: `${m} · ${MODE[m].label}`, color: MODE[m].color }))} />
+    </div>
+  );
+}
 
 const fmt = (s: number) => [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
 const localDay = () => new Date().toLocaleDateString("sv-SE"); // yyyy-MM-dd of this device
 const effColor = (v: number) => (v >= 80 ? "#16a34a" : v >= 60 ? "#ca8a04" : "#dc2626");
+const prevDay = (d: string) => {
+  const x = new Date(`${d}T12:00:00`);
+  x.setDate(x.getDate() - 1);
+  return x.toLocaleDateString("sv-SE");
+};
 const hm = (s: string) => new Date(s).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** seconds since `since` by the SERVER clock (offRef = serverNow - device clock) · ticks itself every second */
@@ -121,7 +161,7 @@ const PointTile = memo(function PointTile({ p, href, offRef }: { p: PointRow; hr
           </small>
         </div>
       ) : (
-        <p className="md-job text-[12px] font-semibold text-ink-soft">ยังไม่ได้เริ่มการ์ดใด</p>
+        <p className="md-job text-[12px] font-semibold text-ink-soft">ตอนนี้ไม่มีการ์ดที่กำลังทำ</p>
       )}
       <div className="md-eff">
         <span>EFFICIENCY</span>
@@ -188,6 +228,21 @@ function PointDetail({ code, back }: { code: string; back: string }) {
   const eff = st && total ? Math.round((st.run / total) * 1000) / 10 : null;
   const mode = d?.state.mode ?? "IDLE";
   const pct = cur && cur.perBox ? Math.min(100, Math.round((cur.fg / cur.perBox) * 100)) : 0;
+  const worked = v?.worked ?? [];
+  const ngs = v?.ng ?? [];
+  const segs = useMemo(() => {
+    if (!v) return [];
+    const r: { key: string | number; start: number; end: number; kind: Mode; title: string }[] = v.logs.map((l) => ({
+      key: l.id,
+      start: Date.parse(l.start),
+      end: Date.parse(l.at),
+      kind: l.kind,
+      title: `${hm(l.start)}–${hm(l.at)} ${l.kind}${l.reason ? ` · ${l.reason}` : ""} · ${l.kanbanCode}${l.no ? ` #${l.no}` : ""}`,
+    }));
+    const st = v.detail.state;
+    if (st.since && st.mode !== "IDLE") r.push({ key: "now", start: Date.parse(st.since), end: Date.parse(v.detail.serverNow), kind: st.kind ?? st.mode, title: `${hm(st.since)}–ตอนนี้ ${st.kind ?? st.mode}${st.reason ? ` · ${st.reason}` : ""}` });
+    return r;
+  }, [v]);
   const slices = st
     ? [
         { key: "run", label: "RUN · ผลิต", value: Math.round(st.run / 60), color: MODE.RUN.color },
@@ -202,7 +257,7 @@ function PointDetail({ code, back }: { code: string; back: string }) {
     <PageBody className="md-gray md-partner kb">
       <div className="flex flex-wrap items-center gap-3">
         <Back href={back} />
-        <PageHeader icon="/icons/Dashboard.png" title={code} subtitle={d ? `ZONE ${d.point.zone}${d.point.name ? ` · ${d.point.name}` : ""} · ดูอย่างเดียว · อัพเดทสด` : "กำลังโหลด…"} />
+        <PageHeader icon="/icons/Dashboard.png" title={`POINT ${code}`} subtitle={d ? `ZONE ${d.point.zone}${d.point.name ? ` · ${d.point.name}` : ""} · สรุปงานของจุดนี้วันนี้ · ดูอย่างเดียว · อัพเดทสด` : "กำลังโหลด…"} />
       </div>
       {!d || !st ? (
         err ? <Empty>
@@ -215,6 +270,9 @@ function PointDetail({ code, back }: { code: string; back: string }) {
       ) : (
         <div className="flex flex-col gap-4">
           {err && <p className="kbb-warn" role="status">ข้อมูลอาจไม่ล่าสุด · เชื่อมต่อไม่ได้ ลองใหม่อัตโนมัติเมื่อมีการอัพเดท</p>}
+          <p className="md-help">
+            หน้านี้บอกว่าจุดงาน {code} วันนี้ <b>ใครทำ · ทำการ์ด / Kanban ไหน · ได้ FG / NG เท่าไร · NG เพราะอะไร · เสียเวลาช่วงไหน</b> (ข้อมูลจริงจากการกดที่หน้างาน)
+          </p>
           <div className="grid gap-4 lg:grid-cols-3">
             <Reveal>
               <div className="md-box" style={{ "--c": MODE[mode].color } as React.CSSProperties}>
@@ -269,7 +327,14 @@ function PointDetail({ code, back }: { code: string; back: string }) {
                     {cur.ng > 0 && <p className="text-[12px] font-bold text-danger">NG {n0(cur.ng)} ชิ้น</p>}
                   </>
                 ) : (
-                  <p className="text-[13px] font-semibold text-ink-soft">ยังไม่ได้เริ่มการ์ดใด</p>
+                  <p className="text-[13px] font-semibold text-ink-soft">
+                    ตอนนี้ไม่มีการ์ดที่กำลังทำ (พนักงานยังไม่ได้สแกนเริ่มการ์ดใบถัดไป)
+                    {v?.worked[0] ? (
+                      <span className="mt-1 block">
+                        การ์ดล่าสุด: <b className="font-mono">{v.worked[0].kanbanCode}</b> ใบ {v.worked[0].no}/{v.worked[0].total}
+                      </span>
+                    ) : null}
+                  </p>
                 )}
               </div>
             </Reveal>
@@ -284,18 +349,94 @@ function PointDetail({ code, back }: { code: string; back: string }) {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Reveal>
+              <Panel
+                title="การ์ดที่ทำวันนี้"
+                subtitle="Kanban / ชิ้นส่วน / FG / NG ของแต่ละใบที่จุดนี้ · ล่าสุดอยู่บน"
+                table={{ head: ["KANBAN", "PART A", "ใบ", "FG", "NG", "RUN MIN"], rows: worked.map((w) => [w.kanbanCode, w.partA ?? "-", `${w.no}/${w.total}`, w.fg, w.ng, Math.round(w.runSec / 60)]) }}
+              >
+                {worked.length === 0 ? (
+                  <Empty>วันนี้จุดนี้ยังไม่ได้ทำการ์ดใด · จะขึ้นเมื่อพนักงานสแกนการ์ดแล้วกด RUN / FG / NG</Empty>
+                ) : (
+                  <ul className="grid max-h-[380px] gap-2 overflow-auto">
+                    {worked.map((w) => (
+                      <li key={w.cardId} className={`md-li ${w.cardId === d.state.cardId ? "is-cur" : ""}`}>
+                        <span className="md-img">
+                          <PartImg partId={w.partId} className="size-full !text-lg" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <b className="block truncate font-mono">
+                            {w.kanbanCode} · ใบ {w.no}/{w.total}
+                          </b>
+                          <small className="block truncate text-ink-soft">{[w.partA ? `PART A ${w.partA}` : null, w.name].filter(Boolean).join(" · ")}</small>
+                          <small className="block text-ink-soft">
+                            {w.firstAt ? hm(w.firstAt) : "-"}–{w.lastAt ? hm(w.lastAt) : "-"} · RUN {n0(Math.round(w.runSec / 60))} นาที
+                          </small>
+                        </span>
+                        <span className="ml-auto text-right font-mono text-[12px] font-extrabold">
+                          <span className="block text-[#16a34a]">FG {n0(w.fg)}</span>
+                          <span className="block" style={{ color: w.ng ? "#db2777" : undefined }}>
+                            NG {n0(w.ng)}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+            </Reveal>
+            <Reveal i={1}>
+              <Panel
+                title="NG วันนี้"
+                subtitle="ชิ้นเสียแยกตามการ์ด / สาเหตุ / พนักงาน"
+                table={{ head: ["เวลา", "KANBAN", "ใบ", "สาเหตุ", "PCS", "พนักงาน"], rows: ngs.map((x) => [hm(x.lastAt), x.kanbanCode, `${x.no}/${x.total}`, x.reason ?? "ไม่ระบุสาเหตุ", x.pcs, x.operatorName ?? "-"]) }}
+              >
+                {ngs.length === 0 ? (
+                  <Empty>วันนี้จุดนี้ยังไม่มี NG</Empty>
+                ) : (
+                  <ul className="grid max-h-[380px] gap-2 overflow-auto">
+                    {ngs.map((x) => (
+                      <li key={x.id} className="md-li">
+                        <span className="min-w-0 flex-1">
+                          <b className="block truncate">
+                            {x.reason ?? "ไม่ระบุสาเหตุ"}
+                            {x.grp ? <small className="ml-1 text-ink-soft">{x.grp}</small> : null}
+                          </b>
+                          <small className="block truncate text-ink-soft">
+                            <span className="font-mono">{x.kanbanCode}</span> ใบ {x.no}/{x.total}
+                            {x.partA ? ` · ${x.partA}` : ""} · {hm(x.firstAt)}
+                            {x.lastAt !== x.firstAt ? `–${hm(x.lastAt)}` : ""}
+                            {x.operatorName ? ` · ${x.operatorName}` : ""}
+                          </small>
+                        </span>
+                        <b className="ml-auto font-mono text-[13px] text-[#db2777]">{n0(x.pcs)} PCS</b>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+            </Reveal>
+          </div>
+
+          <Reveal>
+            <Panel title="TIMELINE วันนี้" subtitle="สถานะของจุดนี้ตามเวลา · ชี้ที่แถบเพื่อดูรายละเอียด">
+              <Timeline segs={segs} now={Date.parse(d.serverNow)} />
+            </Panel>
+          </Reveal>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Reveal>
               <Panel title="สัดส่วนเวลาวันนี้" subtitle="นาที · RUN / BREAK / REPAIR / CHANGEOVER / IDLE">
                 <Donut slices={slices} title="TOTAL" unit="MIN" />
               </Panel>
             </Reveal>
             <Reveal i={1}>
               <Panel
-                title="การ์ดของจุดนี้"
-                subtitle="รอผลิต / กำลังผลิต / รอสั่งผลิต"
+                title="การ์ดที่รอที่จุดนี้"
+                subtitle="คิวงานตอนนี้: รอผลิต / กำลังผลิต / รอสั่งผลิต"
                 table={{ head: ["KANBAN", "ใบ", "PCS", "สถานะ"], rows: d.cards.map((c) => [c.kanbanCode, `${c.no}/${c.total}`, `${c.fg}/${c.perBox}`, c.state === "WORK" ? (c.fg > 0 ? "กำลังผลิต" : "รอผลิต") : "รอสั่งผลิต"]) }}
               >
                 {d.cards.length === 0 ? (
-                  <Empty>ไม่มีการ์ดที่จุดนี้</Empty>
+                  <Empty>ตอนนี้ไม่มีการ์ดรอที่จุดนี้</Empty>
                 ) : (
                   <ul className="grid gap-2">
                     {d.cards.map((c) => (
@@ -317,7 +458,7 @@ function PointDetail({ code, back }: { code: string; back: string }) {
           <Reveal>
             <Panel
               title="LOG วันนี้"
-              subtitle="40 รายการล่าสุด · ล่าสุดอยู่บน"
+              subtitle="ทุกช่วงสถานะวันนี้ · ล่าสุดอยู่บน"
               bodyClass="p-0"
               table={{ head: ["เวลา", "สถานะ", "วินาที", "KANBAN", "พนักงาน"], rows: (v?.logs ?? []).map((l) => [hm(l.at), l.kind, l.seconds, l.kanbanCode, l.operatorName ?? "-"]) }}
             >
@@ -343,6 +484,7 @@ function PointDetail({ code, back }: { code: string; back: string }) {
                             <span className="md-dot" style={{ background: MODE[l.kind]?.color }} />
                             {MODE[l.kind]?.label ?? l.kind}
                             {l.reason ? ` · ${l.reason}` : ""}
+                            {l.grp ? ` (${l.grp})` : ""}
                           </td>
                           <td className="font-mono">{fmt(l.seconds)}</td>
                           <td className="font-mono">
@@ -377,6 +519,9 @@ function mergeOverview(prev: Overview | null, r: Overview): Overview {
     hours: keep(prev.hours, r.hours),
     split: keep(prev.split, r.split),
     zones: keep(prev.zones, r.zones),
+    zoneOnline: keep(prev.zoneOnline, r.zoneOnline),
+    summary: keep(prev.summary, r.summary),
+    problems: mergeProblems(prev.problems, r.problems),
   };
   return (Object.keys(next) as (keyof Overview)[]).every((k) => k === "serverNow" || next[k] === prev[k]) ? prev : next;
 }
@@ -480,6 +625,8 @@ export default function MfgDashboard() {
     if (filter.zone) return { row: data.oee.zones.find((z) => z.key === filter.zone) ?? null, label: `ZONE ${filter.zone}` };
     return { row: data.oee.all, label: "ทั้งโรงงาน" };
   }, [data, filter.point, filter.zone]);
+  const allPts = useMemo(() => (facts ? aggregate(facts.time, facts.moves, {}).points : []), [facts]);
+  const zstats = useMemo(() => (data ? zoneStats(allPts, data.oee.zones, data.oee.points, data.zoneOnline) : []), [data, allPts]);
   const oeePoints = useMemo(() => (data ? data.oee.points.filter((p) => !filter.zone || p.zone === filter.zone) : []), [data, filter.zone]);
 
   const chips = useMemo(() => {
@@ -527,6 +674,10 @@ export default function MfgDashboard() {
           {err && <p className="kbb-warn" role="status">ข้อมูลอาจไม่ล่าสุด · เชื่อมต่อไม่ได้ ลองใหม่อัตโนมัติเมื่อมีการอัพเดท</p>}
           <StickyBar chips={chips} onClear={clearAll} />
 
+          <Section id="summary" title={date ? "DAY SUMMARY" : "TODAY SUMMARY"} hint="ตัวเลขสรุปสำหรับผู้บริหาร · ทั้งโรงงาน เทียบกับวันก่อนหน้า (ไม่ขึ้นกับตัวกรอง)">
+            <SummarySection day={data.summary.day} prev={data.summary.prev} dayLabel={date ? date : "TODAY"} prevLabel={date ? prevDay(date) : "YESTERDAY"} />
+          </Section>
+
           <Section id="kpi" title="OVERVIEW" hint={anyFilter ? "ตัวเลขตามตัวกรองที่เลือก" : "ทั้งโรงงาน"}>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
               <KpiCard i={0} label="POINTS ONLINE" value={k.pointsOnline} total={k.pointsTotal} totalLabel="POINTS" tone="success" hint="จุดงานที่มีพนักงานสแกนบัตรอยู่" onClick={() => jumpTo("points", reduce)} />
@@ -559,12 +710,20 @@ export default function MfgDashboard() {
             <OeeSection scope={oeeScope.row} scopeLabel={oeeScope.label} zones={data.oee.zones} points={oeePoints} filter={filter} pick={pick} onZone={setZone} />
           </Section>
 
+          <Section id="zones" title="ZONE EFFICIENCY" hint="ประสิทธิภาพแต่ละ ZONE ทั้งวัน · กดการ์ดเพื่อกรองทั้งหน้าด้วย ZONE นั้น">
+            <ZoneSection zones={zstats} active={filter.zone ?? null} onZone={setZone} />
+          </Section>
+
           <Section id="loss" title="LOSS TIME" hint="เวลาที่ไม่ได้ผลิต แยกตามกลุ่ม OEE / สาเหตุ / จุดงาน × ชั่วโมง">
             <LossSection kinds={a.kinds} lossGroup={a.lossGroup} lossReason={a.lossReason} reasonGroup={a.reasonGroup} points={a.points} filter={filter} pick={pick} />
           </Section>
 
           <Section id="ng" title="NG" hint="ชิ้นงานเสียตามสาเหตุ / ชั่วโมง / Kanban">
             <NgSection ngGroup={a.ngGroup} ngReason={a.ngReason} reasonGroup={a.reasonGroup} ngH={a.ngH} ngOrder={a.ngOrder} orderName={orderOf} filter={filter} pick={pick} />
+          </Section>
+
+          <Section id="problems" title="PROBLEMS" hint="รายการปัญหาทีละครั้ง: จุดงาน เวลา Kanban การ์ด สาเหตุ ระยะเวลา / จำนวน NG · ตามตัวกรองเดียวกับกราฟ">
+            <ProblemSection items={data.problems} filter={filter} pick={pick} />
           </Section>
 
           <Section id="top" title="TOP 5" hint="ดีที่สุด / แย่ที่สุด · กดเพื่อกรอง">
