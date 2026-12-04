@@ -69,4 +69,17 @@ public class MfgDashboardRulesTests
         Assert.Equal("ไม่มีปัญหาที่บันทึกไว้", Why(Day.AddHours(9), null, Day.AddHours(8), false, 50, [], []));
         Assert.Equal("ผลิตครบ ไม่มีปัญหาที่บันทึกไว้", Why(Day.AddHours(9), Day.AddHours(8), Day.AddHours(8).AddMinutes(5), true, 0, [], []));
     }
+
+    [Fact]
+    public void Reliability_averages_repair_and_run_time_per_breakdown_and_is_null_without_one()
+    {
+        // RUN 6 h, 3 repairs totalling 45 min -> MTTR 15 min, MTBF 2 h
+        var r = Reliability(6 * 3600, 45 * 60, 3);
+        Assert.Equal(15 * 60, r.MttrSec);
+        Assert.Equal(2 * 3600, r.MtbfSec);
+        Assert.Equal(3, r.Failures);
+        var none = Reliability(6 * 3600, 0, 0);
+        Assert.Null(none.MttrSec);
+        Assert.Null(none.MtbfSec);
+    }
 }

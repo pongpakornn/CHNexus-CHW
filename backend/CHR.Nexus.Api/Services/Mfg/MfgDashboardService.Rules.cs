@@ -40,6 +40,12 @@ public static class MfgDashRules
         }
     }
 
+    public sealed record Reliab(long? MttrSec, long? MtbfSec, int Failures);
+
+    /// <summary>MTTR = REPAIR time / repairs · MTBF = RUN time / repairs (both null with no repair: no breakdown = nothing to average)</summary>
+    public static Reliab Reliability(long runSec, long repairSec, int repairs) =>
+        repairs <= 0 ? new(null, null, 0) : new(repairSec / repairs, runSec / repairs, repairs);
+
     public sealed record LossItem(string Kind, string Group, string Reason, long Sec);
     public sealed record NgItem(string Group, string Reason, long Pcs);
 

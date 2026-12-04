@@ -58,6 +58,16 @@ public sealed class KanbanController : AppController
         catch (Exception ex) { return Fail(ex, "โหลด KANBAN BOARD ไม่สำเร็จ"); }
     }
 
+    // KANBAN BOARD card click: part + every step FG / NG + NG reasons (read-only, same right as the board)
+    [HttpGet("board/cards/{id:int}")]
+    public IActionResult BoardCard(int id)
+    {
+        if (Guard(MView || Me?.CanViewKanbanBoard == true) is { } g) return g;
+        if (!DbSchema.HasStationFloor) return Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน");
+        try { return _svc.BoardCard(id) is { } r ? Ok(r) : Fail("ไม่พบการ์ดใบนี้ (อาจถูกลบไปแล้ว)"); }
+        catch (Exception ex) { return Fail(ex, "โหลดรายละเอียดการ์ดไม่สำเร็จ"); }
+    }
+
     // ---------------------------------------------------------------- KANBAN MANAGEMENT
     // part list for the form (PART A / PART NO / Product Name typeahead · filtered by the picked customer on screen)
     [HttpGet("parts")]

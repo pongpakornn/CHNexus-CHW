@@ -152,6 +152,18 @@ export function Rise({ i = 0, className, children }: { i?: number; className?: s
   );
 }
 
+/** KANBAN TYPE SETUP (script 135): สั่ง Setup เครื่องจักร · its workstation time counts as CHANGEOVER, no FG stock */
+export const SETUP_TYPE = "SETUP";
+/** KANBAN TYPE pill: PRODUCTION blue · WITHDRAWAL amber · SETUP violet */
+export function TypePill({ type, name, className = "" }: { type: string; name?: string; className?: string }) {
+  const setup = type === SETUP_TYPE;
+  return (
+    <span className={`kb-pill ${type === "WITHDRAWAL" ? "is-warn" : setup ? "" : "is-blue"} ${className}`} style={setup ? { color: "#6d28d9", background: "#ede9fe" } : undefined}>
+      {name ?? (setup ? "SETUP" : type)}
+    </span>
+  );
+}
+
 /** status pill: พร้อมใช้งาน / ยังไม่พร้อมใช้งาน */
 export function ReadyPill({ ready }: { ready: boolean }) {
   return (

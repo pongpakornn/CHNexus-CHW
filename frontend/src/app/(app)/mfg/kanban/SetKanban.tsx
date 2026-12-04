@@ -14,7 +14,7 @@ import { useDebounced } from "@/lib/useDebounced";
 import { FlowPreview } from "./FlowPreview";
 import { PartDocs } from "./PartDocs";
 import { describe, FormulaModal } from "./FormulaModal";
-import { FlowChips, FlowEditor, formulaOf, isReady, KanbanCard, n0, PartImg, ReadyPill, Rise, useKanbanData, useParts, useRun, type Kanban, type KanbanData, type Part, type Step } from "./shared";
+import { FlowChips, FlowEditor, formulaOf, isReady, KanbanCard, n0, PartImg, ReadyPill, Rise, TypePill, useKanbanData, useParts, useRun, type Kanban, type KanbanData, type Part, type Step } from "./shared";
 
 // 🧩 KANBAN › KANBAN MANAGEMENT
 //   step 1: form (part picture left · job data · card preview like the Pick List) -> SAVE = Set Flow pops up right away
@@ -458,7 +458,7 @@ export default function SetKanban() {
                           <td className="text-center">{i + 1}</td>
                           <td>
                             <b className="block whitespace-nowrap font-mono">{k.code}</b>
-                            <span className={`kb-pill mt-1 ${k.kanbanType === "WITHDRAWAL" ? "is-warn" : "is-blue"}`}>{typeName(k.kanbanType)}</span>
+                            <TypePill type={k.kanbanType} name={typeName(k.kanbanType)} className="mt-1" />
                           </td>
                           <td className="text-left">
                             <span className="inline-flex items-center gap-2">

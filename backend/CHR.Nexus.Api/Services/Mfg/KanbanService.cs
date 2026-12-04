@@ -38,7 +38,7 @@ public sealed class KanbanRow
     public List<KStep> Steps { get; set; } = new();
     /// <summary>current STORE-SUB stock of the part (script 116 replaces the line-side store qty) · null = part not in STORE-SUB</summary>
     public decimal? SubQty { get; set; }
-    /// <summary>Kanban.KanbanTypes code (script 117): PRODUCTION (สั่งผลิต) / WITHDRAWAL (สั่งเบิก)</summary>
+    /// <summary>Kanban.KanbanTypes code (script 117): PRODUCTION (สั่งผลิต) / WITHDRAWAL (สั่งเบิก) / SETUP (สั่ง Setup เครื่องจักร, script 135)</summary>
     public string KanbanType { get; set; }
 }
 
@@ -352,7 +352,7 @@ public sealed partial class KanbanService
         return got;
     }
 
-    /// <summary>manual ADD (scanTxId null) or a STORE-FG OUT scan (KanbanAccumService) · returns pieces AUTO-received, -1 = this scan was already added</summary>
+    /// <summary>manual ADD (scanTxId null) or a STORE-FG OUT scan (KanbanAccumService) · returns pieces AUTO-received, -1 = this scan was already added (or the Kanban is SETUP)</summary>
     public int AddScan(int id, int qty, string refNo, string uid, int? scanTxId = null)
     {
         using var c = Conn();
@@ -362,8 +362,11 @@ public sealed partial class KanbanService
         if (scanTxId == null)
             c.Execute("INSERT INTO Kanban.Scans (KanbanID, Qty, RefNo, CreatedBy) VALUES (@id, @qty, @refNo, @uid)", new { id, qty, refNo, uid }, tx);
         else if (c.Execute(@"INSERT INTO Kanban.Scans (KanbanID, Qty, RefNo, CreatedBy, Source, ScanTransactionID) SELECT @id, @qty, @refNo, @uid, 'SCAN', @scanTxId
-                             WHERE NOT EXISTS (SELECT 1 FROM Kanban.Scans WHERE ScanTransactionID = @scanTxId AND KanbanID = @id)", new { id, qty, refNo, uid, scanTxId }, tx) == 0)
-            return -1;   // tx disposed = rolled back (nothing written)
+                             WHERE NOT EXISTS (SELECT 1 FROM Kanban.Scans WHERE ScanTransactionID = @scanTxId AND KanbanID = @id)"
+                             // script 135: a SETUP Kanban (สั่ง Setup เครื่องจักร) makes no finished goods -> STORE-FG scans never add to it
+                             + (DbSchema.HasKanbanType ? " AND NOT EXISTS (SELECT 1 FROM Kanban.Kanbans WHERE KanbanID = @id AND KanbanType = N'SETUP')" : ""),
+                             new { id, qty, refNo, uid, scanTxId }, tx) == 0)
+            return -1;   // already added / SETUP · tx disposed = rolled back (nothing written)
         int got = AutoReceive(c, tx, id, uid);
         tx.Commit();
         return got;
