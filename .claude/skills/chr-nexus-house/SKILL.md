@@ -91,5 +91,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - PRODUCT STRUCTURE (BOM) = one BOM per part (Bom.Products) + ordered ROUTING steps (Kanban type, machine, steel, PART B, process, WIP/FG, condition, detail lines); "ROUTING" is the MES name นนท์ chose for "Setup BOM". Customer + PART A / PART NO / PART NAME pickers copy Kanban Management (SetKanban).
 - Moving a file (`git mv`) shows as a rename (R): the .56 copy list must include renames (`--diff-filter=AMR`) or the deploy build fails with "Module not found" (happened 2026-12-06).
 
+- BOM is the single source of how a part is made: PRODUCTION ORDER (pp/orders) RELEASE builds hidden Kanban masters `BOM{id}-PI` / `-PW{seq}` (Kanbans.BomID) + cards from ROUTING; never ask users to hand-build Kanbans for BOM parts, and block manual edits of BomID masters.
+- Dapper SQL pieces: a `{x}` inside a plain `@"..."` (inside a ternary of a `$@` string) is NOT interpolated -> real-DB smoke every new query before release.
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
