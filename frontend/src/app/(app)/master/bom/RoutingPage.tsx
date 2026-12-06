@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Select } from "@/components/dropdowns/Select";
@@ -12,6 +12,7 @@ import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { Field } from "@/app/(app)/mfg/planning/PlanUi";
 import { api } from "@/lib/api";
+import { useDebounced } from "@/lib/useDebounced";
 
 type Line = { k: number; detail: string };
 type Step = {
@@ -26,7 +27,24 @@ type Step = {
   condition: string;
   remark: string;
   lines: Line[];
+  // PW (WITHDRAWAL): what is withdrawn · PI / SETUP: machine type, zone, station (all optional: an old API may not send them)
+  withdrawKind: string;
+  itemPartId: string;
+  itemLabel: string;
+  packSize: number;
+  motherCoil: string;
+  coilNo: string;
+  qty: string;
+  qtyMode: "STD" | "CUSTOM";
+  machineType: string;
+  zoneId: string;
+  stationId: string;
 };
+type Item = { partId: number; code: string; name: string | null; packSize: number | null; unit: string | null };
+type Coil = { coilNo: string; motherCoil: string | null; weightKg: number | null; status: string | null };
+const KINDS = ["MAT", "COMPONENT", "SUB", "FG"] as const;
+const isPW = (t: string) => t === "WITHDRAWAL";
+const isPI = (t: string) => t === "PRODUCTION" || t === "SETUP";
 type Routing = {
   head: {
     id: number;
@@ -35,6 +53,9 @@ type Routing = {
     partA: string | null;
     partNo: string | null;
     partName: string | null;
+    perBox?: number | null;
+    packSize?: number | null;
+    finalId?: number | null;
   };
   steps: {
     id: number;
@@ -47,11 +68,27 @@ type Routing = {
     output: string | null;
     condition: string | null;
     remark: string | null;
+    withdrawKind?: string | null;
+    itemPartId?: number | null;
+    itemCode?: string | null;
+    itemName?: string | null;
+    packSize?: number | null;
+    motherCoil?: string | null;
+    coilNo?: string | null;
+    qty?: number | null;
+    qtyMode?: string | null;
+    machineType?: string | null;
+    zoneId?: number | null;
+    stationId?: number | null;
     lines: { id: number; seqNo: number; detail: string }[];
   }[];
   options: {
     kanbanTypes: { code: string; name: string }[];
-    machines: { code: string; name: string }[];
+    machines: { code: string; name: string; type?: string | null; setupMin?: number | null; zone?: string | null }[];
+    machineTypes?: string[];
+    zones?: { id: number; code: string; name: string | null }[];
+    stations?: { id: number; zoneId: number; code: string; name: string | null; machineCode: string | null }[];
+    finals?: { id: number; code: string; name: string | null; type?: string | null }[];
   };
 };
 
@@ -62,6 +99,9 @@ export function RoutingPage({ id }: { id: number }) {
   const toast = useToast();
   const { confirm } = useDialogs();
   const [data, setData] = useState<Routing | null>(null);
+  const [perBox, setPerBox] = useState("");
+  const [finalId, setFinalId] = useState("");
+  const [coils, setCoils] = useState<Record<string, Coil[]>>({});
   const [steps, setSteps] = useState<Step[]>([]);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,12 +120,32 @@ export function RoutingPage({ id }: { id: number }) {
     condition: "",
     remark: "",
     lines: [],
+    withdrawKind: "",
+    itemPartId: "",
+    itemLabel: "",
+    packSize: 0,
+    motherCoil: "",
+    coilNo: "",
+    qty: "",
+    qtyMode: "STD",
+    machineType: "",
+    zoneId: "",
+    stationId: "",
   });
+  const loadCoils = useCallback((partId: string) => {
+    if (!partId) return;
+    api<Coil[]>("/master/bom/coils", { query: { partId } })
+      .then((c) => setCoils((o) => ({ ...o, [partId]: c })))
+      .catch(() => setCoils((o) => ({ ...o, [partId]: [] })));
+  }, []);
 
   useEffect(() => {
     api<Routing>(`/master/bom/${id}/routing`)
       .then((r) => {
         setData(r);
+        setPerBox(r.head.perBox ? String(r.head.perBox) : "");
+        setFinalId(r.head.finalId ? String(r.head.finalId) : "");
+        for (const s of r.steps) if (s.withdrawKind === "MAT" && s.itemPartId) loadCoils(String(s.itemPartId));
         setSteps(
           r.steps.map((s) => ({
             k: nk(),
@@ -99,6 +159,17 @@ export function RoutingPage({ id }: { id: number }) {
             condition: s.condition ?? "",
             remark: s.remark ?? "",
             lines: s.lines.map((l) => ({ k: nk(), detail: l.detail })),
+            withdrawKind: s.withdrawKind ?? "",
+            itemPartId: s.itemPartId ? String(s.itemPartId) : "",
+            itemLabel: [s.itemCode ?? s.material ?? s.partB, s.itemName].filter(Boolean).join(" · "),
+            packSize: s.packSize ?? 0,
+            motherCoil: s.motherCoil ?? "",
+            coilNo: s.coilNo ?? "",
+            qty: s.qty != null ? String(s.qty) : "",
+            qtyMode: s.qtyMode === "CUSTOM" ? "CUSTOM" : "STD",
+            machineType: s.machineType ?? "",
+            zoneId: s.zoneId ? String(s.zoneId) : "",
+            stationId: s.stationId ? String(s.stationId) : "",
           })),
         );
       })
@@ -108,6 +179,20 @@ export function RoutingPage({ id }: { id: number }) {
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+  const zoneOpts = useMemo(() => [{ value: "", label: "- ไม่ระบุ -" }, ...(data?.options.zones ?? []).map((z) => ({ value: String(z.id), label: z.name ? `${z.code} · ${z.name}` : z.code }))], [data]);
+  const finalOpts = useMemo(() => [{ value: "", label: "- ไม่ระบุ -" }, ...(data?.options.finals ?? []).map((x) => ({ value: String(x.id), label: x.name ? `${x.code} · ${x.name}` : x.code }))], [data]);
+  const typeOptsM = useMemo(() => {
+    const t = data?.options.machineTypes ?? [...new Set((data?.options.machines ?? []).map((m) => m.type).filter((x): x is string => !!x))];
+    return [{ value: "", label: "- ทั้งหมด -" }, ...t.map((x) => ({ value: x, label: x }))];
+  }, [data]);
+  const stationOpts = (zoneId: string) => [{ value: "", label: "- ไม่ระบุ -" }, ...(data?.options.stations ?? []).filter((x) => String(x.zoneId) === zoneId).map((x) => ({ value: String(x.id), label: x.name ? `${x.code} · ${x.name}` : x.code }))];
+  const machOptsOf = (type: string) => (data?.options.machines ?? []).filter((m) => !type || m.type === type).map((m) => ({ value: m.code, label: m.code, sub: m.name }));
+  // pick a machine: fill its type, preselect its station (and the station's zone)
+  const pickMachine = (k: number, code: string) => {
+    const m = data?.options.machines.find((x) => x.code === code);
+    const st = data?.options.stations?.find((x) => x.machineCode === code);
+    edit(k, { machine: code, ...(m?.type ? { machineType: m.type } : {}), ...(st ? { zoneId: String(st.zoneId), stationId: String(st.id) } : {}) });
+  };
 
   const typeOpts = useMemo(
     () => [
@@ -119,16 +204,6 @@ export function RoutingPage({ id }: { id: number }) {
     ],
     [data],
   );
-  const machOpts = useMemo(
-    () =>
-      (data?.options.machines ?? []).map((m) => ({
-        value: m.code,
-        label: m.code,
-        sub: m.name,
-      })),
-    [data],
-  );
-
   const edit = (k: number, p: Partial<Step>, touch = true) => {
     setSteps((o) => o.map((s) => (s.k === k ? { ...s, ...p } : s)));
     if (touch) setDirty(true);
@@ -170,7 +245,18 @@ export function RoutingPage({ id }: { id: number }) {
     setBusy(true);
     try {
       const body = {
+        perBox: perBox ? Number(perBox) : null,
+        finalId: finalId ? Number(finalId) : null,
         steps: steps.map((s) => ({
+          withdrawKind: isPW(s.kanbanType) ? s.withdrawKind || null : null,
+          itemPartId: isPW(s.kanbanType) && s.itemPartId ? Number(s.itemPartId) : null,
+          motherCoil: isPW(s.kanbanType) && s.withdrawKind === "MAT" ? s.motherCoil || null : null,
+          coilNo: isPW(s.kanbanType) && s.withdrawKind === "MAT" ? s.coilNo || null : null,
+          qty: isPW(s.kanbanType) && s.withdrawKind !== "MAT" && s.qtyMode === "CUSTOM" && s.qty ? Number(s.qty) : null,
+          qtyMode: isPW(s.kanbanType) && s.withdrawKind !== "MAT" ? s.qtyMode : null,
+          machineType: isPI(s.kanbanType) ? s.machineType || null : null,
+          zoneId: (isPI(s.kanbanType) || isPW(s.kanbanType)) && s.zoneId ? Number(s.zoneId) : null,
+          stationId: (isPI(s.kanbanType) || isPW(s.kanbanType)) && s.stationId ? Number(s.stationId) : null,
           kanbanType: s.kanbanType,
           machine: s.machine.trim(),
           material: s.material.trim(),
@@ -265,6 +351,29 @@ export function RoutingPage({ id }: { id: number }) {
                     {h.customer}
                   </span>
                 )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="PER BOX (PCS)">
+                  <input
+                    className="field font-mono"
+                    inputMode="numeric"
+                    readOnly={ro}
+                    value={perBox}
+                    placeholder={h?.packSize ? `PACK SIZE ${h.packSize}` : "PACK SIZE"}
+                    onChange={(e) => {
+                      setPerBox(e.target.value.replace(/\D/g, "").slice(0, 6));
+                      setDirty(true);
+                    }}
+                  />
+                </Field>
+                <Field label="FINAL">
+                  {ro ? (
+                    <input className="field" readOnly value={finalOpts.find((o) => o.value === finalId)?.label ?? "-"} />
+                  ) : (
+                    <Select ariaLabel="FINAL" value={finalId} onChange={(v) => { setFinalId(v); setDirty(true); }} options={finalOpts} />
+                  )}
+                </Field>
               </div>
 
               {steps.length === 0 && (
@@ -388,41 +497,127 @@ export function RoutingPage({ id }: { id: number }) {
                                 />
                               )}
                             </Field>
-                            <Field label="MACHINE">
-                              <ComboBox
-                                ariaLabel="MACHINE"
-                                value={s.machine}
-                                onChange={(v) => edit(s.k, { machine: v })}
-                                options={machOpts}
-                                disabled={ro}
-                                free={(t) => t.trim() || null}
-                                placeholder="เลือกหรือพิมพ์เครื่องจักร"
-                                mono
-                              />
-                            </Field>
-                            <Field label="MATERIAL">
-                              <input
-                                className="field"
-                                readOnly={ro}
-                                value={s.material}
-                                maxLength={100}
-                                onChange={(e) =>
-                                  edit(s.k, { material: e.target.value })
-                                }
-                                placeholder="เหล็ก (รหัสหรือชื่อ)"
-                              />
-                            </Field>
-                            <Field label="PART B">
-                              <input
-                                className="field"
-                                readOnly={ro}
-                                value={s.partB}
-                                maxLength={100}
-                                onChange={(e) =>
-                                  edit(s.k, { partB: e.target.value })
-                                }
-                              />
-                            </Field>
+                            {isPW(s.kanbanType) && (
+                              <>
+                                <Field label="WITHDRAW">
+                                  <div className="inline-flex w-fit flex-wrap overflow-hidden rounded-lg border border-line" role="group" aria-label="WITHDRAW">
+                                    {KINDS.map((o) => (
+                                      <button
+                                        key={o}
+                                        type="button"
+                                        disabled={ro}
+                                        aria-pressed={s.withdrawKind === o}
+                                        onClick={() => s.withdrawKind !== o && edit(s.k, { withdrawKind: o, itemPartId: "", itemLabel: "", packSize: 0, motherCoil: "", coilNo: "", qty: "", qtyMode: "STD" })}
+                                        className={`px-3 py-1.5 text-xs font-extrabold transition-colors ${s.withdrawKind === o ? "bg-accent text-white" : "bg-surface text-ink-soft hover:bg-surface-2"}`}
+                                      >
+                                        {o}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </Field>
+                                <Field label="ITEM">
+                                  {s.withdrawKind ? (
+                                    <ItemPicker
+                                      kind={s.withdrawKind}
+                                      label={s.itemLabel}
+                                      disabled={ro}
+                                      onPick={(it) => {
+                                        edit(s.k, { itemPartId: String(it.partId), itemLabel: [it.code, it.name].filter(Boolean).join(" · "), packSize: it.packSize ?? 0, motherCoil: "", coilNo: "", ...(s.withdrawKind === "MAT" ? { material: it.code, partB: "" } : { partB: it.code, material: "" }) });
+                                        if (s.withdrawKind === "MAT") loadCoils(String(it.partId));
+                                      }}
+                                    />
+                                  ) : (
+                                    <input className="field" readOnly placeholder="เลือกประเภทที่เบิกก่อน" />
+                                  )}
+                                </Field>
+                                {s.withdrawKind === "MAT" && s.itemPartId && (
+                                  <CoilFields
+                                    coils={coils[s.itemPartId]}
+                                    mother={s.motherCoil}
+                                    coil={s.coilNo}
+                                    ro={ro}
+                                    onChange={(p) => edit(s.k, p)}
+                                  />
+                                )}
+                                {s.withdrawKind && s.withdrawKind !== "MAT" && (
+                                  <>
+                                    <Field label="QTY MODE">
+                                      <div className="inline-flex w-fit overflow-hidden rounded-lg border border-line" role="group" aria-label="QTY MODE">
+                                        {(["STD", "CUSTOM"] as const).map((o) => (
+                                          <button key={o} type="button" disabled={ro} aria-pressed={s.qtyMode === o} onClick={() => edit(s.k, { qtyMode: o })} className={`px-4 py-1.5 text-xs font-extrabold transition-colors ${s.qtyMode === o ? "bg-accent text-white" : "bg-surface text-ink-soft hover:bg-surface-2"}`}>
+                                            {o}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </Field>
+                                    <Field label="QTY" note={s.qtyMode === "STD" ? "STD = PACK SIZE ของรายการ" : undefined}>
+                                      {s.qtyMode === "STD" ? (
+                                        <input className="field font-mono" readOnly value={s.packSize ? String(s.packSize) : "-"} />
+                                      ) : (
+                                        <input className="field font-mono" inputMode="decimal" readOnly={ro} value={s.qty} onChange={(e) => edit(s.k, { qty: e.target.value.replace(/[^\d.]/g, "").slice(0, 10) })} />
+                                      )}
+                                    </Field>
+                                  </>
+                                )}
+                              </>
+                            )}
+                            {isPI(s.kanbanType) && (
+                              <>
+                                <Field label="MACHINE TYPE">
+                                  {ro ? (
+                                    <input className="field" readOnly value={s.machineType || "-"} />
+                                  ) : (
+                                    <Select ariaLabel="MACHINE TYPE" value={s.machineType} onChange={(v) => edit(s.k, { machineType: v })} options={typeOptsM} />
+                                  )}
+                                </Field>
+                                <Field label="MACHINE">
+                                  <ComboBox
+                                    ariaLabel="MACHINE"
+                                    value={s.machine}
+                                    onChange={(v) => pickMachine(s.k, v)}
+                                    options={machOptsOf(s.machineType)}
+                                    disabled={ro}
+                                    free={(t) => t.trim() || null}
+                                    placeholder="เลือกหรือพิมพ์เครื่องจักร"
+                                    mono
+                                  />
+                                </Field>
+                                <Field label="STD SETUP TIME (MIN.)">
+                                  <input className="field font-mono" readOnly value={data.options.machines.find((m) => m.code === s.machine)?.setupMin ?? "-"} />
+                                </Field>
+                              </>
+                            )}
+                            {(isPI(s.kanbanType) || isPW(s.kanbanType)) && (
+                              <>
+                                <Field label="ZONE">
+                                  {ro ? (
+                                    <input className="field" readOnly value={zoneOpts.find((o) => o.value === s.zoneId)?.label ?? "-"} />
+                                  ) : (
+                                    <Select ariaLabel="ZONE" value={s.zoneId} onChange={(v) => edit(s.k, { zoneId: v, stationId: "" })} options={zoneOpts} />
+                                  )}
+                                </Field>
+                                <Field label="STATION">
+                                  {ro ? (
+                                    <input className="field" readOnly value={stationOpts(s.zoneId).find((o) => o.value === s.stationId)?.label ?? "-"} />
+                                  ) : (
+                                    <Select ariaLabel="STATION" value={s.stationId} onChange={(v) => edit(s.k, { stationId: v })} options={stationOpts(s.zoneId)} />
+                                  )}
+                                </Field>
+                              </>
+                            )}
+                            {!isPW(s.kanbanType) && !isPI(s.kanbanType) && (
+                              <>
+                                <Field label="MACHINE">
+                                  <ComboBox ariaLabel="MACHINE" value={s.machine} onChange={(v) => edit(s.k, { machine: v })} options={machOptsOf("")} disabled={ro} free={(t) => t.trim() || null} placeholder="เลือกหรือพิมพ์เครื่องจักร" mono />
+                                </Field>
+                                <Field label="MATERIAL">
+                                  <input className="field" readOnly={ro} value={s.material} maxLength={100} onChange={(e) => edit(s.k, { material: e.target.value })} placeholder="เหล็ก (รหัสหรือชื่อ)" />
+                                </Field>
+                                <Field label="PART B">
+                                  <input className="field" readOnly={ro} value={s.partB} maxLength={100} onChange={(e) => edit(s.k, { partB: e.target.value })} />
+                                </Field>
+                              </>
+                            )}
                             <Field label="PROCESS">
                               <input
                                 className="field"
@@ -571,5 +766,90 @@ export function RoutingPage({ id }: { id: number }) {
         </Card>
       </Reveal>
     </PageBody>
+  );
+}
+
+
+// ITEM search (type a code or name): own list because the server does the word-split search (top 30) · results drop in below the box
+function ItemPicker({ kind, label, disabled, onPick }: { kind: string; label: string; disabled: boolean; onPick: (it: Item) => void }) {
+  const [text, setText] = useState("");
+  const [typing, setTyping] = useState(false);
+  const [list, setList] = useState<Item[]>([]);
+  const [loading, setLoading] = useState(false);
+  const q = useDebounced(text.trim(), 250);
+  useEffect(() => {
+    if (!typing) return;
+    let live = true;
+    api<Item[]>("/master/bom/items", { query: { kind, q } })
+      .then((r) => live && setList(r))
+      .catch(() => live && setList([]))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [kind, q, typing]);
+  return (
+    <div className="relative">
+      <input
+        className="field"
+        aria-label="ITEM"
+        readOnly={disabled}
+        value={typing ? text : label}
+        placeholder="พิมพ์รหัสหรือชื่อเพื่อค้นหา"
+        onFocus={() => {
+          setText("");
+          setTyping(true);
+          setLoading(true);
+        }}
+        onBlur={() => setTimeout(() => setTyping(false), 150)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setLoading(true);
+        }}
+      />
+      {typing && !disabled && (
+        <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-auto rounded-xl border border-line bg-surface p-1 shadow-lg" role="listbox">
+          {list.length === 0 && <li className="px-3 py-2 text-xs text-ink-soft">{loading ? "กำลังค้นหา..." : "ไม่พบรายการ"}</li>}
+          {list.map((it) => (
+            <li key={it.partId}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={false}
+                className="flex w-full items-baseline gap-2 rounded-lg px-3 py-1.5 text-left text-sm hover:bg-surface-2"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onPick(it);
+                  setTyping(false);
+                }}
+              >
+                <span className="font-mono font-bold">{it.code}</span>
+                <span className="min-w-0 flex-1 truncate text-ink-soft">{it.name}</span>
+                {it.packSize ? <span className="text-[11px] font-bold text-ink-soft">x{it.packSize}</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// MAT withdrawal: MOTHER COIL (whole mother = all child coils) then COIL NO · KG shown
+function CoilFields({ coils, mother, coil, ro, onChange }: { coils: Coil[] | undefined; mother: string; coil: string; ro: boolean; onChange: (p: Partial<Step>) => void }) {
+  const list = coils ?? [];
+  const mothers = [...new Set(list.map((c) => c.motherCoil).filter((x): x is string => !!x))];
+  const kids = list.filter((c) => !mother || c.motherCoil === mother);
+  const cur = list.find((c) => c.coilNo === coil);
+  const motherKg = list.filter((c) => c.motherCoil === mother).reduce((a, c) => a + (c.weightKg ?? 0), 0);
+  return (
+    <>
+      <Field label="MOTHER COIL" note={coils ? undefined : "กำลังโหลดคอยล์..."}>
+        <ComboBox ariaLabel="MOTHER COIL" value={mother} onChange={(v) => onChange({ motherCoil: v, coilNo: "" })} options={mothers.map((m) => ({ value: m, label: m }))} disabled={ro} placeholder="เลือก MOTHER COIL (ทั้งแม่ม้วน)" mono />
+      </Field>
+      <Field label="COIL NO" note={cur ? `${(cur.weightKg ?? 0).toLocaleString()} KG${cur.status ? ` · ${cur.status}` : ""}` : mother && !coil ? `ทั้งแม่ม้วน ${motherKg.toLocaleString()} KG` : undefined}>
+        <ComboBox ariaLabel="COIL NO" value={coil} onChange={(v) => onChange({ coilNo: v })} options={kids.map((c) => ({ value: c.coilNo, label: c.coilNo, sub: c.weightKg != null ? `${c.weightKg.toLocaleString()} KG` : undefined }))} disabled={ro} placeholder="เลือก COIL NO" mono />
+      </Field>
+    </>
   );
 }

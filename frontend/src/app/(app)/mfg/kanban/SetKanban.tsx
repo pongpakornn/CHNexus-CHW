@@ -492,12 +492,18 @@ export default function SetKanban() {
                             <div className="kb-act">
                               <RowActions>
                                 <RowAction kind="view" active={row?.id === k.id && view} onClick={() => (row?.id === k.id && view ? reset() : open(k, true))} />
-                                {can.edit && <RowAction kind="edit" active={row?.id === k.id && !view} onClick={() => (row?.id === k.id && !view ? reset() : open(k, false))} />}
-                                {can.delete && <RowAction kind="delete" title={k.used ? "มีประวัติการใช้งานแล้ว ลบไม่ได้" : "DELETE"} onClick={() => remove(k)} />}
+                                {can.edit && !k.bomId && <RowAction kind="edit" active={row?.id === k.id && !view} onClick={() => (row?.id === k.id && !view ? reset() : open(k, false))} />}
+                                {can.delete && !k.bomId && <RowAction kind="delete" title={k.used ? "มีประวัติการใช้งานแล้ว ลบไม่ได้" : "DELETE"} onClick={() => remove(k)} />}
                               </RowActions>
-                              <FlowBtn icon={FLOW_ICON} onClick={() => setFlowFor(k.id)} title="SET FLOW">
-                                SET FLOW
-                              </FlowBtn>
+                              {k.bomId ? (
+                                <span className="kb-pill is-blue" title="สร้างอัตโนมัติจาก BOM ROUTING แก้ที่ MASTER DATA › PRODUCT STRUCTURE (BOM)">
+                                  AUTO · BOM
+                                </span>
+                              ) : (
+                                <FlowBtn icon={FLOW_ICON} onClick={() => setFlowFor(k.id)} title="SET FLOW">
+                                  SET FLOW
+                                </FlowBtn>
+                              )}
                               <FlowBtn icon={EYE} disabled={!isReady(k)} onClick={() => setPreviewFor(k.id)} title={isReady(k) ? "PREVIEW FLOW" : "ต้อง SET FLOW ก่อน"}>
                                 PREVIEW
                               </FlowBtn>

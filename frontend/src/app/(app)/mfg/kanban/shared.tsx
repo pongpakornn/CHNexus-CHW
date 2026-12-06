@@ -35,6 +35,7 @@ export type Kanban = {
   scanQty?: number; // script 129: part of acc added by STORE-FG OUT scans since the last CLEAR
   clearedAt?: string | null; // last CLEAR
   used: number;
+  bomId?: number | null; // made automatically from a BOM routing (PRODUCTION ORDER release): read-only here
   updatedBy: string | null;
   updatedDate: string;
   steps: Step[];

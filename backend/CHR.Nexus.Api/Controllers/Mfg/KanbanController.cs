@@ -114,6 +114,7 @@ public sealed class KanbanController : AppController
         (r.FormulaId, r.FormulaName) = (fo?.IsDefault == true ? null : fo?.Id, fo?.Name ?? "DEFAULT");
         var old = id == 0 ? null : _svc.Kanban(id);
         if (id != 0 && old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
+        if (old?.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
         (r.OrderQty, r.Note) = (old?.OrderQty ?? r.PerBox, old?.Note);
         if (r.Zone != old?.Zone && !ZoneService.ZoneExists(r.Zone)) return Fail($"ไม่พบ ZONE \"{r.Zone}\" ใน Master Data › Zone & Workstation Information");
         r.KanbanType = Up(q.KanbanType, 20) ?? old?.KanbanType ?? "PRODUCTION";
@@ -136,6 +137,7 @@ public sealed class KanbanController : AppController
         if (Guard(MDelete) is { } g) return g;
         var old = _svc.Kanban(id);
         if (old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
+        if (old.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
         if (old.Used > 0) return Fail($"ลบไม่ได้: Kanban {old.Code} มีประวัติการใช้งานแล้ว (สะสมยอด / รับยอด / สั่งผลิต)");
         try
         {
@@ -213,6 +215,7 @@ public sealed class KanbanController : AppController
         if (Guard(MEdit || MAdd) is { } g) return g;   // ADD can finish the flow of a Kanban just created
         var old = _svc.Kanban(id);
         if (old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
+        if (old.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
         if (old.Steps.Count > 0 && Me.CanEditKanban != true) return Deny("แก้ไข FLOW ที่ตั้งไว้แล้ว ต้องมีสิทธิ์ EDIT");
         var (steps, err) = CleanSteps(req?.Steps);
         if (err != null) return Fail(err);
@@ -346,6 +349,7 @@ public sealed class KanbanController : AppController
         var k = _svc.Kanban(req?.KanbanId ?? 0);
         if (k == null) return Fail("กรุณาเลือก Kanban");
         if (req.Qty is < 1 or > 100_000_000) return Fail("กรุณากรอกจำนวนที่สั่งผลิต (จำนวนเต็มมากกว่า 0)");
+        if (k.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
         string mode = (req.FlowMode ?? "STANDARD").ToUpperInvariant();
         if (mode is not ("STANDARD" or "TEMP")) return Fail("รูปแบบ FLOW ไม่ถูกต้อง");
         List<KStep> steps;
@@ -380,6 +384,7 @@ public sealed class KanbanController : AppController
         if (Guard(Me?.CanDeleteKanban == true) is { } g) return g;
         var o = _svc.Orders(1, id).FirstOrDefault();
         if (o == null) return Fail("ไม่พบใบสั่งผลิตนี้ (อาจถูกลบไปแล้ว)");
+        if (DbSchema.HasBomPlan && _svc.IsProdOrderLinked(id)) return Fail("ใบสั่งนี้มาจาก PRODUCTION ORDER ให้ยกเลิกที่หน้า PRODUCTION ORDER");
         try
         {
             _svc.DeleteOrder(id);

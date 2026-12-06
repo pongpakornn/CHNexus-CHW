@@ -122,7 +122,7 @@ public sealed class ZoneController : AppController
     }
 
     // ---------------------------------------------------------------- WORKSTATION
-    public sealed record StationRequest(int ZoneId, string Code, string Name, string Machine, int? Operators, string Status, int? StoreId = null, int? FinalId = null, string StationUser = null);
+    public sealed record StationRequest(int ZoneId, string Code, string Name, string Machine, int? Operators, string Status, int? StoreId = null, int? FinalId = null, string StationUser = null, int? NextZoneId = null);
 
     [HttpPost("stations")]
     public IActionResult AddStation([FromBody] StationRequest req) => SaveStation(0, req);
@@ -137,11 +137,15 @@ public sealed class ZoneController : AppController
         if (id != 0 && old == null) return Fail("ไม่พบสถานีงานนี้ (อาจถูกลบไปแล้ว)");
         var zone = _svc.Zone(q?.ZoneId ?? 0);
         if (zone == null) return Fail("กรุณาเลือก ZONE ของสถานีงาน");
-        var r = new StationRow { ZoneId = zone.Id, Code = Up(q?.Code, 60) ?? "", Name = Text(q?.Name, 200), Machine = Up(q?.Machine, 50), Operators = q?.Operators ?? 1, Status = (q?.Status ?? "ACTIVE").ToUpperInvariant(), StoreId = null, FinalId = q?.FinalId };
+        var r = new StationRow { ZoneId = zone.Id, Code = Up(q?.Code, 60) ?? "", Name = Text(q?.Name, 200), Machine = Up(q?.Machine, 50), Operators = q?.Operators ?? 1, Status = (q?.Status ?? "ACTIVE").ToUpperInvariant(), StoreId = null, FinalId = q?.FinalId, NextZoneId = DbSchema.HasNextZone ? q?.NextZoneId : old?.NextZoneId };
         if (CodeErr("WORKSTATION CODE", r.Code) is { } e) return Fail(e);
         // each workstation may have its FINAL point (optional) · LINE-SIDE STORE cleared (script 116)
         var fin = r.FinalId is int fid ? _svc.Store(fid) : null;
         if (r.FinalId != null && fin?.Type != "FINAL") return Fail("ไม่พบ FINAL ที่เลือก (อาจถูกลบไปแล้ว)");
+        // script 139: hands over to another zone (never its own zone)
+        var nextZone = r.NextZoneId is int nzid ? _svc.Zone(nzid) : null;
+        if (r.NextZoneId != null && nextZone == null) return Fail("ไม่พบ NEXT ZONE ที่เลือก (อาจถูกลบไปแล้ว)");
+        if (nextZone != null && nextZone.Id == zone.Id) return Fail("NEXT ZONE ต้องไม่ใช่ ZONE เดียวกับสถานีงาน");
         if (r.Operators is < 1 or > 99) return Fail("จำนวนพนักงานต่อสถานี ต้องเป็นตัวเลข 1 - 99");
         if (!Status.Contains(r.Status)) return Fail("STATUS ไม่ถูกต้อง");
         if (r.Machine != null && !_svc.MachineExists(r.Machine)) return Fail($"ไม่พบเครื่องจักร \"{r.Machine}\" ใน Machine Information");
@@ -158,9 +162,9 @@ public sealed class ZoneController : AppController
                 ts.Complete();
             }
             string detail = old == null
-                ? $"{r.Code} | ZONE {zone.Code} | {r.Name ?? "-"} | MACHINE {r.Machine ?? "-"} | OPERATORS {r.Operators} | FINAL {fin?.Code ?? "-"} | STATION LOGIN {lg.New ?? "-"} | {r.Status}"
+                ? $"{r.Code} | ZONE {zone.Code} | {r.Name ?? "-"} | MACHINE {r.Machine ?? "-"} | OPERATORS {r.Operators} | FINAL {fin?.Code ?? "-"} | NEXT ZONE {nextZone?.Code ?? "-"} | STATION LOGIN {lg.New ?? "-"} | {r.Status}"
                 : $"{r.Code} | " + Changes(("Code", old.Code, r.Code), ("Zone", old.Zone, zone.Code), ("Name", old.Name, r.Name), ("Machine", old.Machine, r.Machine), ("Operators", old.Operators, r.Operators),
-                                           ("Line-side", old.StoreCode, null), ("Final", old.FinalCode, fin?.Code), ("Status", old.Status, r.Status),
+                                           ("Line-side", old.StoreCode, null), ("Final", old.FinalCode, fin?.Code), ("Next zone", old.NextZone, nextZone?.Code), ("Status", old.Status, r.Status),
                                            ("Station login", lg.Old, lg.New));
             LogService.WriteLog(Uid, old == null ? "MASTER_STATION_ADD" : "MASTER_STATION_EDIT", "WORKSTATION: " + detail, r.Code);
             return Ok(new { message = old == null ? $"เพิ่มสถานีงาน {r.Code} ใน ZONE {zone.Code} แล้ว" : $"บันทึกสถานีงาน {r.Code} แล้ว" });

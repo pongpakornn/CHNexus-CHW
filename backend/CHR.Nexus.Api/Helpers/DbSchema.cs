@@ -300,6 +300,14 @@ namespace Nexus.Helpers
         private static bool _bom;
         public static bool HasBom => _bom || (_bom = TableExists("Bom.Products") == true && TableExists("Bom.Steps") == true && TableExists("Bom.StepLines") == true);
 
+        // script 139: BOM drives Kanban (Bom.Steps new columns, Bom.Products.PerBox/FinalID, Kanban.Kanbans.BomID) + PRODUCTION ORDER tables
+        private static bool _bomPlan;
+        public static bool HasBomPlan => _bomPlan || (_bomPlan = HasBom && ColumnIn("Bom.Steps", "WithdrawKind") == true && ColumnIn("Bom.Products", "FinalID") == true
+                                                         && ColumnIn("Kanban.Kanbans", "BomID") == true && TableExists("ProductionPlan.ProdOrders") == true && TableExists("ProductionPlan.ProdOrderKanbans") == true);
+        // script 139: Master.Workstations.NextZoneID
+        private static bool _nextZone;
+        public static bool HasNextZone => _nextZone || (_nextZone = ColumnIn("Master.Workstations", "NextZoneID") == true);
+
         // 🏭 EDP PLANNING (26_EDP_Planning.sql): EDP.PlanHeaders / EDP.PlanCards / EDP.vw_Parts (view)
         private static bool _edp;
         public static bool HasEdp => _edp || (_edp = TableExists("EDP.PlanCards") == true && TableExists("EDP.PlanTemplates") == true);
