@@ -105,7 +105,7 @@ public sealed class BomController : AppController
         catch (Exception ex) { return Fail(ex, "โหลด ROUTING ไม่สำเร็จ"); }
     }
 
-    /// <summary>PerBox / FinalId belong to the BOM head but are saved with the routing: null = cleared (the ROUTING page sends both on every save)</summary>
+    /// <summary>PerBox belongs to the BOM head but is saved with the routing: null = cleared. FinalId is ignored (FLOW lives in Kanban Management, script 140) and saved as NULL</summary>
     public sealed record RoutingRequest(List<BomService.StepIn> Steps, int? PerBox = null, int? FinalId = null);
 
     // item picker (kind MAT / COMPONENT / SUB / FG) and coil list of a MAT item - read only, same right as the routing page
@@ -141,8 +141,8 @@ public sealed class BomController : AppController
                 if (s.KanbanType != null && !KanbanService.TypeActive(s.KanbanType)) return Fail($"ขั้นตอนที่ {n}: ไม่พบ KANBAN TYPE \"{s.KanbanType}\"");
             }
             if (req.PerBox is <= 0 or > 1_000_000) return Fail("PER BOX ต้องมากกว่า 0");
-            if (_svc.CheckRefs(steps, req.FinalId) is { } refErr) return Fail(refErr);
-            if (!_svc.SaveRouting(id, steps, Uid, req.PerBox, req.FinalId)) return NotFound(new { message = "ไม่พบ BOM นี้" });
+            if (_svc.CheckRefs(steps) is { } refErr) return Fail(refErr);
+            if (!_svc.SaveRouting(id, steps, Uid, req.PerBox, null)) return NotFound(new { message = "ไม่พบ BOM นี้" });
             LogService.WriteLog(Uid, "BOM_ROUTING", $"{Show(old)} | ROUTING saved: {steps.Count} steps, {steps.Sum(s => s.Lines.Count)} detail lines", id.ToString());
             Changed();
             return Ok(new { message = "บันทึก ROUTING แล้ว" });

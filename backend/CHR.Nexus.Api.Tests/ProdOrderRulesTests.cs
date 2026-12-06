@@ -14,40 +14,15 @@ public class ProdOrderRulesTests
     [Fact] public void NextSeq_starts_at_1() => Assert.Equal(1, ProdOrderRules.NextSeq(new string[0], D));
     [Fact] public void NextSeq_uses_max_of_the_day_only() => Assert.Equal(8, ProdOrderRules.NextSeq(new[] { "PO261209-001", "PO261209-007", "PO261208-050", "BAD" }, D));
 
-    // ---- flow
-    private static ProdOrderRules.RStep S(int seq, string zone, string st, string next = null, string fin = null) => new(seq, zone, st, next, fin);
-
+    // ---- production Kanbans of a routing
     [Fact]
-    public void Flow_follows_seq_order_and_ends_with_bom_final()
+    public void PiKanbans_distinct_in_seq_order_skip_no_kanban_and_withdrawals()
     {
-        var f = ProdOrderRules.BuildFlow(new[] { S(2, "PRESS", "PM-02"), S(1, "BLANK", "BL-01") }, "FINAL-A", "FINAL");
-        Assert.Equal(new[] { new KStep("BLANK", "BL-01"), new KStep("PRESS", "PM-02"), new KStep("FINAL", "FINAL-A") }, f);
+        var r = ProdOrderRules.PiKanbans(new (int, string, int?)[] { (3, "PRODUCTION", 7), (1, "SETUP", 5), (2, "PRODUCTION", null), (4, "WITHDRAWAL", 9), (5, "PRODUCTION", 5) });
+        Assert.Equal(new[] { (5, 1), (7, 3) }, r);
     }
 
-    [Fact]
-    public void Flow_drops_consecutive_duplicate_points()
-    {
-        var f = ProdOrderRules.BuildFlow(new[] { S(1, "PRESS", "PM-01"), S(2, "PRESS", "PM-01") }, null, null);
-        Assert.Single(f);
-    }
-
-    [Fact]
-    public void Flow_adds_next_zone_as_ALL_before_final()
-    {
-        var f = ProdOrderRules.BuildFlow(new[] { S(1, "PRESS", "PM-01", next: "WELD", fin: "FINAL-X") }, null, null);
-        Assert.Equal(new[] { new KStep("PRESS", "PM-01"), new KStep("WELD", "ALL"), new KStep("FINAL", "FINAL-X") }, f);
-    }
-
-    [Fact]
-    public void Flow_bom_final_beats_station_final_and_fg_store_is_a_STORE_step()
-    {
-        var f = ProdOrderRules.BuildFlow(new[] { S(1, "PRESS", "PM-01", fin: "FINAL-X") }, "FG-1", "FG");
-        Assert.Equal(new KStep("STORE", "STORE-FG"), f[^1]);
-        Assert.Equal(2, f.Count);
-    }
-
-    [Fact] public void Flow_without_any_final_ends_at_last_station() => Assert.Single(ProdOrderRules.BuildFlow(new[] { S(1, "PRESS", "PM-01") }, null, null));
-    [Fact] public void Flow_empty_for_no_steps() => Assert.Empty(ProdOrderRules.BuildFlow(new ProdOrderRules.RStep[0], "F", "FINAL"));
+    [Fact] public void PiKanbans_empty_when_nothing_picked() => Assert.Empty(ProdOrderRules.PiKanbans(new (int, string, int?)[] { (1, "PRODUCTION", null) }));
 
     // ---- withdrawal qty
     [Fact] public void Mat_qty_is_coil_weight_rounded_up() => Assert.Equal(1235, ProdOrderRules.WithdrawQty("MAT", null, null, 0, 1234.2m));
@@ -80,13 +55,12 @@ public class ProdOrderRulesTests
     [Fact] public void Bad_withdraw_kind_rejected() => Assert.NotNull(BomService.CleanRouting(new() { W("XX") }, out _));
     [Fact] public void Withdraw_needs_item() => Assert.NotNull(BomService.CleanRouting(new() { W("MAT", null) }, out _));
     [Fact] public void Withdraw_fields_dropped_on_non_withdrawal_step() { Assert.Null(BomService.CleanRouting(new() { W(type: "PRODUCTION") }, out var c)); Assert.Null(c[0].WithdrawKind); Assert.Null(c[0].ItemPartId); }
-    [Fact] public void Bad_zone_id_rejected() => Assert.NotNull(BomService.CleanRouting(new() { new("PRODUCTION", null, null, null, null, "WIP", null, null, new(), ZoneId: 0) }, out _));
     [Fact] public void Machine_type_too_long_rejected() => Assert.NotNull(BomService.CleanRouting(new() { new("PRODUCTION", null, null, null, null, "WIP", null, null, new(), MachineType: new string('a', 51)) }, out _));
     [Fact]
-    public void Production_step_keeps_zone_station_type()
+    public void Production_step_keeps_type_and_kanban_but_drops_zone_station()
     {
-        Assert.Null(BomService.CleanRouting(new() { new("PRODUCTION", "PM-01", null, null, null, "WIP", null, null, new(), MachineType: " Press ", ZoneId: 3, StationId: 9) }, out var c));
-        Assert.Equal("Press", c[0].MachineType); Assert.Equal(3, c[0].ZoneId); Assert.Equal(9, c[0].StationId);
+        Assert.Null(BomService.CleanRouting(new() { new("PRODUCTION", "PM-01", null, null, null, "WIP", null, null, new(), MachineType: " Press ", ZoneId: 3, StationId: 9, KanbanId: 12) }, out var c));
+        Assert.Equal("Press", c[0].MachineType); Assert.Null(c[0].ZoneId); Assert.Null(c[0].StationId); Assert.Equal(12, c[0].KanbanId);
     }
 
     [Fact] public void Search_words_split_and_capped() => Assert.Equal(5, BomService.Words("a b  c d e f g").Count);

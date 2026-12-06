@@ -304,6 +304,9 @@ namespace Nexus.Helpers
         private static bool _bomPlan;
         public static bool HasBomPlan => _bomPlan || (_bomPlan = HasBom && ColumnIn("Bom.Steps", "WithdrawKind") == true && ColumnIn("Bom.Products", "FinalID") == true
                                                          && ColumnIn("Kanban.Kanbans", "BomID") == true && TableExists("ProductionPlan.ProdOrders") == true && TableExists("ProductionPlan.ProdOrderKanbans") == true);
+        // script 140: Bom.Steps.KanbanID (each routing step picks a manual Kanban)
+        private static bool _bomStepKanban;
+        public static bool HasBomStepKanban => _bomStepKanban || (_bomStepKanban = ColumnIn("Bom.Steps", "KanbanID") == true);
         // script 139: Master.Workstations.NextZoneID
         private static bool _nextZone;
         public static bool HasNextZone => _nextZone || (_nextZone = ColumnIn("Master.Workstations", "NextZoneID") == true);
