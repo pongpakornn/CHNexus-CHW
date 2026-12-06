@@ -76,7 +76,7 @@ public sealed class ProfileController : AppController
     [RequestSizeLimit(8_192)]
     public IActionResult Password([FromBody] PasswordDto f)
     {
-        if (Me == null) return Deny();
+        if (Me == null || Me.IsStation) return Deny(); // station PC password is set by heads in สร้างเครื่องหน้างาน
         if (f?.Current?.Length > 128 || f?.Next?.Length > 128 || f?.Confirm?.Length > 128) return Fail("รหัสผ่านยาวเกินกำหนด (ไม่เกิน 128 ตัวอักษร)");
         if (string.IsNullOrEmpty(f?.Current)) return Fail("กรุณากรอกรหัสผ่านปัจจุบัน");
         if (string.IsNullOrEmpty(f.Next)) return Fail("กรุณากรอกรหัสผ่านใหม่");

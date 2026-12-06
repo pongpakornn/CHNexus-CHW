@@ -306,8 +306,11 @@ export const MFG: SystemDef = {
         // 🏭 PRODUCTION + KANBAN (นนท์ 2026-12-03): same dropdown, a heading then the pages · one หน้างาน
         { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", can: "mfgPlanning", caption: "Production" },
         { href: WORKSTATION_HREF, label: "หน้างาน", title: "PRODUCTION • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation" },
-        { href: "/mfg/kanban", label: "Dashboard", title: "KANBAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgKanban", caption: "Kanban" },
-        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard" },
+        // PLAN-1207 S / P: station PC accounts (MFG_STATION) · problem reasons for หน้างาน (MFG_PROBLEMS)
+        { href: "/mfg/station", label: "สร้างเครื่องหน้างาน", title: "PRODUCTION • STATION ACCOUNTS (สร้างเครื่องหน้างาน)", icon: "/icons/user.png", can: "mfgStation" },
+        { href: "/mfg/problems", label: "Problem Check List", title: "PRODUCTION • PROBLEM CHECK LIST", icon: "/icons/registration.png", can: "mfgProblems" },
+        // Kanban dashboard merged into /mfg/dashboard (#kanban) - /mfg/kanban redirects there
+        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard", caption: "Kanban" },
         { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanbanAcc" },
         { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
       ],
