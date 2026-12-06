@@ -9,7 +9,7 @@ import { Columns, Donut, NoData, Reveal } from "../../cims/stock-intel/IntelChar
 import { KpiCard, Panel } from "../../cims/stock-intel/IntelPanel";
 import { isReady, n0, type KanbanData } from "../kanban/shared";
 
-// 📊 KANBAN part of the Manufacturing Dashboard (PLAN-1207 D: was /mfg/kanban KanbanDashboard.tsx)
+// 📊 KANBAN part of the Manufacturing Dashboard (PLAN-1207 D: replaced the old /mfg/kanban dashboard)
 //   kept only what the production sections do not show: Kanban master readiness, waiting qty (รับยอด), cards stuck 30+ min, card status split, cards by customer, FLOW readiness per zone
 //   dropped as duplicates: latest orders (= ORDER SUMMARY), TOP 5 kanban (= TOP 5 / ORDERS), ANDON placeholder (= PROBLEMS), cards per zone, full Kanban list (= KANBAN MANAGEMENT)
 //   data = GET api/kanban (current state, not per date) · zone = the dashboard ZONE filter · live = coalesced reload, same answer keeps the old object
