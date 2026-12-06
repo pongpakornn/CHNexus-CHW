@@ -85,7 +85,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Kanban types live in Kanban.KanbanTypes (PRODUCTION / WITHDRAWAL / SETUP); SETUP card time logs as CHANGEOVER (WsFlow.LogKind), never adds FG stock / accumulation, excluded from FG / yield.
 - Mouse pointer "disappearing" on scanner PCs = Windows "Hide pointer while typing" (barcode keystrokes), not app CSS.
 - Station PC accounts (สร้างเครื่องหน้างาน, MFG_STATION) = Nexus.Users Department 'STATION', Level 3, not master + Kanban.StationAccounts link: UserSession.IsStation turns every right off (UserLevel reads 3, IsMasterAdmin false) except หน้างาน; editors may touch STATION accounts only; never an operator id; no self password change. Delete = lock + unbind.
-- นนท์ prefers ONE Manufacturing Dashboard (Kanban dashboard merged in as a section, TODAY SUMMARY at the bottom) over separate dashboards; problem reasons are managed in PROBLEM CHECK LIST (Kind NG / REPAIR / BREAK / CHANGEOVER, used reasons deactivate, never delete).
+- นนท์ prefers ONE Manufacturing Dashboard (Kanban dashboard merged in as a section, TODAY SUMMARY at the bottom) over separate dashboards; problem reasons are managed in MASTER DATA › PROBLEM CHECK LIST (shared setup data lives in Master Data, Manufacturing only reads it; Kind NG / REPAIR / BREAK / CHANGEOVER, used reasons deactivate, never delete).
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.

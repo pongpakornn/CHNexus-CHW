@@ -1,6 +1,6 @@
-import ProblemChecklist from "./ProblemChecklist";
+import ProblemList from "./ProblemList";
 
-// 🏭 MANUFACTURING › PROBLEM CHECKLIST
+// 📋 MASTER DATA › PROBLEM CHECK LIST (Kanban.ProblemReasons) · หน้างาน (Manufacturing) reads these reasons via ReasonPicker
 export const instant = false;
 
-export default ProblemChecklist;
+export default ProblemList;

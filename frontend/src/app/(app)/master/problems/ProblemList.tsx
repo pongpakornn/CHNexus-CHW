@@ -15,7 +15,7 @@ import { Field } from "@/app/(app)/mfg/planning/PlanUi";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
 
-// 📋 PRODUCTION › PROBLEM CHECK LIST (Kanban.ProblemReasons, scripts 128 + 136, PLAN-1207 P) · API api/mfg/problems (MFG_PROBLEMS)
+// 📋 MASTER DATA › PROBLEM CHECK LIST (Kanban.ProblemReasons, scripts 128 + 136, PLAN-1207 P) · API api/mfg/problems (MFG_PROBLEMS)
 //   GROUP = OEE DOWN TIME group · TYPE = which หน้างาน button shows the reason (ALL = every picker) · used reasons are deactivated, never deleted
 
 type Row = { id: number; group: string; groupSort: number; reason: string; sortOrder: number; kind: string; isActive: boolean; used: number };
@@ -192,7 +192,7 @@ export default function ProblemList() {
       <PageHeader
         icon="/icons/registration.png"
         title="PROBLEM CHECK LIST"
-        subtitle="PRODUCTION • สาเหตุปัญหาบนหน้างาน (NG / แจ้งซ่อม / พัก / เปลี่ยนรุ่น)"
+        subtitle="MASTER DATA • สาเหตุปัญหาบนหน้างาน (NG / แจ้งซ่อม / พัก / เปลี่ยนรุ่น)"
         actions={
           data?.can.add && (
             <button className="btn bg-accent" onClick={() => setEdit({ row: null })}>
