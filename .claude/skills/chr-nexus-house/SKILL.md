@@ -94,5 +94,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - นนท์'s split: Kanban Management = FLOW (where cards go); Zone & Workstation = points only; BOM ROUTING = process details, each step picks KANBAN TYPE -> an existing Kanban (Bom.Steps.KanbanID). PRODUCTION ORDER RELEASE puts cards on the step Kanbans (their flow + formula). Don't put flow/zone/station pickers in the BOM (tried and reverted 2026-12-07).
 - Dapper SQL pieces: a `{x}` inside a plain `@"..."` (inside a ternary of a `$@` string) is NOT interpolated -> real-DB smoke every new query before release.
 
+- Dapper `QueryFirstOrDefault<SomeRecord>` maps a positional record by SELECT column ORDER = constructor order; adding a record field means adding its column in the same position (broke BOM ROUTING once).
+- "Packing" is the house word for Parts.PackSize in UI labels (not PACK SIZE / PER BOX).
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
