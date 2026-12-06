@@ -12,8 +12,17 @@ public sealed partial class KanbanService
 {
     private const int BoardMax = 1500;
 
-    public object Board(DateTime day, bool canAssign)
+    /// <summary>estimated finish of a setup / job: (started, else planned start) + STD setup minutes · null when either is unknown (pure, unit tested)</summary>
+    public static DateTime? EstFinish(DateTime? startedAt, DateTime? plannedStart, decimal? setupMin)
     {
+        var from = startedAt ?? plannedStart;
+        return from == null || setupMin == null ? null : from.Value.AddMinutes((double)setupMin.Value);
+    }
+
+    /// <summary>type = optional KanbanType filter (e.g. SETUP) · null = every Kanban (the normal Kanban Board)</summary>
+    public object Board(DateTime day, bool canAssign, string type = null)
+    {
+        if (!global::Nexus.Helpers.DbSchema.HasKanbanType) type = null;
         using var c = Conn();
         var now = c.ExecuteScalar<DateTime>("SELECT GETDATE()");
         DateTime from = day.Date, to = from.AddDays(1);
@@ -24,12 +33,13 @@ public sealed partial class KanbanService
             JOIN Kanban.Orders o ON o.OrderID = cd.OrderID
             JOIN Kanban.Kanbans k ON k.KanbanID = o.KanbanID
             LEFT JOIN Kanban.CardStepPcs x ON x.CardID = cd.CardID AND x.StepSeq = CASE WHEN cd.Status = 'DONE' THEN cd.StepIndex ELSE cd.StepIndex + 1 END
-            WHERE (ISNULL(o.PlannedStart, o.CreatedAt) >= @from AND ISNULL(o.PlannedStart, o.CreatedAt) < @to)
+            WHERE ((ISNULL(o.PlannedStart, o.CreatedAt) >= @from AND ISNULL(o.PlannedStart, o.CreatedAt) < @to)
                OR (cd.UpdatedAt >= @from AND cd.UpdatedAt < @to)
                OR EXISTS (SELECT 1 FROM Kanban.CardMoves m WHERE m.CardID = cd.CardID AND m.CreatedAt >= @from AND m.CreatedAt < @to)
-               OR (@today = 1 AND cd.Status <> 'DONE')
+               OR (@today = 1 AND cd.Status <> 'DONE'))
+               {(type != null ? "AND k.KanbanType = @type" : "")}
             -- the cap cuts DONE cards first, then open cards not yet started (the board sorts on its own)
-            ORDER BY CASE WHEN cd.Status = 'RUNNING' THEN 0 WHEN cd.Status <> 'DONE' THEN 1 ELSE 2 END, ISNULL(o.PlannedStart, o.CreatedAt), o.OrderID, cd.Seq", new { from, to, today }).ToList();
+            ORDER BY CASE WHEN cd.Status = 'RUNNING' THEN 0 WHEN cd.Status <> 'DONE' THEN 1 ELSE 2 END, ISNULL(o.PlannedStart, o.CreatedAt), o.OrderID, cd.Seq", new { from, to, today, type }).ToList();
 
         var steps = rows.Count == 0
             ? new Dictionary<int, List<WsStep>>()
@@ -38,12 +48,20 @@ public sealed partial class KanbanService
                .GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.Select(s => new WsStep(s.Seq, s.Zone, s.Point)).ToList());
 
         // who is working which card now: PointState (card + mode) + the open operator session of the point
-        var running = c.Query<(string Code, int CardId)>("SELECT PointCode, CardID FROM Kanban.PointState WHERE Mode <> 'IDLE' AND CardID IS NOT NULL").ToDictionary(x => x.CardId, x => x.Code);
+        var ps = c.Query<(string Code, int CardId, DateTime Since)>("SELECT PointCode, CardID, ModeSince FROM Kanban.PointState WHERE Mode <> 'IDLE' AND CardID IS NOT NULL").ToList();
+        var running = ps.ToDictionary(x => x.CardId, x => x.Code);
+        var runSince = ps.ToDictionary(x => x.CardId, x => x.Since);   // startedAt = ModeSince of the point that is running this card now (null when not running)
+        // machine of a point = its workstation's MachineCode (zone + station code) · STD setup minutes from Machine Information
+        var machineOf = c.Query<(string Zone, string Station, string Machine)>("SELECT z.ZoneCode, w.StationCode, w.MachineCode FROM Master.Workstations w JOIN Master.ProductionZones z ON z.ZoneID = w.ZoneID WHERE w.MachineCode IS NOT NULL")
+            .GroupBy(x => (x.Zone.ToUpperInvariant(), x.Station.ToUpperInvariant())).ToDictionary(g => g.Key, g => g.First().Machine);
+        var setupOf = global::Nexus.Helpers.DbSchema.HasEquipment
+            ? c.Query<(string Code, decimal? Min)>("SELECT MachineCode, SetupMin FROM Master.Machines").ToDictionary(x => x.Code, x => x.Min, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, decimal?>();
         var operators = c.Query<(string Code, string Name)>($@"SELECT s.PointCode, ISNULL(u.FullName, s.OperatorUserID) FROM Kanban.StationSessions s LEFT JOIN Nexus.Users u ON u.UserID = s.OperatorUserID
             WHERE s.LogoutAt IS NULL AND s.LoginAt > DATEADD(HOUR, -{WorkstationService.SessionHours}, GETDATE()) ORDER BY s.SessionID")
             .GroupBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last().Name, StringComparer.OrdinalIgnoreCase);
 
-        var cards = new List<object>();
+        var calc = new List<(BoardRow R, string Zone, string Point, string Status, string Op, int Cur, bool Done, int? To2, bool Assignable, bool Recall, List<WsStep> St)>();
         foreach (var r in rows)
         {
             if (!steps.TryGetValue(r.OrderId, out var st) || st.Count == 0) continue;
@@ -77,11 +95,32 @@ public sealed partial class KanbanService
             bool recall = !done && WsFlow.Recall(st, r.StepIndex, r.Released, r.Status, r.AssignedPoint, started).Error == null;
             if (!today || !canAssign) { to2 = null; assignable = false; recall = false; }
             string op = status == "RUN" && point != null ? operators.GetValueOrDefault(point) : null;
+            calc.Add((r, zone, point, status, op, cur, done, to2, assignable, recall, st));
+        }
+
+        // next part = the next released, not-started card queued on the same point (by planned start, order, card no)
+        var queue = calc.Where(x => x.Status == "WAIT" && x.Point != null).GroupBy(x => x.Point, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.R.PlannedStart ?? DateTime.MaxValue).ThenBy(x => x.R.OrderId).ThenBy(x => x.R.No).Select(x => x.R).ToList(), StringComparer.OrdinalIgnoreCase);
+        var cards = new List<object>();
+        foreach (var (r, zone, point, status, op, cur, done, to2, assignable, recall, st) in calc)
+        {
+            string machine = point == null ? null : machineOf.GetValueOrDefault((zone.ToUpperInvariant(), point.ToUpperInvariant())) ?? (setupOf.ContainsKey(point) ? point : null);
+            decimal? setupMin = machine == null ? null : setupOf.GetValueOrDefault(machine);
+            DateTime? startedAt = status == "RUN" && runSince.TryGetValue(r.CardId, out var since) ? since : null;
+            string next = null;
+            if (point != null && queue.TryGetValue(point, out var q))
+            {
+                int i = q.FindIndex(x => x.CardId == r.CardId);
+                var n = i >= 0 ? q.ElementAtOrDefault(i + 1) : q.FirstOrDefault();   // a running / other card sees the head of the queue
+                if (n != null) next = string.IsNullOrWhiteSpace(n.PartA) ? n.Name : n.PartA;
+            }
             cards.Add(new
             {
                 r.CardId, r.OrderId, r.No, r.Total, r.KanbanCode, r.KanbanType, r.Name, r.PartId, r.PartA, r.PerBox, r.Fg, r.Ng,
                 plannedStart = r.PlannedStart?.ToString("yyyy-MM-dd'T'HH:mm:ss"), status, zone, point, @operator = op,
                 step = cur, doneAt = done ? r.UpdatedAt.ToString("yyyy-MM-dd'T'HH:mm:ss") : null, dispatchTo = to2, close = to2 > st.Count, assignable, recall, dispatchPoint = to2 is int d && d <= st.Count ? st[d - 1].Point : null,
+                machineCode = machine, setupMin, startedAt = startedAt?.ToString("yyyy-MM-dd'T'HH:mm:ss"),
+                estFinish = EstFinish(startedAt, r.PlannedStart, setupMin)?.ToString("yyyy-MM-dd'T'HH:mm:ss"), nextPart = next,
             });
         }
 

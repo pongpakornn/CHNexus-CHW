@@ -67,6 +67,14 @@ describe("MANUFACTURING fine rights (T7)", () => {
   });
 });
 
+describe("SETUP BOARD menu", () => {
+  it("sits right after Kanban Board behind mfgKanbanBoard", () => {
+    const l = allowed(MFG_MENU, { mfgKanbanBoard: true }).flatMap((m) => m.children ?? [m]).map((m) => m.href);
+    expect(l.indexOf("/mfg/kanban/setup-board")).toBe(l.indexOf("/mfg/kanban/board") + 1);
+    expect(allowed(MFG_MENU, {}).flatMap((m) => m.children ?? [m]).map((m) => m.href)).not.toContain("/mfg/kanban/setup-board");
+  });
+});
+
 describe("PRODUCTION ORDER (PP_ORDER)", () => {
   it("the PRODUCTION ORDER item shows only with ppOrder", () => {
     expect(PP.menu.some((m) => m.href === "/pp/orders" && m.can === "ppOrder")).toBe(true);
