@@ -312,6 +312,7 @@ export const MFG: SystemDef = {
         { href: "/mfg/station", label: "สร้างเครื่องหน้างาน", title: "PRODUCTION • STATION ACCOUNTS (สร้างเครื่องหน้างาน)", icon: "/icons/user.png", can: "mfgStation" },
         // Kanban dashboard merged into /mfg/dashboard (#kanban) - /mfg/kanban redirects there
         { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard", caption: "Kanban" },
+        { href: "/mfg/kanban/setup-board", label: "Setup Board", title: "KANBAN • SETUP BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard" },
         { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanbanAcc" },
         { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
       ],
