@@ -13,6 +13,7 @@ import { stamp } from "@/lib/format";
 import { useDebounced } from "@/lib/useDebounced";
 import { FlowPreview } from "./FlowPreview";
 import { PartDocs } from "./PartDocs";
+import { Seg, SetupFields, WithdrawFields, type KItem, type KMachines } from "./TypeFields";
 import { describe, FormulaModal } from "./FormulaModal";
 import { FlowChips, FlowEditor, formulaOf, isReady, KanbanCard, n0, PartImg, ReadyPill, Rise, TypePill, useKanbanData, useParts, useRun, type Kanban, type KanbanData, type Part, type Step } from "./shared";
 
@@ -22,8 +23,8 @@ import { FlowChips, FlowEditor, formulaOf, isReady, KanbanCard, n0, PartImg, Rea
 //     สูตรคำนวณ KANBAN (⚙ FORMULAS, like Max-Min): the order qty -> number of cards is worked out by the picked formula when the order is placed
 //   step 2: SET FLOW = zone + number of machines (N update points auto-created) -> saved = พร้อมใช้งาน
 //   table: status พร้อมใช้งาน / ยังไม่พร้อมใช้งาน (รอ SET FLOW) · row click = preview · ACTION = view / edit / SET FLOW / delete (server checks rights again)
-type Form = { code: string; partId: number | null; customer: string; perBox: string; formulaId: string; zone: string; kanbanType: string };
-const EMPTY: Form = { code: "", partId: null, customer: "", perBox: "", formulaId: "", zone: "", kanbanType: "PRODUCTION" };
+type Form = { code: string; partId: number | null; customer: string; perBox: string; formulaId: string; zone: string; kanbanType: string; withdrawKind: string; qtyMode: "STD" | "CUSTOM"; stdQty: string; machineType: string; machineCode: string; itemLabel: string; itemPack: number };
+const EMPTY: Form = { code: "", partId: null, customer: "", perBox: "", formulaId: "", zone: "", kanbanType: "PRODUCTION", withdrawKind: "", qtyMode: "STD", stdQty: "", machineType: "", machineCode: "", itemLabel: "", itemPack: 0 };
 type KType = { code: string; name: string; sortOrder: number; isActive: boolean };
 const EYE = (
   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -159,11 +160,15 @@ export default function SetKanban() {
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("ALL");
   const [types, setTypes] = useState<KType[]>([]);
   const [typeF, setTypeF] = useState("ALL");
+  const [machines, setMachines] = useState<KMachines | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const set = (p: Partial<Form>) => setF((o) => ({ ...o, ...p }));
 
   useEffect(() => {
     api<KType[]>("/kanban/types").then(setTypes).catch(() => setTypes([]));
+  }, []);
+  useEffect(() => {
+    api<KMachines>("/kanban/machines").then(setMachines).catch(() => setMachines(null));
   }, []);
   useEffect(() => {
     api<{ rows: { code: string; name: string | null; isActive: boolean }[] }>("/master/customers")
@@ -207,6 +212,13 @@ export default function SetKanban() {
       ...(!f.customer && p.customer && customers.some((c) => same(c.code, p.customer)) ? { customer: customers.find((c) => same(c.code, p.customer))!.code } : {}),
     });
   };
+  // KANBAN TYPE first: the form below follows it; a changed type clears the fields of the old one (the item = the part of a WITHDRAWAL)
+  const pickType = (v: string) => {
+    if (v === f.kanbanType) return;
+    const swapPart = v === "WITHDRAWAL" || f.kanbanType === "WITHDRAWAL";
+    set({ kanbanType: v, withdrawKind: "", qtyMode: "STD", stdQty: "", machineType: "", machineCode: "", itemLabel: "", itemPack: 0, ...(swapPart ? { partId: null, perBox: "" } : {}) });
+  };
+  const pickItem = (it: KItem) => set({ partId: it.partId, itemLabel: [it.code, it.name].filter(Boolean).join(" · "), itemPack: it.packSize ?? 0, ...(it.packSize ? { perBox: String(it.packSize) } : {}) });
   // another customer = the picked part no longer fits -> clear it
   const pickCustomer = (v: string) => set({ customer: v, ...(part && v && !same(part.customer, v) ? { partId: null } : {}) });
 
@@ -220,9 +232,9 @@ export default function SetKanban() {
   const preview = {
     code: f.code,
     partId: f.partId,
-    partA: part?.partA ?? (row && !f.partId ? row.partA : null),
+    partA: part?.partA ?? (f.kanbanType === "WITHDRAWAL" && f.partId ? f.itemLabel.split(" · ")[0] : row && !f.partId ? row.partA : null),
     partNo: part?.partNo ?? (row && !f.partId ? row.partNo : null),
-    name: part?.name ?? (row && !f.partId ? row.name : ""),
+    name: part?.name ?? (f.kanbanType === "WITHDRAWAL" && f.partId ? f.itemLabel.split(" · ").slice(1).join(" · ") : row && !f.partId ? row.name : ""),
     customer: f.customer || null,
     zone: f.zone || null,
     perBox: int(f.perBox),
@@ -237,7 +249,7 @@ export default function SetKanban() {
   function open(k: Kanban, asView: boolean) {
     setRow(k);
     setView(asView);
-    setF({ code: k.code, partId: k.partId, customer: k.customer ?? "", perBox: String(k.perBox), formulaId: k.formulaId ? String(k.formulaId) : "", zone: k.zone ?? "", kanbanType: k.kanbanType || "PRODUCTION" });
+    setF({ code: k.code, partId: k.partId, customer: k.customer ?? "", perBox: String(k.perBox), formulaId: k.formulaId ? String(k.formulaId) : "", zone: k.zone ?? "", kanbanType: k.kanbanType || "PRODUCTION", withdrawKind: k.withdrawKind ?? "", qtyMode: k.qtyMode === "CUSTOM" ? "CUSTOM" : "STD", stdQty: k.stdQty != null ? String(k.stdQty) : "", machineType: k.machineType ?? "", machineCode: k.machineCode ?? "", itemLabel: [k.partA, k.name].filter(Boolean).join(" · "), itemPack: k.perBox });
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -245,8 +257,18 @@ export default function SetKanban() {
     if (!f.code.trim()) return toast.show("WARNING", "กรุณากรอกรหัสงาน (KANBAN CODE)", "warn");
     if (!f.partId) return toast.show("WARNING", "กรุณาเลือก PART / PART NO / PRODUCT NAME", "warn");
     if (!int(f.perBox)) return toast.show("WARNING", "PACKING ต้องเป็นจำนวนเต็มมากกว่า 0 (PART นี้ยังไม่มี PackSize ใน Part Information · กรอกเองได้)", "warn");
+    if (f.kanbanType === "WITHDRAWAL" && !f.withdrawKind) return toast.show("WARNING", "กรุณาเลือกประเภทที่เบิก (MAT / COMPONENT / SUB / FG)", "warn");
+    if (f.kanbanType === "SETUP" && !f.machineCode) return toast.show("WARNING", "กรุณาเลือกเครื่องจักร (MACHINE)", "warn");
     setBusy(true);
-    const body = { code: f.code, partId: f.partId, customer: f.customer || null, perBox: int(f.perBox), formulaId: f.formulaId ? Number(f.formulaId) : null, zone: f.zone, kanbanType: f.kanbanType };
+    const wd = f.kanbanType === "WITHDRAWAL";
+    const body = {
+      code: f.code, partId: f.partId, customer: f.customer || null, perBox: int(f.perBox), formulaId: f.formulaId ? Number(f.formulaId) : null, zone: f.zone, kanbanType: f.kanbanType,
+      withdrawKind: wd ? f.withdrawKind || null : null,
+      qtyMode: wd ? f.qtyMode : null,
+      stdQty: wd && f.qtyMode === "CUSTOM" && f.stdQty ? Number(f.stdQty) : null,
+      machineType: f.kanbanType === "SETUP" ? f.machineType || null : null,
+      machineCode: f.kanbanType === "SETUP" ? f.machineCode || null : null,
+    };
     const r = await run<{ id: number; message: string }>(row ? `/kanban/kanbans/${row.id}` : "/kanban/kanbans", row ? "PUT" : "POST", body);
     setBusy(false);
     if (!r) return;
@@ -321,6 +343,7 @@ export default function SetKanban() {
                       )}
                     </div>
                     <div className="grid content-start gap-3 sm:grid-cols-2">
+                      {fld("KANBAN TYPE *", <Seg label="KANBAN TYPE" value={f.kanbanType} ro={ro} opts={types.filter((x) => x.isActive || x.code === f.kanbanType).map((x) => ({ v: x.code, l: x.name }))} onPick={pickType} />, "sm:col-span-2")}
                       {fld("รหัสงาน (KANBAN CODE) *", <input className="field font-mono font-bold uppercase" readOnly={ro} maxLength={50} value={f.code} placeholder="รหัส Kanban (A-Z, 0-9, -) ห้ามซ้ำ" onChange={(e) => set({ code: e.target.value.toUpperCase() })} />)}
                       {fld("CUSTOMER", <ComboBox value={f.customer} onChange={pickCustomer} options={custOpts} disabled={ro} ariaLabel="CUSTOMER" placeholder="พิมพ์ค้นหา / เลือกลูกค้า (กรอง PART ให้)" />)}
                       {fld(
@@ -335,13 +358,27 @@ export default function SetKanban() {
                           placeholder={data.options.zoneMaster ? (zoneOpts.length ? "เลือก ZONE" : "ยังไม่มี ZONE · เพิ่มที่ Master Data") : "เลือก / พิมพ์ ZONE"}
                         />,
                       )}
-                      {fld(
-                        "KANBAN TYPE *",
-                        <ComboBox value={f.kanbanType} onChange={(v) => set({ kanbanType: v })} ariaLabel="KANBAN TYPE" disabled={ro} options={types.filter((x) => x.isActive || x.code === f.kanbanType).map((x) => ({ value: x.code, label: x.name, sub: x.code }))} />,
-                      )}
+                      {f.kanbanType === "WITHDRAWAL" ? (
+                        <WithdrawFields
+                          kind={f.withdrawKind}
+                          itemLabel={f.itemLabel}
+                          packSize={f.itemPack}
+                          qtyMode={f.qtyMode}
+                          stdQty={f.stdQty}
+                          ro={ro}
+                          onKind={(k) => set({ withdrawKind: k, partId: null, itemLabel: "", itemPack: 0, perBox: "", qtyMode: "STD", stdQty: "" })}
+                          onItem={pickItem}
+                          onMode={(m) => set({ qtyMode: m })}
+                          onQty={(v) => set({ stdQty: v })}
+                        />
+                      ) : (
+                        <>
                       {partBox(`PART *${part ? ` · PART ${part.kind}` : ""}`, opts.a, !!part?.partA, "PART")}
                       {partBox("PART NO", opts.no, !!part?.partNo, "PART NO")}
                       {partBox("PRODUCT NAME", opts.name, !!part?.name, "PRODUCT NAME")}
+                        </>
+                      )}
+                      {f.kanbanType === "SETUP" && <SetupFields m={machines} machineType={f.machineType} machine={f.machineCode} ro={ro} onType={(t) => set({ machineType: t })} onMachine={(c, t) => set({ machineCode: c, ...(t ? { machineType: t } : {}) })} />}
                       {fld(
                         "PACKING (ชิ้น / กล่อง) *",
                         <input
@@ -459,6 +496,7 @@ export default function SetKanban() {
                           <td>
                             <b className="block whitespace-nowrap font-mono">{k.code}</b>
                             <TypePill type={k.kanbanType} name={typeName(k.kanbanType)} className="mt-1" />
+                            {(k.withdrawKind || k.machineCode) && <span className="mt-0.5 block whitespace-nowrap font-mono text-[10px] font-extrabold text-ink-soft">{k.withdrawKind ?? k.machineCode}</span>}
                           </td>
                           <td className="text-left">
                             <span className="inline-flex items-center gap-2">
