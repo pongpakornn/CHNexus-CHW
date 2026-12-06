@@ -1,6 +1,8 @@
-import ProblemList from "./ProblemList";
+import { redirect } from "next/navigation";
 
-// 📋 PRODUCTION › PROBLEM CHECK LIST (Kanban.ProblemReasons)
+// 📋 PROBLEM CHECK LIST moved to MASTER DATA (นนท์ 2026-12-06): old links land there
 export const instant = false;
 
-export default ProblemList;
+export default function Page() {
+  redirect("/master/problems");
+}

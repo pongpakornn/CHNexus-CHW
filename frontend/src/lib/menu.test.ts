@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowed, MFG_MENU, ROOT_MENU, SETUP_GROUPS, startPage, stationOnly, WORKSTATION_HREF } from "./menu";
+import { allowed, MASTER_ITEM, MFG_MENU, ROOT_MENU, SETUP_GROUPS, startPage, stationOnly, WORKSTATION_HREF } from "./menu";
 
 const setupHrefs = (can: Record<string, boolean>) =>
   allowed(ROOT_MENU, can).flatMap((m) => m.children ?? []).flatMap((c) => c.children ?? []).map((i) => i.href);
@@ -79,7 +79,8 @@ describe("MANUFACTURING round 1207 (station accounts, problem check list, kanban
   it("STATION ACCOUNTS / PROBLEM CHECK LIST sit behind their own keys", () => {
     expect(allowed(MFG_MENU, {}).flatMap(flat)).not.toContain("/mfg/station");
     expect(allowed(MFG_MENU, { mfgStation: true }).flatMap(flat)).toContain("/mfg/station");
-    expect(allowed(MFG_MENU, { mfgProblems: true }).flatMap(flat)).toContain("/mfg/problems");
+    expect(allowed(MFG_MENU, { mfgProblems: true }).flatMap(flat)).not.toContain("/mfg/problems");
+    expect(allowed([MASTER_ITEM], { mfgProblems: true }).flatMap(flat)).toContain("/master/problems");
     expect(allowed(MFG_MENU, { mfgProblems: true }).flatMap(flat)).not.toContain("/mfg/station");
   });
   it("a station account (only mfgWorkstation from the server) lands on หน้างาน; a head with MFG_STATION gets the launcher", () => {

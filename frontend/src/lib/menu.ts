@@ -99,7 +99,8 @@ export const MASTER_ITEM: MenuItem = {
     { href: "/master/production-plan/products", label: "Machine Products", title: "MASTER DATA • MACHINE PRODUCTS", icon: "/icons/InventoryRegistration.png", can: "ppSetup" },
     // moved from MANUFACTURING (นนท์ 2026-11-30): same Production Plan group
     { href: "/master/bom", label: "Product Structure (BOM)", title: "MASTER DATA • PRODUCT STRUCTURE (BOM)", icon: "/icons/ProductControl.png", can: "ppSetup" },
-    { href: "/master/problems", label: "Problem Checklist", title: "MASTER DATA • PROBLEM CHECKLIST", icon: "/icons/registration.png", can: "ppSetup" },
+    // PROBLEM CHECK LIST (MFG_PROBLEMS, นนท์ 2026-12-06): reasons are set up here, หน้างาน reads them
+    { href: "/master/problems", label: "Problem Check List", title: "MASTER DATA • PROBLEM CHECK LIST", icon: "/icons/registration.png", can: "mfgProblems" },
   ],
 };
 
@@ -306,9 +307,8 @@ export const MFG: SystemDef = {
         // 🏭 PRODUCTION + KANBAN (นนท์ 2026-12-03): same dropdown, a heading then the pages · one หน้างาน
         { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", can: "mfgPlanning", caption: "Production" },
         { href: WORKSTATION_HREF, label: "หน้างาน", title: "PRODUCTION • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation" },
-        // PLAN-1207 S / P: station PC accounts (MFG_STATION) · problem reasons for หน้างาน (MFG_PROBLEMS)
+        // PLAN-1207 S: station PC accounts (MFG_STATION) · problem reasons live in MASTER DATA › Problem Check List
         { href: "/mfg/station", label: "สร้างเครื่องหน้างาน", title: "PRODUCTION • STATION ACCOUNTS (สร้างเครื่องหน้างาน)", icon: "/icons/user.png", can: "mfgStation" },
-        { href: "/mfg/problems", label: "Problem Check List", title: "PRODUCTION • PROBLEM CHECK LIST", icon: "/icons/registration.png", can: "mfgProblems" },
         // Kanban dashboard merged into /mfg/dashboard (#kanban) - /mfg/kanban redirects there
         { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard", caption: "Kanban" },
         { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanbanAcc" },
