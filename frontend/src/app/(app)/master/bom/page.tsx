@@ -1,10 +1,6 @@
-import { PageBody, PageHeader } from "@/components/layout/Page";
+import BomPage from "./BomPage";
 
-// 🧩 MASTER DATA › PRODUCTION PLAN › PRODUCT STRUCTURE (BOM): moved from MANUFACTURING (นนท์ 2026-11-30) · header only until the page is built
+// 🧩 MASTER DATA › PRODUCTION PLAN › PRODUCT STRUCTURE (BOM) · PLAN-1208 B · API api/master/bom (PpSetup)
 export default function Page() {
-  return (
-    <PageBody>
-      <PageHeader icon="/icons/ProductControl.png" title="PRODUCT STRUCTURE (BOM)" subtitle="MASTER DATA • PRODUCTION PLAN" />
-    </PageBody>
-  );
+  return <BomPage />;
 }

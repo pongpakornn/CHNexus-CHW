@@ -87,6 +87,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Station PC accounts (สร้างเครื่องหน้างาน, MFG_STATION) = Nexus.Users Department 'STATION', Level 3, not master + Kanban.StationAccounts link: UserSession.IsStation turns every right off (UserLevel reads 3, IsMasterAdmin false) except หน้างาน; editors may touch STATION accounts only; never an operator id; no self password change. Delete = lock + unbind.
 - นนท์ prefers ONE Manufacturing Dashboard (Kanban dashboard merged in as a section, TODAY SUMMARY at the bottom) over separate dashboards; problem reasons are managed in MASTER DATA › PROBLEM CHECK LIST (shared setup data lives in Master Data, Manufacturing only reads it; Kind NG / REPAIR / BREAK / CHANGEOVER, used reasons deactivate, never delete).
 
+- WOF EDP plans: parts planned in EDP (current/future month, part customer = plan customer) join the plan on open; deleting such an item keeps a hidden row (ToMonth < FromMonth) so it is not re-added. Totals from EDP were already right - นนท์ only wanted the missing parts.
+- PRODUCT STRUCTURE (BOM) = one BOM per part (Bom.Products) + ordered ROUTING steps (Kanban type, machine, steel, PART B, process, WIP/FG, condition, detail lines); "ROUTING" is the MES name นนท์ chose for "Setup BOM". Customer + PART A / PART NO / PART NAME pickers copy Kanban Management (SetKanban).
 - Moving a file (`git mv`) shows as a rename (R): the .56 copy list must include renames (`--diff-filter=AMR`) or the deploy build fails with "Module not found" (happened 2026-12-06).
 
 ## Release
