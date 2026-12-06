@@ -33,12 +33,10 @@ public static class ProdOrderRules
         steps.Where(s => s.KanbanId != null && (s.Type == "PRODUCTION" || s.Type == "SETUP")).OrderBy(s => s.Seq)
              .GroupBy(s => s.KanbanId.Value).Select(g => (g.Key, g.First().Seq)).OrderBy(x => x.Seq).ToList();
 
-    /// <summary>quantity of one withdrawal card · MAT = coil weight KG rounded up · others CUSTOM = step qty rounded up, else pack size · null = cannot be worked out</summary>
-    public static int? WithdrawQty(string kind, string qtyMode, decimal? stepQty, decimal packSize, decimal? coilKg)
+    /// <summary>quantity of one withdrawal card, same for every kind (MAT too): CUSTOM = step qty rounded up, else STD = pack size (packing) · null = cannot be worked out</summary>
+    public static int? WithdrawQty(string qtyMode, decimal? stepQty, decimal packSize)
     {
-        decimal? q = kind == "MAT" ? coilKg
-            : string.Equals(qtyMode, "CUSTOM", StringComparison.OrdinalIgnoreCase) ? stepQty
-            : packSize;
+        decimal? q = string.Equals(qtyMode, "CUSTOM", StringComparison.OrdinalIgnoreCase) ? stepQty : packSize;
         if (q is null or <= 0 or > MaxQty) return null;
         return (int)Math.Ceiling(q.Value);
     }
@@ -248,16 +246,8 @@ public sealed class ProdOrderService
         {
             string where = $"ขั้นตอนที่ {s.SeqNo}";
             if (s.WithdrawKind == null || s.ItemPartId == null) throw new InvalidOperationException($"ปล่อยไม่ได้: {where} ยังไม่ได้เลือกชนิด / รายการที่เบิก");
-            decimal? kg = null;
-            if (s.WithdrawKind == "MAT")
-            {
-                if (s.CoilNo == null && s.MotherCoil == null) throw new InvalidOperationException($"ปล่อยไม่ได้: {where} ยังไม่ได้เลือก MOTHER COIL / COIL NO");
-                kg = s.CoilNo != null
-                    ? c.ExecuteScalar<decimal?>("SELECT SUM(WeightKG) FROM Nexus.Coils WHERE PartID = @p AND CoilNo = @coil", new { p = s.ItemPartId, coil = s.CoilNo }, tx)
-                    : c.ExecuteScalar<decimal?>("SELECT SUM(WeightKG) FROM Nexus.Coils WHERE PartID = @p AND MotherCoil = @m", new { p = s.ItemPartId, m = s.MotherCoil }, tx);
-            }
-            int qty = ProdOrderRules.WithdrawQty(s.WithdrawKind, s.QtyMode, s.Qty, s.PackSize, kg)
-                      ?? throw new InvalidOperationException($"ปล่อยไม่ได้: {where} หาจำนวนที่เบิกไม่ได้ (" + (s.WithdrawKind == "MAT" ? "ไม่พบน้ำหนัก COIL" : s.QtyMode == "CUSTOM" ? "QTY ไม่ถูกต้อง" : "ยังไม่ได้ตั้ง PACK SIZE ของรายการ") + ")");
+            int qty = ProdOrderRules.WithdrawQty(s.QtyMode, s.Qty, s.PackSize)
+                      ?? throw new InvalidOperationException($"ปล่อยไม่ได้: {where} หาจำนวนที่เบิกไม่ได้ (" + (s.QtyMode == "CUSTOM" ? "QTY ไม่ถูกต้อง" : "ยังไม่ได้ตั้ง PACK SIZE ของรายการ") + ")");
             var flow = FlowOf(c, tx, s.KanbanId.Value, s.KanbanCode);
             int ko = KanbanService.AddOrder(c, tx, s.KanbanId.Value, qty, qty, 1, "STANDARD", planned, flow, null, uid);
             links.Add((ko, s.SeqNo, "PW")); pwCards++;

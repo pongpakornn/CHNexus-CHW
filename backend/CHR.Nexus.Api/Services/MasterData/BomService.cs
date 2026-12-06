@@ -49,20 +49,20 @@ public sealed class BomService
             // withdraw fields only mean something on a WITHDRAWAL step (PW) - anything else is dropped
             var wk = kt == Withdrawal ? Text(s.WithdrawKind, 10)?.ToUpperInvariant() : null;
             if (wk != null && !WithdrawKinds.Contains(wk)) return $"ขั้นตอนที่ {n}: ชนิดการเบิกต้องเป็น MAT / COMPONENT / SUB / FG";
-            var qm = wk is null or "MAT" ? null : (Text(s.QtyMode, 10)?.ToUpperInvariant() ?? "STD");
+            var qm = wk == null ? null : (Text(s.QtyMode, 10)?.ToUpperInvariant() ?? "STD");   // same rule for every kind (coil removed from the BOM UI)
             if (qm != null && qm is not ("STD" or "CUSTOM")) return $"ขั้นตอนที่ {n}: QTY MODE ต้องเป็น STD หรือ CUSTOM";
             decimal? qty = qm == "CUSTOM" ? s.Qty : null;
             if (qm == "CUSTOM" && (qty is null or <= 0 or > MaxQty)) return $"ขั้นตอนที่ {n}: QTY ต้องมากกว่า 0 และไม่เกิน {MaxQty:N0}";
             if (qty != null) qty = Math.Round(qty.Value, 3);
             var c = new StepIn(kt, Text(s.Machine, 100), Text(s.Material, 100), Text(s.PartB, 100), Text(s.Process, 100), o,
                                Text(s.Condition, 1000), Text(s.Remark, 500), new(),
-                               wk, wk == null ? null : s.ItemPartId, wk == "MAT" ? Text(s.MotherCoil, 50) : null, wk == "MAT" ? Text(s.CoilNo, 50) : null, qty, qm,
+                               wk, wk == null ? null : s.ItemPartId, null, null, qty, qm,
                                Text(s.MachineType, 50), null, null, s.KanbanId);
             if (wk != null && (c.ItemPartId is null or <= 0)) return $"ขั้นตอนที่ {n}: กรุณาเลือกรายการที่เบิก";
             if (c.KanbanId is <= 0) return $"ขั้นตอนที่ {n}: KANBAN ไม่ถูกต้อง";
             string bad = Over(c.KanbanType, 20, "KANBAN TYPE") ?? Over(c.Machine, 100, "MACHINE") ?? Over(c.Material, 100, "MATERIAL") ?? Over(c.PartB, 100, "PART B")
                 ?? Over(c.Process, 100, "PROCESS") ?? Over(c.Condition, 1000, "CONDITION") ?? Over(c.Remark, 500, "REMARK")
-                ?? (wk == "MAT" ? Over(RawLen(s.MotherCoil), 50, "MOTHER COIL") ?? Over(RawLen(s.CoilNo), 50, "COIL NO") : null) ?? Over(RawLen(s.MachineType), 50, "MACHINE TYPE");
+                ?? Over(RawLen(s.MachineType), 50, "MACHINE TYPE");
             if (bad != null) return $"ขั้นตอนที่ {n}: {bad}";
             var lines = s.Lines ?? new();
             if (lines.Count > MaxLines) return $"ขั้นตอนที่ {n}: รายละเอียดมีได้ไม่เกิน {MaxLines} บรรทัด";
@@ -86,22 +86,31 @@ public sealed class BomService
                                  ISNULL({PartSql}, N'') AS partA, ISNULL(LTRIM(RTRIM(p.PartNumber)), N'') AS partNo, ISNULL(LTRIM(RTRIM(p.Description)), N'') AS partName,
                                  (SELECT COUNT(1) FROM Bom.Steps s WHERE s.BomID = b.BomID) AS steps,
                                  CAST(CASE WHEN EXISTS (SELECT 1 FROM Bom.Steps s WHERE s.BomID = b.BomID AND s.Output = 'FG') THEN 1 ELSE 0 END AS BIT) AS hasFg,
-                                 b.IsActive AS isActive, b.Remark AS remark, ISNULL(b.UpdatedAt, b.CreatedAt) AS updatedAt, ISNULL(u.FullName, ISNULL(b.UpdatedBy, b.CreatedBy)) AS updatedBy
+                                 b.IsActive AS isActive, b.Remark AS remark, p.ImageFileName AS imageFile, ISNULL(b.UpdatedAt, b.CreatedAt) AS updatedAt, ISNULL(u.FullName, ISNULL(b.UpdatedBy, b.CreatedBy)) AS updatedBy
                           FROM Bom.Products b JOIN Nexus.Parts p ON p.PartID = b.PartID
                           LEFT JOIN Nexus.Users u ON u.UserID = ISNULL(b.UpdatedBy, b.CreatedBy)
-                          ORDER BY 3, 4, 5").ToList();
+                          ORDER BY 3, 4, 5").Select(r =>
+        {
+            var d = (IDictionary<string, object>)r;
+            d["imageUrl"] = ImageUrl(d["imageFile"] as string);
+            d.Remove("imageFile");
+            return (dynamic)r;
+        }).ToList();
     }
 
-    public sealed record Head(int Id, int PartId, string Customer, string PartA, string PartNo, string PartName, string Remark, bool IsActive, int? PerBox = null, int PackSize = 0, int? FinalId = null);
+    public sealed record Head(int Id, int PartId, string Customer, string PartA, string PartNo, string PartName, string Remark, bool IsActive, int? PerBox = null, int PackSize = 0, int? FinalId = null, string ImageFile = null);
 
     public Head One(int id)
     {
         using var c = Conn();
         return c.QueryFirstOrDefault<Head>($@"SELECT b.BomID AS Id, b.PartID AS PartId, ISNULL(NULLIF(b.Customer, N''), ISNULL(LTRIM(RTRIM(p.Customer)), N'')) AS Customer,
                                  ISNULL({PartSql}, N'') AS PartA, ISNULL(LTRIM(RTRIM(p.PartNumber)), N'') AS PartNo, ISNULL(LTRIM(RTRIM(p.Description)), N'') AS PartName,
-                                 b.Remark, b.IsActive, " + (DbSchema.HasBomPlan ? "b.PerBox, CAST(ISNULL(p.PackSize, 0) AS INT) AS PackSize, b.FinalID AS FinalId" : "CAST(NULL AS INT) AS PerBox, CAST(0 AS INT) AS PackSize, CAST(NULL AS INT) AS FinalId") + @"
+                                 b.Remark, b.IsActive, " + (DbSchema.HasBomPlan ? "b.PerBox, CAST(ISNULL(p.PackSize, 0) AS INT) AS PackSize, b.FinalID AS FinalId" : "CAST(NULL AS INT) AS PerBox, CAST(0 AS INT) AS PackSize, CAST(NULL AS INT) AS FinalId") + @", p.ImageFileName AS ImageFile
                           FROM Bom.Products b JOIN Nexus.Parts p ON p.PartID = b.PartID WHERE b.BomID = @id", new { id });
     }
+
+    /// <summary>same mapping as WorkOrderFollowController.ImageUrl</summary>
+    public static string ImageUrl(string f) => string.IsNullOrWhiteSpace(f) ? null : $"/api/images/file?name={Uri.EscapeDataString(f)}";
 
     public bool PartExists(int partId) { using var c = Conn(); return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Nexus.Parts WHERE PartID = @partId", new { partId }) > 0; }
 

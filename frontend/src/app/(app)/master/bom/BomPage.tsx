@@ -10,7 +10,6 @@ import {
   useState,
 } from "react";
 import {
-  Card,
   Loading,
   PageBody,
   PageHeader,
@@ -25,6 +24,7 @@ import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { mergeList } from "@/lib/liveRows";
 import { BomForm, type BomRow } from "./BomForm";
+import { Panel, Thumb } from "./ui";
 import { useRouter } from "next/navigation";
 
 type Can = { add: boolean; edit: boolean; delete: boolean };
@@ -93,12 +93,17 @@ const BomTr = memo(function BomTr({
   return (
     <tr
       data-key={r.id}
-      className={`cursor-pointer ${r.isActive ? "" : "opacity-60"}`}
+      className={`bom-row cursor-pointer ${r.isActive ? "" : "opacity-60"}`}
       onClick={(e) =>
         !(e.target as HTMLElement).closest("button") && fn.onRouting(r)
       }
     >
-      <td className="font-mono text-xs font-semibold">{r.partA ?? "-"}</td>
+      <td>
+        <div className="flex items-center gap-3">
+          <Thumb src={r.imageUrl} size={44} />
+          <span className="font-mono text-xs font-extrabold">{r.partA ?? "-"}</span>
+        </div>
+      </td>
       <td className="font-mono text-xs">{r.partNo ?? "-"}</td>
       <td className="font-semibold">{r.partName ?? "-"}</td>
       <td>
@@ -122,19 +127,22 @@ const BomCard = memo(function BomCard({
   return (
     <div
       data-key={r.id}
-      className={`cursor-pointer rounded-xl border border-line bg-surface p-3 ${r.isActive ? "" : "opacity-60"}`}
+      className={`bom-row cursor-pointer rounded-xl border border-line bg-surface p-3 transition-[border-color,box-shadow] duration-300 hover:border-accent hover:shadow-md ${r.isActive ? "" : "opacity-60"}`}
       onClick={(e) =>
         !(e.target as HTMLElement).closest("button") && fn.onRouting(r)
       }
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+      <div className="flex items-start gap-3">
+        <Thumb src={r.imageUrl} size={56} />
+        <div className="min-w-0 flex-1">
           <div className="truncate font-semibold">{r.partName ?? "-"}</div>
-          <div className="font-mono text-xs text-ink-soft">
-            {[r.partA, r.partNo].filter(Boolean).join(" · ")}
-          </div>
+          <div className="font-mono text-xs text-ink-soft">PART A {r.partA ?? "-"}</div>
+          <div className="font-mono text-xs text-ink-soft">PART NO {r.partNo ?? "-"}</div>
         </div>
-        <Steps r={r} />
+        <div className="text-right">
+          <div className="text-[10px] font-extrabold text-ink-soft">STEPS</div>
+          <Steps r={r} />
+        </div>
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="text-xs text-ink-soft">{when(r.updatedAt)}</span>
@@ -270,12 +278,9 @@ export default function BomPage() {
               placeholder="ค้นหา PART A, PART NO, ชื่อชิ้นงาน, ลูกค้า..."
               className="min-w-[220px] flex-1"
             />
-            <span className="rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-white">
-              {shown.toLocaleString()} BOM
-            </span>
           </div>
           <Reveal>
-            <Card title="PRODUCT STRUCTURE">
+            <Panel title="PRODUCT STRUCTURE" actions={<span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-extrabold">{shown.toLocaleString()} BOM</span>}>
               {view.length === 0 && (
                 <div className="py-8 text-center text-ink-soft">ไม่พบ BOM</div>
               )}
@@ -316,8 +321,9 @@ export default function BomPage() {
               <div className="grid gap-2 p-3 md:hidden">
                 {view.map(([g, rows]) => (
                   <Fragment key={g}>
-                    <div className="px-1 pt-1 text-xs font-extrabold uppercase tracking-wide text-ink-soft">
-                      CUSTOMER {g} · {rows.length}
+                    <div className="bom-head mt-1 flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wide">
+                      <span>CUSTOMER {g}</span>
+                      <span>{rows.length}</span>
                     </div>
                     {rows.map((r) => (
                       <BomCard key={r.id} r={r} can={can} {...fn} />
@@ -325,7 +331,7 @@ export default function BomPage() {
                   </Fragment>
                 ))}
               </div>
-            </Card>
+            </Panel>
           </Reveal>
         </>
       )}
