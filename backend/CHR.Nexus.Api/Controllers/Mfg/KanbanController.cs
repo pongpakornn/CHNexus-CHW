@@ -81,7 +81,25 @@ public sealed class KanbanController : AppController
     // PartId = Part Information row · PART A / PART NO / Product Name are copied from it on the server (screen values are not trusted)
     // PerBox = PACKING (auto from the part's PackSize, editable) · FormulaId null = default formula · OrderQty / Note are no longer edited (kept as they are)
     // KanbanType = Kanban.KanbanTypes code (script 117) · null = keep the current type (new Kanban: PRODUCTION)
-    public sealed record KanbanRequest(string Code, int? PartId, string Customer, int PerBox, int? FormulaId, string Zone, string KanbanType = null);
+    public sealed record KanbanRequest(string Code, int? PartId, string Customer, int PerBox, int? FormulaId, string Zone, string KanbanType = null,
+                                       string WithdrawKind = null, string QtyMode = null, decimal? StdQty = null, string MachineType = null, string MachineCode = null);
+
+    // pickers of the type forms (Kanban rights, not PpSetup): WITHDRAWAL item by kind (same stock mapping as BOM) · SETUP machine list with STD setup minutes
+    [HttpGet("items")]
+    public IActionResult Items(string kind, string q)
+    {
+        if (Guard(MView) is { } g) return g;
+        try { return Ok(new BomService().Items(kind, q)); }
+        catch (Exception ex) { return Fail(ex, "ค้นหารายการไม่สำเร็จ"); }
+    }
+
+    [HttpGet("machines")]
+    public IActionResult Machines()
+    {
+        if (Guard(MView) is { } g) return g;
+        try { var (machines, machineTypes) = new BomService().MachineList(); return Ok(new { machines, machineTypes }); }
+        catch (Exception ex) { return Fail(ex, "โหลดเครื่องจักรไม่สำเร็จ"); }
+    }
 
     [HttpGet("types")]
     public IActionResult Types()
@@ -103,11 +121,21 @@ public sealed class KanbanController : AppController
         var r = new KanbanRow { Code = Up(q?.Code, 60) ?? "", Customer = Up(q?.Customer, 50), PerBox = q?.PerBox ?? 0, Zone = Up(q?.Zone, 50) };
         if (r.Code.Length == 0) return Fail("กรุณากรอกรหัสงาน (KANBAN CODE)");
         if (!MasterDataController.CodeOk.IsMatch(r.Code)) return Fail($"รหัสงาน \"{r.Code}\" ใช้ไม่ได้\nใช้ได้เฉพาะ A-Z 0-9 เว้นวรรค - _ . / & ( ) ยาวไม่เกิน 50 ตัว");
-        if (q?.PartId is not int partId) return Fail("กรุณาเลือก PART / PART NO / PRODUCT NAME");
-        var part = _svc.Part(partId);
-        if (part == null) return Fail("ไม่พบ PART นี้ใน Part Information (อาจถูกปิดใช้งาน) กรุณาเลือกใหม่");
-        (r.PartId, r.PartA, r.PartNo, r.Name) = (partId, Text(part.PartA, 50), Text(part.PartNo, 100), Text(part.Name, 200) ?? Text(part.PartA, 200));
-        r.Customer ??= Up(part.Customer, 50);
+        // KANBAN TYPE decides the form: PRODUCTION as before · WITHDRAWAL = kind + item (part) + qty mode · SETUP = machine (part optional) · fields of the other types are nulled (script 141)
+        string ktype = Up(q?.KanbanType, 20) ?? (id != 0 ? _svc.Kanban(id)?.KanbanType : null) ?? "PRODUCTION";
+        int partId = q?.PartId ?? 0;
+        if (partId == 0 && ktype != "SETUP") return Fail("กรุณาเลือก PART / PART NO / PRODUCT NAME");
+        if (partId != 0)
+        {
+            var part = _svc.Part(partId);
+            if (part == null) return Fail("ไม่พบ PART นี้ใน Part Information (อาจถูกปิดใช้งาน) กรุณาเลือกใหม่");
+            (r.PartId, r.PartA, r.PartNo, r.Name) = (partId, Text(part.PartA, 50), Text(part.PartNo, 100), Text(part.Name, 200) ?? Text(part.PartA, 200));
+            r.Customer ??= Up(part.Customer, 50);
+        }
+        if (KanbanService.CleanTypeFields(ktype, partId == 0 ? null : partId, new(q?.WithdrawKind, q?.QtyMode, q?.StdQty, q?.MachineType, q?.MachineCode), code => new ZoneService().MachineExists(code), out var tf) is { } tfErr) return Fail(tfErr);
+        (r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode) = (tf.WithdrawKind, tf.QtyMode, tf.StdQty, tf.MachineType, tf.MachineCode);
+        if (ktype == "SETUP") { r.Name ??= $"SETUP {tf.MachineCode}"; if (r.PerBox < 1) r.PerBox = 1; }
+        if (tf.QtyMode == "CUSTOM") r.PerBox = (int)Math.Min(1_000_000, Math.Ceiling(tf.StdQty.Value));   // 1 box = the custom qty
         if (r.PerBox is < 1 or > 1_000_000) return Fail("PACKING ต้องเป็นจำนวนเต็ม 1 - 1,000,000 ชิ้นต่อกล่อง");
         var fo = q.FormulaId is int fid ? _svc.Formulas().FirstOrDefault(f => f.Id == fid) : null;
         if (q.FormulaId != null && fo == null) return Fail("ไม่พบสูตรคำนวณที่เลือก (อาจถูกลบไปแล้ว) กรุณาเลือกใหม่");
@@ -123,7 +151,7 @@ public sealed class KanbanController : AppController
         try
         {
             int newId = _svc.Save(id, r, Uid);
-            string now = $"{r.Code} | {r.PartA} | {r.PartNo ?? "-"} | {r.Name} | {r.Customer ?? "-"} | PACKING {r.PerBox} | FORMULA {r.FormulaName} | ZONE {r.Zone ?? "-"} | TYPE {r.KanbanType}";
+            string now = $"{r.Code} | {r.PartA} | {r.PartNo ?? "-"} | {r.Name} | {r.Customer ?? "-"} | PACKING {r.PerBox} | FORMULA {r.FormulaName} | ZONE {r.Zone ?? "-"} | TYPE {r.KanbanType}{(r.KanbanType == "WITHDRAWAL" ? $" | {r.WithdrawKind} {r.QtyMode} {r.StdQty}" : r.KanbanType == "SETUP" ? $" | MACHINE {r.MachineCode}" : "")}";
             LogService.WriteLog(Uid, old == null ? "KANBAN_ADD" : "KANBAN_EDIT",
                 old == null ? "Kanban: " + now : $"Kanban: {old.Code} | {old.PartA ?? "-"} | {old.PartNo ?? "-"} | {old.Name} | {old.Customer ?? "-"} | PACKING {old.PerBox} | FORMULA {old.FormulaName ?? "-"} | ZONE {old.Zone ?? "-"} | TYPE {old.KanbanType ?? "-"} > {now}", r.Code);
             return Ok(new { id = newId, message = old == null ? $"บันทึก Kanban {r.Code} แล้ว · ตั้งค่า FLOW ต่อได้เลย" : $"บันทึก Kanban {r.Code} แล้ว" });

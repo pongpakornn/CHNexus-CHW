@@ -42,7 +42,16 @@ public sealed class KanbanRow
     public string KanbanType { get; set; }
     /// <summary>script 139: set when the master was auto-made from a BOM (hidden from manual edit) · null otherwise</summary>
     public int? BomId { get; set; }
+    // script 141: fields of the KANBAN TYPE forms (null for the other types)
+    public string WithdrawKind { get; set; }   // WITHDRAWAL: MAT / COMPONENT / SUB / FG (the item = PartId / PartA / PartNo / Name)
+    public string QtyMode { get; set; }        // WITHDRAWAL: STD (= item packing) / CUSTOM
+    public decimal? StdQty { get; set; }       // WITHDRAWAL CUSTOM qty
+    public string MachineType { get; set; }    // SETUP
+    public string MachineCode { get; set; }    // SETUP (Master.Machines)
+    public decimal? SetupMin { get; set; }     // STD setup minutes of MachineCode (read only)
 }
+
+public sealed record KanbanTypeFields(string WithdrawKind, string QtyMode, decimal? StdQty, string MachineType, string MachineCode);
 
 public sealed class KOrderRow
 {
@@ -95,6 +104,10 @@ public sealed class KFormula
 public sealed partial class KanbanService
 {
     public const int MaxCards = 2000;
+    // script 141 columns + the STD setup minutes of the SETUP machine
+    private static string TypeFieldCols => DbSchema.HasKanbanTypeFields
+        ? "k.WithdrawKind, k.QtyMode, k.StdQty, k.MachineType, k.MachineCode, " + (DbSchema.HasEquipment ? "(SELECT TOP 1 m.SetupMin FROM Master.Machines m WHERE m.MachineCode = k.MachineCode) AS SetupMin," : "CAST(NULL AS DECIMAL(9,2)) AS SetupMin,")
+        : "";
     private static SqlConnection Conn() => new(GlobalConfig.ConnStr);
     private sealed record StepRow(int Id, int Seq, string Zone, string Point);
 
@@ -116,7 +129,7 @@ public sealed partial class KanbanService
                    {AccSql} AS Acc, {AccExtra}
                    (SELECT COUNT(1) FROM Kanban.Orders o WHERE o.KanbanID = k.KanbanID) + (SELECT COUNT(1) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID)
                    + (SELECT COUNT(1) FROM Kanban.Receipts r WHERE r.KanbanID = k.KanbanID) AS Used,
-                   k.UpdatedBy, k.UpdatedDate, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType, {(DbSchema.HasBomPlan ? "k.BomID" : "CAST(NULL AS INT)")} AS BomId,
+                   k.UpdatedBy, k.UpdatedDate, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType, {(DbSchema.HasBomPlan ? "k.BomID" : "CAST(NULL AS INT)")} AS BomId, {TypeFieldCols}
                    (SELECT SUM(ps.Quantity) FROM Nexus.PartStocks ps JOIN Nexus.Stocks st ON st.StockID = ps.StockID AND st.StockCode = 'STORE-SUB' WHERE ps.PartID = k.PartID) AS SubQty
             FROM Kanban.Kanbans k
             LEFT JOIN Kanban.Rules ru ON ru.KanbanID = k.KanbanID
@@ -130,6 +143,33 @@ public sealed partial class KanbanService
                      .ToLookup(s => s.Id);
         foreach (var r in rows) r.Steps = steps[r.Id].Select(s => new KStep(s.Zone, s.Point)).ToList();
         return rows;
+    }
+
+    /// <summary>per-type form rules (pure): WITHDRAWAL needs kind + part, CUSTOM needs StdQty &gt; 0 · SETUP needs an existing machine · fields of other types are nulled · Thai error or null</summary>
+    public static string CleanTypeFields(string type, int? partId, KanbanTypeFields f, Func<string, bool> machineExists, out KanbanTypeFields clean)
+    {
+        f ??= new(null, null, null, null, null);
+        clean = new(null, null, null, null, null);
+        if (type == "WITHDRAWAL")
+        {
+            string kind = (f.WithdrawKind ?? "").Trim().ToUpperInvariant();
+            if (!BomService.WithdrawKinds.Contains(kind)) return "กรุณาเลือกชนิดการเบิก (MAT / COMPONENT / SUB / FG)";
+            if (partId is null or <= 0) return "กรุณาเลือกรายการที่เบิก";
+            string mode = string.IsNullOrWhiteSpace(f.QtyMode) ? "STD" : f.QtyMode.Trim().ToUpperInvariant();
+            if (mode is not ("STD" or "CUSTOM")) return "QTY MODE ต้องเป็น STD หรือ CUSTOM";
+            if (mode == "CUSTOM" && (f.StdQty is null or <= 0 or > BomService.MaxQty)) return "QTY ต้องมากกว่า 0";
+            clean = new(kind, mode, mode == "CUSTOM" ? Math.Round(f.StdQty.Value, 3) : null, null, null);
+        }
+        else if (type == "SETUP")
+        {
+            string code = (f.MachineCode ?? "").Trim().ToUpperInvariant();
+            if (code.Length == 0) return "กรุณาเลือกเครื่องจักร";
+            if (code.Length > 50 || !(machineExists?.Invoke(code) ?? true)) return $"ไม่พบเครื่องจักร \"{code}\" ใน Machine Information";
+            string mt = (f.MachineType ?? "").Trim();
+            if (mt.Length > 50) return "MACHINE TYPE ยาวเกิน 50 ตัวอักษร";
+            clean = new(null, null, null, mt.Length == 0 ? null : mt, code);
+        }
+        return null;
     }
 
     public KanbanRow Kanban(int id) => Kanbans(id).FirstOrDefault();
@@ -296,13 +336,14 @@ public sealed partial class KanbanService
     public int Save(int id, KanbanRow r, string uid)
     {
         using var c = Conn();
-        var p = new { id, r.Code, r.Name, r.PartId, r.PartA, r.PartNo, r.Customer, r.PerBox, r.OrderQty, r.Zone, r.Note, r.FormulaId, r.KanbanType, uid };
+        var p = new { id, r.Code, r.Name, r.PartId, r.PartA, r.PartNo, r.Customer, r.PerBox, r.OrderQty, r.Zone, r.Note, r.FormulaId, r.KanbanType, r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode, uid };
+        bool tf = DbSchema.HasKanbanTypeFields;
         bool kt = DbSchema.HasKanbanType;
         if (id == 0)
-            return c.QuerySingle<int>(@"INSERT INTO Kanban.Kanbans (KanbanCode, KanbanName, PartID, PartA, PartNo, CustomerCode, PerBox, OrderQty, Zone, Note, FormulaID, " + (kt ? "KanbanType, " : "") + @"CreatedBy, UpdatedBy)
-                                        OUTPUT INSERTED.KanbanID VALUES (@Code, @Name, @PartId, @PartA, @PartNo, @Customer, @PerBox, @OrderQty, @Zone, @Note, @FormulaId, " + (kt ? "@KanbanType, " : "") + "@uid, @uid)", p);
+            return c.QuerySingle<int>(@"INSERT INTO Kanban.Kanbans (KanbanCode, KanbanName, PartID, PartA, PartNo, CustomerCode, PerBox, OrderQty, Zone, Note, FormulaID, " + (kt ? "KanbanType, " : "") + (tf ? "WithdrawKind, QtyMode, StdQty, MachineType, MachineCode, " : "") + @"CreatedBy, UpdatedBy)
+                                        OUTPUT INSERTED.KanbanID VALUES (@Code, @Name, @PartId, @PartA, @PartNo, @Customer, @PerBox, @OrderQty, @Zone, @Note, @FormulaId, " + (kt ? "@KanbanType, " : "") + (tf ? "@WithdrawKind, @QtyMode, @StdQty, @MachineType, @MachineCode, " : "") + "@uid, @uid)", p);
         c.Execute(@"UPDATE Kanban.Kanbans SET KanbanCode = @Code, KanbanName = @Name, PartID = @PartId, PartA = @PartA, PartNo = @PartNo, CustomerCode = @Customer, PerBox = @PerBox, OrderQty = @OrderQty,
-                           Zone = @Zone, Note = @Note, FormulaID = @FormulaId, " + (kt ? "KanbanType = @KanbanType, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE KanbanID = @id", p);
+                           Zone = @Zone, Note = @Note, FormulaID = @FormulaId, " + (kt ? "KanbanType = @KanbanType, " : "") + (tf ? "WithdrawKind = @WithdrawKind, QtyMode = @QtyMode, StdQty = @StdQty, MachineType = @MachineType, MachineCode = @MachineCode, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE KanbanID = @id", p);
         return id;
     }
 

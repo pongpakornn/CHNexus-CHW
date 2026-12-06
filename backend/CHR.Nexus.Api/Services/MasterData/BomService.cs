@@ -166,6 +166,16 @@ public sealed class BomService
         }).ToList();
     }
 
+    /// <summary>active machines (code, name, type, STD setup minutes, zone) + distinct machine types · shared by BOM routing and Kanban Management (SETUP)</summary>
+    public (List<dynamic> Machines, List<string> Types) MachineList() { using var c = Conn(); return MachineList(c); }
+
+    private static (List<dynamic> Machines, List<string> Types) MachineList(SqlConnection c)
+    {
+        var machines = c.Query(@"SELECT MachineCode AS code, ISNULL(NULLIF(LTRIM(RTRIM(MachineName)), N''), MachineCode) AS name, MachineType AS type, SetupMin AS setupMin, MachineZone AS zone
+                                 FROM Master.Machines WHERE Status = 'ACTIVE' ORDER BY MachineCode").ToList();
+        return (machines, machines.Select(m => (string)m.type).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().OrderBy(t => t).ToList());
+    }
+
     public object Options()
     {
         using var c = Conn();
@@ -173,9 +183,7 @@ public sealed class BomService
             ? c.Query("SELECT Code AS code, NameTh AS name FROM Kanban.KanbanTypes WHERE IsActive = 1 ORDER BY SortOrder, Code").ToList()
             : new List<dynamic>();
         // MASTER DATA › Machine Information (Master.Machines: code + name + type + STD setup minutes), active only
-        var machines = c.Query(@"SELECT MachineCode AS code, ISNULL(NULLIF(LTRIM(RTRIM(MachineName)), N''), MachineCode) AS name, MachineType AS type, SetupMin AS setupMin, MachineZone AS zone
-                                 FROM Master.Machines WHERE Status = 'ACTIVE' ORDER BY MachineCode").ToList();
-        var machineTypes = machines.Select(m => (string)m.type).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().OrderBy(t => t).ToList();
+        var (machines, machineTypes) = MachineList(c);
         var zones = DbSchema.HasZones ? c.Query("SELECT ZoneID AS id, ZoneCode AS code, ZoneName AS name FROM Master.ProductionZones WHERE Status = 'ACTIVE' ORDER BY ZoneCode").ToList() : new List<dynamic>();
         var stations = DbSchema.HasZones ? c.Query("SELECT StationID AS id, ZoneID AS zoneId, StationCode AS code, StationName AS name, MachineCode AS machineCode FROM Master.Workstations WHERE Status = 'ACTIVE' ORDER BY ZoneID, StationCode").ToList() : new List<dynamic>();
         var finals = DbSchema.HasStoreChain ? c.Query("SELECT StoreID AS id, StoreCode AS code, StoreName AS name, StoreType AS type FROM Master.LineSideStores WHERE Status = 'ACTIVE' AND StoreType IN (N'FINAL', N'FG') ORDER BY StoreType, StoreCode").ToList() : new List<dynamic>();

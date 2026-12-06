@@ -41,6 +41,12 @@ export type Kanban = {
   steps: Step[];
   subQty: number | null; // STORE-SUB qty of the part
   kanbanType: string;
+  withdrawKind?: string | null;
+  qtyMode?: string | null;
+  stdQty?: number | null;
+  machineType?: string | null;
+  machineCode?: string | null;
+  setupMin?: number | null;
 };
 export type Order = {
   id: number;
