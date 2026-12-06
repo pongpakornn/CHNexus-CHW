@@ -100,7 +100,7 @@ public sealed class BomController : AppController
         {
             var h = _svc.One(id);
             if (h == null) return NotFound(new { message = "ไม่พบ BOM นี้" });
-            return Ok(new { head = new { id = h.Id, partId = h.PartId, customer = h.Customer, partA = h.PartA, partNo = h.PartNo, partName = h.PartName, perBox = h.PerBox, packSize = h.PackSize, finalId = h.FinalId }, steps = _svc.Routing(id), options = _svc.Options() });
+            return Ok(new { head = new { id = h.Id, partId = h.PartId, customer = h.Customer, partA = h.PartA, partNo = h.PartNo, partName = h.PartName, perBox = h.PerBox, packSize = h.PackSize, packing = h.PackSize, finalId = h.FinalId, imageUrl = BomService.ImageUrl(h.ImageFile) }, steps = _svc.Routing(id), options = _svc.Options() });
         }
         catch (Exception ex) { return Fail(ex, "โหลด ROUTING ไม่สำเร็จ"); }
     }

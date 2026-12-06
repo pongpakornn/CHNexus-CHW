@@ -24,27 +24,26 @@ public class ProdOrderRulesTests
 
     [Fact] public void PiKanbans_empty_when_nothing_picked() => Assert.Empty(ProdOrderRules.PiKanbans(new (int, string, int?)[] { (1, "PRODUCTION", null) }));
 
-    // ---- withdrawal qty
-    [Fact] public void Mat_qty_is_coil_weight_rounded_up() => Assert.Equal(1235, ProdOrderRules.WithdrawQty("MAT", null, null, 0, 1234.2m));
-    [Fact] public void Mat_without_weight_is_null() => Assert.Null(ProdOrderRules.WithdrawQty("MAT", null, null, 50, null));
-    [Fact] public void Std_qty_is_pack_size() => Assert.Equal(50, ProdOrderRules.WithdrawQty("SUB", "STD", 999, 50, null));
-    [Fact] public void Custom_qty_wins_and_rounds_up() => Assert.Equal(13, ProdOrderRules.WithdrawQty("COMPONENT", "CUSTOM", 12.1m, 50, null));
-    [Fact] public void Custom_without_qty_is_null() => Assert.Null(ProdOrderRules.WithdrawQty("FG", "CUSTOM", null, 50, null));
-    [Fact] public void Std_without_pack_size_is_null() => Assert.Null(ProdOrderRules.WithdrawQty("FG", "STD", null, 0, null));
+    // ---- withdrawal qty (same rule for every kind)
+    [Fact] public void Std_qty_is_pack_size() => Assert.Equal(50, ProdOrderRules.WithdrawQty("STD", 999, 50));
+    [Fact] public void Default_mode_is_pack_size() => Assert.Equal(50, ProdOrderRules.WithdrawQty(null, null, 50));
+    [Fact] public void Custom_qty_wins_and_rounds_up() => Assert.Equal(13, ProdOrderRules.WithdrawQty("CUSTOM", 12.1m, 50));
+    [Fact] public void Custom_without_qty_is_null() => Assert.Null(ProdOrderRules.WithdrawQty("CUSTOM", null, 50));
+    [Fact] public void Std_without_pack_size_is_null() => Assert.Null(ProdOrderRules.WithdrawQty("STD", null, 0));
 
     // ---- BOM step new fields (CleanRouting)
     private static BomService.StepIn W(string kind = "MAT", int? item = 5, string coil = "C1", string mother = null, decimal? qty = null, string mode = null, string type = "WITHDRAWAL") =>
         new(type, null, null, null, null, "WIP", null, null, new(), kind, item, mother, coil, qty, mode);
 
     [Fact]
-    public void Withdrawal_mat_keeps_coil_and_drops_qty()
+    public void Withdrawal_mat_keeps_qty_and_drops_coil()
     {
         Assert.Null(BomService.CleanRouting(new() { W(qty: 9, mode: "CUSTOM") }, out var c));
-        Assert.Equal("MAT", c[0].WithdrawKind); Assert.Equal("C1", c[0].CoilNo); Assert.Null(c[0].Qty); Assert.Null(c[0].QtyMode);
+        Assert.Equal("MAT", c[0].WithdrawKind); Assert.Null(c[0].CoilNo); Assert.Equal(9m, c[0].Qty); Assert.Equal("CUSTOM", c[0].QtyMode);
     }
 
     [Fact]
-    public void Withdrawal_non_mat_defaults_to_std_and_drops_coil()
+    public void Withdrawal_defaults_to_std_and_drops_coil()
     {
         Assert.Null(BomService.CleanRouting(new() { W("sub", 7, "C1", "M1") }, out var c));
         Assert.Equal("SUB", c[0].WithdrawKind); Assert.Equal("STD", c[0].QtyMode); Assert.Null(c[0].CoilNo); Assert.Null(c[0].MotherCoil); Assert.Null(c[0].Qty);

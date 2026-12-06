@@ -8,7 +8,7 @@ import { Field } from "@/app/(app)/mfg/planning/PlanUi";
 import { useParts, type Part } from "@/app/(app)/mfg/kanban/shared";
 import { api } from "@/lib/api";
 
-export type BomRow = { id: number; partId: number; customer: string | null; partA: string | null; partNo: string | null; partName: string | null; steps: number; hasFg: boolean; isActive: boolean; remark: string | null; updatedAt: string | null; updatedBy: string | null };
+export type BomRow = { id: number; partId: number; customer: string | null; partA: string | null; partNo: string | null; partName: string | null; steps: number; hasFg: boolean; isActive: boolean; remark: string | null; updatedAt: string | null; updatedBy: string | null; imageUrl?: string | null };
 
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toUpperCase() === (b ?? "").trim().toUpperCase();
 
