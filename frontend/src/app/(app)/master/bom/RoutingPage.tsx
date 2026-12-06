@@ -37,8 +37,8 @@ type Step = {
   qty: string;
   qtyMode: "STD" | "CUSTOM";
   machineType: string;
-  zoneId: string;
-  stationId: string;
+  kanbanId: string;
+  kanbanFlow: { zone: string; point: string }[] | null;
 };
 type Item = { partId: number; code: string; name: string | null; packSize: number | null; unit: string | null };
 type Coil = { coilNo: string; motherCoil: string | null; weightKg: number | null; status: string | null };
@@ -78,8 +78,11 @@ type Routing = {
     qty?: number | null;
     qtyMode?: string | null;
     machineType?: string | null;
-    zoneId?: number | null;
-    stationId?: number | null;
+    kanbanId?: number | null;
+    kanbanCode?: string | null;
+    kanbanName?: string | null;
+    kanbanPerBox?: number | null;
+    kanbanFlow?: { zone: string; point: string }[] | null;
     lines: { id: number; seqNo: number; detail: string }[];
   }[];
   options: {
@@ -87,7 +90,7 @@ type Routing = {
     machines: { code: string; name: string; type?: string | null; setupMin?: number | null; zone?: string | null }[];
     machineTypes?: string[];
     zones?: { id: number; code: string; name: string | null }[];
-    stations?: { id: number; zoneId: number; code: string; name: string | null; machineCode: string | null }[];
+    kanbans?: { id: number; code: string; name: string | null; type: string; partId?: number | null; partA?: string | null; perBox?: number | null; flow?: { zone: string; point: string }[] | null }[];
     finals?: { id: number; code: string; name: string | null; type?: string | null }[];
   };
 };
@@ -100,7 +103,6 @@ export function RoutingPage({ id }: { id: number }) {
   const { confirm } = useDialogs();
   const [data, setData] = useState<Routing | null>(null);
   const [perBox, setPerBox] = useState("");
-  const [finalId, setFinalId] = useState("");
   const [coils, setCoils] = useState<Record<string, Coil[]>>({});
   const [steps, setSteps] = useState<Step[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -129,8 +131,8 @@ export function RoutingPage({ id }: { id: number }) {
     qty: "",
     qtyMode: "STD",
     machineType: "",
-    zoneId: "",
-    stationId: "",
+    kanbanId: "",
+    kanbanFlow: null,
   });
   const loadCoils = useCallback((partId: string) => {
     if (!partId) return;
@@ -144,7 +146,6 @@ export function RoutingPage({ id }: { id: number }) {
       .then((r) => {
         setData(r);
         setPerBox(r.head.perBox ? String(r.head.perBox) : "");
-        setFinalId(r.head.finalId ? String(r.head.finalId) : "");
         for (const s of r.steps) if (s.withdrawKind === "MAT" && s.itemPartId) loadCoils(String(s.itemPartId));
         setSteps(
           r.steps.map((s) => ({
@@ -168,8 +169,8 @@ export function RoutingPage({ id }: { id: number }) {
             qty: s.qty != null ? String(s.qty) : "",
             qtyMode: s.qtyMode === "CUSTOM" ? "CUSTOM" : "STD",
             machineType: s.machineType ?? "",
-            zoneId: s.zoneId ? String(s.zoneId) : "",
-            stationId: s.stationId ? String(s.stationId) : "",
+            kanbanId: s.kanbanId ? String(s.kanbanId) : "",
+            kanbanFlow: s.kanbanFlow ?? (s.kanbanId ? [] : null),
           })),
         );
       })
@@ -179,19 +180,25 @@ export function RoutingPage({ id }: { id: number }) {
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  const zoneOpts = useMemo(() => [{ value: "", label: "- ไม่ระบุ -" }, ...(data?.options.zones ?? []).map((z) => ({ value: String(z.id), label: z.name ? `${z.code} · ${z.name}` : z.code }))], [data]);
-  const finalOpts = useMemo(() => [{ value: "", label: "- ไม่ระบุ -" }, ...(data?.options.finals ?? []).map((x) => ({ value: String(x.id), label: x.name ? `${x.code} · ${x.name}` : x.code }))], [data]);
   const typeOptsM = useMemo(() => {
     const t = data?.options.machineTypes ?? [...new Set((data?.options.machines ?? []).map((m) => m.type).filter((x): x is string => !!x))];
     return [{ value: "", label: "- ทั้งหมด -" }, ...t.map((x) => ({ value: x, label: x }))];
   }, [data]);
-  const stationOpts = (zoneId: string) => [{ value: "", label: "- ไม่ระบุ -" }, ...(data?.options.stations ?? []).filter((x) => String(x.zoneId) === zoneId).map((x) => ({ value: String(x.id), label: x.name ? `${x.code} · ${x.name}` : x.code }))];
+  const kanbanOpts = {
+    // this BOM's part first (partId or partA match), then the rest
+    of: (type: string) => {
+      const h = data?.head;
+      const mine = (k: { partId?: number | null; partA?: string | null }) => (k.partId != null && k.partId === h?.partId) || (!!k.partA && k.partA === h?.partA);
+      const l = (data?.options.kanbans ?? []).filter((k) => k.type === type);
+      return [...l.filter(mine), ...l.filter((k) => !mine(k))].map((k) => ({ value: String(k.id), label: k.name ? `${k.code} · ${k.name}` : k.code, sub: mine(k) ? "BOM นี้" : (k.partA ?? undefined) }));
+    },
+    flow: (id: string) => data?.options.kanbans?.find((k) => String(k.id) === id)?.flow ?? null,
+  };
   const machOptsOf = (type: string) => (data?.options.machines ?? []).filter((m) => !type || m.type === type).map((m) => ({ value: m.code, label: m.code, sub: m.name }));
-  // pick a machine: fill its type, preselect its station (and the station's zone)
+  // pick a machine: fill its type
   const pickMachine = (k: number, code: string) => {
     const m = data?.options.machines.find((x) => x.code === code);
-    const st = data?.options.stations?.find((x) => x.machineCode === code);
-    edit(k, { machine: code, ...(m?.type ? { machineType: m.type } : {}), ...(st ? { zoneId: String(st.zoneId), stationId: String(st.id) } : {}) });
+    edit(k, { machine: code, ...(m?.type ? { machineType: m.type } : {}), });
   };
 
   const typeOpts = useMemo(
@@ -246,7 +253,7 @@ export function RoutingPage({ id }: { id: number }) {
     try {
       const body = {
         perBox: perBox ? Number(perBox) : null,
-        finalId: finalId ? Number(finalId) : null,
+        finalId: null,
         steps: steps.map((s) => ({
           withdrawKind: isPW(s.kanbanType) ? s.withdrawKind || null : null,
           itemPartId: isPW(s.kanbanType) && s.itemPartId ? Number(s.itemPartId) : null,
@@ -255,8 +262,9 @@ export function RoutingPage({ id }: { id: number }) {
           qty: isPW(s.kanbanType) && s.withdrawKind !== "MAT" && s.qtyMode === "CUSTOM" && s.qty ? Number(s.qty) : null,
           qtyMode: isPW(s.kanbanType) && s.withdrawKind !== "MAT" ? s.qtyMode : null,
           machineType: isPI(s.kanbanType) ? s.machineType || null : null,
-          zoneId: (isPI(s.kanbanType) || isPW(s.kanbanType)) && s.zoneId ? Number(s.zoneId) : null,
-          stationId: (isPI(s.kanbanType) || isPW(s.kanbanType)) && s.stationId ? Number(s.stationId) : null,
+          kanbanId: s.kanbanId ? Number(s.kanbanId) : null,
+          zoneId: null,
+          stationId: null,
           kanbanType: s.kanbanType,
           machine: s.machine.trim(),
           material: s.material.trim(),
@@ -366,13 +374,6 @@ export function RoutingPage({ id }: { id: number }) {
                       setDirty(true);
                     }}
                   />
-                </Field>
-                <Field label="FINAL">
-                  {ro ? (
-                    <input className="field" readOnly value={finalOpts.find((o) => o.value === finalId)?.label ?? "-"} />
-                  ) : (
-                    <Select ariaLabel="FINAL" value={finalId} onChange={(v) => { setFinalId(v); setDirty(true); }} options={finalOpts} />
-                  )}
                 </Field>
               </div>
 
@@ -492,11 +493,40 @@ export function RoutingPage({ id }: { id: number }) {
                                 <Select
                                   ariaLabel="KANBAN TYPE"
                                   value={s.kanbanType}
-                                  onChange={(v) => edit(s.k, { kanbanType: v })}
+                                  onChange={(v) => edit(s.k, { kanbanType: v, kanbanId: "", kanbanFlow: null })}
                                   options={typeOpts}
                                 />
                               )}
                             </Field>
+                            {s.kanbanType && (
+                              <Field label="KANBAN" note={s.kanbanId ? undefined : "เลือก Kanban ที่มีอยู่ (สร้าง / ตั้ง FLOW ที่ Kanban Management)"}>
+                                <ComboBox
+                                  ariaLabel="KANBAN"
+                                  value={s.kanbanId}
+                                  onChange={(v) => edit(s.k, { kanbanId: v, kanbanFlow: kanbanOpts.flow(v) })}
+                                  options={kanbanOpts.of(s.kanbanType)}
+                                  disabled={ro}
+                                  placeholder="เลือก KANBAN"
+                                  mono
+                                />
+                                {s.kanbanId && (
+                                  <span className="flex flex-wrap items-center gap-1 pt-1">
+                                    {s.kanbanFlow === null ? (
+                                      <span className="text-xs text-ink-soft">กดบันทึกเพื่อดู FLOW ของ Kanban นี้</span>
+                                    ) : s.kanbanFlow.length === 0 ? (
+                                      <span className="text-xs font-semibold text-danger">Kanban นี้ยังไม่ได้ตั้ง FLOW ที่ Kanban Management</span>
+                                    ) : (
+                                      s.kanbanFlow.map((f, fi) => (
+                                        <span key={fi} className="inline-flex items-center gap-1 text-[11px] font-bold">
+                                          {fi > 0 && <span className="text-ink-soft">→</span>}
+                                          <span className="rounded-md bg-surface-2 px-1.5 py-0.5">{f.zone} › {f.point}</span>
+                                        </span>
+                                      ))
+                                    )}
+                                  </span>
+                                )}
+                              </Field>
+                            )}
                             {isPW(s.kanbanType) && (
                               <>
                                 <Field label="WITHDRAW">
@@ -584,24 +614,6 @@ export function RoutingPage({ id }: { id: number }) {
                                 </Field>
                                 <Field label="STD SETUP TIME (MIN.)">
                                   <input className="field font-mono" readOnly value={data.options.machines.find((m) => m.code === s.machine)?.setupMin ?? "-"} />
-                                </Field>
-                              </>
-                            )}
-                            {(isPI(s.kanbanType) || isPW(s.kanbanType)) && (
-                              <>
-                                <Field label="ZONE">
-                                  {ro ? (
-                                    <input className="field" readOnly value={zoneOpts.find((o) => o.value === s.zoneId)?.label ?? "-"} />
-                                  ) : (
-                                    <Select ariaLabel="ZONE" value={s.zoneId} onChange={(v) => edit(s.k, { zoneId: v, stationId: "" })} options={zoneOpts} />
-                                  )}
-                                </Field>
-                                <Field label="STATION">
-                                  {ro ? (
-                                    <input className="field" readOnly value={stationOpts(s.zoneId).find((o) => o.value === s.stationId)?.label ?? "-"} />
-                                  ) : (
-                                    <Select ariaLabel="STATION" value={s.stationId} onChange={(v) => edit(s.k, { stationId: v })} options={stationOpts(s.zoneId)} />
-                                  )}
                                 </Field>
                               </>
                             )}

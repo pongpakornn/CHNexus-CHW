@@ -16,7 +16,7 @@ public sealed class BomService
     // script 139 fields come last + optional so older callers / tests keep compiling
     public sealed record StepIn(string KanbanType, string Machine, string Material, string PartB, string Process, string Output, string Condition, string Remark, List<LineIn> Lines,
                                 string WithdrawKind = null, int? ItemPartId = null, string MotherCoil = null, string CoilNo = null, decimal? Qty = null, string QtyMode = null,
-                                string MachineType = null, int? ZoneId = null, int? StationId = null);
+                                string MachineType = null, int? ZoneId = null, int? StationId = null, int? KanbanId = null);
 
     public static readonly string[] WithdrawKinds = { "MAT", "COMPONENT", "SUB", "FG" };
     public const string Withdrawal = "WITHDRAWAL";
@@ -57,9 +57,9 @@ public sealed class BomService
             var c = new StepIn(kt, Text(s.Machine, 100), Text(s.Material, 100), Text(s.PartB, 100), Text(s.Process, 100), o,
                                Text(s.Condition, 1000), Text(s.Remark, 500), new(),
                                wk, wk == null ? null : s.ItemPartId, wk == "MAT" ? Text(s.MotherCoil, 50) : null, wk == "MAT" ? Text(s.CoilNo, 50) : null, qty, qm,
-                               Text(s.MachineType, 50), s.ZoneId, s.StationId);
+                               Text(s.MachineType, 50), null, null, s.KanbanId);
             if (wk != null && (c.ItemPartId is null or <= 0)) return $"ขั้นตอนที่ {n}: กรุณาเลือกรายการที่เบิก";
-            if (c.ZoneId is <= 0 || c.StationId is <= 0) return $"ขั้นตอนที่ {n}: ZONE / STATION ไม่ถูกต้อง";
+            if (c.KanbanId is <= 0) return $"ขั้นตอนที่ {n}: KANBAN ไม่ถูกต้อง";
             string bad = Over(c.KanbanType, 20, "KANBAN TYPE") ?? Over(c.Machine, 100, "MACHINE") ?? Over(c.Material, 100, "MATERIAL") ?? Over(c.PartB, 100, "PART B")
                 ?? Over(c.Process, 100, "PROCESS") ?? Over(c.Condition, 1000, "CONDITION") ?? Over(c.Remark, 500, "REMARK")
                 ?? (wk == "MAT" ? Over(RawLen(s.MotherCoil), 50, "MOTHER COIL") ?? Over(RawLen(s.CoilNo), 50, "COIL NO") : null) ?? Over(RawLen(s.MachineType), 50, "MACHINE TYPE");
@@ -130,18 +130,28 @@ public sealed class BomService
         using var c = Conn();
         bool bp = DbSchema.HasBomPlan;
         string icode = ItemCodeSql("s.WithdrawKind");
+        bool bk = DbSchema.HasBomStepKanban;
+        string kcols = bk ? "s.KanbanID AS kanbanId, k.KanbanCode AS kanbanCode, k.KanbanName AS kanbanName, k.PerBox AS kanbanPerBox"
+                          : "CAST(NULL AS INT) AS kanbanId, CAST(NULL AS NVARCHAR(50)) AS kanbanCode, CAST(NULL AS NVARCHAR(200)) AS kanbanName, CAST(NULL AS INT) AS kanbanPerBox";
         var steps = c.Query($@"SELECT s.StepID AS id, s.SeqNo AS seqNo, s.KanbanType AS kanbanType, s.Machine AS machine, s.Material AS material, s.PartB AS partB, s.Process AS process,
                                      s.Output AS [output], s.Condition AS condition, s.Remark AS remark,
+                                     {kcols},
                                      {(bp ? $@"s.WithdrawKind AS withdrawKind, s.ItemPartID AS itemPartId, ip.Description AS itemName, {icode} AS itemCode, CAST(ISNULL(ip.PackSize, 0) AS INT) AS packSize, s.MotherCoil AS motherCoil, s.CoilNo AS coilNo, s.Qty AS qty, s.QtyMode AS qtyMode,
                                               s.MachineType AS machineType, s.ZoneID AS zoneId, s.StationID AS stationId"
                                            : @"CAST(NULL AS VARCHAR(10)) AS withdrawKind, CAST(NULL AS INT) AS itemPartId, CAST(NULL AS NVARCHAR(200)) AS itemName, CAST(NULL AS NVARCHAR(50)) AS itemCode, CAST(0 AS INT) AS packSize, CAST(NULL AS NVARCHAR(50)) AS motherCoil, CAST(NULL AS NVARCHAR(50)) AS coilNo,
                                               CAST(NULL AS DECIMAL(18,3)) AS qty, CAST(NULL AS VARCHAR(10)) AS qtyMode, CAST(NULL AS NVARCHAR(50)) AS machineType, CAST(NULL AS INT) AS zoneId, CAST(NULL AS INT) AS stationId")}
-                              FROM Bom.Steps s {(bp ? "LEFT JOIN Nexus.Parts ip ON ip.PartID = s.ItemPartID" : "")} WHERE s.BomID = @id ORDER BY s.SeqNo, s.StepID", new { id }).ToList();
+                              FROM Bom.Steps s {(bp ? "LEFT JOIN Nexus.Parts ip ON ip.PartID = s.ItemPartID" : "")} {(bk ? "LEFT JOIN Kanban.Kanbans k ON k.KanbanID = s.KanbanID" : "")} WHERE s.BomID = @id ORDER BY s.SeqNo, s.StepID", new { id }).ToList();
         var lines = c.Query<(int StepID, int LineID, int SeqNo, string Detail)>(@"SELECT l.StepID, l.LineID, l.SeqNo, l.Detail FROM Bom.StepLines l JOIN Bom.Steps s ON s.StepID = l.StepID
                                      WHERE s.BomID = @id ORDER BY l.SeqNo, l.LineID", new { id }).ToLookup(x => x.StepID);
+        // the FLOW of every picked Kanban (Kanban Management owns it) for display
+        var flows = bk ? c.Query<(int KanbanID, string Zone, string Point)>(@"SELECT f.KanbanID, f.Zone, f.Point FROM Kanban.FlowSteps f
+                                     WHERE f.KanbanID IN (SELECT s.KanbanID FROM Bom.Steps s WHERE s.BomID = @id AND s.KanbanID IS NOT NULL) ORDER BY f.KanbanID, f.Seq", new { id }).ToLookup(x => x.KanbanID)
+                       : Enumerable.Empty<(int KanbanID, string Zone, string Point)>().ToLookup(x => x.KanbanID);
         return steps.Select(s => new
         {
             s.id, s.seqNo, s.kanbanType, s.machine, s.material, s.partB, s.process, s.output, s.condition, s.remark,
+            s.kanbanId, s.kanbanCode, s.kanbanName, s.kanbanPerBox,
+            kanbanFlow = s.kanbanId == null ? new List<object>() : flows[(int)s.kanbanId].Select(f => (object)new { zone = f.Zone, point = f.Point }).ToList(),
             s.withdrawKind, s.itemPartId, s.itemName, s.itemCode, s.packSize, s.motherCoil, s.coilNo, s.qty, s.qtyMode, s.machineType, s.zoneId, s.stationId,
             lines = lines[(int)s.id].Select(l => new { id = l.LineID, seqNo = l.SeqNo, detail = l.Detail }).ToList(),
         }).ToList();
@@ -160,7 +170,18 @@ public sealed class BomService
         var zones = DbSchema.HasZones ? c.Query("SELECT ZoneID AS id, ZoneCode AS code, ZoneName AS name FROM Master.ProductionZones WHERE Status = 'ACTIVE' ORDER BY ZoneCode").ToList() : new List<dynamic>();
         var stations = DbSchema.HasZones ? c.Query("SELECT StationID AS id, ZoneID AS zoneId, StationCode AS code, StationName AS name, MachineCode AS machineCode FROM Master.Workstations WHERE Status = 'ACTIVE' ORDER BY ZoneID, StationCode").ToList() : new List<dynamic>();
         var finals = DbSchema.HasStoreChain ? c.Query("SELECT StoreID AS id, StoreCode AS code, StoreName AS name, StoreType AS type FROM Master.LineSideStores WHERE Status = 'ACTIVE' AND StoreType IN (N'FINAL', N'FG') ORDER BY StoreType, StoreCode").ToList() : new List<dynamic>();
-        return new { kanbanTypes = types, machines, machineTypes, zones, stations, finals };
+        // manual Kanbans only (BOM-made masters of script 139 are not offered)
+        var kanbans = DbSchema.HasBomStepKanban
+            ? c.Query($@"SELECT k.KanbanID AS id, k.KanbanCode AS code, k.KanbanName AS name, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS type, k.PartID AS partId, k.PartA AS partA, k.PerBox AS perBox
+                         FROM Kanban.Kanbans k WHERE k.BomID IS NULL ORDER BY k.KanbanCode").ToList()
+            : new List<dynamic>();
+        // flow of every manual Kanban, so the ROUTING page shows it as soon as one is picked
+        var kflow = DbSchema.HasBomStepKanban
+            ? c.Query<(int KanbanID, string Zone, string Point)>("SELECT f.KanbanID, f.Zone, f.Point FROM Kanban.FlowSteps f JOIN Kanban.Kanbans k ON k.KanbanID = f.KanbanID WHERE k.BomID IS NULL ORDER BY f.KanbanID, f.Seq").ToLookup(f => f.KanbanID)
+            : null;
+        var kanbanRows = kanbans.Select(k => (object)new { k.id, k.code, k.name, k.type, k.partId, k.partA, k.perBox,
+            flow = kflow == null ? new List<object>() : kflow[(int)k.id].Select(f => (object)new { zone = (string)f.Zone, point = (string)f.Point }).ToList() }).ToList();
+        return new { kanbanTypes = types, machines, machineTypes, zones, stations, finals, kanbans = kanbanRows };
     }
 
     // ---------------------------------------------------------------- item / coil pickers (script 139)
@@ -215,27 +236,25 @@ public sealed class BomService
                          ORDER BY CASE WHEN Status = 'IN' THEN 0 ELSE 1 END, MotherCoil, CoilNo", new { partId }).ToList();
     }
 
-    /// <summary>Thai error when a picked id does not exist (items / zones / stations / FINAL) · null = ok</summary>
-    public string CheckRefs(List<StepIn> steps, int? finalId)
+    /// <summary>Thai error when a picked id does not exist (items / Kanbans) · null = ok. A step's Kanban must be a manual one (BomID NULL) of the step's KANBAN TYPE.</summary>
+    public string CheckRefs(List<StepIn> steps)
     {
         using var c = Conn();
         var items = steps.Where(s => s.ItemPartId != null).Select(s => s.ItemPartId.Value).Distinct().ToList();
         if (items.Count > 0 && c.ExecuteScalar<int>("SELECT COUNT(1) FROM Nexus.Parts WHERE PartID IN @items", new { items }) != items.Count) return "ไม่พบรายการที่เบิก (อาจถูกลบไปแล้ว)";
-        var zones = steps.Where(s => s.ZoneId != null).Select(s => s.ZoneId.Value).Distinct().ToList();
-        if (zones.Count > 0 && c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.ProductionZones WHERE ZoneID IN @zones", new { zones }) != zones.Count) return "ไม่พบ ZONE ที่เลือก";
-        var sts = steps.Where(s => s.StationId != null).Select(s => s.StationId.Value).Distinct().ToList();
-        if (sts.Count > 0)
+        var ids = steps.Where(s => s.KanbanId != null).Select(s => s.KanbanId.Value).Distinct().ToList();
+        if (ids.Count == 0) return null;
+        if (!DbSchema.HasBomStepKanban) return "ฐานข้อมูลยังไม่รองรับ KANBAN ใน ROUTING กรุณารันสคริปต์ database/nexus/140_Bom_Step_Kanban.sql ก่อน";
+        var have = c.Query<(int Id, string Type, int? BomId, string Code)>($"SELECT KanbanID, {(DbSchema.HasKanbanType ? "KanbanType" : "N'PRODUCTION'")}, BomID, KanbanCode FROM Kanban.Kanbans WHERE KanbanID IN @ids", new { ids }).ToDictionary(x => x.Id);
+        int n = 0;
+        foreach (var s in steps)
         {
-            var have = c.Query<(int Id, int ZoneId)>("SELECT StationID, ZoneID FROM Master.Workstations WHERE StationID IN @sts", new { sts }).ToDictionary(x => x.Id, x => x.ZoneId);
-            if (have.Count != sts.Count) return "ไม่พบสถานีงานที่เลือก";
-            int n = 0;
-            foreach (var s in steps)
-            {
-                n++;
-                if (s.StationId is int sid && s.ZoneId is int zid && have[sid] != zid) return $"ขั้นตอนที่ {n}: สถานีงานไม่อยู่ใน ZONE ที่เลือก";
-            }
+            n++;
+            if (s.KanbanId is not int kid) continue;
+            if (!have.TryGetValue(kid, out var k)) return $"ขั้นตอนที่ {n}: ไม่พบ KANBAN ที่เลือก (อาจถูกลบไปแล้ว)";
+            if (k.BomId != null) return $"ขั้นตอนที่ {n}: KANBAN {k.Code} สร้างจาก BOM อัตโนมัติ เลือกไม่ได้";
+            if (!string.Equals(k.Type, s.KanbanType, StringComparison.OrdinalIgnoreCase)) return $"ขั้นตอนที่ {n}: KANBAN {k.Code} เป็นชนิด {k.Type} ไม่ตรงกับ KANBAN TYPE ของขั้นตอน ({s.KanbanType ?? "-"})";
         }
-        if (finalId != null && c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.LineSideStores WHERE StoreID = @finalId AND StoreType IN (N'FINAL', N'FG')", new { finalId }) == 0) return "ไม่พบ FINAL ที่เลือก";
         return null;
     }
 
@@ -251,9 +270,9 @@ public sealed class BomService
         int seq = 0;
         foreach (var s in steps)
         {
-            int stepId = c.QuerySingle<int>(@"INSERT INTO Bom.Steps (BomID, SeqNo, KanbanType, Machine, Material, PartB, Process, Output, Condition, Remark" + (bp ? ", WithdrawKind, ItemPartID, MotherCoil, CoilNo, Qty, QtyMode, MachineType, ZoneID, StationID" : "") + @")
-                                              OUTPUT INSERTED.StepID VALUES (@id, @seq, @KanbanType, @Machine, @Material, @PartB, @Process, @Output, @Condition, @Remark" + (bp ? ", @WithdrawKind, @ItemPartId, @MotherCoil, @CoilNo, @Qty, @QtyMode, @MachineType, @ZoneId, @StationId" : "") + ")",
-                                            new { id, seq = ++seq, s.KanbanType, s.Machine, s.Material, s.PartB, s.Process, s.Output, s.Condition, s.Remark, s.WithdrawKind, s.ItemPartId, s.MotherCoil, s.CoilNo, s.Qty, s.QtyMode, s.MachineType, s.ZoneId, s.StationId }, tx);
+            int stepId = c.QuerySingle<int>(@"INSERT INTO Bom.Steps (BomID, SeqNo, KanbanType, Machine, Material, PartB, Process, Output, Condition, Remark" + (bp ? ", WithdrawKind, ItemPartID, MotherCoil, CoilNo, Qty, QtyMode, MachineType, ZoneID, StationID" : "") + (DbSchema.HasBomStepKanban ? ", KanbanID" : "") + @")
+                                              OUTPUT INSERTED.StepID VALUES (@id, @seq, @KanbanType, @Machine, @Material, @PartB, @Process, @Output, @Condition, @Remark" + (bp ? ", @WithdrawKind, @ItemPartId, @MotherCoil, @CoilNo, @Qty, @QtyMode, @MachineType, @ZoneId, @StationId" : "") + (DbSchema.HasBomStepKanban ? ", @KanbanId" : "") + ")",
+                                            new { id, seq = ++seq, s.KanbanType, s.Machine, s.Material, s.PartB, s.Process, s.Output, s.Condition, s.Remark, s.WithdrawKind, s.ItemPartId, s.MotherCoil, s.CoilNo, s.Qty, s.QtyMode, s.MachineType, s.ZoneId, s.StationId, s.KanbanId }, tx);
             int ln = 0;
             foreach (var l in s.Lines) c.Execute("INSERT INTO Bom.StepLines (StepID, SeqNo, Detail) VALUES (@stepId, @seq, @detail)", new { stepId, seq = ++ln, detail = l.Detail }, tx);
         }
