@@ -91,7 +91,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - PRODUCT STRUCTURE (BOM) = one BOM per part (Bom.Products) + ordered ROUTING steps (Kanban type, machine, steel, PART B, process, WIP/FG, condition, detail lines); "ROUTING" is the MES name นนท์ chose for "Setup BOM". Customer + PART A / PART NO / PART NAME pickers copy Kanban Management (SetKanban).
 - Moving a file (`git mv`) shows as a rename (R): the .56 copy list must include renames (`--diff-filter=AMR`) or the deploy build fails with "Module not found" (happened 2026-12-06).
 
-- BOM is the single source of how a part is made: PRODUCTION ORDER (pp/orders) RELEASE builds hidden Kanban masters `BOM{id}-PI` / `-PW{seq}` (Kanbans.BomID) + cards from ROUTING; never ask users to hand-build Kanbans for BOM parts, and block manual edits of BomID masters.
+- นนท์'s split: Kanban Management = FLOW (where cards go); Zone & Workstation = points only; BOM ROUTING = process details, each step picks KANBAN TYPE -> an existing Kanban (Bom.Steps.KanbanID). PRODUCTION ORDER RELEASE puts cards on the step Kanbans (their flow + formula). Don't put flow/zone/station pickers in the BOM (tried and reverted 2026-12-07).
 - Dapper SQL pieces: a `{x}` inside a plain `@"..."` (inside a ternary of a `$@` string) is NOT interpolated -> real-DB smoke every new query before release.
 
 ## Release
