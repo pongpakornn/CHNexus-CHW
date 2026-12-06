@@ -206,6 +206,19 @@ public sealed class WorkOrderFollowController : AppController
         {
             try
             {
+                // EDP plans: parts planned in EDP this month join the plan by themselves - current / future months only, plan has a customer,
+                // not when this or a later month is SENT / APPROVED
+                if (string.Equals(p.ProdSource, "EDP", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(p.CustomerCode)
+                    && m >= new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1) && !_svc.LockedFrom(id, m, exact: false))
+                {
+                    var added = _svc.AddEdpParts(id, p.CustomerCode, m);
+                    if (added.Count > 0)
+                    {
+                        LogService.WriteLog(Uid, "PC_WOF_AUTO_ITEMS", $"Plan #{id} | {p.CustomerCode} | From {Ym(m)} | {added.Count} parts from EDP | {string.Join(", ", added.Select(a => a.PartCode))}", p.CustomerCode);
+                        _svc.Touch(id);
+                        itemRows = _svc.Items(id, m);
+                    }
+                }
                 var (prod, st) = _svc.SyncAuto(id, m, itemRows, p.ProdSource);
                 autoRows.AddRange(string.Equals(p.ProdSource, "EDP", StringComparison.OrdinalIgnoreCase) ? new[] { "PROD_D", "PROD_N", "ST" } : new[] { "ST" });
                 if (prod + st > 0) LogService.WriteLog(Uid, "PC_WOF_AUTO", $"Plan #{id} | {p.CustomerCode} | {Ym(m)} | W/O #1 | PROD {prod} cells | ST {st} cells changed", p.CustomerCode);
@@ -405,10 +418,11 @@ public sealed class WorkOrderFollowController : AppController
         if (!DbSchema.HasPcWof) return NotReady();
         var it = _svc.GetItem(itemId, out int pid);
         if (it == null) return Fail("ไม่พบรายการนี้");
-        if (ItemGuard(_svc.GetPlan(pid), month, true, out var m) is { } err) return err;
+        var plan = _svc.GetPlan(pid);
+        if (ItemGuard(plan, month, true, out var m) is { } err) return err;
         try
         {
-            bool hard = _svc.DeleteItem(itemId, pid, m);
+            bool hard = _svc.DeleteItem(itemId, pid, m, keepRow: string.Equals(plan?.ProdSource, "EDP", StringComparison.OrdinalIgnoreCase));
             LogService.WriteLog(Uid, "PC_WOF_ITEM_DELETE", $"Plan #{pid} | Item #{itemId} | {it.PartName} | {(hard ? "deleted" : "ended before " + Ym(m))}", it.PartCode);
             _svc.Touch(pid);
             return Ok();

@@ -296,6 +296,10 @@ namespace Nexus.Helpers
         private static bool _kanbanType;
         public static bool HasKanbanType => _kanbanType || (_kanbanType = ColumnIn("Kanban.Kanbans", "KanbanType") == true);
 
+        // script 138: Bom.Products / Bom.Steps / Bom.StepLines (MASTER DATA › BOM)
+        private static bool _bom;
+        public static bool HasBom => _bom || (_bom = TableExists("Bom.Products") == true && TableExists("Bom.Steps") == true && TableExists("Bom.StepLines") == true);
+
         // 🏭 EDP PLANNING (26_EDP_Planning.sql): EDP.PlanHeaders / EDP.PlanCards / EDP.vw_Parts (view)
         private static bool _edp;
         public static bool HasEdp => _edp || (_edp = TableExists("EDP.PlanCards") == true && TableExists("EDP.PlanTemplates") == true);

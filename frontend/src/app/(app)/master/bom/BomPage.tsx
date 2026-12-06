@@ -1,0 +1,222 @@
+"use client";
+
+import { Fragment, memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { Card, Loading, PageBody, PageHeader, SearchBox } from "@/components/layout/Page";
+import { useDialogs } from "@/components/modals/Dialogs";
+import { useToast } from "@/components/notifications/Toasts";
+import { Reveal } from "@/components/motion/Reveal";
+import { RowAction } from "@/components/button-action/RowAction";
+import { GroupRow, useCollapsed } from "@/components/tables/GroupRow";
+import { api } from "@/lib/api";
+import { useLive } from "@/lib/live";
+import { mergeList } from "@/lib/liveRows";
+import { BomForm, type BomRow } from "./BomForm";
+import { RoutingModal } from "./RoutingModal";
+
+type Can = { add: boolean; edit: boolean; delete: boolean };
+type Data = { can: Can; rows: BomRow[] };
+type Fn = { onRouting: (r: BomRow) => void; onEdit: (r: BomRow) => void; onDelete: (r: BomRow) => void };
+
+const when = (s: string | null) => (s ? new Date(s).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-");
+
+function Steps({ r }: { r: BomRow }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="font-mono text-xs font-bold">{r.steps}</span>
+      {r.hasFg && <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-extrabold text-accent">FG</span>}
+    </span>
+  );
+}
+
+function Actions({ r, can, onRouting, onEdit, onDelete }: { r: BomRow; can: Can } & Fn) {
+  return (
+    <div className="inline-flex items-center gap-1.5">
+      <button className="btn-ghost !px-2.5 !py-1 text-xs" onClick={() => onRouting(r)}>
+        ROUTING
+      </button>
+      {can.edit && <RowAction kind="edit" title="EDIT BOM" onClick={() => onEdit(r)} />}
+      {can.delete && <RowAction kind="delete" title="DELETE BOM" onClick={() => onDelete(r)} />}
+    </div>
+  );
+}
+
+const BomTr = memo(function BomTr({ r, can, ...fn }: { r: BomRow; can: Can } & Fn) {
+  return (
+    <tr data-key={r.id} className={r.isActive ? "" : "opacity-60"}>
+      <td className="font-mono text-xs font-semibold">{r.partA ?? "-"}</td>
+      <td className="font-mono text-xs">{r.partNo ?? "-"}</td>
+      <td className="font-semibold">{r.partName ?? "-"}</td>
+      <td>
+        <Steps r={r} />
+      </td>
+      <td className="whitespace-nowrap text-xs text-ink-soft">{when(r.updatedAt)}</td>
+      <td>
+        <Actions r={r} can={can} {...fn} />
+      </td>
+    </tr>
+  );
+});
+
+const BomCard = memo(function BomCard({ r, can, ...fn }: { r: BomRow; can: Can } & Fn) {
+  return (
+    <div data-key={r.id} className={`rounded-xl border border-line bg-surface p-3 ${r.isActive ? "" : "opacity-60"}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate font-semibold">{r.partName ?? "-"}</div>
+          <div className="font-mono text-xs text-ink-soft">{[r.partA, r.partNo].filter(Boolean).join(" · ")}</div>
+        </div>
+        <Steps r={r} />
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <span className="text-xs text-ink-soft">{when(r.updatedAt)}</span>
+        <Actions r={r} can={can} {...fn} />
+      </div>
+    </div>
+  );
+});
+
+export default function BomPage() {
+  const toast = useToast();
+  const { confirm } = useDialogs();
+  const [data, setData] = useState<Data | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [q, setQ] = useState("");
+  const dq = useDeferredValue(q);
+  const [edit, setEdit] = useState<{ row: BomRow | null } | null>(null);
+  const [routing, setRouting] = useState<number | null>(null);
+  const [collapsed, toggle] = useCollapsed();
+
+  const load = useCallback(
+    async (live = false) => {
+      try {
+        const next = await api<Data>("/master/bom");
+        setFailed(false);
+        setData((prev) => mergeList(prev, next, "rows", (r) => r.id));
+      } catch (e) {
+        if (!live) {
+          setFailed(true);
+          toast.show("ERROR", (e as Error).message, "error");
+        }
+      }
+    },
+    [toast],
+  );
+  useEffect(() => {
+    const t = setTimeout(load, 0);
+    return () => clearTimeout(t);
+  }, [load]);
+  useLive(["bom"], () => load(true));
+
+  const onRouting = useCallback((r: BomRow) => setRouting(r.id), []);
+  const onEdit = useCallback((r: BomRow) => setEdit({ row: r }), []);
+  const onDelete = useCallback(
+    async (r: BomRow) => {
+      if (!(await confirm({ title: "DELETE BOM", message: `ลบ BOM "${r.partName ?? r.partA}" พร้อมขั้นตอนทั้งหมด (${r.steps} ขั้น) ใช่หรือไม่`, ok: "DELETE", danger: true }))) return;
+      try {
+        toast.show("SUCCESS", (await api<{ message: string }>(`/master/bom/${r.id}`, { method: "DELETE" })).message, "ok");
+        load(true);
+      } catch (e) {
+        toast.show("ERROR", (e as Error).message, "error");
+      }
+    },
+    [confirm, toast, load],
+  );
+  const fn = { onRouting, onEdit, onDelete };
+
+  const view = useMemo(() => {
+    if (!data) return [];
+    const words = dq.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const m = new Map<string, BomRow[]>();
+    for (const r of data.rows) {
+      if (!words.every((w) => `${r.customer ?? ""} ${r.partA ?? ""} ${r.partNo ?? ""} ${r.partName ?? ""}`.toLowerCase().includes(w))) continue;
+      const g = r.customer || "-";
+      m.set(g, [...(m.get(g) ?? []), r]);
+    }
+    return [...m].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [data, dq]);
+  const shown = view.reduce((n, [, rs]) => n + rs.length, 0);
+  const can = data?.can ?? { add: false, edit: false, delete: false };
+
+  return (
+    <PageBody>
+      <PageHeader
+        icon="/icons/ProductControl.png"
+        title="PRODUCT STRUCTURE (BOM)"
+        subtitle="MASTER DATA • PRODUCTION PLAN"
+        actions={
+          can.add && (
+            <button className="btn bg-accent" onClick={() => setEdit({ row: null })}>
+              + ADD BOM
+            </button>
+          )
+        }
+      />
+      {!data ? (
+        failed ? (
+          <div className="py-10 text-center text-ink-soft">
+            โหลดข้อมูลไม่สำเร็จ{" "}
+            <button className="btn-ghost ml-2" onClick={() => load()}>
+              RETRY
+            </button>
+          </div>
+        ) : (
+          <Loading />
+        )
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchBox value={q} onChange={setQ} placeholder="ค้นหา PART A, PART NO, ชื่อชิ้นงาน, ลูกค้า..." className="min-w-[220px] flex-1" />
+            <span className="rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-white">{shown.toLocaleString()} BOM</span>
+          </div>
+          <Reveal>
+            <Card title="PRODUCT STRUCTURE">
+              {view.length === 0 && <div className="py-8 text-center text-ink-soft">ไม่พบ BOM</div>}
+              <table className="data-table hidden w-full md:table">
+                <thead>
+                  <tr>
+                    {["PART A", "PART NO", "PART NAME", "STEPS", "UPDATED", "ACTIONS"].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.map(([g, rows]) => (
+                    <Fragment key={g}>
+                      <GroupRow colSpan={6} label="CUSTOMER" value={g} count={rows.length} collapsed={collapsed.has(g)} onToggle={() => toggle(g)} />
+                      {!collapsed.has(g) && rows.map((r) => <BomTr key={r.id} r={r} can={can} {...fn} />)}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+              <div className="grid gap-2 p-3 md:hidden">
+                {view.map(([g, rows]) => (
+                  <Fragment key={g}>
+                    <div className="px-1 pt-1 text-xs font-extrabold uppercase tracking-wide text-ink-soft">
+                      CUSTOMER {g} · {rows.length}
+                    </div>
+                    {rows.map((r) => (
+                      <BomCard key={r.id} r={r} can={can} {...fn} />
+                    ))}
+                  </Fragment>
+                ))}
+              </div>
+            </Card>
+          </Reveal>
+        </>
+      )}
+      {edit && (
+        <BomForm
+          row={edit.row}
+          onClose={() => setEdit(null)}
+          onSaved={(m, newId) => {
+            setEdit(null);
+            toast.show("SUCCESS", m, "ok");
+            load(true);
+            if (newId) setRouting(newId);
+          }}
+        />
+      )}
+      {routing !== null && <RoutingModal id={routing} canEdit={can.edit} onClose={() => setRouting(null)} onSaved={() => load(true)} />}
+    </PageBody>
+  );
+}

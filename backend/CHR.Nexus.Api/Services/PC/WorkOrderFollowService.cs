@@ -439,6 +439,25 @@ public sealed class WorkOrderFollowService
             new { planId, m = month.Date, i.PartId, i.PartCode, i.PartA, i.PartB, i.PartNo, i.PartName, i.PackSize, i.ImageFileName, i.Remark });
     }
 
+    // AUTO (ProdSource EDP): parts planned in EDP this month whose customer = the plan customer become items (like AddItem, from this month).
+    // A part that ever had an item in the plan is skipped (ended items stay ended); UPDLOCK/HOLDLOCK keeps two opens from adding it twice.
+    public List<(int ItemId, string PartCode)> AddEdpParts(int planId, string customer, DateTime month)
+    {
+        using var c = Conn();
+        return c.Query<(int, string)>(@"INSERT INTO PC.WoItems (PlanID, SortNo, PartID, PartCode, PartA, PartB, PartNo, PartName, PackSize, ImageFileName, Remark, FromMonth)
+            OUTPUT INSERTED.ItemID, INSERTED.PartCode
+            SELECT @planId, ISNULL((SELECT MAX(SortNo) FROM PC.WoItems WITH (UPDLOCK, HOLDLOCK) WHERE PlanID = @planId), 0) + ROW_NUMBER() OVER (ORDER BY p.PartCode, p.PartID),
+                   p.PartID, LEFT(LTRIM(RTRIM(ISNULL(p.PartCode, ''))), 100), LEFT(LTRIM(RTRIM(ISNULL(p.PartA, N''))), 100), LEFT(LTRIM(RTRIM(ISNULL(p.PartB, N''))), 100),
+                   LEFT(LTRIM(RTRIM(ISNULL(p.PartNumber, N''))), 100), LEFT(LTRIM(RTRIM(ISNULL(p.[Description], N''))), 200),
+                   CASE WHEN p.PackSize > 0 THEN p.PackSize END, p.ImageFileName, NULL, @m
+            FROM Nexus.Parts p
+            WHERE p.IsActive = 1 AND LTRIM(RTRIM(p.Customer)) = @customer
+              AND EXISTS (SELECT 1 FROM EDP.PlanCards d JOIN EDP.PlanHeaders h ON h.PLH_ID = d.PLH_ID
+                          WHERE d.PT_ID = p.PartID AND h.PLH_DATE >= @m AND h.PLH_DATE < DATEADD(month, 1, @m))
+              AND NOT EXISTS (SELECT 1 FROM PC.WoItems i WITH (UPDLOCK, HOLDLOCK) WHERE i.PlanID = @planId AND i.PartID = p.PartID)",
+            new { planId, customer = (customer ?? "").Trim(), m = month.Date }).ToList();
+    }
+
     public void UpdateItem(ItemRow i)
     {
         using var c = Conn();
@@ -447,14 +466,16 @@ public sealed class WorkOrderFollowService
 
     // from month M: hard delete only when the part was added in M and has quantities in no other month; else ToMonth = M-1 (history kept)
     // returns true = hard deleted. SortNo is re-sequenced among the parts still visible in M
-    public bool DeleteItem(int itemId, int planId, DateTime month)
+    // keepRow (EDP plans): a "hard" delete keeps the item row with ToMonth < FromMonth (hidden everywhere) so AddEdpParts does not add the part back
+    public bool DeleteItem(int itemId, int planId, DateTime month, bool keepRow = false)
     {
         using var c = Conn(); c.Open();
         using var tr = c.BeginTransaction();
         var k = new { itemId, planId, m = month.Date };
         bool hard = c.ExecuteScalar<int>(@"SELECT COUNT(*) FROM PC.WoItems i WHERE i.ItemID = @itemId AND i.FromMonth = @m
             AND NOT EXISTS (SELECT 1 FROM PC.WoCells k WHERE k.ItemID = i.ItemID AND k.MonthStart <> @m)", k, tr) > 0;
-        if (hard) c.Execute("DELETE FROM PC.WoCells WHERE ItemID = @itemId; DELETE FROM PC.WoItems WHERE ItemID = @itemId", k, tr);
+        if (hard && keepRow) c.Execute("DELETE FROM PC.WoCells WHERE ItemID = @itemId; UPDATE PC.WoItems SET ToMonth = DATEADD(month, -1, @m) WHERE ItemID = @itemId", k, tr);
+        else if (hard) c.Execute("DELETE FROM PC.WoCells WHERE ItemID = @itemId; DELETE FROM PC.WoItems WHERE ItemID = @itemId", k, tr);
         else c.Execute("UPDATE PC.WoItems SET ToMonth = DATEADD(month, -1, @m) WHERE ItemID = @itemId", k, tr);
         c.Execute($";WITH r AS (SELECT i.SortNo, ROW_NUMBER() OVER (ORDER BY i.SortNo, i.ItemID) AS n FROM PC.WoItems i WHERE i.PlanID = @planId AND {Vis}) UPDATE r SET SortNo = n", k, tr);
         tr.Commit();
