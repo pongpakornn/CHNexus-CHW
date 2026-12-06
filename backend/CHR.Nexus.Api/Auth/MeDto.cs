@@ -79,6 +79,9 @@ public sealed record MeDto(
             ["ppSetupAdd"] = s.CanAddPpSetup,
             ["ppSetupEdit"] = s.CanEditPpSetup,
             ["ppSetupDelete"] = s.CanDeletePpSetup,
+            ["ppOrder"] = s.CanViewPpOrder,   // PRODUCTION PLAN > PRODUCTION ORDER (script 139)
+            ["ppOrderAdd"] = s.CanAddPpOrder,
+            ["ppOrderEdit"] = s.CanEditPpOrder,
             ["chemRecord"] = s.CanViewChemRecord,
             ["chemRecordAdd"] = s.CanAddChemRecord,
             ["chemRecordEdit"] = s.CanEditChemRecord,

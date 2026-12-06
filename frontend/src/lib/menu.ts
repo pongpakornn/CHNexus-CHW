@@ -197,6 +197,7 @@ export const PP: SystemDef = {
   color: "#0d9488",
   menu: [
     { href: "/pp/dashboard", label: "Dashboard", title: "PRODUCTION PLAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "ppDashboard" },
+    { href: "/pp/orders", label: "Production Order", title: "PRODUCTION PLAN • PRODUCTION ORDER", icon: "/icons/PickList.png", can: "ppOrder" },
     {
       href: "/pp/capacity",
       label: "Capacity",

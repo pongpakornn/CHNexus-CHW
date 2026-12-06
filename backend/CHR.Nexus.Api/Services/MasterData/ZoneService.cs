@@ -41,6 +41,8 @@ public sealed class StationRow
     public string StoreCode { get; set; }
     public int? FinalId { get; set; }      // its FINAL (script 103)
     public string FinalCode { get; set; }
+    public int? NextZoneId { get; set; }   // script 139: hands over to this zone (instead of / before FINAL)
+    public string NextZone { get; set; }
     public string CreatedBy { get; set; }
     public DateTime CreatedDate { get; set; }
     public string UpdatedBy { get; set; }
@@ -81,6 +83,7 @@ public sealed class ZoneService
                                         + (DbSchema.HasStationStores
                                             ? "w.StoreID AS StoreId, (SELECT x.StoreCode FROM Master.LineSideStores x WHERE x.StoreID = w.StoreID) AS StoreCode, w.FinalID AS FinalId, (SELECT x.StoreCode FROM Master.LineSideStores x WHERE x.StoreID = w.FinalID) AS FinalCode, "
                                             : "CAST(NULL AS INT) AS StoreId, CAST(NULL AS NVARCHAR(50)) AS StoreCode, CAST(NULL AS INT) AS FinalId, CAST(NULL AS NVARCHAR(50)) AS FinalCode, ")
+                                        + (DbSchema.HasNextZone ? "w.NextZoneID AS NextZoneId, (SELECT x.ZoneCode FROM Master.ProductionZones x WHERE x.ZoneID = w.NextZoneID) AS NextZone, " : "CAST(NULL AS INT) AS NextZoneId, CAST(NULL AS NVARCHAR(50)) AS NextZone, ")
                                         + @"w.CreatedBy, w.CreatedDate, w.UpdatedBy, w.UpdatedDate
                                      FROM Master.Workstations w JOIN Master.ProductionZones z ON z.ZoneID = w.ZoneID ";
     private static string StoreSql => @"SELECT s.StoreID AS Id, s.StoreCode AS Code, s.StoreName AS Name, s.Status, "
@@ -156,13 +159,13 @@ public sealed class ZoneService
     public void SaveStation(int id, StationRow r, string uid)
     {
         using var c = Conn();
-        var p = new { id, r.ZoneId, r.Code, r.Name, r.Machine, r.Operators, r.Status, r.StoreId, r.FinalId, uid };
-        bool ss = DbSchema.HasStationStores;
+        var p = new { id, r.ZoneId, r.Code, r.Name, r.Machine, r.Operators, r.Status, r.StoreId, r.FinalId, r.NextZoneId, uid };
+        bool ss = DbSchema.HasStationStores, nz = DbSchema.HasNextZone;
         if (id == 0)
-            c.Execute(@"INSERT INTO Master.Workstations (ZoneID, StationCode, StationName, MachineCode, Operators, Status, " + (ss ? "StoreID, FinalID, " : "") + @"CreatedBy, UpdatedBy)
-                        VALUES (@ZoneId, @Code, @Name, @Machine, @Operators, @Status, " + (ss ? "@StoreId, @FinalId, " : "") + "@uid, @uid)", p);
+            c.Execute(@"INSERT INTO Master.Workstations (ZoneID, StationCode, StationName, MachineCode, Operators, Status, " + (ss ? "StoreID, FinalID, " : "") + (nz ? "NextZoneID, " : "") + @"CreatedBy, UpdatedBy)
+                        VALUES (@ZoneId, @Code, @Name, @Machine, @Operators, @Status, " + (ss ? "@StoreId, @FinalId, " : "") + (nz ? "@NextZoneId, " : "") + "@uid, @uid)", p);
         else   // code may change: nothing else keeps the workstation code as text (นนท์ 2026-11-30)
-            c.Execute(@"UPDATE Master.Workstations SET ZoneID = @ZoneId, StationCode = @Code, StationName = @Name, MachineCode = @Machine, Operators = @Operators, Status = @Status, " + (ss ? "StoreID = @StoreId, FinalID = @FinalId, " : "") + @"
+            c.Execute(@"UPDATE Master.Workstations SET ZoneID = @ZoneId, StationCode = @Code, StationName = @Name, MachineCode = @Machine, Operators = @Operators, Status = @Status, " + (ss ? "StoreID = @StoreId, FinalID = @FinalId, " : "") + (nz ? "NextZoneID = @NextZoneId, " : "") + @"
                                UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StationID = @id", p);
     }
 
@@ -192,7 +195,7 @@ public sealed class ZoneService
                               FROM Master.ProductionZones z LEFT JOIN Master.LineSideStores s ON s.StoreID = z.StoreID AND s.Status = 'ACTIVE'
                               ORDER BY z.ZoneCode").ToList();
         var stations = c.Query<StationRow>(StationSql + "WHERE w.Status = 'ACTIVE' ORDER BY z.ZoneCode, w.StationCode")
-                        .Select(w => (object)new { zone = w.Zone, code = w.Code, name = w.Name, machine = w.Machine, machineName = w.MachineName, operators = w.Operators, store = w.StoreCode, final = w.FinalCode }).ToList();
+                        .Select(w => (object)new { zone = w.Zone, code = w.Code, name = w.Name, machine = w.Machine, machineName = w.MachineName, operators = w.Operators, store = w.StoreCode, final = w.FinalCode, nextZone = w.NextZone }).ToList();
         return (zones, stations);
     }
 

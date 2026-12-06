@@ -109,7 +109,11 @@ namespace Nexus.Models
         public bool CanAddPpSetup => CanViewPpSetup && P("PpSetup", p => p.CanAdd);
         public bool CanEditPpSetup => CanViewPpSetup && P("PpSetup", p => p.CanEdit);
         public bool CanDeletePpSetup => CanViewPpSetup && P("PpSetup", p => p.CanDelete);
-        public bool CanViewPpAny => CanViewPpDashboard || CanViewPpCapacity || CanViewPpSetup;
+        // PP_ORDER : PRODUCTION PLAN › Production Order · VIEW = open · ADD = new order · EDIT = edit / RELEASE / CANCEL (no delete: orders are cancelled)
+        public bool CanViewPpOrder => P("PP_ORDER", p => p.CanView);
+        public bool CanAddPpOrder => CanViewPpOrder && P("PP_ORDER", p => p.CanAdd);
+        public bool CanEditPpOrder => CanViewPpOrder && P("PP_ORDER", p => p.CanEdit);
+        public bool CanViewPpAny => CanViewPpDashboard || CanViewPpCapacity || CanViewPpSetup || CanViewPpOrder;
 
         // WORK ORDER FOLLOW (schema PC) - PC_WOF : VIEW = open + read · ADD = create sheet · APPROVE = sign as APPROVE (editing = sheet owner / editors / Level 1)
         public bool CanViewPcWof => P("PC_WOF", p => p.CanView);

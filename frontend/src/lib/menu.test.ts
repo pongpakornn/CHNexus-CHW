@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowed, MASTER_ITEM, MFG_MENU, ROOT_MENU, SETUP_GROUPS, startPage, stationOnly, WORKSTATION_HREF } from "./menu";
+import { allowed, MASTER_ITEM, MFG_MENU, PP, ROOT_MENU, SETUP_GROUPS, startPage, stationOnly, WORKSTATION_HREF } from "./menu";
 
 const setupHrefs = (can: Record<string, boolean>) =>
   allowed(ROOT_MENU, can).flatMap((m) => m.children ?? []).flatMap((c) => c.children ?? []).map((i) => i.href);
@@ -64,6 +64,14 @@ describe("MANUFACTURING fine rights (T7)", () => {
     expect(stationOnly({ mfgWorkstation: true, mfgPlanning: true })).toBe(false);
     expect(stationOnly({ mfgWorkstation: true, mfgKanbanBoard: true })).toBe(false);
     expect(startPage({ mfgPlanning: true })).toBe("/systems");
+  });
+});
+
+describe("PRODUCTION ORDER (PP_ORDER)", () => {
+  it("the PRODUCTION ORDER item shows only with ppOrder", () => {
+    expect(PP.menu.some((m) => m.href === "/pp/orders" && m.can === "ppOrder")).toBe(true);
+    expect(allowed(PP.menu, {}).map((m) => m.href)).not.toContain("/pp/orders");
+    expect(allowed(PP.menu, { ppOrder: true }).map((m) => m.href)).toContain("/pp/orders");
   });
 });
 

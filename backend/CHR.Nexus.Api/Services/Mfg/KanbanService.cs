@@ -40,6 +40,8 @@ public sealed class KanbanRow
     public decimal? SubQty { get; set; }
     /// <summary>Kanban.KanbanTypes code (script 117): PRODUCTION (สั่งผลิต) / WITHDRAWAL (สั่งเบิก) / SETUP (สั่ง Setup เครื่องจักร, script 135)</summary>
     public string KanbanType { get; set; }
+    /// <summary>script 139: set when the master was auto-made from a BOM (hidden from manual edit) · null otherwise</summary>
+    public int? BomId { get; set; }
 }
 
 public sealed class KOrderRow
@@ -114,7 +116,7 @@ public sealed partial class KanbanService
                    {AccSql} AS Acc, {AccExtra}
                    (SELECT COUNT(1) FROM Kanban.Orders o WHERE o.KanbanID = k.KanbanID) + (SELECT COUNT(1) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID)
                    + (SELECT COUNT(1) FROM Kanban.Receipts r WHERE r.KanbanID = k.KanbanID) AS Used,
-                   k.UpdatedBy, k.UpdatedDate, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType,
+                   k.UpdatedBy, k.UpdatedDate, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType, {(DbSchema.HasBomPlan ? "k.BomID" : "CAST(NULL AS INT)")} AS BomId,
                    (SELECT SUM(ps.Quantity) FROM Nexus.PartStocks ps JOIN Nexus.Stocks st ON st.StockID = ps.StockID AND st.StockCode = 'STORE-SUB' WHERE ps.PartID = k.PartID) AS SubQty
             FROM Kanban.Kanbans k
             LEFT JOIN Kanban.Rules ru ON ru.KanbanID = k.KanbanID
@@ -425,6 +427,14 @@ public sealed partial class KanbanService
         using var c = Conn();
         c.Open();
         using var tx = c.BeginTransaction();
+        int id = AddOrder(c, tx, kanbanId, qty, perBox, cards, mode, planned, steps, receiptId, uid);
+        tx.Commit();
+        return id;
+    }
+
+    /// <summary>same as above inside the caller's open connection / transaction (PRODUCTION ORDER release) · the caller commits</summary>
+    public static int AddOrder(SqlConnection c, IDbTransaction tx, int kanbanId, int qty, int perBox, int cards, string mode, DateTime? planned, List<KStep> steps, int? receiptId, string uid)
+    {
         Lock(c, tx, kanbanId);
         if (receiptId != null)
         {
@@ -439,8 +449,14 @@ public sealed partial class KanbanService
         c.Execute(@"INSERT INTO Kanban.Cards (OrderID, Seq)
                     SELECT @id, n FROM (SELECT TOP (@cards) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects a CROSS JOIN sys.all_objects b) x", new { id, cards }, tx);
         if (receiptId != null) c.Execute("UPDATE Kanban.Receipts SET Status = 'ORDERED', OrderID = @id WHERE ReceiptID = @receiptId", new { id, receiptId }, tx);
-        tx.Commit();
         return id;
+    }
+
+    /// <summary>this Kanban order was made by a PRODUCTION ORDER release (script 139)</summary>
+    public bool IsProdOrderLinked(int kanbanOrderId)
+    {
+        using var c = Conn();
+        return c.ExecuteScalar<int>("SELECT COUNT(1) FROM ProductionPlan.ProdOrderKanbans WHERE KanbanOrderID = @kanbanOrderId", new { kanbanOrderId }) > 0;
     }
 
     /// <summary>delete an order that has not started (all cards QUEUE) · a received qty goes back to WAITING</summary>

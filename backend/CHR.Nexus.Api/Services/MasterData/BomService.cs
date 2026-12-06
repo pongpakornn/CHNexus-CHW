@@ -13,7 +13,14 @@ public sealed class BomService
     public const int MaxSteps = 100, MaxLines = 50;
 
     public sealed record LineIn(string Detail);
-    public sealed record StepIn(string KanbanType, string Machine, string Material, string PartB, string Process, string Output, string Condition, string Remark, List<LineIn> Lines);
+    // script 139 fields come last + optional so older callers / tests keep compiling
+    public sealed record StepIn(string KanbanType, string Machine, string Material, string PartB, string Process, string Output, string Condition, string Remark, List<LineIn> Lines,
+                                string WithdrawKind = null, int? ItemPartId = null, string MotherCoil = null, string CoilNo = null, decimal? Qty = null, string QtyMode = null,
+                                string MachineType = null, int? ZoneId = null, int? StationId = null);
+
+    public static readonly string[] WithdrawKinds = { "MAT", "COMPONENT", "SUB", "FG" };
+    public const string Withdrawal = "WITHDRAWAL";
+    public const decimal MaxQty = 100_000_000m;
 
     private static SqlConnection Conn() => new(GlobalConfig.ConnStr);
     public static bool Ready() => DbSchema.HasBom;
@@ -22,6 +29,7 @@ public sealed class BomService
 
     // ---------------------------------------------------------------- pure validation (unit tested)
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s; }
+    private static string RawLen(string s) => Text(s, int.MaxValue);
     private static string Over(string s, int max, string label) => s != null && s.Length > max ? $"{label} ยาวเกิน {max} ตัวอักษร" : null;
 
     /// <summary>trims / normalises the routing and returns a Thai error (or null). Does not touch the DB (kanbanType existence is checked by the caller).</summary>
@@ -37,10 +45,24 @@ public sealed class BomService
             if (s == null) return $"ขั้นตอนที่ {n}: ข้อมูลไม่ถูกต้อง";
             var o = (s.Output ?? "WIP").Trim().ToUpperInvariant();
             if (o is not ("WIP" or "FG")) return $"ขั้นตอนที่ {n}: OUTPUT ต้องเป็น WIP หรือ FG";
-            var c = new StepIn(Text(s.KanbanType, 20)?.ToUpperInvariant(), Text(s.Machine, 100), Text(s.Material, 100), Text(s.PartB, 100), Text(s.Process, 100), o,
-                               Text(s.Condition, 1000), Text(s.Remark, 500), new());
+            var kt = Text(s.KanbanType, 20)?.ToUpperInvariant();
+            // withdraw fields only mean something on a WITHDRAWAL step (PW) - anything else is dropped
+            var wk = kt == Withdrawal ? Text(s.WithdrawKind, 10)?.ToUpperInvariant() : null;
+            if (wk != null && !WithdrawKinds.Contains(wk)) return $"ขั้นตอนที่ {n}: ชนิดการเบิกต้องเป็น MAT / COMPONENT / SUB / FG";
+            var qm = wk is null or "MAT" ? null : (Text(s.QtyMode, 10)?.ToUpperInvariant() ?? "STD");
+            if (qm != null && qm is not ("STD" or "CUSTOM")) return $"ขั้นตอนที่ {n}: QTY MODE ต้องเป็น STD หรือ CUSTOM";
+            decimal? qty = qm == "CUSTOM" ? s.Qty : null;
+            if (qm == "CUSTOM" && (qty is null or <= 0 or > MaxQty)) return $"ขั้นตอนที่ {n}: QTY ต้องมากกว่า 0 และไม่เกิน {MaxQty:N0}";
+            if (qty != null) qty = Math.Round(qty.Value, 3);
+            var c = new StepIn(kt, Text(s.Machine, 100), Text(s.Material, 100), Text(s.PartB, 100), Text(s.Process, 100), o,
+                               Text(s.Condition, 1000), Text(s.Remark, 500), new(),
+                               wk, wk == null ? null : s.ItemPartId, wk == "MAT" ? Text(s.MotherCoil, 50) : null, wk == "MAT" ? Text(s.CoilNo, 50) : null, qty, qm,
+                               Text(s.MachineType, 50), s.ZoneId, s.StationId);
+            if (wk != null && (c.ItemPartId is null or <= 0)) return $"ขั้นตอนที่ {n}: กรุณาเลือกรายการที่เบิก";
+            if (c.ZoneId is <= 0 || c.StationId is <= 0) return $"ขั้นตอนที่ {n}: ZONE / STATION ไม่ถูกต้อง";
             string bad = Over(c.KanbanType, 20, "KANBAN TYPE") ?? Over(c.Machine, 100, "MACHINE") ?? Over(c.Material, 100, "MATERIAL") ?? Over(c.PartB, 100, "PART B")
-                ?? Over(c.Process, 100, "PROCESS") ?? Over(c.Condition, 1000, "CONDITION") ?? Over(c.Remark, 500, "REMARK");
+                ?? Over(c.Process, 100, "PROCESS") ?? Over(c.Condition, 1000, "CONDITION") ?? Over(c.Remark, 500, "REMARK")
+                ?? (wk == "MAT" ? Over(RawLen(s.MotherCoil), 50, "MOTHER COIL") ?? Over(RawLen(s.CoilNo), 50, "COIL NO") : null) ?? Over(RawLen(s.MachineType), 50, "MACHINE TYPE");
             if (bad != null) return $"ขั้นตอนที่ {n}: {bad}";
             var lines = s.Lines ?? new();
             if (lines.Count > MaxLines) return $"ขั้นตอนที่ {n}: รายละเอียดมีได้ไม่เกิน {MaxLines} บรรทัด";
@@ -70,14 +92,14 @@ public sealed class BomService
                           ORDER BY 3, 4, 5").ToList();
     }
 
-    public sealed record Head(int Id, int PartId, string Customer, string PartA, string PartNo, string PartName, string Remark, bool IsActive);
+    public sealed record Head(int Id, int PartId, string Customer, string PartA, string PartNo, string PartName, string Remark, bool IsActive, int? PerBox = null, int PackSize = 0, int? FinalId = null);
 
     public Head One(int id)
     {
         using var c = Conn();
         return c.QueryFirstOrDefault<Head>($@"SELECT b.BomID AS Id, b.PartID AS PartId, ISNULL(NULLIF(b.Customer, N''), ISNULL(LTRIM(RTRIM(p.Customer)), N'')) AS Customer,
                                  ISNULL({PartSql}, N'') AS PartA, ISNULL(LTRIM(RTRIM(p.PartNumber)), N'') AS PartNo, ISNULL(LTRIM(RTRIM(p.Description)), N'') AS PartName,
-                                 b.Remark, b.IsActive
+                                 b.Remark, b.IsActive, " + (DbSchema.HasBomPlan ? "b.PerBox, CAST(ISNULL(p.PackSize, 0) AS INT) AS PackSize, b.FinalID AS FinalId" : "CAST(NULL AS INT) AS PerBox, CAST(0 AS INT) AS PackSize, CAST(NULL AS INT) AS FinalId") + @"
                           FROM Bom.Products b JOIN Nexus.Parts p ON p.PartID = b.PartID WHERE b.BomID = @id", new { id });
     }
 
@@ -106,13 +128,21 @@ public sealed class BomService
     public object Routing(int id)
     {
         using var c = Conn();
-        var steps = c.Query(@"SELECT StepID AS id, SeqNo AS seqNo, KanbanType AS kanbanType, Machine AS machine, Material AS material, PartB AS partB, Process AS process,
-                                     Output AS [output], Condition AS condition, Remark AS remark FROM Bom.Steps WHERE BomID = @id ORDER BY SeqNo, StepID", new { id }).ToList();
+        bool bp = DbSchema.HasBomPlan;
+        string icode = ItemCodeSql("s.WithdrawKind");
+        var steps = c.Query($@"SELECT s.StepID AS id, s.SeqNo AS seqNo, s.KanbanType AS kanbanType, s.Machine AS machine, s.Material AS material, s.PartB AS partB, s.Process AS process,
+                                     s.Output AS [output], s.Condition AS condition, s.Remark AS remark,
+                                     {(bp ? $@"s.WithdrawKind AS withdrawKind, s.ItemPartID AS itemPartId, ip.Description AS itemName, {icode} AS itemCode, CAST(ISNULL(ip.PackSize, 0) AS INT) AS packSize, s.MotherCoil AS motherCoil, s.CoilNo AS coilNo, s.Qty AS qty, s.QtyMode AS qtyMode,
+                                              s.MachineType AS machineType, s.ZoneID AS zoneId, s.StationID AS stationId"
+                                           : @"CAST(NULL AS VARCHAR(10)) AS withdrawKind, CAST(NULL AS INT) AS itemPartId, CAST(NULL AS NVARCHAR(200)) AS itemName, CAST(NULL AS NVARCHAR(50)) AS itemCode, CAST(0 AS INT) AS packSize, CAST(NULL AS NVARCHAR(50)) AS motherCoil, CAST(NULL AS NVARCHAR(50)) AS coilNo,
+                                              CAST(NULL AS DECIMAL(18,3)) AS qty, CAST(NULL AS VARCHAR(10)) AS qtyMode, CAST(NULL AS NVARCHAR(50)) AS machineType, CAST(NULL AS INT) AS zoneId, CAST(NULL AS INT) AS stationId")}
+                              FROM Bom.Steps s {(bp ? "LEFT JOIN Nexus.Parts ip ON ip.PartID = s.ItemPartID" : "")} WHERE s.BomID = @id ORDER BY s.SeqNo, s.StepID", new { id }).ToList();
         var lines = c.Query<(int StepID, int LineID, int SeqNo, string Detail)>(@"SELECT l.StepID, l.LineID, l.SeqNo, l.Detail FROM Bom.StepLines l JOIN Bom.Steps s ON s.StepID = l.StepID
                                      WHERE s.BomID = @id ORDER BY l.SeqNo, l.LineID", new { id }).ToLookup(x => x.StepID);
         return steps.Select(s => new
         {
             s.id, s.seqNo, s.kanbanType, s.machine, s.material, s.partB, s.process, s.output, s.condition, s.remark,
+            s.withdrawKind, s.itemPartId, s.itemName, s.itemCode, s.packSize, s.motherCoil, s.coilNo, s.qty, s.qtyMode, s.machineType, s.zoneId, s.stationId,
             lines = lines[(int)s.id].Select(l => new { id = l.LineID, seqNo = l.SeqNo, detail = l.Detail }).ToList(),
         }).ToList();
     }
@@ -123,14 +153,96 @@ public sealed class BomService
         var types = DbSchema.HasKanbanType
             ? c.Query("SELECT Code AS code, NameTh AS name FROM Kanban.KanbanTypes WHERE IsActive = 1 ORDER BY SortOrder, Code").ToList()
             : new List<dynamic>();
-        // MASTER DATA › Machine Information (Master.Machines: code + name), active only
-        var machines = c.Query("SELECT MachineCode AS code, ISNULL(NULLIF(LTRIM(RTRIM(MachineName)), N''), MachineCode) AS name FROM Master.Machines WHERE Status = 'ACTIVE' ORDER BY MachineCode").ToList();
-        return new { kanbanTypes = types, machines };
+        // MASTER DATA › Machine Information (Master.Machines: code + name + type + STD setup minutes), active only
+        var machines = c.Query(@"SELECT MachineCode AS code, ISNULL(NULLIF(LTRIM(RTRIM(MachineName)), N''), MachineCode) AS name, MachineType AS type, SetupMin AS setupMin, MachineZone AS zone
+                                 FROM Master.Machines WHERE Status = 'ACTIVE' ORDER BY MachineCode").ToList();
+        var machineTypes = machines.Select(m => (string)m.type).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().OrderBy(t => t).ToList();
+        var zones = DbSchema.HasZones ? c.Query("SELECT ZoneID AS id, ZoneCode AS code, ZoneName AS name FROM Master.ProductionZones WHERE Status = 'ACTIVE' ORDER BY ZoneCode").ToList() : new List<dynamic>();
+        var stations = DbSchema.HasZones ? c.Query("SELECT StationID AS id, ZoneID AS zoneId, StationCode AS code, StationName AS name, MachineCode AS machineCode FROM Master.Workstations WHERE Status = 'ACTIVE' ORDER BY ZoneID, StationCode").ToList() : new List<dynamic>();
+        var finals = DbSchema.HasStoreChain ? c.Query("SELECT StoreID AS id, StoreCode AS code, StoreName AS name, StoreType AS type FROM Master.LineSideStores WHERE Status = 'ACTIVE' AND StoreType IN (N'FINAL', N'FG') ORDER BY StoreType, StoreCode").ToList() : new List<dynamic>();
+        return new { kanbanTypes = types, machines, machineTypes, zones, stations, finals };
+    }
+
+    // ---------------------------------------------------------------- item / coil pickers (script 139)
+    // Kind -> stock (read from existing rules, not guessed): MAT = STORE-MAT (the IsMain stock = Nexus.Parts.IsShowInMaster, ProductControlService.cs:291) + STORE-PANTA (PartStocks)
+    //   COMPONENT = STORE-CPN (script 80 copies the ERP H components there) · SUB = STORE-SUB · FG = STORE-FG (Nexus.PartStocks by StockCode)
+    private static string KindWhere(string kind) => kind switch
+    {
+        "MAT" => "(p.IsShowInMaster = 1 OR EXISTS (SELECT 1 FROM Nexus.PartStocks ps JOIN Nexus.Stocks st ON st.StockID = ps.StockID WHERE ps.PartID = p.PartID AND st.StockCode IN ('STORE-MAT', 'STORE-PANTA')))",
+        "COMPONENT" => StockHas("STORE-CPN"),
+        "SUB" => StockHas("STORE-SUB"),
+        "FG" => StockHas("STORE-FG"),
+        _ => null,
+    };
+    private static string StockHas(string code) => $"EXISTS (SELECT 1 FROM Nexus.PartStocks ps JOIN Nexus.Stocks st ON st.StockID = ps.StockID WHERE ps.PartID = p.PartID AND st.StockCode = '{code}')";
+
+    private static string CodeSql(string kind, string a) => kind is "MAT" or "COMPONENT"
+        ? $"COALESCE(NULLIF(NULLIF(LTRIM(RTRIM({a}.PartCode)), N''), N'-'), NULLIF(LTRIM(RTRIM({a}.PartA)), N''), NULLIF(LTRIM(RTRIM({a}.PartB)), N''))"
+        : $"COALESCE(NULLIF(LTRIM(RTRIM({a}.PartA)), N''), NULLIF(LTRIM(RTRIM({a}.PartB)), N''), NULLIF(NULLIF(LTRIM(RTRIM({a}.PartCode)), N''), N'-'))";
+    // item code per step: expression chosen by the step's WithdrawKind column
+    private static string ItemCodeSql(string kindCol) => $"CASE WHEN {kindCol} IN ('MAT', 'COMPONENT') THEN {CodeSql("MAT", "ip")} ELSE {CodeSql("SUB", "ip")} END";
+
+    /// <summary>words of the search box (max 5, 50 chars each) - every word must match one visible text column</summary>
+    public static List<string> Words(string q) => Regex.Split((q ?? "").Trim(), @"\s+").Where(w => w.Length > 0).Take(5).Select(w => w.Length > 50 ? w[..50] : w).ToList();
+
+    public List<dynamic> Items(string kind, string q)
+    {
+        kind = (kind ?? "").Trim().ToUpperInvariant();
+        string where = KindWhere(kind);
+        if (where == null) return new();
+        string code = CodeSql(kind, "p");
+        var words = Words(q);
+        var prm = new DynamicParameters();
+        var and = new List<string>();
+        for (int i = 0; i < words.Count; i++)
+        {
+            prm.Add("w" + i, "%" + PartSuggest.Like(words[i]) + "%");
+            and.Add($"(p.PartCode LIKE @w{i} OR p.PartA LIKE @w{i} OR p.PartB LIKE @w{i} OR p.PartNumber LIKE @w{i} OR p.Description LIKE @w{i})");
+        }
+        prm.Add("p0", PartSuggest.Like(words.FirstOrDefault() ?? "") + "%");
+        using var c = Conn();
+        return c.Query($@"SELECT TOP 30 p.PartID AS partId, ISNULL({code}, N'') AS code, ISNULL(LTRIM(RTRIM(p.Description)), N'') AS name, CAST(ISNULL(p.PackSize, 0) AS INT) AS packSize, ISNULL(LTRIM(RTRIM(p.Unit)), N'') AS unit
+                          FROM Nexus.Parts p WHERE p.IsActive = 1 AND {where} {(and.Count > 0 ? "AND " + string.Join(" AND ", and) : "")}
+                          ORDER BY CASE WHEN {code} LIKE @p0 THEN 0 ELSE 1 END, {code}", prm).ToList();
+    }
+
+    /// <summary>coils of a MAT part (Nexus.Coils), in-stock first</summary>
+    public List<dynamic> Coils(int partId)
+    {
+        if (!DbSchema.HasCoilRegister) return new();
+        using var c = Conn();
+        return c.Query(@"SELECT TOP 500 CoilNo AS coilNo, MotherCoil AS motherCoil, WeightKG AS weightKg, Status AS status FROM Nexus.Coils WHERE PartID = @partId
+                         ORDER BY CASE WHEN Status = 'IN' THEN 0 ELSE 1 END, MotherCoil, CoilNo", new { partId }).ToList();
+    }
+
+    /// <summary>Thai error when a picked id does not exist (items / zones / stations / FINAL) · null = ok</summary>
+    public string CheckRefs(List<StepIn> steps, int? finalId)
+    {
+        using var c = Conn();
+        var items = steps.Where(s => s.ItemPartId != null).Select(s => s.ItemPartId.Value).Distinct().ToList();
+        if (items.Count > 0 && c.ExecuteScalar<int>("SELECT COUNT(1) FROM Nexus.Parts WHERE PartID IN @items", new { items }) != items.Count) return "ไม่พบรายการที่เบิก (อาจถูกลบไปแล้ว)";
+        var zones = steps.Where(s => s.ZoneId != null).Select(s => s.ZoneId.Value).Distinct().ToList();
+        if (zones.Count > 0 && c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.ProductionZones WHERE ZoneID IN @zones", new { zones }) != zones.Count) return "ไม่พบ ZONE ที่เลือก";
+        var sts = steps.Where(s => s.StationId != null).Select(s => s.StationId.Value).Distinct().ToList();
+        if (sts.Count > 0)
+        {
+            var have = c.Query<(int Id, int ZoneId)>("SELECT StationID, ZoneID FROM Master.Workstations WHERE StationID IN @sts", new { sts }).ToDictionary(x => x.Id, x => x.ZoneId);
+            if (have.Count != sts.Count) return "ไม่พบสถานีงานที่เลือก";
+            int n = 0;
+            foreach (var s in steps)
+            {
+                n++;
+                if (s.StationId is int sid && s.ZoneId is int zid && have[sid] != zid) return $"ขั้นตอนที่ {n}: สถานีงานไม่อยู่ใน ZONE ที่เลือก";
+            }
+        }
+        if (finalId != null && c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.LineSideStores WHERE StoreID = @finalId AND StoreType IN (N'FINAL', N'FG')", new { finalId }) == 0) return "ไม่พบ FINAL ที่เลือก";
+        return null;
     }
 
     /// <summary>delete old steps + insert new ones in ONE transaction (SeqNo = array order); re-checks the BOM still exists under UPDLOCK</summary>
-    public bool SaveRouting(int id, List<StepIn> steps, string uid)
+    public bool SaveRouting(int id, List<StepIn> steps, string uid, int? perBox = null, int? finalId = null)
     {
+        bool bp = DbSchema.HasBomPlan;
         using var c = Conn();
         c.Open();
         using var tx = c.BeginTransaction();
@@ -139,13 +251,13 @@ public sealed class BomService
         int seq = 0;
         foreach (var s in steps)
         {
-            int stepId = c.QuerySingle<int>(@"INSERT INTO Bom.Steps (BomID, SeqNo, KanbanType, Machine, Material, PartB, Process, Output, Condition, Remark)
-                                              OUTPUT INSERTED.StepID VALUES (@id, @seq, @KanbanType, @Machine, @Material, @PartB, @Process, @Output, @Condition, @Remark)",
-                                            new { id, seq = ++seq, s.KanbanType, s.Machine, s.Material, s.PartB, s.Process, s.Output, s.Condition, s.Remark }, tx);
+            int stepId = c.QuerySingle<int>(@"INSERT INTO Bom.Steps (BomID, SeqNo, KanbanType, Machine, Material, PartB, Process, Output, Condition, Remark" + (bp ? ", WithdrawKind, ItemPartID, MotherCoil, CoilNo, Qty, QtyMode, MachineType, ZoneID, StationID" : "") + @")
+                                              OUTPUT INSERTED.StepID VALUES (@id, @seq, @KanbanType, @Machine, @Material, @PartB, @Process, @Output, @Condition, @Remark" + (bp ? ", @WithdrawKind, @ItemPartId, @MotherCoil, @CoilNo, @Qty, @QtyMode, @MachineType, @ZoneId, @StationId" : "") + ")",
+                                            new { id, seq = ++seq, s.KanbanType, s.Machine, s.Material, s.PartB, s.Process, s.Output, s.Condition, s.Remark, s.WithdrawKind, s.ItemPartId, s.MotherCoil, s.CoilNo, s.Qty, s.QtyMode, s.MachineType, s.ZoneId, s.StationId }, tx);
             int ln = 0;
             foreach (var l in s.Lines) c.Execute("INSERT INTO Bom.StepLines (StepID, SeqNo, Detail) VALUES (@stepId, @seq, @detail)", new { stepId, seq = ++ln, detail = l.Detail }, tx);
         }
-        c.Execute("UPDATE Bom.Products SET UpdatedBy = @uid, UpdatedAt = GETDATE() WHERE BomID = @id", new { id, uid }, tx);
+        c.Execute("UPDATE Bom.Products SET " + (bp ? "PerBox = @perBox, FinalID = @finalId, " : "") + "UpdatedBy = @uid, UpdatedAt = GETDATE() WHERE BomID = @id", new { id, uid, perBox, finalId }, tx);
         tx.Commit();
         return true;
     }

@@ -22,18 +22,18 @@ import "./zones.css";
 //   zone / store codes are fixed after register (Kanban flows keep the zone code), workstation code can be edited · rights = MASTER DATA (server checks again)
 type Audit = { createdBy: string | null; createdDate: string; updatedBy: string | null; updatedDate: string };
 type Zone = Audit & { id: number; code: string; name: string | null; division: string | null; sortNo: number | null; storeId: number | null; storeCode: string | null; storeName: string | null; status: string; stations: number; operators: number };
-type Station = Audit & { id: number; zoneId: number; zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number; status: string; storeId: number | null; storeCode: string | null; finalId: number | null; finalCode: string | null };
+type Station = Audit & { id: number; zoneId: number; zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number; status: string; storeId: number | null; storeCode: string | null; finalId: number | null; finalCode: string | null; nextZoneId?: number | null };
 // FINAL points only (LINE-SIDE STORE was removed) -> STORE-FG
 type StoreType = "FINAL";
 type Store = Audit & { id: number; code: string; name: string | null; status: string; zones: number; type: StoreType };
 type Data = { can: { add: boolean; edit: boolean; delete: boolean }; zones: Zone[]; stations: Station[]; stores: Store[]; machines: { code: string; name: string | null; type: string; zone: string | null }[]; storeFg?: { code: string; name: string | null } | null; logins?: { userId: string; point: string }[]; users?: { id: string; name: string | null }[] };
 type Kind = "ZONE" | "WORKSTATION" | "FINAL";
 // login = STATION LOGIN (script 120): the user account the point device logs in with -> หน้างาน locked to this point
-type Form = { code: string; name: string; division: string; zoneId: string; machine: string; operators: string; status: string; stFinalId: string; login: string };
+type Form = { code: string; name: string; division: string; zoneId: string; machine: string; operators: string; status: string; stFinalId: string; nextZone: string; login: string };
 // STORE FG is not registered here: there is only one, the STORE-FG stock (นนท์ 2026-11-30) = end of every flow after FINAL
 const KINDS: Kind[] = ["ZONE", "WORKSTATION", "FINAL"];
 type Fg = { code: string; name: string | null } | null;
-const EMPTY: Form = { code: "", name: "", division: "", zoneId: "", machine: "", operators: "1", status: "ACTIVE", stFinalId: "", login: "" };
+const EMPTY: Form = { code: "", name: "", division: "", zoneId: "", machine: "", operators: "1", status: "ACTIVE", stFinalId: "", nextZone: "", login: "" };
 const TABS = ["ALL", "ACTIVE", "INACTIVE"] as const;
 const PATH: Record<Kind, string> = { ZONE: "zones", WORKSTATION: "stations", FINAL: "stores" };
 const n0 = (v: number) => v.toLocaleString();
@@ -41,9 +41,11 @@ const n0 = (v: number) => v.toLocaleString();
 const divOf = (z: Zone) => z.division?.trim() || "OTHER";
 
 /** zone flow: Kanban Post -> zone -> workstations (parallel, fan-out) -> FINAL (fan-in) -> STORE FG */
-function zoneColumns(z: Zone, stations: Station[], stores: Store[], fg: Fg): FlowColumn[] {
+function zoneColumns(z: Zone, stations: Station[], stores: Store[], fg: Fg, zones: Zone[] = []): FlowColumn[] {
   const st = stations.filter((s) => s.zoneId === z.id && s.status === "ACTIVE");
   const fins = [...new Map(st.map((s) => stores.find((x) => x.id === s.finalId)).filter((x): x is Store => !!x).map((x) => [x.id, x])).values()];
+  const nzs = [...new Map(st.map((s) => zones.find((x) => x.id === s.nextZoneId)).filter((x): x is Zone => !!x).map((x) => [x.id, x])).values()];
+  const toOf = (s: Station) => [...(s.nextZoneId ? [`n${s.nextZoneId}`] : []), ...(s.finalId ? [`f${s.finalId}`] : [])];
   return [
     { key: "k", label: "KANBAN POST", sub: "จุดรับ Kanban", nodes: [{ id: "k", title: "KANBAN", sub: `ZONE ${z.code}`, color: "#7c3aed", icon: "📦" }] },
     { key: "z", label: "ZONE", sub: "โซนผลิต", nodes: [{ id: "z", title: `ZONE ${z.code}`, sub: z.name ?? undefined, meta: `${st.length} สถานีงาน · 👤 ${z.operators}`, color: "#0891b2", icon: "🏭" }] },
@@ -52,9 +54,10 @@ function zoneColumns(z: Zone, stations: Station[], stores: Store[], fg: Fg): Flo
       label: "WORKSTATIONS",
       sub: "สถานีงาน",
       nodes: st.length
-        ? st.map((s) => ({ id: `w${s.id}`, title: s.code, sub: s.name ?? s.machine ?? undefined, meta: [s.machine, `👤 ${s.operators} คน`].filter(Boolean).join(" · "), color: "#2563eb", icon: "🧑‍🔧", to: s.finalId ? [`f${s.finalId}`] : [] }))
+        ? st.map((s) => ({ id: `w${s.id}`, title: s.code, sub: s.name ?? s.machine ?? undefined, meta: [s.machine, `👤 ${s.operators} คน`].filter(Boolean).join(" · "), color: "#2563eb", icon: "🧑‍🔧", to: toOf(s) }))
         : [{ id: "w0", title: "ยังไม่มีสถานีงาน", sub: "เพิ่ม WORKSTATION ของโซนนี้", color: "#94a3b8", icon: "⚠", muted: true }],
     },
+    ...(nzs.length ? [{ key: "n", label: "NEXT ZONE", sub: "ส่งต่อโซนถัดไป", nodes: nzs.map((x) => ({ id: `n${x.id}`, title: `ZONE ${x.code}`, sub: x.name ?? undefined, color: "#0891b2", icon: "🏭" })) }] : []),
     {
       key: "f",
       label: "FINAL",
@@ -147,6 +150,8 @@ export function ZonePage() {
 
   const zoneOpts = useMemo(() => zones.filter((z) => z.status === "ACTIVE" || String(z.id) === f.zoneId).map((z) => ({ value: String(z.id), label: z.code, sub: z.name ?? undefined })), [zones, f.zoneId]);
   const stFinalOpts = useMemo(() => [{ value: "", label: "— ไม่ระบุ —" }, ...stores.filter((s) => s.status === "ACTIVE" || String(s.id) === f.stFinalId).map((s) => ({ value: String(s.id), label: s.name ? `${s.code} · ${s.name}` : s.code }))], [stores, f.stFinalId]);
+  // NEXT ZONE = hand over to another zone (never its own)
+  const nextZoneOpts = useMemo(() => [{ value: "", label: "— ไม่ระบุ —" }, ...zones.filter((z) => String(z.id) !== f.zoneId && (z.status === "ACTIVE" || String(z.id) === f.nextZone)).map((z) => ({ value: String(z.id), label: z.name ? `${z.code} · ${z.name}` : z.code }))], [zones, f.zoneId, f.nextZone]);
   const loginOf = useCallback((code: string) => data?.logins?.find((l) => l.point === code)?.userId ?? "", [data]);
   const loginOpts = useMemo(() => [{ value: "", label: "— ไม่มี —" }, ...(data?.users ?? []).map((u) => ({ value: u.id, label: u.id, sub: [u.name, data?.logins?.find((l) => l.userId === u.id)?.point].filter(Boolean).join(" · ") }))], [data]);
   // machines of the picked zone first, then the rest
@@ -175,7 +180,7 @@ export function ZonePage() {
     setKind("WORKSTATION");
     setMode(m);
     setEditId(s.id);
-    setF({ ...EMPTY, code: s.code, name: s.name ?? "", zoneId: String(s.zoneId), machine: s.machine ?? "", operators: String(s.operators), status: s.status, stFinalId: s.finalId ? String(s.finalId) : "", login: loginOf(s.code) });
+    setF({ ...EMPTY, code: s.code, name: s.name ?? "", zoneId: String(s.zoneId), machine: s.machine ?? "", operators: String(s.operators), status: s.status, stFinalId: s.finalId ? String(s.finalId) : "", nextZone: s.nextZoneId ? String(s.nextZoneId) : "", login: loginOf(s.code) });
     focusForm();
   }
   function openStore(s: Store, m: "edit" | "view") {
@@ -199,7 +204,7 @@ export function ZonePage() {
       kind === "ZONE"
         ? { code: f.code, name: f.name, division: f.division, status: f.status }
         : kind === "WORKSTATION"
-          ? { zoneId: Number(f.zoneId), code: f.code, name: f.name, machine: f.machine || null, operators: Number(f.operators), status: f.status, finalId: f.stFinalId ? Number(f.stFinalId) : null, stationUser: f.login }
+          ? { zoneId: Number(f.zoneId), code: f.code, name: f.name, machine: f.machine || null, operators: Number(f.operators), status: f.status, finalId: f.stFinalId ? Number(f.stFinalId) : null, nextZoneId: f.nextZone ? Number(f.nextZone) : null, stationUser: f.login }
           : { code: f.code, name: f.name, status: f.status, type: "FINAL", stationUser: f.login };
     setBusy(true);
     try {
@@ -257,7 +262,7 @@ export function ZonePage() {
   const editRow = kind === "ZONE" ? zones.find((z) => z.id === editId) : kind === "WORKSTATION" ? stations.find((s) => s.id === editId) : stores.find((s) => s.id === editId);
   const pz = zones.find((z) => z.id === preview) ?? null;
   const storeFg = data?.storeFg ?? null;
-  const pzCols = useMemo(() => (pz ? zoneColumns(pz, stations, stores, storeFg) : []), [pz, stations, stores, storeFg]);
+  const pzCols = useMemo(() => (pz ? zoneColumns(pz, stations, stores, storeFg, zones) : []), [pz, stations, stores, storeFg, zones]);
   const loginField = fld(
     "STATION LOGIN",
     ro ? <input className="field font-mono" readOnly value={f.login || "-"} /> : <ComboBox value={f.login} onChange={(v) => set({ login: v })} options={loginOpts} ariaLabel="STATION LOGIN" placeholder="บัญชีที่เครื่องหน้างานใช้ Login (ไม่บังคับ)" mono />,
@@ -319,6 +324,7 @@ export function ZonePage() {
                         <input className="field font-mono" inputMode="numeric" readOnly={ro} value={f.operators} placeholder="จำนวนพนักงาน 1 - 99" onChange={(e) => set({ operators: e.target.value.replace(/\D/g, "").slice(0, 2) })} onKeyDown={(e) => e.key === "Enter" && !ro && save()} />,
                       )}
                       {fld("FINAL", ro ? <input className="field" readOnly value={stFinalOpts.find((o) => o.value === f.stFinalId)?.label ?? "-"} /> : <Select value={f.stFinalId} onChange={(v) => set({ stFinalId: v })} ariaLabel="FINAL" options={stFinalOpts} />)}
+                      {fld("NEXT ZONE", ro ? <input className="field" readOnly value={nextZoneOpts.find((o) => o.value === f.nextZone)?.label ?? "-"} /> : <Select value={f.nextZone} onChange={(v) => set({ nextZone: v })} ariaLabel="NEXT ZONE" options={nextZoneOpts} />)}
                       {loginField}
                       {statusField}
                     </>

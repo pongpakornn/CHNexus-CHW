@@ -88,6 +88,7 @@ public sealed class BomController : AppController
             Changed();
             return Ok(new { message = "ลบ BOM แล้ว (รวมขั้นตอน ROUTING ทั้งหมด)" });
         }
+        catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number == 547) { return Fail("ลบ BOM ไม่ได้: มี PRODUCTION ORDER หรือ Kanban ที่สร้างจาก BOM นี้อยู่"); }
         catch (Exception ex) { return Fail(ex, "ลบ BOM ไม่สำเร็จ"); }
     }
 
@@ -99,12 +100,30 @@ public sealed class BomController : AppController
         {
             var h = _svc.One(id);
             if (h == null) return NotFound(new { message = "ไม่พบ BOM นี้" });
-            return Ok(new { head = new { id = h.Id, partId = h.PartId, customer = h.Customer, partA = h.PartA, partNo = h.PartNo, partName = h.PartName }, steps = _svc.Routing(id), options = _svc.Options() });
+            return Ok(new { head = new { id = h.Id, partId = h.PartId, customer = h.Customer, partA = h.PartA, partNo = h.PartNo, partName = h.PartName, perBox = h.PerBox, packSize = h.PackSize, finalId = h.FinalId }, steps = _svc.Routing(id), options = _svc.Options() });
         }
         catch (Exception ex) { return Fail(ex, "โหลด ROUTING ไม่สำเร็จ"); }
     }
 
-    public sealed record RoutingRequest(List<BomService.StepIn> Steps);
+    /// <summary>PerBox / FinalId belong to the BOM head but are saved with the routing: null = cleared (the ROUTING page sends both on every save)</summary>
+    public sealed record RoutingRequest(List<BomService.StepIn> Steps, int? PerBox = null, int? FinalId = null);
+
+    // item picker (kind MAT / COMPONENT / SUB / FG) and coil list of a MAT item - read only, same right as the routing page
+    [HttpGet("items")]
+    public IActionResult Items(string kind, string q)
+    {
+        if (Guard(Me?.CanViewPpSetup == true) is { } g) return g;
+        try { return Ok(_svc.Items(kind, q)); }
+        catch (Exception ex) { return Fail(ex, "ค้นหารายการไม่สำเร็จ"); }
+    }
+
+    [HttpGet("coils")]
+    public IActionResult Coils(int partId)
+    {
+        if (Guard(Me?.CanViewPpSetup == true) is { } g) return g;
+        try { return Ok(_svc.Coils(partId)); }
+        catch (Exception ex) { return Fail(ex, "โหลด COIL ไม่สำเร็จ"); }
+    }
 
     [HttpPut("{id:int}/routing")]
     public IActionResult SaveRouting(int id, [FromBody] RoutingRequest req)
@@ -121,7 +140,9 @@ public sealed class BomController : AppController
                 n++;
                 if (s.KanbanType != null && !KanbanService.TypeActive(s.KanbanType)) return Fail($"ขั้นตอนที่ {n}: ไม่พบ KANBAN TYPE \"{s.KanbanType}\"");
             }
-            if (!_svc.SaveRouting(id, steps, Uid)) return NotFound(new { message = "ไม่พบ BOM นี้" });
+            if (req.PerBox is <= 0 or > 1_000_000) return Fail("PER BOX ต้องมากกว่า 0");
+            if (_svc.CheckRefs(steps, req.FinalId) is { } refErr) return Fail(refErr);
+            if (!_svc.SaveRouting(id, steps, Uid, req.PerBox, req.FinalId)) return NotFound(new { message = "ไม่พบ BOM นี้" });
             LogService.WriteLog(Uid, "BOM_ROUTING", $"{Show(old)} | ROUTING saved: {steps.Count} steps, {steps.Sum(s => s.Lines.Count)} detail lines", id.ToString());
             Changed();
             return Ok(new { message = "บันทึก ROUTING แล้ว" });
