@@ -60,6 +60,14 @@ public sealed record MeDto(
             ["mfgPlanningAdd"] = s.CanAddMfgPlanning,
             ["mfgPlanningEdit"] = s.CanEditMfgPlanning,
             ["mfgPlanningDelete"] = s.CanDeleteMfgPlanning,
+            ["mfgStation"] = s.CanViewStationAcc,   // PRODUCTION > สร้างเครื่องหน้างาน (MFG_STATION)
+            ["mfgStationAdd"] = s.CanAddStationAcc,
+            ["mfgStationEdit"] = s.CanEditStationAcc,
+            ["mfgStationDelete"] = s.CanDeleteStationAcc,
+            ["mfgProblems"] = s.CanViewProblems,   // PRODUCTION > PROBLEM CHECK LIST (MFG_PROBLEMS)
+            ["mfgProblemsAdd"] = s.CanAddProblems,
+            ["mfgProblemsEdit"] = s.CanEditProblems,
+            ["mfgProblemsDelete"] = s.CanDeleteProblems,
             ["mfgPlanningManage"] = s.CanAddMfgPlanning || s.CanEditMfgPlanning || s.CanDeleteMfgPlanning,   // Work Order / Machine Downtime pages
             ["PC_WOF"] = s.CanViewPcWof,   // PC DIGITAL WORKSPACE > WORK ORDER FOLLOW (frontend lib/menu.ts PC_PERM)
             ["pcMifc"] = s.CanViewMifc,   // PC DIGITAL WORKSPACE > MIFC

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using CHR.Nexus.Api.Web;
 using Microsoft.AspNetCore.Mvc;
@@ -194,7 +194,7 @@ public sealed class WorkstationController : AppController
             if (Work(code, out var p, out var a) is { } w) return w;
             if (req.CardId <= 0) return Fail("กรุณาเลือกการ์ดที่จะผลิต");
             WorkstationService.WsReason why = null;
-            if (result == "NG" && (req.ReasonId is not int rid || (why = _svc.Reason(rid)) == null)) return Fail("กรุณาเลือกสาเหตุของงานเสีย (NG) จากรายการ");
+            if (result == "NG" && (req.ReasonId is not int rid || (why = _svc.Reason(rid, "NG")) == null)) return Fail("กรุณาเลือกสาเหตุของงานเสีย (NG) จากรายการ");
             var r = _svc.Update(p, req.CardId, result, req.ReqKey, a, why?.Id);
             if (r.Duplicate) return Ok(View(p));   // double-click: already counted once
             string box = $"{r.Fg}/{r.Card.PerBox} PCS · NG {r.Ng}";
@@ -218,7 +218,7 @@ public sealed class WorkstationController : AppController
         {
             if (Work(code, out var p, out var a) is { } w) return w;
             WorkstationService.WsReason why = null;
-            if (mode != "RUN" && req.ReasonId is int rid && (why = _svc.Reason(rid)) == null) return Fail("สาเหตุไม่ถูกต้อง กรุณาเลือกจากรายการ");
+            if (mode != "RUN" && req.ReasonId is int rid && (why = _svc.Reason(rid, mode)) == null) return Fail("สาเหตุไม่ถูกต้อง กรุณาเลือกจากรายการ");
             string reason = why == null ? null : Text(Why(why), 200);
             var (from, sec) = _svc.Mode(p, mode, reason, a, why?.Id);
             return Done(p, a, "KANBAN_WS_MODE", $"{from} {sec}s > {mode}{(reason != null ? " | " + reason : "")}");

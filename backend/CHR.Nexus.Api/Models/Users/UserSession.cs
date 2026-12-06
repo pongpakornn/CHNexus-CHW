@@ -10,8 +10,11 @@ namespace Nexus.Models
     {
         public string UserId { get; set; }
         public string UserName { get; set; }
-        public int UserLevel { get; set; }    // UserLevel (1, 2, 3)
-        public bool IsMasterAdmin { get; set; } // สำหรับสิทธิ์พิเศษของคุณเอง
+        // station account: never level 1 / master admin, so direct "UserLevel == 1" / IsMasterAdmin checks elsewhere stay closed
+        private int _level;
+        private bool _master;
+        public int UserLevel { get => IsStation ? 3 : _level; set => _level = value; }    // UserLevel (1, 2, 3)
+        public bool IsMasterAdmin { get => !IsStation && _master; set => _master = value; } // สำหรับสิทธิ์พิเศษของคุณเอง
         public string Department { get; set; }
 
         #region === [ เพิ่มส่วนนี้เพื่อเช็คสิทธิ์แบบละเอียด (Permission) ] ===
@@ -23,8 +26,14 @@ namespace Nexus.Models
         //    Level 2 / 3 ไม่มีสิทธิ์อัตโนมัติ ได้เฉพาะที่ติ๊กใน Nexus.Permissions (VIEW / ADD / EDIT / DEL / APPROVE)
         //    ไม่มีสิทธิ์ = ไม่แสดงเมนู / ปุ่ม / แก้ไขไม่ได้
         // =========================================================================
+        // station account (เครื่องหน้างาน, PLAN-1207 S) = Nexus.Users.Department 'STATION': หน้างาน only, every other right off
+        //   (the Users insert trigger still adds Store VIEW rows - ignored here, never scripted away)
+        public const string StationDept = "STATION";
+        public bool IsStation => string.Equals((Department ?? "").Trim(), StationDept, StringComparison.OrdinalIgnoreCase);
+
         private bool P(string sysId, Func<UserPermission, bool> check)
         {
+            if (IsStation) return false;
             if (UserLevel == 1) return true;
             return !string.IsNullOrEmpty(sysId) &&
                    Permissions.Any(p => string.Equals(p.SystemId, sysId, StringComparison.OrdinalIgnoreCase) && check(p));
@@ -123,8 +132,8 @@ namespace Nexus.Models
         public bool CanEditKanban => CanViewKanban && P("MFG_KANBAN", p => p.CanEdit);
         public bool CanDeleteKanban => CanViewKanban && P("MFG_KANBAN", p => p.CanDelete);
         // KANBAN › WORKSTATION (หน้างาน, script 105) - MFG_WORKSTATION : VIEW = open · ADD = start / update FG NG / break / repair / changeover
-        public bool CanViewWorkstation => P("MFG_WORKSTATION", p => p.CanView);
-        public bool CanUseWorkstation => CanViewWorkstation && P("MFG_WORKSTATION", p => p.CanAdd);
+        public bool CanViewWorkstation => IsStation || P("MFG_WORKSTATION", p => p.CanView);
+        public bool CanUseWorkstation => IsStation || (CanViewWorkstation && P("MFG_WORKSTATION", p => p.CanAdd));
         // PRODUCTION › สั่งผลิต (script 120) - MFG_KANBAN_ASSIGN : ADD = send a waiting Kanban card from the buffer to the next point
         public bool CanAssignKanban => P("MFG_KANBAN_ASSIGN", p => p.CanAdd);
         // PRODUCTION DASHBOARD (read-only) - MFG_DASHBOARD : VIEW = open · old MFG_KANBAN viewers keep it (old flag OR new key)
@@ -146,6 +155,19 @@ namespace Nexus.Models
         public bool CanAddMfgPlanning => CanViewMfgPlanning && (CanAssignKanban || P("MFG_PLANNING", p => p.CanAdd));
         public bool CanEditMfgPlanning => CanViewMfgPlanning && (CanAssignKanban || P("MFG_PLANNING", p => p.CanEdit));
         public bool CanDeleteMfgPlanning => CanViewMfgPlanning && (CanAssignKanban || P("MFG_PLANNING", p => p.CanDelete));
+        // สร้างเครื่องหน้างาน (STATION ACCOUNTS, PLAN-1207 S) - MFG_STATION : VIEW = open · ADD = create · EDIT = name / password / point / lock · DEL = lock + unlink
+        //   fallback (old flag OR new key): master admin + whoever manages workstation points today (Zone & Workstation EDIT = STATION LOGIN)
+        private bool StationOld => !IsStation && (IsMasterAdmin || CanEditZone);
+        public bool CanViewStationAcc => StationOld || P("MFG_STATION", p => p.CanView);
+        public bool CanAddStationAcc => StationOld || (CanViewStationAcc && P("MFG_STATION", p => p.CanAdd));
+        public bool CanEditStationAcc => StationOld || (CanViewStationAcc && P("MFG_STATION", p => p.CanEdit));
+        public bool CanDeleteStationAcc => StationOld || (CanViewStationAcc && P("MFG_STATION", p => p.CanDelete));
+        // PROBLEM CHECK LIST (Kanban.ProblemReasons, PLAN-1207 P) - MFG_PROBLEMS : VIEW = open · ADD / EDIT · DEL = deactivate (delete only when never used) · master admin = all
+        private bool ProblemsOld => !IsStation && IsMasterAdmin;
+        public bool CanViewProblems => ProblemsOld || P("MFG_PROBLEMS", p => p.CanView);
+        public bool CanAddProblems => ProblemsOld || (CanViewProblems && P("MFG_PROBLEMS", p => p.CanAdd));
+        public bool CanEditProblems => ProblemsOld || (CanViewProblems && P("MFG_PROBLEMS", p => p.CanEdit));
+        public bool CanDeleteProblems => ProblemsOld || (CanViewProblems && P("MFG_PROBLEMS", p => p.CanDelete));
 
         // 🧪 CHEMICAL CONTROL (schema ChemControl · ควบคุมคุณภาพน้ำยาเคมี)
         //    ChemRecord : VIEW = Dashboard / แผนภูมิควบคุม / Export · ADD = บันทึกผลการตรวจวัด + บันทึกการแก้ไข + ส่งอนุมัติ
@@ -192,7 +214,7 @@ namespace Nexus.Models
 
         // 👥 User Management: Level 1 / Master admin = ทำได้ทุกอย่าง / คนอื่นตามสิทธิ์ UserManagement
         //    VIEW = เปิดหน้า, ADD = เพิ่ม, EDIT = แก้ไข, DEL = ลบ, APPROVE = กำหนดสิทธิ์
-        private bool UserMgmt(Func<UserPermission, bool> check) => IsMasterAdmin || P("UserManagement", check);
+        private bool UserMgmt(Func<UserPermission, bool> check) => (IsMasterAdmin && !IsStation) || P("UserManagement", check);
         public bool CanViewUserMgmt => UserMgmt(p => p.CanView);
         public bool CanAddUser => CanViewUserMgmt && UserMgmt(p => p.CanAdd);
         public bool CanEditUser => CanViewUserMgmt && UserMgmt(p => p.CanEdit);

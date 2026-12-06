@@ -66,3 +66,24 @@ describe("MANUFACTURING fine rights (T7)", () => {
     expect(startPage({ mfgPlanning: true })).toBe("/systems");
   });
 });
+
+describe("MANUFACTURING round 1207 (station accounts, problem check list, kanban dashboard merged)", () => {
+  const flat = (m: { href: string; children?: { href: string }[] }): string[] => (m.children ? m.children.flatMap(flat) : [m.href]);
+  const leaves = (can: Record<string, boolean>) => allowed(MFG_MENU, can).flatMap((m) => (m.children ?? []).concat(m.children ? [] : [m]));
+  it("the KANBAN • DASHBOARD sidebar item is gone (merged into /mfg/dashboard)", () => {
+    expect(allowed(MFG_MENU, { mfgKanban: true, mfgKanbanBoard: true }).flatMap(flat)).not.toContain("/mfg/kanban");
+  });
+  it("the Kanban heading moved to Kanban Board", () => {
+    expect(leaves({ mfgKanbanBoard: true }).find((m) => m.href === "/mfg/kanban/board")?.caption).toBe("Kanban");
+  });
+  it("STATION ACCOUNTS / PROBLEM CHECK LIST sit behind their own keys", () => {
+    expect(allowed(MFG_MENU, {}).flatMap(flat)).not.toContain("/mfg/station");
+    expect(allowed(MFG_MENU, { mfgStation: true }).flatMap(flat)).toContain("/mfg/station");
+    expect(allowed(MFG_MENU, { mfgProblems: true }).flatMap(flat)).toContain("/mfg/problems");
+    expect(allowed(MFG_MENU, { mfgProblems: true }).flatMap(flat)).not.toContain("/mfg/station");
+  });
+  it("a station account (only mfgWorkstation from the server) lands on หน้างาน; a head with MFG_STATION gets the launcher", () => {
+    expect(startPage({ mfgWorkstation: true, mfgWorkstationUse: true })).toBe(WORKSTATION_HREF);
+    expect(stationOnly({ mfgWorkstation: true, mfgStation: true })).toBe(false);
+  });
+});

@@ -14,6 +14,7 @@ import { EmployeeCardModal } from "./EmployeeCardModal";
 import { PermissionModal } from "./PermissionModal";
 import type { Can, User } from "./types";
 import { UserEditModal } from "./UserEditModal";
+import { StationView } from "./StationView";
 import { Modal } from "@/components/modals/Modal";
 import { useAuth } from "@/lib/auth";
 import ActivityLogPage from "../../cims/activity-log/ActivityLogPage";
@@ -40,6 +41,7 @@ export default function UsersPage() {
   const [contact, setContact] = useState<((saved: boolean) => void) | null>(null);
   const [cardOpen, setCardOpen] = useState(false); // 🪪 PRINT EMPLOYEE CARD
   const [logOpen, setLogOpen] = useState(false); // 🕘 ACTIVITY LOG (ทุกระบบ) ในหน้าต่าง
+  const [stView, setStView] = useState(false); // 🖥 STATION ACCOUNTS table (grouped by ZONE)
   const { me: auth } = useAuth();
   const canLog = !!auth && (auth.userLevel === 1 || !!auth.can.activityLog);
   const [busy, setBusy] = useState(false);
@@ -236,9 +238,20 @@ export default function UsersPage() {
             🔓 LOGIN LOCKS ({locks.length})
           </button>
         )}
+        <button
+          type="button"
+          aria-pressed={stView}
+          onClick={() => setStView((v) => !v)}
+          className={`rounded-full px-3 py-1 text-xs font-extrabold transition ${stView ? "bg-accent text-white" : "border border-accent text-accent hover:bg-accent-soft"}`}
+          title="สลับตารางเป็นบัญชีเครื่องหน้างาน (แยกตาม ZONE)"
+        >
+          🖥 {stView ? "SHOW USERS" : "STATION ACCOUNTS"}
+        </button>
       </div>
 
-      {list.length === 0 ? (
+      {stView ? (
+        <StationView query={key} />
+      ) : list.length === 0 ? (
         <Empty>NO USER</Empty>
       ) : (
         <>

@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Nexus.Core;
@@ -212,7 +212,7 @@ public sealed class WorkstationService
     public Person User(string userId)
     {
         using var c = Conn();
-        return c.QueryFirstOrDefault<Person>("SELECT UserID AS UserId, FullName, Position, CAST(ISNULL(IsLocked, 0) AS BIT) AS IsLocked FROM Nexus.Users WHERE UserID = @userId", new { userId });
+        return c.QueryFirstOrDefault<Person>("SELECT UserID AS UserId, FullName, Position, CAST(ISNULL(IsLocked, 0) AS BIT) AS IsLocked FROM Nexus.Users WHERE UserID = @userId AND LTRIM(RTRIM(ISNULL(Department, ''))) <> N'STATION'", new { userId }); // a station PC id is not an operator
     }
 
     public Session OpenSession(string point, string uid)
@@ -356,8 +356,18 @@ public sealed class WorkstationService
     }
 
     // ---------------------------------------------------------------- problem reasons (script 128, OEE "DOWN TIME" groups)
-    public sealed record WsReason(int Id, string Group, string Reason);
-    private const string ReasonSql = "SELECT ReasonID AS Id, GroupCode AS [Group], Reason FROM Kanban.ProblemReasons WHERE IsActive = 1 ";
+    // Kind (script 136): which action may use it - NG / REPAIR / BREAK / CHANGEOVER / ALL · NULL = ALL
+    public sealed record WsReason(int Id, string Group, string Reason, string Kind);
+    private static bool? _kind;
+    public static bool HasReasonKind()
+    {
+        if (_kind == true) return true;
+        using var c = new SqlConnection(GlobalConfig.ConnStr);
+        return (_kind = c.ExecuteScalar<int>("SELECT CASE WHEN COL_LENGTH(N'Kanban.ProblemReasons', N'Kind') IS NOT NULL THEN 1 ELSE 0 END") == 1).Value;
+    }
+    private static string ReasonSql => $"SELECT ReasonID AS Id, GroupCode AS [Group], Reason, {(HasReasonKind() ? "Kind" : "CAST(NULL AS NVARCHAR(20)) AS Kind")} FROM Kanban.ProblemReasons WHERE IsActive = 1 ";
+    /// <summary>reason may be picked for this action (NG / REPAIR / BREAK / CHANGEOVER)</summary>
+    public static bool ReasonFits(WsReason r, string use) => r != null && (string.IsNullOrEmpty(r.Kind) || r.Kind == "ALL" || string.Equals(r.Kind, use, StringComparison.OrdinalIgnoreCase));
     private static bool _reasons;
     public bool HasReasons()
     {
@@ -366,7 +376,8 @@ public sealed class WorkstationService
         return _reasons = c.ExecuteScalar<int>("SELECT CASE WHEN OBJECT_ID(N'Kanban.ProblemReasons', N'U') IS NOT NULL AND COL_LENGTH(N'Kanban.PointState', N'ReasonID') IS NOT NULL THEN 1 ELSE 0 END") == 1;
     }
     public List<WsReason> Reasons() { using var c = Conn(); return c.Query<WsReason>(ReasonSql + "ORDER BY GroupSort, SortOrder").ToList(); }
-    public WsReason Reason(int id) { using var c = Conn(); return c.QueryFirstOrDefault<WsReason>(ReasonSql + "AND ReasonID = @id", new { id }); }
+    /// <summary>active reason that fits the action, else null</summary>
+    public WsReason Reason(int id, string use) { using var c = Conn(); var r = c.QueryFirstOrDefault<WsReason>(ReasonSql + "AND ReasonID = @id", new { id }); return ReasonFits(r, use) ? r : null; }
 
     private static (WsCardRow Row, List<WsStep> Steps) LockCard(SqlConnection c, IDbTransaction tx, int cardId)
     {

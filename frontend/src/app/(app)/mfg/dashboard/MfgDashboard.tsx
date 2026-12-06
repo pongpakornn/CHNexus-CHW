@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { Select } from "@/components/dropdowns/Select";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { useLive } from "@/lib/live";
 import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
 import { Columns, Donut, Legend, NoData, Reveal } from "../../cims/stock-intel/IntelCharts";
@@ -14,11 +15,12 @@ import { KpiCard, Panel } from "../../cims/stock-intel/IntelPanel";
 import { n0, PartImg } from "../kanban/shared";
 import { deptOf, groupOf } from "../kanban/zoneKey";
 import { aggregate, hh, keep, LOSS_KINDS, mergeFacts, mergeOrders, mergeProblems, MODE, tops, zoneStats, type DaySum, type Filter, type Mode, type MoveFact, type OeeRow, type OrderSum, type Problem, type TimeFact } from "./facts";
-import { DetailTable, jumpTo, LossSection, NgSection, OeeSection, OrderSection, ProblemSection, Section, StickyBar, SummarySection, TopSection, ZoneSection, type Pick } from "./Insights";
+import { DetailTable, jumpTo, LossSection, NgSection, OeeSection, OrderSection, ProblemSection, Section, SECTIONS, StickyBar, SummarySection, TopSection, ZoneSection, type Pick } from "./Insights";
+import { KanbanSection } from "./KanbanSection";
 import "./mfgdash.css";
 
 // 📊 PRODUCTION › DASHBOARD (PLAN-production-floor.md S9 + PLAN-1205 T1, read-only)
-//   T1: one page of sections (OVERVIEW · OEE · LOSS TIME · NG · TOP 5 · ORDERS · POINTS · DETAIL) + sticky nav; every chart / TOP card / order click = one Filter
+//   T1: one page of sections (OVERVIEW · OEE · ZONES · LOSS TIME · NG · PROBLEMS · TOP 5 · ORDERS · POINTS · DETAIL · KANBAN · SUMMARY last, PLAN-1207 D) + sticky nav; every chart / TOP card / order click = one Filter
 //   applied to the facts (facts.ts) for every section and the DETAIL table · live = coalesced reload, merged so unchanged slices keep their objects
 // · API api/mfg/dashboard (?zone=) + api/mfg/dashboard/point?code=
 //   whole-floor KPI + charts · OVERVIEW / BY GROUP toggle + ZONE Select → point cards (only points with an operator logged in) · click = live read-only detail of that point + BACK
@@ -533,6 +535,10 @@ export default function MfgDashboard() {
   const pathname = usePathname();
   const router = useRouter();
   const reduce = useReducedMotion();
+  // KANBAN section (was /mfg/kanban) reads api/kanban: same rights as that API (MFG_KANBAN / MASTER DATA / MFG_KANBAN_ACC)
+  const can = useAuth().me?.can;
+  const canKanban = !!(can?.mfgKanban || can?.masterData || can?.mfgKanbanAcc);
+  const navSections = useMemo(() => (canKanban ? SECTIONS : SECTIONS.filter((x) => x.v !== "kanban")), [canKanban]);
   const view = params.get("view") === "group" ? "group" : "overview";
   const zone = params.get("zone") || "ALL";
   const point = params.get("point");
@@ -653,6 +659,12 @@ export default function MfgDashboard() {
     return [...m].sort((a, b) => a[0].localeCompare(b[0]));
   }, [data, view]);
 
+  // /mfg/kanban redirects to #kanban: the section exists only after the first load, so glide there once
+  const ready = !!data;
+  useEffect(() => {
+    if (ready && !point && window.location.hash === "#kanban") jumpTo("kanban", reduce);
+  }, [ready, point, reduce]);
+
   if (point) return <PointDetail code={point} back={href({ point: "" })} />;
 
   const k = data?.kpi;
@@ -672,11 +684,7 @@ export default function MfgDashboard() {
       ) : (
         <div className="flex flex-col gap-5">
           {err && <p className="kbb-warn" role="status">ข้อมูลอาจไม่ล่าสุด · เชื่อมต่อไม่ได้ ลองใหม่อัตโนมัติเมื่อมีการอัพเดท</p>}
-          <StickyBar chips={chips} onClear={clearAll} />
-
-          <Section id="summary" title={date ? "DAY SUMMARY" : "TODAY SUMMARY"} hint="ตัวเลขสรุปสำหรับผู้บริหาร · ทั้งโรงงาน เทียบกับวันก่อนหน้า (ไม่ขึ้นกับตัวกรอง)">
-            <SummarySection day={data.summary.day} prev={data.summary.prev} dayLabel={date ? date : "TODAY"} prevLabel={date ? prevDay(date) : "YESTERDAY"} />
-          </Section>
+          <StickyBar chips={chips} onClear={clearAll} sections={navSections} />
 
           <Section id="kpi" title="OVERVIEW" hint={anyFilter ? "ตัวเลขตามตัวกรองที่เลือก" : "ทั้งโรงงาน"}>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
@@ -788,6 +796,16 @@ export default function MfgDashboard() {
               {cov && cov.ngNoReason > 0 ? ` · NG ไม่ระบุสาเหตุ ${n0(cov.ngNoReason)} ชิ้น` : ""}
               {!data.reasons ? " · ยังไม่ได้รันสคริปต์ 128 (สาเหตุ OEE) จึงแยกตามสาเหตุไม่ได้" : ""}
             </p>
+          </Section>
+
+          {canKanban && (
+            <Section id="kanban" title="KANBAN" hint={`สถานะ Kanban / การ์ด ณ ตอนนี้${date ? " (ไม่ขึ้นกับวันที่ที่เลือก)" : ""} · ตาม ZONE ที่เลือก`}>
+              <KanbanSection zone={filter.zone} onZone={setZone} />
+            </Section>
+          )}
+
+          <Section id="summary" title={date ? "DAY SUMMARY" : "TODAY SUMMARY"} hint="ตัวเลขสรุปสำหรับผู้บริหาร · ทั้งโรงงาน เทียบกับวันก่อนหน้า (ไม่ขึ้นกับตัวกรอง)">
+            <SummarySection day={data.summary.day} prev={data.summary.prev} dayLabel={date ? date : "TODAY"} prevLabel={date ? prevDay(date) : "YESTERDAY"} />
           </Section>
         </div>
       )}

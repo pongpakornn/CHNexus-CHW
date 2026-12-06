@@ -114,6 +114,8 @@ namespace Nexus.Services
             ("MFG_DASHBOARD", "Manufacturing › Production Dashboard", "VIEW = เปิดหน้า Dashboard (ดูอย่างเดียว · มีสิทธิ์ MFG_KANBAN / ASSIGN ก็เห็นอยู่แล้ว)"),
             ("MFG_PLANNING", "Manufacturing › Production Planning", "VIEW = เปิด Gantt Dashboard + Plan Status  •  ADD = สร้าง Work Order / Machine Downtime  •  EDIT = แก้ Work Order / Downtime / สถานะแผน  •  DEL = ลบ  (ไม่ติ๊ก: ผู้มีสิทธิ์ Production Dashboard ยังดูได้ · หัวหน้า Control ยังแก้ได้)"),
             ("MFG_WORKSTATION", "Manufacturing › Workstation (หน้างาน)", "VIEW = เปิดหน้างาน  •  ADD = ใช้งาน: เริ่มงาน / ลง FG NG / พัก / ซ่อม / เปลี่ยนรุ่น"),
+            ("MFG_STATION", "Manufacturing › สร้างเครื่องหน้างาน (Station Accounts)", "VIEW = เปิดหน้า  •  ADD = สร้างบัญชีเครื่องหน้างาน  •  EDIT = แก้ชื่อ / รหัสผ่าน / จุดงาน / ล็อก-ปลดล็อก  •  DEL = ปิดบัญชี (ล็อก + เอาออกจากจุด)  (ไม่ติ๊ก: Master Admin + ผู้แก้ Zone & Workstation ได้อยู่แล้ว)"),
+            ("MFG_PROBLEMS", "Manufacturing › Problem Check List", "VIEW = เปิดหน้า  •  ADD = เพิ่มสาเหตุ  •  EDIT = แก้สาเหตุ / กลุ่ม / ประเภท  •  DEL = ปิดใช้งาน (ลบได้เฉพาะสาเหตุที่ยังไม่เคยถูกใช้)"),
             ("MFG_KANBAN_ASSIGN", "Manufacturing › หัวหน้า Control (Assign / สั่งผลิต)", "ADD = assign เครื่องให้ Kanban (Kanban Board) + สั่งผลิตการ์ดที่รอ (STORE-SUB / STORE-FG) + เปิดหน้างานด้วยบัญชีตัวเอง  •  DEL = เรียกกลับ (RECALL) การ์ดที่สั่งผลิตแล้ว (ติ๊ก ADD ก็ได้อยู่แล้ว)"),
             ("MFG_KANBAN",  "Manufacturing › Kanban", "VIEW = dashboard / เปิดหน้า Kanban  •  ADD = ตั้ง Kanban / ลงยอดสะสม / รับยอด / สั่งผลิต  •  EDIT = แก้ Kanban / ตั้ง FLOW / Target + AUTO  •  DEL = ลบ Kanban / ยอดสแกน / ใบสั่ง / คืนยอด  (รวมสิทธิ์ Kanban Board + สะสมยอดด้วย)"),
             ("MFG_KANBAN_BOARD", "Manufacturing › Kanban Board", "VIEW = เปิด Kanban Board (ปุ่ม assign / สั่งผลิตบนบอร์ด = สิทธิ์หัวหน้า Control)"),
@@ -628,7 +630,7 @@ namespace Nexus.Services
             ("PRODUCTION PLAN", new[] { "PpDashboard", "PpCapacity" }),
             ("PC DIGITAL WORKSPACE", new[] { "PC_WOF", "PC_MIFC" }),
             ("DELIVERY & LOGISTICS", new[] { "LG_DELIVERY" }),
-            ("MANUFACTURING", new[] { "MFG_DASHBOARD", "MFG_PLANNING", "MFG_WORKSTATION", "MFG_KANBAN_ASSIGN", "MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC" }),
+            ("MANUFACTURING", new[] { "MFG_DASHBOARD", "MFG_PLANNING", "MFG_WORKSTATION", "MFG_STATION", "MFG_PROBLEMS", "MFG_KANBAN_ASSIGN", "MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC" }),
             ("CHEMICAL CONTROL", new[] { "ChemRecord", "ChemSetup" }),
             ("USER MANAGEMENT", new[] { "UserManagement", "ActivityLog" }),
         };

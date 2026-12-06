@@ -32,7 +32,6 @@ const groupColor = (g: string | null) => (g && GROUPS.includes(g) ? GROUP_COLOR[
 // ---------- section shell + sticky nav (same as CIMS › STOCK INTELLIGENCE)
 
 export const SECTIONS = [
-  { v: "summary", l: "SUMMARY" },
   { v: "kpi", l: "OVERVIEW" },
   { v: "oee", l: "OEE" },
   { v: "zones", l: "ZONES" },
@@ -43,6 +42,8 @@ export const SECTIONS = [
   { v: "orders", l: "ORDERS" },
   { v: "points", l: "POINTS" },
   { v: "detail", l: "DETAIL" },
+  { v: "kanban", l: "KANBAN" }, // only for users who can read api/kanban (MfgDashboard drops it otherwise)
+  { v: "summary", l: "SUMMARY" },
 ];
 
 export function Section({ id, title, hint, children }: { id: string; title: string; hint?: string; children: React.ReactNode }) {
@@ -61,9 +62,9 @@ export function Section({ id, title, hint, children }: { id: string; title: stri
 export const jumpTo = (id: string, reduce: boolean | null) => requestAnimationFrame(() => document.getElementById(`md-${id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }));
 
 /** sticky nav + filter chips; owns its own "which section is on screen" state so scrolling never re-renders the dashboard */
-export const StickyBar = memo(function StickyBar({ chips, onClear }: { chips: { label: string; clear: () => void }[]; onClear: () => void }) {
+export const StickyBar = memo(function StickyBar({ chips, onClear, sections = SECTIONS }: { chips: { label: string; clear: () => void }[]; onClear: () => void; sections?: typeof SECTIONS }) {
   const reduce = useReducedMotion();
-  const [sec, setSec] = useState(SECTIONS[0].v);
+  const [sec, setSec] = useState(sections[0].v);
   const lock = useRef(0); // a tab click owns the highlight while its smooth scroll runs
   useEffect(() => {
     const box = () => (document.querySelector("[data-sec]")?.closest("main") as HTMLElement | null) ?? document.scrollingElement;
@@ -72,7 +73,7 @@ export const StickyBar = memo(function StickyBar({ chips, onClear }: { chips: { 
       const el = box();
       return !!el && el.scrollHeight > el.clientHeight && el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
     };
-    const last = SECTIONS[SECTIONS.length - 1].v;
+    const last = sections[sections.length - 1].v;
     const io = new IntersectionObserver(
       (es) => {
         if (Date.now() < lock.current) return;
@@ -92,7 +93,7 @@ export const StickyBar = memo(function StickyBar({ chips, onClear }: { chips: { 
       io.disconnect();
       document.removeEventListener("scroll", onScroll, { capture: true });
     };
-  }, []);
+  }, [sections]);
   const go = (id: string) => {
     lock.current = Date.now() + 1200;
     setSec(id);
@@ -101,7 +102,7 @@ export const StickyBar = memo(function StickyBar({ chips, onClear }: { chips: { 
   return (
     <div className="sticky top-0 z-30 -mx-1 grid gap-1.5 rounded-[18px] px-1 py-1.5 [background:color-mix(in_srgb,var(--bg,#f3f5fb)_94%,transparent)]">
       <div className="overflow-x-auto">
-        <PillSwitch value={sec} onChange={go} options={SECTIONS} label="PRODUCTION DASHBOARD SECTIONS" />
+        <PillSwitch value={sec} onChange={go} options={sections} label="PRODUCTION DASHBOARD SECTIONS" />
       </div>
       {chips.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" aria-label="ตัวกรองที่เลือก">

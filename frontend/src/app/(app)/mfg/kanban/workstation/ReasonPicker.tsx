@@ -4,8 +4,10 @@ import { useMemo, useState } from "react";
 import { Modal } from "@/components/modals/Modal";
 
 // problem reasons (script 128, OEE "DOWN TIME" sheet): NG (required) · REPAIR (required) · BREAK / CHANGEOVER (optional, can skip)
-export type Reason = { id: number; group: string; reason: string };
+// kind (script 136, PROBLEM CHECK LIST): which action shows the reason · null / "ALL" = every picker
+export type Reason = { id: number; group: string; reason: string; kind?: string | null };
 export type Ask = "NG" | "REPAIR" | "BREAK" | "CHANGEOVER";
+export const fits = (r: Reason, ask: Ask) => !r.kind || r.kind === "ALL" || r.kind === ask;
 
 const GROUP_TH: Record<string, string> = {
   "M/C BREAK DOWN": "เครื่องจักรเสีย",
@@ -37,18 +39,21 @@ export function ReasonPicker({ open, ask, reasons, sub, color, busy, onDone, onC
   onDone: (r: Reason | null) => void;
   onClose: () => void;
 }) {
-  const [group, setGroup] = useState(START[ask]);
+  const [groupPick, setGroup] = useState(START[ask]);
   const [pick, setPick] = useState<Reason | null>(null);
   const [q, setQ] = useState("");
   const optional = ask === "BREAK" || ask === "CHANGEOVER";
 
+  const mine = useMemo(() => (reasons ?? []).filter((r) => fits(r, ask)), [reasons, ask]);
   const groups = useMemo(() => {
     const m = new Map<string, number>();
-    for (const r of reasons ?? []) m.set(r.group, (m.get(r.group) ?? 0) + 1);
+    for (const r of mine) m.set(r.group, (m.get(r.group) ?? 0) + 1);
     return [...m];
-  }, [reasons]);
+  }, [mine]);
+  // the start group may have no reason for this action -> first group that has one
+  const group = groups.some(([g]) => g === groupPick) ? groupPick : (groups[0]?.[0] ?? groupPick);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const list = (reasons ?? []).filter((r) => (words.length ? words.every((w) => `${r.group} ${r.reason}`.toLowerCase().includes(w)) : r.group === group));
+  const list = mine.filter((r) => (words.length ? words.every((w) => `${r.group} ${r.reason}`.toLowerCase().includes(w)) : r.group === group));
 
   return (
     <Modal
