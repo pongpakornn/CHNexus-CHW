@@ -101,6 +101,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - Stock icons / colours / types live only in `lib/stockIcons.ts` (+ backend `StoreController.StockTypes`, + `lib/menu.ts` STOCK_TYPES for the Master Data menu); WIP-family stocks (SUB/COAT/ZINC/OUTS) get the WIP icon by code, SHOW cards without a photo use `stockLineArt` line drawings. Icons = white PNG 96px on transparent (cut white strokes out of นนท์'s blue icons, drop the gloss highlight). StockCode renames (STORE-SUB) touch CIMS-shared permissions + SharePartsFrom + 50 files: approval sheet first.
 - ERP .10 copies: helper reads `ConnectionStrings:Erp` (empty password is valid, pass `-P` and `< /dev/null` or sqlcmd waits on a prompt); Thai in SD05PDDS comes back as cp874 bytes, and FPDCODE can hold CR/LF dirty duplicates: count DISTINCT at the source and check UNICODE() in the dry run.
+- A new stock of a new type (e.g. STORE-PIPE) gets its OWN settings and layout: นนท์ does not want it built from another type's stock (copying STORE-CPN read as "pipe = Component"). Only shared-part stocks are made by copying (STORE-COAT).
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
