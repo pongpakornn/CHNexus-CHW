@@ -275,7 +275,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
             </label>
             <div className="col-span-2">
               <span className="mb-1.5 block text-xs font-bold text-ink-soft">STOCK TYPE {stkId ? "" : "*"} (ไอคอนของคลัง)</span>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="Stock type">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Stock type">
                 {STOCK_TYPES.map((t) => {
                   const on = s.stockType === t.value;
                   return (

@@ -30,6 +30,8 @@ export const STOCK_TYPES: { type: string; label: string; icon: string }[] = [
   { type: "COMPONENT", label: "Component Information", icon: "/icons/registration.png" },
   { type: "CONSUMABLE", label: "Consumable Information", icon: "/icons/InventoryRegistration.png" },
   { type: "SPAREPART", label: "Spare Part Information", icon: "/icons/spareparts.png" },
+  { type: "WIP", label: "WIP Information", icon: "/icons/ProductControl.png" },
+  { type: "PIPE", label: "Pipe Information", icon: "/icons/StoreWarehouse.png" },
 ];
 
 const SYSTEMS_ITEM: MenuItem = { href: "/systems", label: "Systems", title: "SELECT SYSTEM", icon: "/icons/Systems.png" };
