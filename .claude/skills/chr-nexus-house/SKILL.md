@@ -97,6 +97,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Dapper `QueryFirstOrDefault<SomeRecord>` maps a positional record by SELECT column ORDER = constructor order; adding a record field means adding its column in the same position (broke BOM ROUTING once).
 - "Packing" is the house word for Parts.PackSize in UI labels (not PACK SIZE / PER BOX).
 - Capacity Excel (NEW CAPACITY, one sheet per machine): day header = row with 1..31, actual Stroke / Working hr / Man = rows 16 / 18 / 22 (PIPE ASSY: row 16 = hours, row 18 = pcs). Map sheets to MachineID explicitly, skip sheets with no machine (REWORK, FINAL CHECK…), never wipe a saved day with an Excel 0 day, keep saved Man when Excel Man is blank; script 142 is the template (backup table + re-check every day = SAME).
+- Excel MIFC → system MIFC: rebuild with real symbols (not shape copies) via a temp vitest file in `pc/mifc/lib` that uses `createNode` / `createEdge` (like `template.ts`), positions = Excel PDF px × 2.6, one lead-time node per Excel zone column (process-line with stations), check totals = Excel day burst, check node overlaps, then add-only SQL (script 143). Export the sheet to PDF via Excel COM to see it.
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
