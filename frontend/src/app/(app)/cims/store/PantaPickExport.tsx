@@ -1,10 +1,11 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/modals/Modal";
 import { useToast } from "@/components/notifications/Toasts";
 import { Checkbox } from "@/components/forms/Checkbox";
+import { GroupRow, useCollapsed } from "@/components/tables/GroupRow";
 import { QrImage } from "@/components/print/QrImage";
 import { type CardOpts, type Layout, LAYOUTS, LayoutOption, SheetPreview, Sheets, fitTexts, makePdf } from "@/components/print/PickSheets";
 import { LOGOS, type Logo, logoKey, readJson, writeJson } from "@/app/(app)/master/product/PickingExport";
@@ -14,7 +15,8 @@ import { api } from "@/lib/api";
 //   Card = Pick List frame (CH logo + QR top right) · rows PRODUCT CODE · PRODUCT NAME · MASTER COIL · NUMBER COIL · DATE · COIL · WEIGHT KG
 //   Cards come ready from POST /store/{stkId}/penta/picking (qr built by the server from the PICKLIST PANTA layout) · no RUNNING
 export type PantaCard = { key: string; ptId: number; code: string; name: string; master: string; coilNo: string; date: string; coil: string; weight: number | string; qr: string };
-export type PantaReq = { stkId: number; stockName: string; items: PantaCard[] };
+// tickAll false = start with nothing ticked (PRINT PICK LIST of the whole stock)
+export type PantaReq = { stkId: number; stockName: string; items: PantaCard[]; tickAll?: boolean };
 type Printed = PantaCard & { logo: Logo };
 
 const LAYOUT_KEY = "panta-layout";
@@ -30,7 +32,8 @@ export function PantaPickExport({ req, onClose }: { req: PantaReq | null; onClos
 function Inner({ req, onClose }: { req: PantaReq; onClose: () => void }) {
   const toast = useToast();
   const [step, setStep] = useState<1 | 2>(1);
-  const [on, setOn] = useState<Set<string>>(() => new Set(req.items.map((i) => i.key)));
+  const [on, setOn] = useState<Set<string>>(() => new Set(req.tickAll === false ? [] : req.items.map((i) => i.key)));
+  const [q, setQ] = useState("");
   const [layout, setLayout] = useState<Layout>(() => {
     const l = readJson<Layout>(LAYOUT_KEY);
     return l && LAYOUTS.some((x) => x.key === l) ? l : "A4-10";
@@ -45,7 +48,33 @@ function Inner({ req, onClose }: { req: PantaReq; onClose: () => void }) {
   const picked = useMemo(() => req.items.filter((i) => on.has(i.key)), [req.items, on]);
   const cards = useMemo<Printed[]>(() => picked.map((c) => ({ ...c, logo })), [picked, logo]);
   const n = cards.length;
-  const allOn = on.size === req.items.length;
+  // SEARCH: word-split AND over code / name / master coil / number coil
+  const shown = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return words.length ? req.items.filter((r) => words.every((w) => `${r.code} ${r.name} ${r.master} ${r.coilNo}`.toLowerCase().includes(w))) : req.items;
+  }, [req.items, q]);
+  const allOn = shown.length > 0 && shown.every((r) => on.has(r.key));
+  const tickShown = (v: boolean) =>
+    setOn((s) => {
+      const x = new Set(s);
+      for (const r of shown) {
+        if (v) x.add(r.key);
+        else x.delete(r.key);
+      }
+      return x;
+    });
+  // house table like Pick List ERP: one GroupRow per MASTER COIL (fold / unfold)
+  const [collapsed, toggleGroup] = useCollapsed();
+  const groups = useMemo(() => {
+    const m = new Map<string, PantaCard[]>();
+    for (const r of shown) {
+      const k = r.master || "-";
+      const g = m.get(k);
+      if (g) g.push(r);
+      else m.set(k, [r]);
+    }
+    return [...m].map(([key, items]) => ({ key, items }));
+  }, [shown]);
 
   const toggle = (k: string, v: boolean) =>
     setOn((s) => {
@@ -141,38 +170,57 @@ function Inner({ req, onClose }: { req: PantaReq; onClose: () => void }) {
       >
         {step === 1 ? (
           <div className="grid gap-3">
-            <Checkbox checked={allOn} onChange={(v) => setOn(v ? new Set(req.items.map((i) => i.key)) : new Set())} label={`เลือกทั้งหมด (${req.items.length})`} />
-            {/* desktop / tablet: table · phone: cards */}
+            <div className="flex flex-wrap items-center gap-3">
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="SEARCH CODE / NAME / MASTER COIL / NUMBER COIL" aria-label="Search" className="field min-w-0 flex-1 basis-56" />
+              <Checkbox checked={allOn} onChange={tickShown} label={`เลือกทั้งหมด (${shown.length.toLocaleString()})`} disabled={shown.length === 0} />
+              <span className="text-xs font-bold text-ink-soft">เลือกแล้ว {n.toLocaleString()} รายการ</span>
+            </div>
+            {/* desktop / tablet: house table (Pick List ERP look) · phone: cards */}
             <div className="hidden overflow-auto rounded-xl border border-line sm:block" style={{ maxHeight: "60dvh" }}>
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-surface-2 text-left text-[11px] font-extrabold uppercase text-ink-soft">
+              <table className="data-table t-center w-full">
+                <thead className="sticky top-0 z-10">
                   <tr>
-                    <th className="w-10 p-2" />
-                    <th className="p-2">PRODUCT CODE</th>
-                    <th className="p-2">PRODUCT NAME</th>
-                    <th className="p-2">MASTER COIL</th>
-                    <th className="p-2">NUMBER COIL</th>
-                    <th className="p-2 text-right">WEIGHT KG</th>
+                    <th>
+                      <input type="checkbox" checked={allOn} aria-label="เลือกทั้งหมด" onChange={(e) => tickShown(e.target.checked)} />
+                    </th>
+                    <th>PRODUCT CODE</th>
+                    <th>PRODUCT NAME</th>
+                    <th>MASTER COIL</th>
+                    <th>NUMBER COIL</th>
+                    <th>DATE</th>
+                    <th>COIL</th>
+                    <th>WEIGHT (KG)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {req.items.map((r) => (
-                    <tr key={r.key} className={`border-t border-line ${on.has(r.key) ? "" : "opacity-50"}`}>
-                      <td className="p-2">
-                        <Checkbox checked={on.has(r.key)} onChange={(v) => toggle(r.key, v)} />
-                      </td>
-                      <td className="p-2 font-mono font-bold">{r.code}</td>
-                      <td className="p-2">{r.name}</td>
-                      <td className="p-2 font-mono">{r.master}</td>
-                      <td className="p-2 font-mono">{r.coilNo || "-"}</td>
-                      <td className="p-2 text-right font-mono font-bold">{kg(r.weight)}</td>
-                    </tr>
+                  {groups.map((g) => (
+                    <Fragment key={g.key}>
+                      <GroupRow colSpan={8} label="MASTER COIL" value={g.key} count={g.items.length} collapsed={collapsed.has(g.key)} onToggle={() => toggleGroup(g.key)} />
+                      {!collapsed.has(g.key) &&
+                        g.items.map((r) => {
+                          const sel = on.has(r.key);
+                          return (
+                            <tr key={r.key} onClick={() => toggle(r.key, !sel)} className={`cursor-pointer ${sel ? "bg-accent-soft/20" : "opacity-60"}`}>
+                              <td onClick={(e) => e.stopPropagation()}>
+                                <input type="checkbox" checked={sel} aria-label={`เลือก ${r.coilNo || r.master}`} onChange={(e) => toggle(r.key, e.target.checked)} />
+                              </td>
+                              <td className="whitespace-nowrap font-extrabold text-primary">{r.code}</td>
+                              <td className="min-w-[170px]">{r.name}</td>
+                              <td className="whitespace-nowrap">{r.master}</td>
+                              <td className="whitespace-nowrap">{r.coilNo || "-"}</td>
+                              <td className="whitespace-nowrap">{r.date}</td>
+                              <td>{r.coil}</td>
+                              <td className="whitespace-nowrap font-bold tabular-nums">{kg(r.weight)}</td>
+                            </tr>
+                          );
+                        })}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
             </div>
             <div className="grid gap-2 sm:hidden">
-              {req.items.map((r) => (
+              {shown.map((r) => (
                 <label key={r.key} className={`flex items-start gap-3 rounded-xl border border-line p-3 ${on.has(r.key) ? "" : "opacity-50"}`}>
                   <Checkbox checked={on.has(r.key)} onChange={(v) => toggle(r.key, v)} />
                   <span className="min-w-0 text-xs font-semibold text-ink-soft">
