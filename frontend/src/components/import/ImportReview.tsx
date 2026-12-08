@@ -33,16 +33,17 @@ export function ImportReview({ preview, applyUrl, onDone, onClose, warn, readOnl
   const [exclude, setExclude] = useState<string[]>([]);
   const [edits, setEdits] = useState<Edits>({});
   const [map, setMap] = useState<Record<string, string>>({});
+  const [ok, setOk] = useState<string[]>([]);   // INVALID rows confirmed as typed (row.confirm)
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const { rows, errors } = preview;
-  const c = useMemo(() => countRows(rows, exclude, map, edits), [rows, exclude, map, edits]);
-  const dirty = exclude.length > 0 || Object.keys(edits).length > 0 || Object.keys(map).length > 0;
+  const c = useMemo(() => countRows(rows, exclude, map, edits, ok), [rows, exclude, map, edits, ok]);
+  const dirty = exclude.length > 0 || Object.keys(edits).length > 0 || Object.keys(map).length > 0 || ok.length > 0;
 
   // excluded rows stay in "ready" / "check" (greyed) so the user can undo
   const listOf = (v: View): ImportRow[] => {
     const off = (r: ImportRow) => exclude.includes(r.key);
-    const rdy = (r: ImportRow) => isReady(r, exclude, map, edits);
+    const rdy = (r: ImportRow) => isReady(r, exclude, map, edits, ok);
     switch (v) {
       case "ready": return rows.filter((r) => rdy(r) || (off(r) && (r.status === "NEW" || r.status === "CHANGED")));
       case "changed": return rows.filter((r) => r.status === "CHANGED" && !off(r));
@@ -74,8 +75,8 @@ export function ImportReview({ preview, applyUrl, onDone, onClose, warn, readOnl
       if (!(await dlg.confirm({ title: `IMPORT ${preview.title}`, message: `${lines.join("\n")}\n\nยืนยันการนำเข้าหรือไม่?`, ok: "IMPORT" }))) return;
       setBusy(true);
       // unresolved SIMILAR / INVALID rows are skipped as promised in the confirm; the server would otherwise insert SIMILAR as new
-      const skip = rows.filter((r) => isCheck(r) && r.status !== "DUPLICATE" && !isReady(r, exclude, map, edits)).map((r) => r.key);
-      const body: ApplyBody = { id: preview.id, exclude: [...new Set([...exclude, ...skip])], edits, map };
+      const skip = rows.filter((r) => isCheck(r) && r.status !== "DUPLICATE" && !isReady(r, exclude, map, edits, ok)).map((r) => r.key);
+      const body: ApplyBody = { id: preview.id, exclude: [...new Set([...exclude, ...skip])], edits, map, confirm: ok };
       const r = await api<{ message: string }>(applyUrl, { method: "POST", body });
       toast.show(`IMPORT ${preview.title}`, r.message, r.message.includes("⚠") ? "warn" : "ok");
       onDone();
@@ -87,6 +88,7 @@ export function ImportReview({ preview, applyUrl, onDone, onClose, warn, readOnl
     }
   }
 
+  const toggleOk = (k: string) => setOk((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]));
   const toggle = (k: string) => setExclude((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]));
   const setEdit = (k: string, f: string, v: string | null) =>
     setEdits((x) => {
@@ -188,7 +190,7 @@ export function ImportReview({ preview, applyUrl, onDone, onClose, warn, readOnl
                 ))}
               </div>
             ) : (
-              <RowList title={TITLE[view]} list={listOf(view)} view={view} exclude={exclude} edits={edits} map={map} onToggle={toggle} onEdit={setEdit} onMap={setMapOf} busy={busy} />
+              <RowList title={TITLE[view]} list={listOf(view)} view={view} exclude={exclude} edits={edits} map={map} ok={ok} onToggle={toggle} onOk={toggleOk} onEdit={setEdit} onMap={setMapOf} busy={busy} />
             )}
           </motion.div>
         </AnimatePresence>
@@ -197,7 +199,7 @@ export function ImportReview({ preview, applyUrl, onDone, onClose, warn, readOnl
   );
 }
 
-function RowList({ title, list, view, exclude, edits, map, onToggle, onEdit, onMap, busy }: { title: string; list: ImportRow[]; view: View; exclude: string[]; edits: Edits; map: Record<string, string>; onToggle: (k: string) => void; onEdit: (k: string, f: string, v: string | null) => void; onMap: (k: string, v: string | null) => void; busy: boolean }) {
+function RowList({ title, list, view, exclude, edits, map, ok, onToggle, onOk, onEdit, onMap, busy }: { title: string; list: ImportRow[]; view: View; exclude: string[]; edits: Edits; map: Record<string, string>; ok: string[]; onToggle: (k: string) => void; onOk: (k: string) => void; onEdit: (k: string, f: string, v: string | null) => void; onMap: (k: string, v: string | null) => void; busy: boolean }) {
   const [key, setKey] = useState("");
   const [page, setPage] = useState(0);
   const q = useDebounced(key, 200).trim().toLowerCase();
@@ -217,7 +219,7 @@ function RowList({ title, list, view, exclude, edits, map, onToggle, onEdit, onM
       ) : (
         <div className="grid gap-2">
           {rows.slice(cur * PAGE, cur * PAGE + PAGE).map((r) => (
-            <RowCard key={r.key} r={r} off={exclude.includes(r.key)} edit={edits[r.key]} mapped={map[r.key]} view={view} onToggle={onToggle} onEdit={onEdit} onMap={onMap} busy={busy} />
+            <RowCard key={r.key} r={r} off={exclude.includes(r.key)} edit={edits[r.key]} mapped={map[r.key]} confirmed={ok.includes(r.key)} view={view} onToggle={onToggle} onOk={onOk} onEdit={onEdit} onMap={onMap} busy={busy} />
           ))}
         </div>
       )}
@@ -226,7 +228,7 @@ function RowList({ title, list, view, exclude, edits, map, onToggle, onEdit, onM
   );
 }
 
-function RowCard({ r, off, edit, mapped, view, onToggle, onEdit, onMap, busy }: { r: ImportRow; off: boolean; edit?: Record<string, string>; mapped?: string; view: View; onToggle: (k: string) => void; onEdit: (k: string, f: string, v: string | null) => void; onMap: (k: string, v: string | null) => void; busy: boolean }) {
+function RowCard({ r, off, edit, mapped, confirmed, view, onToggle, onOk, onEdit, onMap, busy }: { r: ImportRow; off: boolean; edit?: Record<string, string>; mapped?: string; confirmed: boolean; view: View; onToggle: (k: string) => void; onOk: (k: string) => void; onEdit: (k: string, f: string, v: string | null) => void; onMap: (k: string, v: string | null) => void; busy: boolean }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const editable = r.fields.some((f) => f.edit);
@@ -239,7 +241,13 @@ function RowCard({ r, off, edit, mapped, view, onToggle, onEdit, onMap, busy }: 
         {r.sub && <small>{r.sub}</small>}
         {mapped !== undefined && <span className="ff-st is-ok">{mapped ? `ใช้ ${r.suggest?.find((s) => s.key === mapped)?.label ?? mapped}` : "เพิ่มเป็นรายการใหม่"}</span>}
         {edit && <span className="ff-st is-ok">แก้ไขแล้ว</span>}
+        {confirmed && <span className="ff-st is-ok">ยืนยันใช้แล้ว</span>}
         <div className="ir-acts">
+          {r.confirm && r.status === "INVALID" && (
+            <button type="button" className={`fill-btn is-sm ${confirmed ? "is-on" : ""}`} disabled={busy || off} title="ใช้ตัวเลขตามไฟล์ (ระบบจะไม่เตือนอีก)" onClick={() => onOk(r.key)}>
+              {confirmed ? "ยกเลิกยืนยัน" : "✔ ยืนยันใช้"}
+            </button>
+          )}
           <button type="button" className="fill-btn is-sm" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
             {open ? "ซ่อน" : "ดู"}
           </button>

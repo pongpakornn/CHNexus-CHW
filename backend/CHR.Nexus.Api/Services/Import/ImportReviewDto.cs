@@ -5,11 +5,11 @@ namespace Nexus.Services;
 // Shared import review contract (PLAN.md "Shared import contract"): preview -> review in UI -> apply.
 public sealed record ImportField(string Name, string Old, string New, bool Edit = false);
 public sealed record ImportSuggest(string Key, string Label);
-public sealed record ImportRowDto(string Key, string Status, string Label, string Sub, List<ImportField> Fields, string Note, List<ImportSuggest> Suggest);
+public sealed record ImportRowDto(string Key, string Status, string Label, string Sub, List<ImportField> Fields, string Note, List<ImportSuggest> Suggest, bool Confirm = false);
 public sealed record ImportErrorDto(string Cell, string Text);
 public sealed record ImportPreviewDto(string Id, string File, string Title, List<ImportRowDto> Rows, List<ImportErrorDto> Errors);
-// exclude = keys skipped; edits[key][field] = user-typed value; map[key] = existing key chosen for a SIMILAR row
-public sealed record ImportApplyRequest(string Id, List<string> Exclude, Dictionary<string, Dictionary<string, string>> Edits, Dictionary<string, string> Map);
+// confirm = INVALID keys (row Confirm = true) the user accepts as typed; exclude = keys skipped; edits[key][field] = user-typed value; map[key] = existing key chosen for a SIMILAR row
+public sealed record ImportApplyRequest(string Id, List<string> Exclude, Dictionary<string, Dictionary<string, string>> Edits, Dictionary<string, string> Map, List<string> Confirm = null);
 
 public static class ImportReview
 {
