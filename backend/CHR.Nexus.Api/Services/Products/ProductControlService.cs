@@ -831,7 +831,7 @@ namespace Nexus.Services
         }
 
         // 🎯 ตรวจสอบค่าซ้ำในระบบผ่าน PartCode (partACode มิเรอร์จาก PartCode)
-        // ซ้ำจริง = PRODUCT CODE + PART A + PART B เหมือนกัน (ตรงกับ UX_MST_PART_CODE_PARTA · STORE-SUB ใช้ '-' แยกกันด้วย PART B · 53_StoreSub_PartB_From_ERP.sql)
+        // ซ้ำจริง = PRODUCT CODE + PART A + PART B เหมือนกัน (ตรงกับ UX_MST_PART_CODE_PARTA · STORE-WIP ใช้ '-' แยกกันด้วย PART B · 53_StoreSub_PartB_From_ERP.sql)
         // PartID of the row CheckDuplicateCodeAsync matched (same PRODUCT CODE + PART A + PART B)
         public int FindPartId(string partACode, string partA, string partB, string partNo = null)
         {

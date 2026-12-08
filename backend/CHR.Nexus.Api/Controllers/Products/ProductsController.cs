@@ -108,7 +108,7 @@ public sealed class ProductsController : AppController
         var all = string.IsNullOrWhiteSpace(key)
             ? LiveCache.Get($"products:{stkId}", TimeSpan.FromSeconds(30), () => _svc.GetInventoryForQR(null, stkId))
             : _svc.GetInventoryForQR(key.Trim(), stkId);
-        // 🏭 FILTER EDP: เฉพาะชิ้นงานที่ระบบ EDP ใช้ (มีค่า PCS/HG หรือ HG QTY ใน STORE-FG / STORE-SUB)
+        // 🏭 FILTER EDP: เฉพาะชิ้นงานที่ระบบ EDP ใช้ (มีค่า PCS/HG หรือ HG QTY ใน STORE-FG / STORE-WIP)
         if (edp && DbSchema.HasEdp)
         {
             var ids = new EdpService().PartIds();
@@ -533,7 +533,7 @@ public sealed class ProductsController : AppController
     [HttpPut("{ptId:int}")]
     public async Task<IActionResult> Update(int ptId, [FromBody] ProductForm f)
     {
-        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-SUB items)
+        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-WIP items)
         if (Me?.CanEditProduct != true) return Deny("คุณไม่มีสิทธิ์แก้ไขสินค้า");
         var stocks = _stocks.GetStocks();
         var inStocks = StocksOf(f.OldCode ?? f.PartCode, ptId);
@@ -583,7 +583,7 @@ public sealed class ProductsController : AppController
     [HttpPost("{ptId:int}/toggle")]
     public IActionResult Toggle(int ptId, [FromBody] ToggleRequest req)
     {
-        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-SUB items)
+        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-WIP items)
         if (Me?.CanEditProduct != true) return Deny();
         var ts = req.StkId.HasValue ? _stocks.GetStocks().FirstOrDefault(s => s.StkId == req.StkId.Value) : _stocks.GetStocks().FirstOrDefault(s => s.IsMain);
         if (ts != null && !PcEdit(ts)) return Deny($"คุณไม่มีสิทธิ์แก้ไขคลัง {ts.Code}");
@@ -597,7 +597,7 @@ public sealed class ProductsController : AppController
     [HttpPost("{ptId:int}/delete")]
     public IActionResult Delete(int ptId, [FromBody] DeleteRequest req)
     {
-        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-SUB items)
+        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-WIP items)
         if (Me?.CanDeleteProduct != true) return Deny();
         var noDel = StocksOf(req.PartCode, ptId).Where(s => !PcDelete(s)).Select(s => s.Code).ToList();
         if (noDel.Count > 0) return Deny($"คุณไม่มีสิทธิ์ลบสินค้าในคลัง {string.Join(", ", noDel)}");

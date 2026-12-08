@@ -183,7 +183,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
           ))}
     </div>
   );
-  const check = (k: keyof Stock, label: string) => <Checkbox checked={!!s[k]} onChange={(v) => set(k, v as never)} label={label} />;
+  const check = (k: keyof Stock, label: string) => <Checkbox variant="round" checked={!!s[k]} onChange={(v) => set(k, v as never)} label={label} />;
   // sub-group inside a section (SCAN · EXCEL · MANAGE STOCK)
   const sub = (title: string, children: React.ReactNode, note?: string) => (
     <div className="rounded-xl border border-line bg-surface p-3">
@@ -345,7 +345,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
           "COIL SUB ROWS",
           <>
             <div className="mb-3">
-              <Checkbox checked={s.showCoilRowsSetting ?? true} onChange={(v) => set("showCoilRowsSetting", v)} disabled={!cols.includes("COIL")} label="Click PD CODE shows the coils" />
+              <Checkbox variant="round" checked={s.showCoilRowsSetting ?? true} onChange={(v) => set("showCoilRowsSetting", v)} disabled={!cols.includes("COIL")} label="Click PD CODE shows the coils" />
             </div>
             <div className="flex flex-wrap gap-2">
               {SUB_ROWS.map(([k, l]) => chip(k, subs.includes(k), l, () => toggleSub(k), !cols.includes("COIL"), subs.indexOf(k) + 1))}
@@ -405,6 +405,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
                 <div className={`grid gap-2 border-l-2 border-line pl-3 sm:grid-cols-2 ${s.showManageStock ? "" : "opacity-50"}`}>
                   {MANAGE_MENUS.map((m) => (
                     <Checkbox
+                      variant="round"
                       key={m.key}
                       checked={menusOn.includes(m.key) && (coil || !m.coil)}
                       disabled={!s.showManageStock || (m.coil && !coil)}

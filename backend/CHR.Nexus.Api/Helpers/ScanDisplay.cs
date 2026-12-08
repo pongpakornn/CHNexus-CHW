@@ -6,7 +6,7 @@ using System.Linq;
 namespace Nexus.Helpers
 {
     // 🏷️ ค่าที่แสดงในช่อง PRODUCT CODE ของหน้า Multi-Scanner / HISTORY ตั้งต่อคลัง (Nexus.Stocks.ScanDisplayField)
-    //   PartCode (ค่าเดิม) / PartA / PartB (เช่น STORE-SUB) / PartNumber / Model / Description
+    //   PartCode (ค่าเดิม) / PartA / PartB (เช่น STORE-WIP) / PartNumber / Model / Description
     //   FIELD:<FormatID>:<n> = ช่องที่ n ของบาร์โค้ดดิบตาม Barcode Format นั้น (เช่น Panta #11)
     //   ใช้แค่ "แสดงผล" ไม่มีผลกับการบันทึก / ยอด - ดึงค่าไม่ได้ (ป้ายไม่ตรงรูปแบบ / ค่าว่าง) = แสดง PartCode
     public static class ScanDisplay

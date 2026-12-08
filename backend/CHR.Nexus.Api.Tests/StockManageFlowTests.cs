@@ -8,7 +8,7 @@ namespace CHR.Nexus.Api.Tests;
 public class StockManageFlowTests
 {
     private static StockModel Coil(string menus = null) => new() { Code = "STORE-MAT", CountCoil = true, ShowManageStock = true, ManageMenus = menus };
-    private static StockModel Plain(string menus = null) => new() { Code = "STORE-SUB", CountCoil = false, ShowManageStock = true, ManageMenus = menus };
+    private static StockModel Plain(string menus = null) => new() { Code = "STORE-WIP", CountCoil = false, ShowManageStock = true, ManageMenus = menus };
 
     // MAT / PANTA (NULL) = every menu, exactly as before
     [Fact] public void Coil_stock_null_has_all_menus() => Assert.Equal(StockModel.ManageMenuKeys, Coil().ManageMenusOn);

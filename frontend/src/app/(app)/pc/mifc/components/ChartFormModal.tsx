@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { CHART_TYPES, type ChartInput, type ChartSummary, type ChartType } from "../lib/types";
 
 const L = "mb-1 block text-[11px] font-extrabold uppercase text-ink-soft";
-/** STORE-FG + STORE-SUB part (GET /mifc/charts/parts) */
+/** STORE-FG + STORE-WIP part (GET /mifc/charts/parts) */
 type Part = { id: number; partNo: string; name: string; customer: string; stock: string };
 const PICK = "#"; // ComboBox value of a picked part = "#<id>" (anything else = typed text)
 
@@ -39,7 +39,7 @@ export function ChartFormModal({
   const [touched, setTouched] = useState(false);
   const set = (k: keyof ChartInput, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  // CUSTOMER -> PART NO / PRODUCT NAME of STORE-FG + STORE-SUB; picking one fills customer, part no and product name
+  // CUSTOMER -> PART NO / PRODUCT NAME of STORE-FG + STORE-WIP; picking one fills customer, part no and product name
   const [parts, setParts] = useState<Part[]>([]);
   useEffect(() => {
     api<Part[]>("/mifc/charts/parts").then(setParts, () => setParts([]));

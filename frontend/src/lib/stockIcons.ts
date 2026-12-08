@@ -30,7 +30,7 @@ export const STOCK_TYPES = [
   { value: "SPAREPART", label: "Spare part", hint: "อะไหล่ (แบบ STORE-SP)", icon: img("sparepart"), color: "#f59e0b" },
   { value: "COMPONENT", label: "Component", hint: "ชิ้นส่วน (แบบ STORE-CPN)", icon: img("component"), color: "#14b8a6" },
   { value: "CONSUMABLE", label: "Consumable", hint: "วัสดุสิ้นเปลือง (แบบ STOCK-CONS)", icon: img("consumables"), color: "#6366f1" },
-  { value: "WIP", label: "WIP", hint: "งานระหว่างผลิต (แบบ STORE-SUB)", icon: img("wip"), color: "#2563eb" },
+  { value: "WIP", label: "WIP", hint: "งานระหว่างผลิต (แบบ STORE-WIP)", icon: img("wip"), color: "#2563eb" },
   { value: "PIPE", label: "Pipe", hint: "ท่อ / Pipe & Tube (แบบ STORE-PIPE)", icon: img("pipe"), color: "#0284c7" },
 ] as const;
 

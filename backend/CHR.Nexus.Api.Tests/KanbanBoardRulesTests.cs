@@ -9,7 +9,7 @@ public class KanbanBoardRulesTests
     private static readonly WsStep[] Flow =
     {
         new(1, "PRESS", "PR-01"),
-        new(2, "STORE", "STORE-SUB"),
+        new(2, "STORE", "STORE-WIP"),
         new(3, "WELD", "WD-01"),
         new(4, "STORE", "STORE-FG"),
     };

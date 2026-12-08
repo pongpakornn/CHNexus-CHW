@@ -28,7 +28,7 @@ public sealed class MifcChartsController : AppController
     public IActionResult List([FromQuery] string search, [FromQuery] string status, [FromQuery] string chartType)
         => Run(Me?.CanViewMifc == true, () => Ok(_svc.List(search, status, chartType)), "โหลดรายการแผนภูมิไม่สำเร็จ");
 
-    // STORE-FG + STORE-SUB parts for the ADD / EDIT MIFC pickers (customer / part no / product name)
+    // STORE-FG + STORE-WIP parts for the ADD / EDIT MIFC pickers (customer / part no / product name)
     [HttpGet("parts")]
     public IActionResult Parts() => Run(Me?.CanViewMifc == true, () => Ok(_svc.Parts()), "โหลดรายการ PART ไม่สำเร็จ");
 

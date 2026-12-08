@@ -341,7 +341,7 @@ namespace Nexus.Services
             // รหัสที่มีอยู่แล้ว = อัพเดท / ยังไม่มี = เพิ่มใหม่ (ต้องมีชื่อ) / รหัสซ้ำในไฟล์ = ใช้แถวแรก
             // สินค้า 1 ตัว = PRODUCT CODE + PART A (PRODUCT CODE ซ้ำได้ถ้า PART A ต่างกัน)
             //   ไฟล์ไม่ได้ใส่ PART A -> หาจาก PRODUCT CODE อย่างเดียว (ถ้าระบบมีรหัสนี้หลายตัว ต้องใส่ PART A)
-            //   + PART B (STORE-SUB: PRODUCT CODE '-' ซ้ำกันหลายพันตัว แยกกันด้วย PART B · ไฟล์ไม่มี PART B = หาจาก CODE + PART A ถ้ามีตัวเดียว)
+            //   + PART B (STORE-WIP: PRODUCT CODE '-' ซ้ำกันหลายพันตัว แยกกันด้วย PART B · ไฟล์ไม่มี PART B = หาจาก CODE + PART A ถ้ามีตัวเดียว)
             string K(string code, string partA, string partB = "") => (code ?? "").Trim().ToUpperInvariant() + "|" + (partA ?? "").Trim().ToUpperInvariant() + "|" + (partB ?? "").Trim().ToUpperInvariant();
             var byKey = new Dictionary<string, int>();
             var byKey2 = new Dictionary<string, List<int>>();

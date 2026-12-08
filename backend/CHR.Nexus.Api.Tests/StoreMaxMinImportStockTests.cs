@@ -23,7 +23,7 @@ public class StoreMaxMinImportStockTests
     public void Property_wins_over_file_name()
     {
         string p = Book("STORE-FG");
-        try { Assert.Equal("STORE-FG", StoreMasterImportService.FileStock(p, "STORE-SUB_Template_Max-Min_08-12-2026.xlsx")); }
+        try { Assert.Equal("STORE-FG", StoreMasterImportService.FileStock(p, "STORE-WIP_Template_Max-Min_08-12-2026.xlsx")); }
         finally { File.Delete(p); }
     }
 
@@ -33,7 +33,7 @@ public class StoreMaxMinImportStockTests
         string p = Book(null);
         try
         {
-            Assert.Equal("STORE-SUB", StoreMasterImportService.FileStock(p, "store-sub_Template_Max-Min_01-12-2026-10.00.00.xlsx"));
+            Assert.Equal("STORE-WIP", StoreMasterImportService.FileStock(p, "store-wip_Template_Max-Min_01-12-2026-10.00.00.xlsx"));
             Assert.Null(StoreMasterImportService.FileStock(p, "my max min.xlsx"));
         }
         finally { File.Delete(p); }

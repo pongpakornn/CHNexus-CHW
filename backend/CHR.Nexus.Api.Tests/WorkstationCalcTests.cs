@@ -5,10 +5,10 @@ namespace CHR.Nexus.Api.Tests;
 
 public class WorkstationCalcTests
 {
-    // PRESS1 PROG 300-02 -> STORE-SUB -> PRESS2 ZONE J -> legacy line-side store -> FINAL-EDP
+    // PRESS1 PROG 300-02 -> STORE-WIP -> PRESS2 ZONE J -> legacy line-side store -> FINAL-EDP
     private static readonly WsStep[] Flow =
     {
-        new(1, "PRESS1", "PROG 300-02"), new(2, "STORE", "STORE-SUB"), new(3, "PRESS2", "PRESS2-ZONE J"),
+        new(1, "PRESS1", "PROG 300-02"), new(2, "STORE", "STORE-WIP"), new(3, "PRESS2", "PRESS2-ZONE J"),
         new(4, "PAINTPART", "STORE-SL(EDP)"), new(5, "FINAL", "FINAL-EDP"),
     };
     private static readonly WsPoint Prog = new("PROG 300-02", "PRESS1", null, "WORKSTATION");
@@ -34,7 +34,7 @@ public class WorkstationCalcTests
     [Fact]
     public void Full_box_waits_in_the_store_buffer_of_the_next_point()
     {
-        // passed step 1 -> sits at STORE-SUB (step 2) -> shown on ZONE J as BUFFER, dispatch to step 3
+        // passed step 1 -> sits at STORE-WIP (step 2) -> shown on ZONE J as BUFFER, dispatch to step 3
         Assert.Equal(("BUFFER", (int?)3), WsFlow.Place(Flow, 1, false, ZoneJ));
         Assert.Equal(("BUFFER", (int?)5), WsFlow.Place(Flow, 3, false, Final));
     }
@@ -56,7 +56,7 @@ public class WorkstationCalcTests
         Assert.NotNull(WsFlow.AssignError(Flow, 0, "QUEUE", false, ZoneJ));             // step 1 = PRESS1, ZONE J is PRESS2
         Assert.Null(WsFlow.AssignError(Flow, 2, "RUNNING", false, ZoneJ));
         Assert.NotNull(WsFlow.AssignError(Flow, 2, "RUNNING", true, ZoneJ));            // already started
-        Assert.NotNull(WsFlow.AssignError(Flow, 1, "RUNNING", false, ZoneJ));           // sits in STORE-SUB
+        Assert.NotNull(WsFlow.AssignError(Flow, 1, "RUNNING", false, ZoneJ));           // sits in STORE-WIP
         Assert.Equal("PRESS2-ZONE K", WsFlow.Effective(Flow[2], "PRESS2-ZONE K"));
         Assert.Equal("PRESS2-ZONE J", WsFlow.Effective(Flow[2], null));                 // fixed point = auto-assigned
     }
@@ -64,7 +64,7 @@ public class WorkstationCalcTests
     [Fact]
     public void Dispatch_goes_through_store_steps_only()
     {
-        Assert.Null(WsFlow.DispatchError(Flow, 1, false, "RUNNING", 3));        // STORE-SUB -> ZONE J
+        Assert.Null(WsFlow.DispatchError(Flow, 1, false, "RUNNING", 3));        // STORE-WIP -> ZONE J
         Assert.Null(WsFlow.DispatchError(Flow, 0, false, "RUNNING", 1));        // waiting at its own point
         Assert.NotNull(WsFlow.DispatchError(Flow, 0, true, "QUEUE", 1));        // already released
         Assert.NotNull(WsFlow.DispatchError(Flow, 0, false, "QUEUE", 3));       // would skip PROG 300-02

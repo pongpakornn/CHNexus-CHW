@@ -3,7 +3,7 @@ using Xunit;
 
 namespace CHR.Nexus.Api.Tests;
 
-// Store (Max-Min) import: BOX-basis MAX / MIN typed as PCS is rejected (STORE-SUB case, script 123)
+// Store (Max-Min) import: BOX-basis MAX / MIN typed as PCS is rejected (STORE-WIP case, script 123)
 public class StoreMaxMinBoxGuardTests
 {
     [Fact] public void Pcs_figures_are_caught() => Assert.True(StoreMasterImportService.LooksLikePcs(5600, 1600, 200));

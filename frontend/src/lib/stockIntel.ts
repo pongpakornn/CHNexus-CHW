@@ -108,5 +108,5 @@ export const fmtDur = (h: number | null | undefined) => {
 // part label on cards / table / drawer: WIP parts keep PRODUCT CODE "-" -> show PART B (same rule as store codeOf)
 export const partLabel = (r: Pick<PartRow, "partA" | "partB" | "partCode" | "partNo">) => {
   const c = (r.partCode ?? "").trim();
-  return r.partA || ((!c || c === "-") && r.partB ? r.partB : r.partCode) || r.partNo;
+  return r.partA || (!/[A-Za-z0-9]/.test(c) && r.partB ? r.partB : r.partCode) || r.partNo; // "-", "-." ...
 };
