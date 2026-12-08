@@ -67,6 +67,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - sr-only inputs need a positioned parent (`relative`): otherwise focusing them scrolls the overflow-hidden Modal panel (footer floats, half the modal goes blank).
 - Card reordering = drag-and-drop with @dnd-kit (rectSwappingStrategy + DragOverlay, Touch delay ~220ms, reduced motion off), like EDP DragGrid / Store SORT STOCKS; never up/down buttons only.
 - Renaming a stock code: Stocks.StockCode + SharePartsFrom lists + Nexus.Permissions SystemID + Kanban Flow/OrderSteps.Point + CHECK CK_FlowSteps_Point + code literals (script 149 pattern); scan every text column for the old code first. CIMS WPF is retired (2026-12-09).
+- Image files live on the .56 share `2. CHR Nexus - Images/<STOCK>/<STOCK>-NN.ext`; moving them = copy + byte-compare + DB path update (backup table) first, delete the old folder last; check name collisions (old STORE-WIP folder held STORE-CPN images). Bash heredocs mangle UNC backslashes in Python too - use `//host/share` paths.
 - 'No code' parts: any PRODUCT CODE without letters/digits ('-', '-.') shows PART B (codeOf / partLabel).
 - Stock editor checkboxes use `<Checkbox variant="round">` (indigo); other screens keep the default .cbx look.
 - Thai text piped to `python -` via stdin is mangled by the console codepage → put Python edit scripts with Thai in a UTF-8 file, or use the Edit tool.
