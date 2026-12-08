@@ -64,6 +64,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Barcode formats: the scanner tries formats in FormatName order and keeps the first that finds the part → a format with fewer fields must sort AFTER the longer one (StoreFG 8 fields before StoreSUB 7); format edits are not logged, so restore from the CHR-Nexus-Test copy / a backup table. SUB parts (PartCode "-") are found by PART B (StoreSUB MatchBy PARTB); a label fitting several formats goes to the one with more MinFields; duplicate codes in the receiving stock pick the part shown there.
 - Modal renders through a portal to <body> (a parent z-index like .stk-head z-40 trapped it under the top bar z-48); keep new full-screen windows portaled too.
 - Layers: Modal z-[90] (backdrop closes on mousedown) · Dialogs z-[95] · Toasts z-[100]. A full-screen window opened from inside a Modal goes at z-[92] and calls `pushOverlay()` so ESC closes only it.
+- sr-only inputs need a positioned parent (`relative`): otherwise focusing them scrolls the overflow-hidden Modal panel (footer floats, half the modal goes blank).
+- Card reordering = drag-and-drop with @dnd-kit (rectSwappingStrategy + DragOverlay, Touch delay ~220ms, reduced motion off), like EDP DragGrid / Store SORT STOCKS; never up/down buttons only.
 - Thai text piped to `python -` via stdin is mangled by the console codepage → put Python edit scripts with Thai in a UTF-8 file, or use the Edit tool.
 
 - T-SQL: SUM(CASE ... EXISTS(...)) fails (Msg 130) -> OUTER APPLY a flag column and test it in the CASE. Coating flow ignores ZINC IN rows cut from another stock (StockTransfers.FromStockID <> COAT).
