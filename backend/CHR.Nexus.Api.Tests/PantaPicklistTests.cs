@@ -73,4 +73,21 @@ public class PantaPicklistTests
         Assert.Equal("DCAE9031B-006", coilNo);
         Assert.Equal("DCAE9031B", mother);
     }
+
+    // both formats are linked to STORE-MAT: a label must fit exactly one, and a PentaPicking card (MAT_SPEC + DESCRIPTION)
+    // must give the same name key as the Panta-2 label of the same coil (fields 6 + 7)
+    [Fact]
+    public void Panta2_label_and_picklist_card_never_cross_match_and_share_the_name_key()
+    {
+        var p2 = new BarcodeFormatModel { Delimiter = ";", CodePos = 7, AltCodePos = 1, QtyPos = 9, MinFields = 11, MatchBy = "NAME", NameFields = "6,7", CoilNoPos = 1, MotherCoilPos = 11 };
+        const string label = "26355891501-010;CHR; 26080509; -; 26355891501-010;SCGA270C-45; 1.000 X 130.00 X COIL; 1; 729.00; 24/11/2026; 26355891501;";
+        var v = Card("26355891501-010"); v["NAME"] = "SCGA270C-45 1.000 X 130.00 X COIL";
+        string card = PantaQr.Text(v, PantaQr.DefaultFields, ";");
+
+        Assert.False(Fmt().TryParse(label, out _, out _));   // field 7 of a Panta-2 label is the size text, not a weight
+        Assert.False(p2.TryParse(card, out _, out _));       // 7 fields < MinFields 11
+        Assert.True(p2.TryParse(label, out var c2, out _));
+        Assert.True(Fmt().TryParse(card, out var c11, out _));
+        Assert.Equal(BarcodeFormatModel.NormalizeName(c2[0]), BarcodeFormatModel.NormalizeName(c11[0]));
+    }
 }
