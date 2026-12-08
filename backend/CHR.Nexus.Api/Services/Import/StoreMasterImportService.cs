@@ -198,6 +198,7 @@ namespace Nexus.Services
                 ImportTemplateService.Body(pc, Math.Max(2, pr - 1), ph.Length);
                 ImportTemplateService.LeftAlign(pc, Math.Max(2, pr - 1), 2, 3, 4);
                 ws.SetTabActive();
+                wb.CustomProperties.Add(StockProp, stock.Code);   // import checks the file belongs to the stock it is imported into
                 wb.SaveAs(path);
             }
             return path;
@@ -427,6 +428,108 @@ namespace Nexus.Services
 
         /// <summary>a BOX-basis MAX / MIN that is really a PCS figure: pack >= 20 and every given value is a whole multiple of the pack (>= 1 pack).
         /// shortcut: a real box count that happens to be such a multiple is also caught; the row edit in the table is the way around it.</summary>
+        public const string StockProp = "NexusStock";
+
+        /// <summary>stock code the TEMPLATE MAX-MIN was exported from: workbook property (new files) or the file name "CODE_Template_Max-Min" (older files) · null = unknown</summary>
+        public static string FileStock(string path, string fileName)
+        {
+            try
+            {
+                using var wb = new XLWorkbook(path);
+                if (wb.CustomProperties.Any(p => p.Name == StockProp)) return wb.CustomProperty(StockProp).GetValue<string>()?.Trim().ToUpperInvariant();
+            }
+            catch { /* unreadable property = fall back to the file name */ }
+            var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(fileName ?? ""), @"^([A-Za-z]+-[A-Za-z0-9]+)_Template_Max-Min", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value.ToUpperInvariant() : null;
+        }
+
+        /// <summary>review cards for IMPORT MAX-MIN: per product row NEW / CHANGED (old -> new of the target stock) / SAME / INVALID · read only</summary>
+        public List<ImportRowDto> Review(List<StoreMasterRow> rows)
+        {
+            static string N(decimal? v) => v?.ToString("0.###", CultureInfo.InvariantCulture);
+            // current values of the target stock (first stock of the row): main stock = Nexus.Parts, other stocks = Nexus.PartStocks
+            var cur = new Dictionary<(int Part, int Stk), Cur>();
+            var ids = rows.Where(r => r.PtId > 0 && r.Stocks.Count > 0).Select(r => r.PtId).Distinct().ToList();
+            if (ids.Count > 0)
+            {
+                using var conn = new SqlConnection(_cs);
+                conn.Open();
+                foreach (var stk in rows.SelectMany(r => r.Stocks).GroupBy(k => k.StkId).Select(g => g.First()))
+                {
+                    using var cmd = new SqlCommand(stk.IsMain
+                        ? @"SELECT p.PartID, p.Description, p.MaxQuantity, p.MinQuantity, p.StockQuantity, CAST(NULL AS INT),
+                                   CAST(CASE WHEN p.IsShowInMaster = 1 AND ISNULL(p.MainHidden, 0) = 0 THEN 1 ELSE 0 END AS BIT), p.Remark, CAST(ISNULL(p.IsShowInMaster, 0) AS BIT)
+                            FROM Nexus.Parts p WHERE p.PartID IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@ids, ','))"
+                        : @"SELECT p.PartID, p.Description, s.MaxQuantity, s.MinQuantity, s.Quantity, s.BoxQuantity, CAST(ISNULL(s.IsShow, 0) AS BIT), s.REMARK,
+                                   CAST(CASE WHEN s.PartID IS NULL THEN 0 ELSE 1 END AS BIT)
+                            FROM Nexus.Parts p LEFT JOIN Nexus.PartStocks s ON s.PartID = p.PartID AND s.StockID = @stk
+                            WHERE p.PartID IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@ids, ','))", conn);
+                    cmd.Parameters.AddWithValue("@stk", stk.StkId);
+                    cmd.Parameters.AddWithValue("@ids", string.Join(",", ids));
+                    using var rd = cmd.ExecuteReader();
+                    while (rd.Read())
+                        cur[(rd.GetInt32(0), stk.StkId)] = new Cur(rd.IsDBNull(1) ? "" : rd.GetString(1), rd.IsDBNull(2) ? null : rd.GetDecimal(2), rd.IsDBNull(3) ? null : rd.GetDecimal(3),
+                                                                  rd.IsDBNull(4) ? null : rd.GetDecimal(4), rd.IsDBNull(5) ? null : rd.GetInt32(5), !rd.IsDBNull(6) && rd.GetBoolean(6),
+                                                                  rd.IsDBNull(7) ? null : rd.GetString(7), !rd.IsDBNull(8) && rd.GetBoolean(8));
+                }
+            }
+
+            var list = new List<ImportRowDto>();
+            foreach (var x in rows.Where(r => !r.IsCoilExtra))
+            {
+                string label = x.Code == "-" && !string.IsNullOrEmpty(x.PartB) ? $"{x.PartB} (PART B)" : x.Code.Length > 0 ? x.Code : $"แถว {x.RowNumber}";
+                string stocks = string.Join(", ", x.Stocks.Select(k => k.Code));
+                string sub = $"แถว {x.RowNumber}" + (string.IsNullOrEmpty(x.Name) ? "" : " · " + x.Name) + (stocks.Length > 0 ? " · " + stocks : "");
+                var stk = x.Stocks.FirstOrDefault();
+                bool known = !x.IsNew && x.PtId > 0 && stk != null && cur.ContainsKey((x.PtId, stk.StkId));
+                var old = known ? cur[(x.PtId, stk.StkId)] : null;
+                var extra = rows.Where(r => r.CoilOwner == x && r.IsValid).ToList();
+                int coils = x.CoilNo == null ? 0 : 1 + extra.Count;
+                decimal? qty = x.CoilNo != null ? x.CoilWeight + extra.Sum(r => r.CoilWeight) : x.Qty;
+                var f = new List<ImportField>();
+                void F(string name, string was, string now) { if (now != null) f.Add(new(name, known ? (was ?? "") : null, now)); }
+                if (x.Name != null && known) F("PRODUCT NAME", old.Name, x.Name);
+                F("MAX", N(old?.Max), N(x.Max));
+                F("MIN", N(old?.Min), N(x.Min));
+                F("STOCK (UNIT)", N(old?.Qty), N(qty));
+                F("STOCK (BOX)", old?.Box?.ToString(CultureInfo.InvariantCulture), x.Box?.ToString(CultureInfo.InvariantCulture));
+                if (coils > 0) f.Add(new("COIL", null, $"{coils} ลูก"));
+                F("SHOW/HIDE", old == null ? null : old.Show ? "SHOW" : "HIDE", x.ShowInMain == null ? null : x.ShowInMain.Value ? "SHOW" : "HIDE");
+                F("REMARK", old?.Remark, x.Remark);
+
+                string key = x.RowNumber.ToString(CultureInfo.InvariantCulture);
+                if (!x.IsValid) { list.Add(new(key, ImportReview.Invalid, label, sub, f, x.Error, null)); continue; }
+                if (x.IsNew) { list.Add(new(key, ImportReview.New, label, sub, f, "สินค้าใหม่ · ลงทะเบียนและเพิ่มเข้าคลัง", null)); continue; }
+                bool addRow = known && !old.InStock;
+                bool changed = addRow || coils > 0 || f.Any(v => !SameValue(v.Old, v.New));
+                list.Add(new(key, changed ? ImportReview.Changed : ImportReview.Same, label, sub, f, addRow ? $"ยังไม่อยู่ในคลัง {stk.Code} · เพิ่มเข้าคลัง" : null, null));
+            }
+            return list;
+        }
+
+        private sealed record Cur(string Name, decimal? Max, decimal? Min, decimal? Qty, int? Box, bool Show, string Remark, bool InStock);
+
+        // "10" vs "10.000" / "" vs "0" for numbers are the same value
+        private static bool SameValue(string a, string b)
+        {
+            if ((a ?? "") == (b ?? "")) return true;
+            bool na = decimal.TryParse(string.IsNullOrEmpty(a) ? "0" : a, NumberStyles.Any, CultureInfo.InvariantCulture, out var da);
+            bool nb = decimal.TryParse(string.IsNullOrEmpty(b) ? "0" : b, NumberStyles.Any, CultureInfo.InvariantCulture, out var db);
+            return na && nb && da == db;
+        }
+
+        /// <summary>rows the user skipped in the review (and coil rows of a skipped product) are not applied</summary>
+        public static void Exclude(List<StoreMasterRow> rows, IEnumerable<string> keys)
+        {
+            var skip = new HashSet<string>(keys ?? Enumerable.Empty<string>());
+            foreach (var x in rows)
+            {
+                string own = (x.CoilOwner ?? x.ContOwner)?.RowNumber.ToString(CultureInfo.InvariantCulture);
+                if (x.IsValid && (skip.Contains(x.RowNumber.ToString(CultureInfo.InvariantCulture)) || (own != null && skip.Contains(own))))
+                    x.Error = "ไม่ใช้ (เลือกข้ามในหน้าตรวจไฟล์)";
+            }
+        }
+
         public static bool LooksLikePcs(decimal? max, decimal? min, int pack)
         {
             if (pack < 20 || (max == null && min == null)) return false;

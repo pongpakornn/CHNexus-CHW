@@ -141,6 +141,8 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   // 📥 IMPORT PENTA STOCK (stock setting InSupplierImport): supplier file -> review only (no write yet)
   const pentaRef = useRef<HTMLInputElement>(null);
   const [penta, setPenta] = useState<ImportPreview | null>(null);
+  // 📥 IMPORT MAX-MIN review (same window as PENTA): cards NEW / CHANGED / SAME / INVALID, nothing is written until IMPORT is confirmed
+  const [master, setMaster] = useState<{ preview: ImportPreview; warn?: string } | null>(null);
   const [pentaBusy, setPentaBusy] = useState(false);
   // 🏷 QR PICK LIST of ticked / listed review rows: cards come ready from the server (no re-fetch in PickingExport)
   const [pentaPick, setPentaPick] = useState<{ req: PickingReq; data: PickData } | null>(null);
@@ -680,7 +682,27 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   async function doImport(file: File) {
     setBusy(true);
     try {
-      const pv = await upload<{ id: string; kind: string; summary: string }>(`/store/${stkId}/import`, file);
+      const pv = await upload<{ id: string; kind: string; summary: string; preview?: ImportPreview; fileStock?: string | null; pageStock?: string }>(`/store/${stkId}/import`, file);
+      if (pv.kind === "MASTER" && pv.preview) {
+        // wrong-stock guard: a TEMPLATE MAX-MIN exported from another stock asks before it is used for this stock
+        const other = pv.fileStock && pv.pageStock && pv.fileStock !== pv.pageStock.toUpperCase() ? pv.fileStock : null;
+        if (
+          other &&
+          !(await dlg.confirm({
+            title: "ไฟล์คนละคลัง",
+            message: `ไฟล์นี้ Export มาจากคลัง ${other}
+แต่หน้านี้คือคลัง ${pv.pageStock}
+
+ต้องการนำข้อมูลในไฟล์มาอัพเดทเป็นคลัง ${pv.pageStock} (คลังปัจจุบัน) หรือไม่?
+(ยังไม่บันทึก จะแสดงหน้าตรวจไฟล์ให้ยืนยันก่อน)`,
+            ok: `ใช้กับ ${pv.pageStock}`,
+            danger: true,
+          }))
+        )
+          return;
+        setMaster({ preview: pv.preview, warn: other ? `ไฟล์จากคลัง ${other} → นำเข้าเป็นคลัง ${pv.pageStock}` : undefined });
+        return;
+      }
       if (!(await dlg.confirm({ title: "CONFIRM IMPORT", message: pv.summary, ok: "IMPORT" }))) return;
       const r = await api<{ message: string }>(`/store/${stkId}/import/apply`, { method: "POST", body: { id: pv.id, kind: pv.kind } });
       await dlg.alert({ title: "IMPORT", message: r.message });
@@ -917,6 +939,20 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
                   } finally {
                     setPentaBusy(false);
                   }
+                }}
+              />
+            )}
+            {master && (
+              <ImportReview
+                key={master.preview.id}
+                preview={master.preview}
+                warn={master.warn}
+                applyUrl={`/store/${stkId}/import/master`}
+                onClose={() => setMaster(null)}
+                onDone={() => {
+                  setMaster(null);
+                  reload();
+                  loadMeta();
                 }}
               />
             )}

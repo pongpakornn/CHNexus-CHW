@@ -617,7 +617,11 @@ public sealed class StoreController : AppController
                                  (valid.Any(r => r.CoilNo != null) ? $"COIL {valid.Count(r => r.CoilNo != null):N0} ลูก  •  น้ำหนักรวม {valid.Where(r => r.CoilNo != null).Sum(r => r.CoilWeight):#,##0.###} KG (STOCK (UNIT) ของสินค้า = น้ำหนักรวม Coil ในทะเบียน)\n" : "") +
                                  "ยอดคงคลัง / MAX / MIN จะถูกตั้งตามตัวเลขในไฟล์ (ช่องว่าง = ไม่เปลี่ยน)" +
                                  (bad.Count > 0 ? $"\n\n⚠ ข้ามแถวที่มีปัญหา {bad.Count:N0} แถว:\n{errs}" : "") + "\n\nยืนยันการนำเข้าหรือไม่?";
-                return Ok(new { id = _uploads.Put(path, fileName, Uid, "store-master:" + stkId, rows), kind = "MASTER", summary });
+                var svc = new StoreMasterImportService();
+                string id = _uploads.Put(path, fileName, Uid, "store-master:" + stkId, rows);
+                // review cards (NEW / CHANGED / SAME / INVALID) + the stock the template came from (wrong-stock guard in the UI)
+                var preview = new ImportPreviewDto(id, fileName, $"MAX-MIN · {s.Code}", svc.Review(rows), new List<ImportErrorDto>());
+                return Ok(new { id, kind = "MASTER", summary, preview, fileStock = StoreMasterImportService.FileStock(path, fileName), pageStock = s.Code });
             }
             if (s.CountCoil && DbSchema.HasCoilRegister && CoilImportService.IsCoilFile(path))
             {
@@ -754,6 +758,33 @@ public sealed class StoreController : AppController
             string msg = $"IMPORT PENTA STOCK {s.Code}: อัพเดทน้ำหนัก {r.Updated:N0} · เพิ่ม Coil {r.Added:N0} · เหมือนเดิม {r.Same:N0} · ข้าม {r.Skipped:N0}"
                        + (r.Errors.Count > 0 ? $"\n⚠ ไม่สำเร็จ {r.Errors.Count} รายการ:\n" + string.Join("\n", r.Errors.Take(10)) : "");
             return Ok(new { message = msg });
+        }
+        catch (Exception ex) { return Fail(ex, "นำเข้าไม่สำเร็จ"); }
+    }
+
+    // 📥 IMPORT MAX-MIN after the review window: rows the user skipped (exclude) are not written · one apply per preview
+    [HttpPost("{stkId:int}/import/master")]
+    public IActionResult ImportMasterApply(int stkId, [FromBody] ImportApplyRequest req)
+    {
+        var s = VisibleStock(stkId);
+        if (s == null) return Deny();
+        if (s.IsLiveView) return Fail(StockModel.LiveViewMessage);
+        if (!Me.CanImportStock(s)) return Deny("คุณไม่มีสิทธิ์ Import ข้อมูลเข้าคลังนี้");
+        var it = string.IsNullOrEmpty(req?.Id) ? null : _uploads.Get(req.Id, Uid, "store-master:" + stkId);
+        if (it == null) return Fail("ไฟล์หมดเวลาแล้ว กรุณาเลือกไฟล์ใหม่");
+        try
+        {
+            _uploads.Remove(req.Id);
+            var rows = (List<StoreMasterRow>)it.State;
+            StoreMasterImportService.Exclude(rows, req.Exclude);
+            var noRight = rows.Where(r => r.IsValid).SelectMany(r => r.Stocks).GroupBy(x => x.StkId).Select(g => g.First()).Where(x => !Me.CanImportStock(x)).Select(x => x.Code).ToList();
+            if (noRight.Count > 0) return Deny("คุณไม่มีสิทธิ์ Import ข้อมูลเข้าคลัง: " + string.Join(", ", noRight));
+            int skipped = rows.Count(r => !r.IsValid);
+            var stockCodes = string.Join(", ", rows.Where(r => r.IsValid).SelectMany(r => r.Stocks).Select(x => x.Code).Distinct());
+            var r = new StoreMasterImportService().Apply(rows, Uid);
+            LogService.WriteLog(Uid, "STOCK_MASTER_IMPORT",
+                $"Import Excel (review) -> {stockCodes} | File: {it.FileName} | Updated: {r.Updated} | Added: {r.Added} | Stock rows: {r.StockRows} | Coils: {r.Coils} | Skipped rows: {skipped}", s.Code);
+            return Ok(new { message = $"อัพเดท {r.Updated:N0} รายการ · เพิ่มใหม่ {r.Added:N0} รายการ" + (r.Coils > 0 ? $" · COIL {r.Coils:N0} ลูก" : "") + (skipped > 0 ? $" · ข้าม {skipped:N0} แถว" : "") });
         }
         catch (Exception ex) { return Fail(ex, "นำเข้าไม่สำเร็จ"); }
     }
