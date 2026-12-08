@@ -203,12 +203,12 @@ public sealed class BomService
 
     // ---------------------------------------------------------------- item / coil pickers (script 139)
     // Kind -> stock (read from existing rules, not guessed): MAT = STORE-MAT (the IsMain stock = Nexus.Parts.IsShowInMaster, ProductControlService.cs:291) + STORE-PANTA (PartStocks)
-    //   COMPONENT = STORE-CPN (script 80 copies the ERP H components there) · SUB = STORE-SUB · FG = STORE-FG (Nexus.PartStocks by StockCode)
+    //   COMPONENT = STORE-CPN (script 80 copies the ERP H components there) · SUB = STORE-WIP · FG = STORE-FG (Nexus.PartStocks by StockCode)
     private static string KindWhere(string kind) => kind switch
     {
         "MAT" => "(p.IsShowInMaster = 1 OR EXISTS (SELECT 1 FROM Nexus.PartStocks ps JOIN Nexus.Stocks st ON st.StockID = ps.StockID WHERE ps.PartID = p.PartID AND st.StockCode IN ('STORE-MAT', 'STORE-PANTA')))",
         "COMPONENT" => StockHas("STORE-CPN"),
-        "SUB" => StockHas("STORE-SUB"),
+        "SUB" => StockHas("STORE-WIP"),
         "FG" => StockHas("STORE-FG"),
         _ => null,
     };

@@ -21,7 +21,7 @@ export type Stock = {
   stockType: string | null;
   /** null = STORE (MAX-MIN) · "COATING" (SUBCONTRACT STORE) */
   stockGroup?: string | null;
-  /** comma-separated stock codes whose parts this stock shares ("STORE-SUB,STORE-FG"); null = none */
+  /** comma-separated stock codes whose parts this stock shares ("STORE-WIP,STORE-FG"); null = none */
   sharePartsFrom?: string | null;
   /** coating flow: next / previous stock code (COAT -> ZINC); null = not part of a flow */
   flowTo?: string | null;
@@ -100,10 +100,10 @@ export type Product = {
   flowDone?: number | null;
 };
 
-// PD CODE on screen: STORE-SUB parts keep PartCode "-" -> show PART B instead (display only, edits still key on partCode)
+// PD CODE on screen: STORE-WIP parts keep PartCode "-" / "-." -> show PART B instead (display only, edits still key on partCode)
 export const codeOf = (p: Pick<Product, "partCode" | "partB">) => {
   const c = (p.partCode ?? "").trim();
-  return (!c || c === "-") && p.partB ? p.partB : p.partCode;
+  return !/[A-Za-z0-9]/.test(c) && p.partB ? p.partB : p.partCode; // "-", "-." ...
 };
 
 export type Counts = { total: number; max: number; min: number; noOrder: number } | null;

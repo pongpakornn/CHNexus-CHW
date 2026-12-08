@@ -8,7 +8,7 @@ namespace CHR.Nexus.Api.Controllers;
 
 // 🏭 MASTER DATA › ZONE & WORKSTATION INFORMATION (/api/master/zones · /stations · /stores, script 74)
 //   Production Zone -> Workstations · FINAL points (workstation-type, no stock) · rights = MASTER DATA (like Machine Information)
-//   Store Sideline cleared (script 116): flow buffers are STORE-SUB / STORE-FG · zone / FINAL codes are fixed after create (Kanban flows / machines keep the code as text),
+//   Store Sideline cleared (script 116): flow buffers are STORE-WIP / STORE-FG · zone / FINAL codes are fixed after create (Kanban flows / machines keep the code as text),
 //   workstation code can be edited (nothing keeps it as text) · delete blocked while something still points at the row
 //   every write goes to Activity Log · screens refresh live ("master")
 [Route("api/master")]
@@ -189,7 +189,7 @@ public sealed class ZoneController : AppController
     }
 
     // ---------------------------------------------------------------- FINAL points (Master.LineSideStores, StoreType FINAL only after script 116)
-    //   FINAL = last flow point, works like a workstation (operator screen) · no stock card · STORE-SUB / STORE-FG are the flow stores
+    //   FINAL = last flow point, works like a workstation (operator screen) · no stock card · STORE-WIP / STORE-FG are the flow stores
     public sealed record StoreRequest(string Code, string Name, string Status, string Type = "FINAL", string StationUser = null);
 
     [HttpPost("stores")]
@@ -204,7 +204,7 @@ public sealed class ZoneController : AppController
         if (!DbSchema.HasStoreChain) return Fail("ฐานข้อมูลยังไม่รองรับ FINAL (database/nexus/102_Store_Chain_Final_FG.sql)");
         var old = id == 0 ? null : _svc.Store(id);
         if (id != 0 && old == null) return Fail("ไม่พบ FINAL นี้ (อาจถูกลบไปแล้ว)");
-        if ((old?.Type ?? (q?.Type ?? "FINAL").ToUpperInvariant()) != "FINAL") return Fail("ลงทะเบียนได้เฉพาะ FINAL (STORE SIDE LINE ยกเลิกแล้ว ใช้ STORE-SUB / STORE-FG แทน)");
+        if ((old?.Type ?? (q?.Type ?? "FINAL").ToUpperInvariant()) != "FINAL") return Fail("ลงทะเบียนได้เฉพาะ FINAL (STORE SIDE LINE ยกเลิกแล้ว ใช้ STORE-WIP / STORE-FG แทน)");
         var r = new StoreRow { Code = old?.Code ?? Up(q?.Code, 60) ?? "", Name = Text(q?.Name, 200), Status = (q?.Status ?? "ACTIVE").ToUpperInvariant(), Type = "FINAL", NextId = null };
         if (CodeErr("FINAL CODE", r.Code) is { } e) return Fail(e);
         if (!Status.Contains(r.Status)) return Fail("STATUS ไม่ถูกต้อง");

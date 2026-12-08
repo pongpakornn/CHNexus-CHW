@@ -3,7 +3,7 @@ using Xunit;
 
 namespace CHR.Nexus.Api.Tests;
 
-// script 109: STORE-FG label (8 fields) and STORE-SUB label (7 fields) with the real format settings
+// script 109: STORE-FG label (8 fields) and STORE-WIP label (7 fields) with the real format settings
 public class BarcodeFormatFgSubTests
 {
     private const string Fg = "|2A250-00017               0p37              26wo0106080062    zf02     00056    24.00          24.00       piece";
@@ -32,7 +32,7 @@ public class BarcodeFormatFgSubTests
         Assert.Contains("B229-00003", codes);
     }
 
-    // script 110: real STORE-SUB label (lower case) -> PART B code b229-00004, qty 60, looked up by PART B
+    // script 110: real STORE-WIP label (lower case) -> PART B code b229-00004, qty 60, looked up by PART B
     [Fact]
     public void Sub_label_lower_case_reads_part_b_code()
     {

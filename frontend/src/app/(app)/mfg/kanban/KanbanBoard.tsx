@@ -678,7 +678,7 @@ export default function KanbanBoard() {
               <i className="kbb-dot is-late" /> เลยเวลา · ยังไม่เริ่ม
             </span>
             <span>คอลัมน์สีม่วง = ช่วงเวลาปัจจุบัน (30 นาที) · การ์ดซ้อน x N = ใบของ Kanban เดียวกันในช่วงเวลาเดียวกัน (สั่งผลิต / เรียกกลับ = ทั้งกอง · ASSIGN / ลาก = ทีละใบ เริ่มจากใบแรก)</span>
-            <span>BUFFER = STORE-SUB / STORE-FG · กล่องเต็มรอสั่งผลิต</span>
+            <span>BUFFER = STORE-WIP / STORE-FG · กล่องเต็มรอสั่งผลิต</span>
             <span>WAITING = ผลิตครบทุกจุดแล้ว เหลือแค่ STORE · รอผู้รับผิดชอบกด ปิดงาน</span>
             <span>Shift + ล้อเมาส์ = เลื่อนซ้าย-ขวาทุกตารางพร้อมกัน · คลิกการ์ด = รายละเอียด / NG</span>
             <span>QUEUE = รอหัวหน้ามอบหมายเครื่อง (ASSIGN)</span>

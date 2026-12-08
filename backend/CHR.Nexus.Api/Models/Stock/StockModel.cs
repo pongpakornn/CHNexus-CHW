@@ -107,7 +107,7 @@ namespace Nexus.Models
         public string CountUnit { get; set; }
         // group on the Store ALL STOCKS page (script 87): NULL = STORE (MAX-MIN) · COATING (SIDELINE / FINAL cleared, script 116)
         public string StockGroup { get; set; }
-        // script 88: comma-separated stock codes (e.g. STORE-SUB,STORE-FG) - a scan IN may take a part of those stocks without registering it here
+        // script 88: comma-separated stock codes (e.g. STORE-WIP,STORE-FG) - a scan IN may take a part of those stocks without registering it here
         public string SharePartsFrom { get; set; }
         // script 89: code of the next stock in a flow (STORE-COAT -> STORE-ZINC) · FlowFrom = the stock that flows INTO this one (not a column, set by GetStocks)
         public string FlowTo { get; set; }

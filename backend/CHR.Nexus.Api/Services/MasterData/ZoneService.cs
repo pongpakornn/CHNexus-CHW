@@ -123,9 +123,9 @@ public sealed class ZoneService
         return c.QueryFirstOrDefault("SELECT StockCode AS code, StockName AS name FROM Nexus.Stocks WHERE StockCode = 'STORE-FG'");
     }
 
-    /// <summary>Kanban flow step types besides a zone (script 116): STORE = STORE-SUB / STORE-FG buffer · FINAL = an ACTIVE FINAL point (workstation-type)</summary>
+    /// <summary>Kanban flow step types besides a zone (script 116): STORE = STORE-WIP / STORE-FG buffer · FINAL = an ACTIVE FINAL point (workstation-type)</summary>
     public const string StepStore = "STORE", StepFinal = "FINAL";
-    public static readonly string[] FlowStoreCodes = { "STORE-SUB", "STORE-FG" };
+    public static readonly string[] FlowStoreCodes = { "STORE-WIP", "STORE-FG" };
     public static bool IsStoreStep(string zone) => zone is StepStore or StepFinal;
     public static bool StoreStepOk(string zone, string point)
     {
@@ -199,7 +199,7 @@ public sealed class ZoneService
         return (zones, stations);
     }
 
-    /// <summary>store-type flow points (Set Flow, script 116): STORE-SUB / STORE-FG (type STORE) + active FINAL points (type FINAL)</summary>
+    /// <summary>store-type flow points (Set Flow, script 116): STORE-WIP / STORE-FG (type STORE) + active FINAL points (type FINAL)</summary>
     public List<dynamic> FlowStores()
     {
         using var c = Conn();

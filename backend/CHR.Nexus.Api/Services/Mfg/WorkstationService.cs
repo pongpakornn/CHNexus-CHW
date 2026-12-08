@@ -7,7 +7,7 @@ namespace Nexus.Services;
 
 // 🏭 PRODUCTION › หน้างาน (scripts 105 + 120, PLAN-production-floor.md S5 / S7) - one screen = one flow POINT (zone workstation or FINAL)
 //   1 Kanban card = 1 box = Orders.PerBox pcs · UPDATE FG: FINAL +1 pc, in-line point = whole box in one press (CardStepPcs) · NG +1 with a reason (script 128), never fills the box
-//   box full -> card passes the step (StepIndex + 1) with Released = 0: it waits in the next STORE buffer (STORE-SUB / FG) or for สั่งผลิต
+//   box full -> card passes the step (StepIndex + 1) with Released = 0: it waits in the next STORE buffer (STORE-WIP / FG) or for สั่งผลิต
 //   (dispatch, MFG_KANBAN_ASSIGN) - it never jumps to the next workstation by itself
 //   mode time per point (PointState) -> WorkLogs when the mode is left · every write locks the point row first (UPDLOCK, HOLDLOCK)
 //   operator = employee card scan (StationSessions) · every log row carries OperatorID + StationUserID
@@ -20,7 +20,7 @@ public static class WsFlow
 {
     public const string AllStations = "ALL";
 
-    // STORE-SUB / STORE-FG buffers · legacy 'LINE-SIDE STORE' / STORE-SL(...) steps of orders made before script 116 count as STORE too
+    // STORE-WIP / STORE-FG buffers · legacy 'LINE-SIDE STORE' / STORE-SL(...) steps of orders made before script 116 count as STORE too
     public static bool IsStore(WsStep s) =>
         s.Zone is "STORE" or "LINE-SIDE STORE" || (s.Point ?? "").StartsWith("STORE-", StringComparison.OrdinalIgnoreCase);
 

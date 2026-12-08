@@ -178,7 +178,7 @@ public sealed class MifcService
         return new Meta(code, name, line, pno, pname, type, desc, cust);
     }
 
-    /// <summary>parts of STORE-FG + STORE-SUB for ADD / EDIT MIFC (customer -> part no / product name pick) · read only</summary>
+    /// <summary>parts of STORE-FG + STORE-WIP for ADD / EDIT MIFC (customer -> part no / product name pick) · read only</summary>
     public List<dynamic> Parts()
     {
         using var c = Conn();
@@ -187,7 +187,7 @@ public sealed class MifcService
                                  STRING_AGG(CASE s.StockCode WHEN 'STORE-FG' THEN 'FG' ELSE 'SUB' END, '/') WITHIN GROUP (ORDER BY s.StockCode) AS stock
                           FROM Nexus.Parts p WITH (NOLOCK)
                           JOIN Nexus.PartStocks ps WITH (NOLOCK) ON ps.PartID = p.PartID
-                          JOIN Nexus.Stocks s WITH (NOLOCK) ON s.StockID = ps.StockID AND s.StockCode IN ('STORE-FG', 'STORE-SUB')
+                          JOIN Nexus.Stocks s WITH (NOLOCK) ON s.StockID = ps.StockID AND s.StockCode IN ('STORE-FG', 'STORE-WIP')
                           WHERE p.IsActive = 1
                           GROUP BY p.PartID, p.PartNumber, p.PartA, p.PartB, p.PartCode, p.Description, p.Customer
                           ORDER BY customer, partNo").ToList();

@@ -388,7 +388,7 @@ public sealed class ProductionPlanService
         return label;
     }
 
-    // ค้นหา PART A (STORE-FG) / PART B (STORE-SUB + STORE-FG) สำหรับ Dropdown
+    // ค้นหา PART A (STORE-FG) / PART B (STORE-WIP + STORE-FG) สำหรับ Dropdown
     //   คลังผูกด้วย StockID ใน EDP.PartStocks (48_EDP_Part_Stocks.sql): PARTA = คลัง FG · PARTB = คลัง SUB -> เปลี่ยนรหัส / ชื่อคลังได้ไม่กระทบ
     public IEnumerable<object> SearchParts(string kind, string key)
     {

@@ -598,7 +598,7 @@ public sealed class PpSetupImportService
         ImportTemplateService.Guide(wb, "CHR-Nexus - MASTER DATA > PRODUCTION PLAN > MACHINE PRODUCTS (IMPORT EXCEL)", new[]
         {
             ("DEPT + MACHINE CODE + PART A + PART B + PROCESS", "ใช้จับคู่ (สีเทา) ห้ามแก้ในแถวที่มีอยู่แล้ว · ชุดใหม่ = เพิ่ม Product ใหม่ให้เครื่อง (เครื่องต้องมีอยู่ใน MACHINE STD ก่อน)"),
-            ("PART A / PART B", "PART A = รหัส PART A ใน STORE-FG · PART B = PART B (หรือ PRODUCT CODE) ใน STORE-SUB · ว่าง = ชิ้นเดียวกับ PART A"),
+            ("PART A / PART B", "PART A = รหัส PART A ใน STORE-FG · PART B = PART B (หรือ PRODUCT CODE) ใน STORE-WIP · ว่าง = ชิ้นเดียวกับ PART A"),
             ("TOTAL PROCESS / PCS / STROKE / MC CT", "ตัวเลข > 0 · Product ใหม่ต้องกรอกครบ · ช่องว่างของแถวเดิม = คงค่าเดิม"),
             ("STD MAN", "ตัวเลข ≥ 0 · ช่องว่าง = คงค่าเดิม"),
             ("STATUS", "ACTIVE / INACTIVE · ใช้กับแถวที่มีอยู่แล้ว (แถวใหม่ = ACTIVE เสมอ)"),

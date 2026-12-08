@@ -6,17 +6,17 @@ namespace CHR.Nexus.Api.Tests;
 // PLAN-1205 T3/T4: bulk สั่งผลิต uses the one-card rule per card · a second press never moves a card twice · เรียกกลับ only before work starts
 public class WorkstationDispatchRecallTests
 {
-    // PRESS (fixed machine) -> STORE-SUB buffer -> EDP zone J (any machine, ASSIGN) -> FINAL
+    // PRESS (fixed machine) -> STORE-WIP buffer -> EDP zone J (any machine, ASSIGN) -> FINAL
     private static readonly WsStep[] Flow =
     {
         new(1, "PRESS1", "PROG 300-02"),
-        new(2, "STORE", "STORE-SUB"),
+        new(2, "STORE", "STORE-WIP"),
         new(3, "J", WsFlow.AllStations),
         new(4, "FINAL", "FINAL-EDP"),
     };
 
     [Theory]
-    [InlineData(1, false, true)]    // full box waiting in STORE-SUB -> goes
+    [InlineData(1, false, true)]    // full box waiting in STORE-WIP -> goes
     [InlineData(2, true, false)]    // already sent to EDP -> skipped
     [InlineData(0, true, false)]    // still at the press -> skipped (cannot jump a work step)
     public void Bulk_dispatch_takes_only_cards_waiting_in_the_buffer(int stepIndex, bool released, bool ok) =>
@@ -39,7 +39,7 @@ public class WorkstationDispatchRecallTests
     {
         var (err, idx, assigned) = WsFlow.Recall(Flow, 2, true, "RUNNING", "EDP-01", started: false);
         Assert.Null(err);
-        Assert.Equal(1, idx);                 // STORE-SUB
+        Assert.Equal(1, idx);                 // STORE-WIP
         Assert.Null(assigned);
         Assert.NotNull(WsFlow.Recall(Flow, idx, false, "RUNNING", assigned, false).Error);   // double press: nothing left to recall
     }

@@ -348,7 +348,7 @@ namespace Nexus.Services
         }
 
         // สินค้า 1 ตัว = PRODUCT CODE + PART A (PRODUCT CODE ซ้ำได้ถ้า PART A ต่างกัน เช่น STORE-PC)
-        // + PART B: same key as UX_MST_PART_CODE_PARTA (STORE-SUB items share PRODUCT CODE '-' and differ by PART B)
+        // + PART B: same key as UX_MST_PART_CODE_PARTA (STORE-WIP items share PRODUCT CODE '-' and differ by PART B)
         private static string Key(string code, string partA, string partB = "") => (code ?? "").Trim().ToUpperInvariant() + "|" + (partA ?? "").Trim().ToUpperInvariant() + "|" + (partB ?? "").Trim().ToUpperInvariant();
 
         // ข้ามสินค้าที่มีในระบบแล้ว และแถวที่ซ้ำกันเองในไฟล์ (PRODUCT CODE + PART A เดียวกัน - เก็บแถวแรกไว้)

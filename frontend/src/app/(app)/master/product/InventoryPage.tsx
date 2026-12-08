@@ -78,7 +78,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   const dlg = useDialogs();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [filter, setFilter] = useState<number | null>(null);
-  const [edpOnly, setEdpOnly] = useState(false); // 🏭 FILTER EDP: เฉพาะชิ้นงานที่ระบบ EDP ใช้ (STORE-FG / STORE-SUB)
+  const [edpOnly, setEdpOnly] = useState(false); // 🏭 FILTER EDP: เฉพาะชิ้นงานที่ระบบ EDP ใช้ (STORE-FG / STORE-WIP)
   const [formStk, setFormStk] = useState<number | null>(null); // คลังที่ลงทะเบียน -> ช่องกรอกตามคอลัมน์ของคลังนั้น (null = ทุกช่อง)
   const [key, setKey] = useState("");
   const [page, setPage] = useState(0);
@@ -315,7 +315,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     admin: meta.can.admin,
   };
   // 🏭 กด EDP = ตารางแบบหน้า Product Control ของ EDP Systems (.exe): IMAGE · PART CODE · PART NO · PRODUCT NAME · HG TYPE · PCS/HG · HG QTY · CT(S) · STD(M) · WEIGHT
-  // 🏭 FILTER EDP: STORE-FG = PART A · STORE-SUB = PART B (ตามคลังชิ้นงาน EDP ที่ผูกด้วย StockID)
+  // 🏭 FILTER EDP: STORE-FG = PART A · STORE-WIP = PART B (ตามคลังชิ้นงาน EDP ที่ผูกด้วย StockID)
   const edpCol = meta.stocks.find((s) => s.stkId === filter)?.edpCol ?? null;
   const cols = edpOnly ? EDP_COLS.map((c) => (c[0] === "PARTA" && edpCol === "PARTB" ? "PARTB" : c[0])) : (layout?.columns ?? []);
   // ช่องกรอกของคลังที่เลือกในหัว REGISTER PRODUCT

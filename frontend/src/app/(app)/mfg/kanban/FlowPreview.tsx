@@ -5,7 +5,7 @@ import { FlowDiagram, type FlowColumn, type FlowNode } from "@/components/flow/F
 import { Modal } from "@/components/modals/Modal";
 import { ALL_STATIONS, n0, PartImg, storeStepType, type Kanban, type KanbanData, type Step } from "./shared";
 
-// 👁 KANBAN › PREVIEW FLOW: Kanban Post -> each flow step (ALL = every workstation of the zone in parallel · STORE-SUB / STORE-FG · FINAL)
+// 👁 KANBAN › PREVIEW FLOW: Kanban Post -> each flow step (ALL = every workstation of the zone in parallel · STORE-WIP / STORE-FG · FINAL)
 const C = { kanban: "#7c3aed", station: "#2563eb", machine: "#0891b2", store: "#15803d", final: "#d97706", none: "#94a3b8" };
 
 export function flowColumns(k: Pick<Kanban, "code" | "partId" | "partA" | "name" | "perBox">, steps: Step[], options: KanbanData["options"]): FlowColumn[] {

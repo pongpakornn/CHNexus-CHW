@@ -39,7 +39,7 @@ export type Kanban = {
   updatedBy: string | null;
   updatedDate: string;
   steps: Step[];
-  subQty: number | null; // STORE-SUB qty of the part
+  subQty: number | null; // STORE-WIP qty of the part
   kanbanType: string;
   withdrawKind?: string | null;
   qtyMode?: string | null;
@@ -78,7 +78,7 @@ export type Machine = { zone: string; code: string; name: string | null; type: s
 /** Zone & Workstation Information (script 74): zone + its workstations · active workstations */
 export type ZoneInfo = { code: string; name: string | null; status: string; store: string | null; storeName: string | null };
 export type Station = { zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number; store?: string | null; final?: string | null };
-/** STORE-SUB / STORE-FG (type STORE) and FINAL points = flow points too */
+/** STORE-WIP / STORE-FG (type STORE) and FINAL points = flow points too */
 export type FlowStore = { code: string; name: string | null; type: "STORE" | "FINAL" };
 /** card formula (script 75): CARDS = ROUND( QTY x (1 + ALLOWANCE % / 100) / PACKING ) · at least 1 card */
 export type Formula = { id: number; name: string; roundMode: "UP" | "NEAREST" | "DOWN"; allowancePct: number; isDefault: boolean; used: number; updatedBy: string | null; updatedDate: string };
@@ -86,7 +86,7 @@ export type Formula = { id: number; name: string; roundMode: "UP" | "NEAREST" | 
 export const ALL_STATIONS = "ALL";
 export const STEP_STORE = "STORE";
 export const STEP_FINAL = "FINAL";
-/** a flow step whose zone is STEP_STORE (STORE-SUB / STORE-FG) or STEP_FINAL (FINAL-xxx) is a point step, not a zone workstation */
+/** a flow step whose zone is STEP_STORE (STORE-WIP / STORE-FG) or STEP_FINAL (FINAL-xxx) is a point step, not a zone workstation */
 export const storeStepType = (zone: string): "STORE" | "FINAL" | null => (zone === STEP_STORE ? "STORE" : zone === STEP_FINAL ? "FINAL" : null);
 export type KanbanData = {
   /** acc* = สะสมยอด / รับยอด buttons (MFG_KANBAN_ACC, old MFG_KANBAN ADD / DEL keep them) */
@@ -285,14 +285,14 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { s
   const zoneOpts = useMemo(() => {
     const base = options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined }));
     const has = (t: "STORE" | "FINAL") => options.stores?.some((x) => x.type === t);
-    return [...base, { value: STEP_STORE, label: STEP_STORE, sub: "STORE-SUB / STORE-FG" }, ...(has("FINAL") ? [{ value: STEP_FINAL, label: STEP_FINAL, sub: "จุด FINAL" }] : [])];
+    return [...base, { value: STEP_STORE, label: STEP_STORE, sub: "STORE-WIP / STORE-FG" }, ...(has("FINAL") ? [{ value: STEP_FINAL, label: STEP_FINAL, sub: "จุด FINAL" }] : [])];
   }, [options.zones, options.zoneInfo, options.stores]);
   // point of a zone: ALL workstations (parallel) · one workstation · a machine of the zone · points used before
   const pointOpts = useCallback(
     (zone: string, prevZone?: string) => {
       const sType = storeStepType(zone);
       if (sType) {
-        // STORE = STORE-SUB / STORE-FG · FINAL = active FINAL points (the ones of the previous step's workstations first)
+        // STORE = STORE-WIP / STORE-FG · FINAL = active FINAL points (the ones of the previous step's workstations first)
         const mine = new Set(sType === "FINAL" ? options.stations.filter((x) => x.zone === prevZone).map((x) => x.final).filter(Boolean) : []);
         return (options.stores ?? [])
           .filter((x) => x.type === sType)
