@@ -1,5 +1,5 @@
 // ไอคอน (ภาพขาว) + สีของแต่ละคลัง ดูจากท้ายรหัสคลัง - ใช้ร่วมกันทั้ง Dashboard และหน้า Store
-//   MAT / PANTA / MSH = CoilMaterial · PC = products · SUB / COAT / ZINC / OUTS = wip · PIPE = pipe · CONS = Consumables · SP = Sparepart · CPN = component
+//   MAT / PANTA / MSH = CoilMaterial · PC = products · WIP / COAT / ZINC / OUTS = wip · PIPE = pipe · CONS = Consumables · SP = Sparepart · CPN = component
 //   คลังที่ไม่รู้จัก = products + สีตามลำดับ
 const img = (n: string) => `/images/stocks/${n}.png`;
 
@@ -9,7 +9,7 @@ const STOCK_ICON: Record<string, [string, string]> = {
   PC: [img("products"), "#06b6d4"],
   SP: [img("sparepart"), "#f59e0b"],
   CPN: [img("component"), "#14b8a6"],
-  SUB: [img("wip"), "#2563eb"],
+  WIP: [img("wip"), "#2563eb"],
   COAT: [img("wip"), "#7c3aed"],
   ZINC: [img("wip"), "#0d9488"],
   OUTS: [img("wip"), "#ea580c"],
@@ -17,8 +17,8 @@ const STOCK_ICON: Record<string, [string, string]> = {
   CONS: [img("consumables"), "#6366f1"],
   MSH: [img("coil"), "#2563eb"],
 };
-// WIP stocks (SUB / COAT / ZINC / OUTS) keep StockType PRODUCT in data but show the WIP icon
-const WIP_CODES = new Set(["SUB", "COAT", "ZINC", "OUTS"]);
+// WIP stocks (WIP / COAT / ZINC / OUTS) keep StockType PRODUCT in data but show the WIP icon
+const WIP_CODES = new Set(["WIP", "COAT", "ZINC", "OUTS"]);
 // line drawing shown on a SHOW card when the part has no photo
 const LINE_ART: Record<string, string> = { WIP: img("wip-line"), PIPE: img("pipe-line") };
 const FALLBACK = ["#8b5cf6", "#3b82f6", "#06b6d4", "#f59e0b", "#14b8a6", "#ec4899"];
