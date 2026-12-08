@@ -938,11 +938,32 @@ public sealed class ProductsController : AppController
             fieldTypes = new FieldPresetService().GetTypes().Select(t => new { t.Id, t.Name, baseType = t.BaseType, t.Unit }),
             fieldUnits = new FieldPresetService().GetUnits().Select(u => new { u.Id, u.Unit, group = u.Group }),
             hasQrFields = DbSchema.HasQrFields,
-            hasQrSep = DbSchema.HasQrSep
+            hasQrSep = DbSchema.HasQrSep,
+            // 🏷 PICKLIST PANTA (stocks with PentaPicking) + the Barcode Format that reads the card (admin hint)
+            pantaFields = PantaQr.All.Select(c => new { key = c.Key, label = c.Label }),
+            pantaStocks = stocks.Where(s => s.PentaPicking).Select(s => s.StkId),
+            hasPantaQr = DbSchema.HasPantaQr,
+            pantaFormat = PantaFormat()
         });
     }
 
-    public sealed record LayoutSave(int StkId, List<string> Columns, string GroupBy, List<string> QrFields, List<string> QrLabel, List<string> FormFields = null, string QrSep = null);
+    // Barcode Format "Picklist-Panta" (script 147): field position per card key · null = not set up
+    private object PantaFormat()
+    {
+        var f = _stocks.GetFormats().FirstOrDefault(x => string.Equals(x.Name, "Picklist-Panta", StringComparison.OrdinalIgnoreCase));
+        if (f == null) return null;
+        var pos = new Dictionary<string, int>();
+        void Add(string key, int? p) { if (p > 0) pos[key] = p.Value; }
+        Add("CODE", f.CodePos);
+        Add("NAME", f.MatchByName ? f.NamePositions().FirstOrDefault() : (int?)null);
+        Add("MOTHER", f.MotherCoilPos);
+        Add("COILNO", f.CoilNoPos);
+        Add("WEIGHT", f.QtyPos);
+        return new { name = f.Name, delimiter = f.Delimiter, positions = pos };
+    }
+
+    public sealed record LayoutSave(int StkId, List<string> Columns, string GroupBy, List<string> QrFields, List<string> QrLabel, List<string> FormFields = null, string QrSep = null,
+                                    List<string> PantaFields = null, string PantaSep = null);
 
     [HttpPost("admin/layouts")]
     public IActionResult SaveLayouts([FromBody] List<LayoutSave> list)
@@ -980,16 +1001,27 @@ public sealed class ProductsController : AppController
                 if (!DbSchema.HasFormFields) return Fail("ฐานข้อมูลยังไม่รองรับช่องกรอกตามคลัง กรุณารัน database/nexus/09_ProductControl_FormFields.sql");
                 l.FormFields = FormFieldList.Parse(string.Join(",", r.FormFields));
             }
+            if (r.PantaFields != null || r.PantaSep != null)
+            {
+                if (!DbSchema.HasPantaQr) return Fail("ฐานข้อมูลยังไม่รองรับ PICKLIST PANTA กรุณารัน database/nexus/147_Panta_Picklist.sql");
+                if (r.PantaFields != null) l.PantaFields = PantaQr.Parse(r.PantaFields);
+                if (r.PantaSep != null) l.PantaSep = PantaQr.CleanSep(r.PantaSep);
+            }
             save.Add(l);
         }
         try
         {
             new ProductControlLayoutService().Save(save, Uid);
             bool qr = list.Any(r => r.QrFields != null);
-            LogService.WriteLog(Uid, qr ? "PRODUCT_CONTROL_QR" : "PRODUCT_CONTROL_LAYOUT",
-                string.Join(" | ", save.Select(l => qr
-                    ? $"{l.StockId}: QR {QrFormat.Sample(l.QrFields, l.QrSep)} / LABEL {string.Join(", ", l.QrLabel.Select(ProductControlColumns.Label))}"
-                    : $"{l.StockId}: {l.GroupBy} | {string.Join(",", l.Columns)}")), "");
+            bool panta = list.Any(r => r.PantaFields != null || r.PantaSep != null);
+            if (panta)
+                LogService.WriteLog(Uid, "PRODUCT_CONTROL_PANTA_QR",
+                    string.Join(" | ", save.Select(l => $"{l.StockId}: {string.Join(",", l.PantaFields)} (SEP '{l.PantaSep}')")), "");
+            if (!panta || qr || list.Any(r => r.Columns != null || r.FormFields != null))   // a PANTA-only save logs only PRODUCT_CONTROL_PANTA_QR
+                LogService.WriteLog(Uid, qr ? "PRODUCT_CONTROL_QR" : "PRODUCT_CONTROL_LAYOUT",
+                    string.Join(" | ", save.Select(l => qr
+                        ? $"{l.StockId}: QR {QrFormat.Sample(l.QrFields, l.QrSep)} / LABEL {string.Join(", ", l.QrLabel.Select(ProductControlColumns.Label))}"
+                        : $"{l.StockId}: {l.GroupBy} | {string.Join(",", l.Columns)}")), "");
             return Ok(new { message = "บันทึกแล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึกไม่สำเร็จ"); }

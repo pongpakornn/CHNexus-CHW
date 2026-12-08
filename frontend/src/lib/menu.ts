@@ -121,7 +121,7 @@ export const CIMS: SystemDef = {
     { href: "/cims/stock-intel", label: "Stock Intelligence", title: "CIMS • STOCK INTELLIGENCE", icon: "/icons/DashboardChart.png", can: "stockIntel" },
     { href: "/cims/store", label: "Store ( Max - Min )", title: "STORE ( MAX - MIN )", icon: "/icons/StoreMaxMin.png", can: "store" },
     { href: "/cims/scanner", label: "Multi-Scanner", title: "MULTI-SCANNER", icon: "/icons/MultiScanner.png", can: "scanner" },
-    { href: "/cims/pick-list", label: "Pick List", title: "PICK LIST", icon: "/icons/PickList.png", can: "pickList" },
+    { href: "/cims/pick-list", label: "Pick List ERP", title: "PICK LIST (ERP)", icon: "/icons/PickList.png", can: "pickList" },
     { href: "/cims/max-min", label: "Max-Min Calculator", title: "MAX-MIN CALCULATOR", icon: "/icons/CalculatorMxMn.png", can: "maxMinCalc" },
     // 📦 Forecast / Order ย้ายไป MASTER DATA › Planning (Sidebar กลาง) · /cims/forecast พาไป /master/forecast
     { href: "/cims/pr", label: "PR Management", title: "PURCHASE REQUEST", icon: "/icons/PR.png", can: "pr" },

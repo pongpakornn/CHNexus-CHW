@@ -21,11 +21,55 @@ namespace Nexus.Services
         public string QrSep { get; set; } = QrFormat.DefaultSep;
         // ✍️ ช่องกรอกลงทะเบียนสินค้าของคลัง (ADMIN > FORM FIELDS) - แยกจากคอลัมน์ตาราง · Template Excel ของคลังใช้ชุดนี้
         public List<string> FormFields { get; set; } = new List<string>(FormFieldList.Default);
+        // 🏷 PICKLIST PANTA card QR (ADMIN > PICKLIST PANTA): field order + separator, CODE always present
+        public List<string> PantaFields { get; set; } = new List<string>(PantaQr.DefaultFields);
+        public string PantaSep { get; set; } = PantaQr.DefaultSep;
         // ค่าเดิม (แอปเวอร์ชันเก่า): CODE = PRODUCT CODE อย่างเดียว / CODE_NAME = อย่างอื่น
         public string QrContent => QrFields.Count == 1 && QrFields[0] == "CODE" ? "CODE" : "CODE_NAME";
 
         public ProductControlLayout Clone() =>
-            new ProductControlLayout { StockId = StockId, Columns = new List<string>(Columns), GroupBy = GroupBy, QrFields = new List<string>(QrFields), QrLabel = new List<string>(QrLabel), QrSep = QrSep, FormFields = new List<string>(FormFields) };
+            new ProductControlLayout { StockId = StockId, Columns = new List<string>(Columns), GroupBy = GroupBy, QrFields = new List<string>(QrFields), QrLabel = new List<string>(QrLabel), QrSep = QrSep, FormFields = new List<string>(FormFields), PantaFields = new List<string>(PantaFields), PantaSep = PantaSep };
+    }
+
+    // 🏷 PICKLIST PANTA card QR: fixed field list, text = values in layout order joined by the separator
+    //   (Barcode Format "Picklist-Panta", script 147, reads the DEFAULT layout)
+    public static class PantaQr
+    {
+        public const string DefaultSep = ";";
+        public static readonly (string Key, string Label)[] All =
+        {
+            ("CODE", "PRODUCT CODE"), ("NAME", "PRODUCT NAME"), ("MOTHER", "MASTER COIL"), ("COILNO", "NUMBER COIL"),
+            ("DATE", "DATE"), ("COIL", "COIL"), ("WEIGHT", "WEIGHT (KG)")
+        };
+        public static readonly string[] DefaultFields = { "CODE", "NAME", "MOTHER", "COILNO", "DATE", "COIL", "WEIGHT" };
+
+        public static string CleanSep(string sep) =>
+            string.IsNullOrEmpty(sep) || sep.Length > 5 || sep.IndexOfAny(new[] { '\r', '\n' }) >= 0 ? DefaultSep : sep;
+
+        // known keys only, no duplicates, CODE always present (missing = first) · empty = default order
+        public static List<string> Parse(IEnumerable<string> keys)
+        {
+            var l = (keys ?? Enumerable.Empty<string>()).Select(k => (k ?? "").Trim().ToUpperInvariant())
+                .Where(k => All.Any(c => c.Key == k)).Distinct().ToList();
+            if (l.Count == 0) return DefaultFields.ToList();
+            if (!l.Contains("CODE")) l.Insert(0, "CODE");
+            return l;
+        }
+
+        // separator chars / CR LF inside a value -> space, so field positions never shift when scanned
+        public static string Clean(string v, string sep)
+        {
+            v = (v ?? "").Replace("\r", " ").Replace("\n", " ");
+            if (!string.IsNullOrEmpty(sep)) v = v.Replace(sep, " ");
+            return v.Trim();
+        }
+
+        public static string Text(IDictionary<string, string> values, IList<string> fields, string sep)
+        {
+            sep = CleanSep(sep);
+            return string.Join(sep, (fields == null || fields.Count == 0 ? DefaultFields : fields)
+                .Select(k => Clean(values != null && values.TryGetValue(k, out var v) ? v : "", sep)));
+        }
     }
 
     // ✍️ ช่องกรอกลงทะเบียนสินค้า: PRODUCT CODE / NAME ต้องมีเสมอ · MOTHER / COILNO / WEIGHT ของคลังที่นับ Coil = ของ Coil
@@ -178,9 +222,9 @@ namespace Nexus.Services
         {
             var map = new Dictionary<int, ProductControlLayout>();
             if (!Nexus.Helpers.DbSchema.HasProductControlSettings) return map;
-            bool qf = Nexus.Helpers.DbSchema.HasQrFields, ff = Nexus.Helpers.DbSchema.HasFormFields, qs = Nexus.Helpers.DbSchema.HasQrSep;
+            bool qf = Nexus.Helpers.DbSchema.HasQrFields, ff = Nexus.Helpers.DbSchema.HasFormFields, qs = Nexus.Helpers.DbSchema.HasQrSep, pq = Nexus.Helpers.DbSchema.HasPantaQr;
             using (var conn = new SqlConnection(_cs))
-            using (var cmd = new SqlCommand("SELECT StockID, ColumnOrder, GroupBy, QrContent" + (qf ? ", QrFields, QrLabel" : ", NULL, NULL") + (ff ? ", FormFields" : ", NULL") + (qs ? ", QrSep" : ", NULL") + " FROM Nexus.ProductControlSettings", conn))
+            using (var cmd = new SqlCommand("SELECT StockID, ColumnOrder, GroupBy, QrContent" + (qf ? ", QrFields, QrLabel" : ", NULL, NULL") + (ff ? ", FormFields" : ", NULL") + (qs ? ", QrSep" : ", NULL") + (pq ? ", PantaQrFields, PantaQrSep" : ", NULL, NULL") + " FROM Nexus.ProductControlSettings", conn))
             {
                 conn.Open();
                 using (var r = cmd.ExecuteReader())
@@ -199,7 +243,9 @@ namespace Nexus.Services
                                      : (qr == "CODE" ? new List<string> { "CODE" } : QrFormat.DefaultFields.ToList()),
                             QrLabel = qf && r[5] != DBNull.Value ? QrFormat.Parse(r[5].ToString(), QrFormat.DefaultLabel) : QrFormat.DefaultLabel.ToList(),
                             QrSep = QrFormat.CleanSep(r[7] == DBNull.Value ? null : r[7].ToString()),
-                            FormFields = r[6] != DBNull.Value ? FormFieldList.Parse(r[6].ToString()) : FormFieldList.Default.ToList()
+                            FormFields = r[6] != DBNull.Value ? FormFieldList.Parse(r[6].ToString()) : FormFieldList.Default.ToList(),
+                            PantaFields = PantaQr.Parse(r[8] == DBNull.Value ? null : r[8].ToString().Split(',')),
+                            PantaSep = PantaQr.CleanSep(r[9] == DBNull.Value ? null : r[9].ToString())
                         };
                     }
             }
@@ -216,10 +262,10 @@ namespace Nexus.Services
         {
             if (!Nexus.Helpers.DbSchema.HasProductControlSettings)
                 throw new InvalidOperationException("ฐานข้อมูลยังไม่รองรับการตั้งค่านี้ กรุณารัน Database/Update_20261016c.sql");
-            bool qf = Nexus.Helpers.DbSchema.HasQrFields, ff = Nexus.Helpers.DbSchema.HasFormFields, qs = Nexus.Helpers.DbSchema.HasQrSep;
-            string upd = (qf ? ", QrFields = @qf, QrLabel = @ql" : "") + (ff ? ", FormFields = @ff" : "") + (qs ? ", QrSep = @qs" : ""),
-                   insCols = (qf ? ", QrFields, QrLabel" : "") + (ff ? ", FormFields" : "") + (qs ? ", QrSep" : ""),
-                   insVals = (qf ? ", @qf, @ql" : "") + (ff ? ", @ff" : "") + (qs ? ", @qs" : "");
+            bool qf = Nexus.Helpers.DbSchema.HasQrFields, ff = Nexus.Helpers.DbSchema.HasFormFields, qs = Nexus.Helpers.DbSchema.HasQrSep, pq = Nexus.Helpers.DbSchema.HasPantaQr;
+            string upd = (qf ? ", QrFields = @qf, QrLabel = @ql" : "") + (ff ? ", FormFields = @ff" : "") + (qs ? ", QrSep = @qs" : "") + (pq ? ", PantaQrFields = @pf, PantaQrSep = @ps" : ""),
+                   insCols = (qf ? ", QrFields, QrLabel" : "") + (ff ? ", FormFields" : "") + (qs ? ", QrSep" : "") + (pq ? ", PantaQrFields, PantaQrSep" : ""),
+                   insVals = (qf ? ", @qf, @ql" : "") + (ff ? ", @ff" : "") + (qs ? ", @qs" : "") + (pq ? ", @pf, @ps" : "");
             using (var conn = new SqlConnection(_cs))
             {
                 conn.Open();
@@ -245,6 +291,14 @@ namespace Nexus.Services
                             {
                                 string sep = QrFormat.CleanSep(l.QrSep);
                                 cmd.Parameters.AddWithValue("@qs", sep == QrFormat.DefaultSep ? (object)DBNull.Value : sep);
+                            }
+                            if (pq)
+                            {
+                                // default layout = NULL (follows future default changes)
+                                var pf = PantaQr.Parse(l.PantaFields);
+                                string ps = PantaQr.CleanSep(l.PantaSep);
+                                cmd.Parameters.AddWithValue("@pf", pf.SequenceEqual(PantaQr.DefaultFields) ? (object)DBNull.Value : string.Join(",", pf));
+                                cmd.Parameters.AddWithValue("@ps", ps == PantaQr.DefaultSep ? (object)DBNull.Value : ps);
                             }
                             cmd.Parameters.AddWithValue("@u", (object)userId ?? DBNull.Value);
                             cmd.ExecuteNonQuery();
