@@ -717,7 +717,7 @@ public sealed class StoreController : AppController
                 if (c != null) p = inStock.FirstOrDefault(x => x.PtId == c.PartId) ?? (all ??= new ProductControlService().GetInventoryForQR("", null)).FirstOrDefault(x => x.PtId == c.PartId);
                 else
                 {
-                    string pd = Ed(r.Key, PentaStockImportService.FPd);
+                    string pd = Ed(r.Key, PentaStockImportService.FPd) ?? r.Pd;
                     var hit = string.IsNullOrEmpty(pd) ? new() : inStock.Where(x => string.Equals(x.PartCode?.Trim(), pd, StringComparison.OrdinalIgnoreCase)).ToList();
                     p = hit.Count == 1 ? hit[0] : null;
                 }
@@ -728,7 +728,7 @@ public sealed class StoreController : AppController
                 decimal? wt = wText != null && decimal.TryParse(wText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var w) ? w : r.Wt;
                 if (!(wt > 0)) { skipped.Add($"{name}: ไม่มีน้ำหนัก (WEIGHT)"); continue; }
                 if (string.Equals(coilNo, mother, StringComparison.OrdinalIgnoreCase)) coilNo = "";   // whole master coil
-                string label = string.Join(" ", new[] { T(r.Spec), T(r.Desc) }.Where(x => x.Length > 0));
+                string label = PentaStockImportService.LabelOf(r.Spec, r.Desc);
                 var v = new Dictionary<string, string>
                 {
                     ["CODE"] = T(p.PartCode), ["NAME"] = label.Length > 0 ? label : T(p.PartName), ["MOTHER"] = mother, ["COILNO"] = coilNo,
@@ -757,7 +757,7 @@ public sealed class StoreController : AppController
     }
 
     // 🖨 PRINT PICK LIST of a PICKLIST PANTA stock: cards of the coils IN this stock (coil register) · read-only
-    //   NAME in the QR = the part name (no supplier spec / size here, unlike the Penta file)
+    //   NAME in the QR = Nexus.Coils.LabelName (Penta spec + size saved by IMPORT PENTA STOCK) · whole master without it = part name · slit without it = skipped
     [HttpGet("{stkId:int}/penta/picking/stock")]
     public IActionResult PentaPickingStock(int stkId)
     {
@@ -770,21 +770,23 @@ public sealed class StoreController : AppController
             var lay = new ProductControlLayoutService().Get(stkId);
             string today = DateTime.Now.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
             string T(string v) => string.IsNullOrWhiteSpace(v) || v.Trim() == "-" ? "" : v.Trim();
-            var cards = new List<object>();
+            var cards = new List<object>(); var skipped = new List<string>();
             foreach (var c in PentaStockImportService.LoadCoils().Where(c => c.StockId == stkId && c.Status == "IN" && c.WeightKG > 0).OrderBy(c => c.MotherCoil == "" ? c.CoilNo : c.MotherCoil).ThenBy(c => c.CoilNo))
             {
                 var p = parts.TryGetValue(c.PartId, out var hit) ? hit : (all ??= new ProductControlService().GetInventoryForQR("", null)).FirstOrDefault(x => x.PtId == c.PartId);
                 string mother = c.MotherCoil == "" ? c.CoilNo.Trim() : c.MotherCoil.Trim();
                 string coilNo = string.Equals(c.CoilNo.Trim(), mother, StringComparison.OrdinalIgnoreCase) ? "" : c.CoilNo.Trim();   // whole master coil
-                string name = T(p?.PartName);
+                string name = T(p?.PartName), label = T(c.LabelName);
+                // slit coil: Picklist-Panta finds the STORE-MAT slit part only by the Penta spec + size -> no LabelName = no card
+                if (label.Length == 0 && coilNo != "") { skipped.Add($"{c.CoilNo.Trim()}: ยังไม่มีสเปกจาก Penta · IMPORT PENTA STOCK ก่อน"); continue; }
                 var v = new Dictionary<string, string>
                 {
-                    ["CODE"] = T(p?.PartCode ?? c.PartCode), ["NAME"] = name, ["MOTHER"] = mother, ["COILNO"] = coilNo,
+                    ["CODE"] = T(p?.PartCode ?? c.PartCode), ["NAME"] = label.Length > 0 ? label : name, ["MOTHER"] = mother, ["COILNO"] = coilNo,
                     ["DATE"] = today, ["COIL"] = "1", ["WEIGHT"] = c.WeightKG.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
                 };
                 cards.Add(new { key = "C" + c.CoilId, ptId = c.PartId, code = v["CODE"], name, master = mother, coilNo, date = today, coil = "1", weight = c.WeightKG, qr = PantaQr.Text(v, lay.PantaFields, lay.PantaSep) });
             }
-            return Ok(new { items = cards, skipped = new List<string>() });
+            return Ok(new { items = cards, skipped });
         }
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล PRINT PICK LIST ไม่สำเร็จ"); }
     }

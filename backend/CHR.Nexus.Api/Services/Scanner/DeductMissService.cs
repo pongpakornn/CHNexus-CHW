@@ -132,7 +132,12 @@ namespace Nexus.Services
                         if (!f.TryParse(row.Bc, out var codes, out _)) continue;
                         string key = f.FmtId + "|" + row.Stock + "|" + string.Join("|", codes);
                         if (!cache.TryGetValue(key, out int pid))
-                            cache[key] = pid = scan.FindPart(f, codes, out _, new List<int> { row.Stock })?.PartId ?? 0;
+                        {
+                            pid = scan.FindPart(f, codes, out _, new List<int> { row.Stock })?.PartId ?? 0;
+                            // same C2 guard as scanning: a deduct-label is never linked to a part that is not in its receiving stock
+                            if (pid > 0 && CHR.Nexus.Api.Web.Scanner.ScanProcessor.WrongStockPart(f.SourceStkId, scan.GetPartStockIds(pid), new List<int> { row.Stock })) pid = 0;
+                            cache[key] = pid;
+                        }
                         if (pid > 0)
                             using (var up = new SqlCommand(@"UPDATE Nexus.DeductMisses SET PartID = @p, Reason = CASE WHEN Reason = 'NO_PRODUCT' THEN 'NOT_FOUND' ELSE Reason END
                                                              WHERE MissID = @id AND PartID IS NULL AND Status = 'PENDING'", conn))

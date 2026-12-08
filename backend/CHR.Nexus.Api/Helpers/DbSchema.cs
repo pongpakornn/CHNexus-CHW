@@ -182,6 +182,9 @@ namespace Nexus.Helpers
         // database/nexus/147_Panta_Picklist.sql: Nexus.ProductControlSettings.PantaQrFields / PantaQrSep (PICKLIST PANTA card QR layout)
         private static bool? _pantaQr;
         public static bool HasPantaQr => _pantaQr ?? (_pantaQr = ColumnIn("Nexus.ProductControlSettings", "PantaQrFields")) ?? false;
+        // database/nexus/148_Panta_MasterCoil.sql: Nexus.Coils.LabelName (Penta MAT_SPEC + DESCRIPTION, filled by IMPORT PENTA STOCK)
+        private static bool? _coilLabel;
+        public static bool HasCoilLabel => _coilLabel ?? (_coilLabel = ColumnIn("Nexus.Coils", "LabelName")) ?? false;
         // database/nexus/78_Customers_Thai_From_ERP.sql: Master.Customers.CustomerNameThai
         private static bool? _customerThai;
         public static bool HasCustomerThai => _customerThai ?? (_customerThai = ColumnIn("Master.Customers", "CustomerNameThai")) ?? false;
