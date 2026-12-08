@@ -816,7 +816,13 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       detail: "เลือกรายการในคลังนี้แล้วพิมพ์ป้าย Pick List ใหม่ รูปแบบ QR / Barcode เดียวกับป้ายเดิม สำหรับกล่องที่ป้ายหาย",
       color: "#0891b2",
       icon: "print",
-      onClick: () => setPickOpen(true),
+      // PICKLIST PANTA stocks: same table + coil card as PICKLIST PANTA, from the coils IN this stock
+      onClick: !s.pentaPicking
+        ? () => setPickOpen(true)
+        : () =>
+            api<{ items: PantaReq["items"] }>(`/store/${stkId}/penta/picking/stock`)
+              .then((d) => (d.items.length ? setPentaPick({ stkId: Number(stkId), stockName: s.code, items: d.items, tickAll: false }) : toast.show("PRINT PICK LIST", "ไม่มี Coil ในคลังนี้", "warn")))
+              .catch((e) => toast.show("ERROR", (e as Error).message, "error")),
     },
     ...(meta.canImport
       ? ([
