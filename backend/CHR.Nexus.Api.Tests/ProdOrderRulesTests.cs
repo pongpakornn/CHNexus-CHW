@@ -45,8 +45,8 @@ public class ProdOrderRulesTests
     [Fact]
     public void Withdrawal_defaults_to_std_and_drops_coil()
     {
-        Assert.Null(BomService.CleanRouting(new() { W("sub", 7, "C1", "M1") }, out var c));
-        Assert.Equal("SUB", c[0].WithdrawKind); Assert.Equal("STD", c[0].QtyMode); Assert.Null(c[0].CoilNo); Assert.Null(c[0].MotherCoil); Assert.Null(c[0].Qty);
+        Assert.Null(BomService.CleanRouting(new() { W("wip", 7, "C1", "M1") }, out var c));
+        Assert.Equal("WIP", c[0].WithdrawKind); Assert.Equal("STD", c[0].QtyMode); Assert.Null(c[0].CoilNo); Assert.Null(c[0].MotherCoil); Assert.Null(c[0].Qty);
     }
 
     [Fact] public void Custom_needs_positive_qty() => Assert.NotNull(BomService.CleanRouting(new() { W("FG", 7, null, null, 0, "CUSTOM") }, out _));

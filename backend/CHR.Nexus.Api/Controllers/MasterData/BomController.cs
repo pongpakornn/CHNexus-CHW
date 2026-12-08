@@ -108,7 +108,7 @@ public sealed class BomController : AppController
     /// <summary>PerBox belongs to the BOM head but is saved with the routing: null = cleared. FinalId is ignored (FLOW lives in Kanban Management, script 140) and saved as NULL</summary>
     public sealed record RoutingRequest(List<BomService.StepIn> Steps, int? PerBox = null, int? FinalId = null);
 
-    // item picker (kind MAT / COMPONENT / SUB / FG) and coil list of a MAT item - read only, same right as the routing page
+    // item picker (kind MAT / COMPONENT / WIP / FG) and coil list of a MAT item - read only, same right as the routing page
     [HttpGet("items")]
     public IActionResult Items(string kind, string q)
     {

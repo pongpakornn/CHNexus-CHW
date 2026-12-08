@@ -42,7 +42,7 @@ type Step = {
   kanbanFlow: Flow | null;
 };
 type Item = { partId: number; code: string; name: string | null; packSize: number | null; unit: string | null };
-const KINDS = ["MAT", "COMPONENT", "SUB", "FG"] as const;
+const KINDS = ["MAT", "COMPONENT", "WIP", "FG"] as const;
 const isPW = (t: string) => t === "WITHDRAWAL";
 const isPI = (t: string) => t === "PRODUCTION" || t === "SETUP";
 const TYPE_TONE: Record<string, string> = {

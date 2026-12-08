@@ -12,8 +12,8 @@ public class KanbanTypeFieldsTests
     [Fact] public void Production_nulls_everything() { Assert.Null(KanbanService.CleanTypeFields("PRODUCTION", 1, F("MAT", "CUSTOM", 5, "X", "PM-01"), Has, out var c)); Assert.Equal(F(), c); }
     [Fact] public void Withdrawal_needs_kind() => Assert.NotNull(KanbanService.CleanTypeFields("WITHDRAWAL", 1, F(), Has, out _));
     [Fact] public void Withdrawal_bad_kind() => Assert.NotNull(KanbanService.CleanTypeFields("WITHDRAWAL", 1, F("XX"), Has, out _));
-    [Fact] public void Withdrawal_needs_part() => Assert.NotNull(KanbanService.CleanTypeFields("WITHDRAWAL", null, F("SUB"), Has, out _));
-    [Fact] public void Withdrawal_defaults_to_std_and_drops_machine() { Assert.Null(KanbanService.CleanTypeFields("WITHDRAWAL", 5, F("sub", null, 9, "T", "PM-01"), Has, out var c)); Assert.Equal(F("SUB", "STD"), c); }
+    [Fact] public void Withdrawal_needs_part() => Assert.NotNull(KanbanService.CleanTypeFields("WITHDRAWAL", null, F("WIP"), Has, out _));
+    [Fact] public void Withdrawal_defaults_to_std_and_drops_machine() { Assert.Null(KanbanService.CleanTypeFields("WITHDRAWAL", 5, F("wip", null, 9, "T", "PM-01"), Has, out var c)); Assert.Equal(F("WIP", "STD"), c); }
     [Fact] public void Withdrawal_custom_needs_positive_qty() { Assert.NotNull(KanbanService.CleanTypeFields("WITHDRAWAL", 5, F("FG", "CUSTOM", 0), Has, out _)); Assert.NotNull(KanbanService.CleanTypeFields("WITHDRAWAL", 5, F("FG", "CUSTOM"), Has, out _)); }
     [Fact] public void Withdrawal_custom_keeps_qty() { Assert.Null(KanbanService.CleanTypeFields("WITHDRAWAL", 5, F("MAT", "custom", 2.5m), Has, out var c)); Assert.Equal(F("MAT", "CUSTOM", 2.5m), c); }
     [Fact] public void Setup_needs_machine() => Assert.NotNull(KanbanService.CleanTypeFields("SETUP", null, F(), Has, out _));

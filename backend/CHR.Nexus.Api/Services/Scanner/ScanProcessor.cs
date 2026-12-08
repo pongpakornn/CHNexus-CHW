@@ -610,7 +610,7 @@ public sealed class ScanProcessor
 
         // 🔗 script 88 (STORE-COAT / STORE-ZINC): scan IN may also go to a scope stock whose SharePartsFrom lists a stock the part is in
         //    (no registration needed: sp_Stock_AddQty adds the part's row in that stock on the first IN) · OUT / RETURN stay member-only
-        //    only when no member stock in the scope takes it, so a normal SUB / FG scan still saves straight away (no stock chooser)
+        //    only when no member stock in the scope takes it, so a normal WIP / FG scan still saves straight away (no stock chooser)
         if (!isOut && allowShare && candidates.Count == 0)
         {
             var memberCodes = _scope.AllStocks.Where(s => memberIds.Contains(s.StkId)).Select(s => s.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
