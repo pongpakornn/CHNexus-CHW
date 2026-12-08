@@ -395,7 +395,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
               <div className="grid gap-2">
                 {check("inExcel", "IMPORT EXCEL (TEMPLATE MAX-MIN / COIL)")}
                 {check("inSupplierImport", "IMPORT PENTA STOCK (แทน TEMPLATE COIL)")}
-                {check("pentaPicking", "QR PICK LIST (ในหน้า IMPORT PENTA STOCK)")}
+                {check("pentaPicking", "PICKLIST SYSTEMS • PICKLIST PANTA (ในหน้า IMPORT PENTA STOCK)")}
               </div>,
             )}
             {sub(

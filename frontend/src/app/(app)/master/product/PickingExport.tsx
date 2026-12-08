@@ -20,12 +20,12 @@ type Row = { ptId: number; code: string; partNo: string; name: string; partA: st
 type Card = Row & { run: string; qty: string; logo: Logo };
 
 // โลโก้บนการ์ด: CHR = ซีเอช เรดิเอเตอร์ (ตัวเดิมของ Pick List) · CHW = ซีเอชวัฒนายนต์
-type Logo = "CHR" | "CHW";
-const LOGOS: { key: Logo; src: string; alt: string }[] = [
+export type Logo = "CHR" | "CHW";
+export const LOGOS: { key: Logo; src: string; alt: string }[] = [
   { key: "CHR", src: "/images/picklist/ch-logo.png", alt: "CH. RADIATORS CO.,LTD." },
   { key: "CHW", src: "/images/picklist/chw-logo.png", alt: "CH WATANAYONT CO.,LTD." },
 ];
-const logoKey = (stkId: number | null) => `picking-logo-${stkId ?? 0}`;
+export const logoKey = (stkId: number | null) => `picking-logo-${stkId ?? 0}`;
 
 const LAYOUT_KEY = "picking-layout";
 const runKey = (stkId: number | null) => `picking-run-${stkId ?? 0}`;
@@ -40,7 +40,7 @@ const runOf = (prefix: string, start: string, i: number) => {
   return prefix + String(Number(digits) + i).padStart(digits.length, "0");
 };
 
-function readJson<T>(k: string): T | null {
+export function readJson<T>(k: string): T | null {
   try {
     const v = localStorage.getItem(k);
     return v ? (JSON.parse(v) as T) : null;
@@ -48,7 +48,7 @@ function readJson<T>(k: string): T | null {
     return null;
   }
 }
-function writeJson(k: string, v: unknown) {
+export function writeJson(k: string, v: unknown) {
   try {
     localStorage.setItem(k, JSON.stringify(v));
   } catch {

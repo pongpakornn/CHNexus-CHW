@@ -20,7 +20,7 @@ import "./setup-center.css";
 //   - modal setups open right here (same components as inside each system = one source of truth)
 //   - full-page setups (big tables) open their own page
 //   - each card shows only with its usual permission; the server checks again as before (nothing moved or removed)
-type Open = "stock" | "formats" | "formula" | "pcadmin" | "layout";
+type Open = "stock" | "formats" | "formula" | "pcadmin" | "panta" | "layout";
 type Item = { key: string; title: string; detail: string; group: string; show: boolean; icon: string; href?: string; open?: Open; sys?: boolean };
 
 const GROUPS: [key: string, title: string, th: string, color: string, icon: string][] = [
@@ -62,6 +62,7 @@ export default function SetupCenter() {
       { key: "formats", icon: "/icons/MultiScanner.png", title: "BARCODE FORMATS", detail: "รูปแบบบาร์โค้ด Supplier / ลูกค้า ที่ใช้สแกน", group: "CIMS", show: !!(c.storeEdit || c.storeAdd), open: "formats" as const },
       { key: "formula", icon: "/icons/CalculatorMxMn.png", title: "MAX-MIN FORMULA", detail: "สูตรคำนวณ MAX / MIN ของแต่ละคลัง", group: "CIMS", show: !!c.maxMinCalc, open: "formula" as const },
       { key: "pcadmin", icon: "/icons/ProductControl.png", title: "PRODUCT CONTROL ADMIN", detail: "คอลัมน์ตาราง / รูปแบบ QR CODE / ลบสินค้าตามคลัง", group: "MASTER", show: admin, open: "pcadmin" as const },
+      { key: "panta", icon: "/icons/MultiScanner.png", title: "PICKLIST PANTA", detail: "ข้อมูลและตัวคั่นใน QR ใบ Pick List ของ IMPORT PENTA STOCK", group: "CIMS", show: admin, open: "panta" as const },
       { key: "layout", icon: "/icons/registration.png", title: "LAYOUT SETUP", detail: "ตำแหน่งจัดเก็บ (Rack · Incoming · S1–S9) และ Export QR ตำแหน่ง", group: "MASTER", show: !!c.layout, open: "layout" as const },
       { key: "forecast", icon: "/icons/ForecastOrder.png", title: "FORECAST / ORDER IMPORT", detail: "นำเข้าไฟล์ Forecast / Order / Delivery", group: "MASTER", show: !!c.forecastImport, href: "/master/forecast/file" },
       { key: "pp-std", icon: "/icons/64engine_motorFF.png", title: "MACHINE STD", detail: "เครื่องจักร + Target Eff + Plan SPH", group: "MASTER", show: !!c.ppSetup, href: "/master/production-plan" },
@@ -168,6 +169,7 @@ function Dialogs({ open, addNew, canFormats, canFormula, onClose }: { open: Open
 
   if (open === "formats") return <FormatsModal onClose={onClose} />;
   if (open === "pcadmin") return <AdminModal ticked={[]} onClose={onClose} />;
+  if (open === "panta") return <AdminModal ticked={[]} initialTab="PANTA" onClose={onClose} />;
   if (open === "layout")
     return (
       <Modal open size="xl" title="📍 LAYOUT SETUP" onClose={onClose}>

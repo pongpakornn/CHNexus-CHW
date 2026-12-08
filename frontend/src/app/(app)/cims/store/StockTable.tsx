@@ -18,7 +18,8 @@ import { type Counts, type Product, type Stock } from "./types";
 import { MinReportMenu } from "./MinReport";
 import { Layout3DButton } from "./Layout3DButton";
 import { ManageDock } from "./ManageDock";
-import { PickingExport, type PickData, type PickingReq } from "@/app/(app)/master/product/PickingExport";
+import { PantaPickExport, type PantaReq } from "./PantaPickExport";
+import { PickingExport, type PickingReq } from "@/app/(app)/master/product/PickingExport";
 import { PickListModal } from "./PickListModal";
 import { FlowModal, FlowViewSwitch, type FlowView } from "./FlowStatus";
 import { flashKeys } from "@/lib/liveRows";
@@ -144,9 +145,8 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   // 📥 IMPORT MAX-MIN review (same window as PENTA): cards NEW / CHANGED / SAME / INVALID, nothing is written until IMPORT is confirmed
   const [master, setMaster] = useState<{ preview: ImportPreview; warn?: string } | null>(null);
   const [pentaBusy, setPentaBusy] = useState(false);
-  // 🏷 QR PICK LIST of ticked / listed review rows: cards come ready from the server (no re-fetch in PickingExport)
-  const [pentaPick, setPentaPick] = useState<{ req: PickingReq; data: PickData } | null>(null);
-  const pentaSource = useMemo(() => (pentaPick ? () => Promise.resolve(pentaPick.data) : undefined), [pentaPick]);
+  // 🏷 PICKLIST PANTA of ticked / listed review rows: cards come ready from the server
+  const [pentaPick, setPentaPick] = useState<PantaReq | null>(null);
   const [pickOpen, setPickOpen] = useState(false); // PRINT PICK LIST selection modal
   const [flowPart, setFlowPart] = useState<Product | null>(null); // coating FLOW preview of one part
   const [reprint, setReprint] = useState<PickingReq | null>(null);
@@ -966,13 +966,13 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
                 onClose={() => setPenta(null)}
                 onDone={() => setPenta(null)}
                 extra={!s.pentaPicking ? undefined : {
-                  label: "🏷 QR PICK LIST",
+                  label: "🏷 PICKLIST PANTA",
                   onRun: async (keys, edits) => {
-                    if (!keys.length) return toast.show("QR PICK LIST", "ไม่มีรายการให้พิมพ์", "warn");
+                    if (!keys.length) return toast.show("PICKLIST PANTA", "ไม่มีรายการให้พิมพ์", "warn");
                     try {
-                      const d = await api<PickData & { skipped: string[] }>(`/store/${stkId}/penta/picking`, { method: "POST", body: { id: penta.id, keys, edits } });
-                      if (d.skipped.length) toast.show("QR PICK LIST", `ข้าม ${d.skipped.length} รายการ\n${d.skipped.slice(0, 8).join("\n")}${d.skipped.length > 8 ? "\n…" : ""}`, "warn");
-                      if (d.items.length) setPentaPick({ req: { mode: "SELECTED", ids: [], stkId: Number(stkId), stockName: penta.title }, data: d });
+                      const d = await api<{ items: PantaReq["items"]; skipped: string[] }>(`/store/${stkId}/penta/picking`, { method: "POST", body: { id: penta.id, keys, edits } });
+                      if (d.skipped.length) toast.show("PICKLIST PANTA", `ข้าม ${d.skipped.length} รายการ\n${d.skipped.slice(0, 8).join("\n")}${d.skipped.length > 8 ? "\n…" : ""}`, "warn");
+                      if (d.items.length) setPentaPick({ stkId: Number(stkId), stockName: penta.title, items: d.items });
                     } catch (e) {
                       toast.show("ERROR", (e as Error).message, "error");
                     }
@@ -980,7 +980,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
                 }}
               />
             )}
-            <PickingExport req={pentaPick?.req ?? null} source={pentaSource} onClose={() => setPentaPick(null)} />
+            <PantaPickExport req={pentaPick} onClose={() => setPentaPick(null)} />
             <PickingExport req={reprint} onClose={() => setReprint(null)} />
             {flowPart && <FlowModal stkId={stkId} part={flowPart} onClose={() => setFlowPart(null)} />}
             {pickOpen && (
