@@ -3,12 +3,12 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Empty } from "@/components/layout/Page";
 import { Pager } from "@/components/tables/Pager";
-import { MOVE_LABEL, STATUS_COLOR, STATUS_LABEL, fmtN, type PartRow, type Tab } from "@/lib/stockIntel";
+import { MOVE_LABEL, STATUS_COLOR, STATUS_LABEL, fmtN, partLabel, type PartRow, type Tab } from "@/lib/stockIntel";
 
 export type Col = { k: string; label: string; num?: boolean; val: (r: PartRow) => string | number | null; show?: (r: PartRow) => React.ReactNode };
 
 const part: Col = { k: "part", label: "PART", val: (r) => `${r.partA} ${r.partName}`, show: (r) => (
-  <span className="grid min-w-0"><span className="truncate font-extrabold text-ink">{r.partA || r.partCode}</span><span className="truncate text-xs text-ink-soft">{r.partName}</span></span>
+  <span className="grid min-w-0"><span className="truncate font-extrabold text-ink">{partLabel(r)}</span><span className="truncate text-xs text-ink-soft">{r.partName}</span></span>
 ) };
 const stock: Col = { k: "stock", label: "STOCK", val: (r) => r.stockCode };
 const cust: Col = { k: "cust", label: "CUSTOMER", val: (r) => r.customer ?? "" , show: (r) => r.customer ?? "-" };

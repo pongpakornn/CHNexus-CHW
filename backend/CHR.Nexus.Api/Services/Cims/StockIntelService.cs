@@ -22,6 +22,7 @@ public sealed class StockIntelService
         public string PartCode { get; set; }
         public string PartA { get; set; }
         public string PartNo { get; set; }
+        public string PartB { get; set; }
         public string PartName { get; set; }
         public string Customer { get; set; }
         public string ImageFileName { get; set; }
@@ -64,6 +65,7 @@ public sealed class StockIntelService
         public string PartCode { get; set; }
         public string PartA { get; set; }
         public string PartNo { get; set; }
+        public string PartB { get; set; }
         public string PartName { get; set; }
         public string Customer { get; set; }
         public string ImageUrl { get; set; }
@@ -118,9 +120,10 @@ public sealed class StockIntelService
         {
             c.Open();
             parts = c.Query<PartDb>(@"
-                SELECT v.StkId, st.StockCode, v.PartID, v.PartCode, v.PartA, v.PartNo, v.PartName, v.Customer, v.ImageFileName, v.StockStatus, v.PackSize,
+                SELECT v.StkId, st.StockCode, v.PartID, v.PartCode, v.PartA, pt.PartB, v.PartNo, v.PartName, v.Customer, v.ImageFileName, v.StockStatus, v.PackSize,
                        v.[Min], v.[Max], v.QtyStkb, v.StockBox, st.MaxMinBasis AS Basis
                 FROM Nexus.vw_StockMonitoring v WITH (NOLOCK) JOIN Nexus.Stocks st WITH (NOLOCK) ON st.StockID = v.StkId
+                LEFT JOIN Nexus.Parts pt WITH (NOLOCK) ON pt.PartID = v.PartID
                 WHERE v.StkId IN @idArr", new { idArr }).ToList();
             mv = c.Query<Mv>(@"
                 SELECT StockID, PartID, CONVERT(date, TransactionDate) AS Day,
@@ -184,7 +187,7 @@ public sealed class StockIntelService
             decimal reorder = status is "LOW" or "CRITICAL" ? StockIntelRules.Reorder(qty, min, max, unitBox ? 0 : box) : 0;
             all.Add(new PartRow
             {
-                Key = $"{p.StkId}-{p.PartID}", StkId = p.StkId, StockCode = p.StockCode, PartId = p.PartID, PartCode = p.PartCode, PartA = p.PartA, PartNo = p.PartNo,
+                Key = $"{p.StkId}-{p.PartID}", StkId = p.StkId, StockCode = p.StockCode, PartId = p.PartID, PartCode = p.PartCode, PartA = p.PartA, PartB = p.PartB, PartNo = p.PartNo,
                 PartName = p.PartName, Customer = p.Customer, ImageUrl = Url(p.ImageFileName), Qty = qty, Min = min, Max = max, Box = box, Status = status,
                 InQty = o.In, OutQty = o.Out, LastMoveAt = hasLast ? lm : null, DaysIdle = idle, AvgDailyOut = avg,
                 // coverage uses pieces (scan qty is pieces) even for BOX stocks
@@ -202,7 +205,7 @@ public sealed class StockIntelService
         var words = (f.Q ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var rows = all.Where(r =>
             (string.IsNullOrEmpty(f.Customer) || string.Equals(r.Customer, f.Customer, StringComparison.OrdinalIgnoreCase)) &&
-            words.All(w => new[] { r.PartCode, r.PartA, r.PartNo, r.PartName, r.StockCode, r.Customer }.Any(t => t != null && t.Contains(w, StringComparison.OrdinalIgnoreCase)))).ToList();
+            words.All(w => new[] { r.PartCode, r.PartA, r.PartB, r.PartNo, r.PartName, r.StockCode, r.Customer }.Any(t => t != null && t.Contains(w, StringComparison.OrdinalIgnoreCase)))).ToList();
         var keys = rows.Select(r => (r.StkId, r.PartId)).ToHashSet();
         bool narrowed = rows.Count != all.Count;
 

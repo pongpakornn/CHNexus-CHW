@@ -16,7 +16,7 @@ import { daysAgo, today } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
 import {
-  BUCKETS, COVERAGE_TIP, MOVE_LABEL, STATUS_COLOR, STATUS_LABEL, baseRows, exportQuery, fetchIntel, fmtDur, fmtN, matchSearch,
+  BUCKETS, COVERAGE_TIP, MOVE_LABEL, STATUS_COLOR, STATUS_LABEL, baseRows, exportQuery, fetchIntel, fmtDur, fmtN, partLabel, matchSearch,
   type Coverage, type Filters, type IntelData, type PartRow, type Status, type Tab,
 } from "@/lib/stockIntel";
 import { AreaChart, BarList, Bullets, Columns, Donut, Gauge, Heatmap, Legend, Lollipop, PairBars, Reveal, Rings, StackBars, Treemap, pal } from "./IntelCharts";
@@ -249,7 +249,7 @@ export default function StockIntelPage() {
   const byStock = allStocks.filter((s) => scoped.some((r) => r.stkId === s.stkId));
   const whColor = (id: number) => pal(Math.max(0, allStocks.findIndex((s) => s.stkId === id)));
   const openRow = (k: string) => setOpen(scoped.find((r) => r.key === k) ?? null);
-  const partLabel = (r: PartRow) => `${r.partA || r.partCode} · ${r.stockCode}`;
+  const partTag = (r: PartRow) => `${partLabel(r)} · ${r.stockCode}`;
   const perStock = (f: (r: PartRow) => number) => byStock.map((s) => ({ s, v: scoped.filter((r) => r.stkId === s.stkId).reduce((a, r) => a + f(r), 0) }));
   const tbl = (head: string[], rows: PanelTable["rows"]): PanelTable => ({ head, rows });
   const IN_C = "#2563eb", OUT_C = "#8b5cf6";
@@ -472,8 +472,8 @@ export default function StockIntelPage() {
                 </Panel>
               </Reveal>
               <Reveal i={0} className="lg:col-span-12">
-                <Panel icon="/images/dashboard/ic-min.png" title="PROBLEM PARTS" subtitle="Part ที่ต่ำกว่า MIN บ่อยและนานที่สุด 12 อันดับ · OPEN = ยังค้างอยู่ · กดเพื่อดูรายละเอียด" table={tbl(["PART", "INCIDENTS", "LONGEST DAYS", "OPEN DAYS"], problem.map((r) => [partLabel(r), r.minIncidents, r.minMaxDays, r.minOpenDays]))}>
-                  <PairBars rows={problem.map((r) => ({ key: r.key, label: partLabel(r), sub: r.partName, a: r.minIncidents, b: r.minMaxDays ?? 0, flag: r.minOpenDays !== null ? "OPEN" : undefined, color: STATUS_COLOR[r.status] }))} aLabel="INCIDENTS" bLabel="LONGEST DAYS" aColor="#2563eb" bColor="#ec4899" onPick={openRow} empty="ยังไม่มี Part ที่ต่ำกว่า MIN ในช่วงนี้" />
+                <Panel icon="/images/dashboard/ic-min.png" title="PROBLEM PARTS" subtitle="Part ที่ต่ำกว่า MIN บ่อยและนานที่สุด 12 อันดับ · OPEN = ยังค้างอยู่ · กดเพื่อดูรายละเอียด" table={tbl(["PART", "INCIDENTS", "LONGEST DAYS", "OPEN DAYS"], problem.map((r) => [partTag(r), r.minIncidents, r.minMaxDays, r.minOpenDays]))}>
+                  <PairBars rows={problem.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, a: r.minIncidents, b: r.minMaxDays ?? 0, flag: r.minOpenDays !== null ? "OPEN" : undefined, color: STATUS_COLOR[r.status] }))} aLabel="INCIDENTS" bLabel="LONGEST DAYS" aColor="#2563eb" bColor="#ec4899" onPick={openRow} empty="ยังไม่มี Part ที่ต่ำกว่า MIN ในช่วงนี้" />
                 </Panel>
               </Reveal>
             </div>
@@ -515,13 +515,13 @@ export default function StockIntelPage() {
                 </Panel>
               </Reveal>
               <Reveal i={0} className="lg:col-span-6">
-                <Panel icon="/images/dashboard/ic-min.png" title="TOP 10 OUT QTY" subtitle="Part ที่จ่ายออกมากที่สุด · สีตามคลัง · กดเพื่อดูรายละเอียด" table={tbl(["PART", "OUT QTY"], top10.map((r) => [partLabel(r), r.outQty]))}>
-                  <Lollipop unit="OUT QTY" items={top10.map((r) => ({ key: r.key, label: partLabel(r), sub: r.partName, value: r.outQty, color: whColor(r.stkId) }))} onPick={openRow} empty="ยังไม่มีการจ่ายออกในช่วงนี้" />
+                <Panel icon="/images/dashboard/ic-min.png" title="TOP 10 OUT QTY" subtitle="Part ที่จ่ายออกมากที่สุด · สีตามคลัง · กดเพื่อดูรายละเอียด" table={tbl(["PART", "OUT QTY"], top10.map((r) => [partTag(r), r.outQty]))}>
+                  <Lollipop unit="OUT QTY" items={top10.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, value: r.outQty, color: whColor(r.stkId) }))} onPick={openRow} empty="ยังไม่มีการจ่ายออกในช่วงนี้" />
                 </Panel>
               </Reveal>
               <Reveal i={1} className="lg:col-span-6">
-                <Panel icon="/images/dashboard/ic-max.png" title="TOP 10 IN QTY" subtitle="Part ที่รับเข้ามากที่สุด · สีตามคลัง · กดเพื่อดูรายละเอียด" table={tbl(["PART", "IN QTY"], top10in.map((r) => [partLabel(r), r.inQty]))}>
-                  <Lollipop unit="IN QTY" items={top10in.map((r) => ({ key: r.key, label: partLabel(r), sub: r.partName, value: r.inQty, color: whColor(r.stkId) }))} onPick={openRow} empty="ยังไม่มีการรับเข้าในช่วงนี้" />
+                <Panel icon="/images/dashboard/ic-max.png" title="TOP 10 IN QTY" subtitle="Part ที่รับเข้ามากที่สุด · สีตามคลัง · กดเพื่อดูรายละเอียด" table={tbl(["PART", "IN QTY"], top10in.map((r) => [partTag(r), r.inQty]))}>
+                  <Lollipop unit="IN QTY" items={top10in.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, value: r.inQty, color: whColor(r.stkId) }))} onPick={openRow} empty="ยังไม่มีการรับเข้าในช่วงนี้" />
                 </Panel>
               </Reveal>
             </div>
@@ -537,8 +537,8 @@ export default function StockIntelPage() {
             ])}
             <div className="grid gap-4 lg:grid-cols-12">
               <Reveal i={0} className="lg:col-span-7">
-                <Panel icon="/images/dashboard/ic-min.png" title="REORDER PRIORITY (QTY VS MIN)" subtitle="10 อันดับที่ใกล้หมดที่สุด · กดเพื่อดูรายละเอียด" table={tbl(["PART", "QTY", "MIN", "MAX"], reorder.map((r) => [partLabel(r), r.qty, r.min, r.max]))}>
-                  <Bullets rows={reorder.map((r) => ({ key: r.key, label: partLabel(r), sub: r.partName, qty: r.qty, min: r.min ?? 0, max: r.max ?? 0, color: STATUS_COLOR[r.status] }))} onPick={openRow} empty="ไม่มีรายการที่ต้องสั่งเติม" />
+                <Panel icon="/images/dashboard/ic-min.png" title="REORDER PRIORITY (QTY VS MIN)" subtitle="10 อันดับที่ใกล้หมดที่สุด · กดเพื่อดูรายละเอียด" table={tbl(["PART", "QTY", "MIN", "MAX"], reorder.map((r) => [partTag(r), r.qty, r.min, r.max]))}>
+                  <Bullets rows={reorder.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, qty: r.qty, min: r.min ?? 0, max: r.max ?? 0, color: STATUS_COLOR[r.status] }))} onPick={openRow} empty="ไม่มีรายการที่ต้องสั่งเติม" />
                 </Panel>
               </Reveal>
               <Reveal i={1} className="lg:col-span-5">
