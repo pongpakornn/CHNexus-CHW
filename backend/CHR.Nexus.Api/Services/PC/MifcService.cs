@@ -184,7 +184,7 @@ public sealed class MifcService
         using var c = Conn();
         return c.Query(@"SELECT p.PartID AS id, COALESCE(NULLIF(LTRIM(RTRIM(p.PartNumber)), ''), NULLIF(LTRIM(RTRIM(p.PartA)), ''), NULLIF(LTRIM(RTRIM(p.PartB)), ''), p.PartCode) AS partNo,
                                  ISNULL(LTRIM(RTRIM(p.Description)), '') AS name, ISNULL(LTRIM(RTRIM(p.Customer)), '') AS customer,
-                                 STRING_AGG(CASE s.StockCode WHEN 'STORE-FG' THEN 'FG' ELSE 'SUB' END, '/') WITHIN GROUP (ORDER BY s.StockCode) AS stock
+                                 STRING_AGG(CASE s.StockCode WHEN 'STORE-FG' THEN 'FG' ELSE 'WIP' END, '/') WITHIN GROUP (ORDER BY s.StockCode) AS stock
                           FROM Nexus.Parts p WITH (NOLOCK)
                           JOIN Nexus.PartStocks ps WITH (NOLOCK) ON ps.PartID = p.PartID
                           JOIN Nexus.Stocks s WITH (NOLOCK) ON s.StockID = ps.StockID AND s.StockCode IN ('STORE-FG', 'STORE-WIP')

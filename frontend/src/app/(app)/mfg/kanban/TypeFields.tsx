@@ -11,7 +11,7 @@ import { useDebounced } from "@/lib/useDebounced";
 export type KItem = { partId: number; code: string; name: string | null; packSize: number | null; unit: string | null };
 export type KMachine = { code: string; name: string | null; type?: string | null; setupMin?: number | null };
 export type KMachines = { machines: KMachine[]; machineTypes?: string[] };
-export const WITHDRAW_KINDS = ["MAT", "COMPONENT", "SUB", "FG"] as const;
+export const WITHDRAW_KINDS = ["MAT", "COMPONENT", "WIP", "FG"] as const;
 
 const L = ({ label, note, children, className = "" }: { label: string; note?: string; children: React.ReactNode; className?: string }) => (
   <div className={`flex min-w-0 flex-col gap-1 ${className}`}>

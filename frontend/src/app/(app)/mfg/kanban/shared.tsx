@@ -39,7 +39,7 @@ export type Kanban = {
   updatedBy: string | null;
   updatedDate: string;
   steps: Step[];
-  subQty: number | null; // STORE-WIP qty of the part
+  wipQty: number | null; // STORE-WIP qty of the part
   kanbanType: string;
   withdrawKind?: string | null;
   qtyMode?: string | null;

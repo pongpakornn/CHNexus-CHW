@@ -117,7 +117,7 @@ export default function StockReceive() {
                         <th>KANBAN</th>
                         <th>CUSTOMER</th>
                         <th>QTY</th>
-                        <th>STOCK SUB</th>
+                        <th>STOCK WIP</th>
                         <th>ใบ KANBAN</th>
                         <th>รับเมื่อ</th>
                         <th>ACTION</th>
@@ -134,9 +134,9 @@ export default function StockReceive() {
                           <td data-l="QTY" className="font-mono font-bold">
                             {n0(r.qty)}
                           </td>
-                          <td data-l="STOCK SUB" className="font-mono font-bold">
+                          <td data-l="STOCK WIP" className="font-mono font-bold">
                             {(() => {
-                              const q = data.kanbans.find((k) => k.id === r.kanbanId)?.subQty;
+                              const q = data.kanbans.find((k) => k.id === r.kanbanId)?.wipQty;
                               return q == null ? "-" : n0(q);
                             })()}
                           </td>

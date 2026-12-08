@@ -18,7 +18,7 @@ public sealed class BomService
                                 string WithdrawKind = null, int? ItemPartId = null, string MotherCoil = null, string CoilNo = null, decimal? Qty = null, string QtyMode = null,
                                 string MachineType = null, int? ZoneId = null, int? StationId = null, int? KanbanId = null);
 
-    public static readonly string[] WithdrawKinds = { "MAT", "COMPONENT", "SUB", "FG" };
+    public static readonly string[] WithdrawKinds = { "MAT", "COMPONENT", "WIP", "FG" };
     public const string Withdrawal = "WITHDRAWAL";
     public const decimal MaxQty = 100_000_000m;
 
@@ -48,7 +48,7 @@ public sealed class BomService
             var kt = Text(s.KanbanType, 20)?.ToUpperInvariant();
             // withdraw fields only mean something on a WITHDRAWAL step (PW) - anything else is dropped
             var wk = kt == Withdrawal ? Text(s.WithdrawKind, 10)?.ToUpperInvariant() : null;
-            if (wk != null && !WithdrawKinds.Contains(wk)) return $"ขั้นตอนที่ {n}: ชนิดการเบิกต้องเป็น MAT / COMPONENT / SUB / FG";
+            if (wk != null && !WithdrawKinds.Contains(wk)) return $"ขั้นตอนที่ {n}: ชนิดการเบิกต้องเป็น MAT / COMPONENT / WIP / FG";
             var qm = wk == null ? null : (Text(s.QtyMode, 10)?.ToUpperInvariant() ?? "STD");   // same rule for every kind (coil removed from the BOM UI)
             if (qm != null && qm is not ("STD" or "CUSTOM")) return $"ขั้นตอนที่ {n}: QTY MODE ต้องเป็น STD หรือ CUSTOM";
             decimal? qty = qm == "CUSTOM" ? s.Qty : null;
@@ -203,12 +203,12 @@ public sealed class BomService
 
     // ---------------------------------------------------------------- item / coil pickers (script 139)
     // Kind -> stock (read from existing rules, not guessed): MAT = STORE-MAT (the IsMain stock = Nexus.Parts.IsShowInMaster, ProductControlService.cs:291) + STORE-PANTA (PartStocks)
-    //   COMPONENT = STORE-CPN (script 80 copies the ERP H components there) · SUB = STORE-WIP · FG = STORE-FG (Nexus.PartStocks by StockCode)
+    //   COMPONENT = STORE-CPN (script 80 copies the ERP H components there) · WIP = STORE-WIP · FG = STORE-FG (Nexus.PartStocks by StockCode)
     private static string KindWhere(string kind) => kind switch
     {
         "MAT" => "(p.IsShowInMaster = 1 OR EXISTS (SELECT 1 FROM Nexus.PartStocks ps JOIN Nexus.Stocks st ON st.StockID = ps.StockID WHERE ps.PartID = p.PartID AND st.StockCode IN ('STORE-MAT', 'STORE-PANTA')))",
         "COMPONENT" => StockHas("STORE-CPN"),
-        "SUB" => StockHas("STORE-WIP"),
+        "WIP" => StockHas("STORE-WIP"),
         "FG" => StockHas("STORE-FG"),
         _ => null,
     };
@@ -218,7 +218,7 @@ public sealed class BomService
         ? $"COALESCE(NULLIF(NULLIF(LTRIM(RTRIM({a}.PartCode)), N''), N'-'), NULLIF(LTRIM(RTRIM({a}.PartA)), N''), NULLIF(LTRIM(RTRIM({a}.PartB)), N''))"
         : $"COALESCE(NULLIF(LTRIM(RTRIM({a}.PartA)), N''), NULLIF(LTRIM(RTRIM({a}.PartB)), N''), NULLIF(NULLIF(LTRIM(RTRIM({a}.PartCode)), N''), N'-'))";
     // item code per step: expression chosen by the step's WithdrawKind column
-    private static string ItemCodeSql(string kindCol) => $"CASE WHEN {kindCol} IN ('MAT', 'COMPONENT') THEN {CodeSql("MAT", "ip")} ELSE {CodeSql("SUB", "ip")} END";
+    private static string ItemCodeSql(string kindCol) => $"CASE WHEN {kindCol} IN ('MAT', 'COMPONENT') THEN {CodeSql("MAT", "ip")} ELSE {CodeSql("WIP", "ip")} END";
 
     /// <summary>words of the search box (max 5, 50 chars each) - every word must match one visible text column</summary>
     public static List<string> Words(string q) => Regex.Split((q ?? "").Trim(), @"\s+").Where(w => w.Length > 0).Take(5).Select(w => w.Length > 50 ? w[..50] : w).ToList();

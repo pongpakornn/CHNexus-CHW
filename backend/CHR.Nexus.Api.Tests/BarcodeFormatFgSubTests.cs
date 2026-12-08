@@ -27,7 +27,7 @@ public class BarcodeFormatFgSubTests
     public void Sub_label_is_refused_by_fg_format_and_read_by_sub_format()
     {
         Assert.False(Fmt("StoreFG", 6, 8).TryParse(Sub, out _, out _));
-        Assert.True(Fmt("StoreSUB", 5, 7).TryParse(Sub, out var codes, out var qty));
+        Assert.True(Fmt("StoreWIP", 5, 7).TryParse(Sub, out var codes, out var qty));
         Assert.Equal(60m, qty);
         Assert.Contains("B229-00003", codes);
     }
@@ -37,7 +37,7 @@ public class BarcodeFormatFgSubTests
     public void Sub_label_lower_case_reads_part_b_code()
     {
         const string label = "|2b229-00004                                 26wo0111240002    zk04     00002    60.00          60.00       pIECE";
-        var sub = Fmt("StoreSUB", 5, 7); sub.MatchBy = "PARTB";
+        var sub = Fmt("StoreWIP", 5, 7); sub.MatchBy = "PARTB";
         Assert.Equal("PARTB", sub.MatchField);
         Assert.False(Fmt("StoreFG", 6, 8).TryParse(label, out _, out _));
         Assert.True(sub.TryParse(label, out var codes, out var qty));

@@ -128,7 +128,7 @@ export function FlowModal({ stkId, part, onClose }: { stkId: string | number; pa
     ];
   }, [d]);
 
-  // SUB parts have PartCode "-" -> show PART B / name instead
+  // WIP parts have PartCode "-" -> show PART B / name instead
   const label = [part.partCode, part.partB, part.partName].find((x) => x && x.trim() && x.trim() !== "-") ?? "";
   // portal: the store page has transformed parents that trap position:fixed (the header stayed above the backdrop)
   return createPortal(

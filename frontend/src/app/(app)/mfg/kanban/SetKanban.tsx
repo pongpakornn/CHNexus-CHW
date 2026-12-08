@@ -257,7 +257,7 @@ export default function SetKanban() {
     if (!f.code.trim()) return toast.show("WARNING", "กรุณากรอกรหัสงาน (KANBAN CODE)", "warn");
     if (!f.partId) return toast.show("WARNING", "กรุณาเลือก PART / PART NO / PRODUCT NAME", "warn");
     if (!int(f.perBox)) return toast.show("WARNING", "PACKING ต้องเป็นจำนวนเต็มมากกว่า 0 (PART นี้ยังไม่มี PackSize ใน Part Information · กรอกเองได้)", "warn");
-    if (f.kanbanType === "WITHDRAWAL" && !f.withdrawKind) return toast.show("WARNING", "กรุณาเลือกประเภทที่เบิก (MAT / COMPONENT / SUB / FG)", "warn");
+    if (f.kanbanType === "WITHDRAWAL" && !f.withdrawKind) return toast.show("WARNING", "กรุณาเลือกประเภทที่เบิก (MAT / COMPONENT / WIP / FG)", "warn");
     if (f.kanbanType === "SETUP" && !f.machineCode) return toast.show("WARNING", "กรุณาเลือกเครื่องจักร (MACHINE)", "warn");
     setBusy(true);
     const wd = f.kanbanType === "WITHDRAWAL";

@@ -37,13 +37,13 @@ public sealed class KanbanRow
     public DateTime UpdatedDate { get; set; }
     public List<KStep> Steps { get; set; } = new();
     /// <summary>current STORE-WIP stock of the part (script 116 replaces the line-side store qty) · null = part not in STORE-WIP</summary>
-    public decimal? SubQty { get; set; }
+    public decimal? WipQty { get; set; }
     /// <summary>Kanban.KanbanTypes code (script 117): PRODUCTION (สั่งผลิต) / WITHDRAWAL (สั่งเบิก) / SETUP (สั่ง Setup เครื่องจักร, script 135)</summary>
     public string KanbanType { get; set; }
     /// <summary>script 139: set when the master was auto-made from a BOM (hidden from manual edit) · null otherwise</summary>
     public int? BomId { get; set; }
     // script 141: fields of the KANBAN TYPE forms (null for the other types)
-    public string WithdrawKind { get; set; }   // WITHDRAWAL: MAT / COMPONENT / SUB / FG (the item = PartId / PartA / PartNo / Name)
+    public string WithdrawKind { get; set; }   // WITHDRAWAL: MAT / COMPONENT / WIP / FG (the item = PartId / PartA / PartNo / Name)
     public string QtyMode { get; set; }        // WITHDRAWAL: STD (= item packing) / CUSTOM
     public decimal? StdQty { get; set; }       // WITHDRAWAL CUSTOM qty
     public string MachineType { get; set; }    // SETUP
@@ -130,7 +130,7 @@ public sealed partial class KanbanService
                    (SELECT COUNT(1) FROM Kanban.Orders o WHERE o.KanbanID = k.KanbanID) + (SELECT COUNT(1) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID)
                    + (SELECT COUNT(1) FROM Kanban.Receipts r WHERE r.KanbanID = k.KanbanID) AS Used,
                    k.UpdatedBy, k.UpdatedDate, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType, {(DbSchema.HasBomPlan ? "k.BomID" : "CAST(NULL AS INT)")} AS BomId, {TypeFieldCols}
-                   (SELECT SUM(ps.Quantity) FROM Nexus.PartStocks ps JOIN Nexus.Stocks st ON st.StockID = ps.StockID AND st.StockCode = 'STORE-WIP' WHERE ps.PartID = k.PartID) AS SubQty
+                   (SELECT SUM(ps.Quantity) FROM Nexus.PartStocks ps JOIN Nexus.Stocks st ON st.StockID = ps.StockID AND st.StockCode = 'STORE-WIP' WHERE ps.PartID = k.PartID) AS WipQty
             FROM Kanban.Kanbans k
             LEFT JOIN Kanban.Rules ru ON ru.KanbanID = k.KanbanID
             LEFT JOIN Master.Customers cu ON cu.CustomerCode = k.CustomerCode
@@ -153,7 +153,7 @@ public sealed partial class KanbanService
         if (type == "WITHDRAWAL")
         {
             string kind = (f.WithdrawKind ?? "").Trim().ToUpperInvariant();
-            if (!BomService.WithdrawKinds.Contains(kind)) return "กรุณาเลือกชนิดการเบิก (MAT / COMPONENT / SUB / FG)";
+            if (!BomService.WithdrawKinds.Contains(kind)) return "กรุณาเลือกชนิดการเบิก (MAT / COMPONENT / WIP / FG)";
             if (partId is null or <= 0) return "กรุณาเลือกรายการที่เบิก";
             string mode = string.IsNullOrWhiteSpace(f.QtyMode) ? "STD" : f.QtyMode.Trim().ToUpperInvariant();
             if (mode is not ("STD" or "CUSTOM")) return "QTY MODE ต้องเป็น STD หรือ CUSTOM";
