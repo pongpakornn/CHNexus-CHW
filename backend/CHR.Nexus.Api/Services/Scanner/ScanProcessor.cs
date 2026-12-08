@@ -832,10 +832,23 @@ public sealed class ScanProcessor
 
     private ScanItemModel FindPartByCodes(BarcodeFormatModel fmt, List<string> codes)
     {
-        var part = _scanService.FindPart(fmt, codes, out string note, PreferStocks(SelectedStock));
+        var prefer = PreferStocks(SelectedStock);
+        var part = _scanService.FindPart(fmt, codes, out string note, prefer);
+        // deduct-label (Panta-2 / Picklist-Panta): a name hit that is not a part of the receiving stock is never received under it
+        //   -> IN = NOT DEDUCTED (NO_PRODUCT hold, approver picks the code) · OUT = error
+        if (part != null && WrongStockPart(fmt?.SourceStkId, _scanService.GetPartStockIds(part.PartId), prefer))
+        {
+            note = $"ป้ายตัดคลังต้นทาง: สินค้าที่หาเจอ ({part.PartCode}) ไม่อยู่ในคลังที่รับ · ไม่รับเข้าด้วยรหัสนี้";
+            part = null;
+        }
         _lookupNote = note;
         return part;
     }
+
+    // only a part of the SOURCE stock (e.g. STORE-PANTA master-width part) that the receiving stock does not hold is refused;
+    // parts in no stock list (old STORE-MAT parts with IsShowInMaster = 0) keep being received as before (replay of real scans: 0 changes)
+    public static bool WrongStockPart(int? sourceStkId, ISet<int> partStocks, ICollection<int> receiving) =>
+        sourceStkId.HasValue && partStocks.Contains(sourceStkId.Value) && receiving != null && receiving.Count > 0 && !receiving.Any(partStocks.Contains);
 
     private List<int> PreferStocks(StockModel stock)
     {
