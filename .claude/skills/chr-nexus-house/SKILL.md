@@ -103,6 +103,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - ERP .10 copies: helper reads `ConnectionStrings:Erp` (empty password is valid, pass `-P` and `< /dev/null` or sqlcmd waits on a prompt); Thai in SD05PDDS comes back as cp874 bytes, and FPDCODE can hold CR/LF dirty duplicates: count DISTINCT at the source and check UNICODE() in the dry run.
 - A new stock of a new type (e.g. STORE-PIPE) gets its OWN settings and layout: นนท์ does not want it built from another type's stock (copying STORE-CPN read as "pipe = Component"). Only shared-part stocks are made by copying (STORE-COAT).
 - STORE-SUB PD CODE: the TABLE column shows the real PartCode ("-"), PART B has its own column; only CARDS (SHOW / mobile) fall back to PART B (`codeOf`). Apply a "card" request to cards only.
+- Store IMPORT MAX-MIN = ImportReview window (like PENTA) + wrong-stock guard (workbook property `NexusStock`, older files by `<CODE>_Template_Max-Min` name): a file from another stock asks "use for the current stock?" before the review. New store imports follow this, never a plain confirm dialog.
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
