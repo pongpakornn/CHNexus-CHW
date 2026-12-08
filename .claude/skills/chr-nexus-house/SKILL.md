@@ -66,6 +66,9 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Layers: Modal z-[90] (backdrop closes on mousedown) · Dialogs z-[95] · Toasts z-[100]. A full-screen window opened from inside a Modal goes at z-[92] and calls `pushOverlay()` so ESC closes only it.
 - sr-only inputs need a positioned parent (`relative`): otherwise focusing them scrolls the overflow-hidden Modal panel (footer floats, half the modal goes blank).
 - Card reordering = drag-and-drop with @dnd-kit (rectSwappingStrategy + DragOverlay, Touch delay ~220ms, reduced motion off), like EDP DragGrid / Store SORT STOCKS; never up/down buttons only.
+- Renaming a stock code: Stocks.StockCode + SharePartsFrom lists + Nexus.Permissions SystemID + Kanban Flow/OrderSteps.Point + CHECK CK_FlowSteps_Point + code literals (script 149 pattern); scan every text column for the old code first. CIMS WPF is retired (2026-12-09).
+- 'No code' parts: any PRODUCT CODE without letters/digits ('-', '-.') shows PART B (codeOf / partLabel).
+- Stock editor checkboxes use `<Checkbox variant="round">` (indigo); other screens keep the default .cbx look.
 - Thai text piped to `python -` via stdin is mangled by the console codepage → put Python edit scripts with Thai in a UTF-8 file, or use the Edit tool.
 
 - T-SQL: SUM(CASE ... EXISTS(...)) fails (Msg 130) -> OUTER APPLY a flag column and test it in the CASE. Coating flow ignores ZINC IN rows cut from another stock (StockTransfers.FromStockID <> COAT).
