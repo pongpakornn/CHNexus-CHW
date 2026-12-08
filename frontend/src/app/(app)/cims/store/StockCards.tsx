@@ -1,6 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
+import { useReducedMotion } from "framer-motion";
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, rectSwappingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useToast } from "@/components/notifications/Toasts";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { Badge, Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
@@ -43,6 +47,27 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
   // stock order (Admin Level 1): move cards, SAVE = order of every stock list / sidebar
   const [sort, setSort] = useState<Card[] | null>(null);
   const [saving, setSaving] = useState(false);
+  // drag-and-drop sort: same motion as EDP DragGrid (swap, spring shift, lifted overlay)
+  const reduce = useReducedMotion();
+  const [active, setActive] = useState<number | null>(null);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const onDragEnd = (ev: DragEndEvent) => {
+    setActive(null);
+    const { active: a, over } = ev;
+    if (!over || a.id === over.id) return;
+    setSort((l) => {
+      const x = l?.findIndex((c) => c.stkId === a.id) ?? -1;
+      const y = l?.findIndex((c) => c.stkId === over.id) ?? -1;
+      if (!l || x < 0 || y < 0 || grp(l[x]) !== grp(l[y])) return l;
+      const n = [...l];
+      [n[x], n[y]] = [n[y], n[x]];
+      return n;
+    });
+  };
   const move = (i: number, d: number) =>
     setSort((l) => {
       if (!l || i + d < 0 || i + d >= l.length) return l;
@@ -105,71 +130,16 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
     }
   }
 
-  return (
-    <PageBody>
-      <PageHeader
-        icon="/icons/StoreMaxMin.png"
-        title="STORE ( MAX - MIN )"
-        subtitle={data ? `SELECT A STOCK • ${list.length} STOCK(S)` : "LOADING..."}
-        actions={
-          <>
-            {data?.canOrder &&
-              (sort ? (
-                <>
-                  <button type="button" className="cta-btn is-green" disabled={saving} onClick={saveOrder}>
-                    SAVE ORDER
-                  </button>
-                  <button type="button" className="pill-btn" disabled={saving} onClick={() => setSort(null)}>
-                    CANCEL
-                  </button>
-                </>
-              ) : (
-                <button type="button" className="pill-btn" title="จัดลำดับคลัง (Admin)" onClick={() => setSort(list)}>
-                  ⇅ SORT STOCKS
-                </button>
-              ))}
-            {data?.canFormats && (
-              <button type="button" className="pill-btn" onClick={() => setFormats(true)}>
-                🏷️ BARCODE FORMATS
-              </button>
-            )}
-            {data?.canCreate && (
-              <button type="button" className="add-btn" onClick={() => setEditor({ stkId: null })} aria-label="Add stock" title="ADD STOCK">
-                <span className="sign">+</span>
-                <span className="text">Add Stock</span>
-              </button>
-            )}
-          </>
-        }
-      />
-      {!data ? (
-        <Loading />
-      ) : list.length === 0 ? (
-        <Empty>ยังไม่มีคลังที่คุณมีสิทธิ์ดู กรุณาติดต่อ Admin</Empty>
-      ) : (
-        GROUPS.map(([g, label]) => {
-          const items = (sort ?? list).map((c, i) => [c, i] as const).filter(([c]) => grp(c) === g);
-          if (items.length === 0) return null;
-          return (
-            <section key={g} className="mb-6">
-              {(g || GROUPS.some(([k]) => k && list.some((c) => grp(c) === k))) && (
-                <div className="mb-3 flex items-center gap-2">
-                  <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#1f2350]">{label}</h2>
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-extrabold tabular-nums text-primary">{items.length}</span>
-                </div>
-              )}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {items.map(([c, i]) => {
+  const card = (c: Card, i: number, lifted = false) => {
             const [ic, col] = stockIcon(c.code, i, c.stockType);
             return (
               <div
-                key={c.stkId}
-                data-sid={c.stkId}
+                data-sid={lifted ? undefined : c.stkId}
                 role="button"
-                tabIndex={0}
+                tabIndex={sort ? -1 : 0}
                 onClick={() => !sort && onOpen(c.stkId)}
                 onKeyDown={(e) => !sort && e.key === "Enter" && onOpen(c.stkId)}
-                className="card-in group relative flex min-h-[230px] cursor-pointer flex-col overflow-hidden rounded-[22px] border border-[#e2e4f0] bg-surface p-5 text-left shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] outline-none transition duration-300 hover:-translate-y-1 focus-visible:ring-2"
+                className={`${lifted ? "scale-[1.03] shadow-2xl" : "card-in"} group relative flex min-h-[230px] w-full ${sort ? "cursor-grab select-none" : "cursor-pointer"} flex-col overflow-hidden rounded-[22px] border border-[#e2e4f0] bg-surface p-5 text-left shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] outline-none transition duration-300 hover:-translate-y-1 focus-visible:ring-2`}
                 style={{ animationDelay: `${i * 60}ms` }}
               >
                 {/* แถบสีด้านบน + แสงสีประจำคลังตอนชี้ */}
@@ -249,9 +219,9 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
                       </span>
                     </div>
                   )}
-                  {!sort && (data.canEdit || c.canDelete) && (
+                  {!sort && (data?.canEdit || c.canDelete) && (
                     <div className="relative mt-3 flex items-center gap-2 opacity-100 transition duration-300 [@media(hover:hover)]:sm:translate-y-1 [@media(hover:hover)]:sm:opacity-0 [@media(hover:hover)]:sm:group-hover:translate-y-0 [@media(hover:hover)]:sm:group-hover:opacity-100">
-                      {data.canEdit && (
+                      {data?.canEdit && (
                         <button type="button" className="gear-btn" onClick={(e) => (e.stopPropagation(), setEditor({ stkId: c.stkId }))}>
                           <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                             <g strokeWidth="1.5" strokeLinecap="round" stroke="currentColor">
@@ -281,12 +251,79 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
                 </div>
               </div>
             );
-          })}
+  };
+
+  return (
+    <PageBody>
+      <PageHeader
+        icon="/icons/StoreMaxMin.png"
+        title="STORE ( MAX - MIN )"
+        subtitle={data ? `SELECT A STOCK • ${list.length} STOCK(S)` : "LOADING..."}
+        actions={
+          <>
+            {data?.canOrder &&
+              (sort ? (
+                <>
+                  <button type="button" className="cta-btn is-green" disabled={saving} onClick={saveOrder}>
+                    SAVE ORDER
+                  </button>
+                  <button type="button" className="pill-btn" disabled={saving} onClick={() => setSort(null)}>
+                    CANCEL
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="pill-btn" title="จัดลำดับคลัง (Admin)" onClick={() => setSort(list)}>
+                  ⇅ SORT STOCKS
+                </button>
+              ))}
+            {data?.canFormats && (
+              <button type="button" className="pill-btn" onClick={() => setFormats(true)}>
+                🏷️ BARCODE FORMATS
+              </button>
+            )}
+            {data?.canCreate && (
+              <button type="button" className="add-btn" onClick={() => setEditor({ stkId: null })} aria-label="Add stock" title="ADD STOCK">
+                <span className="sign">+</span>
+                <span className="text">Add Stock</span>
+              </button>
+            )}
+          </>
+        }
+      />
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={(e) => setActive(Number(e.active.id))} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
+      {!data ? (
+        <Loading />
+      ) : list.length === 0 ? (
+        <Empty>ยังไม่มีคลังที่คุณมีสิทธิ์ดู กรุณาติดต่อ Admin</Empty>
+      ) : (
+        GROUPS.map(([g, label]) => {
+          const items = (sort ?? list).map((c, i) => [c, i] as const).filter(([c]) => grp(c) === g);
+          if (items.length === 0) return null;
+          return (
+            <section key={g} className="mb-6">
+              {(g || GROUPS.some(([k]) => k && list.some((c) => grp(c) === k))) && (
+                <div className="mb-3 flex items-center gap-2">
+                  <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#1f2350]">{label}</h2>
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-extrabold tabular-nums text-primary">{items.length}</span>
+                </div>
+              )}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          <SortableContext items={items.map(([c]) => c.stkId)} strategy={rectSwappingStrategy}>
+            {items.map(([c, i]) => (
+              <Slot key={c.stkId} id={c.stkId} disabled={!sort} reduce={!!reduce}>
+                {card(c, i)}
+              </Slot>
+            ))}
+          </SortableContext>
         </div>
             </section>
           );
         })
       )}
+      <DragOverlay dropAnimation={reduce ? null : { duration: 340, easing: "cubic-bezier(0.34, 1.4, 0.64, 1)" }}>
+        {active != null && sort ? card(sort.find((c) => c.stkId === active)!, sort.findIndex((c) => c.stkId === active), true) : null}
+      </DragOverlay>
+      </DndContext>
       {editor && (
         <StockEditor
           stkId={editor.stkId}
@@ -302,3 +339,13 @@ export function StockCards({ onOpen }: { onOpen: (stkId: number) => void }) {
     </PageBody>
   );
 }
+
+// sortable slot: wrapper takes the transform; drag only enabled in sort mode (stable tree so cards never remount)
+const Slot = memo(function Slot({ id, disabled, reduce, children }: { id: number; disabled: boolean; reduce: boolean; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled, transition: reduce ? null : { duration: 320, easing: "cubic-bezier(0.34, 1.32, 0.64, 1)" } });
+  return (
+    <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition, touchAction: disabled ? undefined : "manipulation" }} className={`flex min-w-0 ${isDragging ? "opacity-30" : ""}`} {...(disabled ? {} : { ...attributes, ...listeners })}>
+      {children}
+    </div>
+  );
+});

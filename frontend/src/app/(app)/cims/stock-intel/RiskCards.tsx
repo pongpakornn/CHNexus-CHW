@@ -2,7 +2,7 @@
 
 import { useReducedMotion } from "framer-motion";
 import { memo, useMemo, useRef } from "react";
-import { STATUS_COLOR, STATUS_LABEL, fmtN, type PartRow, type Tab } from "@/lib/stockIntel";
+import { STATUS_COLOR, STATUS_LABEL, fmtN, partLabel, type PartRow, type Tab } from "@/lib/stockIntel";
 import { Reveal } from "./IntelCharts";
 
 // ⚠️ RISK WATCH: small product cards for the parts that need attention on this tab; click = part drawer.
@@ -92,7 +92,7 @@ function RiskCardsImpl({ tab, rows, onOpen }: { tab: Tab; rows: PartRow[]; onOpe
                   key={r.key}
                   type="button"
                   onClick={() => onOpen(r)}
-                  aria-label={`${r.partA || r.partCode} ${r.partName} ${why.map((w) => w.text).join(", ")}`}
+                  aria-label={`${partLabel(r)} ${r.partName} ${why.map((w) => w.text).join(", ")}`}
                   className="si-pop group relative grid w-64 shrink-0 snap-start content-start gap-2 overflow-hidden rounded-2xl border border-line/60 bg-surface p-3 text-left shadow-sm [contain-intrinsic-size:256px_212px] [content-visibility:auto] hover:shadow-lg"
                   style={{ "--d": `${d}ms` } as React.CSSProperties}
                 >
@@ -107,7 +107,7 @@ function RiskCardsImpl({ tab, rows, onOpen }: { tab: Tab; rows: PartRow[]; onOpe
                       )}
                     </span>
                     <span className="grid min-w-0 gap-0.5">
-                      <span className="truncate text-sm font-extrabold text-ink">{r.partA || r.partCode || r.partNo}</span>
+                      <span className="truncate text-sm font-extrabold text-ink">{partLabel(r)}</span>
                       <span className="line-clamp-2 text-[11px] font-semibold leading-snug text-ink-soft">{r.partName}</span>
                       <span className="flex flex-wrap gap-1 pt-0.5">
                         <span className="rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white" style={{ background: c }}>{STATUS_LABEL[r.status]}</span>

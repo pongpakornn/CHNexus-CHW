@@ -5,7 +5,7 @@ import { Loading } from "@/components/layout/Page";
 import { Modal } from "@/components/modals/Modal";
 import { useToast } from "@/components/notifications/Toasts";
 import { stamp } from "@/lib/format";
-import { MOVE_LABEL, STATUS_COLOR, STATUS_LABEL, fetchPart, fmtN, type PartDetail, type PartRow } from "@/lib/stockIntel";
+import { MOVE_LABEL, STATUS_COLOR, STATUS_LABEL, fetchPart, fmtN, partLabel, type PartDetail, type PartRow } from "@/lib/stockIntel";
 
 const Kv = ({ k, v }: { k: string; v: React.ReactNode }) => (
   <div className="rounded-xl bg-surface-2 px-3 py-2">
@@ -33,7 +33,7 @@ export function PartDrawer({ row, from, to, onClose }: { row: PartRow | null; fr
   const d = det && det.key === key ? det.d : null;
   const r = d?.row ?? row;
   return (
-    <Modal open={!!row} onClose={onClose} wide title={r ? `${r.partA || r.partCode} · ${r.stockCode}` : ""}>
+    <Modal open={!!row} onClose={onClose} wide title={r ? `${partLabel(r)} · ${r.stockCode}` : ""}>
       {r && (
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center gap-4">

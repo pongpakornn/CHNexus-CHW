@@ -8,7 +8,7 @@ export type Tab = "health" | "min" | "movement" | "optimization";
 
 export type StockInfo = { stkId: number; code: string; name: string; hasMinMax: boolean; parts: number; scanSince: string | null; inScans: number; outScans: number; coverage: Coverage };
 export type PartRow = {
-  key: string; stkId: number; stockCode: string; partId: number; partCode: string; partA: string; partNo: string; partName: string; customer: string | null; imageUrl: string | null;
+  key: string; stkId: number; stockCode: string; partId: number; partCode: string; partA: string; partB: string | null; partNo: string; partName: string; customer: string | null; imageUrl: string | null;
   qty: number; min: number | null; max: number | null; box: number | null; status: Status;
   inQty: number; outQty: number; lastMoveAt: string | null; daysIdle: number | null; avgDailyOut: number; coverageDays: number | null; move: Move;
   minIncidents: number; minOpenDays: number | null; lastReason: string | null; lastReasonBase: string | null; minMaxDays: number | null; minRecovered: number;
@@ -83,7 +83,7 @@ export const baseRows = (tab: Tab, rows: PartRow[]) => (tab === "min" ? rows.fil
 export function matchSearch(r: PartRow, q: string) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const hay = `${r.partCode} ${r.partA} ${r.partNo} ${r.partName} ${r.stockCode} ${r.customer ?? ""}`.toLowerCase();
+  const hay = `${r.partCode} ${r.partA} ${r.partB ?? ""} ${r.partNo} ${r.partName} ${r.stockCode} ${r.customer ?? ""}`.toLowerCase();
   return words.every((w) => hay.includes(w));
 }
 
@@ -103,4 +103,10 @@ export const fmtDur = (h: number | null | undefined) => {
   if (h === null || h === undefined) return "-";
   const m = Math.round(h * 60);
   return `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h ${m % 60}m`;
+};
+
+// part label on cards / table / drawer: WIP parts keep PRODUCT CODE "-" -> show PART B (same rule as store codeOf)
+export const partLabel = (r: Pick<PartRow, "partA" | "partB" | "partCode" | "partNo">) => {
+  const c = (r.partCode ?? "").trim();
+  return r.partA || ((!c || c === "-") && r.partB ? r.partB : r.partCode) || r.partNo;
 };

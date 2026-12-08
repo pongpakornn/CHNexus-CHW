@@ -16,7 +16,7 @@ export function Checkbox({
 }) {
   const id = useId();
   return (
-    <span className={`inline-flex items-center gap-2.5 text-sm font-bold ${disabled ? "opacity-60" : ""}`}>
+    <span className={`relative inline-flex items-center gap-2.5 text-sm font-bold ${disabled ? "opacity-60" : ""}`}>
       <input id={id} type="checkbox" className="cbx-input sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <label htmlFor={id} className="cbx">
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
