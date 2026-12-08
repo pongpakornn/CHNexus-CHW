@@ -135,7 +135,7 @@ namespace Nexus.Services
                         else { Set("STOCK (BOX)", Num(p.StockBox)); Set("STOCK (PCS)", Num(p.StockPcs)); }
                     }
                     Set("BIN", bin);
-                    Set("SHOW/HIDE", p.IsShow ? 1 : 0);
+                    Set("SHOW/HIDE", 1);   // GetProducts (vw_StockMonitoring) returns only shown rows; p.IsShow is never filled
                     r++;
                     foreach (var c in list.Skip(1))   // Coil ถัดไปของสินค้าเดียวกัน = แถวละ 1 Coil (PRODUCT CODE ซ้ำ)
                     {
