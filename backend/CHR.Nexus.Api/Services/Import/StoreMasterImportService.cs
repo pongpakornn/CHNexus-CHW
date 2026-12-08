@@ -46,6 +46,7 @@ namespace Nexus.Services
         public bool IsNew { get; set; }
         public int PtId { get; set; }
         public string Error { get; set; }
+        public bool PcsSuspect { get; set; }   // Error = BOX guard only -> the user may confirm the file values in the review
         public bool IsValid => string.IsNullOrEmpty(Error);
         public bool HasStockValues => Qty.HasValue || Box.HasValue || Coil.HasValue || Max.HasValue || Min.HasValue || Remark != null;
     }
@@ -401,7 +402,8 @@ namespace Nexus.Services
                 if (LooksLikePcs(x.Max, x.Min, pack))
                 {
                     var bad = x.Max ?? x.Min.Value;
-                    x.Error = $"MAX / MIN ของคลังนี้ต้องกรอกเป็นจำนวนกล่อง (BOX) · {bad:0.##} ดูเหมือนเป็นจำนวนชิ้น (= {bad / pack:0.##} กล่อง x PACK {pack}) · ถ้าเป็นจำนวนกล่องจริง แก้ทีละรายการที่ช่อง MAX / MIN ในตาราง";
+                    x.Error = $"MAX / MIN ของคลังนี้ต้องกรอกเป็นจำนวนกล่อง (BOX) · {bad:0.##} ดูเหมือนเป็นจำนวนชิ้น (= {bad / pack:0.##} กล่อง x PACK {pack}) · ถ้าเป็นจำนวนกล่องจริง กด ยืนยันใช้ ในหน้าตรวจไฟล์";
+                    x.PcsSuspect = x.CoilNo == null;   // coil rows also need the coil checks below, keep them blocked
                 }
             }
 
@@ -498,7 +500,7 @@ namespace Nexus.Services
                 F("REMARK", old?.Remark, x.Remark);
 
                 string key = x.RowNumber.ToString(CultureInfo.InvariantCulture);
-                if (!x.IsValid) { list.Add(new(key, ImportReview.Invalid, label, sub, f, x.Error, null)); continue; }
+                if (!x.IsValid) { list.Add(new(key, ImportReview.Invalid, label, sub, f, x.Error, null, x.PcsSuspect)); continue; }
                 if (x.IsNew) { list.Add(new(key, ImportReview.New, label, sub, f, "สินค้าใหม่ · ลงทะเบียนและเพิ่มเข้าคลัง", null)); continue; }
                 bool addRow = known && !old.InStock;
                 bool changed = addRow || coils > 0 || f.Any(v => !SameValue(v.Old, v.New));
@@ -527,6 +529,17 @@ namespace Nexus.Services
                 string own = (x.CoilOwner ?? x.ContOwner)?.RowNumber.ToString(CultureInfo.InvariantCulture);
                 if (x.IsValid && (skip.Contains(x.RowNumber.ToString(CultureInfo.InvariantCulture)) || (own != null && skip.Contains(own))))
                     x.Error = "ไม่ใช้ (เลือกข้ามในหน้าตรวจไฟล์)";
+            }
+        }
+
+        /// <summary>BOX-guard rows the user confirmed in the review are written with the file values as typed</summary>
+        public static void Confirm(List<StoreMasterRow> rows, IEnumerable<string> keys)
+        {
+            var ok = new HashSet<string>(keys ?? Enumerable.Empty<string>());
+            foreach (var x in rows.Where(r => r.PcsSuspect && ok.Contains(r.RowNumber.ToString(CultureInfo.InvariantCulture))))
+            {
+                x.Error = null;
+                x.PcsSuspect = false;
             }
         }
 

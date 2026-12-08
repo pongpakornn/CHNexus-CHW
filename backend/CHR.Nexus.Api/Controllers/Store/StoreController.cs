@@ -776,6 +776,7 @@ public sealed class StoreController : AppController
         {
             _uploads.Remove(req.Id);
             var rows = (List<StoreMasterRow>)it.State;
+            StoreMasterImportService.Confirm(rows, req.Confirm);
             StoreMasterImportService.Exclude(rows, req.Exclude);
             var noRight = rows.Where(r => r.IsValid).SelectMany(r => r.Stocks).GroupBy(x => x.StkId).Select(g => g.First()).Where(x => !Me.CanImportStock(x)).Select(x => x.Code).ToList();
             if (noRight.Count > 0) return Deny("คุณไม่มีสิทธิ์ Import ข้อมูลเข้าคลัง: " + string.Join(", ", noRight));

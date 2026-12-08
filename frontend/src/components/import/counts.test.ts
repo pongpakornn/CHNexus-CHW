@@ -39,3 +39,15 @@ describe("isReady / countRows edge cases", () => {
     expect(skip).toEqual(["s1", "i1"]);
   });
 });
+
+describe("confirm as typed (row.confirm)", () => {
+  const box: ImportRow = { ...r("b", "INVALID"), confirm: true };
+  it("a confirmable INVALID is ready only once confirmed, never if excluded", () => {
+    expect(isReady(box, [], {}, {}, [])).toBe(false);
+    expect(isReady(box, [], {}, {}, ["b"])).toBe(true);
+    expect(isReady(box, ["b"], {}, {}, ["b"])).toBe(false);
+  });
+  it("a plain INVALID cannot be confirmed", () => {
+    expect(isReady(r("e", "INVALID"), [], {}, {}, ["e"])).toBe(false);
+  });
+});
