@@ -119,5 +119,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - On-screen-only dashboards: wrap the page in `<LiveReveal>` (components/motion/Reveal) -> cards unmount off screen (keep height, 260 px placeholder before first measure) and replay entrance; never make a shared kit export live by default (MFG imports the stock-intel kit). Card-local UI state (CHART/TABLE) must live outside the card or in a keyed store.
 
+- Long dashboard lists: bar kit (stock-intel/IntelCharts) takes opt-in `max` = rows before inner scroll (same wrapper tree always, fade from-surface, role=region); นนท์ wants ~5 rows visible, compact ~40px rows, cards sized to content (grid items-start), popup/table headers = house DarkGray sticky TH.
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
