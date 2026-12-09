@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { TH } from "./IntelPanel";
 import { Loading } from "@/components/layout/Page";
 import { Modal } from "@/components/modals/Modal";
 import { useToast } from "@/components/notifications/Toasts";
@@ -67,10 +68,10 @@ export function PartDrawer({ row, from, to, onClose }: { row: PartRow | null; fr
                 ) : (
                   <div className="max-h-72 overflow-auto rounded-xl border border-line/60">
                     <table className="w-full text-xs font-bold">
-                      <thead className="sticky top-0 bg-surface-2 text-left text-ink-soft"><tr><th className="p-2">DATE</th><th className="p-2">TYPE</th><th className="p-2 text-right">QTY</th><th className="p-2 text-right">BAL</th><th className="p-2">BY</th></tr></thead>
+                      <thead className="text-left"><tr><th className={TH}>DATE</th><th className={TH}>TYPE</th><th className={`${TH} text-right`}>QTY</th><th className={`${TH} text-right`}>BAL</th><th className={TH}>BY</th></tr></thead>
                       <tbody>
                         {d.moves.map((m, i) => (
-                          <tr key={i} className="border-t border-line/40"><td className="p-2 whitespace-nowrap">{stamp(m.at).slice(0, 16)}</td><td className="p-2">{m.type}</td><td className="p-2 text-right tabular-nums">{fmtN(m.qty)}{m.suspect && <span title="สแกนผิดปกติ (น่าจะสแกนบาร์โค้ดลงช่องจำนวน) ไม่นับในกราฟ IN / OUT" className="ml-1 rounded bg-danger/10 px-1 text-[10px] font-extrabold text-danger">SUSPECT</span>}</td><td className="p-2 text-right tabular-nums">{fmtN(m.balance)}</td><td className="p-2">{m.by ?? "-"}</td></tr>
+                          <tr key={i} className="border-t border-line/40"><td className="px-3 py-2 whitespace-nowrap">{stamp(m.at).slice(0, 16)}</td><td className="px-3 py-2">{m.type}</td><td className="px-3 py-2 text-right tabular-nums">{fmtN(m.qty)}{m.suspect && <span title="สแกนผิดปกติ (น่าจะสแกนบาร์โค้ดลงช่องจำนวน) ไม่นับในกราฟ IN / OUT" className="ml-1 rounded bg-danger/10 px-1 text-[10px] font-extrabold text-danger">SUSPECT</span>}</td><td className="px-3 py-2 text-right tabular-nums">{fmtN(m.balance)}</td><td className="px-3 py-2">{m.by ?? "-"}</td></tr>
                         ))}
                       </tbody>
                     </table>
@@ -84,10 +85,10 @@ export function PartDrawer({ row, from, to, onClose }: { row: PartRow | null; fr
                 ) : (
                   <div className="max-h-72 overflow-auto rounded-xl border border-line/60">
                     <table className="w-full text-xs font-bold">
-                      <thead className="sticky top-0 bg-surface-2 text-left text-ink-soft"><tr><th className="p-2">BELOW SINCE</th><th className="p-2">RESOLVED</th><th className="p-2 text-right">DAYS</th><th className="p-2">REASON</th></tr></thead>
+                      <thead className="text-left"><tr><th className={TH}>BELOW SINCE</th><th className={TH}>RESOLVED</th><th className={`${TH} text-right`}>DAYS</th><th className={TH}>REASON</th></tr></thead>
                       <tbody>
                         {d.minHistory.map((h, i) => (
-                          <tr key={i} className="border-t border-line/40"><td className="p-2 whitespace-nowrap">{stamp(h.belowSince).slice(0, 16)}</td><td className="p-2 whitespace-nowrap">{h.resolvedAt ? stamp(h.resolvedAt).slice(0, 16) : "OPEN"}</td><td className="p-2 text-right tabular-nums">{fmtN(h.days, 1)}</td><td className="p-2">{h.reason ?? "-"}</td></tr>
+                          <tr key={i} className="border-t border-line/40"><td className="px-3 py-2 whitespace-nowrap">{stamp(h.belowSince).slice(0, 16)}</td><td className="px-3 py-2 whitespace-nowrap">{h.resolvedAt ? stamp(h.resolvedAt).slice(0, 16) : "OPEN"}</td><td className="px-3 py-2 text-right tabular-nums">{fmtN(h.days, 1)}</td><td className="px-3 py-2">{h.reason ?? "-"}</td></tr>
                         ))}
                       </tbody>
                     </table>

@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EASE } from "@/lib/motion";
 import { fmtN } from "@/lib/stockIntel";
 import { CountUp } from "@/components/motion/Reveal";
@@ -118,18 +118,36 @@ export function Legend({ items }: { items: { label: string; color: string }[] })
   );
 }
 
+/** opt-in inner scroll: caps height at `max` rows (`lgMax` from lg up), thin scrollbar, soft fade while rows hide below. Same tree with or without scroll (no remount); fade is absolute (no layout shift) */
+function Scroll({ max, lgMax, rowH, n, children }: { max?: number; lgMax?: number; rowH: string; n: number; children: React.ReactNode }) {
+  const el = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const check = useCallback(() => { const e = el.current; if (e) setMore(!!max && e.scrollTop + e.clientHeight < e.scrollHeight - 2); }, [max]);
+  useEffect(() => { check(); }, [n, check]);
+  const style = max ? ({ "--mh": `calc(${max} * ${rowH})`, "--mhl": `calc(${lgMax ?? max} * ${rowH})` } as React.CSSProperties) : undefined;
+  return (
+    <div className="relative">
+      <div ref={el} onScroll={check} {...(max ? { role: "region", tabIndex: 0, "aria-label": "scrollable list" } : {})} className={max ? "-mx-1 max-h-[var(--mh)] overflow-y-auto overscroll-contain p-1 outline-none [scrollbar-color:#c4c9e4_transparent] [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-[#2563eb]/40 lg:max-h-[var(--mhl)]" : ""} style={style}>
+        {children}
+      </div>
+      {max ? <div aria-hidden className={`pointer-events-none absolute inset-x-0 bottom-0 h-8 rounded-b-xl bg-gradient-to-t from-surface to-transparent transition-opacity duration-200 ${more ? "opacity-100" : "opacity-0"}`} /> : null}
+    </div>
+  );
+}
+
 // ---------- ranked bars: rank chip + label / value on top, glowing gradient bar below
 
 export type BarItem = { key: string; label: string; value: number; color: string; sub?: string };
 
-function RankBars({ items, onPick, active, empty, unit, subLine }: { items: BarItem[]; onPick?: (k: string) => void; active?: string | null; empty: string; unit: string; subLine: boolean }) {
+function RankBars({ items, onPick, active, empty, unit, subLine, max }: { items: BarItem[]; onPick?: (k: string) => void; active?: string | null; empty: string; unit: string; subLine: boolean; max?: number }) {
   const { tip, show, hide, setBox } = useTip();
-  const max = Math.max(1, ...items.map((i) => i.value));
+  const top = Math.max(1, ...items.map((i) => i.value));
   const total = items.reduce((a, i) => a + i.value, 0);
   if (!items.length || items.every((i) => i.value === 0)) return <NoData text={empty} />;
   return (
     <div ref={setBox} className="relative" onPointerLeave={hide}>
-      <ul className="grid gap-1">
+      <Scroll max={max} rowH="2.5rem" n={items.length}>
+      <ul className="grid gap-0.5">
         {items.map((i, n) => {
           const on = active === i.key;
           return (
@@ -141,20 +159,20 @@ function RankBars({ items, onPick, active, empty, unit, subLine }: { items: BarI
                 onPointerMove={(e) => show(e, <><div className="mb-1 text-ink">{i.label}</div>{subLine && i.sub && <div className="mb-1 max-w-56 truncate text-ink-soft">{i.sub}</div>}<TipRow color={i.color} label={subLine ? unit : i.sub ?? unit} value={fmtN(i.value)} /><TipRow label="SHARE" value={`${pct(i.value, total)}%`} /></>)}
                 aria-label={`${i.label} ${fmtN(i.value)}`}
                 aria-pressed={onPick ? on : undefined}
-                className={`group grid w-full gap-1.5 rounded-xl px-2.5 py-2 text-left transition-colors duration-200 ${onPick ? "hover:bg-[#f3f6fd]" : "cursor-default"} ${on ? "bg-[#eef3fd] ring-1 ring-[#2563eb]/40" : ""}`}
+                className={`group grid w-full gap-1 rounded-lg px-2 py-1.5 text-left transition-colors duration-200 ${onPick ? "hover:bg-[#f3f6fd]" : "cursor-default"} ${on ? "bg-[#eef3fd] ring-1 ring-[#2563eb]/40" : ""}`}
               >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-lg text-[10.5px] font-extrabold text-white shadow-sm" style={{ background: `linear-gradient(145deg, ${lighten(i.color, 70)}, ${i.color})` }}>{n + 1}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-extrabold text-ink">{i.label}</span>
-                    {subLine && i.sub && <span className="block truncate text-[10.5px] font-semibold text-ink-soft">{i.sub}</span>}
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="grid size-5 shrink-0 place-items-center rounded-md text-[10px] font-extrabold text-white shadow-sm" style={{ background: `linear-gradient(145deg, ${lighten(i.color, 70)}, ${i.color})` }}>{n + 1}</span>
+                  <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                    <span className="truncate text-xs font-extrabold text-ink">{i.label}</span>
+                    {subLine && i.sub && <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold text-ink-soft">{i.sub}</span>}
                   </span>
                   <span className="shrink-0 text-right text-xs font-extrabold tabular-nums text-ink">
-                    {short(i.value)} <span className="font-semibold text-ink-soft">{pct(i.value, total)}%</span>
+                    {short(i.value)} <span className="inline-block w-9 font-semibold text-ink-soft">{pct(i.value, total)}%</span>
                   </span>
                 </span>
-                <span className="relative block h-2 rounded-full bg-[#eef1f8]">
-                  <span className="si-w absolute inset-y-0 left-0 block" style={{ width: `${Math.max(1.5, (i.value / max) * 100)}%` }}>
+                <span className="relative block h-1.5 rounded-full bg-[#eef1f8]">
+                  <span className="si-w absolute inset-y-0 left-0 block" style={{ width: `${Math.max(1.5, (i.value / top) * 100)}%` }}>
                     <span className="si-bar si-shine block size-full rounded-full" style={{ ...ms(80 + n * 55), background: `linear-gradient(90deg, ${lighten(i.color, 45)}, ${i.color})` }} />
                   </span>
                 </span>
@@ -163,16 +181,17 @@ function RankBars({ items, onPick, active, empty, unit, subLine }: { items: BarI
           );
         })}
       </ul>
+      </Scroll>
       <Tip tip={tip} />
     </div>
   );
 }
-export function BarList({ items, onPick, active, empty = "ไม่มีข้อมูล" }: { items: BarItem[]; onPick?: (k: string) => void; active?: string | null; empty?: string }) {
-  return <RankBars items={items} onPick={onPick} active={active} empty={empty} unit="VALUE" subLine={false} />;
+export function BarList({ items, onPick, active, empty = "ไม่มีข้อมูล", max }: { items: BarItem[]; onPick?: (k: string) => void; active?: string | null; empty?: string; max?: number }) {
+  return <RankBars items={items} onPick={onPick} active={active} empty={empty} unit="VALUE" subLine={false} max={max} />;
 }
 /** top-N parts: like BarList, with the part name on a second line */
-export function Lollipop({ items, onPick, empty = "ไม่มีข้อมูล", unit = "QTY" }: { items: BarItem[]; onPick?: (k: string) => void; empty?: string; unit?: string }) {
-  return <RankBars items={items} onPick={onPick} empty={empty} unit={unit} subLine />;
+export function Lollipop({ items, onPick, empty = "ไม่มีข้อมูล", unit = "QTY", max }: { items: BarItem[]; onPick?: (k: string) => void; empty?: string; unit?: string; max?: number }) {
+  return <RankBars items={items} onPick={onPick} empty={empty} unit={unit} subLine max={max} />;
 }
 
 // ---------- 100% stacked rows (one per warehouse): label + total on top, slim segmented bar, counts below
@@ -233,7 +252,7 @@ export function StackBars({ rows, onPick, active }: { rows: StackRow[]; onPick?:
 
 export type Slice = { key: string; label: string; value: number; color: string };
 
-export function Donut({ slices, onPick, active, title = "TOTAL", unit = "" }: { slices: Slice[]; onPick?: (k: string) => void; active?: string | null; title?: string; unit?: string }) {
+export function Donut({ slices, onPick, active, title = "TOTAL", unit = "", compact = false }: { slices: Slice[]; onPick?: (k: string) => void; active?: string | null; title?: string; unit?: string; compact?: boolean }) {
   const [hov, setHov] = useState<string | null>(null);
   const total = slices.reduce((a, s) => a + s.value, 0);
   if (!total) return <NoData />;
@@ -242,7 +261,7 @@ export function Donut({ slices, onPick, active, title = "TOTAL", unit = "" }: { 
   const focus = slices.find((s) => s.key === (hov ?? active));
   return (
     <div className="my-auto flex w-full flex-wrap items-center justify-center gap-x-8 gap-y-5">
-      <div className="relative size-44 shrink-0 sm:size-52 2xl:size-56">
+      <div className={`relative shrink-0 ${compact ? "size-36 sm:size-40" : "size-44 sm:size-52 2xl:size-56"}`}>
         <svg viewBox="0 0 120 120" className="size-full overflow-visible" role="img" aria-label={`${title} ${fmtN(total)}`}>
           <circle cx={60} cy={60} r={46} fill="none" stroke="#eef1f8" strokeWidth={18} />
           <g transform="rotate(-90 60 60)">
@@ -678,12 +697,12 @@ export function Treemap({ items, onPick, active, height = 260, riskLabel = "AT R
 // ---------- paired bars per part (two measures side by side, replaces the bubble scatter)
 
 export type PairRow = { key: string; label: string; sub?: string; a: number; b: number; flag?: string; color?: string };
-export function PairBars({ rows, aLabel, bLabel, aColor = "#2563eb", bColor = "#ec4899", bDigits = 1, onPick, empty = "ไม่มีข้อมูล" }: { rows: PairRow[]; aLabel: string; bLabel: string; aColor?: string; bColor?: string; bDigits?: number; onPick?: (k: string) => void; empty?: string }) {
+export function PairBars({ rows, aLabel, bLabel, aColor = "#2563eb", bColor = "#ec4899", bDigits = 1, onPick, empty = "ไม่มีข้อมูล", max }: { rows: PairRow[]; aLabel: string; bLabel: string; aColor?: string; bColor?: string; bDigits?: number; onPick?: (k: string) => void; empty?: string; max?: number }) {
   const { tip, show, hide, setBox } = useTip();
   if (!rows.length) return <NoData text={empty} />;
   const ma = Math.max(1, ...rows.map((r) => r.a)), mb = Math.max(1, ...rows.map((r) => r.b));
   const bar = (v: number, m: number, c: string, d: number) => (
-    <span className="relative block h-2 rounded-full bg-[#eef1f8]">
+    <span className="relative block h-1.5 rounded-full bg-[#eef1f8]">
       <span className="si-w absolute inset-y-0 left-0 block" style={{ width: `${Math.max(2, (v / m) * 100)}%` }}>
         <span className="si-bar block size-full rounded-full" style={{ ...ms(d), background: `linear-gradient(90deg, ${lighten(c, 45)}, ${c})`, boxShadow: `0 3px 10px -4px ${c}` }} />
       </span>
@@ -692,7 +711,8 @@ export function PairBars({ rows, aLabel, bLabel, aColor = "#2563eb", bColor = "#
   return (
     <div ref={setBox} className="relative grid gap-2" onPointerLeave={hide}>
       <Legend items={[{ label: aLabel, color: aColor }, { label: bLabel, color: bColor }]} />
-      <ul className="grid gap-1 lg:grid-cols-2 lg:gap-x-6">
+      <Scroll max={max && max * 2} lgMax={max} rowH="2.9rem" n={rows.length}>
+      <ul className="grid gap-0.5 lg:grid-cols-2 lg:gap-x-6">
         {rows.map((r, n) => (
           <li key={r.key}>
             <button
@@ -701,7 +721,7 @@ export function PairBars({ rows, aLabel, bLabel, aColor = "#2563eb", bColor = "#
               onClick={() => onPick?.(r.key)}
               onPointerMove={(e) => show(e, <><div className="mb-1 text-ink">{r.label}</div>{r.sub && <div className="mb-1 max-w-56 truncate text-ink-soft">{r.sub}</div>}<TipRow color={aColor} label={aLabel} value={fmtN(r.a)} /><TipRow color={bColor} label={bLabel} value={fmtN(r.b, bDigits)} />{r.flag && <TipRow label="STATUS" value={r.flag} />}</>)}
               aria-label={`${r.label} ${aLabel} ${r.a} ${bLabel} ${r.b}`}
-              className="grid w-full grid-cols-[minmax(0,40%)_1fr] items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors duration-200 hover:bg-[#f3f6fd]"
+              className="grid w-full grid-cols-[minmax(0,40%)_1fr] items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors duration-200 hover:bg-[#f3f6fd]"
             >
               <span className="flex min-w-0 items-center gap-2">
                 <span className="size-2 shrink-0 rounded-full" style={{ background: r.color ?? aColor }} />
@@ -721,6 +741,7 @@ export function PairBars({ rows, aLabel, bLabel, aColor = "#2563eb", bColor = "#
           </li>
         ))}
       </ul>
+      </Scroll>
       <Tip tip={tip} />
     </div>
   );
@@ -729,12 +750,14 @@ export function PairBars({ rows, aLabel, bLabel, aColor = "#2563eb", bColor = "#
 // ---------- bullet rows: MIN..MAX band, qty bar, MIN marker
 
 export type BulletRow = { key: string; label: string; sub?: string; qty: number; min: number; max: number; color: string };
-export function Bullets({ rows, onPick, empty = "ไม่มีข้อมูล" }: { rows: BulletRow[]; onPick?: (k: string) => void; empty?: string }) {
+export function Bullets({ rows, onPick, empty = "ไม่มีข้อมูล", max }: { rows: BulletRow[]; onPick?: (k: string) => void; empty?: string; max?: number }) {
   const { tip, show, hide, setBox } = useTip();
   if (!rows.length) return <NoData text={empty} />;
   return (
     <div ref={setBox} className="relative grid gap-1.5" onPointerLeave={hide}>
       <Legend items={[{ label: "QTY", color: "#ef4444" }, { label: "MIN – MAX", color: "#bbf7d0" }, { label: "MIN", color: "#1f2350" }]} />
+      <Scroll max={max} rowH="2.9rem" n={rows.length}>
+      <div className="grid gap-1.5">
       {rows.map((r, i) => {
         const top = Math.max(1, r.max, r.min, r.qty) * 1.1;
         return (
@@ -745,13 +768,13 @@ export function Bullets({ rows, onPick, empty = "ไม่มีข้อมู�
             onClick={() => onPick?.(r.key)}
             onPointerMove={(e) => show(e, <><div className="mb-1 text-ink">{r.label}</div>{r.sub && <div className="mb-1 max-w-56 truncate text-ink-soft">{r.sub}</div>}<TipRow color={r.color} label="QTY" value={fmtN(r.qty)} /><TipRow label="MIN" value={fmtN(r.min)} /><TipRow label="MAX" value={fmtN(r.max)} /></>)}
             aria-label={`${r.label} qty ${fmtN(r.qty)} min ${fmtN(r.min)} max ${fmtN(r.max)}`}
-            className="grid grid-cols-[minmax(80px,32%)_1fr_auto] items-center gap-3 rounded-xl px-2.5 py-1.5 text-left text-xs font-bold transition-colors duration-200 hover:bg-[#f3f6fd]"
+            className="grid grid-cols-[minmax(80px,32%)_1fr_auto] items-center gap-3 rounded-lg px-2 py-1 text-left text-xs font-bold transition-colors duration-200 hover:bg-[#f3f6fd]"
           >
             <span className="min-w-0">
               <span className="block truncate font-extrabold text-ink">{r.label}</span>
               {r.sub && <span className="block truncate text-[10.5px] font-semibold text-ink-soft">{r.sub}</span>}
             </span>
-            <span className="relative h-5 rounded-lg bg-[#f3f4fa]">
+            <span className="relative h-4 rounded-md bg-[#f3f4fa]">
               <span className="si-fade absolute inset-y-0 rounded-lg" style={{ ...ms(100 + i * 50), left: `${(r.min / top) * 100}%`, width: `${(Math.max(0, r.max - r.min) / top) * 100}%`, background: "color-mix(in srgb, #22c55e 22%, transparent)" }} />
               <span className="si-w absolute left-0 top-1/2 block h-2 -translate-y-1/2" style={{ width: `${Math.max(1, (r.qty / top) * 100)}%` }}>
                 <span className="si-bar block size-full rounded-full" style={{ ...ms(150 + i * 55), background: r.color, boxShadow: `0 3px 10px -3px ${r.color}` }} />
@@ -762,6 +785,8 @@ export function Bullets({ rows, onPick, empty = "ไม่มีข้อมู�
           </button>
         );
       })}
+      </div>
+      </Scroll>
       <Tip tip={tip} />
     </div>
   );

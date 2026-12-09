@@ -49,15 +49,18 @@ export function Panel({
   );
 }
 
+/** house DarkGray table header (same gradient as .data-table th), sticky */
+export const TH = "sticky top-0 z-10 whitespace-nowrap bg-[linear-gradient(180deg,#55515e,#3f3c47)] px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider text-white shadow-[inset_0_-2px_0_var(--accent)]";
+
 function MiniTable({ t }: { t: PanelTable }) {
   if (!t.rows.length) return <div className="py-10 text-center text-sm font-semibold text-ink-soft">ไม่มีข้อมูล</div>;
   return (
     <div className="max-h-[340px] overflow-auto">
       <table className="w-full min-w-[320px] border-collapse text-sm tabular-nums">
-        <thead className="sticky top-0 bg-surface">
-          <tr className="text-[11px] uppercase tracking-wider text-ink-soft">
+        <thead>
+          <tr>
             {t.head.map((h, i) => (
-              <th key={h} className={`border-b border-line px-3 py-2 font-bold ${i ? "text-right" : "text-left"}`}>{h}</th>
+              <th key={h} className={`${TH} ${i ? "text-right" : "text-left"}`}>{h}</th>
             ))}
           </tr>
         </thead>
