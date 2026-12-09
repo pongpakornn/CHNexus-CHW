@@ -46,12 +46,33 @@ const SUB_ROWS: [string, string][] = [
 ];
 const SUB_DEFAULT = SUB_ROWS.map(([k]) => k);
 // MANAGE STOCK menus (script 131) · coil = works on the Coil register / Coil log -> only for stocks with STOCK (COIL)
-const MANAGE_MENUS: { key: string; label: string; coil: boolean }[] = [
-  { key: "ADD", label: "ADD MASTER COIL", coil: true },
-  { key: "ADJUST", label: "ADJUST STOCK (EDIT / TRANSFER / ADJUST)", coil: true },
-  { key: "HIDE", label: "HIDE PRODUCT", coil: false },
-  { key: "HISTORY", label: "HISTORY", coil: true },
+const MANAGE_GROUPS: { title: string; coil: boolean; hint: string; menus: { key: string; label: string }[] }[] = [
+  {
+    title: "COIL (STORE-MAT / STORE-PANTA)",
+    coil: true,
+    hint: "ใช้ได้เฉพาะคลังที่เปิด STOCK (COIL)",
+    menus: [
+      { key: "ADD", label: "ADD MASTER COIL" },
+      { key: "ADJUST", label: "ADJUST STOCK (EDIT / TRANSFER / ADJUST)" },
+      { key: "HIDE", label: "HIDE PRODUCT" },
+      { key: "HISTORY", label: "HISTORY" },
+      { key: "PICKLIST", label: "PRINT PICKLIST" },
+    ],
+  },
+  {
+    title: "GENERAL (คลังทั่วไป)",
+    coil: false,
+    hint: "ใช้ได้เฉพาะคลังที่ปิด STOCK (COIL)",
+    menus: [
+      { key: "PACKING", label: "PRINT PACKING" },
+      { key: "HIDE", label: "HIDE PRODUCT" },
+      { key: "HISTORY", label: "HISTORY" },
+    ],
+  },
 ];
+// NULL ManageMenus = default: coil stock ADD / ADJUST / HIDE / HISTORY · other stock none
+const DEFAULT_COIL_MENUS = ["ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST"];
+
 
 const NEW_STOCK: Partial<Stock> = {
   stkId: 0,
@@ -131,7 +152,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
   const supplier = !!(s.inSupplier || s.outSupplier);
   // MANAGE STOCK menus ticked: null = default (coil stock = all · other = none) · the API stores the default back as null
   const coil = cols.includes("COIL");
-  const menusOn = s.manageMenus == null ? (coil ? MANAGE_MENUS.map((m) => m.key) : []) : s.manageMenus.split(",").filter(Boolean);
+  const menusOn = s.manageMenus == null ? (coil ? DEFAULT_COIL_MENUS : []) : s.manageMenus.split(",").filter(Boolean);
   const toggleMenu = (k: string) => set("manageMenus", (menusOn.includes(k) ? menusOn.filter((x) => x !== k) : [...menusOn, k]).join(","));
 
   async function save() {
@@ -403,19 +424,21 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
               <div className="grid gap-2">
                 {check("showManageStock", "แสดงปุ่ม MANAGE STOCK (ผู้มีสิทธิ์ EDIT + APPROVE ของคลังนี้)")}
                 <div className={`grid gap-2 border-l-2 border-line pl-3 sm:grid-cols-2 ${s.showManageStock ? "" : "opacity-50"}`}>
-                  {MANAGE_MENUS.map((m) => (
-                    <Checkbox
-                      variant="round"
-                      key={m.key}
-                      checked={menusOn.includes(m.key) && (coil || !m.coil)}
-                      disabled={!s.showManageStock || (m.coil && !coil)}
-                      onChange={() => toggleMenu(m.key)}
-                      label={m.coil && !coil ? `${m.label} (เฉพาะคลัง COIL)` : m.label}
-                    />
-                  ))}
+                  {MANAGE_GROUPS.map((g) => {
+                    const live = g.coil === coil;
+                    return (
+                      <div key={g.title} className={`grid content-start gap-2 ${live ? "" : "opacity-50"}`}>
+                        <div className="text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">{g.title}</div>
+                        {g.menus.map((m) => (
+                          <Checkbox variant="round" key={m.key} checked={live && menusOn.includes(m.key)} disabled={!s.showManageStock || !live} onChange={() => toggleMenu(m.key)} label={m.label} />
+                        ))}
+                        {!live && <span className="text-[11px] font-semibold text-ink-soft">{g.hint}</span>}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>,
-              coil ? "เลือกเมนูที่คลังนี้ใช้" : "คลังที่ไม่นับ COIL ใช้ได้เฉพาะ HIDE",
+              coil ? "คลัง COIL ใช้กลุ่ม COIL" : "คลังทั่วไปใช้กลุ่ม GENERAL",
             )}
           </div>,
         )}

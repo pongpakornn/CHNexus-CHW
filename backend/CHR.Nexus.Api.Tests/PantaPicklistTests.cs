@@ -90,4 +90,24 @@ public class PantaPicklistTests
         Assert.True(Fmt().TryParse(card, out var c11, out _));
         Assert.Equal(BarcodeFormatModel.NormalizeName(c2[0]), BarcodeFormatModel.NormalizeName(c11[0]));
     }
+
+    // MANAGE STOCK > PICKLIST on STORE-MAT: a coil without LabelName carries its own MAT part name (Nexus.Parts.Description);
+    // Picklist-Panta reads it back and ScanService.GetPartByName step 1 (NormalizeName equal) finds that same part
+    [Theory]
+    [InlineData("SGACE,45/45 1.0x1219xC")]
+    [InlineData("SCGA270C-45 1.000 X 1320.00 X COIL")]
+    [InlineData("  SPCC-SD 0.80 X 22.00 X COIL ")]
+    public void Mat_card_without_label_round_trips_to_its_own_part_name(string matDescription)
+    {
+        var v = Card("");
+        v["NAME"] = CHR.Nexus.Api.Controllers.StoreController.PantaName(null, matDescription);
+        string qr = PantaQr.Text(v, PantaQr.DefaultFields, ";");
+        Assert.True(Fmt().TryParse(qr, out var codes, out var qty));
+        Assert.Equal(BarcodeFormatModel.NormalizeName(matDescription), BarcodeFormatModel.NormalizeName(codes[0]));
+        Assert.Equal(729m, qty);
+    }
+
+    [Fact]
+    public void Label_name_wins_over_part_name() =>
+        Assert.Equal("SCGA270C-45 1.000 X 130.00 X COIL", CHR.Nexus.Api.Controllers.StoreController.PantaName(" SCGA270C-45 1.000 X 130.00 X COIL ", "MAT PART"));
 }

@@ -16,7 +16,7 @@ const KEY = "nexus.manageCorner";
 const EVT = "nexus-manage-corner";
 const CORNERS: Corner[] = ["tl", "tr", "bl", "br"];
 
-type Item = { key: "ADD" | "ADJUST" | "HISTORY" | "HIDE"; title: string; detail: string; color: string; icon: React.ReactNode };
+type Item = { key: "ADD" | "ADJUST" | "HISTORY" | "HIDE" | "PICKLIST" | "PACKING"; title: string; detail: string; color: string; icon: React.ReactNode };
 const R = 92; // รัศมีที่ปุ่มกางออก (เท่าเมนู 3 รายการของ MIN REPORT)
 
 function readCorner(): Corner {
@@ -49,7 +49,7 @@ function subscribeSize(cb: () => void) {
 const sizeNow = () => `${document.documentElement.clientWidth}x${document.documentElement.clientHeight}`;
 
 // menus = the menus this stock uses (EDIT STOCK > MANAGE STOCK, script 131) - the others are not shown (the API rejects them too)
-export function ManageDock({ stockCode, menus, mode, onPick, onHistory }: { stockCode: string; menus: string[]; mode: ManageMode; onPick: (m: "ADD" | "ADJUST" | "HIDE") => void; onHistory: () => void }) {
+export function ManageDock({ stockCode, menus, mode, onPick, onHistory }: { stockCode: string; menus: string[]; mode: ManageMode; onPick: (m: "ADD" | "ADJUST" | "HIDE" | "PICKLIST" | "PACKING") => void; onHistory: () => void }) {
   const corner = useSyncExternalStore(subscribeCorner, readCorner, () => "br" as Corner);
   const profile = useBubbleCorner();
   const size = useSyncExternalStore(subscribeSize, sizeNow, () => "0x0");
@@ -80,7 +80,7 @@ export function ManageDock({ stockCode, menus, mode, onPick, onHistory }: { stoc
 
   if (!w) return null;
   const on = mode !== "";
-  const label = mode === "ADD" ? "ADD MASTER COIL" : mode === "ADJUST" ? "ADJUST STOCK" : mode === "HIDE" ? "HIDE PRODUCT" : "MANAGE STOCK";
+  const label = mode === "ADD" ? "ADD MASTER COIL" : mode === "ADJUST" ? "ADJUST STOCK" : mode === "HIDE" ? "HIDE PRODUCT" : mode === "PICKLIST" ? "PRINT PICKLIST" : mode === "PACKING" ? "PRINT PACKING" : "MANAGE STOCK";
   const top = corner[0] === "t";
   const right = corner[1] === "r";
   // มุมเดียวกับวงกลมโปรไฟล์ = ซ้อนถัดไป (มุมบน = ใต้โปรไฟล์ · มุมล่าง = เหนือโปรไฟล์)
@@ -126,6 +126,20 @@ export function ManageDock({ stockCode, menus, mode, onPick, onHistory }: { stoc
       color: "#64748b",
       icon: <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-3 4M6.2 6.2C3.9 7.6 2.5 10 2 12c1 2.5 5 7 10 7a9.8 9.8 0 0 0 5.8-1.8M9.9 9.9a3 3 0 0 0 4.2 4.2" />,
     },
+    {
+      key: "PICKLIST",
+      title: "PRINT PICKLIST",
+      detail: `ติ๊กเลือก MASTER COIL / NUMBER COIL ในแถว Coil แล้วพิมพ์ป้าย PICKLIST PANTA ของคลัง ${stockCode}`,
+      color: "#0891b2",
+      icon: <path d="M7 8V4h10v4M7 17H5a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z" />,
+    },
+    {
+      key: "PACKING",
+      title: "PRINT PACKING",
+      detail: `ติ๊กเลือกสินค้าแล้วพิมพ์ป้ายแพ็ค (QR + PART A / B + จำนวนต่อแพ็ค) ของคลัง ${stockCode}`,
+      color: "#0d9488",
+      icon: <path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5" />,
+    },
   ];
   const items = all.filter((it) => menus.includes(it.key));
   // กางเข้าหากลางจอ: มุมขวาล่าง = ขึ้น → ซ้าย · ซ้ายล่าง = ขึ้น → ขวา · ขวาบน = ลง → ซ้าย · ซ้ายบน = ลง → ขวา (90°)
@@ -133,7 +147,8 @@ export function ManageDock({ stockCode, menus, mode, onPick, onHistory }: { stoc
   const at = (i: number) => {
     const deg = base + (items.length > 1 ? (90 * i) / (items.length - 1) : 45);   // 1 menu = middle of the arc
     const rad = (deg * Math.PI) / 180;
-    return { dx: Math.round(Math.cos(rad) * R), dy: Math.round(-Math.sin(rad) * R) };
+    const r = items.length > 1 ? Math.max(R, Math.ceil(56 / (2 * Math.sin(Math.PI / 4 / (items.length - 1))))) : R; // 50px buttons never overlap (4-5 menus need a wider arc)
+    return { dx: Math.round(Math.cos(rad) * r), dy: Math.round(-Math.sin(rad) * r) };
   };
 
   // กด = เปิดรายการ (เลือกอยู่ = เลิกใช้งาน) · ลาก = ย้ายมุม (ปล่อยแล้วเข้ามุมที่ใกล้ที่สุด)

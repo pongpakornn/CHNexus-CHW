@@ -104,10 +104,25 @@ public sealed class CoilManageController : AppController
     [HttpGet("history")]
     public IActionResult History(int stkId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] string key)
     {
+        if (_stocks.GetStock(stkId) is { CountCoil: false } g) return GeneralHistory(g, from, to);
         var (s, err) = Allowed(stkId, "HISTORY");
         if (err != null) return err;
         DateTime f = (from ?? DateTime.Today).Date, t = (to ?? DateTime.Today).Date;
         if (t < f) (f, t) = (t, f);
         return Ok(new { hasLog = DbSchema.HasCoilManageLog, rows = CoilManageService.History(s.StkId, f, t, key) });
+    }
+
+    // 🕘 HISTORY of a stock that does not count coils: HIDE / SHOW + scan IN / OUT (newest first, max StoreManageHistoryService.Limit)
+    //   right = EDIT + APPROVE of the stock (same as MANAGE STOCK > HIDE) + the stock has HISTORY on
+    private IActionResult GeneralHistory(StockModel s, DateTime? from, DateTime? to)
+    {
+        if (Me?.CanViewStore != true) return Deny();
+        if (!Me.CanViewStock(s)) return Deny("คุณไม่มีสิทธิ์ดูคลังนี้");
+        if (s.IsLiveView) return Fail(StockModel.LiveViewMessage);
+        if (!Me.CanEditStockQty(s)) return Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK ของคลัง {s.Code}\n(ต้องมี EDIT + APPROVE ของคลังนี้ที่หน้ากำหนดสิทธิ์)");
+        if (!s.ManageAllows("HISTORY")) return Deny($"คลัง {s.Code} ไม่ได้เปิดเมนู MANAGE STOCK > HISTORY\n(ตั้งค่าได้ที่ EDIT STOCK > MANAGE STOCK)");
+        DateTime f = (from ?? DateTime.Today).Date, t = (to ?? DateTime.Today).Date;
+        if (t < f) (f, t) = (t, f);
+        return Run(() => Ok(new { rows = StoreManageHistoryService.Rows(s, f, t), limit = StoreManageHistoryService.Limit }), "โหลดประวัติไม่สำเร็จ");
     }
 }

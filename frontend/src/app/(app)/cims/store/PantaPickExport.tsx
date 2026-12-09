@@ -24,14 +24,14 @@ const keyOf = (c: Printed) => c.key;
 const card = (c: Printed, o: CardOpts) => <PantaCardView c={c} {...o} />;
 const kg = (w: number | string) => Number(w).toLocaleString(undefined, { maximumFractionDigits: 3 });
 
-export function PantaPickExport({ req, onClose }: { req: PantaReq | null; onClose: () => void }) {
+export function PantaPickExport({ req, onClose, startAt = 1 }: { req: PantaReq | null; onClose: () => void; startAt?: 1 | 2 }) {
   // remount per request so the ticks / step start fresh
-  return req ? <Inner key={req.items.map((i) => i.key).join("|")} req={req} onClose={onClose} /> : null;
+  return req ? <Inner key={req.items.map((i) => i.key).join("|")} req={req} onClose={onClose} startAt={startAt} /> : null;
 }
 
-function Inner({ req, onClose }: { req: PantaReq; onClose: () => void }) {
+function Inner({ req, onClose, startAt }: { req: PantaReq; onClose: () => void; startAt: 1 | 2 }) {
   const toast = useToast();
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2>(startAt);
   const [on, setOn] = useState<Set<string>>(() => new Set(req.tickAll === false ? [] : req.items.map((i) => i.key)));
   const [q, setQ] = useState("");
   const [layout, setLayout] = useState<Layout>(() => {

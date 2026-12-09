@@ -765,30 +765,131 @@ public sealed class StoreController : AppController
         if (s == null) return deny;
         try
         {
-            var parts = new ProductControlService().GetInventoryForQR("", stkId).GroupBy(p => p.PtId).ToDictionary(g => g.Key, g => g.First());
-            List<ProductControlModel> all = null;
-            var lay = new ProductControlLayoutService().Get(stkId);
-            string today = DateTime.Now.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
-            string T(string v) => string.IsNullOrWhiteSpace(v) || v.Trim() == "-" ? "" : v.Trim();
-            var cards = new List<object>(); var skipped = new List<string>();
-            foreach (var c in PentaStockImportService.LoadCoils().Where(c => c.StockId == stkId && c.Status == "IN" && c.WeightKG > 0).OrderBy(c => c.MotherCoil == "" ? c.CoilNo : c.MotherCoil).ThenBy(c => c.CoilNo))
-            {
-                var p = parts.TryGetValue(c.PartId, out var hit) ? hit : (all ??= new ProductControlService().GetInventoryForQR("", null)).FirstOrDefault(x => x.PtId == c.PartId);
-                string mother = c.MotherCoil == "" ? c.CoilNo.Trim() : c.MotherCoil.Trim();
-                string coilNo = string.Equals(c.CoilNo.Trim(), mother, StringComparison.OrdinalIgnoreCase) ? "" : c.CoilNo.Trim();   // whole master coil
-                string name = T(p?.PartName), label = T(c.LabelName);
-                // slit coil: Picklist-Panta finds the STORE-MAT slit part only by the Penta spec + size -> no LabelName = no card
-                if (label.Length == 0 && coilNo != "") { skipped.Add($"{c.CoilNo.Trim()}: ยังไม่มีสเปกจาก Penta · IMPORT PENTA STOCK ก่อน"); continue; }
-                var v = new Dictionary<string, string>
-                {
-                    ["CODE"] = T(p?.PartCode ?? c.PartCode), ["NAME"] = label.Length > 0 ? label : name, ["MOTHER"] = mother, ["COILNO"] = coilNo,
-                    ["DATE"] = today, ["COIL"] = "1", ["WEIGHT"] = c.WeightKG.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
-                };
-                cards.Add(new { key = "C" + c.CoilId, ptId = c.PartId, code = v["CODE"], name, master = mother, coilNo, date = today, coil = "1", weight = c.WeightKG, qr = PantaQr.Text(v, lay.PantaFields, lay.PantaSep) });
-            }
+            var picks = PentaStockImportService.LoadCoils().Where(c => c.StockId == stkId && c.Status == "IN" && c.WeightKG > 0)
+                .OrderBy(c => c.MotherCoil == "" ? c.CoilNo : c.MotherCoil).ThenBy(c => c.CoilNo)
+                .Select(c => ("C" + c.CoilId, c, MasterOf(c), NumberOf(c), c.WeightKG));
+            var (cards, skipped) = PantaCards(s, picks);
             return Ok(new { items = cards, skipped });
         }
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล PRINT PICK LIST ไม่สำเร็จ"); }
+    }
+
+    private static string MasterOf(PentaStockImportService.Coil c) => c.MotherCoil == "" ? c.CoilNo.Trim() : c.MotherCoil.Trim();
+    // NUMBER COIL on the card · "" = whole master coil (scanned as 1 Master Coil)
+    private static string NumberOf(PentaStockImportService.Coil c) => string.Equals(c.CoilNo.Trim(), MasterOf(c), StringComparison.OrdinalIgnoreCase) ? "" : c.CoilNo.Trim();
+
+    // NAME in a PICKLIST PANTA card QR: LabelName (Penta spec + size) first, else the part name (Nexus.Parts.Description) -
+    //   on a STORE-MAT coil that is the MAT part's own name, which Picklist-Panta (MatchBy NAME) finds by exact name (PantaPicklistTests)
+    public static string PantaName(string label, string partName) => string.IsNullOrWhiteSpace(label) ? (partName ?? "").Trim() : label.Trim();
+
+    // one PICKLIST PANTA card per pick (key, coil, master, number coil "" = whole master, weight) of a coil stock · read-only
+    //   PICKLIST PANTA stock (STORE-PANTA, not STORE-MAT): a slit coil without LabelName is skipped (its PANTA part name never names the STORE-MAT part)
+    private static (List<object> Cards, List<string> Skipped) PantaCards(StockModel s, IEnumerable<(string Key, PentaStockImportService.Coil C, string Mother, string CoilNo, decimal Weight)> picks)
+    {
+        var parts = new ProductControlService().GetInventoryForQR("", s.StkId).GroupBy(p => p.PtId).ToDictionary(g => g.Key, g => g.First());
+        List<ProductControlModel> all = null;
+        var lay = new ProductControlLayoutService().Get(s.StkId);
+        string today = DateTime.Now.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        string T(string v) => string.IsNullOrWhiteSpace(v) || v.Trim() == "-" ? "" : v.Trim();
+        var cards = new List<object>(); var skipped = new List<string>();
+        foreach (var (key, c, mother, coilNo, weight) in picks)
+        {
+            var p = parts.TryGetValue(c.PartId, out var hit) ? hit : (all ??= new ProductControlService().GetInventoryForQR("", null)).FirstOrDefault(x => x.PtId == c.PartId);
+            string name = T(p?.PartName), label = T(c.LabelName);
+            string shown = coilNo == "" ? mother : coilNo;
+            // STORE-MAT is also PentaPicking, but its own part name already names the STORE-MAT part -> never skip there
+            if (label.Length == 0 && coilNo != "" && s.PentaPicking && !string.Equals(s.Code, "STORE-MAT", StringComparison.OrdinalIgnoreCase)) { skipped.Add($"{shown}: ยังไม่มีสเปกจาก Penta · IMPORT PENTA STOCK ก่อน"); continue; }
+            string qrName = PantaName(label, name);
+            if (qrName.Length == 0) { skipped.Add($"{shown}: สินค้าไม่มีชื่อ (PRODUCT NAME)"); continue; }
+            var v = new Dictionary<string, string>
+            {
+                ["CODE"] = T(p?.PartCode ?? c.PartCode), ["NAME"] = qrName, ["MOTHER"] = mother, ["COILNO"] = coilNo,
+                ["DATE"] = today, ["COIL"] = "1", ["WEIGHT"] = weight.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+            };
+            cards.Add(new { key, ptId = c.PartId, code = v["CODE"], name, master = mother, coilNo, date = today, coil = "1", weight, qr = PantaQr.Text(v, lay.PantaFields, lay.PantaSep) });
+        }
+        return (cards, skipped);
+    }
+
+    // MANAGE STOCK print menus (PICKLIST / PACKING): same right as HIDE = EDIT + APPROVE of the stock + the stock has the menu on
+    private StockModel ManageStock(int stkId, string menu, out IActionResult deny)
+    {
+        deny = null;
+        if (Me?.CanViewStore != true) { deny = Deny(); return null; }
+        var s = VisibleStock(stkId);
+        if (s == null) { deny = Deny("คุณไม่มีสิทธิ์ดูคลังนี้"); return null; }
+        if (s.IsLiveView) { deny = Fail(StockModel.LiveViewMessage); return null; }
+        if (!CanManage(s, menu)) { deny = Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK > {menu} ของคลัง {s.Code} (หรือคลังนี้ไม่ได้เปิดเมนู {menu})"); return null; }
+        return s;
+    }
+
+    public sealed record ManagePicklistRequest(List<int> CoilIds, List<string> Masters);
+
+    // 🖨 MANAGE STOCK > PICKLIST (coil stocks: STORE-PANTA / STORE-MAT): cards of the ticked coils IN this stock · read-only
+    //   (the print itself is logged by the page through /penta/picking/log)
+    //   coilIds = NUMBER COIL rows (card = master + number coil, coil weight) · masters = whole master coil (NUMBER COIL "-", 1 coil,
+    //   weight = master coil row, or the sum of its rows when the master row is gone) · a master and its own coils both ticked = both cards
+    [HttpPost("{stkId:int}/manage/picklist")]
+    public IActionResult ManagePicklist(int stkId, [FromBody] ManagePicklistRequest req)
+    {
+        var s = ManageStock(stkId, "PICKLIST", out var deny);
+        if (s == null) return deny;
+        var ids = (req?.CoilIds ?? new()).Where(i => i > 0).ToHashSet();
+        var masters = (req?.Masters ?? new()).Select(m => (m ?? "").Trim()).Where(m => m.Length > 0 && m != "-").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (ids.Count == 0 && masters.Count == 0) return Fail("กรุณาเลือก Coil ที่ต้องการพิมพ์อย่างน้อย 1 รายการครับ");
+        if (ids.Count + masters.Count > 5000) return Fail("เลือกได้ไม่เกิน 5,000 รายการต่อครั้งครับ");
+        try
+        {
+            var coils = PentaStockImportService.LoadCoils().Where(c => c.StockId == s.StkId && c.Status == "IN" && c.WeightKG > 0).ToList();
+            var picks = coils.Where(c => ids.Contains(c.CoilId)).OrderBy(MasterOf).ThenBy(c => c.CoilNo)
+                .Select(c => ("C" + c.CoilId, c, MasterOf(c), NumberOf(c), c.WeightKG)).ToList();
+            var skipped = new List<string>();
+            if (picks.Count < ids.Count) skipped.Add($"{ids.Count - picks.Count} Coil: ไม่อยู่ในคลัง {s.Code} แล้ว");
+            foreach (var m in masters)
+            {
+                var rows = coils.Where(c => string.Equals(MasterOf(c), m, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (rows.Count == 0) { skipped.Add($"{m}: ไม่พบ Master Coil นี้ในคลัง {s.Code}"); continue; }
+                var head = rows.FirstOrDefault(c => NumberOf(c) == "");
+                // no master row: part of its first row, but never a slit's LabelName (that names the slit size, not the master)
+                picks.Add(("M" + m, head ?? rows[0] with { LabelName = null }, MasterOf(rows[0]), "", head?.WeightKG ?? rows.Sum(c => c.WeightKG)));
+            }
+            var (cards, more) = PantaCards(s, picks);
+            skipped.AddRange(more);
+            return Ok(new { items = cards, skipped });
+        }
+        catch (Exception ex) { return Fail(ex, "โหลดข้อมูล PICKLIST ไม่สำเร็จ"); }
+    }
+
+    public sealed record ManagePackingRequest(List<int> PartIds);
+
+    // 🖨 MANAGE STOCK > PACKING (stocks that do not count coils): box cards of the ticked products of this stock · writes only the log
+    //   qr = PackingQr (CHR box-tag columns, read by Barcode Format StorePacking / StorePackingB - script 151)
+    [HttpPost("{stkId:int}/manage/packing")]
+    public IActionResult ManagePacking(int stkId, [FromBody] ManagePackingRequest req)
+    {
+        var s = ManageStock(stkId, "PACKING", out var deny);
+        if (s == null) return deny;
+        var ids = (req?.PartIds ?? new()).Where(i => i > 0).Distinct().ToList();
+        if (ids.Count == 0) return Fail("กรุณาเลือกสินค้าที่ต้องการพิมพ์อย่างน้อย 1 รายการครับ");
+        if (ids.Count > 5000) return Fail("เลือกได้ไม่เกิน 5,000 รายการต่อครั้งครับ");
+        try
+        {
+            var parts = new ProductControlService().GetInventoryForQR("", s.StkId).GroupBy(p => p.PtId).ToDictionary(g => g.Key, g => g.First());
+            string T(string v) => string.IsNullOrWhiteSpace(v) || v.Trim() == "-" ? "" : v.Trim();
+            var items = new List<object>(); var skipped = new List<string>();
+            int gone = 0;
+            foreach (int id in ids)
+            {
+                if (!parts.TryGetValue(id, out var p)) { gone++; continue; }
+                string qr = PackingQr.Text(p.PartA, p.PartB, p.Customer, p.PackSize);
+                if (qr == null) { skipped.Add($"{(T(p.PartName) is { Length: > 0 } n ? n : T(p.PartCode))}: ไม่มี PART A / PART B ที่ใช้สแกนได้ (ว่าง หรือมีช่องว่างในรหัส)"); continue; }
+                items.Add(new { partId = p.PtId, partA = T(p.PartA), partB = T(p.PartB), model = T(p.Model), customer = T(p.Customer), partNo = T(p.PartNo), name = T(p.PartName), packSize = T(p.PackSize), qr });
+            }
+            if (gone > 0) skipped.Add($"{gone} รายการ: ไม่อยู่ในคลัง {s.Code}");
+            LogService.WriteLog(Uid, "STORE_PRINT_PACKING", $"| Stock: {s.Code} | {items.Count:N0} cards | PartID: {string.Join(",", ids.Take(100))}{(ids.Count > 100 ? " ..." : "")}", s.Code);
+            return Ok(new { items, skipped });
+        }
+        catch (Exception ex) { return Fail(ex, "โหลดข้อมูล PACKING ไม่สำเร็จ"); }
     }
 
     public sealed record PantaPickLogRequest(int Count, string Layout, List<string> Coils);
@@ -797,7 +898,7 @@ public sealed class StoreController : AppController
     [HttpPost("{stkId:int}/penta/picking/log")]
     public IActionResult PentaPickingLog(int stkId, [FromBody] PantaPickLogRequest req)
     {
-        var s = PantaPickStock(stkId, out var deny, import: false);
+        var s = PantaPickStock(stkId, out var deny, import: false) ?? ManageStock(stkId, "PICKLIST", out _);
         if (s == null) return deny;
         string Cut(string v, int n) => v == null ? "" : (v.Length > n ? v[..n] + "..." : v);
         var coils = (req?.Coils ?? new()).Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => Cut(c.Trim(), 40)).ToList();

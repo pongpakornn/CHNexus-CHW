@@ -607,7 +607,7 @@ namespace Nexus.Services
                     cmd.Parameters.AddWithValue("@ccut", (object)f.CodeCut ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("@mstart", string.IsNullOrWhiteSpace(f.MatchStart) ? (object)DBNull.Value : f.MatchStart.Trim());
                     cmd.Parameters.AddWithValue("@mend", string.IsNullOrWhiteSpace(f.MatchEnd) ? (object)DBNull.Value : f.MatchEnd.Trim());
-                    cmd.Parameters.AddWithValue("@mby", f.MatchByName ? "NAME" : "CODE");
+                    cmd.Parameters.AddWithValue("@mby", BarcodeFormatModel.CleanMatchBy(f.MatchBy));   // keep PARTA / PARTB / PCODE ... (was NAME / CODE only: a UI save reset StoreWIP PARTB)
                     cmd.Parameters.AddWithValue("@nfld", string.IsNullOrWhiteSpace(f.NameFields) ? (object)DBNull.Value : f.NameFields.Trim());
                     cmd.Parameters.AddWithValue("@uid", userId);
                     cmd.Parameters.AddWithValue("@cpos", (object)f.CoilNoPos ?? DBNull.Value);
