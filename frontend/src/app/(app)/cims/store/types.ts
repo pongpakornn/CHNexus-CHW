@@ -106,6 +106,9 @@ export const codeOf = (p: Pick<Product, "partCode" | "partB">) => {
   return !/[A-Za-z0-9]/.test(c) && p.partB ? p.partB : p.partCode; // "-", "-." ...
 };
 
+// PRINT PACKING card (POST /store/{stkId}/manage/packing) - qr = the part's SYSTEM QR text
+export type PackCard = { partId: number; partA: string; partB: string; model: string; customer: string; partNo: string; name: string; packSize: string; qr: string };
+
 export type Counts = { total: number; max: number; min: number; noOrder: number } | null;
 
 // สีสถานะ (StatusToColorConverter): ยังไม่ตั้ง MAX-MIN = เทา · ต่ำกว่า MIN = แดง · หมด = แดงเข้ม · เกิน MAX = เขียวแก่ · ปกติ = เขียว

@@ -10,15 +10,20 @@ public class StockManageFlowTests
     private static StockModel Coil(string menus = null) => new() { Code = "STORE-MAT", CountCoil = true, ShowManageStock = true, ManageMenus = menus };
     private static StockModel Plain(string menus = null) => new() { Code = "STORE-WIP", CountCoil = false, ShowManageStock = true, ManageMenus = menus };
 
-    // MAT / PANTA (NULL) = every menu, exactly as before
-    [Fact] public void Coil_stock_null_has_all_menus() => Assert.Equal(StockModel.ManageMenuKeys, Coil().ManageMenusOn);
+    // MAT / PANTA (NULL) = the menus of before (ADD, ADJUST, HIDE, HISTORY) + PICKLIST (moved here from the Excel menu)
+    [Fact] public void Coil_stock_null_has_all_menus() => Assert.Equal(new[] { "ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST" }, Coil().ManageMenusOn);
     // other stocks: nothing until EDIT STOCK turns menus on
     [Fact] public void Plain_stock_null_has_none() => Assert.Empty(Plain().ManageMenusOn);
-    // ADD MASTER COIL (and the coil-only ADJUST / HISTORY) never on a stock that does not count coils
-    [Fact] public void Plain_stock_never_gets_coil_menus() => Assert.Equal(new[] { "HIDE" }, Plain("ADD,ADJUST,HIDE,HISTORY").ManageMenusOn);
+    // ADD MASTER COIL (and the coil-only ADJUST / PICKLIST) never on a stock that does not count coils · HISTORY works for both
+    [Fact] public void Plain_stock_never_gets_coil_menus() => Assert.Equal(new[] { "HIDE", "HISTORY" }, Plain("ADD,ADJUST,HIDE,HISTORY,PICKLIST").ManageMenusOn);
+    // PRINT PACKING only on stocks that do not count coils, PICKLIST only on coil stocks
+    [Fact] public void Packing_is_general_only() => Assert.Equal(new[] { "HIDE", "PACKING" }, Plain("HIDE,PACKING").ManageMenusOn);
+    [Fact] public void Coil_stock_never_gets_packing() => Assert.Equal(new[] { "HISTORY", "PICKLIST" }, Coil("PACKING,HISTORY,PICKLIST").ManageMenusOn);
+    [Fact] public void Coil_default_with_picklist_stays_null() => Assert.Null(StockModel.NormManageMenus("ADD,ADJUST,HIDE,HISTORY,PICKLIST,PACKING", true));
+    [Fact] public void Plain_stock_history_is_stored() => Assert.Equal("HIDE,HISTORY,PACKING", StockModel.NormManageMenus("PICKLIST,PACKING,HISTORY,HIDE", false));
     [Fact] public void Disabled_menu_is_rejected() { var s = Coil("HIDE,HISTORY"); Assert.False(s.ManageAllows("ADD")); Assert.True(s.ManageAllows("HIDE")); }
     [Fact] public void Master_switch_off_closes_everything() { var s = Coil(); s.ShowManageStock = false; Assert.Empty(s.ManageMenusOn); }
-    [Fact] public void Default_list_is_stored_as_null() => Assert.Null(StockModel.NormManageMenus("HISTORY,ADD,HIDE,ADJUST", true));
+    [Fact] public void Default_list_is_stored_as_null() => Assert.Null(StockModel.NormManageMenus("HISTORY,ADD,HIDE,ADJUST,PICKLIST", true));
     [Fact] public void Plain_stock_hide_is_stored() => Assert.Equal("HIDE", StockModel.NormManageMenus("ADD,HIDE", false));
     [Fact] public void Plain_stock_nothing_is_null() => Assert.Null(StockModel.NormManageMenus("ADD", false));
     [Fact] public void Coil_stock_none_is_empty_not_null() => Assert.Equal("", StockModel.NormManageMenus("", true));

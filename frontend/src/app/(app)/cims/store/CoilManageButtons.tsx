@@ -4,7 +4,16 @@ import { RowAction } from "@/components/button-action/RowAction";
 
 // 🧲 ปุ่มของ MANAGE STOCK ที่อยู่ในแถวตาราง / การ์ด (แยกไฟล์ ไม่ให้ TableRows <-> CoilManage อ้างกันวน)
 //   ADD    = ปุ่ม ＋ ที่บรรทัด PD CODE · ADJUST = EDIT / TRANSFER / ADJUST ที่แถว Coil ลูก
-export type ManageMode = "" | "ADD" | "ADJUST" | "HIDE";
+export type ManageMode = "" | "ADD" | "ADJUST" | "HIDE" | "PICKLIST" | "PACKING";
+
+// PICKLIST / PACKING mode: tick box only (the PRINT button is in the sticky ManageBar)
+export function PickBox({ checked, onChange, label, color = "#0891b2" }: { checked: boolean; onChange: () => void; label: string; color?: string }) {
+  return (
+    <span className="inline-flex items-center" onClick={(e) => e.stopPropagation()}>
+      <input type="checkbox" className="size-4 cursor-pointer" style={{ accentColor: color }} checked={checked} onChange={onChange} title={label} aria-label={label} />
+    </span>
+  );
+}
 
 // ปุ่ม ＋ ที่บรรทัด PD CODE
 export function AddCoilButton({ onClick }: { onClick: () => void }) {

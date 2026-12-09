@@ -115,19 +115,24 @@ namespace Nexus.Models
         // script 131: one-stock flow (STORE-OUTS): FlowTo = own code · IN = waiting · OUT = sent · RETURN at the same stock = ready (ends the flow)
         public bool IsSelfFlow => !string.IsNullOrEmpty(FlowTo) && string.Equals(FlowTo, Code, StringComparison.OrdinalIgnoreCase);
 
-        // script 131: MANAGE STOCK menus this stock uses (comma list of ManageMenuKeys) · NULL = as before (coil stock: all · other stock: none)
+        // script 131: MANAGE STOCK menus this stock uses (comma list of ManageMenuKeys) · NULL = as before (coil stock: DefaultCoilMenus · other stock: none)
         public string ManageMenus { get; set; }
-        public static readonly string[] ManageMenuKeys = { "ADD", "ADJUST", "HIDE", "HISTORY" };
-        // work on the Coil register / Coil log only -> never for a stock that does not count coils
-        public static readonly string[] CoilOnlyMenus = { "ADD", "ADJUST", "HISTORY" };
+        public static readonly string[] ManageMenuKeys = { "ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST", "PACKING" };
+        // work on the Coil register only -> never for a stock that does not count coils (HISTORY: coil log on coil stocks, HIDE/SHOW + scans on others)
+        public static readonly string[] CoilOnlyMenus = { "ADD", "ADJUST", "PICKLIST" };
+        // product cards (PRINT PACKING) -> only for stocks that do not count coils
+        public static readonly string[] GeneralOnlyMenus = { "PACKING" };
+        // NULL ManageMenus = as before script 131 (coil stock: these · other stock: none) - PICKLIST on by default (replaced the Excel PRINT PICK LIST of MAT / PANTA)
+        public static readonly string[] DefaultCoilMenus = { "ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST" };
+        private static bool MenuFits(string k, bool countCoil) => countCoil ? !GeneralOnlyMenus.Contains(k) : !CoilOnlyMenus.Contains(k);
         public string[] ManageMenusOn
         {
             get
             {
                 if (!ShowManageStock || IsLiveView) return Array.Empty<string>();
-                var keys = ManageMenus == null ? (CountCoil ? ManageMenuKeys : Array.Empty<string>())
+                var keys = ManageMenus == null ? (CountCoil ? DefaultCoilMenus : Array.Empty<string>())
                     : ManageMenus.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(k => k.ToUpperInvariant());
-                return ManageMenuKeys.Where(k => keys.Contains(k) && (CountCoil || !CoilOnlyMenus.Contains(k))).ToArray();
+                return ManageMenuKeys.Where(k => keys.Contains(k) && MenuFits(k, CountCoil)).ToArray();
             }
         }
         public bool ManageAllows(string menu) => ManageMenusOn.Contains(menu);
@@ -135,8 +140,8 @@ namespace Nexus.Models
         public static string NormManageMenus(string v, bool countCoil)
         {
             if (v == null) return null;
-            var keys = ManageMenuKeys.Where(k => v.Split(',').Any(x => string.Equals(x.Trim(), k, StringComparison.OrdinalIgnoreCase)) && (countCoil || !CoilOnlyMenus.Contains(k))).ToArray();
-            var def = countCoil ? ManageMenuKeys : Array.Empty<string>();
+            var keys = ManageMenuKeys.Where(k => v.Split(',').Any(x => string.Equals(x.Trim(), k, StringComparison.OrdinalIgnoreCase)) && MenuFits(k, countCoil)).ToArray();
+            var def = countCoil ? DefaultCoilMenus : Array.Empty<string>();
             return keys.SequenceEqual(def) ? null : string.Join(",", keys);
         }
         public string[] ShareCodes => string.IsNullOrWhiteSpace(SharePartsFrom) ? System.Array.Empty<string>()

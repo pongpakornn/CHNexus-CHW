@@ -6,7 +6,7 @@ import { StatusLamp } from "./StatusLamp";
 import { FlowButton, FlowChips } from "./FlowStatus";
 import { CoilRemark, masterOf, type CoilRow, type CoilState, type Field, type RowActions, type RowCfg } from "./TableRows";
 import { STATUS_COLOR, cardTone, codeOf, type Product } from "./types";
-import { AddCoilButton, CoilActions, HideButton } from "./CoilManageButtons";
+import { AddCoilButton, CoilActions, HideButton, PickBox } from "./CoilManageButtons";
 
 // 📱 จอมือถือ (กว้าง < 768): แสดงสินค้าเป็นการ์ดแทนตาราง (ไม่ต้องเลื่อนซ้าย-ขวาเพื่อดูยอด)
 const MQ = "(max-width: 767px)";
@@ -167,6 +167,7 @@ export const ProductCard = memo(function ProductCard({ p, no, cfg, labels, coil,
         </div>
         {cfg.manage === "ADD" && <AddCoilButton onClick={() => act.addCoil(p)} />}
         {cfg.manage === "HIDE" && <HideButton busy={cfg.hideBusy === p.partId} picked={cfg.picked.has(p.partId)} onPick={() => act.pick(p)} onClick={() => act.hide(p)} />}
+        {cfg.manage === "PACKING" && <PickBox color="#0d9488" label="SELECT PRODUCT" checked={cfg.picked.has(p.partId)} onChange={() => act.pick(p)} />}
         {cfg.cols.includes("STATUS") && <StatusLamp status={p.stockStatus} size={24} className="shrink-0" />}
       </div>
 
@@ -241,13 +242,15 @@ function MobileCoils({ list, cfg, act }: { list: CoilState; cfg: RowCfg; act: Ro
                 {r.weight} {cfg.unit} · {r.ton} TON
               </div>
             </div>
+            {cfg.manage === "PICKLIST" && <PickBox label="SELECT MASTER COIL" checked={cfg.pickMasters.has(masterOf(r))} onChange={() => act.pickMaster(masterOf(r))} />}
             <span className="mc-coil-n">{r.coilNo}</span>
           </div>
         ) : (
           <div key={r.coilId} className="mc-coil">
             <div className="flex items-center gap-2">
               <span className="mc-no">#{r.no}</span>
-              <span className="min-w-0 break-all text-[14px] font-black text-[#1e2a5a]">{r.coilNo}</span>
+              <span className="min-w-0 flex-1 break-all text-[14px] font-black text-[#1e2a5a]">{r.coilNo}</span>
+              {cfg.manage === "PICKLIST" && <PickBox label="SELECT NUMBER COIL" checked={cfg.pickCoils.has(r.coilId)} onChange={() => act.pickCoil(r)} />}
             </div>
             <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
               {keys.map((k) => (

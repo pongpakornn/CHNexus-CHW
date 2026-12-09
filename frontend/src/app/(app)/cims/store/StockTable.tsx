@@ -14,7 +14,8 @@ import { ShowCards } from "./ShowCards";
 import { StockHeader } from "./StockHeader";
 import { ProductRow, type CoilRow, type CoilState, type RowActions, type RowCfg } from "./TableRows";
 import { CategoryPicker, Pager, SearchField, type Suggestion } from "./Toolbar";
-import { type Counts, type Product, type Stock } from "./types";
+import { type Counts, type PackCard, type Product, type Stock } from "./types";
+import { PackingPrint } from "./PackingPrint";
 import { MinReportMenu } from "./MinReport";
 import { Layout3DButton } from "./Layout3DButton";
 import { ManageDock } from "./ManageDock";
@@ -25,7 +26,7 @@ import { FlowModal, FlowViewSwitch, type FlowView } from "./FlowStatus";
 import { flashKeys } from "@/lib/liveRows";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
-import { AddCoilModal, AdjustCoilModal, EditCoilModal, ManageBar, ManageHistoryModal, type ManageMode } from "./CoilManage";
+import { AddCoilModal, AdjustCoilModal, EditCoilModal, GeneralHistoryModal, ManageBar, ManageHistoryModal, type ManageMode } from "./CoilManage";
 
 type Meta = {
   stock: Stock;
@@ -104,7 +105,11 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const [mCoil, setMCoil] = useState<{ kind: "edit" | "adjust"; row: CoilRow } | null>(null);
   const [mHistory, setMHistory] = useState(false);
   const [hideBusy, setHideBusy] = useState<number | null>(null);
-  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set()); // HIDE mode: ticked PartIDs
+  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set()); // HIDE / PACKING mode: ticked PartIDs
+  const [pickCoils, setPickCoils] = useState<ReadonlySet<number>>(new Set()); // PICKLIST mode: ticked NUMBER COIL rows (CoilID)
+  const [pickMasters, setPickMasters] = useState<ReadonlySet<string>>(new Set()); // PICKLIST mode: ticked MASTER COIL values
+  const [printBusy, setPrintBusy] = useState(false);
+  const [packReq, setPackReq] = useState<{ stkId: number; stockName: string; items: PackCard[] } | null>(null);
   // เปลี่ยนตัวกรอง (การ์ด MAX / MIN / ... / หมวด / ค้นหา): ระหว่างโหลด = ตารางจางลง (out) -> ได้ข้อมูล = แถวทยอยเลื่อนเข้า (in)
   const [swap, setSwap] = useState<"idle" | "out" | "in">("idle");
   // 🔀 coating flow-first stock (COAT): WAIT = still here (รอส่งชุบ) · SENT = out at coating (ส่งชุบแล้ว) - the table flips between the two
@@ -147,6 +152,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const [pentaBusy, setPentaBusy] = useState(false);
   // 🏷 PICKLIST PANTA of ticked / listed review rows: cards come ready from the server
   const [pentaPick, setPentaPick] = useState<PantaReq | null>(null);
+  const [pentaStep, setPentaStep] = useState<1 | 2>(1); // PICKLIST (MANAGE STOCK) opens PantaPickExport at step 2
   const [pickOpen, setPickOpen] = useState(false); // PRINT PICK LIST selection modal
   const [flowPart, setFlowPart] = useState<Product | null>(null); // coating FLOW preview of one part
   const [reprint, setReprint] = useState<PickingReq | null>(null);
@@ -471,7 +477,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
     const mat = mStock.stockType === "MATERIAL" || (!mStock.stockType && mStock.countCoil);
     return {
       cols: mCols,
-      width: mCols.reduce((a, c) => a + (c === "MAXMIN" ? 2 : 1), 0) + (manage === "HIDE" ? 1 : 0),
+      width: mCols.reduce((a, c) => a + (c === "MAXMIN" ? 2 : 1), 0) + (manage === "HIDE" || manage === "PACKING" ? 1 : 0),
       coilKeys: keys,
       coilsOn,
       rowToggle: mat && coilsOn,
@@ -484,10 +490,12 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       coilOpen: mCoil ? { coilId: mCoil.row.coilId, kind: mCoil.kind } : null,
       hideBusy,
       picked,
+      pickCoils,
+      pickMasters,
       flow: mStock.flowTo || mStock.flowFrom ? mStock.code : null,
       flowSelf: !!mStock.isSelfFlow,
     };
-  }, [mStock, mCols, mCoilOrder, mCoilRemark, mCanEdit, mCanQty, selfView, mCoilReg, manage, mCoil, hideBusy, picked]);
+  }, [mStock, mCols, mCoilOrder, mCoilRemark, mCanEdit, mCanQty, selfView, mCoilReg, manage, mCoil, hideBusy, picked, pickCoils, pickMasters]);
 
   // หลังจัดการ Coil: ยอดล่าสุด + Coil ของสินค้านั้นเปิดให้เห็นผลทันที
   const afterManage = useCallback(
@@ -600,6 +608,18 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         setPicked((cur) => {
           const n = new Set(cur);
           if (!n.delete(p.partId)) n.add(p.partId);
+          return n;
+        }),
+      pickCoil: (r) =>
+        setPickCoils((cur) => {
+          const n = new Set(cur);
+          if (!n.delete(r.coilId)) n.add(r.coilId);
+          return n;
+        }),
+      pickMaster: (m) =>
+        setPickMasters((cur) => {
+          const n = new Set(cur);
+          if (!n.delete(m)) n.add(m);
           return n;
         }),
       // HIDE mode: hide this product in this stock (it leaves the list; show it again in Master Data), then reload
@@ -810,20 +830,19 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       icon: "export",
       onClick: () => download(`/store/${stkId}/export`, { key: k, cat, filter, flow: isFlowFirst ? flowView : "" }).catch((e) => toast.show("ERROR", e.message, "error")),
     },
-    {
-      key: "picklist",
-      title: "PRINT PICK LIST",
-      detail: "เลือกรายการในคลังนี้แล้วพิมพ์ป้าย Pick List ใหม่ รูปแบบ QR / Barcode เดียวกับป้ายเดิม สำหรับกล่องที่ป้ายหาย",
-      color: "#0891b2",
-      icon: "print",
-      // PICKLIST PANTA stocks: same table + coil card as PICKLIST PANTA, from the coils IN this stock
-      onClick: !s.pentaPicking
-        ? () => setPickOpen(true)
-        : () =>
-            api<{ items: PantaReq["items"] }>(`/store/${stkId}/penta/picking/stock`)
-              .then((d) => (d.items.length ? setPentaPick({ stkId: Number(stkId), stockName: s.code, items: d.items, tickAll: false }) : toast.show("PRINT PICK LIST", "ไม่มี Coil ในคลังนี้", "warn")))
-              .catch((e) => toast.show("ERROR", (e as Error).message, "error")),
-    },
+    // PICKLIST PANTA stocks print from MANAGE STOCK > PRINT PICKLIST instead
+    ...(s.pentaPicking
+      ? []
+      : ([
+          {
+            key: "picklist",
+            title: "PRINT PICK LIST",
+            detail: "เลือกรายการในคลังนี้แล้วพิมพ์ป้าย Pick List ใหม่ รูปแบบ QR / Barcode เดียวกับป้ายเดิม สำหรับกล่องที่ป้ายหาย",
+            color: "#0891b2",
+            icon: "print",
+            onClick: () => setPickOpen(true),
+          },
+        ] as MenuAction[])),
     ...(meta.canImport
       ? ([
           {
@@ -896,11 +915,36 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
     }
   };
   // เลือกโหมด: กดซ้ำ = ออก · ADJUST = เปิด SHOW COILS ให้เห็นแถว Coil ลูกทันที
+  const clearPicks = () => (setPicked(new Set()), setPickCoils(new Set()), setPickMasters(new Set()));
+  // PRINT (n): PICKLIST -> cards from the ticked master / number coils (PantaPickExport at step 2) · PACKING -> PackingPrint
+  const printSelected = async () => {
+    setPrintBusy(true);
+    try {
+      if (manage === "PICKLIST") {
+        if (!pickCoils.size && !pickMasters.size) return;
+        const d = await api<{ items: PantaReq["items"]; skipped: string[] }>(`/store/${stkId}/manage/picklist`, { method: "POST", body: { coilIds: [...pickCoils], masters: [...pickMasters] } });
+        if (d.skipped.length) toast.show("PICKLIST PANTA", `ข้าม ${d.skipped.length} รายการ\n${d.skipped.slice(0, 8).join("\n")}${d.skipped.length > 8 ? "\n…" : ""}`, "warn");
+        if (d.items.length) {
+          setPentaStep(2);
+          setPentaPick({ stkId: Number(stkId), stockName: s.code, items: d.items });
+        }
+      } else if (manage === "PACKING") {
+        if (!picked.size) return;
+        const d = await api<{ items: PackCard[] }>(`/store/${stkId}/manage/packing`, { method: "POST", body: { partIds: [...picked] } });
+        if (d.items.length) setPackReq({ stkId: Number(stkId), stockName: s.code, items: d.items });
+        else toast.show("PRINT PACKING", "ไม่มีรายการให้พิมพ์", "warn");
+      }
+    } catch (e) {
+      toast.show("ERROR", (e as Error).message, "error");
+    } finally {
+      setPrintBusy(false);
+    }
+  };
   const pickMode = (m: ManageMode) => {
     const next = manage === m ? "" : m;
     setManage(next);
-    setPicked(new Set());
-    if (next === "ADJUST" && coilsOn && !showCoils) toggleShowCoils(true);
+    clearPicks();
+    if ((next === "ADJUST" || next === "PICKLIST") && coilsOn && !showCoils) toggleShowCoils(true);
   };
 
   return (
@@ -986,7 +1030,8 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
                 }}
               />
             )}
-            <PantaPickExport req={pentaPick} onClose={() => setPentaPick(null)} />
+            <PantaPickExport req={pentaPick} startAt={pentaStep} onClose={() => (setPentaPick(null), setPentaStep(1))} />
+            <PackingPrint req={packReq} onClose={() => setPackReq(null)} />
             <PickingExport req={reprint} onClose={() => setReprint(null)} />
             {flowPart && <FlowModal stkId={stkId} part={flowPart} onClose={() => setFlowPart(null)} />}
             {pickOpen && (
@@ -1046,7 +1091,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         </div>
       )}
 
-      <ManageBar mode={manage} onExit={() => (setManage(""), setPicked(new Set()))} picked={picked.size} busy={hideBusy !== null} onHide={hideSelected} />
+      <ManageBar mode={manage} onExit={() => (setManage(""), clearPicks())} picked={manage === "PICKLIST" ? pickCoils.size + pickMasters.size : picked.size} busy={hideBusy !== null || printBusy} onHide={hideSelected} onPrint={printSelected} />
       {/* 🧲 MANAGE STOCK ลอยติดวงกลมโปรไฟล์ (เฉพาะคลังนี้ + ผู้มีสิทธิ์) */}
       {manageAllowed && <ManageDock stockCode={s.code} menus={meta?.manageMenus ?? []} mode={manage} onPick={pickMode} onHistory={() => setMHistory(true)} />}
 
@@ -1092,6 +1137,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
                   ),
                 )}
                 {manage === "HIDE" && <th className="text-center">HIDE</th>}
+                {manage === "PACKING" && <th className="text-center">PACK</th>}
               </tr>
             </thead>
             <tbody ref={bodyRef} data-slide>{body(false)}</tbody>
@@ -1146,7 +1192,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
           }}
         />
       )}
-      {mHistory && <ManageHistoryModal stkId={stkId} stockCode={s.code} onClose={() => setMHistory(false)} />}
+      {mHistory && (s.countCoil ? <ManageHistoryModal stkId={stkId} stockCode={s.code} onClose={() => setMHistory(false)} /> : <GeneralHistoryModal stkId={stkId} stockCode={s.code} onClose={() => setMHistory(false)} />)}
     </PageBody>
   );
 }
