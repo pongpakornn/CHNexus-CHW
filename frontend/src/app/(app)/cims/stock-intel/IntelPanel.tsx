@@ -13,6 +13,8 @@ import { CountUp, Reveal } from "./IntelCharts";
 export type PanelTable = { head: string[]; rows: (string | number | null | undefined)[][] };
 const CARD = "rounded-[22px] border border-[#e2e4f0] bg-surface shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] transition-[box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:shadow-[0_1px_2px_rgb(20_25_60/0.05),0_22px_44px_-22px_rgb(37_99_235/0.35)]";
 
+const VIEWS = new Map<string, ChartView>();
+
 export function Panel({
   icon = "/images/dashboard/chart.png",
   title,
@@ -33,7 +35,10 @@ export function Panel({
   bodyClass?: string;
   children: React.ReactNode;
 }) {
-  const [view, setView] = useState<ChartView>("chart");
+  // remembered per panel: STOCK INTELLIGENCE unmounts cards that leave the screen, the CHART / TABLE choice must survive that
+  const vk = typeof title === "string" ? title : "";
+  const [view, setViewState] = useState<ChartView>(() => VIEWS.get(vk) ?? "chart");
+  const setView = (v: ChartView) => (VIEWS.set(vk, v), setViewState(v));
   return (
     <section className={`flex h-full min-w-0 flex-col overflow-hidden ${CARD} ${className}`}>
       <ChartHeader icon={icon} title={title} subtitle={subtitle} actions={(actions || table) && <>{actions}{table && <ViewSwitch value={view} onChange={setView} />}</>} />
