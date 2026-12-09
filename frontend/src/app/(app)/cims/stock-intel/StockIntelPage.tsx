@@ -446,7 +446,7 @@ export default function StockIntelPage() {
               { b: "OPEN", label: "OPEN PARTS", value: count((r) => BUCKETS.min.OPEN.test(r)), tone: "danger", total: withInc },
               { b: "-", label: "AVG RECOVERY", value: 0, text: fmtDur(min?.avgRecoveryHours), tone: "primary", click: false, hint: "เวลาเฉลี่ยตั้งแต่ต่ำกว่า MIN จนกลับมาเกิน MIN" },
             ])}
-            <div className="grid gap-4 lg:grid-cols-12">
+            <div className="grid items-start gap-4 lg:grid-cols-12">
               <Reveal i={0} className="lg:col-span-8">
                 <Panel icon="/images/dashboard/ic-min.png" title="DAILY INCIDENTS VS RECOVERED" subtitle="ต่ำกว่า MIN ใหม่ เทียบกับ กลับมาเกิน MIN รายวัน" table={tbl(["DAY", "NEW INCIDENTS", "RECOVERED"], days.map((d, i) => [d, dailyInc[i], dailyRec[i]]).filter((r) => (r[1] as number) + (r[2] as number) > 0))}>
                   <AreaChart labels={days} fmtLabel={dd} series={[{ name: "NEW INCIDENTS", color: "#ec4899", values: dailyInc }, { name: "RECOVERED", color: "#2563eb", values: dailyRec }]} empty="ยังไม่มีเหตุการณ์ต่ำกว่า MIN ในช่วงนี้" />
@@ -465,17 +465,17 @@ export default function StockIntelPage() {
               </Reveal>
               <Reveal i={0} className="lg:col-span-6">
                 <Panel icon="/images/dashboard/chart.png" title="ROOT CAUSE" subtitle="เหตุผลที่บันทึกใน MIN REPORT · กดเพื่อกรอง" table={tbl(["REASON", "REPORTS"], (min?.reasons ?? []).map((x) => [x.reason, x.count]))}>
-                  <BarList items={(min?.reasons ?? []).map((x, i) => ({ key: x.reason, label: x.reason, value: x.count, color: pal(i), sub: "REPORTS" }))} active={tab === "min" ? reason : null} onPick={(k) => focusTable("min", null, null, k)} empty="ยังไม่มีเหตุผลที่บันทึกในช่วงนี้" />
+                  <BarList items={(min?.reasons ?? []).map((x, i) => ({ key: x.reason, label: x.reason, value: x.count, color: pal(i), sub: "REPORTS" }))} max={5} active={tab === "min" ? reason : null} onPick={(k) => focusTable("min", null, null, k)} empty="ยังไม่มีเหตุผลที่บันทึกในช่วงนี้" />
                 </Panel>
               </Reveal>
               <Reveal i={1} className="lg:col-span-6">
                 <Panel icon="/images/dashboard/ic-stock.png" title="INCIDENTS BY WAREHOUSE" subtitle="จำนวนครั้งที่ต่ำกว่า MIN แยกคลัง · กดเพื่อกรอง" table={tbl(["WAREHOUSE", "INCIDENTS"], incStock.map((x) => [x.s.code, x.v]))}>
-                  <BarList items={incStock.map((x) => ({ key: String(x.s.stkId), label: x.s.code, value: x.v, color: whColor(x.s.stkId), sub: "INCIDENTS" }))} active={tab === "min" && wh !== null ? String(wh) : null} onPick={(k) => focusTable("min", null, Number(k))} empty="ยังไม่มีเหตุการณ์ต่ำกว่า MIN ในช่วงนี้" />
+                  <BarList items={incStock.map((x) => ({ key: String(x.s.stkId), label: x.s.code, value: x.v, color: whColor(x.s.stkId), sub: "INCIDENTS" }))} max={5} active={tab === "min" && wh !== null ? String(wh) : null} onPick={(k) => focusTable("min", null, Number(k))} empty="ยังไม่มีเหตุการณ์ต่ำกว่า MIN ในช่วงนี้" />
                 </Panel>
               </Reveal>
               <Reveal i={0} className="lg:col-span-12">
                 <Panel icon="/images/dashboard/ic-min.png" title="PROBLEM PARTS" subtitle="Part ที่ต่ำกว่า MIN บ่อยและนานที่สุด 12 อันดับ · OPEN = ยังค้างอยู่ · กดเพื่อดูรายละเอียด" table={tbl(["PART", "INCIDENTS", "LONGEST DAYS", "OPEN DAYS"], problem.map((r) => [partTag(r), r.minIncidents, r.minMaxDays, r.minOpenDays]))}>
-                  <PairBars rows={problem.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, a: r.minIncidents, b: r.minMaxDays ?? 0, flag: r.minOpenDays !== null ? "OPEN" : undefined, color: STATUS_COLOR[r.status] }))} aLabel="INCIDENTS" bLabel="LONGEST DAYS" aColor="#2563eb" bColor="#ec4899" onPick={openRow} empty="ยังไม่มี Part ที่ต่ำกว่า MIN ในช่วงนี้" />
+                  <PairBars rows={problem.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, a: r.minIncidents, b: r.minMaxDays ?? 0, flag: r.minOpenDays !== null ? "OPEN" : undefined, color: STATUS_COLOR[r.status] }))} aLabel="INCIDENTS" bLabel="LONGEST DAYS" aColor="#2563eb" bColor="#ec4899" onPick={openRow} max={3} empty="ยังไม่มี Part ที่ต่ำกว่า MIN ในช่วงนี้" />
                 </Panel>
               </Reveal>
             </div>
@@ -490,7 +490,7 @@ export default function StockIntelPage() {
               { b: "NON", label: "NON MOVING", value: count((r) => r.move === "NON"), tone: "danger", total: all },
               { b: "NO_DATA", label: "NO DATA", value: count((r) => r.move === "NO_DATA"), tone: "primary", total: all },
             ])}
-            <div className="grid gap-4 lg:grid-cols-12">
+            <div className="grid items-start gap-4 lg:grid-cols-12">
               <Reveal i={0} className="lg:col-span-12">
                 <Panel icon="/images/dashboard/chart.png" title="DAILY IN / OUT (QTY)" subtitle="ยอดรับเข้า / จ่ายออกรายวัน" table={tbl(["DAY", "IN QTY", "OUT QTY"], days.map((d, i) => [d, dailyIn[i], dailyOut[i]]).filter((r) => (r[1] as number) + (r[2] as number) > 0))}>
                   <AreaChart labels={days} fmtLabel={dd} height={260} series={[{ name: "IN QTY", color: IN_C, values: dailyIn }, { name: "OUT QTY", color: OUT_C, values: dailyOut }]} empty="ยังไม่มีการสแกนในช่วงนี้" />
@@ -518,12 +518,12 @@ export default function StockIntelPage() {
               </Reveal>
               <Reveal i={0} className="lg:col-span-6">
                 <Panel icon="/images/dashboard/ic-min.png" title="TOP 10 OUT QTY" subtitle="Part ที่จ่ายออกมากที่สุด · สีตามคลัง · กดเพื่อดูรายละเอียด" table={tbl(["PART", "OUT QTY"], top10.map((r) => [partTag(r), r.outQty]))}>
-                  <Lollipop unit="OUT QTY" items={top10.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, value: r.outQty, color: whColor(r.stkId) }))} onPick={openRow} empty="ยังไม่มีการจ่ายออกในช่วงนี้" />
+                  <Lollipop max={5} unit="OUT QTY" items={top10.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, value: r.outQty, color: whColor(r.stkId) }))} onPick={openRow} empty="ยังไม่มีการจ่ายออกในช่วงนี้" />
                 </Panel>
               </Reveal>
               <Reveal i={1} className="lg:col-span-6">
                 <Panel icon="/images/dashboard/ic-max.png" title="TOP 10 IN QTY" subtitle="Part ที่รับเข้ามากที่สุด · สีตามคลัง · กดเพื่อดูรายละเอียด" table={tbl(["PART", "IN QTY"], top10in.map((r) => [partTag(r), r.inQty]))}>
-                  <Lollipop unit="IN QTY" items={top10in.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, value: r.inQty, color: whColor(r.stkId) }))} onPick={openRow} empty="ยังไม่มีการรับเข้าในช่วงนี้" />
+                  <Lollipop max={5} unit="IN QTY" items={top10in.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, value: r.inQty, color: whColor(r.stkId) }))} onPick={openRow} empty="ยังไม่มีการรับเข้าในช่วงนี้" />
                 </Panel>
               </Reveal>
             </div>
@@ -537,25 +537,25 @@ export default function StockIntelPage() {
               { b: "SUGGEST", label: "SUGGESTIONS", value: count((r) => !!r.suggestion), tone: "info", total: all },
               { b: "NO_CONFIG", label: "NO CONFIG", value: count((r) => r.status === "NO_CONFIG"), tone: "primary", total: all },
             ])}
-            <div className="grid gap-4 lg:grid-cols-12">
+            <div className="grid items-start gap-4 lg:grid-cols-12">
               <Reveal i={0} className="lg:col-span-7">
                 <Panel icon="/images/dashboard/ic-min.png" title="REORDER PRIORITY (QTY VS MIN)" subtitle="10 อันดับที่ใกล้หมดที่สุด · กดเพื่อดูรายละเอียด" table={tbl(["PART", "QTY", "MIN", "MAX"], reorder.map((r) => [partTag(r), r.qty, r.min, r.max]))}>
-                  <Bullets rows={reorder.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, qty: r.qty, min: r.min ?? 0, max: r.max ?? 0, color: STATUS_COLOR[r.status] }))} onPick={openRow} empty="ไม่มีรายการที่ต้องสั่งเติม" />
+                  <Bullets max={5} rows={reorder.map((r) => ({ key: r.key, label: partTag(r), sub: r.partName, qty: r.qty, min: r.min ?? 0, max: r.max ?? 0, color: STATUS_COLOR[r.status] }))} onPick={openRow} empty="ไม่มีรายการที่ต้องสั่งเติม" />
                 </Panel>
               </Reveal>
               <Reveal i={1} className="lg:col-span-5">
                 <Panel icon="/images/dashboard/ic-product.png" title="SUGGESTION TYPES" subtitle="ประเภทคำแนะนำของ Part ทั้งหมด" table={tbl(["TYPE", "PARTS"], suggSlices.map((s) => [s.label, s.value]))}>
-                  <Donut title="SUGGESTIONS" slices={suggSlices} />
+                  <Donut compact title="SUGGESTIONS" slices={suggSlices} />
                 </Panel>
               </Reveal>
               <Reveal i={0} className="lg:col-span-4">
                 <Panel icon="/images/dashboard/ic-max.png" title="EXCESS QTY BY WAREHOUSE" subtitle="ยอดเกิน MAX แยกคลัง · กดเพื่อกรอง" table={tbl(["WAREHOUSE", "EXCESS QTY"], excess.map((x) => [x.s.code, x.v]))}>
-                  <BarList items={excess.map((x) => ({ key: String(x.s.stkId), label: x.s.code, value: x.v, color: whColor(x.s.stkId), sub: "EXCESS QTY" }))} active={tab === "optimization" && bucket === "EXCESS" && wh !== null ? String(wh) : null} onPick={(k) => focusTable("optimization", "EXCESS", Number(k))} empty="ไม่มีสินค้าเกิน MAX" />
+                  <BarList items={excess.map((x) => ({ key: String(x.s.stkId), label: x.s.code, value: x.v, color: whColor(x.s.stkId), sub: "EXCESS QTY" }))} max={5} active={tab === "optimization" && bucket === "EXCESS" && wh !== null ? String(wh) : null} onPick={(k) => focusTable("optimization", "EXCESS", Number(k))} empty="ไม่มีสินค้าเกิน MAX" />
                 </Panel>
               </Reveal>
               <Reveal i={1} className="lg:col-span-4">
                 <Panel icon="/images/dashboard/ic-min.png" title="REORDER QTY BY WAREHOUSE" subtitle="ยอดที่ควรสั่งเติมแยกคลัง · กดเพื่อกรอง" table={tbl(["WAREHOUSE", "REORDER QTY"], reQty.map((x) => [x.s.code, x.v]))}>
-                  <BarList items={reQty.map((x) => ({ key: String(x.s.stkId), label: x.s.code, value: x.v, color: whColor(x.s.stkId), sub: "REORDER QTY" }))} active={tab === "optimization" && bucket === "REORDER" && wh !== null ? String(wh) : null} onPick={(k) => focusTable("optimization", "REORDER", Number(k))} empty="ไม่มีรายการที่ต้องสั่งเติม" />
+                  <BarList items={reQty.map((x) => ({ key: String(x.s.stkId), label: x.s.code, value: x.v, color: whColor(x.s.stkId), sub: "REORDER QTY" }))} max={5} active={tab === "optimization" && bucket === "REORDER" && wh !== null ? String(wh) : null} onPick={(k) => focusTable("optimization", "REORDER", Number(k))} empty="ไม่มีรายการที่ต้องสั่งเติม" />
                 </Panel>
               </Reveal>
               <Reveal i={2} className="lg:col-span-4">
