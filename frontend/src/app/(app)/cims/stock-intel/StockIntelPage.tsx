@@ -9,6 +9,7 @@ import { CustomerDonut } from "@/components/charts/CustomerDonut";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { DateRange } from "@/components/forms/DateRange";
 import { Card, Empty, Loading, PageBody, PageHeader, SearchBox } from "@/components/layout/Page";
+import { LiveReveal } from "@/components/motion/Reveal";
 import { useToast } from "@/components/notifications/Toasts";
 import { ApiError, download } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -309,6 +310,7 @@ export default function StockIntelPage() {
   const dis = !data || busy || exporting !== "";
 
   return (
+    <LiveReveal>
     <PageBody>
       <PageHeader
         icon="/icons/DashboardChart.png"
@@ -586,6 +588,7 @@ export default function StockIntelPage() {
       )}
       <DrawerHost bindRef={drawer} from={filters.from} to={filters.to} />
     </PageBody>
+    </LiveReveal>
   );
 }
 
