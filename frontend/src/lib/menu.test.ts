@@ -75,11 +75,9 @@ describe("SETUP BOARD menu", () => {
   });
 });
 
-describe("PRODUCTION ORDER (PP_ORDER)", () => {
-  it("the PRODUCTION ORDER item shows only with ppOrder", () => {
-    expect(PP.menu.some((m) => m.href === "/pp/orders" && m.can === "ppOrder")).toBe(true);
-    expect(allowed(PP.menu, {}).map((m) => m.href)).not.toContain("/pp/orders");
-    expect(allowed(PP.menu, { ppOrder: true }).map((m) => m.href)).toContain("/pp/orders");
+describe("PRODUCTION ORDER removed from PRODUCTION PLAN (2026-12-09)", () => {
+  it("the PP menu has no PRODUCTION ORDER item, even with ppOrder", () => {
+    expect(allowed(PP.menu, { ppOrder: true }).map((m) => m.href)).not.toContain("/pp/orders");
   });
 });
 
