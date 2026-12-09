@@ -117,5 +117,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - MANAGE STOCK menus (StockModel.ManageMenuKeys): CoilOnly / GeneralOnly lists decide which group a key belongs to; NULL ManageMenus = DefaultCoilMenus (keep it equal on backend + StockEditor DEFAULT_COIL_MENUS). Moving a feature into MANAGE STOCK = put it in the default too, or users lose it.
 - New scannable labels get their OWN BarcodeFormat with a MatchStart prefix (PK: / PB:) + fixed field count, never reuse StoreFG/WIP; scan keys must be space-free (skip the item instead of writing "_"). STORE-MAT is PentaPicking too: rules meant for PANTA must exclude it.
 
+- On-screen-only dashboards: wrap the page in `<LiveReveal>` (components/motion/Reveal) -> cards unmount off screen (keep height, 260 px placeholder before first measure) and replay entrance; never make a shared kit export live by default (MFG imports the stock-intel kit). Card-local UI state (CHART/TABLE) must live outside the card or in a keyed store.
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
