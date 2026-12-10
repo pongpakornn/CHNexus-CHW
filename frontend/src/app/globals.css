@@ -3860,31 +3860,26 @@ div.swap-in:has(> .show-strip) {
   grid-template-rows: auto auto 1fr 1fr 1fr 1fr 1fr 1fr;
 }
 
-/* PALLET (Master Data › Pallet Master › EXPORT QR › PACKING), นนท์ 2026-12-11:
-   left = logo · CUSTOMER · TYPE · PALLET CODE, right = QR. QR = card content height (pk-hold / label page are size containers),
-   capped at 46% of the width on narrow cards, bottom-aligned so the pallet code ends exactly at the QR bottom. */
-/* pallet sheets: darker dashed cut lines around every label (นนท์ 2026-12-11) */
-.pk-cell:has(.pk-card.is-pallet) {
-  outline: 0.3mm dashed #555;
-  outline-offset: -0.15mm;
-}
-.pk-label-page:has(> .pk-card.is-pallet) {
-  outline: 0.3mm dashed #555;
-  outline-offset: -0.3mm;
-}
+/* PALLET (Master Data › Pallet Master › EXPORT QR › PACKING), นนท์'s layout 2026-12-11:
+   left = logo · divider · Customer / Type / Pallet Code (3 even rows, label + underlined value), right = QR as tall as the card.
+   QR = card content height (pk-hold / label page are size containers), capped at 46% of the width on narrow cards. */
 .pk-hold:has(> .pk-card.is-pallet),
 .pk-label-page:has(> .pk-card.is-pallet) {
   container-type: size;
 }
 .pk-card.is-pallet {
+  --q: var(--qr); /* no size container around the card = the fixed size from PalletLabelPrint */
+  grid-template-rows: auto auto 1fr 1fr 1fr;
+}
+.pk-hold > .pk-card.is-pallet,
+.pk-label-page > .pk-card.is-pallet {
   --q: min(calc(100cqh - 4.2mm * var(--s) - 2.4px), 46cqw);
-  grid-template-rows: auto auto 1fr 1fr auto;
 }
 .pk-card.is-pallet .pk-qr {
   grid-row: 1 / -1;
   width: var(--q);
   height: var(--q);
-  align-self: end;
+  align-self: center;
   margin-bottom: 0;
 }
 .pk-card.is-pallet .pk-div {
@@ -3894,29 +3889,16 @@ div.swap-in:has(> .show-strip) {
   align-self: center;
   margin-bottom: 0;
 }
-.pk-card.is-pallet .pk-row:not(.pk-code) .pk-l {
-  min-width: 4.6em;
+.pk-card.is-pallet .pk-l {
+  min-width: 5.4em;
   font-size: calc(12.5px * var(--s));
+  font-weight: 600;
 }
-.pk-card.is-pallet .pk-row:not(.pk-code) .pk-v {
+.pk-card.is-pallet .pk-v {
   font-size: calc(14px * var(--s));
 }
-.pk-card.is-pallet .pk-code {
-  align-self: end;
-}
-.pk-card.is-pallet .pk-code .pk-f {
-  flex: 1;
-}
-.pk-card.is-pallet .pk-code .pk-u {
-  border-bottom: 0;
-  border-top: 1px solid #777;
-}
 .pk-card.is-pallet .pk-code .pk-v {
-  padding-top: calc(1.5px * var(--s));
-  font-size: calc(17px * var(--s));
   font-weight: 900;
-  letter-spacing: 0.02em;
-  text-align: center;
 }
 
 /* แผ่น A4: ตาราง cols × rows · เส้นประรอบช่อง = แนวตัด · เลขหน้าด้านล่าง */
