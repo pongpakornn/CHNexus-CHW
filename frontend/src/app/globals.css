@@ -3860,14 +3860,22 @@ div.swap-in:has(> .show-strip) {
   grid-template-rows: auto auto 1fr 1fr 1fr 1fr 1fr 1fr;
 }
 
-/* PALLET (Master Data › Pallet Master › EXPORT QR › PACKING), balanced (นนท์ 2026-12-11):
-   left column: logo · CUSTOMER · TYPE · PALLET CODE (big) - QR on the right, centred on the full card height */
+/* PALLET (Master Data › Pallet Master › EXPORT QR › PACKING), นนท์ 2026-12-11:
+   left = logo · CUSTOMER · TYPE · PALLET CODE, right = QR. QR = card content height (pk-hold / label page are size containers),
+   capped at 46% of the width on narrow cards, bottom-aligned so the pallet code ends exactly at the QR bottom. */
+.pk-hold:has(> .pk-card.is-pallet),
+.pk-label-page:has(> .pk-card.is-pallet) {
+  container-type: size;
+}
 .pk-card.is-pallet {
+  --q: min(calc(100cqh - 4.2mm * var(--s) - 2.4px), 46cqw);
   grid-template-rows: auto auto 1fr 1fr auto;
 }
 .pk-card.is-pallet .pk-qr {
   grid-row: 1 / -1;
-  align-self: center;
+  width: var(--q);
+  height: var(--q);
+  align-self: end;
   margin-bottom: 0;
 }
 .pk-card.is-pallet .pk-div {
@@ -3878,15 +3886,14 @@ div.swap-in:has(> .show-strip) {
   margin-bottom: 0;
 }
 .pk-card.is-pallet .pk-row:not(.pk-code) .pk-l {
-  min-width: 4.8em;
-  font-size: calc(15px * var(--s));
+  min-width: 4.6em;
+  font-size: calc(12.5px * var(--s));
 }
 .pk-card.is-pallet .pk-row:not(.pk-code) .pk-v {
-  font-size: calc(17px * var(--s));
+  font-size: calc(14px * var(--s));
 }
 .pk-card.is-pallet .pk-code {
   align-self: end;
-  margin-top: calc(1.2mm * var(--s));
 }
 .pk-card.is-pallet .pk-code .pk-f {
   flex: 1;
@@ -3897,7 +3904,7 @@ div.swap-in:has(> .show-strip) {
 }
 .pk-card.is-pallet .pk-code .pk-v {
   padding-top: calc(1.5px * var(--s));
-  font-size: calc(24px * var(--s));
+  font-size: calc(17px * var(--s));
   font-weight: 900;
   letter-spacing: 0.02em;
   text-align: center;

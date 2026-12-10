@@ -20,7 +20,7 @@ const LAYOUT_KEY = "pallet-label-layout";
 const STYLE_KEY = "pallet-label-style";
 const qrText = (c: LabelPallet, f: Fmt) => (f === "CODE" ? c.palletCode : `${c.palletCode};${c.palletType};${c.customer}`);
 // QR fills the card height (pallet card has only 2 text rows, so the QR can be much bigger than on Pick List)
-// shortcut: sizes tuned by eye on an A4 mock (นนท์ 2026-12-11); retune here if a layout looks off
+// fallback only: the pallet card CSS sizes its QR from the card height (globals.css .pk-card.is-pallet --q)
 const QR_MM: Record<string, number> = { "A4-10": 32, "A4-12": 28, "A4-14": 24, "A4-21": 23, LABEL: 24 };
 const card = (fmt: Fmt, layout: Layout) =>
   function PalletCard(c: LabelPallet, o: CardOpts) {
