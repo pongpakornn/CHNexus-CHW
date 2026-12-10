@@ -6,8 +6,8 @@
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' OR OBJECT_ID(N'Kanban.Kanbans', N'U') IS NULL
-BEGIN RAISERROR(N'Run on CHR-Nexus after script 72 - nothing was changed', 16, 1); SET NOEXEC ON; END
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' OR OBJECT_ID(N'Kanban.Kanbans', N'U') IS NULL
+BEGIN RAISERROR(N'Run on a CHR-Nexus database after script 72 - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 IF COL_LENGTH(N'Kanban.Kanbans', N'WithdrawKind') IS NULL
     ALTER TABLE Kanban.Kanbans ADD WithdrawKind VARCHAR(10) NULL CONSTRAINT CK_Kanbans_WithdrawKind CHECK (WithdrawKind IN ('MAT', 'COMPONENT', 'SUB', 'FG'));
