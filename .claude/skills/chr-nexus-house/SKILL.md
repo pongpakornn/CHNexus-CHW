@@ -131,5 +131,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - Views that show a derived amount in QTY/STOCK (STORE-OUTS SENT/READY) must save edits from the real row; the API writes QTY only when QTY itself changed (a MAX edit once overwrote stock with the view amount).
 - Thai-layout scanner input: convert with `thaiLayoutFixer` (whole raw text once a Thai char shows, incl. 2->'/' 3->'-'); per-change `toEnglish` lost digits 2/3.
+- Live loaders that merge rows: do the merge / flashKeys OUTSIDE the setState updater (keep last data in a ref) - StrictMode runs updaters twice; a year/filter pick must drop slower replies for the old value.
+- Pallet Control = one-page board (charts top, table grouped by customer, FREQ from Pallet.PalletMoves); Excel exports = SUMMARY sheet with per-group TOTAL + GRAND TOTAL, plus a detail sheet.
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.

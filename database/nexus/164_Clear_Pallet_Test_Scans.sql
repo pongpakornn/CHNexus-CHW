@@ -1,0 +1,29 @@
+-- ============================================================================
+-- 164_Clear_Pallet_Test_Scans.sql : remove นนท์'s PALLET scan tests of 2026-12-11 (CHR-Nexus only)
+--   Pallet.PalletMoves MoveID 1-19 (4P00 NO.00001-00004, UserID 2124) -> backup Pallet.Bak_PalletMoves_164 then delete.
+--   Those 4 pallets go back to their pre-test state: Status IN (StatusBefore of their first move), StatusText of IN,
+--   LocalUpdatedAt / LocalUpdatedBy NULL (old values kept in Pallet.Bak_Pallets_164). @Commit = 0 -> dry-run.
+-- Rollback: 164_Clear_Pallet_Test_Scans_rollback.sql
+-- ============================================================================
+SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON;
+GO
+IF DB_NAME() <> N'CHR-Nexus' BEGIN RAISERROR(N'Run on CHR-Nexus only - nothing was changed', 16, 1); SET NOEXEC ON; END
+GO
+DECLARE @Commit BIT = 0;
+BEGIN TRAN;
+IF OBJECT_ID('Pallet.Bak_PalletMoves_164') IS NULL
+    SELECT * INTO Pallet.Bak_PalletMoves_164 FROM Pallet.PalletMoves WHERE MoveID BETWEEN 1 AND 19 AND MovedAt < '2026-12-12';
+IF OBJECT_ID('Pallet.Bak_Pallets_164') IS NULL
+    SELECT * INTO Pallet.Bak_Pallets_164 FROM Pallet.Pallets WHERE PalletCode IN (SELECT DISTINCT PalletCode FROM Pallet.Bak_PalletMoves_164);
+DECLARE @inText NVARCHAR(200) = (SELECT TOP 1 StatusText FROM Pallet.Pallets WHERE Status = 'IN' AND LocalUpdatedAt IS NULL GROUP BY StatusText ORDER BY COUNT(*) DESC);
+;WITH first AS (SELECT PalletCode, StatusBefore, ROW_NUMBER() OVER (PARTITION BY PalletCode ORDER BY MoveID) rn FROM Pallet.Bak_PalletMoves_164)
+UPDATE p SET Status = f.StatusBefore, StatusText = CASE WHEN f.StatusBefore = 'IN' THEN @inText ELSE p.StatusText END, LocalUpdatedAt = NULL, LocalUpdatedBy = NULL
+FROM Pallet.Pallets p JOIN first f ON f.PalletCode = p.PalletCode AND f.rn = 1
+WHERE p.LocalUpdatedAt IS NOT NULL AND NOT EXISTS (SELECT 1 FROM Pallet.PalletMoves m WHERE m.PalletCode = p.PalletCode AND m.MoveID > 19);
+PRINT CONCAT('pallets restored: ', @@ROWCOUNT);
+DELETE m FROM Pallet.PalletMoves m JOIN Pallet.Bak_PalletMoves_164 b ON b.MoveID = m.MoveID;
+PRINT CONCAT('moves deleted: ', @@ROWCOUNT);
+SELECT (SELECT COUNT(*) FROM Pallet.PalletMoves) AS moves_left, (SELECT COUNT(*) FROM Pallet.Pallets WHERE LocalUpdatedAt IS NOT NULL) AS local_edited;
+SELECT PalletCode, Status, LocalUpdatedAt FROM Pallet.Pallets WHERE PalletCode LIKE '4P00 NO.0000[1-4]';
+IF @Commit = 1 BEGIN COMMIT; PRINT 'COMMITTED'; END ELSE BEGIN ROLLBACK; PRINT 'DRY-RUN - rolled back'; END
+GO

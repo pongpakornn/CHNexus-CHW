@@ -203,6 +203,8 @@ public sealed class PalletMasterService
         if (p == null) throw new PalletInputException($"ไม่พบพาเลทรหัส {code} ในระบบ");
         var now = c.ExecuteScalar<DateTime>("SELECT SYSDATETIME()", transaction: tx);
         string text = PalletScanRules.StatusText(act);
+        // same status = warning only: no move row, no status write, so FREQ counts real changes only (นนท์ 2026-12-11)
+        if (p.Status == act) { tx.Commit(); return new PalletScanResult(new { palletCode = p.PalletCode, palletType = p.PalletType, customer = p.Cust, status = act, statusText = text }, act, p.Status, true, now); }
         c.Execute(@"UPDATE Pallet.Pallets SET Status = @act, StatusText = @text, LocalUpdatedAt = SYSDATETIME(), LocalUpdatedBy = @uid WHERE PalletCode = @pc;
                     INSERT INTO Pallet.PalletMoves (PalletCode, Action, StatusBefore, StatusAfter, UserID, Computer) VALUES (@pc, @act, @before, @act, @uid, @comp);",
                    new { act, text, uid, pc = p.PalletCode, before = p.Status, comp = computer }, tx);

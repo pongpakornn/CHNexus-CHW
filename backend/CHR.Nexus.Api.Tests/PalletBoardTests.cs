@@ -125,9 +125,9 @@ public class PalletBoardTests
             using var wb = new XLWorkbook(path);
             Assert.Equal(new[] { "SUMMARY", "MOVES" }, wb.Worksheets.Select(x => x.Name).ToArray());
             var ws = wb.Worksheet("SUMMARY");
-            Assert.Equal("PALLET CONTROL · 12/2026", ws.Cell(1, 1).GetString());
-            Assert.Equal(new[] { "NO", "PALLET CODE", "TYPE", "STATUS", "IN (FREQ.)", "OUT (FREQ.)", "REPAIR (FREQ.)", "LAST MOVE" },
-                Enumerable.Range(1, 8).Select(i => ws.Cell(2, i).GetString()).ToArray());
+            Assert.Contains("12/2026", ws.Cell(2, 1).GetString());   // period shown on the customer group row
+            Assert.Equal(new[] { "NO", "PALLET CODE", "TYPE", "IN (FREQ.)", "OUT (FREQ.)", "REPAIR (FREQ.)", "LAST MOVE", "STATUS" },
+                Enumerable.Range(1, 8).Select(i => ws.Cell(1, i).GetString()).ToArray());
 
             var totals = ws.RowsUsed().Where(r => r.Cell(1).GetString().EndsWith("TOTAL")).ToList();
             Assert.Equal(new[] { "TOTAL", "TOTAL", "TOTAL", "GRAND TOTAL" }, totals.Select(r => r.Cell(1).GetString()).ToArray());
@@ -135,18 +135,18 @@ public class PalletBoardTests
             for (int i = 0; i < 4; i++)
             {
                 var t = totals[i];
-                Assert.Equal($"{exp[i][0]} PALLETS", t.Cell(4).GetString());
-                Assert.Equal(exp[i][1], (int)t.Cell(5).GetDouble());
-                Assert.Equal(exp[i][2], (int)t.Cell(6).GetDouble());
-                Assert.Equal(exp[i][3], (int)t.Cell(7).GetDouble());
+                Assert.Equal($"{exp[i][0]} PALLETS", t.Cell(8).GetString());
+                Assert.Equal(exp[i][1], (int)t.Cell(4).GetDouble());
+                Assert.Equal(exp[i][2], (int)t.Cell(5).GetDouble());
+                Assert.Equal(exp[i][3], (int)t.Cell(6).GetDouble());
                 Assert.Equal(XLAlignmentHorizontalValues.Center, t.Cell(4).Style.Alignment.Horizontal);
                 Assert.Equal(XLAlignmentHorizontalValues.Center, t.Cell(5).Style.Alignment.Horizontal);
             }
             var a1 = ws.RowsUsed().First(r => r.Cell(2).GetString() == "A1");
-            Assert.Equal("05/12/2026 08:30", a1.Cell(8).GetString());
+            Assert.Equal("05/12/2026 08:30", a1.Cell(7).GetString());
             for (int c = 1; c <= 8; c++) Assert.Equal(XLAlignmentHorizontalValues.Center, a1.Cell(c).Style.Alignment.Horizontal);
             var a2 = ws.RowsUsed().First(r => r.Cell(2).GetString() == "A2");
-            Assert.Equal("-", a2.Cell(8).GetString());
+            Assert.Equal("-", a2.Cell(7).GetString());
             Assert.Equal(2, (int)a2.Cell(1).GetDouble());   // NO restarts per customer
 
             var ms = wb.Worksheet("MOVES");
