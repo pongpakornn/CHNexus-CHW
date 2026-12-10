@@ -7,6 +7,9 @@ import { Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { ActionMenu, type MenuAction } from "@/components/menus/ActionMenu";
 import { GroupRow, useCollapsed } from "@/components/tables/GroupRow";
 import { Modal } from "@/components/modals/Modal";
+import { Select } from "@/components/dropdowns/Select";
+import { DateField } from "@/components/forms/DateField";
+import { MonthField } from "@/components/forms/MonthField";
 import { api, download } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { useLive } from "@/lib/live";
@@ -28,11 +31,11 @@ const Row = memo(function Row({ r, no }: { r: PBoardRow; no: number }) {
       <td className="text-center tabular-nums">{no}</td>
       <td className="text-center font-extrabold">{r.palletCode}</td>
       <td className="text-center font-bold">{r.palletType}</td>
-      <td className="text-center"><Signal status={r.status} /></td>
       <td className="text-center tabular-nums font-bold">{r.inFreq}</td>
       <td className="text-center tabular-nums font-bold">{r.outFreq}</td>
       <td className="text-center tabular-nums font-bold">{r.repairFreq}</td>
       <td className="whitespace-nowrap text-center tabular-nums">{dtBoth(r.lastMoveAt)}</td>
+      <td className="text-center"><Signal status={r.status} /></td>
     </tr>
   );
 });
@@ -87,6 +90,7 @@ export function PalletBoard({ initialCustomer }: { initialCustomer: string }) {
   const [expVal, setExpVal] = useState(today());
   const [expBusy, setExpBusy] = useState(false);
   const [expYear, setExpYear] = useState(today().slice(0, 4));
+  const [expCust, setExpCust] = useState("");
   const k = useDebounced(key, 250);
 
   const load = useCallback(async (year?: number) => {
@@ -167,7 +171,7 @@ export function PalletBoard({ initialCustomer }: { initialCustomer: string }) {
     const date = exp === "year" ? `${expYear}-01-01` : exp === "month" ? `${expVal.slice(0, 7)}-01` : expVal;
     setExpBusy(true);
     try {
-      await download("/pallets/export", { customer, period: exp, date });
+      await download("/pallets/export", { customer: expCust, period: exp, date });
       setExp(null);
     } catch (e) {
       toast.show("ERROR", (e as Error).message, "error");
@@ -176,10 +180,11 @@ export function PalletBoard({ initialCustomer }: { initialCustomer: string }) {
     }
   }
   const openExp = (p: Period) => {
-    setExpVal(p === "year" && data ? `${data.year}-01-01` : today());
+    setExpVal(today());
+    setExpYear(String(data?.year ?? today().slice(0, 4)));
+    setExpCust(customer); // starts from the table's CUSTOMER filter, can be changed in the popup
     setExp(p);
   };
-  const scope = customer ? `ลูกค้า ${customer}` : "ทุกลูกค้า";
   const menu: MenuAction[] = (
     [
       ["day", "EXPORT DAY", "วัน", "#16a34a"],
@@ -189,7 +194,7 @@ export function PalletBoard({ initialCustomer }: { initialCustomer: string }) {
   ).map(([p, title, th, color]) => ({
     key: p,
     title,
-    detail: `ส่งออกรายงานพาเลทของ${scope} รายงานรายการ${th}ที่เลือก (ชีท SUMMARY + MOVES)`,
+    detail: `ส่งออกรายงานพาเลทราย${th} เลือกลูกค้าและ${th}ได้ในหน้าต่างถัดไป (ชีท SUMMARY + MOVES)`,
     color,
     icon: p === "day" ? "calendar" : "export",
     onClick: () => openExp(p),
@@ -254,11 +259,11 @@ export function PalletBoard({ initialCustomer }: { initialCustomer: string }) {
                     <th>NO</th>
                     <th>PALLET CODE</th>
                     <th>TYPE</th>
-                    <th>STATUS</th>
                     <th>IN (FREQ.)</th>
                     <th>OUT (FREQ.)</th>
                     <th>REPAIR (FREQ.)</th>
                     <th>LAST MOVE</th>
+                    <th>STATUS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -288,17 +293,30 @@ export function PalletBoard({ initialCustomer }: { initialCustomer: string }) {
         }
       >
         <div className="grid gap-3">
-          <div className="text-sm font-semibold text-ink-soft">{scope}</div>
-          <label className="flex items-center gap-3 text-sm font-extrabold">
-            {exp === "year" ? "YEAR" : exp === "month" ? "MONTH" : "DAY"}
-            {exp === "year" ? (
-              <input type="number" className="field !w-28" min={2000} max={2100} value={expYear} onChange={(e) => setExpYear(e.target.value)} />
-            ) : exp === "month" ? (
-              <input type="month" className="field !w-auto" value={expVal.slice(0, 7)} onChange={(e) => setExpVal(`${e.target.value}-01`)} />
-            ) : (
-              <input type="date" className="field !w-auto" value={expVal} onChange={(e) => setExpVal(e.target.value)} />
-            )}
-          </label>
+          <div className="grid gap-1.5">
+            <span className="text-xs font-extrabold uppercase tracking-wide text-ink-soft">CUSTOMER</span>
+            <Select
+              ariaLabel="CUSTOMER"
+              value={expCust}
+              onChange={setExpCust}
+              options={[{ value: "", label: "ALL CUSTOMERS" }, ...customers.map((c) => ({ value: c, label: c }))]}
+            />
+          </div>
+          {exp === "year" ? (
+            <div className="grid gap-1.5">
+              <span className="text-xs font-extrabold uppercase tracking-wide text-ink-soft">YEAR</span>
+              <Select
+                ariaLabel="YEAR"
+                value={expYear}
+                onChange={setExpYear}
+                options={[...new Set([...(data?.years ?? []), Number(today().slice(0, 4))])].sort((a, b) => b - a).map((y) => ({ value: String(y), label: String(y) }))}
+              />
+            </div>
+          ) : exp === "month" ? (
+            <MonthField value={expVal.slice(0, 7)} onChange={(v) => setExpVal(`${v}-01`)} />
+          ) : (
+            <DateField label="DATE" value={expVal} onChange={setExpVal} />
+          )}
         </div>
       </Modal>
     </PageBody>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 // 🔎 แถบเครื่องมือหน้าคลัง: ช่องค้นหา + ปุ่มเลือกหมวด (กดแล้วรายการเลื่อนลงมา · เปิด / เลือกอยู่ = สีฟ้า)
 
@@ -66,18 +67,27 @@ function FunnelIcon() {
 
 export function CategoryPicker({ label, allLabel, options, value, onChange }: { label: string; allLabel: string; options: string[]; value: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
-  const [right, setRight] = useState(false);
+  // menu floats on body (fixed) like MenuSelect: tables / cards with overflow hidden never clip it
+  const [pos, setPos] = useState<{ top: number; left?: number; right?: number; up: boolean }>({ top: -9999, up: false });
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
   // คลิกนอกกล่อง / Esc = ปิด
   useEffect(() => {
     if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const gone = (e: Event) => !(e.target instanceof Node && list.current?.contains(e.target)) && setOpen(false); // page scroll / resize = close
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", esc);
-    return () => (document.removeEventListener("pointerdown", away), document.removeEventListener("keydown", esc));
+    window.addEventListener("scroll", gone, true);
+    window.addEventListener("resize", gone);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+      window.removeEventListener("scroll", gone, true);
+      window.removeEventListener("resize", gone);
+    };
   }, [open]);
 
   // เปิดแล้วเลื่อนให้เห็นรายการที่เลือกอยู่
@@ -101,8 +111,15 @@ export function CategoryPicker({ label, allLabel, options, value, onChange }: { 
       <button
         type="button"
         onClick={(e) => {
-          // ปุ่มชิดขวาจอ (จอแคบ / iPad) = กางรายการชิดขวาแทน ไม่ให้ล้นจอ
-          setRight(e.currentTarget.getBoundingClientRect().left + 280 > window.innerWidth - 12);
+          if (!open) {
+            const r = e.currentTarget.getBoundingClientRect();
+            const H = Math.min(items.length * 42 + 12, 332);
+            const below = window.innerHeight - r.bottom;
+            const up = below < H + 16 && r.top > below;
+            // ปุ่มชิดขวาจอ (จอแคบ / iPad) = กางรายการชิดขวาแทน ไม่ให้ล้นจอ
+            const right = r.left + 280 > window.innerWidth - 12;
+            setPos({ top: up ? Math.max(8, r.top - 8 - H) : r.bottom + 8, up, ...(right ? { right: Math.max(8, window.innerWidth - r.right) } : { left: r.left }) });
+          }
           setOpen((o) => !o);
         }}
         aria-haspopup="listbox"
@@ -122,7 +139,16 @@ export function CategoryPicker({ label, allLabel, options, value, onChange }: { 
       </button>
 
       {/* รายการที่เลื่อนลง: แบบเดียวกับ Dropdown ของระบบ (MenuSelect) - เผยจากกลางแล้วทยอยขึ้นทีละแถว */}
-      <div ref={list} role="listbox" className={`ms-menu is-long !min-w-[220px] ${right ? "" : "!left-0 !right-auto"}`} inert={!open}>
+      {typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={list}
+            role="listbox"
+            className={`ms-menu is-float is-long !min-w-[220px] ${open ? "is-open" : ""} ${pos.up ? "is-up" : ""}`}
+            style={{ top: pos.top, left: pos.left ?? "auto", right: pos.right ?? "auto" }}
+            inert={!open}
+            onKeyDown={move}
+          >
         {items.map((x, i) => {
           const on = x.v === value;
           return (
@@ -145,7 +171,9 @@ export function CategoryPicker({ label, allLabel, options, value, onChange }: { 
             </button>
           );
         })}
-      </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
