@@ -419,7 +419,13 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const selfView = !!meta?.stock?.isSelfFlow && flowView !== "WAIT";
   const pageRows = useMemo(() => {
     const cut = rows?.slice(curPage * PAGE, (curPage + 1) * PAGE) ?? null;
-    return selfView && cut ? cut.map((p) => ({ ...p, qty: String(flowView === "SENT" ? p.flowSent ?? 0 : p.flowDone ?? 0) })) : cut;
+    if (!selfView || !cut) return cut;
+    // the view's own amount goes to QTY and to STOCK (PCS) / (BOX) too - STORE-OUTS hides QTY, so the cards / table showed the real stock (0)
+    return cut.map((p) => {
+      const n = Number((flowView === "SENT" ? p.flowSent : p.flowDone) ?? 0) || 0;
+      const pack = Number(p.packSize) || 0;
+      return { ...p, qty: String(n), stockPcs: n.toLocaleString(), stockBox: pack > 0 ? (Math.round((n / pack) * 100) / 100).toLocaleString() : "0" };
+    });
   }, [rows, curPage, selfView, flowView]);
   // เปลี่ยนหน้า: ขึ้นบนสุดของตาราง + แถวทยอยเลื่อนเข้า
   const goPage = useCallback((n: number) => {
