@@ -20,7 +20,8 @@ const LAYOUT_KEY = "pallet-label-layout";
 const STYLE_KEY = "pallet-label-style";
 const qrText = (c: LabelPallet, f: Fmt) => (f === "CODE" ? c.palletCode : `${c.palletCode};${c.palletType};${c.customer}`);
 // QR fills the card height (pallet card has only 2 text rows, so the QR can be much bigger than on Pick List)
-const QR_MM: Record<string, number> = { "A4-10": 40, "A4-12": 32, "A4-14": 26, "A4-21": 27, LABEL: 30 };
+// shortcut: sizes tuned by eye on an A4 mock (นนท์ 2026-12-11); retune here if a layout looks off
+const QR_MM: Record<string, number> = { "A4-10": 30, "A4-12": 26, "A4-14": 22, "A4-21": 21, LABEL: 22 };
 const card = (fmt: Fmt, layout: Layout) =>
   function PalletCard(c: LabelPallet, o: CardOpts) {
     return <LabelCard c={c} fmt={fmt} {...o} qrMm={QR_MM[layout] ?? o.qrMm} />;
@@ -225,7 +226,7 @@ function SystemPreview({ items }: { items: LabelPallet[] }) {
   );
 }
 
-// PACKING card: logo · QR right (full card height) · divider · CUSTOMER + TYPE · PALLET CODE (big)
+// PACKING card: logo · QR right · divider · CUSTOMER · TYPE · PALLET CODE (big, full width)
 function LabelCard({ c, fmt, s, qrMm, logoMm, a4, label }: { c: LabelPallet; fmt: Fmt } & CardOpts) {
   const style = { ...(s ? { "--s": s } : {}), ...(qrMm ? { "--qr": `${qrMm}mm` } : {}), ...(logoMm ? { "--logo": `${logoMm}mm` } : {}) } as React.CSSProperties;
   const lg = LOGOS[0];
@@ -243,10 +244,8 @@ function LabelCard({ c, fmt, s, qrMm, logoMm, a4, label }: { c: LabelPallet; fmt
       <img src={lg.src} alt={lg.alt} className="pk-logo" draggable={false} />
       <div className="pk-qr"><QrImage text={qrText(c, fmt)} size={label ? 96 : 128} className="pk-qr-img" /></div>
       <div className="pk-div" />
-      <div className="pk-row">
-        {f("Customer", c.customer, 1.1)}
-        {f("Type", c.palletType)}
-      </div>
+      <div className="pk-row">{f("Customer", c.customer)}</div>
+      <div className="pk-row">{f("Type", c.palletType)}</div>
       <div className="pk-row pk-code">{f("", c.palletCode)}</div>
     </div>
   );
