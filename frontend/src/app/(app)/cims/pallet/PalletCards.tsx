@@ -50,7 +50,7 @@ export function PalletCards({ onOpen }: { onOpen: (customer: string) => void }) 
   return (
     <PageBody>
       <PageHeader
-        icon="/icons/StoreMaxMin.png"
+        icon="/icons/PalletControlPage.png" iconFull
         title="PALLET CONTROL"
         subtitle={data ? `ติดตามสถานะพาเลทหมุนเวียนของลูกค้า • ${list.length} CUSTOMER(S) • ${syncedText(data.syncedAt)}` : "ติดตามสถานะพาเลทหมุนเวียนของลูกค้า"}
         actions={<SyncButton onDone={load} canSync={!!data?.canSync} />}

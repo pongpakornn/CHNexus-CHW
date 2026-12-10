@@ -115,6 +115,8 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
   const [shared, setShared] = useState<boolean | null>(stkId ? false : null);
   // ➕ ช่องกรอกเพิ่มเองของคลังนี้ (Inventory Registration > ADMIN > CUSTOM FIELDS) - เลือกแสดงเป็นคอลัมน์ได้
   const [cfCols, setCfCols] = useState<[string, string][]>([]);
+  const [dragCol, setDragCol] = useState<string | null>(null);
+  const [overCol, setOverCol] = useState<string | null>(null);
 
   const loadFormats = () => api<Fmt[]>("/store/formats/brief").then(setFormats).catch(() => {});
 
@@ -192,15 +194,35 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
       {label}
     </button>
   );
+  // ORDER strip: drag a chip onto another to move it (desktop) · ‹ › nudge one step (tablet / phone, no HTML5 drag there)
+  const moveCol = (from: number, to: number) =>
+    setCols((l) => {
+      if (from === to || from < 0 || to < 0 || from >= l.length || to >= l.length) return l;
+      const n = [...l];
+      const [x] = n.splice(from, 1);
+      n.splice(to, 0, x);
+      return n;
+    });
   const order = (keys: string[], all: [string, string][]) => (
     <div className="col-order">
-      ORDER:
+      ORDER <em className="!text-[10px] font-bold">(ลากเพื่อสลับลำดับ)</em>:
       {keys.length === 0
         ? " -"
         : keys.map((k, i) => (
-            <span key={k} style={{ animationDelay: `${i * 25}ms` }}>
-              {i > 0 && <em>→ </em>}
+            <span
+              key={k}
+              draggable
+              onDragStart={(e) => (setDragCol(k), e.dataTransfer.setData("text/plain", k), (e.dataTransfer.effectAllowed = "move"))}
+              onDragOver={(e) => (e.preventDefault(), dragCol && dragCol !== k && setOverCol(k))}
+              onDragLeave={() => setOverCol((o) => (o === k ? null : o))}
+              onDrop={(e) => (e.preventDefault(), dragCol && moveCol(keys.indexOf(dragCol), i), setDragCol(null), setOverCol(null))}
+              onDragEnd={() => (setDragCol(null), setOverCol(null))}
+              className={`co-chip ${dragCol === k ? "is-drag" : ""} ${overCol === k ? "is-over" : ""}`}
+              style={{ animationDelay: `${i * 25}ms` }}
+            >
+              <button type="button" className="co-nudge" aria-label="ย้ายไปก่อนหน้า" disabled={i === 0} onClick={() => moveCol(i, i - 1)}>‹</button>
               {all.find((c) => c[0] === k)?.[1]}
+              <button type="button" className="co-nudge" aria-label="ย้ายไปถัดไป" disabled={i === keys.length - 1} onClick={() => moveCol(i, i + 1)}>›</button>
             </span>
           ))}
     </div>
