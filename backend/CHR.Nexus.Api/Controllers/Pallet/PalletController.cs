@@ -264,4 +264,25 @@ public sealed class PalletController : AppController
         }
         catch (Exception ex) { return Generic(ex, "โหลดประวัติไม่สำเร็จ กรุณาลองใหม่หรือแจ้ง Admin"); }
     }
+
+    [HttpGet("moves/history/export")]
+    public IActionResult HistoryExport([FromQuery] string from, [FromQuery] string to, [FromQuery] string code, [FromQuery] string action)
+    {
+        var g = GuardM(Me?.CanPalletScan == true); if (g != null) return g;
+        DateTime f = DateTime.Today.AddDays(-30), t = DateTime.Today;
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        if (!string.IsNullOrWhiteSpace(from) && !DateTime.TryParseExact(from, "yyyy-MM-dd", ci, System.Globalization.DateTimeStyles.None, out f)) return Fail("รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)");
+        if (!string.IsNullOrWhiteSpace(to) && !DateTime.TryParseExact(to, "yyyy-MM-dd", ci, System.Globalization.DateTimeStyles.None, out t)) return Fail("รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)");
+        try
+        {
+            var (rows, cut) = _m.Moves(f.Date, t.Date.AddDays(1), code, action, 200000);
+            if (cut) return Fail("ข้อมูลมากเกิน 200,000 รายการ กรุณาเลือกช่วงเวลาให้แคบลง");
+            if (rows.Count == 0) return Fail("ไม่มีข้อมูลให้ Export");
+            string path = ImportTemplateService.NewPath(ImportTemplateService.Systems.Pallet, "PALLET_history");
+            PalletExcel.WriteHistory(path, rows);
+            LogService.WriteLog(Uid, "EXPORT_PALLET_HISTORY", $"{f:yyyy-MM-dd}..{t:yyyy-MM-dd} | Code: {code ?? "-"} | Action: {(string.IsNullOrWhiteSpace(action) ? "ALL" : action)} | {rows.Count} moves | File: {Path.GetFileName(path)}", "PalletControl");
+            return Download(path);
+        }
+        catch (Exception ex) { return Generic(ex, "Export ไม่สำเร็จ"); }
+    }
 }

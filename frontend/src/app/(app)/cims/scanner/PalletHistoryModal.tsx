@@ -6,7 +6,7 @@ import { Select } from "@/components/dropdowns/Select";
 import { Loading } from "@/components/layout/Page";
 import { Modal } from "@/components/modals/Modal";
 import { useToast } from "@/components/notifications/Toasts";
-import { api } from "@/lib/api";
+import { api, download } from "@/lib/api";
 import { today } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { mergeByKey } from "@/lib/liveRows";
@@ -50,8 +50,17 @@ export function PalletHistoryModal({ onClose }: { onClose: () => void }) {
   const rows = res?.qk === qk ? res.rows : null;
   const cut = res?.qk === qk && res.cut;
 
+  async function exportExcel() {
+    try {
+      const name = await download("/pallets/moves/history/export", { from, to, code: code.trim(), action });
+      toast.show("Export complete", `Export ประวัติพาเลท\n${name}`, "ok");
+    } catch (e) {
+      toast.show("ERROR", "Export ไม่สำเร็จ\n" + (e as Error).message, "error");
+    }
+  }
+
   return (
-    <Modal open size="xl" title="🕘 PALLET HISTORY" onClose={onClose} footer={<button className="fill-btn ml-auto" onClick={onClose}>CLOSE</button>}>
+    <Modal open size="xl" title="🕘 PALLET HISTORY" onClose={onClose} footer={<><button className="btn bg-success" onClick={exportExcel}>📤 EXPORT EXCEL</button><button className="fill-btn ml-auto" onClick={onClose}>CLOSE</button></>}>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end gap-3">
           <DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} />
