@@ -3863,6 +3863,15 @@ div.swap-in:has(> .show-strip) {
 /* PALLET (Master Data › Pallet Master › EXPORT QR › PACKING), นนท์ 2026-12-11:
    left = logo · CUSTOMER · TYPE · PALLET CODE, right = QR. QR = card content height (pk-hold / label page are size containers),
    capped at 46% of the width on narrow cards, bottom-aligned so the pallet code ends exactly at the QR bottom. */
+/* pallet sheets: darker dashed cut lines around every label (นนท์ 2026-12-11) */
+.pk-cell:has(.pk-card.is-pallet) {
+  outline: 0.3mm dashed #555;
+  outline-offset: -0.15mm;
+}
+.pk-label-page:has(> .pk-card.is-pallet) {
+  outline: 0.3mm dashed #555;
+  outline-offset: -0.3mm;
+}
 .pk-hold:has(> .pk-card.is-pallet),
 .pk-label-page:has(> .pk-card.is-pallet) {
   container-type: size;
