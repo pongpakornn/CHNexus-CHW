@@ -46,6 +46,7 @@ namespace Nexus.Services
         public bool IsNew { get; set; }
         public int PtId { get; set; }
         public string Error { get; set; }
+        public bool PcsSuspect { get; set; }   // Error = BOX guard only -> the user may confirm the file values in the review
         public bool IsValid => string.IsNullOrEmpty(Error);
         public bool HasStockValues => Qty.HasValue || Box.HasValue || Coil.HasValue || Max.HasValue || Min.HasValue || Remark != null;
     }
@@ -88,7 +89,7 @@ namespace Nexus.Services
             ["COILNO"] = new[] { "COILNO", "COILNUMBER", "NUMBERCOIL", "NOCOIL", "เลขCOIL" },
             ["MOTHERCOIL"] = new[] { "MASTERCOIL", "MASTER", "COILMASTER", "MOTHERCOIL", "MOTHER", "COILMOTHER", "COILแม่" },
             ["BOX"] = new[] { "STOCKBOX" },
-            ["COIL"] = new[] { "QTYCOIL", "COIL", "COILS", "STOCKCOIL", "COILQTY" },   // QTY (COIL) ของคลังที่นับ Coil
+            ["COIL"] = new[] { "QTYCOIL", "COIL", "COILS", "STOCKCOIL", "COILQTY", "STOCKLOT", "QTYLOT", "STOCKTAG", "QTYTAG" },   // QTY (COIL) ของคลังที่นับ Coil
             ["MAX"] = new[] { "MAX", "QTYMAX", "MAXKG", "MAXPCS", "MAXBOX", "MAXSHEET", "MAXUNIT" },
             ["MIN"] = new[] { "MIN", "QTYMIN", "MINKG", "MINPCS", "MINBOX", "MINSHEET", "MINUNIT" },
             ["STOCK"] = new[] { "STOCK", "STOCKCODE", "คลัง" },
@@ -126,20 +127,20 @@ namespace Nexus.Services
                     Set("PART A", p.PartA); Set("PART B", p.PartB); Set("PART NO", p.PartNo); Set("MODEL", p.Model);
                     Set("PACK SIZE", Num(p.PackSize)); Set("SUPPLIER", p.Supplier); Set("CATEGORY", p.Category);
                     if (stock.UseMaxMin) { Set(stock.MaxHeader, Num(p.Max)); Set(stock.MinHeader, Num(p.Min)); }
-                    if (list.Count > 0) { Set("STOCK (COIL)", 1); Set(stock.QtyHeader, list[0].WeightKG); Set("MASTER COIL", list[0].MotherCoil); Set("NUMBER COIL", list[0].CoilNo); }
+                    if (list.Count > 0) { Set(stock.BoxHeader, 1); Set(stock.QtyHeader, list[0].WeightKG); Set("MASTER COIL", list[0].MotherCoil); Set("NUMBER COIL", list[0].CoilNo); }
                     else
                     {
                         Set(stock.QtyHeader, Num(p.Qty));
-                        if (stock.CountCoil) Set("STOCK (COIL)", Num(p.StockBox));
+                        if (stock.CountCoil) Set(stock.BoxHeader, Num(p.StockBox));
                         else { Set("STOCK (BOX)", Num(p.StockBox)); Set("STOCK (PCS)", Num(p.StockPcs)); }
                     }
                     Set("BIN", bin);
-                    Set("SHOW/HIDE", p.IsShow ? 1 : 0);
+                    Set("SHOW/HIDE", 1);   // GetProducts (vw_StockMonitoring) returns only shown rows; p.IsShow is never filled
                     r++;
                     foreach (var c in list.Skip(1))   // Coil ถัดไปของสินค้าเดียวกัน = แถวละ 1 Coil (PRODUCT CODE ซ้ำ)
                     {
                         Set("NO", r - 1); Set("PRODUCT CODE", p.PartCode); Set("PRODUCT NAME", p.PartName);
-                        Set("STOCK (COIL)", 1); Set(stock.QtyHeader, c.WeightKG); Set("BIN", bin);
+                        Set(stock.BoxHeader, 1); Set(stock.QtyHeader, c.WeightKG); Set("BIN", bin);
                         Set("MASTER COIL", c.MotherCoil); Set("NUMBER COIL", c.CoilNo);
                         r++;
                     }
@@ -155,7 +156,7 @@ namespace Nexus.Services
                 int q = Col(stock.QtyHeader);
                 if (q > 0) ws.Range(2, q, last, q).Style.NumberFormat.Format = stock.CountCoil ? "#,##0.###" : ImportTemplateService.QtyFormat(stock.AllowDecimal);
                 // ช่องที่มักแก้ (MAX / MIN / ยอด / SHOW/HIDE) = พื้นเหลืองอ่อน
-                foreach (var h in new[] { stock.MaxHeader, stock.MinHeader, "STOCK (COIL)", stock.QtyHeader, "STOCK (BOX)", "STOCK (PCS)", "SHOW/HIDE" })
+                foreach (var h in new[] { stock.MaxHeader, stock.MinHeader, stock.CountCoil ? stock.BoxHeader : "STOCK (COIL)", stock.QtyHeader, "STOCK (BOX)", "STOCK (PCS)", "SHOW/HIDE" })
                 {
                     int c = Col(h);
                     if (c > 0) ws.Range(2, c, last, c).Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2CC");
@@ -168,10 +169,10 @@ namespace Nexus.Services
                     ("PRODUCT CODE *", "รหัสสินค้า (บังคับ) · มีในระบบแล้ว = อัพเดท · ยังไม่มี = ลงทะเบียนใหม่ (ต้องมี PRODUCT NAME) · ดูรายการที่ชีท PRODUCT CODE"),
                     ("PRODUCT NAME", "ชื่อสินค้า · ว่าง = ไม่เปลี่ยน"),
                 };
-                if (stock.UseMaxMin) how.Add(($"{stock.MaxHeader} / {stock.MinHeader}", "ค่า MAX / MIN ของคลังนี้ · ว่าง = ไม่เปลี่ยน" + (stock.AllowDecimal ? " · ทศนิยมได้" : "")));
+                if (stock.UseMaxMin) how.Add(($"{stock.MaxHeader} / {stock.MinHeader}", "ค่า MAX / MIN ของคลังนี้ · ว่าง = ไม่เปลี่ยน" + (stock.AllowDecimal ? " · ทศนิยมได้" : "") + (stock.MaxMinInBox ? " · คลังนี้กรอกเป็นจำนวนกล่อง (BOX) ไม่ใช่จำนวนชิ้น" : "")));
                 if (stock.CountCoil)
                 {
-                    how.Add(("STOCK (COIL)", "จำนวน Coil · แถวที่มี NUMBER COIL = 1 Coil ต่อแถว (ใส่ 1 หรือว่าง) · สินค้าที่ยังไม่มี Coil ในทะเบียน = จำนวน Coil รวม"));
+                    how.Add((stock.BoxHeader, "จำนวน Coil · แถวที่มี NUMBER COIL = 1 Coil ต่อแถว (ใส่ 1 หรือว่าง) · สินค้าที่ยังไม่มี Coil ในทะเบียน = จำนวน Coil รวม"));
                     how.Add((stock.QtyHeader, "แถวที่มี NUMBER COIL = น้ำหนักของ Coil นั้น · ยอดรวมของสินค้า = น้ำหนักรวมของ Coil ที่อยู่ในคลัง (ระบบคำนวณให้)"));
                     how.Add(("MASTER COIL", "Master Coil ที่ Coil นี้ตัดมา (ไม่บังคับ)"));
                     how.Add(("NUMBER COIL", "เลข Coil ตามป้าย · 1 แถว = 1 Coil · ห้ามซ้ำ · สินค้าหลาย Coil = ใส่ PRODUCT CODE ซ้ำหลายแถว"));
@@ -198,6 +199,7 @@ namespace Nexus.Services
                 ImportTemplateService.Body(pc, Math.Max(2, pr - 1), ph.Length);
                 ImportTemplateService.LeftAlign(pc, Math.Max(2, pr - 1), 2, 3, 4);
                 ws.SetTabActive();
+                wb.CustomProperties.Add(StockProp, stock.Code);   // import checks the file belongs to the stock it is imported into
                 wb.SaveAs(path);
             }
             return path;
@@ -339,19 +341,21 @@ namespace Nexus.Services
             // รหัสที่มีอยู่แล้ว = อัพเดท / ยังไม่มี = เพิ่มใหม่ (ต้องมีชื่อ) / รหัสซ้ำในไฟล์ = ใช้แถวแรก
             // สินค้า 1 ตัว = PRODUCT CODE + PART A (PRODUCT CODE ซ้ำได้ถ้า PART A ต่างกัน)
             //   ไฟล์ไม่ได้ใส่ PART A -> หาจาก PRODUCT CODE อย่างเดียว (ถ้าระบบมีรหัสนี้หลายตัว ต้องใส่ PART A)
-            //   + PART B (STORE-SUB: PRODUCT CODE '-' ซ้ำกันหลายพันตัว แยกกันด้วย PART B · ไฟล์ไม่มี PART B = หาจาก CODE + PART A ถ้ามีตัวเดียว)
+            //   + PART B (STORE-WIP: PRODUCT CODE '-' ซ้ำกันหลายพันตัว แยกกันด้วย PART B · ไฟล์ไม่มี PART B = หาจาก CODE + PART A ถ้ามีตัวเดียว)
             string K(string code, string partA, string partB = "") => (code ?? "").Trim().ToUpperInvariant() + "|" + (partA ?? "").Trim().ToUpperInvariant() + "|" + (partB ?? "").Trim().ToUpperInvariant();
             var byKey = new Dictionary<string, int>();
             var byKey2 = new Dictionary<string, List<int>>();
             var byCode = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            var packOf = new Dictionary<int, int>();
             using (var conn = new SqlConnection(_cs))
-            using (var cmd = new SqlCommand("SELECT PartID, LTRIM(RTRIM(PartCode)), ISNULL(PartA, ''), " + (Nexus.Helpers.DbSchema.HasPartB ? "ISNULL(PartB, '')" : "''") + " FROM Nexus.Parts", conn))
+            using (var cmd = new SqlCommand("SELECT PartID, LTRIM(RTRIM(PartCode)), ISNULL(PartA, ''), " + (Nexus.Helpers.DbSchema.HasPartB ? "ISNULL(PartB, '')" : "''") + ", TRY_CAST(PackSize AS INT) FROM Nexus.Parts", conn))
             {
                 conn.Open();
                 using (var rd = cmd.ExecuteReader())
                     while (rd.Read())
                     {
                         int id = rd.GetInt32(0); string code = rd.GetString(1);
+                        if (!rd.IsDBNull(4)) packOf[id] = rd.GetInt32(4);
                         byKey[K(code, rd.GetString(2), rd.GetString(3))] = id;
                         string k2 = K(code, rd.GetString(2));
                         if (!byKey2.TryGetValue(k2, out var l2)) byKey2[k2] = l2 = new List<int>();
@@ -391,6 +395,18 @@ namespace Nexus.Services
                 else x.IsNew = true;
             }
 
+            // MAX / MIN ของคลังที่เทียบเป็นกล่อง (MaxMinBasis BOX) แต่ตัวเลขในไฟล์เป็นจำนวนชิ้น (= กล่อง x PACK SIZE) -> ไม่ให้ผ่าน (script 123: เคยทำให้สถานะแดงตลอด)
+            foreach (var x in rows.Where(v => v.IsValid && (v.Max.HasValue || v.Min.HasValue) && v.Stocks.Any(k => k.MaxMinInBox)))
+            {
+                int pack = x.PackSize ?? (x.PtId > 0 && packOf.TryGetValue(x.PtId, out int pk) ? pk : 0);
+                if (LooksLikePcs(x.Max, x.Min, pack))
+                {
+                    var bad = x.Max ?? x.Min.Value;
+                    x.Error = $"MAX / MIN ของคลังนี้ต้องกรอกเป็นจำนวนกล่อง (BOX) · {bad:0.##} ดูเหมือนเป็นจำนวนชิ้น (= {bad / pack:0.##} กล่อง x PACK {pack}) · ถ้าเป็นจำนวนกล่องจริง กด ยืนยันใช้ ในหน้าตรวจไฟล์";
+                    x.PcsSuspect = x.CoilNo == null;   // coil rows also need the coil checks below, keep them blocked
+                }
+            }
+
             // คลังที่ Coil เข้า = คลังแรกของสินค้า (แถวแรก) ที่เปิด STOCK (COIL) / Coil ที่อยู่คลังอื่นห้ามทับ / Coil ซ้ำในไฟล์ = ข้าม
             if (rows.Any(v => v.IsValid && v.CoilNo != null))
             {
@@ -410,6 +426,128 @@ namespace Nexus.Services
                     x.Error = $"สินค้าแถว {x.CoilOwner.RowNumber} ไม่ผ่าน ({x.CoilOwner.Error})";
             }
             return rows;
+        }
+
+        /// <summary>a BOX-basis MAX / MIN that is really a PCS figure: pack >= 20 and every given value is a whole multiple of the pack (>= 1 pack).
+        /// shortcut: a real box count that happens to be such a multiple is also caught; the row edit in the table is the way around it.</summary>
+        public const string StockProp = "NexusStock";
+
+        /// <summary>stock code the TEMPLATE MAX-MIN was exported from: workbook property (new files) or the file name "CODE_Template_Max-Min" (older files) · null = unknown</summary>
+        public static string FileStock(string path, string fileName)
+        {
+            try
+            {
+                using var wb = new XLWorkbook(path);
+                if (wb.CustomProperties.Any(p => p.Name == StockProp)) return wb.CustomProperty(StockProp).GetValue<string>()?.Trim().ToUpperInvariant();
+            }
+            catch { /* unreadable property = fall back to the file name */ }
+            var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(fileName ?? ""), @"^([A-Za-z]+-[A-Za-z0-9]+)_Template_Max-Min", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value.ToUpperInvariant() : null;
+        }
+
+        /// <summary>review cards for IMPORT MAX-MIN: per product row NEW / CHANGED (old -> new of the target stock) / SAME / INVALID · read only</summary>
+        public List<ImportRowDto> Review(List<StoreMasterRow> rows)
+        {
+            static string N(decimal? v) => v?.ToString("0.###", CultureInfo.InvariantCulture);
+            // current values of the target stock (first stock of the row): main stock = Nexus.Parts, other stocks = Nexus.PartStocks
+            var cur = new Dictionary<(int Part, int Stk), Cur>();
+            var ids = rows.Where(r => r.PtId > 0 && r.Stocks.Count > 0).Select(r => r.PtId).Distinct().ToList();
+            if (ids.Count > 0)
+            {
+                using var conn = new SqlConnection(_cs);
+                conn.Open();
+                foreach (var stk in rows.SelectMany(r => r.Stocks).GroupBy(k => k.StkId).Select(g => g.First()))
+                {
+                    using var cmd = new SqlCommand(stk.IsMain
+                        ? @"SELECT p.PartID, p.Description, p.MaxQuantity, p.MinQuantity, p.StockQuantity, CAST(NULL AS INT),
+                                   CAST(CASE WHEN p.IsShowInMaster = 1 AND ISNULL(p.MainHidden, 0) = 0 THEN 1 ELSE 0 END AS BIT), p.Remark, CAST(ISNULL(p.IsShowInMaster, 0) AS BIT)
+                            FROM Nexus.Parts p WHERE p.PartID IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@ids, ','))"
+                        : @"SELECT p.PartID, p.Description, s.MaxQuantity, s.MinQuantity, s.Quantity, s.BoxQuantity, CAST(ISNULL(s.IsShow, 0) AS BIT), s.REMARK,
+                                   CAST(CASE WHEN s.PartID IS NULL THEN 0 ELSE 1 END AS BIT)
+                            FROM Nexus.Parts p LEFT JOIN Nexus.PartStocks s ON s.PartID = p.PartID AND s.StockID = @stk
+                            WHERE p.PartID IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@ids, ','))", conn);
+                    cmd.Parameters.AddWithValue("@stk", stk.StkId);
+                    cmd.Parameters.AddWithValue("@ids", string.Join(",", ids));
+                    using var rd = cmd.ExecuteReader();
+                    while (rd.Read())
+                        cur[(rd.GetInt32(0), stk.StkId)] = new Cur(rd.IsDBNull(1) ? "" : rd.GetString(1), rd.IsDBNull(2) ? null : rd.GetDecimal(2), rd.IsDBNull(3) ? null : rd.GetDecimal(3),
+                                                                  rd.IsDBNull(4) ? null : rd.GetDecimal(4), rd.IsDBNull(5) ? null : rd.GetInt32(5), !rd.IsDBNull(6) && rd.GetBoolean(6),
+                                                                  rd.IsDBNull(7) ? null : rd.GetString(7), !rd.IsDBNull(8) && rd.GetBoolean(8));
+                }
+            }
+
+            var list = new List<ImportRowDto>();
+            foreach (var x in rows.Where(r => !r.IsCoilExtra))
+            {
+                string label = x.Code == "-" && !string.IsNullOrEmpty(x.PartB) ? $"{x.PartB} (PART B)" : x.Code.Length > 0 ? x.Code : $"แถว {x.RowNumber}";
+                string stocks = string.Join(", ", x.Stocks.Select(k => k.Code));
+                string sub = $"แถว {x.RowNumber}" + (string.IsNullOrEmpty(x.Name) ? "" : " · " + x.Name) + (stocks.Length > 0 ? " · " + stocks : "");
+                var stk = x.Stocks.FirstOrDefault();
+                bool known = !x.IsNew && x.PtId > 0 && stk != null && cur.ContainsKey((x.PtId, stk.StkId));
+                var old = known ? cur[(x.PtId, stk.StkId)] : null;
+                var extra = rows.Where(r => r.CoilOwner == x && r.IsValid).ToList();
+                int coils = x.CoilNo == null ? 0 : 1 + extra.Count;
+                decimal? qty = x.CoilNo != null ? x.CoilWeight + extra.Sum(r => r.CoilWeight) : x.Qty;
+                var f = new List<ImportField>();
+                void F(string name, string was, string now) { if (now != null) f.Add(new(name, known ? (was ?? "") : null, now)); }
+                if (x.Name != null && known) F("PRODUCT NAME", old.Name, x.Name);
+                F("MAX", N(old?.Max), N(x.Max));
+                F("MIN", N(old?.Min), N(x.Min));
+                F("STOCK (UNIT)", N(old?.Qty), N(qty));
+                F("STOCK (BOX)", old?.Box?.ToString(CultureInfo.InvariantCulture), x.Box?.ToString(CultureInfo.InvariantCulture));
+                if (coils > 0) f.Add(new("COIL", null, $"{coils} ลูก"));
+                F("SHOW/HIDE", old == null ? null : old.Show ? "SHOW" : "HIDE", x.ShowInMain == null ? null : x.ShowInMain.Value ? "SHOW" : "HIDE");
+                F("REMARK", old?.Remark, x.Remark);
+
+                string key = x.RowNumber.ToString(CultureInfo.InvariantCulture);
+                if (!x.IsValid) { list.Add(new(key, ImportReview.Invalid, label, sub, f, x.Error, null, x.PcsSuspect)); continue; }
+                if (x.IsNew) { list.Add(new(key, ImportReview.New, label, sub, f, "สินค้าใหม่ · ลงทะเบียนและเพิ่มเข้าคลัง", null)); continue; }
+                bool addRow = known && !old.InStock;
+                bool changed = addRow || coils > 0 || f.Any(v => !SameValue(v.Old, v.New));
+                list.Add(new(key, changed ? ImportReview.Changed : ImportReview.Same, label, sub, f, addRow ? $"ยังไม่อยู่ในคลัง {stk.Code} · เพิ่มเข้าคลัง" : null, null));
+            }
+            return list;
+        }
+
+        private sealed record Cur(string Name, decimal? Max, decimal? Min, decimal? Qty, int? Box, bool Show, string Remark, bool InStock);
+
+        // "10" vs "10.000" / "" vs "0" for numbers are the same value
+        private static bool SameValue(string a, string b)
+        {
+            if ((a ?? "") == (b ?? "")) return true;
+            bool na = decimal.TryParse(string.IsNullOrEmpty(a) ? "0" : a, NumberStyles.Any, CultureInfo.InvariantCulture, out var da);
+            bool nb = decimal.TryParse(string.IsNullOrEmpty(b) ? "0" : b, NumberStyles.Any, CultureInfo.InvariantCulture, out var db);
+            return na && nb && da == db;
+        }
+
+        /// <summary>rows the user skipped in the review (and coil rows of a skipped product) are not applied</summary>
+        public static void Exclude(List<StoreMasterRow> rows, IEnumerable<string> keys)
+        {
+            var skip = new HashSet<string>(keys ?? Enumerable.Empty<string>());
+            foreach (var x in rows)
+            {
+                string own = (x.CoilOwner ?? x.ContOwner)?.RowNumber.ToString(CultureInfo.InvariantCulture);
+                if (x.IsValid && (skip.Contains(x.RowNumber.ToString(CultureInfo.InvariantCulture)) || (own != null && skip.Contains(own))))
+                    x.Error = "ไม่ใช้ (เลือกข้ามในหน้าตรวจไฟล์)";
+            }
+        }
+
+        /// <summary>BOX-guard rows the user confirmed in the review are written with the file values as typed</summary>
+        public static void Confirm(List<StoreMasterRow> rows, IEnumerable<string> keys)
+        {
+            var ok = new HashSet<string>(keys ?? Enumerable.Empty<string>());
+            foreach (var x in rows.Where(r => r.PcsSuspect && ok.Contains(r.RowNumber.ToString(CultureInfo.InvariantCulture))))
+            {
+                x.Error = null;
+                x.PcsSuspect = false;
+            }
+        }
+
+        public static bool LooksLikePcs(decimal? max, decimal? min, int pack)
+        {
+            if (pack < 20 || (max == null && min == null)) return false;
+            bool Pcs(decimal? v) => v == null || (v.Value >= pack && v.Value % pack == 0);
+            return Pcs(max) && Pcs(min) && (max ?? min) > 0;
         }
 
         // ทั้งไฟล์ใน Transaction เดียว - พังแถวเดียวยกเลิกทั้งหมด

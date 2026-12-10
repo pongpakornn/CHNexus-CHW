@@ -17,8 +17,8 @@ import { useDebounced } from "@/lib/useDebounced";
 //   👁 / ✏ ในตาราง = โหลดรายการขึ้นฟอร์มด้านบน (ดูอย่างเดียว / แก้ไข) · RESET = ล้างฟอร์มกลับเป็นเพิ่มใหม่
 //   เพิ่มใหม่ = ACTIVE อัตโนมัติ · รหัสที่มีสินค้าใช้อยู่: เปลี่ยนรหัส / ลบไม่ได้ (เปลี่ยนเป็น INACTIVE แทน) · Server ตรวจสิทธิ์ซ้ำทุกครั้ง
 type Kind = "customers" | "suppliers";
-type Row = { id: number; code: string; name: string | null; isActive: boolean; createdBy: string | null; createdDate: string; updatedBy: string | null; updatedDate: string; parts: number };
-type Data = { label: string; can: { add: boolean; edit: boolean; delete: boolean }; rows: Row[] };
+type Row = { id: number; code: string; name: string | null; nameThai?: string | null; isActive: boolean; createdBy: string | null; createdDate: string; updatedBy: string | null; updatedDate: string; parts: number };
+type Data = { label: string; can: { add: boolean; edit: boolean; delete: boolean }; thai?: boolean; rows: Row[] };
 type Status = "ALL" | "ACTIVE" | "INACTIVE";
 type Mode = "add" | "edit" | "view";
 const PAGE = 50;
@@ -44,6 +44,7 @@ export function PartnerPage({ kind }: { kind: Kind }) {
   const [row, setRow] = useState<Row | null>(null);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
+  const [nameThai, setNameThai] = useState("");
   const [active, setActive] = useState(true);
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
@@ -68,10 +69,11 @@ export function PartnerPage({ kind }: { kind: Kind }) {
 
   const label = data?.label || (kind === "customers" ? "CUSTOMER" : "SUPPLIER");
   const can = data?.can ?? { add: false, edit: false, delete: false };
+  const thai = !!data?.thai;   // CUSTOMER only: NAME (THAI) from ERP (script 78)
   const rows = useMemo(() => {
     const q = k.trim().toUpperCase();
     return (data?.rows ?? []).filter(
-      (r) => (status === "ALL" || (status === "ACTIVE") === r.isActive) && (!q || r.code.includes(q) || (r.name ?? "").toUpperCase().includes(q)),
+      (r) => (status === "ALL" || (status === "ACTIVE") === r.isActive) && (!q || r.code.includes(q) || (r.name ?? "").toUpperCase().includes(q) || (r.nameThai ?? "").toUpperCase().includes(q)),
     );
   }, [data, k, status]);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
@@ -87,6 +89,7 @@ export function PartnerPage({ kind }: { kind: Kind }) {
     setRow(null);
     setCode("");
     setName("");
+    setNameThai("");
     setActive(true);
   }
   // 👁 / ✏ ในตาราง = ขึ้นฟอร์มด้านบน แล้วเลื่อนขึ้นไปหา
@@ -95,6 +98,7 @@ export function PartnerPage({ kind }: { kind: Kind }) {
     setRow(r);
     setCode(r.code);
     setName(r.name ?? "");
+    setNameThai(r.nameThai ?? "");
     setActive(r.isActive);
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     if (m2 === "edit") setTimeout(() => codeRef.current?.focus(), 350);
@@ -104,7 +108,7 @@ export function PartnerPage({ kind }: { kind: Kind }) {
     if (!code.trim()) return toast.show("WARNING", `กรุณากรอก ${label} CODE`, "warn");
     setBusy(true);
     try {
-      const body = { code: code.trim(), name: name.trim(), isActive: active };
+      const body = { code: code.trim(), name: name.trim(), isActive: active, ...(thai ? { nameThai: nameThai.trim() } : {}) };
       const res = await api<{ message: string }>(row ? `/master/${kind}/${row.id}` : `/master/${kind}`, { method: row ? "PUT" : "POST", body });
       toast.show("SAVED", res.message, "ok");
       reset();
@@ -160,7 +164,7 @@ export function PartnerPage({ kind }: { kind: Kind }) {
               actions={mode !== "add" && row ? <span className={`md-status ${row.isActive ? "is-on" : ""}`}>{row.code}</span> : undefined}
               bodyClass="p-4 md:p-5"
             >
-              <div className="reg-fields grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+              <div className={`reg-fields grid grid-cols-1 gap-3 sm:grid-cols-2 ${thai ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,2fr)_auto]" : "xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]"}`}>
                 <label className="block">
                   <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">{label} CODE *</span>
                   <input
@@ -178,6 +182,12 @@ export function PartnerPage({ kind }: { kind: Kind }) {
                   <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">{label} NAME</span>
                   <input className="field" readOnly={ro} maxLength={200} value={name} placeholder="เติมทีหลังได้" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !ro && save()} />
                 </label>
+                {thai && (
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">{label} NAME (THAI)</span>
+                    <input className="field" readOnly={ro} maxLength={200} value={nameThai} placeholder="ชื่อภาษาไทย (เติมทีหลังได้)" onChange={(e) => setNameThai(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !ro && save()} />
+                  </label>
+                )}
                 <div className="block">
                   <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">STATUS</span>
                   <div className="flex h-10 items-center gap-2">
@@ -248,7 +258,7 @@ export function PartnerPage({ kind }: { kind: Kind }) {
                 </button>
               ))}
             </div>
-            <SearchBox value={key} onChange={(v) => (setKey(v), setPage(0))} placeholder="ค้นหา CODE / NAME" className="md-search ml-auto w-[340px] max-w-full" />
+            <SearchBox value={key} onChange={(v) => (setKey(v), setPage(0))} placeholder={thai ? "ค้นหา CODE / NAME / ชื่อไทย" : "ค้นหา CODE / NAME"} className="md-search ml-auto w-[340px] max-w-full" />
           </div>
           {!data ? (
             <Loading />
@@ -263,6 +273,7 @@ export function PartnerPage({ kind }: { kind: Kind }) {
                       <th className="w-14 text-center">NO.</th>
                       <th>{label} CODE</th>
                       <th>{label} NAME</th>
+                      {thai && <th>{label} NAME (THAI)</th>}
                       <th>STATUS</th>
                       <th>USED IN PARTS</th>
                       <th>UPDATE DATE</th>
@@ -275,6 +286,7 @@ export function PartnerPage({ kind }: { kind: Kind }) {
                         <td className="text-center">{cur * PAGE + i + 1}</td>
                         <td className="font-mono font-extrabold">{r.code}</td>
                         <td className="font-semibold">{r.name || <span className="text-ink-soft">-</span>}</td>
+                        {thai && <td className="font-semibold">{r.nameThai || <span className="text-ink-soft">-</span>}</td>}
                         <td>
                           <span className={`md-status ${r.isActive ? "is-on" : ""}`}>{r.isActive ? "ACTIVE" : "INACTIVE"}</span>
                         </td>

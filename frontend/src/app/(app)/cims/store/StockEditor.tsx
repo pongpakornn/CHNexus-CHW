@@ -6,6 +6,7 @@ import { useToast } from "@/components/notifications/Toasts";
 import { Checkbox } from "@/components/forms/Checkbox";
 import { Loading } from "@/components/layout/Page";
 import { Select } from "@/components/dropdowns/Select";
+import { ChoiceCard, Glyph, GLYPH } from "@/components/buttons/ChoiceCard";
 import { api } from "@/lib/api";
 import { STOCK_TYPES, tileStyle } from "@/lib/stockIcons";
 import { FormatsModal } from "./FormatsModal";
@@ -44,6 +45,34 @@ const SUB_ROWS: [string, string][] = [
   ["RECEIVED", "RECEIVED"],
 ];
 const SUB_DEFAULT = SUB_ROWS.map(([k]) => k);
+// MANAGE STOCK menus (script 131) · coil = works on the Coil register / Coil log -> only for stocks with STOCK (COIL)
+const MANAGE_GROUPS: { title: string; coil: boolean; hint: string; menus: { key: string; label: string }[] }[] = [
+  {
+    title: "COIL (STORE-MAT / STORE-PANTA)",
+    coil: true,
+    hint: "ใช้ได้เฉพาะคลังที่เปิด STOCK (COIL)",
+    menus: [
+      { key: "ADD", label: "ADD MASTER COIL" },
+      { key: "ADJUST", label: "ADJUST STOCK (EDIT / TRANSFER / ADJUST)" },
+      { key: "HIDE", label: "HIDE PRODUCT" },
+      { key: "HISTORY", label: "HISTORY" },
+      { key: "PICKLIST", label: "PRINT PICKLIST" },
+    ],
+  },
+  {
+    title: "GENERAL (คลังทั่วไป)",
+    coil: false,
+    hint: "ใช้ได้เฉพาะคลังที่ปิด STOCK (COIL)",
+    menus: [
+      { key: "PACKING", label: "PRINT PACKING" },
+      { key: "HIDE", label: "HIDE PRODUCT" },
+      { key: "HISTORY", label: "HISTORY" },
+    ],
+  },
+];
+// NULL ManageMenus = default: coil stock ADD / ADJUST / HIDE / HISTORY · other stock none
+const DEFAULT_COIL_MENUS = ["ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST"];
+
 
 const NEW_STOCK: Partial<Stock> = {
   stkId: 0,
@@ -80,11 +109,19 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
   const [formats, setFormats] = useState<Fmt[]>([]);
   const [busy, setBusy] = useState(false);
   const [manage, setManage] = useState(false);
+  const [allCodes, setAllCodes] = useState<string[]>([]);
+  // NEW (separate) vs SHARED stock; ADD STOCK starts with a choice step (null = not chosen yet)
+  const [shared, setShared] = useState<boolean | null>(stkId ? false : null);
   // ➕ ช่องกรอกเพิ่มเองของคลังนี้ (Inventory Registration > ADMIN > CUSTOM FIELDS) - เลือกแสดงเป็นคอลัมน์ได้
   const [cfCols, setCfCols] = useState<[string, string][]>([]);
 
   const loadFormats = () => api<Fmt[]>("/store/formats/brief").then(setFormats).catch(() => {});
 
+  useEffect(() => {
+    api<{ stocks: { stkId: number; code: string; sharePartsFrom?: string | null }[] }>("/store/stocks")
+      .then((r) => setAllCodes(r.stocks.filter((x) => x.stkId !== stkId && !x.sharePartsFrom).map((x) => x.code))) // only separate stocks can be shared with
+      .catch(() => {});
+  }, [stkId]);
   useEffect(() => {
     if (!stkId) {
       api<Fmt[]>("/store/formats/brief").then(setFormats).catch(() => {});
@@ -93,6 +130,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
     api<{ stock: Stock; columns: string[]; coilRowOrder: string[]; formats: Fmt[]; customFields?: { key: string; label: string }[] }>(`/store/stocks/${stkId}/settings`)
       .then((r) => {
         setS({ ...r.stock, maxMinBasis: ["KG", "PCS", "SHEET", "BOX", "COIL"].includes(r.stock.maxMinUnit) ? r.stock.maxMinUnit : "KG", maxMinDecimalSetting: r.stock.maxMinDecimal, showCoilRowsSetting: r.stock.showCoilRowsSetting ?? true, cardStyleSetting: r.stock.cardStyle });
+        setShared(!!r.stock.sharePartsFrom);
         setCols(r.columns);
         setCfCols((r.customFields ?? []).map((f) => [f.key, `➕ ${f.label}`]));
         setSubs(r.stock.coilRowColumns === "-" ? [] : r.coilRowOrder);
@@ -112,16 +150,23 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
   const toggleCol = (k: string) => setCols((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   const toggleSub = (k: string) => setSubs((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   const supplier = !!(s.inSupplier || s.outSupplier);
+  // MANAGE STOCK menus ticked: null = default (coil stock = all · other = none) · the API stores the default back as null
+  const coil = cols.includes("COIL");
+  const menusOn = s.manageMenus == null ? (coil ? DEFAULT_COIL_MENUS : []) : s.manageMenus.split(",").filter(Boolean);
+  const toggleMenu = (k: string) => set("manageMenus", (menusOn.includes(k) ? menusOn.filter((x) => x !== k) : [...menusOn, k]).join(","));
 
   async function save() {
     if (!s) return;
     if (!s.code?.trim()) return toast.show("WARNING", "กรุณากรอกรหัสคลัง (STOCK CODE)", "warn");
     if (!s.name?.trim()) return toast.show("WARNING", "กรุณากรอกชื่อคลัง (STOCK NAME)", "warn");
     if (!stkId && !s.stockType) return toast.show("WARNING", "กรุณาเลือกประเภทคลัง (STOCK TYPE)", "warn");
+    if (shared && !(s.sharePartsFrom ?? "").split(",").some(Boolean)) return toast.show("WARNING", "คลังร่วม (SHARED) ต้องเลือกคลังที่ใช้สินค้าร่วมกันอย่างน้อย 1 คลัง", "warn");
     if (cols.length === 0) return toast.show("WARNING", "กรุณาเลือกคอลัมน์ที่ต้องการแสดงอย่างน้อย 1 คอลัมน์", "warn");
     if (supplier && (s.formatIds ?? []).length === 0) return toast.show("WARNING", "เปิดช่องทาง SUPPLIER LABEL แล้ว กรุณาเลือกรูปแบบบาร์โค้ด Supplier อย่างน้อย 1 รูปแบบ", "warn");
     const body = {
       ...s,
+      sharePartsFrom: shared ? s.sharePartsFrom : null,
+      stockGroup: s.stockGroup || null,
       columnOrder: cols.join(","),
       coilRowColumns: subs.join(",") === SUB_DEFAULT.join(",") ? null : subs.length === 0 ? "-" : subs.join(","),
     };
@@ -159,7 +204,17 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
           ))}
     </div>
   );
-  const check = (k: keyof Stock, label: string) => <Checkbox checked={!!s[k]} onChange={(v) => set(k, v as never)} label={label} />;
+  const check = (k: keyof Stock, label: string) => <Checkbox variant="round" checked={!!s[k]} onChange={(v) => set(k, v as never)} label={label} />;
+  // sub-group inside a section (SCAN · EXCEL · MANAGE STOCK)
+  const sub = (title: string, children: React.ReactNode, note?: string) => (
+    <div className="rounded-xl border border-line bg-surface p-3">
+      <div className="mb-2 text-[11px] font-extrabold tracking-wider text-ink-soft">
+        {title}
+        {note && <span className="ml-1 font-semibold tracking-normal">· {note}</span>}
+      </div>
+      {children}
+    </div>
+  );
   const section = (title: string, children: React.ReactNode, hint?: string) => (
     <div className="se-sec">
       <div className="se-sec-head">{title}</div>
@@ -167,6 +222,36 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
       {hint && <div className="mt-2 text-xs font-semibold text-ink-soft">{hint}</div>}
     </div>
   );
+
+  const choices = (
+    <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Stock kind">
+      <ChoiceCard
+        color="#2563eb"
+        icon={<Glyph d={GLYPH.grid} />}
+        title="NEW STOCK"
+        detail="คลังแยก (มีข้อมูลสินค้าของตัวเอง แสดงใน Master Data)"
+        on={shared === false}
+        onClick={() => (setShared(false), set("sharePartsFrom", null))}
+      />
+      <ChoiceCard
+        color="#7c3aed"
+        icon={<Glyph d={GLYPH.sheet} />}
+        title="SHARED STOCK"
+        detail="ใช้สินค้าร่วมกับคลังอื่น (ไม่แสดงใน Master Data)"
+        on={shared === true}
+        delay={1}
+        onClick={() => setShared(true)}
+      />
+    </div>
+  );
+
+  if (!stkId && shared === null)
+    return (
+      <Modal open wide title="ADD STOCK" onClose={onClose}>
+        <p className="mb-4 text-sm font-semibold text-ink-soft">เลือกประเภทคลังที่ต้องการสร้าง</p>
+        {choices}
+      </Modal>
+    );
 
   return (
     <Modal
@@ -194,7 +279,16 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
           <div className="grid grid-cols-2 gap-3">
             <label className="fx col-span-2 sm:col-span-1">
               <span className="fx-cap">STOCK CODE</span>
-              <input className="field fx-in" maxLength={30} value={s.code ?? ""} onChange={(e) => set("code", e.target.value)} />
+              <input
+                className={`field fx-in ${stkId ? "cursor-not-allowed opacity-70" : ""}`}
+                maxLength={30}
+                value={s.code ?? ""}
+                readOnly={!!stkId}
+                aria-readonly={!!stkId}
+                title={stkId ? "เปลี่ยน STOCK CODE หลังสร้างคลังแล้วไม่ได้" : undefined}
+                onChange={(e) => set("code", e.target.value)}
+              />
+              {!!stkId && <span className="mt-1 block text-[11px] font-semibold text-ink-soft">🔒 ล็อกหลังสร้างคลัง (ผูกกับ FLOW / คลังร่วม / Kanban / สิทธิ์) · แก้ได้เฉพาะชื่อคลัง</span>}
             </label>
             <label className="fx col-span-2 sm:col-span-1">
               <span className="fx-cap">STOCK NAME</span>
@@ -202,7 +296,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
             </label>
             <div className="col-span-2">
               <span className="mb-1.5 block text-xs font-bold text-ink-soft">STOCK TYPE {stkId ? "" : "*"} (ไอคอนของคลัง)</span>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="Stock type">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Stock type">
                 {STOCK_TYPES.map((t) => {
                   const on = s.stockType === t.value;
                   return (
@@ -229,17 +323,27 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
               </div>
             </div>
             <div>
+              <span className="mb-1 block text-xs font-bold text-ink-soft">GROUP</span>
+              <Select ariaLabel="Group" value={s.stockGroup ?? ""} onChange={(v) => set("stockGroup", v || null)} options={[["", "STORE (MAX-MIN)"], ["COATING", "SUBCONTRACT STORE"]].map(([value, label]) => ({ value, label }))} />
+            </div>
+            <div>
               <span className="mb-1 block text-xs font-bold text-ink-soft">UNIT</span>
               <Select ariaLabel="Unit" value={s.unit ?? "KG"} onChange={(v) => set("unit", v)} options={["KG", "PCS", "SHEET"].map((u) => ({ value: u, label: u }))} />
             </div>
             <div>
               <span className="mb-1 block text-xs font-bold text-ink-soft">GROUP BY</span>
-              <Select ariaLabel="Group by" value={s.groupBy ?? "CATEGORY"} onChange={(v) => set("groupBy", v)} options={["CATEGORY", "CUSTOMER", "SUPPLIER", "MATERIAL"].map((u) => ({ value: u, label: u === "MATERIAL" ? "MATERIAL (เกรดจากชื่อสินค้า)" : u }))} />
+              <Select ariaLabel="Group by" value={s.groupBy ?? "CATEGORY"} onChange={(v) => set("groupBy", v)} options={["CATEGORY", "CUSTOMER", "SUPPLIER", "MATERIAL", "STEEL"].map((u) => ({ value: u, label: u === "MATERIAL" ? "MATERIAL (เกรดจากชื่อสินค้า)" : u === "STEEL" ? "STEEL TYPE (COIL / SLIT / SHEET)" : u }))} />
             </div>
             <div>
               <span className="mb-1 block text-xs font-bold text-ink-soft">MAX / MIN UNIT</span>
-              <Select ariaLabel="Max / min unit" value={s.maxMinBasis ?? "KG"} onChange={(v) => set("maxMinBasis", v)} options={["KG", "PCS", "SHEET", "BOX", "COIL"].map((u) => ({ value: u, label: u }))} />
+              <Select ariaLabel="Max / min unit" value={s.maxMinBasis ?? "KG"} onChange={(v) => set("maxMinBasis", v)} options={["KG", "PCS", "SHEET", "BOX", "COIL"].map((u) => ({ value: u, label: u === "COIL" ? s.countUnit || "COIL" : u }))} />
             </div>
+            {cols.includes("COIL") && (
+              <div>
+                <span className="mb-1 block text-xs font-bold text-ink-soft">COUNT UNIT (นับป้ายในทะเบียน Coil)</span>
+                <Select ariaLabel="Count unit" value={s.countUnit || "COIL"} onChange={(v) => set("countUnit", v === "COIL" ? null : v)} options={["COIL", "LOT", "TAG"].map((u) => ({ value: u, label: u }))} />
+              </div>
+            )}
             <div className="col-span-2 mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {check("allowDecimal", "DECIMAL QTY")}
               {check("maxMinDecimalSetting", "MAX / MIN DECIMAL")}
@@ -262,7 +366,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
           "COIL SUB ROWS",
           <>
             <div className="mb-3">
-              <Checkbox checked={s.showCoilRowsSetting ?? true} onChange={(v) => set("showCoilRowsSetting", v)} disabled={!cols.includes("COIL")} label="Click PD CODE shows the coils" />
+              <Checkbox variant="round" checked={s.showCoilRowsSetting ?? true} onChange={(v) => set("showCoilRowsSetting", v)} disabled={!cols.includes("COIL")} label="Click PD CODE shows the coils" />
             </div>
             <div className="flex flex-wrap gap-2">
               {SUB_ROWS.map(([k, l]) => chip(k, subs.includes(k), l, () => toggleSub(k), !cols.includes("COIL"), subs.indexOf(k) + 1))}
@@ -271,65 +375,114 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
           "ใช้กับคลังที่เปิด STOCK (COIL)",
         )}
         {section(
-          "PRODUCT CARDS",
-          <Select
-            ariaLabel="Product cards"
-            value={s.cardStyleSetting ?? "OFF"}
-            onChange={(v) => set("cardStyleSetting", v)}
-            options={[
-              { value: "IMAGE", label: "WITH IMAGE" },
-              { value: "TEXT", label: "NO IMAGE" },
-              { value: "OFF", label: "OFF" },
-            ]}
-          />,
-          s.cardStyleSetting === "IMAGE" && !cols.includes("IMAGE")
-            ? "IMAGE column is off - cards will show as NO IMAGE. Tick IMAGE in TABLE COLUMNS to show pictures on the cards."
-            : "Cards that scroll above the table (SHOW CARDS on the Store page).",
+          "STOCK TYPE (NEW / SHARED)",
+          <div className="grid gap-3">
+            {choices}
+            {shared && (
+              <div className="flex flex-wrap gap-2">
+                {allCodes.length === 0 && <span className="text-sm text-ink-soft">ยังไม่มีคลังแยกให้เลือก</span>}
+                {allCodes.map((c) => {
+                  const sel = (s.sharePartsFrom ?? "").split(",").filter(Boolean);
+                  const on = sel.includes(c);
+                  return chip(c, on, c, () => set("sharePartsFrom", (on ? sel.filter((x) => x !== c) : [...sel, c]).join(",") || null));
+                })}
+              </div>
+            )}
+          </div>,
+          shared ? "SHARED: ใช้สินค้าของคลังที่เลือก (ต้องเลือกอย่างน้อย 1 คลัง) · สแกนรับเข้าได้ทันที ไม่ต้องลงทะเบียนใหม่ · ไม่แสดงใน Master Data" : "NEW: คลังแยก มีข้อมูลสินค้าของตัวเอง แสดงใน Master Data · การเปลี่ยนประเภทแก้เฉพาะ SHARE PARTS FROM ไม่ลบข้อมูลใด ๆ",
         )}
         {section(
           "SCAN CHANNELS",
-          <div className="grid grid-cols-2 gap-4">
-            <div className="grid gap-2">
-              <div className="text-xs font-extrabold text-success">IN (รับเข้า)</div>
-              {check("inPickList", "PICK LIST QR")}
-              {check("inSupplier", "SUPPLIER LABEL")}
-              {check("inSysQr", "SYSTEM QR")}
-              {check("inExcel", "IMPORT EXCEL (TEMPLATE MAX-MIN / COIL)")}
-              {check("inSupplierImport", "IMPORT PENTA STOCK (แทน TEMPLATE COIL)")}
-              {check("pentaPicking", "QR PICK LIST (ในหน้า IMPORT PENTA STOCK)")}
-              {check("showManageStock", "แสดงปุ่ม MANAGE STOCK (ทุกคน)")}
-            </div>
-            <div className="grid gap-2">
-              <div className="text-xs font-extrabold text-danger">OUT (จ่ายออก)</div>
-              {check("outPickList", "PICK LIST QR")}
-              {check("outSupplier", "SUPPLIER LABEL")}
-              {check("outSysQr", "SYSTEM QR")}
-            </div>
+          <div className="grid gap-3">
+            {sub(
+              "SCAN",
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid content-start gap-2">
+                  <div className="text-xs font-extrabold text-success">IN (รับเข้า)</div>
+                  {check("inPickList", "PICK LIST QR")}
+                  {check("inSupplier", "SUPPLIER LABEL")}
+                  {check("inSysQr", "SYSTEM QR")}
+                </div>
+                <div className="grid content-start gap-2">
+                  <div className="text-xs font-extrabold text-danger">OUT (จ่ายออก)</div>
+                  {check("outPickList", "PICK LIST QR")}
+                  {check("outSupplier", "SUPPLIER LABEL")}
+                  {check("outSysQr", "SYSTEM QR")}
+                </div>
+              </div>,
+            )}
+            {sub(
+              "EXCEL",
+              <div className="grid gap-2">
+                {check("inExcel", "IMPORT EXCEL (TEMPLATE MAX-MIN / COIL)")}
+                {check("inSupplierImport", "IMPORT PENTA STOCK (แทน TEMPLATE COIL)")}
+                {check("pentaPicking", "PICKLIST SYSTEMS • PICKLIST PANTA (ในหน้า IMPORT PENTA STOCK)")}
+              </div>,
+            )}
+            {sub(
+              "MANAGE STOCK",
+              <div className="grid gap-2">
+                {check("showManageStock", "แสดงปุ่ม MANAGE STOCK (ผู้มีสิทธิ์ EDIT + APPROVE ของคลังนี้)")}
+                <div className={`grid gap-2 border-l-2 border-line pl-3 sm:grid-cols-2 ${s.showManageStock ? "" : "opacity-50"}`}>
+                  {MANAGE_GROUPS.map((g) => {
+                    const live = g.coil === coil;
+                    return (
+                      <div key={g.title} className={`grid content-start gap-2 ${live ? "" : "opacity-50"}`}>
+                        <div className="text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">{g.title}</div>
+                        {g.menus.map((m) => (
+                          <Checkbox variant="round" key={m.key} checked={live && menusOn.includes(m.key)} disabled={!s.showManageStock || !live} onChange={() => toggleMenu(m.key)} label={m.label} />
+                        ))}
+                        {!live && <span className="text-[11px] font-semibold text-ink-soft">{g.hint}</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>,
+              coil ? "คลัง COIL ใช้กลุ่ม COIL" : "คลังทั่วไปใช้กลุ่ม GENERAL",
+            )}
           </div>,
         )}
-        {section(
-          "SUPPLIER LABEL FORMATS",
-          <>
-            <div className={`flex flex-wrap gap-2 ${supplier ? "" : "opacity-50"}`}>
-              {formats.length === 0 && <span className="text-sm text-ink-soft">ยังไม่มีรูปแบบบาร์โค้ด</span>}
-              {formats.map((f) =>
-                chip(
-                  f.fmtId,
-                  (s.formatIds ?? []).includes(f.fmtId),
-                  f.isActive ? f.name : `${f.name} (INACTIVE)`,
-                  () => set("formatIds", (s.formatIds ?? []).includes(f.fmtId) ? (s.formatIds ?? []).filter((x) => x !== f.fmtId) : [...(s.formatIds ?? []), f.fmtId]),
-                  !supplier,
-                ),
+        <div className="grid content-start gap-4">
+          {section(
+            "PRODUCT CARDS",
+            <Select
+              ariaLabel="Product cards"
+              value={s.cardStyleSetting ?? "OFF"}
+              onChange={(v) => set("cardStyleSetting", v)}
+              options={[
+                { value: "IMAGE", label: "WITH IMAGE" },
+                { value: "TEXT", label: "NO IMAGE" },
+                { value: "OFF", label: "OFF" },
+              ]}
+            />,
+            s.cardStyleSetting === "IMAGE" && !cols.includes("IMAGE")
+              ? "IMAGE column is off - cards will show as NO IMAGE. Tick IMAGE in TABLE COLUMNS to show pictures on the cards."
+              : "Cards that scroll above the table (SHOW CARDS on the Store page).",
+          )}
+          {section(
+            "SUPPLIER LABEL FORMATS",
+            <>
+              <div className={`flex flex-wrap gap-2 ${supplier ? "" : "opacity-50"}`}>
+                {formats.length === 0 && <span className="text-sm text-ink-soft">ยังไม่มีรูปแบบบาร์โค้ด</span>}
+                {formats.map((f) =>
+                  chip(
+                    f.fmtId,
+                    (s.formatIds ?? []).includes(f.fmtId),
+                    f.isActive ? f.name : `${f.name} (INACTIVE)`,
+                    () => set("formatIds", (s.formatIds ?? []).includes(f.fmtId) ? (s.formatIds ?? []).filter((x) => x !== f.fmtId) : [...(s.formatIds ?? []), f.fmtId]),
+                    !supplier,
+                  ),
+                )}
+              </div>
+              {canFormats && (
+                <button type="button" className="fill-btn is-xs mt-3" onClick={() => setManage(true)}>
+                  🏷️ MANAGE FORMATS
+                </button>
               )}
-            </div>
-            {canFormats && (
-              <button type="button" className="fill-btn is-xs mt-3" onClick={() => setManage(true)}>
-                🏷️ MANAGE FORMATS
-              </button>
-            )}
-          </>,
-          "เลือกได้เมื่อเปิดช่องทาง SUPPLIER LABEL",
-        )}
+            </>,
+            "เลือกได้เมื่อเปิดช่องทาง SUPPLIER LABEL",
+          )}
+        </div>
       </div>
       {manage && (
         <FormatsModal

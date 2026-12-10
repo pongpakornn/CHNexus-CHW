@@ -7,6 +7,7 @@ import {
   ViewSwitch,
   type ChartView,
 } from "@/components/charts/ChartHeader";
+import { useSeen } from "@/components/motion/Reveal";
 
 // 🍩 สัดส่วน Order ของลูกค้า: วงแหวนแสดงทุกลูกค้า (ชี้ดูได้ทุกชิ้น) · รายชื่อค้นหาได้ · CHART / TABLE
 export type CustomerRow = { name: string; amount: number; percentage?: number };
@@ -94,6 +95,7 @@ export function CustomerDonut({
   const [active, setActive] = useState(-1); // ลำดับลูกค้าที่ชี้อยู่
   const listRef = useRef<HTMLDivElement>(null);
   const [p, setP] = useState(0);
+  const [seenRef, seen] = useSeen<HTMLElement>();
 
   const total = rows.reduce((a, r) => a + r.amount, 0);
   const pctOf = (r: CustomerRow) =>
@@ -117,6 +119,7 @@ export function CustomerDonut({
 
   // วงแหวนค่อยๆ วาดรอบตอนเปิด
   useEffect(() => {
+    if (!seen) return; // draw only once the card is on screen
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       const t = requestAnimationFrame(() => setP(1));
       return () => cancelAnimationFrame(t);
@@ -131,7 +134,7 @@ export function CustomerDonut({
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [rows.length]);
+  }, [rows.length, seen]);
 
   const list = rows
     .map((r, i) => ({ r, i }))
@@ -157,7 +160,7 @@ export function CustomerDonut({
   });
 
   return (
-    <section className="flex flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface shadow-sm">
+    <section ref={seenRef} className="flex flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface shadow-sm">
       <ChartHeader
         icon={icon ?? "/images/dashboard/customers.png"}
         title={title}

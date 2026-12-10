@@ -62,6 +62,8 @@ var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOp
 if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
     throw new InvalidOperationException("Jwt:Key ต้องยาวอย่างน้อย 32 ตัวอักษร (ตั้งใน user-secrets / appsettings.Local.json)");
 builder.Services.AddSingleton(jwt);
+// 🪪 employee card QR key (sign + verify) - set at startup so a station scan works before anyone opens the card page
+Nexus.Services.EmployeeCard.Init(builder.Configuration["Auth:EmployeeCardKey"] is { Length: > 0 } cardKey ? cardKey : jwt.Key);
 builder.Services.AddSingleton<JwtTokens>();
 builder.Services.AddSingleton<CHR.Nexus.Api.Web.UploadCache>();
 // 🧹 upload cache lives 30 min in memory; files older than 1 h are orphans of a recycle / crash

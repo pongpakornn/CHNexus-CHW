@@ -4,7 +4,8 @@ import { Fragment, memo, useState } from "react";
 import { Loading } from "@/components/layout/Page";
 import { StatusLamp } from "./StatusLamp";
 import { STATUS_COLOR, type Product } from "./types";
-import { AddCoilButton, CoilActions, HideButton, type CoilAct, type ManageMode } from "./CoilManageButtons";
+import { FlowButton, FlowChips } from "./FlowStatus";
+import { AddCoilButton, CoilActions, HideButton, PickBox, type CoilAct, type ManageMode } from "./CoilManageButtons";
 
 export type CoilRow = { coilId: number; partId: number; isMother: boolean; no: string; coilNo: string; motherCoil: string; weight: string; ton: string; received: string; remark?: string | null };
 export type Field = "max" | "min" | "qty" | "stockBox" | "stockPcs" | "remark";
@@ -18,6 +19,8 @@ export type RowCfg = {
   coilsOn: boolean;
   rowToggle: boolean;
   unit: string;
+  /** STOCK (COIL) / STOCK (LOT) - name of the coil count of this stock */
+  boxHeader: string;
   canEdit: boolean;
   /** QTY / STOCK BOX / STOCK PCS = EDIT + APPROVE of the stock */
   canEditQty: boolean;
@@ -30,6 +33,13 @@ export type RowCfg = {
   hideBusy: number | null;
   /** HIDE mode: PartIDs ticked for HIDE (n) */
   picked: ReadonlySet<number>;
+  /** PICKLIST mode: ticked NUMBER COIL rows (CoilID) / ticked MASTER COIL values */
+  pickCoils: ReadonlySet<number>;
+  pickMasters: ReadonlySet<string>;
+  /** stock code when this stock is part of the coating flow (shows the status chips + FLOW button) */
+  flow: string | null;
+  /** one-stock flow (STORE-OUTS): chips say รอส่ง / ส่งออก instead of the coating words */
+  flowSelf?: boolean;
 };
 
 // คำสั่งจากแถว -> หน้าตาราง (อ็อบเจกต์คงที่ ไม่ทำให้แถววาดใหม่)
@@ -45,6 +55,9 @@ export type RowActions = {
   coilAct: (a: CoilAct, r: CoilRow) => void;
   hide: (p: Product) => void;
   pick: (p: Product) => void;
+  pickCoil: (r: CoilRow) => void;
+  pickMaster: (m: string) => void;
+  flow: (p: Product) => void;
 };
 
 const COIL_HEAD: Record<string, string> = { NO: "NO.", COILNO: "NUMBER COIL", MOTHER: "MASTER COIL", COIL: "STOCK (COIL)", TON: "WEIGHT (TON)", RECEIVED: "RECEIVED", REMARK: "REMARK" };
@@ -125,9 +138,15 @@ export const ProductRow = memo(function ProductRow({
               onClick={() => act.toggle(p)}
               title={cfg.coilsOn ? "กดเพื่อดู Master Coil / Coil ลูก" : undefined}
             >
-              {p.partCode}
+              {p.partCode || "-"}
               {cfg.coilsOn && !cfg.rowToggle && <span className="text-[10px]">{coil ? "▲" : "▼"}</span>}
             </button>
+            {cfg.flow && (
+              <span className="mt-1 flex flex-wrap items-center gap-1">
+                <FlowChips p={p} code={cfg.flow} self={cfg.flowSelf} />
+                <FlowButton onClick={() => act.flow(p)} />
+              </span>
+            )}
             {cfg.manage === "ADD" && (
               <span className="ml-2 inline-block align-middle">
                 <AddCoilButton onClick={() => act.addCoil(p)} />
@@ -147,6 +166,8 @@ export const ProductRow = memo(function ProductRow({
         return <td key={col} className="whitespace-nowrap font-bold">{p.model}</td>;
       case "NAME":
         return <td key={col} className="col-name min-w-[200px] font-bold">{p.partName}</td>;
+      case "UNIT":
+        return <td key={col} className="whitespace-nowrap text-center font-bold">{p.unit || "-"}</td>;
       case "SUPPLIER":
         return <td key={col} className="whitespace-nowrap font-bold">{p.supplier}</td>;
       case "CATEGORY":
@@ -201,6 +222,11 @@ export const ProductRow = memo(function ProductRow({
             <HideButton busy={cfg.hideBusy === p.partId} picked={cfg.picked.has(p.partId)} onPick={() => act.pick(p)} onClick={() => act.hide(p)} />
           </td>
         )}
+        {cfg.manage === "PACKING" && (
+          <td className="text-center">
+            <PickBox color="#0d9488" label="SELECT PRODUCT" checked={cfg.picked.has(p.partId)} onChange={() => act.pick(p)} />
+          </td>
+        )}
       </tr>
       {coil && <CoilPanel partId={p.partId} list={coil} cfg={cfg} closing={closing} anim={anim} act={act} />}
     </>
@@ -212,14 +238,16 @@ export const ProductRow = memo(function ProductRow({
 //    พับ = เลื่อนพับขึ้น แล้วค่อยเอาแถวออก · กล่องที่อยู่นอกจอไม่ถูกวาด (content-visibility)
 function CoilPanel({ partId, list, cfg, closing, anim, act }: { partId: number; list: CoilState; cfg: RowCfg; closing: boolean; anim: boolean; act: RowActions }) {
   const adj = cfg.manage === "ADJUST";
-  const span = cfg.coilKeys.length + (adj ? 1 : 0);
+  const pk = cfg.manage === "PICKLIST";
+  const span = cfg.coilKeys.length + (adj || pk ? 1 : 0);
   const head = (k: string) => (
     <tr key={"h" + k}>
       {cfg.coilKeys.map((kk) => (
         <td key={kk} className={`h-9 !border-b !border-[#ece8f6] bg-[#faf9fd] !px-1 !py-0 text-center !text-[11.5px] font-extrabold tracking-wide text-[#7a7492] ${kk === "NO" ? "w-[6%]" : ""} ${kk === "REMARK" ? "w-[16%]" : ""}`}>
-          {kk === "WEIGHT" ? `WEIGHT (${cfg.unit}.)` : COIL_HEAD[kk] ?? ""}
+          {kk === "WEIGHT" ? `WEIGHT (${cfg.unit}.)` : kk === "COIL" ? cfg.boxHeader : (COIL_HEAD[kk] ?? "")}
         </td>
       ))}
+      {pk && <td className="h-9 w-[72px] !border-b !border-[#ece8f6] bg-[#faf9fd] !px-1 !py-0 text-center !text-[11.5px] font-extrabold tracking-wide text-[#7a7492]">PICK</td>}
       {adj && <td className="h-9 w-[132px] !border-b !border-[#ece8f6] bg-[#faf9fd] !px-1 !py-0 text-center !text-[11.5px] font-extrabold tracking-wide text-[#7a7492]">ACTION</td>}
     </tr>
   );
@@ -259,6 +287,7 @@ function CoilPanel({ partId, list, cfg, closing, anim, act }: { partId: number; 
                                   <span className="text-[13px] font-bold text-ink-soft">
                                     {r.weight} {cfg.unit} <span className="mx-1.5 text-[#cfc8de]">|</span> {r.ton} TON
                                   </span>
+                                  {pk && <PickBox label="SELECT MASTER COIL" checked={cfg.pickMasters.has(masterOf(r))} onChange={() => act.pickMaster(masterOf(r))} />}
                                   <span className="ml-auto rounded-full bg-[#ece6fb] px-3 py-0.5 text-[11px] font-extrabold text-accent">{r.coilNo}</span>
                                 </div>
                               </td>
@@ -272,6 +301,11 @@ function CoilPanel({ partId, list, cfg, closing, anim, act }: { partId: number; 
                                 {kk === "REMARK" ? <CoilRemark value={r.remark ?? ""} disabled={cfg.isLiveView} onEditing={act.editing} onSave={(v) => act.saveCoilRemark(r, v)} /> : coilCell(kk, r)}
                               </td>
                             ))}
+                            {pk && (
+                              <td className="!border-[#f1eef7] !px-1 !py-0 text-center">
+                                <PickBox label="SELECT NUMBER COIL" checked={cfg.pickCoils.has(r.coilId)} onChange={() => act.pickCoil(r)} />
+                              </td>
+                            )}
                             {adj && (
                               <td className="!border-[#f1eef7] !px-1 !py-0 text-center">
                                 <CoilActions open={cfg.coilOpen?.coilId === r.coilId ? cfg.coilOpen.kind : null} onAct={(a) => act.coilAct(a, r)} />

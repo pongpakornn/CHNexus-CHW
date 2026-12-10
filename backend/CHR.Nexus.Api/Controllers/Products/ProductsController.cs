@@ -44,7 +44,7 @@ public sealed class ProductsController : AppController
                                                    .Select(d => new { d.FieldId, d.StockId, key = d.Key, d.Label, type = d.DataType, d.Unit, options = d.Options.Select(o => o.Value),
                                                                      d.Suggest, d.AutoFrom, isNew = IsNew(d) }),
             // สิทธิ์ต่อคลัง: VIEW = ดูอย่างเดียว / ADD,EDIT = ติ๊กสินค้าเข้าคลัง + แก้ไข / DEL = ลบ
-            stocks = stocks.Select(s => new { s.StkId, s.Code, s.Name, s.StockType, s.IsMain, s.CountCoil, s.ShowCoilRows, s.IsLiveView, canView = true,
+            stocks = stocks.Select(s => new { s.StkId, s.Code, s.Name, s.StockType, s.IsMain, s.CountCoil, s.ShowCoilRows, s.IsLiveView, s.SharePartsFrom, canView = true,
                                               edpCol = edpCols.TryGetValue(s.StkId, out var ec) ? ec : null,
                                               canAdd = PcAdd(s), canEdit = PcEdit(s), canDelete = PcDelete(s) }),
             columns = ProductControlColumns.All.Select(c => new { key = c.Key, label = c.Label }),
@@ -52,7 +52,12 @@ public sealed class ProductsController : AppController
             suggestions = new { suppliers = sg.Suppliers, customers = sg.Customers, categories = sg.Categories },
             savedFilter = int.TryParse(savedFilter, out int f) && stocks.Any(s => s.StkId == f) ? f : canAll ? null : stocks.FirstOrDefault(s => s.IsMain)?.StkId ?? stocks.FirstOrDefault()?.StkId,
             savedStocks,
-            hasCoilRegister = DbSchema.HasCoilRegister
+            hasCoilRegister = DbSchema.HasCoilRegister,
+            hasSteelForm = DbSchema.HasSteelForm,
+            hasPartUnit = DbSchema.HasPartUnit,
+            hasPartStroke = DbSchema.HasPartStroke,
+            hasPartModel = true /* 3D viewer ON (นนท์ 2026-11-30) */,
+            partUnits = ProductControlService.PartUnits
         });
     }
 
@@ -76,7 +81,7 @@ public sealed class ProductsController : AppController
     private static object Row(ProductControlModel p, int masterCount = 0) => new
     {
         p.PtId, p.PartCode, p.PartName, p.PackSize, p.Category, p.Location, p.QRCodeData, p.Max, p.Min, p.Stock, supplier = p.CustomerCode,
-        p.Customer, p.PartA, p.PartB, p.PartNo, p.Model, p.IsShow, p.IsShowMain, p.IsActive, p.ImageFileName,
+        p.Customer, p.PartA, p.PartB, p.PartNo, p.Model, p.Stroke, p.StrokePcs, p.IsShow, p.IsShowMain, p.IsActive, p.ImageFileName,
         p.MotherCoil, p.CoilNo, p.CoilCount, masterCount, p.GroupKey,
         imageUrl = string.IsNullOrWhiteSpace(p.ImageFileName) ? null : $"/api/images/file?name={Uri.EscapeDataString(p.ImageFileName)}"
     };
@@ -99,7 +104,7 @@ public sealed class ProductsController : AppController
         list.Count <= max ? string.Join("\n", list) : string.Join("\n", list.Take(max)) + $"\n+{list.Count - max:N0}";
 
     [HttpGet]
-    public IActionResult List([FromQuery] string key, [FromQuery] int? stkId, [FromQuery] int skip = 0, [FromQuery] int take = 100, [FromQuery] bool edp = false, [FromQuery] string customer = null)
+    public IActionResult List([FromQuery] string key, [FromQuery] int? stkId, [FromQuery] int skip = 0, [FromQuery] int take = 100, [FromQuery] bool edp = false, [FromQuery] string group = null, [FromQuery] string customer = null)
     {
         if (Me?.CanViewProductControl != true) return Deny();
         if (StockDenied(stkId) is { } denied) return denied;
@@ -109,7 +114,7 @@ public sealed class ProductsController : AppController
             ? LiveCache.Get($"products:{stkId}", TimeSpan.FromSeconds(30), () => _svc.GetInventoryForQR(null, stkId))
             : _svc.GetInventoryForQR(key.Trim(), stkId);
         all = ByCustomer(all, customer);
-        // 🏭 FILTER EDP: เฉพาะชิ้นงานที่ระบบ EDP ใช้ (มีค่า PCS/HG หรือ HG QTY ใน STORE-FG / STORE-SUB)
+        // 🏭 FILTER EDP: เฉพาะชิ้นงานที่ระบบ EDP ใช้ (มีค่า PCS/HG หรือ HG QTY ใน STORE-FG / STORE-WIP)
         if (edp && DbSchema.HasEdp)
         {
             var ids = new EdpService().PartIds();
@@ -124,6 +129,8 @@ public sealed class ProductsController : AppController
         }
         var ordered = all.Select(p => (p, g: GroupOf(p))).OrderBy(x => x.g, StringComparer.OrdinalIgnoreCase).ToList();
         var groupCounts = ordered.GroupBy(x => x.g).ToDictionary(x => x.Key, x => x.Count());
+        // FILTER GROUP (นนท์ 2026-12-01): one group only, still paged here · counts above stay for every group
+        if (!string.IsNullOrWhiteSpace(group)) ordered = ordered.Where(x => string.Equals(x.g, group.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         var rows = ordered.Skip(Math.Max(0, skip)).Take(Math.Clamp(take, 1, 100000)).Select(x => x.p).ToList();
         // ข้อมูลเสริม (ProductControlViewModel.Decorate): หัวกลุ่ม + Coil ในคลัง
         var stock = stkId.HasValue ? _stocks.GetStock(stkId.Value) : null;
@@ -131,8 +138,10 @@ public sealed class ProductsController : AppController
         bool needCoils = coilStk.HasValue || layout.Columns.Contains("MOTHER") || layout.Columns.Contains("COILNO");
         var coils = needCoils ? new ProductControlLayoutService().GetCoils(stkId) : null;
         var masters = new Dictionary<int, int>();
+        var strokes = DbSchema.HasPartStroke && (layout.Columns.Contains("STROKE") || layout.Columns.Contains("STROKEPCS")) ? _svc.GetStrokes(rows.Select(r => r.PtId)) : null;
         foreach (var p in rows)
         {
+            if (strokes != null && strokes.TryGetValue(p.PtId, out var sk)) { p.Stroke = sk.Stroke; p.StrokePcs = sk.Pcs; }
             p.GroupKey = GroupOf(p) is { Length: > 0 } g ? g : "-";
             if (coils != null && coils.TryGetValue(p.PtId, out var c))
             {
@@ -149,7 +158,7 @@ public sealed class ProductsController : AppController
             string N(decimal? v) => v == null ? "" : v.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
             return Ok(new
             {
-                total = all.Count, layout, coilStkId = coilStk, groups = groupCounts,
+                total = ordered.Count, layout, coilStkId = coilStk, groups = groupCounts,
                 rows = rows.Select(p =>
                 {
                     info.TryGetValue(p.PtId, out var x);
@@ -165,17 +174,27 @@ public sealed class ProductsController : AppController
         // ➕ ช่องกรอกเพิ่มเองที่อยู่ในคอลัมน์ของตาราง
         var cfIds = layout.Columns.Where(CustomFields.IsKey).Select(CustomFields.IdOf).ToList();
         if (cfIds.Count == 0)
-            return Ok(new { total = all.Count, layout, coilStkId = coilStk, groups = groupCounts, rows = rows.Select(p => Row(p, masters.TryGetValue(p.PtId, out int n) ? n : 0)) });
+            return Ok(new { total = ordered.Count, layout, coilStkId = coilStk, groups = groupCounts, rows = rows.Select(p => Row(p, masters.TryGetValue(p.PtId, out int n) ? n : 0)) });
         var cfVals = new CustomFieldService().GetValues(rows.Select(p => p.PtId), cfIds);
         // ค่าที่แสดง: ตัวเลข + หน่วย (12 KG)
         var cfDefs = new CustomFieldService().GetDefs().ToDictionary(d => d.FieldId);
         string cfShow(int id, string v) => cfDefs.TryGetValue(id, out var d) ? d.Display(v) : v;
         return Ok(new
         {
-            total = all.Count, layout, coilStkId = coilStk, groups = groupCounts,
+            total = ordered.Count, layout, coilStkId = coilStk, groups = groupCounts,
             rows = rows.Select(p => new { p = Row(p, masters.TryGetValue(p.PtId, out int n) ? n : 0), cf = cfVals.TryGetValue(p.PtId, out var v) ? v.ToDictionary(x => CustomFields.KeyOf(x.Key), x => cfShow(x.Key, x.Value)) : null })
                        .Select(x => MergeCf(x.p, x.cf))
         });
+    }
+
+    // Search-box suggestions (any visible column, prefix first): [{ text, kind, sub }] max 10. stkId empty = all stocks
+    [HttpGet("suggest")]
+    public IActionResult Suggest([FromQuery] string q, [FromQuery] int? stkId)
+    {
+        if (Me?.CanViewProductControl != true) return Deny();
+        if (StockDenied(stkId) is { } denied) return denied;
+        var st = stkId.HasValue ? _stocks.GetStock(stkId.Value) : null;
+        return Ok(PartSuggest.ForProducts((q ?? "").Trim(), st?.StkId, st?.IsMain == true).Select(x => new { text = x.Text, kind = x.Kind, sub = x.Sub }));
     }
 
     // VIEW / EDIT สินค้า: คลังที่สินค้าอยู่ + Coil ในคลังตอนนี้ (แสดงอย่างเดียว)
@@ -191,8 +210,11 @@ public sealed class ProductsController : AppController
             coilText = $"🧲 IN STOCK NOW: {c.Coils.Count:N0} COIL  •  NUMBER COIL {string.Join(", ", c.Coils.Take(8))}{(c.Coils.Count > 8 ? " ..." : "")}" +
                        (c.Mothers.Count > 0 ? $"  •  MASTER COIL {string.Join(", ", c.Mothers.Take(5))}{(c.Mothers.Count > 5 ? " ..." : "")}" : "");
         decimal? weight = DbSchema.HasPartWeight ? _svc.GetPartWeight(ptId) : null;
+        string steelForm = DbSchema.HasSteelForm && _svc.GetSteelForms().TryGetValue(ptId, out var sf) ? sf : null;
         var cf = new CustomFieldService().GetValues(new[] { ptId }).TryGetValue(ptId, out var cv) ? cv.ToDictionary(x => CustomFields.KeyOf(x.Key), x => x.Value) : new Dictionary<string, string>();
-        return Ok(new { stockIds = ids, coilText, partWeight = weight, cf });
+        string unit = DbSchema.HasPartUnit ? _svc.GetPartUnit(ptId) : null;
+        var stroke = _svc.GetStrokes(new[] { ptId }).TryGetValue(ptId, out var sk) ? sk : default;
+        return Ok(new { stockIds = ids, coilText, partWeight = weight, steelForm, unit, cf, stroke = stroke.Stroke, strokePcs = stroke.Pcs });
     }
 
     [HttpGet("{ptId:int}/coils")]
@@ -312,6 +334,10 @@ public sealed class ProductsController : AppController
         public string MasterCoil { get; set; }
         public string CoilKg { get; set; }
         public string PartWeight { get; set; }   // null = ไม่ได้แสดงช่องนี้ (ไม่แก้ค่าเดิม) / "" = ล้าง
+        public string SteelForm { get; set; }    // M / S / C · null = not on the form (keep) / "" = clear
+        public string Stroke { get; set; }       // press strokes (positive integer) · null = not on the form (keep) / "" = clear
+        public string StrokePcs { get; set; }    // pieces made by Stroke strokes (positive integer) · same rules
+        public string Unit { get; set; }         // KG / TON / SHEET / PCS · null = not on the form (keep) / "" = clear
         public int? FilterStkId { get; set; }
         public string OldCode { get; set; }
         public Dictionary<string, string> Cf { get; set; }   // ➕ ช่องกรอกเพิ่มเอง { "CF12": "ค่า" } - ไม่ส่ง = ไม่แตะ
@@ -368,8 +394,39 @@ public sealed class ProductsController : AppController
             }
             catch (InvalidOperationException ex) { notes.Add("⚠ " + ex.Message); }
         }
+        if ((f.Stroke != null || f.StrokePcs != null) && ptId > 0 && DbSchema.HasPartStroke)
+        {
+            int? Pos(string v) => int.TryParse((v ?? "").Trim(), out int x) && x > 0 ? x : null;
+            var old = _svc.GetStrokes(new[] { ptId }).TryGetValue(ptId, out var o) ? o : default;
+            int? ns = f.Stroke != null ? Pos(f.Stroke) : old.Stroke, np = f.StrokePcs != null ? Pos(f.StrokePcs) : old.Pcs;
+            if (ns != old.Stroke || np != old.Pcs)
+            {
+                _svc.SetStroke(ptId, ns, np);
+                LogService.WriteLog(Uid, "EDIT_PART_FIELDS", $" | STROKE: {old.Stroke}->{ns}  |  STROKE PCS: {old.Pcs}->{np}", m.PartACode);
+            }
+        }
         if (f.PartWeight != null && ptId > 0 && DbSchema.HasPartWeight)
             _svc.SetPartWeight(ptId, Qty.TryParse(f.PartWeight.Replace(",", "").Trim(), out decimal w) && w > 0 ? w : null);
+        if (f.SteelForm != null && ptId > 0 && DbSchema.HasSteelForm)
+        {
+            string nf = string.IsNullOrWhiteSpace(f.SteelForm) ? null : f.SteelForm.Trim().ToUpperInvariant();
+            if (nf == null || ProductControlService.SteelForms.ContainsKey(nf))
+            {
+                string of = _svc.SetSteelForm(ptId, nf);
+                if (of != nf) { LogService.WriteLog(Uid, "EDIT_PART", $" | STEEL TYPE: {of ?? "-"}->{nf ?? "-"}", m.PartACode); }
+            }
+            else notes.Add("⚠ STEEL TYPE ต้องเป็น COIL (M) / SLIT (S) / SHEET (C) - ไม่ได้บันทึกประเภทเหล็ก");
+        }
+        if (f.Unit != null && ptId > 0 && DbSchema.HasPartUnit)
+        {
+            string nu = string.IsNullOrWhiteSpace(f.Unit) ? null : f.Unit.Trim().ToUpperInvariant();
+            if (nu == null || ProductControlService.PartUnits.Contains(nu))
+            {
+                string ou = _svc.SetPartUnit(ptId, nu);
+                if (ou != nu) LogService.WriteLog(Uid, "EDIT_PART", $" | UNIT: {ou ?? "-"}->{nu ?? "-"}", m.PartACode);
+            }
+            else notes.Add("⚠ UNIT ต้องเป็น KG / TON / SHEET / PCS - ไม่ได้บันทึกหน่วย");
+        }
         if (blocked.Count > 0)
             notes.Add($"⚠ ไม่สามารถเอาสินค้า {m.PartACode} ออกจากคลังต่อไปนี้ได้ เพราะยังมียอดคงเหลือ\n• {string.Join("\n• ", blocked)}\nกรุณาโอนย้ายหรือตัดยอดให้เป็น 0 ก่อน");
         if (coil is { Ref: true } rc && ptId > 0)
@@ -429,9 +486,11 @@ public sealed class ProductsController : AppController
 
     private static string CheckForm(ProductForm f, List<StockModel> stocks)
     {
-        if (string.IsNullOrWhiteSpace(f.PartCode)) return "กรุณากรอกรหัสสินค้าก่อนทำการลงทะเบียนครับ";
+        if (string.IsNullOrWhiteSpace(f.PartCode)) f.PartCode = "-";   // no PRODUCT CODE = "-" (นนท์ 2026-12-01), told apart by PART A / PART B / PART NO
         string ps = (f.PackSize ?? "").Trim();
         if (ps.Length > 0 && !ps.All(char.IsDigit)) return "PACKSIZE ต้องเป็นตัวเลขเท่านั้นครับ";
+        foreach (var (v, n) in new[] { (f.Stroke, "STROKE"), (f.StrokePcs, "STROKE PCS") })
+            if (!string.IsNullOrWhiteSpace(v) && !(int.TryParse(v.Trim(), out int sv) && sv > 0)) return $"{n} ต้องเป็นจำนวนเต็มบวกครับ";
         if (stocks.Count > 0 && !f.InMain && (f.OtherStockIds == null || f.OtherStockIds.Count == 0)) return "กรุณาเลือกคลัง (STOCK) อย่างน้อย 1 คลังครับ";
         return null;
     }
@@ -447,9 +506,9 @@ public sealed class ProductsController : AppController
         if (ValidateCoil(f, stocks, out var coil) is { } cerr) return Fail(cerr);
         var m = ModelOf(f);
         int psz = int.TryParse(m.PackSize, out int p) ? p : 0;
-        if (await _svc.CheckDuplicateCodeAsync(m.PartACode, m.PartA, 0, m.PartB))
+        if (await _svc.CheckDuplicateCodeAsync(m.PartACode, m.PartA, 0, m.PartB, m.PartNo))
         {
-            int dupId = _svc.FindPartId(m.PartACode, m.PartA, m.PartB);
+            int dupId = _svc.FindPartId(m.PartACode, m.PartA, m.PartB, m.PartNo);
             var have = StocksOf(m.PartACode, dupId);
             var want = stocks.Where(s => (s.IsMain && f.InMain) || (f.OtherStockIds ?? new()).Contains(s.StkId)).ToList();
             var add = want.Where(s => !have.Any(h => h.StkId == s.StkId)).ToList();
@@ -460,7 +519,7 @@ public sealed class ProductsController : AppController
             // keep every stock it already had, never overwrite its details / custom fields / weight from this form
             f.InMain = f.InMain || have.Any(s => s.IsMain);
             f.OtherStockIds = (f.OtherStockIds ?? new()).Union(have.Where(s => !s.IsMain).Select(s => s.StkId)).ToList();
-            f.Cf = null; f.PartWeight = null;
+            f.Cf = null; f.PartWeight = null; f.SteelForm = null; f.Unit = null; f.Stroke = null; f.StrokePcs = null;
             var dn = AfterSave(m, f, dupId, coil);
             return Ok(new { ptId = dupId, partCode = m.PartCode, message = $"มีสินค้า {m.PartACode} อยู่แล้ว → เพิ่มเข้าคลัง {string.Join(", ", want.Select(s => s.Code))} ให้แล้ว (ข้อมูลเดิมไม่เปลี่ยน)" + (dn.Count > 0 ? "\n\n" + string.Join("\n\n", dn) : ""), deduct = DeductFollowUp(dupId) });
         }
@@ -480,7 +539,7 @@ public sealed class ProductsController : AppController
     [HttpPut("{ptId:int}")]
     public async Task<IActionResult> Update(int ptId, [FromBody] ProductForm f)
     {
-        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-SUB items)
+        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-WIP items)
         if (Me?.CanEditProduct != true) return Deny("คุณไม่มีสิทธิ์แก้ไขสินค้า");
         var stocks = _stocks.GetStocks();
         var inStocks = StocksOf(f.OldCode ?? f.PartCode, ptId);
@@ -490,7 +549,7 @@ public sealed class ProductsController : AppController
         if (ValidateCoil(f, stocks, out var coil) is { } cerr) return Fail(cerr);
         var m = ModelOf(f);
         m.PtId = ptId;
-        if (await _svc.CheckDuplicateCodeAsync(m.PartACode, m.PartA, ptId, m.PartB))
+        if (await _svc.CheckDuplicateCodeAsync(m.PartACode, m.PartA, ptId, m.PartB, m.PartNo))
             return Fail($"ไม่สามารถบันทึกได้ เนื่องจากมีสินค้า PRODUCT CODE {m.PartACode} + PART A {m.PartA} + PART B {m.PartB} นี้ในระบบแล้วครับ");
         var old = _svc.GetInventoryForQR(f.OldCode ?? m.PartCode, null).FirstOrDefault(x => x.PtId == ptId);
         string changeLog = old == null ? null : Diff(old, m);
@@ -530,7 +589,7 @@ public sealed class ProductsController : AppController
     [HttpPost("{ptId:int}/toggle")]
     public IActionResult Toggle(int ptId, [FromBody] ToggleRequest req)
     {
-        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-SUB items)
+        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-WIP items)
         if (Me?.CanEditProduct != true) return Deny();
         var ts = req.StkId.HasValue ? _stocks.GetStocks().FirstOrDefault(s => s.StkId == req.StkId.Value) : _stocks.GetStocks().FirstOrDefault(s => s.IsMain);
         if (ts != null && !PcEdit(ts)) return Deny($"คุณไม่มีสิทธิ์แก้ไขคลัง {ts.Code}");
@@ -544,7 +603,7 @@ public sealed class ProductsController : AppController
     [HttpPost("{ptId:int}/delete")]
     public IActionResult Delete(int ptId, [FromBody] DeleteRequest req)
     {
-        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-SUB items)
+        if (ptId <= 0) return BadRequest(new { message = "ไม่พบสินค้า" }); // never fall back to PartCode ('-' is shared by many STORE-WIP items)
         if (Me?.CanDeleteProduct != true) return Deny();
         var noDel = StocksOf(req.PartCode, ptId).Where(s => !PcDelete(s)).Select(s => s.Code).ToList();
         if (noDel.Count > 0) return Deny($"คุณไม่มีสิทธิ์ลบสินค้าในคลัง {string.Join(", ", noDel)}");
@@ -575,6 +634,100 @@ public sealed class ProductsController : AppController
         catch (Exception ex) { return Fail(ex, "ไม่สามารถอัปโหลดรูปได้"); }
     }
 
+    // ---------------------------------------------------------------- 3D part model ("3D Part Model" folder: <Part A>.glb|.gltf + <Part A>.json call-outs)
+    private object ModelDto(int ptId, string name)
+    {
+        var f = PartModelFiles.Find(name);
+        var info = f == null ? null : new FileInfo(f);
+        return new
+        {
+            url = info == null ? null : $"/api/products/{ptId}/model/file?v={info.LastWriteTimeUtc.Ticks}",
+            fileName = info?.Name, size = info?.Length, updatedAt = info?.LastWriteTimeUtc.ToString("o"),
+            specs = PartModelFiles.ReadSpecs(name)
+        };
+    }
+
+    // null = ok to continue, else the error result. Edit = same rule as the product image upload.
+    private IActionResult ModelGuard(int ptId, bool edit, out string code, out string name)
+    {
+        code = null; name = null;
+        if (edit ? Me?.CanAddProduct != true && Me?.CanEditProduct != true : Me?.CanViewProductControl != true) return Deny();
+        var p = ptId > 0 ? _svc.GetPartNames(ptId) : null;
+        if (p == null) return NotFound(new { message = "ไม่พบสินค้า" });
+        code = p.Value.Code ?? p.Value.PartA;
+        name = PartModelFiles.FileBase(ptId, p.Value.PartA, p.Value.PartB, p.Value.Code);
+        return null;
+    }
+
+    [HttpGet("{ptId:int}/model")]
+    public IActionResult GetModel(int ptId) => ModelGuard(ptId, false, out _, out string name) ?? Ok(ModelDto(ptId, name));
+
+    [HttpGet("{ptId:int}/model/file")]
+    public IActionResult GetModelFile(int ptId)
+    {
+        if (ModelGuard(ptId, false, out _, out string name) is { } err) return err;
+        string f = PartModelFiles.Find(name);
+        if (f == null) return NotFound(new { message = "ยังไม่มีไฟล์ 3D" });
+        return PhysicalFile(f, PartModelFiles.ContentType(f),
+                            new DateTimeOffset(System.IO.File.GetLastWriteTimeUtc(f)), null);
+    }
+
+    [HttpPost("{ptId:int}/model")]
+    [RequestSizeLimit(PartModelFiles.MaxBytes + 1_000_000)]
+    public async Task<IActionResult> UploadModel(int ptId, IFormFile file)
+    {
+        if (ModelGuard(ptId, true, out string code, out string name) is { } err) return err;
+        try
+        {
+            string ext = Path.GetExtension(file?.FileName ?? "").ToLowerInvariant();
+            if (file != null && file.Length > PartModelFiles.MaxBytes) return Fail("ไฟล์ใหญ่เกิน 50 MB");   // before reading it into memory
+            byte[] data;
+            await using (var ms = new MemoryStream()) { if (file != null) await file.CopyToAsync(ms); data = ms.ToArray(); }
+            string bad = PartModelFiles.Validate(ext, data);
+            if (bad != null) return Fail(bad);
+            Directory.CreateDirectory(global::Nexus.Core.Storage.PartModels);
+            // temp file + move = a reader never gets a half-written model
+            string dest = Path.Combine(global::Nexus.Core.Storage.PartModels, name + ext), tmp = dest + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            await System.IO.File.WriteAllBytesAsync(tmp, data);
+            System.IO.File.Move(tmp, dest, overwrite: true);
+            foreach (var other in PartModelFiles.Exts.Where(x => x != ext)) System.IO.File.Delete(Path.Combine(global::Nexus.Core.Storage.PartModels, name + other));   // one model per part
+            LogService.WriteLog(Uid, "EDIT_PART", $" | 3D MODEL: uploaded {Path.GetFileName(file.FileName)} as {name}{ext} ({data.Length:N0} bytes)", code);
+            return Ok(ModelDto(ptId, name));
+        }
+        catch (Exception ex) { return Fail(ex, "ไม่สามารถอัปโหลดไฟล์ 3D ได้"); }
+    }
+
+    [HttpDelete("{ptId:int}/model")]
+    public IActionResult DeleteModel(int ptId)
+    {
+        if (ModelGuard(ptId, true, out string code, out string name) is { } err) return err;
+        try
+        {
+            foreach (var e in PartModelFiles.Exts.Append(".json")) System.IO.File.Delete(Path.Combine(global::Nexus.Core.Storage.PartModels, name + e));
+            LogService.WriteLog(Uid, "EDIT_PART", " | 3D MODEL: deleted", code);
+            return Ok(ModelDto(ptId, name));
+        }
+        catch (Exception ex) { return Fail(ex, "ลบไฟล์ 3D ไม่สำเร็จ"); }
+    }
+
+    public sealed record ModelSpec(string Id, string Label, double X, double Y, double Z);
+
+    [HttpPut("{ptId:int}/model/specs")]
+    public IActionResult SaveModelSpecs(int ptId, [FromBody] List<ModelSpec> specs)
+    {
+        if (ModelGuard(ptId, true, out string code, out string name) is { } err) return err;
+        var clean = PartModelFiles.CleanSpecs(specs?.Select(s => (s.Id, s.Label, s.X, s.Y, s.Z)), out string bad);
+        if (bad != null) return Fail(bad);
+        try
+        {
+            Directory.CreateDirectory(global::Nexus.Core.Storage.PartModels);
+            System.IO.File.WriteAllText(Path.Combine(global::Nexus.Core.Storage.PartModels, name + ".json"), System.Text.Json.JsonSerializer.Serialize(clean));
+            LogService.WriteLog(Uid, "EDIT_PART", $" | 3D MODEL: saved {clean.Count} spec call-out(s)", code);
+            return Ok(ModelDto(ptId, name));
+        }
+        catch (Exception ex) { return Fail(ex, "บันทึกจุดสเปกไม่สำเร็จ"); }
+    }
+
     // ---------------------------------------------------------------- Template / Import / Export QR
     [HttpGet("template")]
     public IActionResult Template([FromQuery] int? stkId)
@@ -599,7 +752,7 @@ public sealed class ProductsController : AppController
     {
         if (Me?.CanViewProductControl != true) return Deny();
         var lay = new ProductControlLayoutService().GetAll();
-        return Ok(_stocks.GetStocks().Where(s => PcView(s) && !s.IsLiveView).Select(s => new
+        return Ok(_stocks.GetStocks().Where(s => PcView(s) && string.IsNullOrWhiteSpace(s.SharePartsFrom)).Select(s => new   // STORE-FG is a live view (StorePC) but its template is still wanted; shared-part stocks (COAT/ZINC/SL/FINAL) are not
         {
             s.StkId, s.Code, s.Name, heads = string.Join(" · ", ImportTemplateService.PartHeadsForForm(s, LayoutOf(lay, s.StkId).FormFields).Where(h => h != "NO")), s.CountCoil
         }));
@@ -705,15 +858,17 @@ public sealed class ProductsController : AppController
     [HttpPost("picking")]
     public IActionResult Picking([FromBody] PickingRequest req)
     {
-        if (Me?.CanViewProductControl != true) return Deny();
-        if (StockDenied(req.StkId) is { } denied) return denied;
+        // Store page › EXCEL › PRINT PICK LIST: a user who can view this stock may print its cards (no Product Control rights needed)
+        bool storeUser = StoreViewer(req.StkId);
+        if (!storeUser && Me?.CanViewProductControl != true) return Deny();
+        if (!storeUser && StockDenied(req.StkId) is { } denied) return denied;
         List<ProductControlModel> items;
         if (req.Mode == "ALL") items = ByCustomer(_svc.GetInventoryForQR("", req.StkId), req.Customer);
         else
         {
             var ids = new HashSet<int>(req.Ids ?? new());
             items = _svc.GetInventoryForQR("", req.StkId).Where(p => ids.Contains(p.PtId)).ToList();
-            if (items.Count < ids.Count) items = _svc.GetInventoryForQR("", null).Where(p => ids.Contains(p.PtId)).ToList();
+            if (items.Count < ids.Count && Me?.CanViewProductControl == true) items = _svc.GetInventoryForQR("", null).Where(p => ids.Contains(p.PtId)).ToList();
             var order = (req.Ids ?? new()).Select((id, i) => (id, i)).GroupBy(x => x.id).ToDictionary(g => g.Key, g => g.First().i);
             items = items.OrderBy(p => order.TryGetValue(p.PtId, out int i) ? i : int.MaxValue).ToList();
         }
@@ -766,11 +921,13 @@ public sealed class ProductsController : AppController
         catch (Exception ex) { return Fail(ex, "จองเลขรัน PICKING ไม่สำเร็จ"); }
     }
 
+    private bool StoreViewer(int? stkId) => stkId is int sid && _stocks.GetStock(sid) is { } st && Me?.CanViewStock(st) == true;
+
     // 🖨 PICKING พิมพ์ / PDF แล้ว -> Activity Log
     [HttpPost("picking/log")]
     public IActionResult PickingLog([FromBody] PickingRequest req)
     {
-        if (Me?.CanViewProductControl != true) return Deny();
+        if (!StoreViewer(req.StkId) && Me?.CanViewProductControl != true) return Deny();
         string stockName = string.IsNullOrWhiteSpace(req.StockName) ? "ALL STOCKS" : req.StockName;
         LogService.WriteLog(Uid, "EXPORT_QR_PICKING", $"Picking cards: {stockName} ({req.Ids?.Count ?? 0:N0} items) | {req.Layout} | RUNNING {req.Running}", stockName);
         return Ok(new { ok = true });
@@ -786,7 +943,7 @@ public sealed class ProductsController : AppController
         var counts = _svc.GetStockPartCounts(stocks);
         return Ok(new
         {
-            stocks = stocks.Select(s => new { s.StkId, s.Code, s.Name, s.StockType, s.IsMain, count = counts.TryGetValue(s.StkId, out int n) ? n : 0 }),
+            stocks = stocks.Select(s => new { s.StkId, s.Code, s.Name, s.StockType, s.IsMain, s.SharePartsFrom, count = counts.TryGetValue(s.StkId, out int n) ? n : 0 }),
             layouts = stocks.Select(s => (int?)s.StkId).Prepend(null).Select(id => new { stkId = id ?? 0, code = id == null ? "ALL STOCKS" : stocks.First(s => s.StkId == id).Code, layout = LayoutOf(layouts, id) }),
             columns = ProductControlColumns.All.Select(c => new { key = c.Key, label = c.Label }),
             qrFields = QrFormat.Fields.Select(c => new { key = c.Key, label = c.Label }),
@@ -807,11 +964,32 @@ public sealed class ProductsController : AppController
             fieldTypes = new FieldPresetService().GetTypes().Select(t => new { t.Id, t.Name, baseType = t.BaseType, t.Unit }),
             fieldUnits = new FieldPresetService().GetUnits().Select(u => new { u.Id, u.Unit, group = u.Group }),
             hasQrFields = DbSchema.HasQrFields,
-            hasQrSep = DbSchema.HasQrSep
+            hasQrSep = DbSchema.HasQrSep,
+            // 🏷 PICKLIST PANTA (stocks with PentaPicking) + the Barcode Format that reads the card (admin hint)
+            pantaFields = PantaQr.All.Select(c => new { key = c.Key, label = c.Label }),
+            pantaStocks = stocks.Where(s => s.PentaPicking).Select(s => s.StkId),
+            hasPantaQr = DbSchema.HasPantaQr,
+            pantaFormat = PantaFormat()
         });
     }
 
-    public sealed record LayoutSave(int StkId, List<string> Columns, string GroupBy, List<string> QrFields, List<string> QrLabel, List<string> FormFields = null, string QrSep = null);
+    // Barcode Format "Picklist-Panta" (script 147): field position per card key · null = not set up
+    private object PantaFormat()
+    {
+        var f = _stocks.GetFormats().FirstOrDefault(x => string.Equals(x.Name, "Picklist-Panta", StringComparison.OrdinalIgnoreCase));
+        if (f == null) return null;
+        var pos = new Dictionary<string, int>();
+        void Add(string key, int? p) { if (p > 0) pos[key] = p.Value; }
+        Add("CODE", f.CodePos);
+        Add("NAME", f.MatchByName ? f.NamePositions().FirstOrDefault() : (int?)null);
+        Add("MOTHER", f.MotherCoilPos);
+        Add("COILNO", f.CoilNoPos);
+        Add("WEIGHT", f.QtyPos);
+        return new { name = f.Name, delimiter = f.Delimiter, positions = pos };
+    }
+
+    public sealed record LayoutSave(int StkId, List<string> Columns, string GroupBy, List<string> QrFields, List<string> QrLabel, List<string> FormFields = null, string QrSep = null,
+                                    List<string> PantaFields = null, string PantaSep = null);
 
     [HttpPost("admin/layouts")]
     public IActionResult SaveLayouts([FromBody] List<LayoutSave> list)
@@ -849,16 +1027,27 @@ public sealed class ProductsController : AppController
                 if (!DbSchema.HasFormFields) return Fail("ฐานข้อมูลยังไม่รองรับช่องกรอกตามคลัง กรุณารัน database/nexus/09_ProductControl_FormFields.sql");
                 l.FormFields = FormFieldList.Parse(string.Join(",", r.FormFields));
             }
+            if (r.PantaFields != null || r.PantaSep != null)
+            {
+                if (!DbSchema.HasPantaQr) return Fail("ฐานข้อมูลยังไม่รองรับ PICKLIST PANTA กรุณารัน database/nexus/147_Panta_Picklist.sql");
+                if (r.PantaFields != null) l.PantaFields = PantaQr.Parse(r.PantaFields);
+                if (r.PantaSep != null) l.PantaSep = PantaQr.CleanSep(r.PantaSep);
+            }
             save.Add(l);
         }
         try
         {
             new ProductControlLayoutService().Save(save, Uid);
             bool qr = list.Any(r => r.QrFields != null);
-            LogService.WriteLog(Uid, qr ? "PRODUCT_CONTROL_QR" : "PRODUCT_CONTROL_LAYOUT",
-                string.Join(" | ", save.Select(l => qr
-                    ? $"{l.StockId}: QR {QrFormat.Sample(l.QrFields, l.QrSep)} / LABEL {string.Join(", ", l.QrLabel.Select(ProductControlColumns.Label))}"
-                    : $"{l.StockId}: {l.GroupBy} | {string.Join(",", l.Columns)}")), "");
+            bool panta = list.Any(r => r.PantaFields != null || r.PantaSep != null);
+            if (panta)
+                LogService.WriteLog(Uid, "PRODUCT_CONTROL_PANTA_QR",
+                    string.Join(" | ", save.Select(l => $"{l.StockId}: {string.Join(",", l.PantaFields)} (SEP '{l.PantaSep}')")), "");
+            if (!panta || qr || list.Any(r => r.Columns != null || r.FormFields != null))   // a PANTA-only save logs only PRODUCT_CONTROL_PANTA_QR
+                LogService.WriteLog(Uid, qr ? "PRODUCT_CONTROL_QR" : "PRODUCT_CONTROL_LAYOUT",
+                    string.Join(" | ", save.Select(l => qr
+                        ? $"{l.StockId}: QR {QrFormat.Sample(l.QrFields, l.QrSep)} / LABEL {string.Join(", ", l.QrLabel.Select(ProductControlColumns.Label))}"
+                        : $"{l.StockId}: {l.GroupBy} | {string.Join(",", l.Columns)}")), "");
             return Ok(new { message = "บันทึกแล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึกไม่สำเร็จ"); }

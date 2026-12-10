@@ -19,7 +19,7 @@ import { DeptPicker, MonthPicker, ProcessChips } from "../../../pp/shared";
 import "../../../pp/pp.css";
 
 // 📋 MASTER DATA › PRODUCTION PLAN › MACHINE PRODUCTS (ตาราง Product ของเครื่อง = ตารางล่างของชีทเครื่องใน Excel)
-//   เลือกเครื่อง -> เพิ่ม / แก้: PART A (STORE-PC = Product Code ของ Forecast) · PART B (STORE-SUB) · PROCESS CODE · Total Process · Pcs./Stroke · MC CT · STD MAN
+//   เลือกเครื่อง -> เพิ่ม / แก้: PART A (STORE-PC = Product Code ของ Forecast) · PART B (STORE-WIP) · PROCESS CODE · Total Process · Pcs./Stroke · MC CT · STD MAN
 //   คำนวณเอง: SPH = 3600 ÷ CT · PCS = Order (ไม่มี Order = Forecast) ของเดือนที่เลือก · Stroke = PCS × Total Process ÷ Pcs./Stroke · MC Hr = Stroke ÷ SPH
 type Machine = { id: number; code: string; group: string; subGroup: string | null; active: boolean; parts: number; byPcs: boolean };
 type Setup = { machines: Machine[]; can: { add: boolean; edit: boolean; delete: boolean } };
@@ -157,7 +157,7 @@ export default function MachineProducts() {
       <PageHeader
         icon="/icons/InventoryRegistration.png"
         title="PRODUCTION PLAN • MACHINE PRODUCTS"
-        subtitle="MASTER DATA · ตาราง Product ของเครื่อง · PART A (STORE-FG) · PART B (STORE-SUB) · PROCESS CODE"
+        subtitle="MASTER DATA · ตาราง Product ของเครื่อง · PART A (STORE-FG) · PART B (STORE-WIP) · PROCESS CODE"
         actions={
           <>
             <ExcelMenu
@@ -237,7 +237,7 @@ export default function MachineProducts() {
                       <PartSearch kind="A" value={f.a} onChange={(a) => set({ a })} />
                     </div>
                     <div className="is-wide">
-                      <span className={lab}>PART B • STORE-SUB</span>
+                      <span className={lab}>PART B • STORE-WIP</span>
                       <PartSearch kind="B" value={f.b} onChange={(b) => set({ b })} placeholder="พิมพ์ B-xxx / ว่าง = ชิ้นเดียวกับ PART A" />
                     </div>
                     <label className="is-wide">

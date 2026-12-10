@@ -15,7 +15,7 @@ public sealed class EquipmentController : AppController
     private static readonly string[] MoldStatus = { "ACTIVE", "REPAIR", "INACTIVE" };
     private readonly EquipmentService _svc = new();
 
-    private object Can => new { add = Me.CanAddMasterData, edit = Me.CanEditMasterData, delete = Me.CanDeleteMasterData };
+    private object Can => new { add = Me.CanAddEquipment, edit = Me.CanEditEquipment, delete = Me.CanDeleteEquipment };
     private IActionResult NotReady() => Fail("ฐานข้อมูลยังไม่มีตาราง Machine / Mold (database/nexus/71_Master_Machine_Mold_Breaks.sql)");
 
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s.Length > max ? s[..max] : s; }
@@ -34,7 +34,7 @@ public sealed class EquipmentController : AppController
     [HttpGet("machines")]
     public IActionResult Machines()
     {
-        if (Me?.CanViewMasterData != true) return Deny();
+        if (Me?.CanViewEquipment != true) return Deny();
         if (!DbSchema.HasEquipment) return NotReady();
         return Ok(new { can = Can, rows = _svc.Machines(), zones = ZoneCodes() });
     }
@@ -53,6 +53,19 @@ public sealed class EquipmentController : AppController
         return (r, Num(r.SetupMin, "STD SETUP TIME") ?? Num(r.ChangeMoldMin, "CHANGE MOLD TIME") ?? Num(r.Speed, "MACHINE SPEED"));
     }
 
+    // PRODUCTION PLANNING › DASHBOARD (Gantt, display only, open to every signed-in user): ACTIVE machines · group = machine name (e.g. เครื่องปั๊ม (Press Machine))
+    // "เครื่องปั๊ม" / "Press Machine" only: "ปั๊มลม" (air compressor) and "Compressor" must not match
+    [NonAction] public static bool IsPress(string name) => name != null && (name.TrimStart().StartsWith("เครื่องปั๊ม", StringComparison.Ordinal) || name.Contains("Press Machine", StringComparison.OrdinalIgnoreCase));
+
+    [HttpGet("machines/plan")]
+    public IActionResult PlanMachines()
+    {
+        if (Me == null) return Deny();
+        if (!DbSchema.HasEquipment) return Ok(Array.Empty<object>());
+        // นนท์ 2026-12-05: press machines only for now ("เครื่องปั๊ม (Press Machine)") - "Compressor" must not match
+        return Ok(_svc.Machines().Where(m => m.Status == "ACTIVE" && IsPress(m.Name)).Select(m => new { m.Code, group = m.Name ?? "-", m.Zone }));
+    }
+
     [HttpPost("machines")]
     public IActionResult AddMachine([FromBody] MachineRequest req) => SaveMachine(0, req);
 
@@ -61,7 +74,7 @@ public sealed class EquipmentController : AppController
 
     private IActionResult SaveMachine(int id, MachineRequest req)
     {
-        if (id == 0 ? Me?.CanAddMasterData != true : Me?.CanEditMasterData != true) return Deny();
+        if (id == 0 ? Me?.CanAddEquipment != true : Me?.CanEditEquipment != true) return Deny();
         if (!DbSchema.HasEquipment) return NotReady();
         var old = id == 0 ? null : _svc.Machine(id);
         if (id != 0 && old == null) return Fail("ไม่พบเครื่องจักรนี้ (อาจถูกลบไปแล้ว)");
@@ -85,7 +98,7 @@ public sealed class EquipmentController : AppController
     [HttpDelete("machines/{id:int}")]
     public IActionResult DeleteMachine(int id)
     {
-        if (Me?.CanDeleteMasterData != true) return Deny();
+        if (Me?.CanDeleteEquipment != true) return Deny();
         if (!DbSchema.HasEquipment) return NotReady();
         var old = _svc.Machine(id);
         if (old == null) return Fail("ไม่พบเครื่องจักรนี้ (อาจถูกลบไปแล้ว)");
@@ -104,7 +117,7 @@ public sealed class EquipmentController : AppController
     [HttpGet("molds")]
     public IActionResult Molds()
     {
-        if (Me?.CanViewMasterData != true) return Deny();
+        if (Me?.CanViewEquipment != true) return Deny();
         if (!DbSchema.HasEquipment) return NotReady();
         return Ok(new { can = Can, rows = _svc.Molds(), zones = ZoneCodes() });
     }
@@ -135,7 +148,7 @@ public sealed class EquipmentController : AppController
 
     private IActionResult SaveMold(int id, MoldRequest req)
     {
-        if (id == 0 ? Me?.CanAddMasterData != true : Me?.CanEditMasterData != true) return Deny();
+        if (id == 0 ? Me?.CanAddEquipment != true : Me?.CanEditEquipment != true) return Deny();
         if (!DbSchema.HasEquipment) return NotReady();
         var old = id == 0 ? null : _svc.Mold(id);
         if (id != 0 && old == null) return Fail("ไม่พบแม่พิมพ์นี้ (อาจถูกลบไปแล้ว)");
@@ -159,7 +172,7 @@ public sealed class EquipmentController : AppController
     [HttpDelete("molds/{id:int}")]
     public IActionResult DeleteMold(int id)
     {
-        if (Me?.CanDeleteMasterData != true) return Deny();
+        if (Me?.CanDeleteEquipment != true) return Deny();
         if (!DbSchema.HasEquipment) return NotReady();
         var old = _svc.Mold(id);
         if (old == null) return Fail("ไม่พบแม่พิมพ์นี้ (อาจถูกลบไปแล้ว)");

@@ -8,6 +8,7 @@ import { RowAction, RowActions } from "@/components/button-action/RowAction";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Select } from "@/components/dropdowns/Select";
 import { GroupRow, useCollapsed } from "@/components/tables/GroupRow";
+import { Pager } from "@/components/tables/Pager";
 import { api } from "@/lib/api";
 import { stamp } from "@/lib/format";
 import { useLive } from "@/lib/live";
@@ -54,6 +55,7 @@ const num = (v: number | null | undefined) => (v == null ? "-" : v.toLocaleStrin
 const toNum = (s: string) => (s.trim() === "" ? null : Number(s));
 const uniq = (a: (string | null | undefined)[]) => [...new Set(a.filter((x): x is string => !!x))].sort().map((v) => ({ value: v, label: v }));
 const upper = (t: string) => t.trim().toUpperCase().slice(0, 50) || null;
+const PAGE = 50; // same page size as Customer Information (1,000+ machines must not render at once)
 const groupOf = (kind: Kind, r: Row) => (kind === "machines" ? r.type || "-" : r.owner === "COMPANY" ? COMPANY : r.customer || "-");
 
 export function EquipmentPage({ kind }: { kind: Kind }) {
@@ -66,6 +68,7 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
   const [key, setKey] = useState("");
   const k = useDebounced(key, 200);
   const [tab, setTab] = useState<string>("ALL");
+  const [page, setPage] = useState(0);
   const [collapsed, toggleGroup] = useCollapsed();
   const [mode, setMode] = useState<Mode>("add");
   const [row, setRow] = useState<Row | null>(null);
@@ -116,6 +119,20 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
     }
     return [...map.entries()].sort(([a], [b]) => (a === COMPANY ? 1 : b === COMPANY ? -1 : a.localeCompare(b))).map(([key, items]) => ({ key, items }));
   }, [rows, kind]);
+  // page over the flat, group-ordered list; a group header repeats when its rows continue on the next page
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  const cur = Math.min(page, pages - 1);
+  const shownGroups = useMemo(() => {
+    const out: { key: string; total: number; items: Row[]; start: number }[] = [];
+    let pos = 0;
+    for (const g of groups) {
+      const from = Math.max(0, cur * PAGE - pos);
+      const to = Math.min(g.items.length, (cur + 1) * PAGE - pos);
+      if (to > from) out.push({ key: g.key, total: g.items.length, items: g.items.slice(from, to), start: pos + from });
+      pos += g.items.length;
+    }
+    return out;
+  }, [groups, cur]);
   const counts = Object.fromEntries(m.tabs.map((t) => [t, all.filter((r) => t === "ALL" || (mach ? r.status === t : r.owner === t)).length]));
   const typeOpts = useMemo(() => uniq(all.map((r) => r.type)), [all]);
   const zoneMaster = data?.zones ?? null;
@@ -285,19 +302,20 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
             <div className="md-seg" role="tablist" style={{ "--n": (m.tabs as readonly string[]).indexOf(tab) } as React.CSSProperties}>
               <span className="md-seg-glider" aria-hidden />
               {m.tabs.map((s) => (
-                <button key={s} type="button" role="tab" aria-selected={tab === s} className={tab === s ? "is-on" : ""} onClick={() => setTab(s)}>
+                <button key={s} type="button" role="tab" aria-selected={tab === s} className={tab === s ? "is-on" : ""} onClick={() => (setTab(s), setPage(0))}>
                   {s}
                   <b>{(counts[s] ?? 0).toLocaleString()}</b>
                 </button>
               ))}
             </div>
-            <SearchBox value={key} onChange={setKey} placeholder={mach ? "ค้นหา CODE / NAME / TYPE / ZONE" : "ค้นหา CODE / NAME / CUSTOMER / ZONE"} className="md-search ml-auto w-[340px] max-w-full" />
+            <SearchBox value={key} onChange={(v) => (setKey(v), setPage(0))} placeholder={mach ? "ค้นหา CODE / NAME / TYPE / ZONE" : "ค้นหา CODE / NAME / CUSTOMER / ZONE"} className="md-search ml-auto w-[340px] max-w-full" />
           </div>
           {!data ? (
             <Loading />
           ) : rows.length === 0 ? (
             <Empty>{all.length ? "ไม่พบรายการที่ค้นหา" : `ยังไม่มี ${m.label}`}</Empty>
           ) : (
+          <>
             <div className="overflow-auto">
               <table className="data-table t-center w-full">
                 <thead className="sticky top-0 z-10">
@@ -325,13 +343,13 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {groups.map((g) => (
+                  {shownGroups.map((g) => (
                     <Fragment key={g.key}>
                       <GroupRow
                         colSpan={cols}
                         label={mach ? "MACHINE TYPE" : g.key === COMPANY ? "OWNER" : "CUSTOMER"}
                         value={g.key}
-                        count={g.items.length}
+                        count={g.total}
                         collapsed={collapsed.has(g.key)}
                         onToggle={() => toggleGroup(g.key)}
                       />
@@ -339,7 +357,7 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
                         g.items.map((r, i) => (
                           <tr key={r.id} className={`${r.status === "INACTIVE" ? "opacity-60" : ""} ${row?.id === r.id ? "is-picked" : ""}`}>
                             <td data-l="NO." className="text-center">
-                              {i + 1}
+                              {g.start + i + 1}
                             </td>
                             <td data-l="CODE" className="font-mono font-extrabold">
                               {r.code}
@@ -391,6 +409,8 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
                 </tbody>
               </table>
             </div>
+            {pages > 1 && <Pager page={cur} pages={pages} total={rows.length} size={PAGE} onPage={setPage} />}
+          </>
           )}
         </Card>
       </div>

@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageBody, PageHeader } from "@/components/layout/Page";
-import { motion, useReducedMotion } from "framer-motion";
-import { fadeOnly, panelIn } from "@/lib/motion";
+import { CountUp, Reveal } from "@/components/motion/Reveal";
 import { MonthChart, type MonthPoint } from "@/components/charts/Charts";
 import { CustomerDonut } from "@/components/charts/CustomerDonut";
 import { useToast } from "@/components/notifications/Toasts";
@@ -37,29 +36,6 @@ type Unit = "HG" | "PCS";
 const namesOf = (u: Unit) => ({ forecast: `PLAN ${u}`, order: `ACT ${u}`, compare: "ACT vs PLAN" }) as const;
 const UNIT_KEY = "edp-graph-unit";
 
-// ตัวเลขนับขึ้นนุ่ม ๆ (ลดการเคลื่อนไหว = แสดงค่าเลย)
-function useCount(target: number, ms = 1100) {
-  const [v, setV] = useState(0);
-  const from = useRef(0);
-  useEffect(() => {
-    const reduce = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const a = from.current;
-    let raf = 0;
-    const t0 = performance.now();
-    const tick = (t: number) => {
-      const k = reduce ? 1 : Math.min(1, (t - t0) / ms);
-      setV(a + (target - a) * (1 - Math.pow(1 - k, 3)));
-      if (k < 1) raf = requestAnimationFrame(tick);
-      else from.current = target;
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, ms]);
-  return v;
-}
-
 function Kpi({
   cap,
   pct,
@@ -73,15 +49,16 @@ function Kpi({
   color: string;
   i: number;
 }) {
-  const v = useCount(pct);
   return (
     <div
       className="edp-kpi"
-      style={{ "--i": i, "--k": color } as React.CSSProperties}
+      style={{ "--k": color } as React.CSSProperties}
     >
       <div>
         <small>{cap}</small>
-        <b>{v.toFixed(1)}%</b>
+        <b>
+          <CountUp value={pct} d={1} />%
+        </b>
         <span>{sub}</span>
       </div>
       <svg
@@ -92,18 +69,18 @@ function Kpi({
         aria-hidden
       >
         <circle className="bg" cx="40" cy="40" r="32" />
-        <circle className="fg" cx="40" cy="40" r="32" transform="rotate(-90 40 40)" />
+        <circle className="fg" cx="40" cy="40" r="32" transform="rotate(-90 40 40)" style={{ animationDelay: `${150 + i * 70}ms` }} />
       </svg>
     </div>
   );
 }
 
-// การ์ด 1 ใบของหน้า Dashboard: เปิดเข้ามาตามลำดับ (i) · ชี้ = ยกขึ้นเล็กน้อย
-function Panel({ i, reduce, children, className }: { i: number; reduce: boolean; children: React.ReactNode; className?: string }) {
+// การ์ด 1 ใบของหน้า Dashboard: ลอยขึ้นตามลำดับ (i) ตอนเลื่อนมาถึง (Reveal)
+function Panel({ i, children, className }: { i: number; children: React.ReactNode; className?: string }) {
   return (
-    <motion.div custom={i} variants={reduce ? fadeOnly : panelIn} initial="hidden" animate="show" className={`edp-panel ${className ?? ""}`}>
+    <Reveal i={i} className={`edp-panel ${className ?? ""}`}>
       {children}
-    </motion.div>
+    </Reveal>
   );
 }
 
@@ -125,7 +102,6 @@ export default function ProductionGraph() {
     toastRef.current = toast;
   });
   const [g, setG] = useState<G | null>(null);
-  const reduce = useReducedMotion();
   const [unit, setUnitState] = useState<Unit>(() => {
     try {
       return typeof window !== "undefined" && localStorage.getItem(UNIT_KEY) === "PCS" ? "PCS" : "HG";
@@ -161,8 +137,6 @@ export default function ProductionGraph() {
   }, [load]);
   useLive(["edp"], () => load(true), 30_000);
 
-  // 🎬 ลำดับการเปิดหน้า: หัวหน้า (0) -> KPI 3 ใบ (1-3) -> กราฟ 4 ใบ (4-7) ห่างกันทีละ 0.08 วินาที
-  const V = reduce ? fadeOnly : panelIn;
   // โหลดอยู่ = โครงการ์ดวิบวับ (skeleton) ตามรูปทรงจริง
   if (!g)
     return (
@@ -203,16 +177,16 @@ export default function ProductionGraph() {
   });
   return (
     <PageBody className="page-own">
-      <motion.div custom={0} variants={V} initial="hidden" animate="show">
+      <Reveal i={0}>
         <PageHeader
           icon="/icons/Dashboard.png"
           title="EDP • DASHBOARD"
           subtitle="ประสิทธิภาพ HG (ACT ÷ PLAN) · กราฟสลับดูเป็น HG หรือจำนวนชิ้น (PCS) ได้ · อัพเดทเองเมื่อหน้างาน MARK SUCCESS"
           actions={unitSeg}
         />
-      </motion.div>
+      </Reveal>
       <div className="edp-kpis">
-        <Panel reduce={!!reduce} i={1}>
+        <Panel i={1}>
         <Kpi
           i={0}
           cap="TODAY"
@@ -221,7 +195,7 @@ export default function ProductionGraph() {
           color="#6750a4"
         />
         </Panel>
-        <Panel reduce={!!reduce} i={2}>
+        <Panel i={2}>
         <Kpi
           i={1}
           cap={`MONTH ${g.month}`}
@@ -230,7 +204,7 @@ export default function ProductionGraph() {
           color="#2563eb"
         />
         </Panel>
-        <Panel reduce={!!reduce} i={3}>
+        <Panel i={3}>
         <Kpi
           i={2}
           cap="BEST MONTH"
@@ -241,7 +215,7 @@ export default function ProductionGraph() {
         </Panel>
       </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
-        <Panel reduce={!!reduce} i={4} className="flex">
+        <Panel i={4} className="flex">
         <CustomerDonut
           key={`c${unit}`}
           title={`${unit} ACT BY CUSTOMER • ${g.month}`}
@@ -253,7 +227,7 @@ export default function ProductionGraph() {
           fill
         />
         </Panel>
-        <Panel reduce={!!reduce} i={5} className="flex">
+        <Panel i={5} className="flex">
         <section className="flex flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface shadow-sm">
           <MonthChart
             data={asPoints(g.hgMonths.map((m) => ({ label: m.label, ...pick(m) })))}
@@ -271,7 +245,7 @@ export default function ProductionGraph() {
       </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
         {/* รายรอบวันนี้: วงแหวนตามรอบเวลา (ชิ้นวงแหวน = HG ACT ของรอบ · รายการบอก % ประสิทธิภาพ) แบบหน้า Graph ของ EDP เดิม */}
-        <Panel reduce={!!reduce} i={6} className="flex">
+        <Panel i={6} className="flex">
         <CustomerDonut
           title={`ROUND EFFICIENCY • วันนี้ ${pct(today.act, today.plan)}%`}
           period="TODAY"
@@ -294,7 +268,7 @@ export default function ProductionGraph() {
           fill
         />
         </Panel>
-        <Panel reduce={!!reduce} i={7} className="flex">
+        <Panel i={7} className="flex">
         <section className="flex flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface shadow-sm">
           <MonthChart
             data={asPoints(

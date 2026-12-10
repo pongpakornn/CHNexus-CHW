@@ -1,4 +1,4 @@
-using CHR.Nexus.Api.Web;
+﻿using CHR.Nexus.Api.Web;
 using Nexus.Helpers;
 using Nexus.Models;
 using Nexus.Services;
@@ -62,7 +62,13 @@ public sealed class StoreController : AppController
         if (Me?.CanViewStore != true) return Deny();
         var visible = _stocks.GetStocks().Where(s => Me.CanViewStock(s)).ToList();
         var coils = visible.Any(s => s.CountCoil) && DbSchema.HasCoilRegister ? new CoilService().GetSummary() : new();
-        var counts = new ProductControlService().GetStockPartCounts(visible);
+        // card number = what the stock table shows (SHOW ALL: shown rows only, same query as the page), not every linked part
+        var counts = new Dictionary<int, int>();
+        foreach (var s in visible)
+            try { if (_products.GetStatusCounts(s) is { } sc) counts[s.StkId] = sc.Total; }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"stock card count {s.Code}: {ex.Message}"); }   // fall back to the linked-part count below
+        var missing = visible.Where(s => !counts.ContainsKey(s.StkId)).ToList();
+        if (missing.Count > 0) foreach (var kv in new ProductControlService().GetStockPartCounts(missing)) counts[kv.Key] = kv.Value;
         return Ok(new
         {
             canCreate = Me.CanCreateStock, canFormats = Me.CanManageFormats, canEdit = Me.CanEditStore, canOrder = Me.IsMasterAdmin || Me.UserLevel == 1,
@@ -71,7 +77,7 @@ public sealed class StoreController : AppController
                 var c = s.CountCoil && DbSchema.HasCoilRegister ? (coils.TryGetValue(s.StkId, out var x) ? x : new CoilService.CoilSummary()) : null;
                 return new
                 {
-                    s.StkId, s.Code, s.Name, s.IsMain, s.StockType, unit = s.UnitDisplay, itemCount = counts.TryGetValue(s.StkId, out int n) ? n : s.ItemCount,
+                    s.StkId, s.Code, s.Name, s.IsMain, s.StockType, s.StockGroup, s.FlowTo, s.FlowFrom, s.SharePartsFrom, unit = s.UnitDisplay, itemCount = counts.TryGetValue(s.StkId, out int n) ? n : s.ItemCount,
                     canDelete = Me.CanDeleteStock(s),
                     coil = c == null ? null : new { c.MasterCount, c.MasterKg, c.ChildCount, c.ChildKg, c.TotalCount, c.TotalKg }
                 };
@@ -107,7 +113,7 @@ public sealed class StoreController : AppController
         return Ok(_stocks.GetFormats().Select(f => new { f.FmtId, f.Name, f.IsActive }));
     }
 
-    private static readonly string[] StockTypes = { "MATERIAL", "PRODUCT", "SPAREPART", "COMPONENT", "CONSUMABLE" };
+    private static readonly string[] StockTypes = { "MATERIAL", "PRODUCT", "SPAREPART", "COMPONENT", "CONSUMABLE", "WIP", "PIPE" };
 
     private IActionResult ValidateStock(StockModel s, out StockModel clean)
     {
@@ -124,8 +130,13 @@ public sealed class StoreController : AppController
         if (_stocks.IsStockCodeTaken(code, s.StkId)) return Fail($"รหัสคลัง \"{code}\" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น");
         s.Code = code; s.Name = name;
         s.Unit = s.Unit is "PCS" or "SHEET" ? s.Unit : "KG";
-        s.GroupBy = s.GroupBy is "CUSTOMER" or "SUPPLIER" || (s.GroupBy == "MATERIAL" && DbSchema.HasStoreGroupMaterial) ? s.GroupBy : "CATEGORY";
+        s.GroupBy = s.GroupBy is "CUSTOMER" or "SUPPLIER" || (s.GroupBy == "MATERIAL" && DbSchema.HasStoreGroupMaterial) || (s.GroupBy == "STEEL" && DbSchema.HasStoreGroupSteel) ?s.GroupBy : "CATEGORY";
         if (!new[] { "KG", "PCS", "SHEET", "BOX", "COIL", "UNIT" }.Contains(s.MaxMinBasis)) s.MaxMinBasis = "UNIT";
+        s.CountUnit = s.CountUnit is "LOT" or "TAG" ? s.CountUnit : null;   // COIL = default (NULL)
+        s.StockGroup = s.StockGroup is "COATING" ? s.StockGroup : null;   // NULL = STORE (MAX-MIN) · COATING = SUBCONTRACT STORE (SIDELINE / FINAL cleared, script 116)
+        s.FlowTo = (s.FlowTo ?? "").Trim().ToUpperInvariant(); if (s.FlowTo.Length == 0) s.FlowTo = null;   // next stock of a flow (script 89) · own code = one-stock flow (script 131)
+        // one-stock flow only for SUBCONTRACT stores (RETURN there does not add stock) · elsewhere own code = no flow, as before
+        if (s.FlowTo != null && string.Equals(s.FlowTo, code, StringComparison.OrdinalIgnoreCase) && (s.StockGroup != "COATING" || s.IsMain)) s.FlowTo = null;
         if (!usesSupplier) s.FormatIds = new List<int>();
         // ประเภทคลัง (ไอคอนบนเว็บ): คลังใหม่ต้องเลือก · คลังเดิมที่ยังไม่มีค่า = ดูจากรหัสคลังเหมือนเดิม
         s.StockType = StockTypes.Contains(s.StockType ?? "") ? s.StockType : null;
@@ -161,15 +172,17 @@ public sealed class StoreController : AppController
     {
         if (Me?.CanEditStore != true) return Deny("คุณไม่มีสิทธิ์แก้ไขคลังนี้");
         var original = _stocks.GetStock(stkId);
-        if (original == null) return NotFound();
+        if (original == null || !Me.CanViewStock(original)) return NotFound();
         s.StkId = stkId;
         s.IsMain = original.IsMain;
         s.LiveSource = original.LiveSource;
+        if (!string.Equals((s.Code ?? "").Trim(), original.Code, StringComparison.OrdinalIgnoreCase))
+            return Fail("เปลี่ยน STOCK CODE หลังสร้างคลังแล้วไม่ได้ (ผูกกับ FLOW / คลังร่วม / Kanban / สิทธิ์) · แก้ได้เฉพาะชื่อคลัง");
         if (ValidateStock(s, out var clean) is { } bad) return bad;
         try
         {
             _stocks.UpdateStock(clean, Uid);
-            LogService.WriteLog(Uid, "STOCK_UPDATE", $"Updated stock {original.Code} -> {clean.Code} ({clean.Name}) | Unit: {clean.Unit}", clean.Code);
+            LogService.WriteLog(Uid, "STOCK_UPDATE", $"Updated stock {original.Code} -> {clean.Code} ({clean.Name}) | Unit: {clean.Unit} | FlowTo: {original.FlowTo ?? "-"} -> {clean.FlowTo ?? "-"} | ManageMenus: {original.ManageMenus ?? "default"} -> {clean.ManageMenus ?? "default"}", clean.Code);
             return Ok(new { message = $"บันทึกการตั้งค่าคลัง {clean.Code} สำเร็จ" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึกข้อมูลคลังไม่สำเร็จ"); }
@@ -236,27 +249,34 @@ public sealed class StoreController : AppController
             canImport = !s.IsLiveView && Me.CanImportStock(s),
             hasCoilRegister = DbSchema.HasCoilRegister,
             coilRemark = DbSchema.HasCoilRegister && DbSchema.HasCoilRemark,
-            // 🧲 ปุ่ม MANAGE STOCK (คลังนับ Coil: EDIT + APPROVE ของคลังนี้)
-            canManage = DbSchema.HasCoilRegister && Me.CanManageCoils(s)
+            // 🧲 ปุ่ม MANAGE STOCK: EDIT + APPROVE ของคลังนี้ + เมนูที่คลังเปิดไว้ (script 131; NULL = คลังนับ Coil ทุกเมนู)
+            canManage = CanManage(s, null),
+            manageMenus = s.ManageMenusOn
         });
     }
+
+    // MANAGE STOCK right = EDIT + APPROVE of the stock (same as PANTA / MAT managers) + the stock has the menu on (menu null = any)
+    //   coil stocks also need the Coil register (as before)
+    private bool CanManage(StockModel s, string menu) =>
+        s != null && Me.CanEditStockQty(s) && (!s.CountCoil || DbSchema.HasCoilRegister)
+        && (menu == null ? s.ManageMenusOn.Length > 0 : s.ManageAllows(menu));
 
     private static object Row(StoreProductModel p, Dictionary<string, string> cf = null) => new
     {
         cf,
         p.PartId, p.PartCode, p.PartName, p.Customer, p.PartA, p.PartB, p.PartNo, p.Model, p.Category, p.Supplier, p.Bin, p.GroupKey,
-        p.PackSize, p.Max, p.Min, p.Qty, p.StockBox, p.StockPcs, p.Remark, p.StockStatus, p.Priority,
+        p.FlowStage, p.FlowSent, p.FlowDone, p.PackSize, p.Max, p.Min, p.Qty, p.StockBox, p.StockPcs, p.Remark, p.StockStatus, p.Priority, p.Unit,
         imageUrl = string.IsNullOrWhiteSpace(p.ImageFileName) ? null : $"/api/images/file?name={Uri.EscapeDataString(p.ImageFileName)}"
     };
 
     [HttpGet("{stkId:int}/products")]
-    public IActionResult Products(int stkId, [FromQuery] string key, [FromQuery] string cat, [FromQuery] string filter, [FromQuery] int skip = 0, [FromQuery] int take = 100)
+    public IActionResult Products(int stkId, [FromQuery] string key, [FromQuery] string cat, [FromQuery] string filter, [FromQuery] int skip = 0, [FromQuery] int take = 100, [FromQuery] string flow = "")
     {
         if (Me?.CanViewStore != true) return Deny();
         var s = VisibleStock(stkId);
         if (s == null) return Deny("คุณไม่มีสิทธิ์ดูคลังนี้");
         string catFilter = string.IsNullOrEmpty(cat) || cat == AllLabel(s) ? "" : cat;
-        var rows = _products.GetProducts(s, key ?? "", catFilter, filter ?? "", Math.Max(0, skip), Math.Clamp(take, 1, 100000));
+        var rows = _products.GetProducts(s, key ?? "", catFilter, filter ?? "", Math.Max(0, skip), Math.Clamp(take, 1, 100000), FlowView(flow));
         // ➕ ค่าช่องกรอกเพิ่มเองที่เปิดแสดงในตารางคลังนี้
         var cfIds = VisibleColumns(s).Where(CustomFields.IsKey).Select(CustomFields.IdOf).ToList();
         if (cfIds.Count == 0) return Ok(new { token = _products.GetChangeToken(s), rows = rows.Select(p => Row(p)) });
@@ -278,6 +298,24 @@ public sealed class StoreController : AppController
         });
     }
 
+    private static string FlowView(string f) => f == "SENT" || f == "WAIT" || f == "READY" ? f : "";   // whitelist
+
+    // coating flow detail of one part (script 89) - stkId = either stock of the pair
+    [HttpGet("{stkId:int}/flow/{partId:int}")]
+    public IActionResult Flow(int stkId, int partId)
+    {
+        if (Me?.CanViewStore != true) return Deny();
+        var s = VisibleStock(stkId);
+        if (s == null) return Deny("คุณไม่มีสิทธิ์ดูคลังนี้");
+        var all = _stocks.GetStocks();
+        StockModel Find(string c) => all.FirstOrDefault(x => string.Equals(x.Code, c, StringComparison.OrdinalIgnoreCase));
+        var first = !string.IsNullOrEmpty(s.FlowTo) ? s : Find(s.FlowFrom);
+        var next = !string.IsNullOrEmpty(s.FlowTo) ? Find(s.FlowTo) : s;
+        if (first == null || next == null) return NotFound(new { message = "คลังนี้ไม่ได้อยู่ในสายงาน (FLOW)" });
+        var d = _products.GetFlowDetail(first, next, partId);
+        return d == null ? NotFound(new { message = "ไม่พบสินค้านี้" }) : Ok(d);
+    }
+
     // ⚡ เรียลไทม์: ถาม "เปลี่ยนไหม" ทุก 3 วินาที - เปลี่ยน = ตัวเลขล่าสุดของทั้งคลัง (ยอด / MAX / MIN / REMARK / สถานะ)
     [HttpGet("{stkId:int}/numbers")]
     public IActionResult Numbers(int stkId, [FromQuery] string token)
@@ -293,7 +331,7 @@ public sealed class StoreController : AppController
             token = now, changed = true,
             counts = counts == null ? null : new { counts.Value.Total, counts.Value.Max, counts.Value.Min, counts.Value.NoOrder },
             coilSum = CoilSum(s, counts != null),
-            rows = _products.GetStockNumbers(s).Select(p => new { p.PartId, p.PartCode, p.Qty, p.Max, p.Min, p.Remark, p.StockStatus, p.StockBox, p.StockPcs })
+            rows = _products.GetStockNumbers(s).Select(p => new { p.PartId, p.PartCode, p.Qty, p.Max, p.Min, p.Remark, p.StockStatus, p.StockBox, p.StockPcs, p.FlowStage, p.FlowSent, p.FlowDone })
         });
     }
 
@@ -378,7 +416,7 @@ public sealed class StoreController : AppController
         var s = VisibleStock(stkId);
         if (s == null) return Deny("คุณไม่มีสิทธิ์ดูคลังนี้");
         if (s.IsLiveView) return Fail(StockModel.LiveViewMessage);
-        if (!Me.CanManageCoils(s)) return Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK ของคลัง {s.Code}");
+        if (!CanManage(s, "HIDE")) return Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK > HIDE ของคลัง {s.Code} (หรือคลังนี้ไม่ได้เปิดเมนู HIDE)");
         // PartID decides the row (PartCode is only for the log: '-' is shared by many items)
         if (!new ProductControlService().UpdateShowStatus(req.PartCode ?? "", req.Show, Uid, s.StkId, partId)) return Fail("บันทึกไม่สำเร็จ");
         LogService.WriteLog(Uid, "STORE_SHOW_HIDE", $"| Stock: {s.Code} | {(req.Show ? "SHOW" : "HIDE")} | PartID: {partId}", req.PartCode);
@@ -397,7 +435,7 @@ public sealed class StoreController : AppController
         var s = VisibleStock(stkId);
         if (s == null) return Deny("คุณไม่มีสิทธิ์ดูคลังนี้");
         if (s.IsLiveView) return Fail(StockModel.LiveViewMessage);
-        if (!Me.CanManageCoils(s)) return Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK ของคลัง {s.Code}");
+        if (!CanManage(s, "HIDE")) return Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK > HIDE ของคลัง {s.Code} (หรือคลังนี้ไม่ได้เปิดเมนู HIDE)");
         var svc = new ProductControlService();
         int ok = 0;
         foreach (int id in ids)
@@ -500,13 +538,13 @@ public sealed class StoreController : AppController
 
     // ---------------------------------------------------------------- 📤 Export / Template
     [HttpGet("{stkId:int}/export")]
-    public IActionResult Export(int stkId, [FromQuery] string key, [FromQuery] string cat, [FromQuery] string filter)
+    public IActionResult Export(int stkId, [FromQuery] string key, [FromQuery] string cat, [FromQuery] string filter, [FromQuery] string flow = "")
     {
         if (Me?.CanViewStore != true) return Deny();
         var s = VisibleStock(stkId);
         if (s == null) return Deny();
         string catFilter = string.IsNullOrEmpty(cat) || cat == AllLabel(s) ? "" : cat;
-        var rows = _products.GetProducts(s, key ?? "", catFilter, filter ?? "", 0, 1000000).OrderBy(p => p.GroupKey).ThenBy(p => p.PartCode).ToList();
+        var rows = _products.GetProducts(s, key ?? "", catFilter, filter ?? "", 0, 1000000, FlowView(flow)).OrderBy(p => p.GroupKey).ThenBy(p => p.PartCode).ToList();
         if (rows.Count == 0) return Fail("ไม่มีข้อมูลในตารางให้ Export");
         try
         {
@@ -579,7 +617,11 @@ public sealed class StoreController : AppController
                                  (valid.Any(r => r.CoilNo != null) ? $"COIL {valid.Count(r => r.CoilNo != null):N0} ลูก  •  น้ำหนักรวม {valid.Where(r => r.CoilNo != null).Sum(r => r.CoilWeight):#,##0.###} KG (STOCK (UNIT) ของสินค้า = น้ำหนักรวม Coil ในทะเบียน)\n" : "") +
                                  "ยอดคงคลัง / MAX / MIN จะถูกตั้งตามตัวเลขในไฟล์ (ช่องว่าง = ไม่เปลี่ยน)" +
                                  (bad.Count > 0 ? $"\n\n⚠ ข้ามแถวที่มีปัญหา {bad.Count:N0} แถว:\n{errs}" : "") + "\n\nยืนยันการนำเข้าหรือไม่?";
-                return Ok(new { id = _uploads.Put(path, fileName, Uid, "store-master:" + stkId, rows), kind = "MASTER", summary });
+                var svc = new StoreMasterImportService();
+                string id = _uploads.Put(path, fileName, Uid, "store-master:" + stkId, rows);
+                // review cards (NEW / CHANGED / SAME / INVALID) + the stock the template came from (wrong-stock guard in the UI)
+                var preview = new ImportPreviewDto(id, fileName, $"MAX-MIN · {s.Code}", svc.Review(rows), new List<ImportErrorDto>());
+                return Ok(new { id, kind = "MASTER", summary, preview, fileStock = StoreMasterImportService.FileStock(path, fileName), pageStock = s.Code });
             }
             if (s.CountCoil && DbSchema.HasCoilRegister && CoilImportService.IsCoilFile(path))
             {
@@ -640,15 +682,15 @@ public sealed class StoreController : AppController
 
     public sealed record PentaPickingRequest(string Id, List<string> Keys, Dictionary<string, Dictionary<string, string>> Edits);
 
-    // 🏷 IMPORT PENTA STOCK review > QR PICK LIST: Pick List cards (same shape as /products/picking) for the ticked coils · writes nothing, keeps the review cached
-    //   part = matched coil's part / FG mother's part / typed PD CODE (unique in this stock) · QR scans like the stock's normal label (MOTHER = COIL_NO, COILNO = MAT_NO / COIL_NO)
+    // 🏷 IMPORT PENTA STOCK review > PICKLIST PANTA: cards for the ticked coils · writes nothing, keeps the review cached
+    //   part = matched coil's part / FG mother's part / typed PD CODE (unique in this stock)
+    //   QR = PICKLIST PANTA layout of the stock (ADMIN) · NAME = MAT_SPEC + DESCRIPTION (what Panta-2 reads from a Panta label, so
+    //   Barcode Format Picklist-Panta finds the same STORE-MAT part) · whole master coil = COILNO "" (scanned as 1 Master Coil)
     [HttpPost("{stkId:int}/penta/picking")]
     public IActionResult PentaPicking(int stkId, [FromBody] PentaPickingRequest req)
     {
-        var s = VisibleStock(stkId);
-        if (s == null) return Deny();
-        if (s.IsLiveView || !s.InSupplierImport || !s.PentaPicking) return Fail($"คลัง {s.Code} ไม่ได้เปิดใช้ QR PICK LIST (ตั้งค่าคลัง)");
-        if (!Me.CanImportStock(s)) return Deny("คุณไม่มีสิทธิ์ Import ข้อมูลเข้าคลังนี้");
+        var s = PantaPickStock(stkId, out var deny);
+        if (s == null) return deny;
         var it = string.IsNullOrEmpty(req?.Id) ? null : _uploads.Get(req.Id, Uid, "penta:" + stkId);
         if (it == null) return Fail("ไฟล์หมดเวลาแล้ว กรุณาเลือกไฟล์ใหม่");
         var keys = new HashSet<string>(req.Keys ?? new(), StringComparer.Ordinal);
@@ -662,7 +704,7 @@ public sealed class StoreController : AppController
             var inStock = new ProductControlService().GetInventoryForQR("", stkId);
             List<ProductControlModel> all = null;   // parts of other stocks, only loaded when a matched coil sits elsewhere
             var lay = new ProductControlLayoutService().GetAll() is var g0 && g0.TryGetValue(stkId, out var l0) ? l0 : ProductControlColumns.Default(stkId);
-            var qrFields = lay.QrFields.ToList();
+            string today = DateTime.Now.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
             string T(string v) => string.IsNullOrWhiteSpace(v) || v.Trim() == "-" ? "" : v.Trim();
             string Ed(string key, string f) => req.Edits != null && req.Edits.TryGetValue(key, out var e) && e.TryGetValue(f, out var v) ? v?.Trim() : null;
             var cards = new List<object>(); var skipped = new List<string>();
@@ -675,7 +717,7 @@ public sealed class StoreController : AppController
                 if (c != null) p = inStock.FirstOrDefault(x => x.PtId == c.PartId) ?? (all ??= new ProductControlService().GetInventoryForQR("", null)).FirstOrDefault(x => x.PtId == c.PartId);
                 else
                 {
-                    string pd = Ed(r.Key, PentaStockImportService.FPd);
+                    string pd = Ed(r.Key, PentaStockImportService.FPd) ?? r.Pd;
                     var hit = string.IsNullOrEmpty(pd) ? new() : inStock.Where(x => string.Equals(x.PartCode?.Trim(), pd, StringComparison.OrdinalIgnoreCase)).ToList();
                     p = hit.Count == 1 ? hit[0] : null;
                 }
@@ -684,17 +726,185 @@ public sealed class StoreController : AppController
                 string coilNo = (fg ? r.MatNo : r.CoilNo ?? r.MatNo).Trim(), mother = (r.CoilNo ?? coilNo).Trim();
                 var wText = Ed(r.Key, PentaStockImportService.FWeight);
                 decimal? wt = wText != null && decimal.TryParse(wText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var w) ? w : r.Wt;
-                var own = new Dictionary<int, (List<string> Mothers, List<string> Coils)> { [p.PtId] = (new() { mother }, new() { coilNo }) };
-                string grp = lay.GroupBy == "CUSTOMER" ? p.Customer : lay.GroupBy == "SUPPLIER" ? p.CustomerCode : p.Category;
+                if (!(wt > 0)) { skipped.Add($"{name}: ไม่มีน้ำหนัก (WEIGHT)"); continue; }
+                if (string.Equals(coilNo, mother, StringComparison.OrdinalIgnoreCase)) coilNo = "";   // whole master coil
+                string label = PentaStockImportService.LabelOf(r.Spec, r.Desc);
+                var v = new Dictionary<string, string>
+                {
+                    ["CODE"] = T(p.PartCode), ["NAME"] = label.Length > 0 ? label : T(p.PartName), ["MOTHER"] = mother, ["COILNO"] = coilNo,
+                    ["DATE"] = today, ["COIL"] = "1", ["WEIGHT"] = wt.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                };
                 cards.Add(new
                 {
-                    ptId = p.PtId, code = T(p.PartCode), partNo = T(p.PartNo), name = T(p.PartName), partA = T(p.PartA), customer = T(p.Customer),
-                    packSize = wt?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? "", group = T(grp), qr = QrFormat.Content(p, qrFields, own, lay.QrSep)
+                    key = r.Key, ptId = p.PtId, code = v["CODE"], name = T(p.PartName) is { Length: > 0 } pn ? pn : v["NAME"], master = mother, coilNo, date = today, coil = "1", weight = wt.Value,
+                    qr = PantaQr.Text(v, lay.PantaFields, lay.PantaSep)
                 });
             }
-            return Ok(new { unit = "KG", units = new FieldPresetService().GetUnits().Select(u => u.Unit).ToList(), items = cards, skipped });
+            return Ok(new { items = cards, skipped });
         }
-        catch (Exception ex) { return Fail(ex, "โหลดข้อมูล QR PICK LIST ไม่สำเร็จ"); }
+        catch (Exception ex) { return Fail(ex, "โหลดข้อมูล PICKLIST PANTA ไม่สำเร็จ"); }
+    }
+
+    // same checks as IMPORT PENTA STOCK > PICKLIST PANTA
+    private StockModel PantaPickStock(int stkId, out IActionResult deny, bool import = true)
+    {
+        deny = null;
+        var s = VisibleStock(stkId);
+        if (s == null) { deny = Deny(); return null; }
+        if (s.IsLiveView || !s.InSupplierImport || !s.PentaPicking) { deny = Fail($"คลัง {s.Code} ไม่ได้เปิดใช้ PICKLIST PANTA (ตั้งค่าคลัง)"); return null; }
+        if (import && !Me.CanImportStock(s)) { deny = Deny("คุณไม่มีสิทธิ์ Import ข้อมูลเข้าคลังนี้"); return null; }
+        return s;
+    }
+
+    // 🖨 PRINT PICK LIST of a PICKLIST PANTA stock: cards of the coils IN this stock (coil register) · read-only
+    //   NAME in the QR = Nexus.Coils.LabelName (Penta spec + size saved by IMPORT PENTA STOCK) · whole master without it = part name · slit without it = skipped
+    [HttpGet("{stkId:int}/penta/picking/stock")]
+    public IActionResult PentaPickingStock(int stkId)
+    {
+        var s = PantaPickStock(stkId, out var deny, import: false);
+        if (s == null) return deny;
+        try
+        {
+            var picks = PentaStockImportService.LoadCoils().Where(c => c.StockId == stkId && c.Status == "IN" && c.WeightKG > 0)
+                .OrderBy(c => c.MotherCoil == "" ? c.CoilNo : c.MotherCoil).ThenBy(c => c.CoilNo)
+                .Select(c => ("C" + c.CoilId, c, MasterOf(c), NumberOf(c), c.WeightKG));
+            var (cards, skipped) = PantaCards(s, picks);
+            return Ok(new { items = cards, skipped });
+        }
+        catch (Exception ex) { return Fail(ex, "โหลดข้อมูล PRINT PICK LIST ไม่สำเร็จ"); }
+    }
+
+    private static string MasterOf(PentaStockImportService.Coil c) => c.MotherCoil == "" ? c.CoilNo.Trim() : c.MotherCoil.Trim();
+    // NUMBER COIL on the card · "" = whole master coil (scanned as 1 Master Coil)
+    private static string NumberOf(PentaStockImportService.Coil c) => string.Equals(c.CoilNo.Trim(), MasterOf(c), StringComparison.OrdinalIgnoreCase) ? "" : c.CoilNo.Trim();
+
+    // NAME in a PICKLIST PANTA card QR: LabelName (Penta spec + size) first, else the part name (Nexus.Parts.Description) -
+    //   on a STORE-MAT coil that is the MAT part's own name, which Picklist-Panta (MatchBy NAME) finds by exact name (PantaPicklistTests)
+    public static string PantaName(string label, string partName) => string.IsNullOrWhiteSpace(label) ? (partName ?? "").Trim() : label.Trim();
+
+    // one PICKLIST PANTA card per pick (key, coil, master, number coil "" = whole master, weight) of a coil stock · read-only
+    //   PICKLIST PANTA stock (STORE-PANTA, not STORE-MAT): a slit coil without LabelName is skipped (its PANTA part name never names the STORE-MAT part)
+    private static (List<object> Cards, List<string> Skipped) PantaCards(StockModel s, IEnumerable<(string Key, PentaStockImportService.Coil C, string Mother, string CoilNo, decimal Weight)> picks)
+    {
+        var parts = new ProductControlService().GetInventoryForQR("", s.StkId).GroupBy(p => p.PtId).ToDictionary(g => g.Key, g => g.First());
+        List<ProductControlModel> all = null;
+        var lay = new ProductControlLayoutService().Get(s.StkId);
+        string today = DateTime.Now.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        string T(string v) => string.IsNullOrWhiteSpace(v) || v.Trim() == "-" ? "" : v.Trim();
+        var cards = new List<object>(); var skipped = new List<string>();
+        foreach (var (key, c, mother, coilNo, weight) in picks)
+        {
+            var p = parts.TryGetValue(c.PartId, out var hit) ? hit : (all ??= new ProductControlService().GetInventoryForQR("", null)).FirstOrDefault(x => x.PtId == c.PartId);
+            string name = T(p?.PartName), label = T(c.LabelName);
+            string shown = coilNo == "" ? mother : coilNo;
+            // STORE-MAT is also PentaPicking, but its own part name already names the STORE-MAT part -> never skip there
+            if (label.Length == 0 && coilNo != "" && s.PentaPicking && !string.Equals(s.Code, "STORE-MAT", StringComparison.OrdinalIgnoreCase)) { skipped.Add($"{shown}: ยังไม่มีสเปกจาก Penta · IMPORT PENTA STOCK ก่อน"); continue; }
+            string qrName = PantaName(label, name);
+            if (qrName.Length == 0) { skipped.Add($"{shown}: สินค้าไม่มีชื่อ (PRODUCT NAME)"); continue; }
+            var v = new Dictionary<string, string>
+            {
+                ["CODE"] = T(p?.PartCode ?? c.PartCode), ["NAME"] = qrName, ["MOTHER"] = mother, ["COILNO"] = coilNo,
+                ["DATE"] = today, ["COIL"] = "1", ["WEIGHT"] = weight.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+            };
+            cards.Add(new { key, ptId = c.PartId, code = v["CODE"], name, master = mother, coilNo, date = today, coil = "1", weight, qr = PantaQr.Text(v, lay.PantaFields, lay.PantaSep) });
+        }
+        return (cards, skipped);
+    }
+
+    // MANAGE STOCK print menus (PICKLIST / PACKING): same right as HIDE = EDIT + APPROVE of the stock + the stock has the menu on
+    private StockModel ManageStock(int stkId, string menu, out IActionResult deny)
+    {
+        deny = null;
+        if (Me?.CanViewStore != true) { deny = Deny(); return null; }
+        var s = VisibleStock(stkId);
+        if (s == null) { deny = Deny("คุณไม่มีสิทธิ์ดูคลังนี้"); return null; }
+        if (s.IsLiveView) { deny = Fail(StockModel.LiveViewMessage); return null; }
+        if (!CanManage(s, menu)) { deny = Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK > {menu} ของคลัง {s.Code} (หรือคลังนี้ไม่ได้เปิดเมนู {menu})"); return null; }
+        return s;
+    }
+
+    public sealed record ManagePicklistRequest(List<int> CoilIds, List<string> Masters);
+
+    // 🖨 MANAGE STOCK > PICKLIST (coil stocks: STORE-PANTA / STORE-MAT): cards of the ticked coils IN this stock · read-only
+    //   (the print itself is logged by the page through /penta/picking/log)
+    //   coilIds = NUMBER COIL rows (card = master + number coil, coil weight) · masters = whole master coil (NUMBER COIL "-", 1 coil,
+    //   weight = master coil row, or the sum of its rows when the master row is gone) · a master and its own coils both ticked = both cards
+    [HttpPost("{stkId:int}/manage/picklist")]
+    public IActionResult ManagePicklist(int stkId, [FromBody] ManagePicklistRequest req)
+    {
+        var s = ManageStock(stkId, "PICKLIST", out var deny);
+        if (s == null) return deny;
+        var ids = (req?.CoilIds ?? new()).Where(i => i > 0).ToHashSet();
+        var masters = (req?.Masters ?? new()).Select(m => (m ?? "").Trim()).Where(m => m.Length > 0 && m != "-").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (ids.Count == 0 && masters.Count == 0) return Fail("กรุณาเลือก Coil ที่ต้องการพิมพ์อย่างน้อย 1 รายการครับ");
+        if (ids.Count + masters.Count > 5000) return Fail("เลือกได้ไม่เกิน 5,000 รายการต่อครั้งครับ");
+        try
+        {
+            var coils = PentaStockImportService.LoadCoils().Where(c => c.StockId == s.StkId && c.Status == "IN" && c.WeightKG > 0).ToList();
+            var picks = coils.Where(c => ids.Contains(c.CoilId)).OrderBy(MasterOf).ThenBy(c => c.CoilNo)
+                .Select(c => ("C" + c.CoilId, c, MasterOf(c), NumberOf(c), c.WeightKG)).ToList();
+            var skipped = new List<string>();
+            if (picks.Count < ids.Count) skipped.Add($"{ids.Count - picks.Count} Coil: ไม่อยู่ในคลัง {s.Code} แล้ว");
+            foreach (var m in masters)
+            {
+                var rows = coils.Where(c => string.Equals(MasterOf(c), m, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (rows.Count == 0) { skipped.Add($"{m}: ไม่พบ Master Coil นี้ในคลัง {s.Code}"); continue; }
+                var head = rows.FirstOrDefault(c => NumberOf(c) == "");
+                // no master row: part of its first row, but never a slit's LabelName (that names the slit size, not the master)
+                picks.Add(("M" + m, head ?? rows[0] with { LabelName = null }, MasterOf(rows[0]), "", head?.WeightKG ?? rows.Sum(c => c.WeightKG)));
+            }
+            var (cards, more) = PantaCards(s, picks);
+            skipped.AddRange(more);
+            return Ok(new { items = cards, skipped });
+        }
+        catch (Exception ex) { return Fail(ex, "โหลดข้อมูล PICKLIST ไม่สำเร็จ"); }
+    }
+
+    public sealed record ManagePackingRequest(List<int> PartIds);
+
+    // 🖨 MANAGE STOCK > PACKING (stocks that do not count coils): box cards of the ticked products of this stock · writes only the log
+    //   qr = PackingQr (CHR box-tag columns, read by Barcode Format StorePacking / StorePackingB - script 151)
+    [HttpPost("{stkId:int}/manage/packing")]
+    public IActionResult ManagePacking(int stkId, [FromBody] ManagePackingRequest req)
+    {
+        var s = ManageStock(stkId, "PACKING", out var deny);
+        if (s == null) return deny;
+        var ids = (req?.PartIds ?? new()).Where(i => i > 0).Distinct().ToList();
+        if (ids.Count == 0) return Fail("กรุณาเลือกสินค้าที่ต้องการพิมพ์อย่างน้อย 1 รายการครับ");
+        if (ids.Count > 5000) return Fail("เลือกได้ไม่เกิน 5,000 รายการต่อครั้งครับ");
+        try
+        {
+            var parts = new ProductControlService().GetInventoryForQR("", s.StkId).GroupBy(p => p.PtId).ToDictionary(g => g.Key, g => g.First());
+            string T(string v) => string.IsNullOrWhiteSpace(v) || v.Trim() == "-" ? "" : v.Trim();
+            var items = new List<object>(); var skipped = new List<string>();
+            int gone = 0;
+            foreach (int id in ids)
+            {
+                if (!parts.TryGetValue(id, out var p)) { gone++; continue; }
+                string qr = PackingQr.Text(p.PartA, p.PartB, p.Customer, p.PackSize);
+                if (qr == null) { skipped.Add($"{(T(p.PartName) is { Length: > 0 } n ? n : T(p.PartCode))}: ไม่มี PART A / PART B ที่ใช้สแกนได้ (ว่าง หรือมีช่องว่างในรหัส)"); continue; }
+                items.Add(new { partId = p.PtId, partA = T(p.PartA), partB = T(p.PartB), model = T(p.Model), customer = T(p.Customer), partNo = T(p.PartNo), name = T(p.PartName), packSize = T(p.PackSize), qr });
+            }
+            if (gone > 0) skipped.Add($"{gone} รายการ: ไม่อยู่ในคลัง {s.Code}");
+            LogService.WriteLog(Uid, "STORE_PRINT_PACKING", $"| Stock: {s.Code} | {items.Count:N0} cards | PartID: {string.Join(",", ids.Take(100))}{(ids.Count > 100 ? " ..." : "")}", s.Code);
+            return Ok(new { items, skipped });
+        }
+        catch (Exception ex) { return Fail(ex, "โหลดข้อมูล PACKING ไม่สำเร็จ"); }
+    }
+
+    public sealed record PantaPickLogRequest(int Count, string Layout, List<string> Coils);
+
+    // 🖨 PICKLIST PANTA printed / PDF -> Activity Log
+    [HttpPost("{stkId:int}/penta/picking/log")]
+    public IActionResult PentaPickingLog(int stkId, [FromBody] PantaPickLogRequest req)
+    {
+        var s = PantaPickStock(stkId, out var deny, import: false) ?? ManageStock(stkId, "PICKLIST", out _);
+        if (s == null) return deny;
+        string Cut(string v, int n) => v == null ? "" : (v.Length > n ? v[..n] + "..." : v);
+        var coils = (req?.Coils ?? new()).Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => Cut(c.Trim(), 40)).ToList();
+        string list = string.Join(", ", coils.Take(100)) + (coils.Count > 100 ? $" ... (+{coils.Count - 100})" : "");
+        LogService.WriteLog(Uid, "EXPORT_PANTA_PICKLIST", $"{s.Code} · PICKLIST PANTA {Math.Max(0, req?.Count ?? 0):N0} cards | {Cut(req?.Layout, 40)} | {list}", s.Code);
+        return Ok(new { ok = true });
     }
 
     // 📥 IMPORT PENTA STOCK apply: CHANGED = coil weight · NEW (with PD CODE) = add coil · excluded / SAME untouched
@@ -716,6 +926,34 @@ public sealed class StoreController : AppController
             string msg = $"IMPORT PENTA STOCK {s.Code}: อัพเดทน้ำหนัก {r.Updated:N0} · เพิ่ม Coil {r.Added:N0} · เหมือนเดิม {r.Same:N0} · ข้าม {r.Skipped:N0}"
                        + (r.Errors.Count > 0 ? $"\n⚠ ไม่สำเร็จ {r.Errors.Count} รายการ:\n" + string.Join("\n", r.Errors.Take(10)) : "");
             return Ok(new { message = msg });
+        }
+        catch (Exception ex) { return Fail(ex, "นำเข้าไม่สำเร็จ"); }
+    }
+
+    // 📥 IMPORT MAX-MIN after the review window: rows the user skipped (exclude) are not written · one apply per preview
+    [HttpPost("{stkId:int}/import/master")]
+    public IActionResult ImportMasterApply(int stkId, [FromBody] ImportApplyRequest req)
+    {
+        var s = VisibleStock(stkId);
+        if (s == null) return Deny();
+        if (s.IsLiveView) return Fail(StockModel.LiveViewMessage);
+        if (!Me.CanImportStock(s)) return Deny("คุณไม่มีสิทธิ์ Import ข้อมูลเข้าคลังนี้");
+        var it = string.IsNullOrEmpty(req?.Id) ? null : _uploads.Get(req.Id, Uid, "store-master:" + stkId);
+        if (it == null) return Fail("ไฟล์หมดเวลาแล้ว กรุณาเลือกไฟล์ใหม่");
+        try
+        {
+            _uploads.Remove(req.Id);
+            var rows = (List<StoreMasterRow>)it.State;
+            StoreMasterImportService.Confirm(rows, req.Confirm);
+            StoreMasterImportService.Exclude(rows, req.Exclude);
+            var noRight = rows.Where(r => r.IsValid).SelectMany(r => r.Stocks).GroupBy(x => x.StkId).Select(g => g.First()).Where(x => !Me.CanImportStock(x)).Select(x => x.Code).ToList();
+            if (noRight.Count > 0) return Deny("คุณไม่มีสิทธิ์ Import ข้อมูลเข้าคลัง: " + string.Join(", ", noRight));
+            int skipped = rows.Count(r => !r.IsValid);
+            var stockCodes = string.Join(", ", rows.Where(r => r.IsValid).SelectMany(r => r.Stocks).Select(x => x.Code).Distinct());
+            var r = new StoreMasterImportService().Apply(rows, Uid);
+            LogService.WriteLog(Uid, "STOCK_MASTER_IMPORT",
+                $"Import Excel (review) -> {stockCodes} | File: {it.FileName} | Updated: {r.Updated} | Added: {r.Added} | Stock rows: {r.StockRows} | Coils: {r.Coils} | Skipped rows: {skipped}", s.Code);
+            return Ok(new { message = $"อัพเดท {r.Updated:N0} รายการ · เพิ่มใหม่ {r.Added:N0} รายการ" + (r.Coils > 0 ? $" · COIL {r.Coils:N0} ลูก" : "") + (skipped > 0 ? $" · ข้าม {skipped:N0} แถว" : "") });
         }
         catch (Exception ex) { return Fail(ex, "นำเข้าไม่สำเร็จ"); }
     }

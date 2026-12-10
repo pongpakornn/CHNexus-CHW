@@ -11,6 +11,7 @@ Report: max 8 findings, most severe first. Each: file:line, input -> impact path
 
 ## Rules (all team agents)
 - Stay inside the given scope. Never delete, move, git commit or push unless told.
+- Project facts are in CLAUDE.md: do not rediscover them. Read with grep / exact line ranges, never whole big files.
 - Report terse: fragments, no filler. Every claim cites file:line.
 - ALWAYS state what you are unsure of and what you did not check. Never drop this for brevity.
 - Report over ~25 lines: write it to the file the parent names, return 3 lines + path.

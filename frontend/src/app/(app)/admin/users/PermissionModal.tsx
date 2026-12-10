@@ -18,20 +18,34 @@ const HEAD: Record<(typeof FLAGS)[number], string> = { view: "VIEW", add: "ADD",
 //   ระบบใหม่ = เพิ่มกลุ่มที่นี่ (SystemID ที่ไม่อยู่ในกลุ่มไหน = กลุ่ม OTHER ท้ายสุด)
 type Grp = { key: string; title: string; sub: string; color: string; icon: string; ids?: string[] };
 export const GROUPS: Grp[] = [
-  { key: "CIMS", title: "CIMS", sub: "CHR Inventory Management · Dashboard · Store · Scanner · Pick List · Max-Min · Forecast · PR", color: "#6750a4", icon: "/icons/StoreMaxMin.png", ids: ["DASHBOARD", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "ForecastOrder", "PR"] },
+  { key: "CIMS", title: "CIMS", sub: "CHR Inventory Management · Dashboard · Store · Scanner · Pick List · Max-Min · PR", color: "#6750a4", icon: "/icons/StoreMaxMin.png", ids: ["DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "PalletControl", "MultiScanner", "PalletScan", "PackingCard", "MAXMINCALC", "PR"] },
   { key: "STOCK", title: "CIMS • STOCKS", sub: "สิทธิ์รายคลัง (ดู / Import / แก้ Max-Min)", color: "#0ea5e9", icon: "/icons/StoreWarehouse.png" },
-  { key: "MASTER", title: "MASTER DATA", sub: "Customer · Supplier · Product Control", color: "#2563eb", icon: "/icons/ProductControl.png", ids: ["MasterData", "ProductControl"] },
+  { key: "MASTER", title: "MASTER DATA", sub: "Customer · Supplier · Machine / Mold · Zone · Product Control · Layout · Kanban Mgmt · Forecast · Production Plan STD · Problem Check List", color: "#2563eb", icon: "/icons/ProductControl.png", ids: ["MasterData", "MD_EQUIPMENT", "MD_ZONE", "ProductControl", "LayoutSetup", "ForecastOrder", "PpSetup", "MFG_PROBLEMS"] },
   { key: "EDP", title: "EDP PLANNING", sub: "Dashboard · Plan Submission · EDP Planning · Plan Setting", color: "#7c3aed", icon: "/icons/ForecastOrder.png", ids: ["EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting"] },
-  { key: "PP", title: "PRODUCTION PLAN", sub: "Dashboard · Capacity (M/C Actual) · Master Data › Production Plan STD", color: "#0d9488", icon: "/icons/DashboardChart.png", ids: ["PpDashboard", "PpCapacity", "PpSetup"] },
+  { key: "PP", title: "PRODUCTION PLAN", sub: "Dashboard · Capacity (M/C Actual)", color: "#0d9488", icon: "/icons/DashboardChart.png", ids: ["PpDashboard", "PpCapacity"] },
   { key: "CHEM", title: "CHEMICAL CONTROL", sub: "Inspection Record · Control Chart · Parameter Setup (ลงลายเซ็นตาม SIGN FLOW)", color: "#2563eb", icon: "/icons/DashboardChart.png", ids: ["ChemRecord", "ChemSetup"] },
-  { key: "PC", title: "PC DIGITAL WORKSPACE", sub: "Work Order Follow · Dashboard · Setup Flow (อนุมัติ)", color: "#4f46e5", icon: "/icons/ForecastOrder.png", ids: ["PC_WOF"] },
-  { key: "MFG", title: "MANUFACTURING", sub: "Kanban · Dashboard · Kanban Management · สะสม / รับยอด · สั่งผลิต", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_KANBAN"] },
+  { key: "PC", title: "PC DIGITAL WORKSPACE", sub: "Work Order Follow · Dashboard · Setup Flow (อนุมัติ) · MIFC", color: "#4f46e5", icon: "/icons/ForecastOrder.png", ids: ["PC_WOF", "PC_MIFC"] },
+  { key: "LG", title: "DELIVERY & LOGISTICS", sub: "Delivery Schedule", color: "#0369a1", icon: "/icons/ForecastOrder.png", ids: ["LG_DELIVERY"] },
+  { key: "MFG", title: "MANUFACTURING", sub: "Production Planning · หน้างาน · สร้างเครื่องหน้างาน · หัวหน้า Control · Kanban · Kanban Board · สะสมยอด / รับยอด · Production Dashboard", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_DASHBOARD", "MFG_PLANNING", "MFG_WORKSTATION", "MFG_STATION", "MFG_KANBAN_ASSIGN", "MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC"] },
   { key: "ADMIN", title: "USER MANAGEMENT", sub: "ผู้ใช้ · สิทธิ์ · Activity Log", color: "#4f46e5", icon: "/icons/management.png", ids: ["UserManagement", "ActivityLog"] },
   { key: "OTHER", title: "OTHER", sub: "ระบบอื่น ๆ", color: "#71717a", icon: "/icons/Systems.png" },
 ];
-const groupOf = (r: PermRow) => (r.group === "STOCK" ? "STOCK" : (GROUPS.find((g) => g.ids?.some((id) => id.toLowerCase() === r.sysId.toLowerCase()))?.key ?? "OTHER"));
+// stock rights split like the Store page: STORE (MAX-MIN) · SUBCONTRACT STORE · STORE SIDELINE · FINAL (server sends group STOCK / STOCK_<group>)
+const STOCK_SUBS: Grp[] = [
+  { key: "STOCK_COATING", title: "CIMS • SUBCONTRACT STORE", sub: "คลังงานจ้างทำ (COAT / ZINC)", color: "#0891b2", icon: "/icons/StoreWarehouse.png" },
+  { key: "STOCK_SIDELINE", title: "CIMS • STORE SIDELINE", sub: "สโตร์ข้างไลน์ (สร้างจาก Zone & Workstation)", color: "#15803d", icon: "/icons/StoreWarehouse.png" },
+  { key: "STOCK_FINAL", title: "CIMS • FINAL", sub: "จุด FINAL (สร้างจาก Zone & Workstation)", color: "#d97706", icon: "/icons/StoreWarehouse.png" },
+];
+// MANUFACTURING split like its menu (PRODUCTION PLANNING / PRODUCTION / KANBAN) in this modal · one MFG column on ACCESS CONTROL · column meaning = hint under each row
+const MFG_SUBS: Grp[] = [
+  { key: "MFG_PLAN", title: "MANUFACTURING • PRODUCTION PLANNING", sub: "Dashboard · Gantt · Plan Status (VIEW = ดู) · Work Order · Machine Downtime (ADD / EDIT / DEL = จัดการแผน)", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_DASHBOARD", "MFG_PLANNING"] },
+  { key: "MFG_PROD", title: "MANUFACTURING • PRODUCTION / หน้างาน", sub: "หน้างาน (VIEW = เปิด · ADD = ใช้งาน) · สร้างเครื่องหน้างาน · หัวหน้า Control (ADD = assign / สั่งผลิต · DEL = เรียกกลับ)", color: "#2563eb", icon: "/icons/MultiScanner.png", ids: ["MFG_WORKSTATION", "MFG_STATION", "MFG_KANBAN_ASSIGN"] },
+  { key: "MFG_KB", title: "MANUFACTURING • KANBAN", sub: "Kanban (ทุกหน้า) · Kanban Board · สะสมยอด / รับยอด (ADD = ลงยอด / รับยอด · DEL = CLEAR / ลบ / คืนยอด)", color: "#2563eb", icon: "/icons/Kanban.png", ids: ["MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC"] },
+];
+const SECTIONS: Grp[] = GROUPS.flatMap((g) => (g.key === "STOCK" ? [g, ...STOCK_SUBS] : g.key === "MFG" ? MFG_SUBS : [g]));
+const groupOf = (r: PermRow) => (r.group.startsWith("STOCK") ? r.group : (SECTIONS.find((g) => g.ids?.some((id) => id.toLowerCase() === r.sysId.toLowerCase()))?.key ?? "OTHER"));
 // ชื่อในกลุ่มไม่ต้องซ้ำชื่อระบบ (EDP › Plan Setting -> Plan Setting)
-const shortTitle = (t: string) => t.replace(/^(EDP|Master Data|Production Plan|Chemical Control)\s*›\s*/i, "");
+const shortTitle = (t: string) => t.replace(/^(EDP|Master Data|Production Plan|Chemical Control|Manufacturing)\s*›\s*/i, "");
 const GKEY = "perm-groups-closed";
 
 // 🔑 PERMISSION / 👤 USER PROFILE (UserPermissionWindow) - สิทธิ์ทุกระบบ + ทุกคลัง
@@ -111,7 +125,8 @@ export function PermissionModal({
     try {
       const d = await api<PermData>(`/users/${encodeURIComponent(userId)}/permissions`);
       setData(d);
-      setRows(d.rows);
+      // LEVEL 1 (ADMIN) = every right ticked automatically (นนท์ 2026-12-01) · stored when SAVE is pressed
+      setRows(d.user?.level === 1 ? d.rows.map((r) => ({ ...r, view: true, add: true, edit: true, delete: true, approve: true })) : d.rows);
       setStocks(d.scanner?.stocks ?? []);
     } catch (e) {
       toast.show("ERROR", "โหลดสิทธิ์ไม่สำเร็จ\n" + (e as Error).message, "error");
@@ -174,7 +189,7 @@ export function PermissionModal({
   const rowOn = (r: PermRow) => FLAGS.every((k) => r[k]);
   const setRow = (sysId: string, v: boolean) => setRows((rs) => rs.map((r) => (r.sysId === sysId ? { ...r, view: v, add: v, edit: v, delete: v, approve: v } : r)));
   const granted = rows.reduce((a, r) => a + FLAGS.filter((k) => r[k]).length, 0);
-  const sections = GROUPS.map((g) => ({ g, rows: rows.filter((r) => groupOf(r) === g.key) })).filter((x) => x.rows.length > 0);
+  const sections = SECTIONS.map((g) => ({ g, rows: rows.filter((r) => groupOf(r) === g.key) })).filter((x) => x.rows.length > 0);
   const countOf = (list: PermRow[]) => list.reduce((a, r) => a + FLAGS.filter((k) => r[k]).length, 0);
   const groupOn = (list: PermRow[]) => list.every(rowOn);
   const setGroup = (list: PermRow[], v: boolean) => {
@@ -467,7 +482,7 @@ export function PermissionModal({
               <Loading />
             ) : (
               <div key={tab} className="adm-pane grid content-start gap-4">
-                {u.level === 1 && tab === "PERM" && <div className="rounded-xl bg-[#fff3e0] px-3 py-2 text-xs font-bold text-[#e65100]">LEVEL 1 (ADMIN) can see and do everything without these settings.</div>}
+                {u.level === 1 && tab === "PERM" && <div className="rounded-xl bg-[#fff3e0] px-3 py-2 text-xs font-bold text-[#e65100]">LEVEL 1 (ADMIN) · ระบบติ๊กให้ครบทุกสิทธิ์อัตโนมัติแล้ว กด SAVE เพื่อบันทึก</div>}
 
                 {tab === "PROFILE" && (
                   <>

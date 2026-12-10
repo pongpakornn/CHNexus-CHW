@@ -32,10 +32,21 @@ export type Kanban = {
   target: number;
   auto: boolean;
   acc: number;
+  scanQty?: number; // script 129: part of acc added by STORE-FG OUT scans since the last CLEAR
+  clearedAt?: string | null; // last CLEAR
   used: number;
+  bomId?: number | null; // made automatically from a BOM routing (PRODUCTION ORDER release): read-only here
   updatedBy: string | null;
   updatedDate: string;
   steps: Step[];
+  wipQty: number | null; // STORE-WIP qty of the part
+  kanbanType: string;
+  withdrawKind?: string | null;
+  qtyMode?: string | null;
+  stdQty?: number | null;
+  machineType?: string | null;
+  machineCode?: string | null;
+  setupMin?: number | null;
 };
 export type Order = {
   id: number;
@@ -61,23 +72,30 @@ export type Order = {
   steps: Step[];
 };
 export type Receipt = { id: number; kanbanId: number; code: string; name: string; customer: string | null; perBox: number; qty: number; status: "WAITING" | "ORDERED"; orderId: number | null; isAuto: boolean; receivedBy: string | null; receivedAt: string };
-export type Scan = { id: number; kanbanId: number; code: string; name: string; qty: number; ref: string | null; by: string | null; at: string };
+export type Scan = { id: number; kanbanId: number; code: string; name: string; qty: number; ref: string | null; by: string | null; at: string; source?: string | null };
 export type Stuck = { id: number; code: string; partA: string | null; seq: number; total: number; point: string; zone: string; minutes: number };
 export type Machine = { zone: string; code: string; name: string | null; type: string };
-/** Zone & Workstation Information (script 74): zone + its line-side store · active workstations */
+/** Zone & Workstation Information (script 74): zone + its workstations · active workstations */
 export type ZoneInfo = { code: string; name: string | null; status: string; store: string | null; storeName: string | null };
-export type Station = { zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number };
+export type Station = { zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number; store?: string | null; final?: string | null };
+/** STORE-WIP / STORE-FG (type STORE) and FINAL points = flow points too */
+export type FlowStore = { code: string; name: string | null; type: "STORE" | "FINAL" };
 /** card formula (script 75): CARDS = ROUND( QTY x (1 + ALLOWANCE % / 100) / PACKING ) · at least 1 card */
 export type Formula = { id: number; name: string; roundMode: "UP" | "NEAREST" | "DOWN"; allowancePct: number; isDefault: boolean; used: number; updatedBy: string | null; updatedDate: string };
 /** flow point = every workstation of the zone (parallel) */
 export const ALL_STATIONS = "ALL";
+export const STEP_STORE = "STORE";
+export const STEP_FINAL = "FINAL";
+/** a flow step whose zone is STEP_STORE (STORE-WIP / STORE-FG) or STEP_FINAL (FINAL-xxx) is a point step, not a zone workstation */
+export const storeStepType = (zone: string): "STORE" | "FINAL" | null => (zone === STEP_STORE ? "STORE" : zone === STEP_FINAL ? "FINAL" : null);
 export type KanbanData = {
-  can: { add: boolean; edit: boolean; delete: boolean };
+  /** acc* = สะสมยอด / รับยอด buttons (MFG_KANBAN_ACC, old MFG_KANBAN ADD / DEL keep them) */
+  can: { add: boolean; edit: boolean; delete: boolean; accAdd?: boolean; accClear?: boolean; accDelete?: boolean };
   kanbans: Kanban[];
   orders: Order[];
   receipts: Receipt[];
   scans: Scan[];
-  options: { zones: string[]; machines: Machine[]; points: string[]; zoneInfo: ZoneInfo[]; stations: Station[]; zoneMaster: boolean };
+  options: { zones: string[]; machines: Machine[]; points: string[]; zoneInfo: ZoneInfo[]; stations: Station[]; stores?: FlowStore[]; zoneMaster: boolean };
   stuck: Stuck[];
   formulas: Formula[];
 };
@@ -141,6 +159,18 @@ export function Rise({ i = 0, className, children }: { i?: number; className?: s
   );
 }
 
+/** KANBAN TYPE SETUP (script 135): สั่ง Setup เครื่องจักร · its workstation time counts as CHANGEOVER, no FG stock */
+export const SETUP_TYPE = "SETUP";
+/** KANBAN TYPE pill: PRODUCTION blue · WITHDRAWAL amber · SETUP violet */
+export function TypePill({ type, name, className = "" }: { type: string; name?: string; className?: string }) {
+  const setup = type === SETUP_TYPE;
+  return (
+    <span className={`kb-pill ${type === "WITHDRAWAL" ? "is-warn" : setup ? "" : "is-blue"} ${className}`} style={setup ? { color: "#6d28d9", background: "#ede9fe" } : undefined}>
+      {name ?? (setup ? "SETUP" : type)}
+    </span>
+  );
+}
+
 /** status pill: พร้อมใช้งาน / ยังไม่พร้อมใช้งาน */
 export function ReadyPill({ ready }: { ready: boolean }) {
   return (
@@ -156,7 +186,7 @@ export function FlowChips({ steps }: { steps: Step[] }) {
   return (
     <span className="kb-flow">
       {steps.map((s, i) => (
-        <span key={i} className={`kb-chip ${i === 0 ? "is-first" : ""}`} title={`ZONE ${s.zone}`}>
+        <span key={i} className={`kb-chip ${i === 0 ? "is-first" : ""}`} title={storeStepType(s.zone) ? s.zone : `ZONE ${s.zone}`}>
           <b>{i + 1}</b>
           {s.point === ALL_STATIONS ? `${s.zone} · ทุกสถานี` : s.point}
         </span>
@@ -252,16 +282,29 @@ export function KanbanCard({ k, stage }: { k: { code: string; partId: number | n
 
 /** flow step editor: N update points, each = ZONE + point (machine code of that zone or typed) */
 export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { steps: Step[]; onChange: (s: Step[]) => void; options: KanbanData["options"]; disabled?: boolean; max?: number }) {
-  const zoneOpts = useMemo(() => options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined })), [options.zones, options.zoneInfo]);
+  const zoneOpts = useMemo(() => {
+    const base = options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined }));
+    const has = (t: "STORE" | "FINAL") => options.stores?.some((x) => x.type === t);
+    return [...base, { value: STEP_STORE, label: STEP_STORE, sub: "STORE-WIP / STORE-FG" }, ...(has("FINAL") ? [{ value: STEP_FINAL, label: STEP_FINAL, sub: "จุด FINAL" }] : [])];
+  }, [options.zones, options.zoneInfo, options.stores]);
   // point of a zone: ALL workstations (parallel) · one workstation · a machine of the zone · points used before
   const pointOpts = useCallback(
-    (zone: string) => {
+    (zone: string, prevZone?: string) => {
+      const sType = storeStepType(zone);
+      if (sType) {
+        // STORE = STORE-WIP / STORE-FG · FINAL = active FINAL points (the ones of the previous step's workstations first)
+        const mine = new Set(sType === "FINAL" ? options.stations.filter((x) => x.zone === prevZone).map((x) => x.final).filter(Boolean) : []);
+        return (options.stores ?? [])
+          .filter((x) => x.type === sType)
+          .sort((a, b) => Number(mine.has(b.code)) - Number(mine.has(a.code)))
+          .map((x) => ({ value: x.code, label: x.code, sub: [x.name, mine.has(x.code) ? "ใช้กับสถานีก่อนหน้า" : null].filter(Boolean).join(" · ") }));
+      }
       const st = options.stations.filter((x) => x.zone === zone);
       const all = st.length ? [{ value: ALL_STATIONS, label: "ALL · ทุกสถานีงานในโซน", sub: `${st.length} สถานี · ${st.reduce((a, x) => a + x.operators, 0)} คน` }] : [];
       const ws = st.map((x) => ({ value: x.code, label: x.code, sub: ["สถานีงาน", x.name, x.machine, `${x.operators} คน`].filter(Boolean).join(" · ") }));
       const m = options.machines.filter((x) => (!zone || x.zone === zone) && !ws.some((w) => w.value === x.code)).map((x) => ({ value: x.code, label: x.code, sub: ["เครื่องจักร", x.name, x.type].filter(Boolean).join(" · ") }));
       const used = [...all, ...ws, ...m];
-      const extra = options.points.filter((p) => p !== ALL_STATIONS && !used.some((x) => x.value === p)).map((p) => ({ value: p, label: p }));
+      const extra = options.points.filter((p) => p !== ALL_STATIONS && !options.stores?.some((x) => x.code === p) && !used.some((x) => x.value === p)).map((p) => ({ value: p, label: p }));
       return [...used, ...extra];
     },
     [options],
@@ -278,14 +321,14 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { s
             <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
               <ComboBox
                 value={s.zone}
-                onChange={(v) => set(i, { zone: v, ...(v !== s.zone && s.point === ALL_STATIONS ? { point: "" } : {}) })}
+                onChange={(v) => set(i, { zone: v, ...(v !== s.zone && (s.point === ALL_STATIONS || !!storeStepType(v) !== !!storeStepType(s.zone)) ? { point: "" } : {}) })}
                 options={zoneOpts}
                 free={options.zoneMaster ? undefined : up}
                 disabled={disabled}
                 ariaLabel={`ZONE จุดที่ ${i + 1}`}
                 placeholder={options.zoneMaster ? (zoneOpts.length ? "เลือก ZONE" : "ยังไม่มี ZONE · เพิ่มที่ Master Data") : "เลือก / พิมพ์ ZONE"}
               />
-              <ComboBox value={s.point} onChange={(v) => set(i, { point: v })} options={pointOpts(s.zone)} free={free} disabled={disabled} ariaLabel={`สถานีงาน / เครื่องจักร จุดที่ ${i + 1}`} placeholder={s.zone ? "เลือกสถานีงาน / เครื่องจักร" : "เลือก ZONE ก่อน"} mono />
+              <ComboBox value={s.point} onChange={(v) => set(i, { point: v })} options={pointOpts(s.zone, steps[i - 1]?.zone)} free={storeStepType(s.zone) ? undefined : free} disabled={disabled} ariaLabel={`สถานีงาน / เครื่องจักร จุดที่ ${i + 1}`} placeholder={storeStepType(s.zone) ? `เลือก ${s.zone}` : s.zone ? "เลือกสถานีงาน / เครื่องจักร" : "เลือก ZONE ก่อน"} mono />
             </div>
             {!disabled && steps.length > 1 && (
               <button type="button" className="kb-step-x" aria-label={`ลบจุดที่ ${i + 1}`} onClick={() => onChange(steps.filter((_, j) => j !== i))}>

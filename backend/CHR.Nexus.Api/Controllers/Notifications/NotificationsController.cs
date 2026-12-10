@@ -89,8 +89,8 @@ public sealed class NotificationsController : AppController
                     detail = "กดรายการ = เปิดเอกสาร แล้วลงลายเซ็น",
                     rows = wof.Take(10).Select(r => new
                     {
-                        label = $"{r.CustomerName} · {r.WorkOrderNo}", sub = $"ขั้นที่ {r.StepNo} {r.Title} · {r.MonthStart:yyyy-MM} · จาก {r.SentBy}",
-                        count = 1, href = $"#wofsign:{r.PlanId}:{r.MonthStart:yyyy-MM}"
+                        label = $"{r.CustomerName} · {r.WorkOrderNo}" + (r.Seq > 1 ? $" (W/O #{r.Seq})" : ""), sub = $"ขั้นที่ {r.StepNo} {r.Title} · {r.MonthStart:yyyy-MM} · จาก {r.SentBy}",
+                        count = 1, href = $"#wofsign:{r.PlanId}:{r.MonthStart:yyyy-MM}" + (r.Seq > 1 ? $":{r.Seq}" : "")
                     })
                 });
         }

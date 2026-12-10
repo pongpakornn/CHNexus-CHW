@@ -51,14 +51,19 @@ namespace Nexus.Services
                         page.Size(PageSizes.A4);
                         page.Margin(1, Unit.Centimetre);
                         page.DefaultTextStyle(x => x.FontFamily(PdfFonts));   // ชื่อสินค้าภาษาไทยแสดงได้
-                        page.Content().Grid(grid =>
+                        page.Content().Table(grid =>
                         {
-                            grid.Columns(4);
+                            // 5 per row (users found 4 too big); a table keeps every label in a row the same height so the cut lines line up
+                            grid.ColumnsDefinition(c => { for (int i = 0; i < 5; i++) c.RelativeColumn(); });
                             foreach (var item in items)
                             {
                                 // ✅ .ShowEntire() บังคับให้ทั้งกลุ่ม (QR + รหัส + ชื่อ) เรนเดอร์เป็นก้อนเดียว
                                 // ถ้าพื้นที่ที่เหลือในหน้าปัจจุบันไม่พอ จะข้ามทั้งกลุ่มไปหน้าถัดไปแทนที่จะตัดขาดครึ่ง
-                                grid.Item().ShowEntire().AlignCenter().Padding(5).Column(col =>
+                                grid.Cell().ShowEntire().Layers(l =>
+                                {
+                                    // dashed cut line around each label; neighbours share the same edge so the lines meet
+                                    l.Layer().Svg(size => CutLineSvg(size.Width, size.Height));
+                                    l.PrimaryLayer().PaddingHorizontal(4).PaddingTop(8).Column(col =>   // full cell width, items centred inside
                                 {
                                     // QR นี้ไม่ได้บันทึกลง Database - เป็น QR เฉพาะสำหรับ "คืนเหล็กที่เหลือจากการผลิต"
                                     // เข้ารหัสแค่ Product Code | Product Name ตามที่ต้องการ
@@ -70,7 +75,7 @@ namespace Nexus.Services
                                     byte[] qrBytes = qrCode.GetGraphic(20);
 
                                     // 1. แสดงรูป QR Code (ขนาดเท่าเดิม จัดกึ่งกลาง)
-                                    col.Item().Width(85).AlignCenter().Image(qrBytes);
+                                    col.Item().AlignCenter().Width(76).Image(qrBytes);   // AlignCenter before Width = box centred in the cell
 
                                     // 2. ข้อความใต้ QR ตามรูปแบบที่ 1: บรรทัดแรกตัวหนา บรรทัดต่อไปตัวเล็กสีเทา จัดกึ่งกลางใต้ QR พอดี
                                     bool first = true;
@@ -78,12 +83,13 @@ namespace Nexus.Services
                                     {
                                         string v = QrFormat.Value(item, key, coils);
                                         if (v.Length == 0) continue;
-                                        if (first) col.Item().Width(85).AlignCenter().PaddingTop(2).Text(v).Bold().FontSize(9);
-                                        else col.Item().Width(85).AlignCenter().Text(v).FontSize(7).FontColor(Colors.Grey.Medium);
+                                        if (first) col.Item().PaddingTop(2).Text(v).AlignCenter().Bold().FontSize(8.5f);
+                                        else col.Item().Text(v).AlignCenter().FontSize(6.5f).FontColor(Colors.Grey.Medium);
                                         first = false;
                                     }
 
-                                    col.Item().PaddingBottom(15);
+                                    col.Item().PaddingBottom(8);
+                                });
                                 });
                             }
                         });
@@ -94,7 +100,12 @@ namespace Nexus.Services
         }
 
 
-        // ▣ QR ทั่วไปแบบเดียวกับ EXPORT QR ของ Product Control (GenerateA4Pdf): A4 · 4 ดวงต่อแถว · QR กลาง · บรรทัดแรกตัวหนาใต้ QR / บรรทัดต่อไปตัวเล็กสีเทา
+        // Dashed cut-line rectangle for one QR label (EXPORT SELECT PDF); light gray so it guides the scissors without hiding the QR
+        private static string CutLineSvg(float w, float h) =>
+            $"<svg xmlns='http://www.w3.org/2000/svg' width='{w.ToString(System.Globalization.CultureInfo.InvariantCulture)}' height='{h.ToString(System.Globalization.CultureInfo.InvariantCulture)}'>" +
+            $"<rect x='0.25' y='0.25' width='{(w - 0.5f).ToString(System.Globalization.CultureInfo.InvariantCulture)}' height='{(h - 0.5f).ToString(System.Globalization.CultureInfo.InvariantCulture)}' fill='none' stroke='#9E9E9E' stroke-width='0.5' stroke-dasharray='3,2'/></svg>";
+
+        // ▣ QR ทั่วไปแบบเดียวกับ EXPORT QR ของ Product Control (GenerateA4Pdf): A4 · (EXPORT SELECT ตอนนี้ 5 ดวงต่อแถว + เส้นประตัด) ที่นี่ 4 ดวงต่อแถว · QR กลาง · บรรทัดแรกตัวหนาใต้ QR / บรรทัดต่อไปตัวเล็กสีเทา
         //   ใช้กับ LAYOUT SETUP › EXPORT QR (QR = ข้อมูลตามรูปแบบที่ตั้ง · ใต้ QR = RACK1 : 3A)
         public string GenerateQrListPdf(IEnumerable<(string Qr, IList<string> Lines)> items, string system, string name)
         {

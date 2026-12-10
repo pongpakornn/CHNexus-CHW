@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/modals/Modal";
+import { ApprovalFlowButton } from "@/components/flow/ApprovalFlowPreview";
 import { useToast } from "@/components/notifications/Toasts";
 
 // 📋 MIN REPORT : ชนิดข้อมูล + เอกสาร FM-EN-04-22 "Improvement Plan / All" (A4 แนวนอน · 7 รายการ / หน้า · แยกหน้าตาม Customer / Supplier)
@@ -442,7 +443,20 @@ export function ReportPreview({
       footer={
         <div className="flex w-full flex-wrap items-center gap-2">
           <span className="text-xs font-bold text-ink-soft">{note ?? (data ? `${data.rows.length} รายการ · ${DOC_NO} · A4 แนวนอน · แยกหน้าตาม Customer / Supplier` : "")}</span>
-          <button className="cta-btn is-gray is-sm ml-auto" onClick={() => setFit((f) => !f)} title="สลับ พอดีหน้าต่าง / เต็มความกว้าง">
+          {signing && data?.kind === "history" && data.rows.length === 1 && (
+            <ApprovalFlowButton
+              title={`MIN REPORT ${data.stock}`}
+              className="cta-btn is-teal is-sm ml-auto"
+              doc={{ started: true, finished: data.rows[0].flowStatus === "DONE", label: "SEND REPORT" }}
+              steps={signing.slots
+                .filter((s) => s.mode !== "OFF")
+                .map((s) => {
+                  const sg = data.rows[0].signs?.find((x) => x.slot === s.slot);
+                  return { key: s.slot, title: s.name, users: s.users.map((u) => u.name || u.userId), signed: sg ? { name: sg.userName ?? sg.userId, at: sg.signedAt } : null };
+                })}
+            />
+          )}
+          <button className={`cta-btn is-gray is-sm ${signing ? "" : "ml-auto"}`} onClick={() => setFit((f) => !f)} title="สลับ พอดีหน้าต่าง / เต็มความกว้าง">
             {fit ? "⤢ เต็มความกว้าง" : "⤡ พอดีหน้าต่าง"}
           </button>
           <button className="cta-btn is-gray" onClick={onClose}>

@@ -65,6 +65,7 @@ public sealed class ScanResult
     public string Focus { get; set; }                 // employee / department / layout
     public List<StockChoiceDto> Candidates { get; set; }
     public bool QtyDecimal { get; set; }
+    public decimal? PackSize { get; set; }            // NeedQty of RETURN: the part's Packing (popup choice "qty = PACKING")
     [System.Text.Json.Serialization.JsonIgnore]
     public (string Title, string Message, bool Ok)? Toast { get; set; }
     public string ToastTitle => Toast?.Title;
@@ -458,7 +459,7 @@ public sealed class ScanProcessor
 
         if (stock == null)
         {
-            var resolved = ResolveStock(false, false, matchedFmt, codes, rawBarcodeFull, out var stop);
+            var resolved = ResolveStock(false, false, matchedFmt, codes, rawBarcodeFull, out var stop, allowShare: false);   // RETURN: never into a coating (share) stock
             if (stop != null) return stop;
             stock = resolved;
         }
@@ -480,11 +481,14 @@ public sealed class ScanProcessor
         if (_req.EnteredQty == null)
             return new ScanResult
             {
-                Kind = "NeedQty", Title = "คืนเหล็กเข้าคลัง", QtyDecimal = stock.AllowDecimal,
-                Message = $"{part.PartName}\nProduct Code: {part.PartCode}\n\nกรุณากรอกจำนวนที่รับคืนเข้าคลัง",
+                Kind = "NeedQty", QtyDecimal = stock.AllowDecimal, PackSize = _scanService.PackSizeOf(part.PartId),
+                // one-stock flow (STORE-OUTS): RETURN = back from the subcontractor, ready to use
+                Title = stock.IsSelfFlow ? "รับกลับจากผู้รับจ้าง (พร้อมใช้งาน)" : "คืนเหล็กเข้าคลัง",
+                Message = $"{part.PartName}\nProduct Code: {part.PartCode}\n\n" + (stock.IsSelfFlow ? $"เลือกจำนวนที่รับกลับ {stock.Code}" : "เลือกจำนวนที่รับคืนเข้าคลัง"),
                 Candidates = new List<StockChoiceDto> { new() { StkId = stock.StkId, Code = stock.Code, Name = stock.Name } }
             };
-        if (_req.EnteredQty.Value <= 0) return new ScanResult { Kind = "Ignored" };
+        if (_req.EnteredQty.Value > 1_000_000) return ScanResult.Warn($"จำนวนที่รับคืนมากเกินไป (สูงสุด 1,000,000)\n\nCode: {rawBarcodeFull}");
+        if (_req.EnteredQty.Value <= 0) return ScanResult.Warn($"จำนวนที่รับคืนต้องมากกว่า 0\n\nCode: {rawBarcodeFull}");
         decimal qty = Qty.Round(_req.EnteredQty.Value, stock.AllowDecimal);
 
         if (!IsTestMode)
@@ -588,7 +592,7 @@ public sealed class ScanProcessor
         return null;
     }
 
-    private StockModel ResolveStock(bool isOut, bool isPickList, BarcodeFormatModel supplierFmt, List<string> codes, string rawBarcode, out ScanResult stop)
+    private StockModel ResolveStock(bool isOut, bool isPickList, BarcodeFormatModel supplierFmt, List<string> codes, string rawBarcode, out ScanResult stop, bool allowShare = true)
     {
         stop = null;
         var part = FindPartByCodes(supplierFmt, codes);
@@ -603,6 +607,16 @@ public sealed class ScanProcessor
         var candidates = scope.Where(s => memberIds.Contains(s.StkId)
                                        && (isOut ? s.CanScanOut : s.CanScanIn)
                                        && CheckChannel(s, isOut, isPickList, supplierFmt) == null).ToList();
+
+        // 🔗 script 88 (STORE-COAT / STORE-ZINC): scan IN may also go to a scope stock whose SharePartsFrom lists a stock the part is in
+        //    (no registration needed: sp_Stock_AddQty adds the part's row in that stock on the first IN) · OUT / RETURN stay member-only
+        //    only when no member stock in the scope takes it, so a normal WIP / FG scan still saves straight away (no stock chooser)
+        if (!isOut && allowShare && candidates.Count == 0)
+        {
+            var memberCodes = _scope.AllStocks.Where(s => memberIds.Contains(s.StkId)).Select(s => s.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            candidates.AddRange(scope.Where(s => !memberIds.Contains(s.StkId) && s.CanScanIn && s.ShareCodes.Any(memberCodes.Contains)
+                                              && CheckChannel(s, false, isPickList, supplierFmt) == null));
+        }
 
         int? deductSrc = DeductSourceFor(supplierFmt);
         if (!isOut && deductSrc != null && candidates.Count > 1)
@@ -818,10 +832,23 @@ public sealed class ScanProcessor
 
     private ScanItemModel FindPartByCodes(BarcodeFormatModel fmt, List<string> codes)
     {
-        var part = _scanService.FindPart(fmt, codes, out string note, PreferStocks(SelectedStock));
+        var prefer = PreferStocks(SelectedStock);
+        var part = _scanService.FindPart(fmt, codes, out string note, prefer);
+        // deduct-label (Panta-2 / Picklist-Panta): a name hit that is not a part of the receiving stock is never received under it
+        //   -> IN = NOT DEDUCTED (NO_PRODUCT hold, approver picks the code) · OUT = error
+        if (part != null && WrongStockPart(fmt?.SourceStkId, _scanService.GetPartStockIds(part.PartId), prefer))
+        {
+            note = $"ป้ายตัดคลังต้นทาง: สินค้าที่หาเจอ ({part.PartCode}) ไม่อยู่ในคลังที่รับ · ไม่รับเข้าด้วยรหัสนี้";
+            part = null;
+        }
         _lookupNote = note;
         return part;
     }
+
+    // only a part of the SOURCE stock (e.g. STORE-PANTA master-width part) that the receiving stock does not hold is refused;
+    // parts in no stock list (old STORE-MAT parts with IsShowInMaster = 0) keep being received as before (replay of real scans: 0 changes)
+    public static bool WrongStockPart(int? sourceStkId, ISet<int> partStocks, ICollection<int> receiving) =>
+        sourceStkId.HasValue && partStocks.Contains(sourceStkId.Value) && receiving != null && receiving.Count > 0 && !receiving.Any(partStocks.Contains);
 
     private List<int> PreferStocks(StockModel stock)
     {
@@ -845,7 +872,9 @@ public sealed class ScanProcessor
         if (hits.Count > 1)
         {
             var prefer = PreferStocks(stock);
-            var found = hits.Select(h => (Hit: h, Part: _scanService.FindPart(h.Fmt, h.Codes, out _, prefer))).Where(x => x.Part != null).ToList();
+            // a label that fits several formats belongs to the one reading more fields (FG 8 fields beats SUB 7) - stable, ties keep linked-first order
+            var found = hits.Select(h => (Hit: h, Part: _scanService.FindPart(h.Fmt, h.Codes, out _, prefer))).Where(x => x.Part != null)
+                .OrderByDescending(x => x.Hit.Fmt.MinFields).ToList();
             if (found.Count > 0)
             {
                 pick = found[0].Hit;
@@ -866,7 +895,8 @@ public sealed class ScanProcessor
     private void FormatForStock(StockModel stock, ref BarcodeFormatModel fmt, ref List<string> codes, ref decimal? qty)
     {
         if (stock == null || fmt == null || stock.FormatIds.Contains(fmt.FmtId)) return;
-        var mine = _supplierHits.Where(h => stock.FormatIds.Contains(h.Fmt.FmtId)).ToList();
+        int minF = fmt.MinFields;
+        var mine = _supplierHits.Where(h => stock.FormatIds.Contains(h.Fmt.FmtId) && h.Fmt.MinFields >= minF).ToList();   // never swap to a looser format (SUB 7 fields reading an FG label)
         if (mine.Count == 0) return;
         var prefer = new List<int> { stock.StkId };
         var withPart = mine.Select(h => (Hit: h, Part: _scanService.FindPart(h.Fmt, h.Codes, out _, prefer))).Where(x => x.Part != null).ToList();

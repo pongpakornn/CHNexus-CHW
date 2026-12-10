@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { PageBody } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
 import { useDialogs } from "@/components/modals/Dialogs";
-import { allowed, systemsFor, type MenuItem } from "@/lib/menu";
+import { allowed, stationOnly, systemsFor, WORKSTATION_HREF, type MenuItem } from "@/lib/menu";
 
 // 🧭 เลือกระบบ (หลัง Login): แผงพื้นฟ้าอ่อน = หัวข้อซ้าย + ภาพ Smart Factory Stamping Cell ขวา + การ์ดระบบด้านล่าง
 //   เปิดหน้า: แสงกวาดผ่านแผง · หัวข้อโผล่ทีละคำ · ขีดยืดออก · ภาพเลื่อนเข้าจากขวาแล้วลอยเบา ๆ · การ์ดลอยขึ้นทีละใบ
@@ -15,23 +17,35 @@ const TITLE = ["Choose Your", "Workspace"];
 
 // 🚧 ระบบที่กำลังพัฒนา: แสดงการ์ดไว้ก่อน (ทุกคนเห็น) กดแล้วแจ้งว่าอยู่ระหว่างการอัพเดทระบบ · เปิดใช้จริง = ย้ายไปเพิ่มใน lib/menu.ts (SYSTEMS)
 const SOON: { key: string; name: string; sub: string; art: string; color: string }[] = [
-  { key: "logistics", name: "Delivery & Logistics Planning", sub: "Shipment Plan · Customer Delivery", art: "/images/systems/logistics.webp", color: "#0369a1" },
+  // นนท์ 2026-12-01: New Model -> NPI + new icon · DMS / MCS added (all ON PLAN)
+  { key: "newmodel", name: "NPI", sub: "New Product Introduction Management System", art: "/images/systems/npi.webp", color: "#7c3aed" },
+  { key: "dms", name: "DMS", sub: "Die Management System", art: "/images/systems/dms.webp", color: "#2563eb" },
+  { key: "mcs", name: "MCS", sub: "Material & Costing System", art: "/images/systems/mcs.webp", color: "#0369a1" },
 ];
 
 // Launcher groups (key = live system in lib/menu.ts SYSTEMS, or a SOON card) · group hidden when the user has none of it
+//   department groups = Capacity Workload units (Master.ProductionZones, script 82)
 const GROUPS: { key: string; title: string; th: string; items: string[] }[] = [
-  { key: "core", title: "CORE PRODUCTION SYSTEMS", th: "ระบบหลักสำหรับการผลิต", items: ["cims", "pp", "edp"] },
-  { key: "dept", title: "DEPARTMENT WORKSPACES", th: "ระบบเฉพาะหน่วยงาน", items: ["pc-workspace", "chem"] },
-  { key: "plan", title: "ON PLAN", th: "ระบบที่อยู่ระหว่างพัฒนาตามแผน", items: ["mfg", "logistics"] }, // Scheduling / Kanban / BOM = MANUFACTURING (lib/menu.ts MFG)
-  { key: "admin", title: "ADMINISTRATION", th: "การจัดการข้อมูลกลางและผู้ใช้งาน", items: ["master", "admin"] },
+  // นนท์ 2026-11-30: DELIVERY & LOGISTICS -> core · Chemical Control joins PC in the department group · New Model (ON PLAN) next to CIMS
+  { key: "core", title: "CORE PRODUCTION SYSTEMS", th: "ระบบหลักสำหรับการผลิต", items: ["cims", "pp", "edp", "mfg", "dms", "logistics"] }, // นนท์ 2026-12-01 order
+  { key: "tps", title: "DEPARTMENT SYSTEMS", th: "ระบบเฉพาะหน่วยงาน", items: ["pc-workspace", "mcs", "newmodel", "chem"] },
+  { key: "master", title: "MASTER DATA", th: "ข้อมูลส่วนกลาง", items: ["master"] },
+  { key: "admin", title: "ADMINISTRATION", th: "การจัดการผู้ใช้งานและระบบ", items: ["admin"] },
 ];
+// live systems not shown on the launcher (ON PLAN, hidden by นนท์ 2026-11-29) · reachable again by adding to GROUPS
+const HIDDEN: string[] = []; // นนท์ 2026-11-30: MANUFACTURING (Kanban) back on the launcher, next to CIMS
 
 export default function SystemsPage() {
   const { me } = useAuth();
   const can = me?.can ?? {};
+  const router = useRouter();
+  const stationUser = !!me && stationOnly(can);
+  useEffect(() => {
+    if (stationUser) router.replace(WORKSTATION_HREF);
+  }, [stationUser, router]);
   const all = systemsFor(can);
   // live system not listed in GROUPS (new one in lib/menu.ts) -> shown in the first group so it never disappears
-  const known = new Set(GROUPS.flatMap((g) => g.items));
+  const known = new Set([...GROUPS.flatMap((g) => g.items), ...HIDDEN]);
   const groups = GROUPS.map((g, gi) => ({
     ...g,
     cards: [...(gi === 0 ? all.filter((x) => !known.has(x.key)).map((x) => x.key) : []), ...g.items].filter(

@@ -5,6 +5,8 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>702cec7a-f397-4bfa-b855-548374664793</UserSecretsId>
+    <!-- deploy-pm2.cmd publishes into ./publish inside this folder; without this every deploy copied it again one level deeper (publish\publish\...) until the path got too long -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);publish/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

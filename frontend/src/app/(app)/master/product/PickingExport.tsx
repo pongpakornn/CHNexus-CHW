@@ -19,8 +19,15 @@ export type PickingReq = { mode: "SELECTED" | "ALL"; ids: number[]; stkId: numbe
 type Row = { ptId: number; code: string; partNo: string; name: string; partA: string; customer: string; packSize: string; group: string; qr: string };
 type Card = Row & { run: string; qty: string };
 
-// โลโก้บนการ์ด: CHW = ซีเอชวัฒนายนต์ (เครื่องที่ติดตั้งเป็นของ CHW จึงไม่มีตัวเลือก CHR แล้ว)
-const LOGO = { src: "/images/picklist/chw-logo.png", alt: "CH WATANAYONT CO.,LTD." };
+// โลโก้บนการ์ด: CHR = ซีเอช เรดิเอเตอร์ (ตัวเดิมของ Pick List) · CHW = ซีเอชวัฒนายนต์
+export type Logo = "CHR" | "CHW";
+export const LOGOS: { key: Logo; src: string; alt: string }[] = [
+  { key: "CHR", src: "/images/picklist/ch-logo.png", alt: "CH. RADIATORS CO.,LTD." },
+  { key: "CHW", src: "/images/picklist/chw-logo.png", alt: "CH WATANAYONT CO.,LTD." },
+];
+export const logoKey = (stkId: number | null) => `picking-logo-${stkId ?? 0}`;
+// CHW line: the PICKING card always prints the CHW logo (LOGOS stays exported for Packing / Panta exports)
+const LOGO = LOGOS[1];
 
 const LAYOUT_KEY = "picking-layout";
 const runKey = (stkId: number | null) => `picking-run-${stkId ?? 0}`; // จำแค่ PREFIX ของคลังนี้ · เลขรันอยู่ในฐานข้อมูล
@@ -32,7 +39,7 @@ const cleanPrefix = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, "").slice(
 // เลขรัน = PREFIX + ปี ค.ศ. 2 หลัก + "-" + ลำดับ 4 หลัก เช่น A26-0001 · ปีกับลำดับมาจากฐานข้อมูล (Nexus.PickingRun)
 export const runOf = (prefix: string, year: number, start: number, i: number) => `${prefix}${String(year).slice(-2)}-${String(start + i).padStart(4, "0")}`;
 
-function readJson<T>(k: string): T | null {
+export function readJson<T>(k: string): T | null {
   try {
     const v = localStorage.getItem(k);
     return v ? (JSON.parse(v) as T) : null;
@@ -40,7 +47,7 @@ function readJson<T>(k: string): T | null {
     return null;
   }
 }
-function writeJson(k: string, v: unknown) {
+export function writeJson(k: string, v: unknown) {
   try {
     localStorage.setItem(k, JSON.stringify(v));
   } catch {

@@ -1,0 +1,303 @@
+/* 🏭 WORKSTATION (หน้างาน): strip of kanban cards + box + big touch buttons · motion = var(--ease-drop), transform / opacity only, off under reduced motion */
+.ws-btn {
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 12%, var(--surface));
+  transition:
+    transform 0.25s var(--ease-drop),
+    background-color 0.25s var(--ease-drop),
+    opacity 0.25s var(--ease-drop);
+}
+.ws-btn.is-solid {
+  color: #fff;
+  background: var(--c);
+}
+.ws-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.ws-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.ws-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ws-btn kbd {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  background: rgb(15 23 42 / 0.08);
+}
+.ws-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 800;
+  font-family: ui-monospace, monospace;
+  background: var(--surface);
+  color: var(--ink-soft);
+}
+.ws-chip.is-on {
+  color: var(--info);
+  border-color: var(--info);
+  background: color-mix(in srgb, var(--info) 10%, var(--surface));
+}
+.ws-pulse {
+  animation: ws-pulse 1.6s var(--ease-drop) infinite;
+}
+
+/* operator bar */
+.ws-op {
+  display: flex;
+  flex: 1 1 360px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px 6px 6px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.ws-op > .min-w-0 {
+  flex: 1 1 160px;
+}
+.ws-op-av {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 20px;
+  background: color-mix(in srgb, var(--info) 12%, var(--surface));
+}
+
+/* KANBAN BOARD strip: fold with grid-template-rows (0fr <-> 1fr) */
+.ws-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.35s var(--ease-drop);
+}
+.ws-fold.is-open {
+  grid-template-rows: 1fr;
+}
+.ws-fold-in {
+  min-height: 0;
+  overflow: hidden;
+}
+.ws-fold-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-soft);
+}
+.ws-fold-btn span {
+  display: inline-block;
+  transform: rotate(-90deg);
+  transition: transform 0.3s var(--ease-drop);
+}
+.ws-fold-btn span.is-open {
+  transform: rotate(0deg);
+}
+.ws-strip {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+.ws-sc {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  width: 240px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  scroll-snap-align: start;
+  transition:
+    border-color 0.25s var(--ease-drop),
+    box-shadow 0.25s var(--ease-drop),
+    transform 0.25s var(--ease-drop);
+}
+.ws-sc.is-on {
+  border-color: var(--info);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--info) 25%, transparent);
+}
+.ws-sc:hover {
+  transform: translateY(-1px);
+}
+/* stack "x N ใบ" (one order, same step, not started) */
+.ws-sc-x {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: #4c1d95;
+}
+.ws-sc-hit {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  text-align: left;
+}
+.ws-sc-img {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.ws-sc-go {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+/* box: pieces fill from the bottom */
+.ws-box {
+  flex: none;
+  width: 148px;
+  padding: 8px;
+  border-radius: 6px 6px 12px 12px;
+  border: 2px solid color-mix(in srgb, #b45309 55%, var(--line));
+  border-top-style: dashed;
+  background: color-mix(in srgb, #f59e0b 8%, var(--surface));
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.3s var(--ease-drop);
+}
+.ws-box.is-full {
+  border-color: var(--success);
+}
+.ws-pcs {
+  display: grid;
+  gap: 3px;
+}
+.ws-pcs > span {
+  aspect-ratio: 1;
+}
+.ws-pc {
+  border-radius: 3px;
+  background: var(--success);
+  opacity: 0.12;
+  transform: scale(0.55);
+  transition:
+    opacity 0.35s var(--ease-drop),
+    transform 0.35s var(--ease-drop);
+}
+.ws-pc.is-on {
+  opacity: 1;
+  transform: scale(1);
+}
+.ws-fill {
+  height: 96px;
+  border-radius: 4px;
+  background: var(--success);
+  transform-origin: bottom;
+  transition: transform 0.4s var(--ease-drop);
+}
+
+/* employee card scan: full screen gate */
+.ws-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  /* thin dark veil: the page behind stays visible (นนท์ 2026-12-03) */
+  background: rgb(15 23 42 / 0.45);
+  backdrop-filter: blur(3px);
+  animation: ws-fade 0.25s var(--ease-drop) both;
+}
+.ws-gate-box {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 28px 24px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 24px 60px rgb(15 23 42 / 0.18);
+  text-align: center;
+  animation: ws-rise 0.35s var(--ease-drop) both;
+}
+.ws-gate-icon {
+  margin: 18px auto 6px;
+  font-size: 56px;
+  line-height: 1;
+}
+
+@keyframes ws-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes ws-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ws-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-pulse,
+  .ws-gate,
+  .ws-gate-box {
+    animation: none;
+  }
+  .ws-btn,
+  .ws-sc,
+  .ws-fold,
+  .ws-fold-btn span,
+  .ws-pc,
+  .ws-fill,
+  .ws-box {
+    transition: none;
+  }
+}
+
+.ws-gate .logout-btn:hover,
+.ws-gate .logout-btn:focus-visible {
+  width: 170px;
+}
+/* exit sits in the card's top-right corner (grows to the left on hover) */
+.ws-gate-exit {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  flex-direction: row-reverse;
+}
+.ws-gate-exit .logout-txt {
+  padding: 0 0 0 16px;
+  transform: translateX(8px);
+}

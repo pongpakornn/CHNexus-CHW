@@ -1,11 +1,15 @@
 "use client";
 
-import { RowAction } from "@/components/button-action/RowAction";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { Modal } from "@/components/modals/Modal";
+import { ActionMenu } from "@/components/menus/ActionMenu";
+import { DeliveryFile } from "./DeliveryFile";
+import { WofBack } from "./WofBack";
+import { WoGroup, WofTile, SignTile, type WoActs } from "./WoGroup";
+import { ComboBox } from "@/components/dropdowns/ComboBox";
+import { Select } from "@/components/dropdowns/Select";
 import { MonthField } from "@/components/forms/MonthField";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
@@ -14,14 +18,15 @@ import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
 import { sameData, useLive } from "@/lib/live";
 import { useDebounced } from "@/lib/useDebounced";
-import { DOW, dowOf, f0, thisMonth } from "@/lib/pp";
-import { PAGE_SIZE, PLAN_ROWS, ROWS, currentStep, daysIn, editableStatus, initials, parseQty, rowTotal, statusTone, stOf, type PcDetail, type PcItem, type PcMeta, type PcPart, type PcUser } from "@/lib/pcwof";
+import { thisMonth } from "@/lib/pp";
+import { PAGE_SIZE, PROD_SOURCES, daysIn, initials, parseQty, type PcDetail, type PcItem, type PcMeta, type PcPart, type PcUser } from "@/lib/pcwof";
 import "./wof.css";
 
 // 🗂 PC › WORK ORDER FOLLOW › แผน : ตารางแบบ WORKLOAD (ชิ้นงาน x แถว Excel x วัน) · 6 ชิ้นงาน / หน้า · เปลี่ยนเดือน = ชิ้นงานเดิม ตัวเลขของเดือนนั้น
-//   กรอกได้เมื่อเป็น OWNER / EDITOR และสถานะ DRAFT / REJECTED · บันทึกอัตโนมัติ · ↑ ↓ Enter = ช่องล่าง / บน · ← → ที่ขอบข้อความ = ช่องซ้าย / ขวา
+//   หนึ่งเดือนมีได้หลาย W/O NO. (กลุ่มละหนึ่งตาราง + ลายเซ็นของตัวเอง) · กรอกได้เมื่อเป็น OWNER / EDITOR และ W/O นั้น DRAFT / REJECTED
+//   บันทึกอัตโนมัติ · ↑ ↓ Enter = ช่องล่าง / บน · ← → ที่ขอบข้อความ = ช่องซ้าย / ขวา
 type Save = "idle" | "saving" | "saved" | "error";
-type Pend = { itemId: number; rowKey: string; day: number; qty: number | null };
+type Pend = { seq: number; itemId: number; rowKey: string; day: number; qty: number | null };
 
 export default function WofPlan({ id }: { id: number }) {
   const router = useRouter();
@@ -37,10 +42,8 @@ export default function WofPlan({ id }: { id: number }) {
   const [partModal, setPartModal] = useState(false);
   const [mgr, setMgr] = useState(false);
   const [page, setPage] = useState(0);
-  const [wo, setWo] = useState<string | null>(null); // typed W/O no (null = show saved)
   const [vw, setVw] = useState(1280); // viewport width: < 1024 shows the DAY RANGE chips, < 768 defaults to one week
   const [pick, setPick] = useState<number | "all" | null>(null);
-  const [openId, setOpenId] = useState<number | null>(null); // part popover (phone)
   const [zoom, setZoom] = useState<string | null>(null); // part image lightbox
   const pend = useRef(new Map<string, Pend>());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -48,13 +51,21 @@ export default function WofPlan({ id }: { id: number }) {
   const flushRef = useRef<() => Promise<void>>(async () => {});
   const monthRef = useRef(month);
   const last = useRef("");
-  const grid = useRef<HTMLTableElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const importSeq = useRef(1);
   const scrolled = useRef("");
   const autoAdd = useRef(false);
+  const deepDone = useRef(false);
+  const dRef = useRef<PcDetail | null>(null);
+  const live = useRef<WoActs | null>(null); // latest handlers for the memoised groups
   const [excelPv, setExcelPv] = useState<ImportPreview | null>(null);
   const [importing, setImporting] = useState(false);
+  const [dfSeq, setDfSeq] = useState<number | null>(null); // DELIVERY FILE target W/O
+  const [addWo, setAddWo] = useState(false);
+  const [tgtSeq, setTgtSeq] = useState<number | null>(null); // W/O the header EXCEL + SEND FOR SIGN act on
+  const [newSeq, setNewSeq] = useState<number | null>(null); // freshly added W/O (enter animation)
+  const [autoOn, setAutoOn] = useState<boolean | null>(null); // per-user AUTO switch (null = loading)
 
   const load = useCallback(
     async (quiet = false) => {
@@ -81,6 +92,36 @@ export default function WofPlan({ id }: { id: number }) {
   }, [toast]);
   useEffect(() => {
     if (!meta?.ready) return;
+    api<{ auto: boolean }>("/pcwof/auto")
+      .then((r) => setAutoOn(!!r.auto))
+      .catch(() => setAutoOn(false));
+  }, [meta?.ready]);
+  const [srcBusy, setSrcBusy] = useState(false);
+  async function changeSource(v: string) {
+    setSrcBusy(true);
+    try {
+      await api(`/pcwof/plans/${id}`, { method: "PUT", body: { prodSource: v } });
+      toast.show("Saved", "บันทึกแล้ว", "ok");
+      await load();
+    } catch (e) {
+      toast.show("ERROR", (e as Error).message, "error");
+    } finally {
+      setSrcBusy(false);
+    }
+  }
+  async function toggleAuto(v: boolean) {
+    if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn");
+    setAutoOn(v);
+    try {
+      await api("/pcwof/auto", { method: "PUT", body: { auto: v } });
+      await load();
+    } catch (e) {
+      setAutoOn(!v);
+      toast.show("ERROR", (e as Error).message, "error");
+    }
+  }
+  useEffect(() => {
+    if (!meta?.ready) return;
     const t = setTimeout(() => load(), 0);
     return () => clearTimeout(t);
   }, [meta?.ready, load, month]);
@@ -93,10 +134,12 @@ export default function WofPlan({ id }: { id: number }) {
     batch.forEach(([k]) => pend.current.delete(k));
     setSave("saving");
     try {
-      await api(`/pcwof/plans/${id}/cells`, { method: "PUT", body: { month: monthRef.current, cells: batch.map(([, p]) => p) } });
+      const bySeq = new Map<number, Pend[]>();
+      batch.forEach(([, p]) => bySeq.set(p.seq, [...(bySeq.get(p.seq) ?? []), p]));
+      for (const [seq, cells] of bySeq) await api(`/pcwof/plans/${id}/cells`, { method: "PUT", body: { month: monthRef.current, seq, cells: cells.map((c) => ({ itemId: c.itemId, rowKey: c.rowKey, day: c.day, qty: c.qty })) } });
       setSave(pend.current.size ? "saving" : "saved");
     } catch (e) {
-      batch.forEach(([k, p]) => !pend.current.has(k) && pend.current.set(k, p)); // keep for retry
+      batch.forEach(([k, p]) => !pend.current.has(k) && pend.current.set(k, p)); // keep for retry (re-sending saved cells is harmless)
       setSave("error");
       toast.show("ERROR", "บันทึกไม่สำเร็จ: " + (e as Error).message, "error");
     } finally {
@@ -116,9 +159,11 @@ export default function WofPlan({ id }: { id: number }) {
       window.removeEventListener("beforeunload", h);
       clearTimeout(timer.current);
       const left = [...q.values()].slice(0, 2000);
-      if (left.length) {
-        q.clear();
-        void fetch(`/api/pcwof/plans/${id}/cells`, { method: "PUT", keepalive: true, credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Client-Device": deviceName() }, body: JSON.stringify({ month: monthRef.current, cells: left }) }).catch(() => {});
+      q.clear();
+      const seqs = [...new Set(left.map((c) => c.seq))];
+      for (const seq of seqs) {
+        const cells = left.filter((c) => c.seq === seq).map((c) => ({ itemId: c.itemId, rowKey: c.rowKey, day: c.day, qty: c.qty }));
+        void fetch(`/api/pcwof/plans/${id}/cells`, { method: "PUT", keepalive: true, credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Client-Device": deviceName() }, body: JSON.stringify({ month: monthRef.current, seq, cells }) }).catch(() => {});
       }
     };
   }, [id]);
@@ -136,19 +181,20 @@ export default function WofPlan({ id }: { id: number }) {
     if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลเดือนนี้ไม่สำเร็จ · ลองใหม่อีกครั้งก่อนเปลี่ยนเดือน", "warn");
     monthRef.current = m;
     setBusyMonth(true);
-    setWo(null);
     setMonthState(m);
     router.replace(`?month=${m}`, { scroll: false });
   }
 
   const plan = d?.plan;
-  const status = d?.month.status ?? "DRAFT";
-  const editable = !!d?.canEdit && editableStatus(status);
+  const wos = useMemo(() => d?.wos ?? [], [d]);
   const isOwner = !!plan && !!meta && plan.owner.userId.toLowerCase() === meta.me.userId.toLowerCase();
   const items = useMemo(() => d?.items ?? [], [d]);
+  const autoRows = useMemo(() => d?.autoRows ?? [], [d]);
   const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const pg = Math.min(page, pages - 1);
-  const shown = items.slice(pg * PAGE_SIZE, pg * PAGE_SIZE + PAGE_SIZE);
+  const shown = useMemo(() => items.slice(pg * PAGE_SIZE, pg * PAGE_SIZE + PAGE_SIZE), [items, pg]);
+  const anyEdit = wos.some((w) => w.canEdit);
+  const canAddWo = isOwner || !!d?.canEdit || !!d?.canEditItems || anyEdit; // server re-checks (plan editor)
 
   useEffect(() => {
     const f = () => setVw(window.innerWidth);
@@ -163,75 +209,74 @@ export default function WofPlan({ id }: { id: number }) {
   const range = vw >= 1024 ? "all" : pick !== null && (pick === "all" || pick < weeks) ? pick : auto;
   // TOTAL / ST. always use every day (rowTotal reads the cells), only the rendered columns are limited
   const days = useMemo(() => Array.from({ length: total }, (_, i) => i + 1).filter((n) => range === "all" || Math.floor((n - 1) / 7) === range), [total, range]);
-  // open: today's column centred (current month) · other months start at day 1
+  // open: today's column centred (current month) · other months start at day 1 (every W/O table)
   const hasGrid = items.length > 0;
+  const seqKey = wos.map((w) => w.seq).join(",");
   useEffect(() => {
-    const w = wrapRef.current;
-    if (!w || !hasGrid) return;
-    const key = `${id}|${month}|${range}`;
+    const root = wrapRef.current;
+    if (!root || !hasGrid) return;
+    const key = `${id}|${month}|${range}|${seqKey}`;
     if (scrolled.current === key) return;
     scrolled.current = key;
-    const th = month === thisMonth() ? w.querySelector<HTMLElement>(`th[data-day="${today}"]`) : null;
-    const left = th ? th.offsetLeft - w.clientWidth / 2 + th.offsetWidth / 2 : 0;
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    w.scrollTo({ left: Math.max(0, left), behavior: smooth ? "smooth" : "auto" });
-  }, [hasGrid, id, month, range, today, d]);
+    root.querySelectorAll<HTMLElement>(".wof-wrap").forEach((w) => {
+      const th = month === thisMonth() ? w.querySelector<HTMLElement>(`th[data-day="${today}"]`) : null;
+      const left = th ? th.offsetLeft - w.clientWidth / 2 + th.offsetWidth / 2 : 0;
+      w.scrollTo({ left: Math.max(0, left), behavior: smooth ? "smooth" : "auto" });
+    });
+  }, [hasGrid, id, month, range, today, seqKey]);
+  // deep link ?seq=n (chat card / bell / toast) -> scroll to that W/O once
+  useEffect(() => {
+    const n = Number(params.get("seq"));
+    if (deepDone.current || !d || !n || n < 2 || !d.wos.some((w) => w.seq === n)) return;
+    deepDone.current = true;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setTimeout(() => document.getElementById(`wof-wo-${n}`)?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }), 120);
+  }, [d, params]);
   // freshly registered plan (no parts yet) opens straight into ADD PART once
-  const canAddNow = !!d?.canEdit && editableStatus(d?.month.status ?? "DRAFT");
+  const canAddNow = !!d?.canEditItems;
   useEffect(() => {
     if (d && !autoAdd.current && d.items.length === 0 && canAddNow) {
       autoAdd.current = true;
       setPartModal(true);
     }
   }, [d, canAddNow]);
-  const sums = useMemo(() => {
-    const at = (n: number, keys: string[]) => items.reduce((a, it) => a + keys.reduce((b, k) => b + (Number(it.cells[k]?.[n]) || 0), 0), 0);
-    return [
-      { k: "ORDER", label: "สั่งผลิต", keys: ["ORDER"] },
-      { k: "PROD", label: "ผลิตได้ D+N", keys: ["PROD_D", "PROD_N"] },
-      { k: "DEL", label: "DEL.", keys: ["DEL"] },
-    ].map((r) => ({ ...r, by: Object.fromEntries(Array.from({ length: total }, (_, i) => [i + 1, at(i + 1, r.keys)])) as Record<number, number> }));
-  }, [items, total]);
+  useEffect(() => {
+    dRef.current = d;
+  }, [d]);
 
-  function setCell(item: PcItem, rowKey: string, day: number, raw: string) {
+  function setCell(seq: number, item: PcItem, rowKey: string, day: number, raw: string) {
     const qty = parseQty(raw);
     if (qty === undefined) return toast.show("WARNING", "กรอกเป็นตัวเลข 0 ขึ้นไปเท่านั้น", "warn");
-    const cur = item.cells[rowKey]?.[day] ?? null;
+    const cur = dRef.current?.wos.find((w) => w.seq === seq)?.cells[item.itemId]?.[rowKey]?.[day] ?? null;
     if (cur === qty) return;
-    setD((p) =>
-      p && {
-        ...p,
-        items: p.items.map((x) => {
-          if (x.itemId !== item.itemId) return x;
-          const row = { ...(x.cells[rowKey] ?? {}) };
-          if (qty === null) delete row[day];
-          else row[day] = qty;
-          return { ...x, cells: { ...x.cells, [rowKey]: row } };
-        }),
-      },
+    setD(
+      (p) =>
+        p && {
+          ...p,
+          wos: p.wos.map((w) => {
+            if (w.seq !== seq) return w;
+            const ic = { ...(w.cells[item.itemId] ?? {}) };
+            const row = { ...(ic[rowKey] ?? {}) };
+            if (qty === null) delete row[day];
+            else row[day] = qty;
+            ic[rowKey] = row;
+            let manual = w.manual;
+            if (rowKey === "ST") {
+              // typed Stock = manual (corner dot); cleared = back to AUTO
+              const ms = new Set(w.manual?.[item.itemId]?.ST ?? []);
+              if (qty === null) ms.delete(day);
+              else ms.add(day);
+              manual = { ...w.manual, [item.itemId]: { ...(w.manual?.[item.itemId] ?? {}), ST: [...ms] } };
+            }
+            return { ...w, cells: { ...w.cells, [item.itemId]: ic }, manual };
+          }),
+        },
     );
-    pend.current.set(`${item.itemId}|${rowKey}|${day}`, { itemId: item.itemId, rowKey, day, qty });
+    pend.current.set(`${seq}|${item.itemId}|${rowKey}|${day}`, { seq, itemId: item.itemId, rowKey, day, qty });
     setSave("saving");
     clearTimeout(timer.current);
     timer.current = setTimeout(() => ((timer.current = undefined), void flushRef.current()), 800);
-  }
-
-  function nav(e: React.KeyboardEvent<HTMLTableElement>) {
-    const el = e.target as HTMLInputElement;
-    if (el.tagName !== "INPUT" || el.dataset.r === undefined) return;
-    const r = Number(el.dataset.r),
-      c = Number(el.dataset.c);
-    let to: [number, number] | null = null;
-    if (e.key === "Enter" || e.key === "ArrowDown") to = [r + 1, c];
-    else if (e.key === "ArrowUp") to = [r - 1, c];
-    else if (e.key === "ArrowLeft" && el.selectionStart === 0 && el.selectionEnd === 0) to = [r, c - 1];
-    else if (e.key === "ArrowRight" && el.selectionStart === el.value.length) to = [r, c + 1];
-    if (!to) return;
-    const n = grid.current?.querySelector<HTMLInputElement>(`input[data-r="${to[0]}"][data-c="${to[1]}"]`);
-    if (!n) return;
-    e.preventDefault();
-    n.focus();
-    n.select();
   }
 
   async function mut(fn: () => Promise<unknown>) {
@@ -243,10 +288,10 @@ export default function WofPlan({ id }: { id: number }) {
     }
   }
   const setLocal = (it: PcItem, p: Partial<PcItem>) => setD((s) => s && { ...s, items: s.items.map((x) => (x.itemId === it.itemId ? { ...x, ...p } : x)) });
-  const patchItem = (it: PcItem, p: Partial<Pick<PcItem, "remark" | "packSize">>) => {
+  const patchItem = (it: PcItem, p: Partial<Pick<PcItem, "remark">>) => {
     const n = { ...it, ...p };
     setLocal(it, p);
-    return mut(() => api(`/pcwof/items/${it.itemId}`, { method: "PUT", body: { remark: n.remark, packSize: n.packSize, month } }));
+    return mut(() => api(`/pcwof/items/${it.itemId}`, { method: "PUT", body: { remark: n.remark, month } }));
   };
   async function move(i: number, dir: -1 | 1) {
     const ids = items.map((x) => x.itemId);
@@ -265,28 +310,69 @@ export default function WofPlan({ id }: { id: number }) {
       toast.show("ERROR", (e as Error).message, "error");
     }
   }
-  async function saveWo() {
-    if (wo === null || wo === (d?.month.workOrderNo ?? "")) return setWo(null);
-    await mut(() => api(`/pcwof/plans/${id}/month`, { method: "PUT", body: { month, workOrderNo: wo.trim() } }));
-    setWo(null);
+  async function renameWo(seq: number, workOrderNo: string) {
+    await mut(() => api(`/pcwof/plans/${id}/month`, { method: "PUT", body: { month, workOrderNo, seq } }));
   }
-  async function flow(path: "send" | "approve" | "reject") {
+  async function delWo(seq: number) {
+    const w = dRef.current?.wos.find((x) => x.seq === seq);
+    if (!(await dlg.confirm({ title: "ลบ W/O", message: `ลบ W/O #${seq}${w?.workOrderNo ? ` (${w.workOrderNo})` : ""}? ตัวเลขทุกช่องของ W/O นี้จะหายและกู้คืนไม่ได้`, ok: "DELETE", danger: true }))) return;
     if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn");
+    await mut(() => api(`/pcwof/plans/${id}/wos/${seq}`, { method: "DELETE", query: { month } }));
+  }
+  async function createWo(workOrderNo: string) {
+    if (!(await settle())) throw new Error("ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง");
+    const r = await api<{ seq: number }>(`/pcwof/plans/${id}/wos`, { method: "POST", body: { month, workOrderNo } });
+    await load();
+    setNewSeq(r.seq);
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setTimeout(() => document.getElementById(`wof-wo-${r.seq}`)?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }), 150);
+    setTimeout(() => setNewSeq((s) => (s === r.seq ? null : s)), 2500);
+  }
+  async function flow(seq: number, path: "send" | "approve" | "reject"): Promise<boolean> {
+    if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn"), false;
     let remark = "";
-    if (path === "send" && !(await dlg.confirm({ title: "SEND FOR SIGN", message: "ส่งแผนเดือนนี้เพื่อลงลายเซ็น? หลังส่งจะแก้ไขตัวเลขไม่ได้จนกว่าจะถูกส่งกลับ", ok: "SEND" }))) return;
+    if (path === "send" && !(await dlg.confirm({ title: "SEND FOR SIGN", message: `ส่ง W/O #${seq} เพื่อลงลายเซ็น? หลังส่งจะแก้ไขตัวเลขไม่ได้จนกว่าจะถูกส่งกลับ`, ok: "SEND" }))) return false;
     if (path !== "send") {
       const r = await dlg.prompt({ title: path === "approve" ? "APPROVE" : "REJECT", message: path === "approve" ? "หมายเหตุ (ไม่บังคับ)" : "ระบุเหตุผลที่ส่งกลับ", multiline: true, ...(path === "reject" ? { required: "กรุณาระบุเหตุผล" } : {}) });
-      if (r === null) return;
+      if (r === null) return false;
       remark = r;
     }
     try {
-      await api(`/pcwof/plans/${id}/${path}`, { method: "POST", body: { month, remark } });
+      await api(`/pcwof/plans/${id}/${path}`, { method: "POST", body: { month, seq, remark } });
       toast.show("OK", path === "send" ? "ส่งลายเซ็นแล้ว" : path === "approve" ? "อนุมัติแล้ว" : "ส่งกลับแล้ว", "ok");
       await load();
+      return true;
     } catch (e) {
       toast.show("ERROR", (e as Error).message, "error");
+      return false;
     }
   }
+
+  // stable handlers for the memoised W/O groups (always call the latest closures)
+  useEffect(() => {
+    live.current = {
+      cell: setCell,
+      rename: (s, v) => void renameWo(s, v),
+      flow: (s, p) => void flow(s, p),
+      del: (s) => void delWo(s),
+      template: (s) => void download(`/pcwof/plans/${id}/template`, { month, seq: s }).catch((e) => toast.show("ERROR", "สร้าง Template ไม่สำเร็จ\n" + (e as Error).message, "error")),
+      importFile: (s) => ((importSeq.current = s), fileRef.current?.click()),
+      delivery: (s) => setDfSeq(s),
+      patchItem: (it, p) => void patchItem(it, p),
+      move: (i, dir) => void move(i, dir),
+      delItem: (it) => void delItem(it),
+      zoom: (u) => void setZoom(u),
+      warn: (m) => toast.show("WARNING", m, "warn"),
+    };
+  });
+  const act = useMemo<WoActs>(() => {
+    const g =
+      <K extends keyof WoActs>(k: K) =>
+      (...a: Parameters<WoActs[K]>) =>
+        // eslint-disable-next-line react-hooks/refs -- only read when a handler fires, never during render
+        (live.current![k] as (...x: unknown[]) => unknown)(...a);
+    return { cell: g("cell"), rename: g("rename"), flow: g("flow"), del: g("del"), template: g("template"), importFile: g("importFile"), delivery: g("delivery"), patchItem: g("patchItem"), move: g("move"), delItem: g("delItem"), zoom: g("zoom"), warn: g("warn") } as WoActs;
+  }, []);
 
   if (meta && !meta.ready)
     return (
@@ -298,9 +384,7 @@ export default function WofPlan({ id }: { id: number }) {
     return (
       <PageBody>
         <Empty>ไม่พบแผน หรือไม่มีสิทธิ์เข้าถึง</Empty>
-        <Link href="/pc/wof" className="cta-btn is-gray self-start">
-          BACK
-        </Link>
+        <WofBack href="/pc/wof" className="self-start" />
       </PageBody>
     );
   if (!d || !plan || !meta)
@@ -314,69 +398,57 @@ export default function WofPlan({ id }: { id: number }) {
       </PageBody>
     );
 
-  const tone = statusTone(status);
-  const cur = currentStep(d.month.approvals);
   const me = meta.me.userId.toLowerCase();
-  const canSign = status === "SENT" && !!cur && cur.users.some((u) => u.userId.toLowerCase() === me);
+  const editWos = wos.filter((w) => w.canEdit);
+  const tgt = editWos.find((w) => w.seq === tgtSeq) ?? editWos[0];
 
   return (
     <PageBody className="wof-page">
       <PageHeader
         icon="/icons/ForecastOrder.png"
         title={`${plan.customerName || plan.customerCode} · ${plan.customerCode}`}
-        subtitle={`${month} · ${plan.items} PARTS`}
+        subtitle={`${month} · ${plan.items} PARTS · ${wos.length} W/O`}
         actions={
           <>
             <span className={`wof-save is-${save}`} role="status">
-              {save === "saving" ? "กำลังบันทึก…" : save === "saved" ? "บันทึกแล้ว" : save === "error" ? "บันทึกไม่สำเร็จ (ลองใหม่อัตโนมัติ)" : editable ? "แก้ไขได้" : "ดูอย่างเดียว"}
+              {save === "saving" ? "กำลังบันทึก…" : save === "saved" ? "บันทึกแล้ว" : save === "error" ? "บันทึกไม่สำเร็จ (ลองใหม่อัตโนมัติ)" : anyEdit ? "แก้ไขได้" : "ดูอย่างเดียว"}
             </span>
-            <Link href={`/pc/wof?month=${month}`} className="cta-btn is-gray wof-np">
-              BACK
-            </Link>
-            <button type="button" className="cta-btn is-gray wof-np" onClick={() => window.print()}>
-              PRINT
-            </button>
-            {editable && (
-              <>
-                <button type="button" className="cta-btn is-gray wof-np" onClick={() => download(`/pcwof/plans/${id}/template`, { month }).catch((e) => toast.show("ERROR", "สร้าง Template ไม่สำเร็จ\n" + (e as Error).message, "error"))} title="ดาวน์โหลด Template Excel ของเดือนนี้ (ชิ้นงาน x วัน) · กรอกแล้ว IMPORT กลับ">
-                  📄 TEMPLATE
-                </button>
-                <button type="button" className="cta-btn is-gray wof-np" disabled={importing} onClick={() => fileRef.current?.click()} title="นำเข้าตัวเลขจากไฟล์ Template">
-                  {importing ? "…" : "📥 IMPORT"}
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".xlsx,.xlsm"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!f) return;
-                    if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn");
-                    setImporting(true);
-                    try {
-                      setExcelPv(await upload<ImportPreview>(`/pcwof/plans/${id}/import?month=${month}`, f));
-                    } catch (er) {
-                      toast.show("ERROR", (er as Error).message, "error");
-                    } finally {
-                      setImporting(false);
-                    }
-                  }}
-                />
-              </>
+            <WofBack href={`/pc/wof?month=${month}&owner=${encodeURIComponent(plan.owner.userId)}`} className="wof-np" />
+            {editWos.length > 1 && (
+              <div className="wof-tgt wof-np">
+                <small>W/O</small>
+                <Select value={String(tgt?.seq ?? "")} onChange={(v) => setTgtSeq(Number(v))} ariaLabel="W/O ที่ EXCEL และ SEND FOR SIGN ใช้งาน" options={editWos.map((w) => ({ value: String(w.seq), label: `#${w.seq}${w.workOrderNo ? ` · ${w.workOrderNo}` : ""}` }))} />
+              </div>
             )}
-            {editable && (
-              <button type="button" className="cta-btn is-purple wof-np" onClick={() => setPartModal(true)}>
-                + ADD PART
-              </button>
+            <div className="wof-np">
+              <ActionMenu
+                actions={[
+                  { key: "print", title: "EXPORT/PRINT", detail: "พิมพ์ / บันทึกเป็น PDF ตารางแผนเดือนนี้ (ทุก W/O)", color: "#16a34a", icon: "export", onClick: () => window.print() },
+                  ...(tgt
+                    ? [
+                        { key: "file", title: "📂 DELIVERY FILE", detail: `เลือกไฟล์ DELIVERY SCHEDULE ของฝ่ายขาย กรองลูกค้า (ชีท) / Part แล้ว IMPORT ยอดแถว PLAN ลงช่อง Delivery ของ W/O #${tgt.seq}`, color: "#2563eb", icon: "import" as const, onClick: () => act.delivery(tgt.seq) },
+                        { key: "template", title: "TEMPLATE EXCEL", detail: `ดาวน์โหลด Template Excel ของ W/O #${tgt.seq} (ชิ้นงาน x วัน) กรอกแล้ว IMPORT กลับ`, color: "#7c3aed", icon: "template" as const, onClick: () => act.template(tgt.seq) },
+                        { key: "import", title: importing ? "IMPORTING..." : "IMPORT EXCEL", detail: `นำเข้าตัวเลขจากไฟล์ Template เข้า W/O #${tgt.seq} ตรวจตัวอย่างก่อนยืนยัน`, color: "#0284c7", icon: "import" as const, busy: importing, onClick: () => act.importFile(tgt.seq) },
+                      ]
+                    : []),
+                ]}
+              />
+            </div>
+            {anyEdit && <input ref={fileRef} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={onFile} />}
+            {canAddWo && (
+              <WofTile className="wof-np" tone="teal" caption={["W/O", "ADD NO."]} label="+ ADD W/O NO." onClick={() => setAddWo(true)}>
+                <path d="M6 3.5h8l4 4V20.5H6zM14 3.5v4h4M12 11v6M9 14h6" />
+              </WofTile>
             )}
+            {d.canEditItems && (
+              <WofTile className="wof-np" tone="purple" caption={["PART", "ADD"]} label="+ ADD PART" onClick={() => setPartModal(true)}>
+                <path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9M17.5 2v4M15.5 4h4" />
+              </WofTile>
+            )}
+            {tgt && <SignTile className="wof-np" title={`SEND FOR SIGN · W/O #${tgt.seq}`} onSend={() => flow(tgt.seq, "send")} />}
           </>
         }
       />
-      {status === "SENT" && <div className="wof-lock">⏳ ส่งลายเซ็นแล้ว · รออนุมัติ · ล็อกการแก้ไขตัวเลข</div>}
-      {status === "APPROVED" && <div className="wof-lock is-ok">🔒 เดือนนี้ APPROVE แล้ว · ล็อกการแก้ไข</div>}
-      {status === "REJECTED" && <div className="wof-lock is-bad">↩ ถูกส่งกลับ · แก้ไขแล้วกด SEND FOR SIGN อีกครั้ง</div>}
 
       <section className="wof-info">
         <div className="wof-owner">
@@ -385,74 +457,39 @@ export default function WofPlan({ id }: { id: number }) {
           </span>
           <span className="wof-owner-tx">
             <b>{plan.owner.name}</b>
-            <small>OWNER · {plan.owner.userId}</small>
+            <small>OWNER{plan.owner.department ? ` · ${plan.owner.department}` : ""}</small>
           </span>
         </div>
         <div>
           <span>EDITORS</span>
           <b>{plan.editors.length ? plan.editors.map((e) => e.name).join(", ") : "-"}</b>
         </div>
-        <MonthField value={month} onChange={changeMonth} className="wof-np" />
-        <label className="wof-wo">
-          <span>W/O NO.</span>
-          <input
-            value={wo ?? d.month.workOrderNo ?? ""}
-            disabled={!editable}
-            placeholder="เลขที่ Work Order"
-            onChange={(e) => setWo(e.target.value)}
-            onBlur={saveWo}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          />
-        </label>
-        <i className={`wof-chip is-${tone}`}>{status}</i>
-        <div className="wof-np wof-info-act">
-          {editable && (
-            <button type="button" className="cta-btn is-sm is-green" onClick={() => flow("send")}>
-              SEND FOR SIGN
-            </button>
-          )}
-          {isOwner && (
-            <>
-              <button type="button" className="cta-btn is-sm is-purple" onClick={() => setMgr(true)}>
-                EDITORS
-              </button>
-              <button type="button" className="cta-btn is-sm is-red" onClick={delPlan}>
-                DELETE PLAN
-              </button>
-            </>
+        <div className="wof-np">
+          <span>PROD SOURCE</span>
+          {isOwner ? (
+            <ComboBox value={plan.prodSource || "EDP"} onChange={(v) => v !== (plan.prodSource || "EDP") && void changeSource(v)} disabled={srcBusy} ariaLabel="PROD SOURCE" options={PROD_SOURCES} />
+          ) : (
+            <b>{PROD_SOURCES.find((s) => s.value === (plan.prodSource || "EDP"))?.label ?? plan.prodSource}</b>
           )}
         </div>
+        <label className="wof-autosw wof-np" title={plan.prodSource === "NONE" ? "แผนนี้เลือกแหล่งยอดผลิตเป็น MANUAL · ไม่ดึงยอดผลิตจาก EDP (สวิตช์นี้ไม่มีผลกับยอดผลิต)" : "บันทึก ผลิตได้ Day/Night จาก EDP และ Stock จากการสแกนรับเข้า STORE-FG ให้อัตโนมัติ (เฉพาะ W/O แรก)"}>
+          <input type="checkbox" checked={!!autoOn} disabled={autoOn === null} onChange={(e) => void toggleAuto(e.target.checked)} />
+          <i aria-hidden />
+          <span>AUTO</span>
+          <small>{plan.prodSource === "NONE" ? "แหล่งยอดผลิต = MANUAL · ไม่ดึงยอดผลิตจาก EDP (กรอกเอง)" : "บันทึก ผลิตได้ Day/Night จาก EDP และ Stock จากสแกนรับเข้า STORE-FG ให้อัตโนมัติ (W/O แรก)"}</small>
+        </label>
+        <MonthField value={month} onChange={changeMonth} className="wof-np" />
+        {isOwner && (
+          <div className="wof-np wof-info-act">
+            <button type="button" className="cta-btn is-sm is-purple" onClick={() => setMgr(true)}>
+              EDITORS
+            </button>
+            <button type="button" className="cta-btn is-sm is-red" onClick={delPlan}>
+              DELETE PLAN
+            </button>
+          </div>
+        )}
       </section>
-
-      {d.month.approvals.length > 0 && (
-        <section className="wof-flow" aria-label="APPROVALS">
-          {[...d.month.approvals]
-            .sort((a, b) => a.stepNo - b.stepNo)
-            .map((s) => (
-              <div key={s.stepNo} className={`wof-step ${s.signedBy ? "is-done" : cur?.stepNo === s.stepNo && status === "SENT" ? "is-cur" : ""}`}>
-                <small>STEP {s.stepNo}</small>
-                <b>{s.title}</b>
-                <span>{s.users.map((u) => u.name).join(" / ") || "-"}</span>
-                {s.signedBy && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img className="wof-sig" src={`/api/signature/${encodeURIComponent(s.signedBy)}/image`} alt={`ลายเซ็น ${s.signedBy}`} draggable={false} />
-                )}
-                <i className={`wof-chip is-${s.signedBy ? "ok" : s.status === "REJECTED" ? "bad" : "none"}`}>{s.signedBy ? `SIGNED · ${s.signedBy}` : s.status || "รอ"}</i>
-                {s.signedAt && <small>{new Date(s.signedAt).toLocaleString("th-TH")}</small>}
-              </div>
-            ))}
-          {canSign && (
-            <div className="wof-flow-act wof-np">
-              <button type="button" className="cta-btn is-sm is-green" onClick={() => flow("approve")}>
-                ✍ APPROVE
-              </button>
-              <button type="button" className="cta-btn is-sm is-red" onClick={() => flow("reject")}>
-                REJECT
-              </button>
-            </div>
-          )}
-        </section>
-      )}
 
       {vw < 1024 && (
         <div className="wof-range wof-np" role="group" aria-label="DAY RANGE">
@@ -468,188 +505,13 @@ export default function WofPlan({ id }: { id: number }) {
       )}
 
       {items.length === 0 ? (
-        <Empty>ยังไม่มีชิ้นงานในแผน{editable ? " · กด + ADD PART" : ""}</Empty>
+        <Empty>ยังไม่มีชิ้นงานในแผน{d.canEditItems ? " · กด + ADD PART" : ""}</Empty>
       ) : (
         <>
-          <div ref={wrapRef} className={`wof-wrap ${busyMonth ? "is-busy" : ""}`}>
-            <table className="wof-table" ref={grid} onKeyDown={nav} style={{ "--nd": days.length } as React.CSSProperties}>
-              <colgroup>
-                <col className="wof-c1" />
-                <col className="wof-cg" />
-                <col className="wof-c2" />
-                {days.map((n) => (
-                  <col key={n} className="wof-cd" />
-                ))}
-                <col className="wof-ct" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th className="wof-s1" rowSpan={2}>
-                    PART
-                  </th>
-                  <th className="wof-sg" rowSpan={2} />
-                  <th className="wof-s2" rowSpan={2} />
-                  <th className="wof-band" colSpan={days.length}>
-                    {month} · W/O {d.month.workOrderNo || "-"}
-                  </th>
-                  <th className="wof-tot" rowSpan={2}>
-                    TOTAL
-                  </th>
-                </tr>
-                <tr className="wof-h2">
-                  {days.map((n) => {
-                    const w = dowOf(month, n);
-                    return (
-                      <th key={n} data-day={n} className={`${w === 0 || w === 6 ? "is-we" : ""} ${month === thisMonth() && n === today ? "is-today" : ""}`}>
-                        {n}
-                        <small>{DOW[w]}</small>
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              {shown.map((it, si) => {
-                const ii = pg * PAGE_SIZE + si; // index in the whole plan (order buttons)
-                const del = rowTotal(it.cells, "DEL");
-                return (
-                  <tbody key={it.itemId} className="wof-item" style={{ "--i": si } as React.CSSProperties}>
-                    {[...ROWS.map((r) => r.key), "ST"].map((rk, ri) => {
-                      const calc = rk === "ST";
-                      const info = ROWS.find((r) => r.key === rk);
-                      return (
-                        <tr key={rk} className={calc ? "is-calc" : ""}>
-                          {ri === 0 && (
-                            <td rowSpan={7} className={`wof-s1 wof-part ${openId === it.itemId ? "is-open" : ""}`}>
-                              <div className="wof-part-h">
-                                {it.imageUrl && (
-                                  <button type="button" className="wof-part-imgbtn wof-np-keep" onClick={() => setZoom(it.imageUrl)} aria-label="ขยายรูป" title="คลิกเพื่อขยายรูป">
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img className="wof-part-img" src={it.imageUrl ?? ""} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />
-                                  </button>
-                                )}
-                                <span className="wof-part-id">
-                                  <b>{it.partNo}</b>
-                                  <span className="wof-part-n" title={it.partName} onClick={() => setOpenId((o) => (o === it.itemId ? null : it.itemId))}>
-                                    {it.partName}
-                                  </span>
-                                </span>
-                              </div>
-                              <div className="wof-part-tags">
-                                <i className="wof-tag is-b" title="Part B">
-                                  B · {it.partB || "-"}
-                                </i>
-                                <i className="wof-tag is-pack" title="PACK / BOX">
-                                  PACK/BOX · {it.packSize ?? "-"}
-                                </i>
-                              </div>
-                              <div className="wof-part-more">
-                                <div className="wof-part-m">A: {it.partA || "-"} · CODE: {it.partCode || "-"}</div>
-                                <label className="wof-part-f">
-                                  PACKING
-                                  {editable ? (
-                                    <input
-                                      inputMode="numeric"
-                                      defaultValue={it.packSize ?? ""}
-                                      onBlur={(e) => {
-                                        const v = parseQty(e.target.value);
-                                        if (v === undefined || (v !== null && (!Number.isInteger(v) || v < 1))) return toast.show("WARNING", "PACKING ต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป", "warn");
-                                        if (v !== it.packSize) void patchItem(it, { packSize: v });
-                                      }}
-                                    />
-                                  ) : (
-                                    <b>{it.packSize ?? "-"}</b>
-                                  )}
-                                </label>
-                                <label className="wof-part-f">
-                                  REMARK
-                                  {editable ? <input defaultValue={it.remark ?? ""} onBlur={(e) => e.target.value !== (it.remark ?? "") && void patchItem(it, { remark: e.target.value })} /> : <b>{it.remark || "-"}</b>}
-                                </label>
-                                {editable && (
-                                    <div className="wof-part-act wof-np">
-                                      <button type="button" className="wof-mv" disabled={ii === 0} onClick={() => move(ii, -1)} aria-label="ย้ายขึ้น" title="ย้ายขึ้น">
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                                          <path d="M6 15l6-6 6 6" />
-                                        </svg>
-                                      </button>
-                                      <button type="button" className="wof-mv" disabled={ii === items.length - 1} onClick={() => move(ii, 1)} aria-label="ย้ายลง" title="ย้ายลง">
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                                          <path d="M6 9l6 6 6-6" />
-                                        </svg>
-                                      </button>
-                                      <RowAction kind="delete" onClick={() => delItem(it)} title="ลบชิ้นงาน" />
-                                    </div>
-)}                              </div>
-                            </td>
-                          )}
-                          {ri === 0 && (
-                            <td rowSpan={PLAN_ROWS} className="wof-sg wof-pl">
-                              <span>PL</span>
-                            </td>
-                          )}
-                          {ri === PLAN_ROWS && <td rowSpan={7 - PLAN_ROWS} className="wof-sg" />}
-                          <td className="wof-s2 wof-rl" title={info?.th ?? "ST. = DEL ÷ PACKING (ปัดขึ้น)"}>
-                            {info?.label ?? "ST."}
-                          </td>
-                          {days.map((n) => {
-                            const w = dowOf(month, n);
-                            const cls = w === 0 || w === 6 ? "is-we" : "";
-                            if (calc)
-                              return (
-                                <td key={n} className={cls}>
-                                  {stOf(it.cells.DEL?.[n] ?? 0, it.packSize) ?? "-"}
-                                </td>
-                              );
-                            const v = it.cells[rk]?.[n];
-                            return (
-                              <td key={n} className={cls}>
-                                {editable ? (
-                                  <input
-                                    key={v ?? ""}
-                                    className="wof-cell"
-                                    inputMode="decimal"
-                                    data-r={si * 6 + ri}
-                                    data-c={n}
-                                    defaultValue={v ?? ""}
-                                    aria-label={`${it.partNo} ${rk} วันที่ ${n}`}
-                                    onFocus={(e) => e.target.select()}
-                                    onBlur={(e) => setCell(it, rk, n, e.target.value)}
-                                  />
-                                ) : (
-                                  (v ?? "")
-                                )}
-                              </td>
-                            );
-                          })}
-                          <td className="wof-tot">{calc ? (stOf(del, it.packSize) ?? "-") : f0(rowTotal(it.cells, rk))}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                );
-              })}
-              <tfoot>
-                {sums.map((r, i) => (
-                  <tr key={r.k} className="wof-sum">
-                    {i === 0 && (
-                      <td className="wof-s1 wof-sumlab" rowSpan={3}>
-                        TOTAL · ทุกชิ้นงาน
-                      </td>
-                    )}
-                    {i === 0 && <td className="wof-sg" rowSpan={3} />}
-                    <td className="wof-s2 wof-rl">{r.label}</td>
-                    {days.map((n) => {
-                      const w = dowOf(month, n);
-                      return (
-                        <td key={n} className={w === 0 || w === 6 ? "is-we" : ""}>
-                          {r.by[n] ? f0(r.by[n]) : ""}
-                        </td>
-                      );
-                    })}
-                    <td className="wof-tot">{f0(Object.values(r.by).reduce((a, b) => a + b, 0))}</td>
-                  </tr>
-                ))}
-              </tfoot>
-            </table>
+          <div ref={wrapRef} className="wof-groups">
+            {wos.map((w, i) => (
+              <WoGroup key={w.seq} w={w} idx={i} items={items} shown={shown} pgStart={pg * PAGE_SIZE} days={days} month={month} today={today} autoRows={autoRows} autoOn={!!autoOn} partEdit={d.canEditItems} me={me} busy={busyMonth} isNew={newSeq === w.seq} act={act} />
+            ))}
           </div>
           {pages > 1 && (
             <nav className="wof-pager wof-np" aria-label="PAGE">
@@ -678,10 +540,69 @@ export default function WofPlan({ id }: { id: number }) {
           <img src={zoom} alt="" />
         </div>
       )}
+      {dfSeq !== null && <DeliveryFile planId={id} month={month} seq={dfSeq} onClose={() => setDfSeq(null)} onDone={() => (setDfSeq(null), void load())} />}
       {excelPv && <ImportReview preview={excelPv} applyUrl={`/pcwof/plans/${id}/import/apply`} onClose={() => setExcelPv(null)} onDone={() => { setExcelPv(null); void load(); }} />}
       {partModal && <PartPicker planId={id} month={month} customer={plan.customerCode} have={new Set(items.map((x) => x.partId))} onClose={() => setPartModal(false)} onAdded={load} />}
       {mgr && <EditorsModal planId={id} d={d} onClose={() => setMgr(false)} onSaved={() => (setMgr(false), load())} />}
+      {addWo && <AddWoModal month={month} next={(wos.at(-1)?.seq ?? 0) + 1} onClose={() => setAddWo(false)} onCreate={createWo} />}
     </PageBody>
+  );
+
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!(await settle())) return toast.show("WARNING", "ยังบันทึกข้อมูลไม่สำเร็จ · ลองใหม่อีกครั้ง", "warn");
+    setImporting(true);
+    try {
+      setExcelPv(await upload<ImportPreview>(`/pcwof/plans/${id}/import?month=${month}&seq=${importSeq.current}`, f));
+    } catch (er) {
+      toast.show("ERROR", (er as Error).message, "error");
+    } finally {
+      setImporting(false);
+    }
+  }
+}
+
+// + ADD W/O NO.: ask the number, create an empty DRAFT W/O (typed by hand) next to the existing ones
+function AddWoModal({ month, next, onClose, onCreate }: { month: string; next: number; onClose: () => void; onCreate: (no: string) => Promise<void> }) {
+  const toast = useToast();
+  const [no, setNo] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function go() {
+    const v = no.trim();
+    if (!v) return toast.show("WARNING", "กรุณากรอกเลขที่ W/O", "warn");
+    setBusy(true);
+    try {
+      await onCreate(v);
+      onClose();
+    } catch (e) {
+      toast.show("ERROR", (e as Error).message, "error");
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      open
+      title={`+ ADD W/O NO. · ${month}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="cta-btn is-gray" onClick={onClose}>
+            CANCEL
+          </button>
+          <button type="button" className="cta-btn is-purple" disabled={busy || !no.trim()} onClick={go}>
+            ADD
+          </button>
+        </>
+      }
+    >
+      <label className="wof-wo">
+        <span>W/O NO. (W/O #{next})</span>
+        <input autoFocus value={no} maxLength={100} placeholder="เลขที่ Work Order" onChange={(e) => setNo(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void go()} />
+      </label>
+      <small className="wof-grp-note">W/O ใหม่เริ่มว่าง กรอกยอดเอง (AUTO ลงเฉพาะ W/O แรก)</small>
+    </Modal>
   );
 }
 
@@ -827,8 +748,7 @@ function EditorsModal({ planId, d, onClose, onSaved }: { planId: number; d: PcDe
                 })
               }
             />
-            <b>{u.userId}</b>
-            <span>{u.name}</span>
+            <b>{u.name}</b>
           </label>
         ))}
       </div>

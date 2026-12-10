@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { EASE } from "@/lib/motion";
+import { useSeen } from "@/components/motion/Reveal";
 import { shortN } from "@/lib/pp";
 
 // 📊 กราฟ Plan vs Actual (SVG)
@@ -87,6 +88,7 @@ function barPath(x: number, y: number, w: number, h: number) {
 
 export function PpChart({ cats, sub, off, today, series, height, tipTitle, tipExtra, onPick, empty, ariaLabel }: Props) {
   const reduce = useReducedMotion();
+  const [seenRef, seen] = useSeen<HTMLDivElement>(); // intro runs only once the chart is on screen
   const uid = useId().replace(/:/g, "");
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(0);
@@ -152,7 +154,7 @@ export function PpChart({ cats, sub, off, today, series, height, tipTitle, tipEx
   }
 
   return (
-    <div className="pp-chart">
+    <div ref={seenRef} className="pp-chart">
       <div className="pp-legend" role="group" aria-label="Series">
         {series.map((s, i) => (
           <motion.button
@@ -161,7 +163,7 @@ export function PpChart({ cats, sub, off, today, series, height, tipTitle, tipEx
             aria-pressed={!hide[s.key]}
             onClick={() => setHide((h) => ({ ...h, [s.key]: !h[s.key] }))}
             initial={reduce ? false : { opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
+            animate={seen ? { opacity: 1, y: 0 } : { opacity: 0, y: -6 }}
             transition={T(0.35, 0.1 + i * 0.06)}
             whileTap={{ scale: 0.95 }}
           >
@@ -195,7 +197,7 @@ export function PpChart({ cats, sub, off, today, series, height, tipTitle, tipEx
           if (hover >= 0) onPick?.(hover);
         }}
       >
-        {W > 0 && (
+        {W > 0 && seen && (
           <svg width={W} height={H} role="img" aria-label={ariaLabel}>
             <defs>
               {series.map((s) => (
@@ -427,27 +429,6 @@ export function PpChart({ cats, sub, off, today, series, height, tipTitle, tipEx
       </div>
     </div>
   );
-}
-
-// 🔢 ตัวเลขนับขึ้นนุ่ม ๆ (ลดการเคลื่อนไหว = แสดงค่าเลย)
-export function useCount(target: number, ms = 900) {
-  const [v, setV] = useState(0);
-  const from = useRef(0);
-  useEffect(() => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const a = from.current;
-    let raf = 0;
-    const t0 = performance.now();
-    const tick = (t: number) => {
-      const k = reduce ? 1 : Math.min(1, (t - t0) / ms);
-      setV(a + (target - a) * (1 - Math.pow(1 - k, 3)));
-      if (k < 1) raf = requestAnimationFrame(tick);
-      else from.current = target;
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, ms]);
-  return v;
 }
 
 // 🍩 วงแหวนความคืบหน้า (0-1 · เกิน 1 = วงเต็ม + สีเดิม)

@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtDate } from "@/lib/format";
 import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { CountUp, Reveal } from "@/components/motion/Reveal";
 import { Card, Loading, PageBody } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
 import { sameData, useLive } from "@/lib/live";
-import { EASE, fadeOnly, panelIn } from "@/lib/motion";
+import { EASE } from "@/lib/motion";
 import { catOf, currentShift, fmt, slotsOf, specText, STATUS_TEXT, STATUS_TH, statusOf, type ChemCan, type ChemParam, type ChemReading, type Status } from "@/lib/chem";
 import { Ring } from "../../pp/PpChart";
 import { ControlChart } from "../ControlChart";
@@ -26,7 +27,6 @@ const CATS = ["ALL", "CHEMICAL", "WATER", "PAINT", "TEMPERATURE"];
 
 export default function ChemDashboard() {
   const toast = useToast();
-  const reduce = useReducedMotion();
   const [d, setD] = useState<Data | null>(null);
   const [cat, setCat] = useState("ALL");
   const last = useRef("");
@@ -101,7 +101,7 @@ export default function ChemDashboard() {
   const shown = view.items.filter((x) => cat === "ALL" || x.p.category === cat);
 
   return (
-    <PageBody className="ch-page">
+    <PageBody className="ch-page page-own">
       <ChemHero tag="CHEMICAL CONTROL · ED PAINT LINE" title={["Chemical Control", "Dashboard"]} sub={`ระบบควบคุมคุณภาพน้ำยาเคมี · ${d.parameters.length} พารามิเตอร์ควบคุม · อัพเดทอัตโนมัติ`}>
         {d.can.record && (
           <Link href="/chem/record" className="cta-btn is-purple">
@@ -114,18 +114,21 @@ export default function ChemDashboard() {
       </ChemHero>
 
       {/* แถบสรุปกะปัจจุบัน */}
-      <motion.div className="ch-banner" data-reveal="" style={{ "--i": 1 } as React.CSSProperties}>
+      <Reveal i={0}>
+      <div className="ch-banner">
         <span className="blob b1" aria-hidden />
         <span className="blob b2" aria-hidden />
         <div className="tx">
           <small>CURRENT SHIFT · {cur.shift === "D" ? "DAY (กะกลางวัน)" : "NIGHT (กะกลางคืน)"} · {fmtDate(cur.date, "th-TH", { day: "numeric", month: "long", year: "numeric" }, "date")}</small>
           <h2>{view.done === view.need ? "ตรวจวัดครบทุกรายการแล้ว" : `ตรวจวัดแล้ว ${view.done} / ${view.need} ค่า`}</h2>
           <div className="stats">
-            {(["OK", "WARN", "OUT", "NONE"] as Status[]).map((s, i) => (
-              <motion.span key={s} className={`is-${s.toLowerCase()}`} initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE, delay: 0.2 + i * 0.06 }}>
+            {(["OK", "WARN", "OUT", "NONE"] as Status[]).map((s) => (
+              <span key={s} className={`is-${s.toLowerCase()}`}>
                 <small>{STATUS_TEXT[s]}</small>
-                <b>{view.cnt[s]}</b>
-              </motion.span>
+                <b>
+                  <CountUp value={view.cnt[s]} />
+                </b>
+              </span>
             ))}
           </div>
         </div>
@@ -142,12 +145,12 @@ export default function ChemDashboard() {
             </>
           }
         />
-      </motion.div>
+      </div>
+      </Reveal>
 
       {/* ใบบันทึกที่รอฉันลงลายเซ็น */}
-      <AnimatePresence>
-        {d.inbox.length > 0 && (
-          <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" animate="show" exit={{ opacity: 0 }}>
+      {d.inbox.length > 0 && (
+          <Reveal i={1}>
             <Card title={`✍ รอคุณลงลายเซ็น • ${d.inbox.length}`}>
               <div className="ch-inbox">
                 {d.inbox.map((s) => {
@@ -165,29 +168,27 @@ export default function ChemDashboard() {
                 })}
               </div>
             </Card>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </Reveal>
+      )}
 
-      <div data-reveal="" style={{ "--i": 3 } as React.CSSProperties}>
+      <Reveal i={2}>
       <PkSeg
         id="ch-cat"
         value={cat}
         onChange={setCat}
         options={CATS.map((c) => ({ v: c, l: <>{c === "ALL" ? "ALL" : catOf(c).label} <b className="ch-cnt">{c === "ALL" ? view.items.length : view.items.filter((x) => x.p.category === c).length}</b></> }))}
       />
-      </div>
-      <motion.div ref={grid} className="ch-grid" layout data-reveal="" style={{ "--i": 4, minHeight: minH || undefined } as React.CSSProperties}>
+      </Reveal>
+      <motion.div ref={grid} className="ch-grid" layout style={{ minHeight: minH || undefined }}>
         <AnimatePresence mode="popLayout">
           {shown.map((x, i) => (
             <motion.div
               key={x.p.id}
               layout
-              initial={reduce ? false : { opacity: 0, y: 18, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.18 } }}
-              transition={{ duration: 0.45, ease: EASE, delay: reduce ? 0 : Math.min(i * 0.035, 0.5) }}
+              transition={{ duration: 0.45, ease: EASE }}
             >
+              <Reveal i={i % 4}>
               <Link href={`/chem/chart?p=${x.p.id}`} className={`ch-pcard is-${x.st.toLowerCase()}`} style={{ "--c": catOf(x.p.category).color } as React.CSSProperties}>
                 <span className="shine" aria-hidden />
                 <div className="h">
@@ -237,6 +238,7 @@ export default function ChemDashboard() {
                   </i>
                 </div>
               </Link>
+              </Reveal>
             </motion.div>
           ))}
         </AnimatePresence>

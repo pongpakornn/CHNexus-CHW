@@ -19,16 +19,21 @@ public sealed class KanbanController : AppController
     private IActionResult Guard(bool ok) => !ok ? Deny() : !DbSchema.HasKanban ? NotReady() : null;
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s.Length > max ? s[..max] : s; }
     private static string Up(string s, int max) => Text(s, max)?.ToUpperInvariant();
+    // KANBAN MANAGEMENT lives in MASTER DATA (นนท์ 2026-11-28): Master Data rights OR Manufacturing › Kanban rights manage kanbans / formulas / flow / rules
+    private bool MView => Me?.CanViewKanban == true || Me?.CanViewMasterData == true;
+    private bool MAdd => Me?.CanAddKanban == true || Me?.CanAddMasterData == true;
+    private bool MEdit => Me?.CanEditKanban == true || Me?.CanEditMasterData == true;
+    private bool MDelete => Me?.CanDeleteKanban == true || Me?.CanDeleteMasterData == true;
 
     [HttpGet]
     public IActionResult All()
     {
-        if (Guard(Me?.CanViewKanban == true) is { } g) return g;
+        if (Guard(MView || Me?.CanViewKanbanAcc == true) is { } g) return g;
         try
         {
             return Ok(new
             {
-                can = new { add = Me.CanAddKanban, edit = Me.CanEditKanban, delete = Me.CanDeleteKanban },
+                can = new { add = MAdd, edit = MEdit, delete = MDelete, accAdd = Me?.CanAddKanbanAcc == true, accClear = Me?.CanClearKanbanAcc == true, accDelete = Me?.CanDeleteKanbanAcc == true },   // สะสมยอด / รับยอด buttons (MFG_KANBAN_ACC)
                 kanbans = _svc.Kanbans(),
                 orders = _svc.Orders(),
                 receipts = _svc.Receipts(),
@@ -41,19 +46,68 @@ public sealed class KanbanController : AppController
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล KANBAN ไม่สำเร็จ"); }
     }
 
+    // KANBAN BOARD (S8): cards of one day by zone / point · ?date=yyyy-MM-dd (default today, past days are read-only: no assign buttons) · สั่งผลิต itself = POST cards/{id}/dispatch (MFG_KANBAN_ASSIGN, WorkstationController)
+    [HttpGet("board")]
+    public IActionResult Board([FromQuery] string date, [FromQuery] string type = null)
+    {
+        if (Guard(MView || Me?.CanViewKanbanBoard == true) is { } g) return g;
+        if (!DbSchema.HasStationFloor) return Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน");
+        DateTime day = DateTime.Today;
+        if (!string.IsNullOrWhiteSpace(date) && !DateTime.TryParseExact(date.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) return Fail("วันที่ไม่ถูกต้อง (yyyy-MM-dd)");
+        try { return Ok(_svc.Board(day, Me?.CanAssignKanban == true, Regex.IsMatch(type ?? "", "^[A-Za-z_]{1,20}$") ? type.ToUpperInvariant() : null)); }
+        catch (Exception ex) { return Fail(ex, "โหลด KANBAN BOARD ไม่สำเร็จ"); }
+    }
+
+    // KANBAN BOARD card click: part + every step FG / NG + NG reasons (read-only, same right as the board)
+    [HttpGet("board/cards/{id:int}")]
+    public IActionResult BoardCard(int id)
+    {
+        if (Guard(MView || Me?.CanViewKanbanBoard == true) is { } g) return g;
+        if (!DbSchema.HasStationFloor) return Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน");
+        try { return _svc.BoardCard(id) is { } r ? Ok(r) : Fail("ไม่พบการ์ดใบนี้ (อาจถูกลบไปแล้ว)"); }
+        catch (Exception ex) { return Fail(ex, "โหลดรายละเอียดการ์ดไม่สำเร็จ"); }
+    }
+
     // ---------------------------------------------------------------- KANBAN MANAGEMENT
     // part list for the form (PART A / PART NO / Product Name typeahead · filtered by the picked customer on screen)
     [HttpGet("parts")]
     public IActionResult Parts()
     {
-        if (Guard(Me?.CanViewKanban == true) is { } g) return g;
+        if (Guard(MView) is { } g) return g;
         try { return Ok(_svc.Parts()); }
         catch (Exception ex) { return Fail(ex, "โหลดรายการ PART ไม่สำเร็จ"); }
     }
 
     // PartId = Part Information row · PART A / PART NO / Product Name are copied from it on the server (screen values are not trusted)
     // PerBox = PACKING (auto from the part's PackSize, editable) · FormulaId null = default formula · OrderQty / Note are no longer edited (kept as they are)
-    public sealed record KanbanRequest(string Code, int? PartId, string Customer, int PerBox, int? FormulaId, string Zone);
+    // KanbanType = Kanban.KanbanTypes code (script 117) · null = keep the current type (new Kanban: PRODUCTION)
+    public sealed record KanbanRequest(string Code, int? PartId, string Customer, int PerBox, int? FormulaId, string Zone, string KanbanType = null,
+                                       string WithdrawKind = null, string QtyMode = null, decimal? StdQty = null, string MachineType = null, string MachineCode = null);
+
+    // pickers of the type forms (Kanban rights, not PpSetup): WITHDRAWAL item by kind (same stock mapping as BOM) · SETUP machine list with STD setup minutes
+    [HttpGet("items")]
+    public IActionResult Items(string kind, string q)
+    {
+        if (Guard(MView) is { } g) return g;
+        try { return Ok(new BomService().Items(kind, q)); }
+        catch (Exception ex) { return Fail(ex, "ค้นหารายการไม่สำเร็จ"); }
+    }
+
+    [HttpGet("machines")]
+    public IActionResult Machines()
+    {
+        if (Guard(MView) is { } g) return g;
+        try { var (machines, machineTypes) = new BomService().MachineList(); return Ok(new { machines, machineTypes }); }
+        catch (Exception ex) { return Fail(ex, "โหลดเครื่องจักรไม่สำเร็จ"); }
+    }
+
+    [HttpGet("types")]
+    public IActionResult Types()
+    {
+        if (Guard(MView) is { } g) return g;
+        try { return Ok(_svc.Types()); }
+        catch (Exception ex) { return Fail(ex, "โหลด KANBAN TYPE ไม่สำเร็จ"); }
+    }
 
     [HttpPost("kanbans")]
     public IActionResult Add([FromBody] KanbanRequest req) => Save(0, req);
@@ -63,30 +117,43 @@ public sealed class KanbanController : AppController
 
     private IActionResult Save(int id, KanbanRequest q)
     {
-        if (Guard(id == 0 ? Me?.CanAddKanban == true : Me?.CanEditKanban == true) is { } g) return g;
+        if (Guard(id == 0 ? MAdd : MEdit) is { } g) return g;
         var r = new KanbanRow { Code = Up(q?.Code, 60) ?? "", Customer = Up(q?.Customer, 50), PerBox = q?.PerBox ?? 0, Zone = Up(q?.Zone, 50) };
         if (r.Code.Length == 0) return Fail("กรุณากรอกรหัสงาน (KANBAN CODE)");
         if (!MasterDataController.CodeOk.IsMatch(r.Code)) return Fail($"รหัสงาน \"{r.Code}\" ใช้ไม่ได้\nใช้ได้เฉพาะ A-Z 0-9 เว้นวรรค - _ . / & ( ) ยาวไม่เกิน 50 ตัว");
-        if (q?.PartId is not int partId) return Fail("กรุณาเลือก PART / PART NO / PRODUCT NAME");
-        var part = _svc.Part(partId);
-        if (part == null) return Fail("ไม่พบ PART นี้ใน Part Information (อาจถูกปิดใช้งาน) กรุณาเลือกใหม่");
-        (r.PartId, r.PartA, r.PartNo, r.Name) = (partId, Text(part.PartA, 50), Text(part.PartNo, 100), Text(part.Name, 200) ?? Text(part.PartA, 200));
-        r.Customer ??= Up(part.Customer, 50);
+        // KANBAN TYPE decides the form: PRODUCTION as before · WITHDRAWAL = kind + item (part) + qty mode · SETUP = machine (part optional) · fields of the other types are nulled (script 141)
+        string ktype = Up(q?.KanbanType, 20) ?? (id != 0 ? _svc.Kanban(id)?.KanbanType : null) ?? "PRODUCTION";
+        int partId = q?.PartId ?? 0;
+        if (partId == 0 && ktype != "SETUP") return Fail("กรุณาเลือก PART / PART NO / PRODUCT NAME");
+        if (partId != 0)
+        {
+            var part = _svc.Part(partId);
+            if (part == null) return Fail("ไม่พบ PART นี้ใน Part Information (อาจถูกปิดใช้งาน) กรุณาเลือกใหม่");
+            (r.PartId, r.PartA, r.PartNo, r.Name) = (partId, Text(part.PartA, 50), Text(part.PartNo, 100), Text(part.Name, 200) ?? Text(part.PartA, 200));
+            r.Customer ??= Up(part.Customer, 50);
+        }
+        if (KanbanService.CleanTypeFields(ktype, partId == 0 ? null : partId, new(q?.WithdrawKind, q?.QtyMode, q?.StdQty, q?.MachineType, q?.MachineCode), code => new ZoneService().MachineExists(code), out var tf) is { } tfErr) return Fail(tfErr);
+        (r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode) = (tf.WithdrawKind, tf.QtyMode, tf.StdQty, tf.MachineType, tf.MachineCode);
+        if (ktype == "SETUP") { r.Name ??= $"SETUP {tf.MachineCode}"; if (r.PerBox < 1) r.PerBox = 1; }
+        if (tf.QtyMode == "CUSTOM") r.PerBox = (int)Math.Min(1_000_000, Math.Ceiling(tf.StdQty.Value));   // 1 box = the custom qty
         if (r.PerBox is < 1 or > 1_000_000) return Fail("PACKING ต้องเป็นจำนวนเต็ม 1 - 1,000,000 ชิ้นต่อกล่อง");
         var fo = q.FormulaId is int fid ? _svc.Formulas().FirstOrDefault(f => f.Id == fid) : null;
         if (q.FormulaId != null && fo == null) return Fail("ไม่พบสูตรคำนวณที่เลือก (อาจถูกลบไปแล้ว) กรุณาเลือกใหม่");
         (r.FormulaId, r.FormulaName) = (fo?.IsDefault == true ? null : fo?.Id, fo?.Name ?? "DEFAULT");
         var old = id == 0 ? null : _svc.Kanban(id);
         if (id != 0 && old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
+        if (old?.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
         (r.OrderQty, r.Note) = (old?.OrderQty ?? r.PerBox, old?.Note);
         if (r.Zone != old?.Zone && !ZoneService.ZoneExists(r.Zone)) return Fail($"ไม่พบ ZONE \"{r.Zone}\" ใน Master Data › Zone & Workstation Information");
+        r.KanbanType = Up(q.KanbanType, 20) ?? old?.KanbanType ?? "PRODUCTION";
+        if (DbSchema.HasKanbanType && r.KanbanType != old?.KanbanType && !KanbanService.TypeActive(r.KanbanType)) return Fail($"ไม่พบ KANBAN TYPE \"{r.KanbanType}\" (หรือปิดใช้งานอยู่) กรุณาเลือกใหม่");
         if (_svc.CodeExists(r.Code, id)) return Fail($"มีรหัสงาน \"{r.Code}\" อยู่แล้ว");
         try
         {
             int newId = _svc.Save(id, r, Uid);
-            string now = $"{r.Code} | {r.PartA} | {r.PartNo ?? "-"} | {r.Name} | {r.Customer ?? "-"} | PACKING {r.PerBox} | FORMULA {r.FormulaName} | ZONE {r.Zone ?? "-"}";
+            string now = $"{r.Code} | {r.PartA} | {r.PartNo ?? "-"} | {r.Name} | {r.Customer ?? "-"} | PACKING {r.PerBox} | FORMULA {r.FormulaName} | ZONE {r.Zone ?? "-"} | TYPE {r.KanbanType}{(r.KanbanType == "WITHDRAWAL" ? $" | {r.WithdrawKind} {r.QtyMode} {r.StdQty}" : r.KanbanType == "SETUP" ? $" | MACHINE {r.MachineCode}" : "")}";
             LogService.WriteLog(Uid, old == null ? "KANBAN_ADD" : "KANBAN_EDIT",
-                old == null ? "Kanban: " + now : $"Kanban: {old.Code} | {old.PartA ?? "-"} | {old.PartNo ?? "-"} | {old.Name} | {old.Customer ?? "-"} | PACKING {old.PerBox} | FORMULA {old.FormulaName ?? "-"} | ZONE {old.Zone ?? "-"} > {now}", r.Code);
+                old == null ? "Kanban: " + now : $"Kanban: {old.Code} | {old.PartA ?? "-"} | {old.PartNo ?? "-"} | {old.Name} | {old.Customer ?? "-"} | PACKING {old.PerBox} | FORMULA {old.FormulaName ?? "-"} | ZONE {old.Zone ?? "-"} | TYPE {old.KanbanType ?? "-"} > {now}", r.Code);
             return Ok(new { id = newId, message = old == null ? $"บันทึก Kanban {r.Code} แล้ว · ตั้งค่า FLOW ต่อได้เลย" : $"บันทึก Kanban {r.Code} แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึกไม่สำเร็จ"); }
@@ -95,9 +162,10 @@ public sealed class KanbanController : AppController
     [HttpDelete("kanbans/{id:int}")]
     public IActionResult Delete(int id)
     {
-        if (Guard(Me?.CanDeleteKanban == true) is { } g) return g;
+        if (Guard(MDelete) is { } g) return g;
         var old = _svc.Kanban(id);
         if (old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
+        if (old.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
         if (old.Used > 0) return Fail($"ลบไม่ได้: Kanban {old.Code} มีประวัติการใช้งานแล้ว (สะสมยอด / รับยอด / สั่งผลิต)");
         try
         {
@@ -115,7 +183,7 @@ public sealed class KanbanController : AppController
     [HttpPost("formulas")]
     public IActionResult SaveFormula([FromBody] FormulaRequest req)
     {
-        if (Guard(Me?.CanEditKanban == true) is { } g) return g;
+        if (Guard(MEdit) is { } g) return g;
         string name = Up(req?.Name, 100);
         string round = (req?.RoundMode ?? "").Trim().ToUpperInvariant();
         decimal pct = Math.Round(req?.AllowancePct ?? -1, 2);
@@ -138,7 +206,7 @@ public sealed class KanbanController : AppController
     [HttpDelete("formulas/{id:int}")]
     public IActionResult DeleteFormula(int id)
     {
-        if (Guard(Me?.CanEditKanban == true) is { } g) return g;
+        if (Guard(MEdit) is { } g) return g;
         var f = _svc.Formulas().FirstOrDefault(x => x.Id == id);
         if (f == null) return Fail("ไม่พบสูตรนี้ (อาจถูกลบไปแล้ว)");
         if (f.IsDefault) return Fail("สูตรมาตรฐาน (DEFAULT) ลบไม่ได้");
@@ -162,16 +230,20 @@ public sealed class KanbanController : AppController
         if (steps.Count > 20) return (steps, "FLOW กำหนดได้ไม่เกิน 20 จุด");
         int bad = steps.FindIndex(s => s.Zone == null || s.Point == null);
         if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: กรุณาเลือก ZONE และสถานีงาน / เครื่องจักรให้ครบ");
-        bad = steps.FindIndex(s => !ZoneService.ZoneExists(s.Zone));
+        // a step is a production zone, STORE (point STORE-WIP / STORE-FG) or FINAL (point = a FINAL point), script 116
+        bad = steps.FindIndex(s => ZoneService.IsStoreStep(s.Zone) && !ZoneService.StoreStepOk(s.Zone, s.Point));
+        if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: ไม่พบ {steps[bad].Zone} \"{steps[bad].Point}\" ใน Zone & Workstation Information (หรือปิดใช้งานอยู่)");
+        bad = steps.FindIndex(s => !ZoneService.IsStoreStep(s.Zone) && !ZoneService.ZoneExists(s.Zone));
         return bad >= 0 ? (steps, $"จุดที่ {bad + 1}: ไม่พบ ZONE \"{steps[bad].Zone}\" ใน Master Data › Zone & Workstation Information") : (steps, null);
     }
 
     [HttpPut("kanbans/{id:int}/flow")]
     public IActionResult SetFlow(int id, [FromBody] FlowRequest req)
     {
-        if (Guard(Me?.CanEditKanban == true || Me?.CanAddKanban == true) is { } g) return g;   // ADD can finish the flow of a Kanban just created
+        if (Guard(MEdit || MAdd) is { } g) return g;   // ADD can finish the flow of a Kanban just created
         var old = _svc.Kanban(id);
         if (old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
+        if (old.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
         if (old.Steps.Count > 0 && Me.CanEditKanban != true) return Deny("แก้ไข FLOW ที่ตั้งไว้แล้ว ต้องมีสิทธิ์ EDIT");
         var (steps, err) = CleanSteps(req?.Steps);
         if (err != null) return Fail(err);
@@ -190,7 +262,7 @@ public sealed class KanbanController : AppController
     [HttpPut("kanbans/{id:int}/rule")]
     public IActionResult SetRule(int id, [FromBody] RuleRequest req)
     {
-        if (Guard(Me?.CanEditKanban == true) is { } g) return g;
+        if (Guard(MEdit) is { } g) return g;
         var k = _svc.Kanban(id);
         if (k == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
         int target = req?.Target ?? 0;
@@ -210,7 +282,7 @@ public sealed class KanbanController : AppController
     [HttpPost("scans")]
     public IActionResult AddScan([FromBody] ScanRequest req)
     {
-        if (Guard(Me?.CanAddKanban == true) is { } g) return g;
+        if (Guard(Me?.CanAddKanbanAcc == true) is { } g) return g;
         var k = _svc.Kanban(req?.KanbanId ?? 0);
         if (k == null) return Fail("กรุณาเลือก Kanban");
         if (req.Qty is < 1 or > 100_000_000) return Fail("จำนวนต้องเป็นจำนวนเต็มมากกว่า 0");
@@ -228,7 +300,7 @@ public sealed class KanbanController : AppController
     [HttpDelete("scans/{id:int}")]
     public IActionResult DeleteScan(int id)
     {
-        if (Guard(Me?.CanDeleteKanban == true) is { } g) return g;
+        if (Guard(Me?.CanDeleteKanbanAcc == true) is { } g) return g;
         try
         {
             var s = _svc.DeleteScan(id);
@@ -240,12 +312,35 @@ public sealed class KanbanController : AppController
         catch (Exception ex) { return Fail(ex, "ลบไม่สำเร็จ"); }
     }
 
+    // CLEAR (script 129): total restarts at 0 by a marker row, history stays · MFG_KANBAN_ACC DEL (old: MFG_KANBAN ADD) · id 0 = every Kanban with a total
+    [HttpPost("kanbans/{id:int}/clear")]
+    public IActionResult Clear(int id)
+    {
+        if (Guard(Me?.CanClearKanbanAcc == true) is { } g) return g;
+        try
+        {
+            var list = id == 0 ? _svc.Kanbans().Where(k => k.Acc != 0).ToList() : new[] { _svc.Kanban(id) }.Where(k => k != null).ToList();
+            if (id != 0 && list.Count == 0) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
+            int n = 0, pcs = 0;
+            foreach (var k in list)
+            {
+                int q = _svc.Clear(k.Id, Uid);
+                if (q == 0) continue;
+                n++; pcs += q;
+                LogService.WriteLog(Uid, "KANBAN_ACC_CLEAR", $"Kanban: {k.Code} | Cleared {q} (accumulated -> 0)", k.Code);
+            }
+            return Ok(new { message = n == 0 ? "ไม่มียอดสะสมให้ล้าง" : id == 0 ? $"ล้างยอดสะสม {n:N0} Kanban ({pcs:N0} ชิ้น) แล้ว" : $"ล้างยอดสะสม {list[0].Code} ({pcs:N0} ชิ้น) แล้ว" });
+        }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        catch (Exception ex) { return Fail(ex, "ล้างยอดสะสมไม่สำเร็จ"); }
+    }
+
     public sealed record ReceiveRequest(int KanbanId, int Qty);
 
     [HttpPost("receipts")]
     public IActionResult Receive([FromBody] ReceiveRequest req)
     {
-        if (Guard(Me?.CanAddKanban == true) is { } g) return g;
+        if (Guard(Me?.CanAddKanbanAcc == true) is { } g) return g;
         var k = _svc.Kanban(req?.KanbanId ?? 0);
         if (k == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
         try
@@ -261,7 +356,7 @@ public sealed class KanbanController : AppController
     [HttpDelete("receipts/{id:int}")]
     public IActionResult ReturnReceipt(int id)
     {
-        if (Guard(Me?.CanDeleteKanban == true) is { } g) return g;
+        if (Guard(Me?.CanDeleteKanbanAcc == true) is { } g) return g;
         try
         {
             var r = _svc.ReturnReceipt(id);
@@ -282,6 +377,7 @@ public sealed class KanbanController : AppController
         var k = _svc.Kanban(req?.KanbanId ?? 0);
         if (k == null) return Fail("กรุณาเลือก Kanban");
         if (req.Qty is < 1 or > 100_000_000) return Fail("กรุณากรอกจำนวนที่สั่งผลิต (จำนวนเต็มมากกว่า 0)");
+        if (k.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
         string mode = (req.FlowMode ?? "STANDARD").ToUpperInvariant();
         if (mode is not ("STANDARD" or "TEMP")) return Fail("รูปแบบ FLOW ไม่ถูกต้อง");
         List<KStep> steps;
@@ -316,6 +412,7 @@ public sealed class KanbanController : AppController
         if (Guard(Me?.CanDeleteKanban == true) is { } g) return g;
         var o = _svc.Orders(1, id).FirstOrDefault();
         if (o == null) return Fail("ไม่พบใบสั่งผลิตนี้ (อาจถูกลบไปแล้ว)");
+        if (DbSchema.HasBomPlan && _svc.IsProdOrderLinked(id)) return Fail("ใบสั่งนี้มาจาก PRODUCTION ORDER ให้ยกเลิกที่หน้า PRODUCTION ORDER");
         try
         {
             _svc.DeleteOrder(id);

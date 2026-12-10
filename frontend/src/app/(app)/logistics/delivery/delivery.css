@@ -1,0 +1,19 @@
+/* LOGISTICS > DELIVERY SCHEDULE: look = WORK ORDER FOLLOW (wof.css is imported by the pages); only the Delivery extras live here */
+.lg-wrap { max-height: 55vh; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overscroll-behavior: contain; }
+.lg-tbl-sm { width: 100%; border-collapse: collapse; font-size: 12px; }
+.lg-tbl-sm th, .lg-tbl-sm td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.lg-cust-sum { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.lg-cust-sum span { display: grid; padding: 6px 8px; border-radius: 10px; font-size: 10px; font-weight: 800; color: #475569; }
+.lg-cust-sum b { font-size: 16px; color: #0f172a; font-variant-numeric: tabular-nums; }
+.lg-cust-sum .k-plan { background: #eff6ff; }
+.lg-cust-sum .k-actl { background: #f0fdf4; }
+.lg-upd { font-size: 11px; font-weight: 600; color: var(--ink-soft); }
+/* row-kind label colours (same family as the old schedule) */
+.lg-k-plan .wof-rl { background: #eff6ff !important; color: #1d4ed8; }
+.lg-k-actl .wof-rl { background: #f0fdf4 !important; color: #15803d; }
+.lg-k-bal .wof-rl { background: #fffbeb !important; color: #b45309; }
+.lg-k-stock .wof-rl { background: #f1f5f9 !important; color: #475569; }
+.wof-table td.neg, .wof-table td.neg .wof-cell { color: #dc2626; font-weight: 800; }
+.lg-tag-warn { background: #fef3c7 !important; color: #92400e !important; }
+.lg-del { margin-top: 6px; }
+@media print { .lg-del { display: none; } }

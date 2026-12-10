@@ -100,7 +100,8 @@ export default function PrPage() {
     return () => clearTimeout(t);
   }, [load]);
   // ⚡ อัพเดททันทีเมื่อมีการบันทึก + เช็คเองทุก 15 วินาที
-  useLive(["data"], () => load(true), 15000);
+  // หัวข้อที่ทำให้ PR เปลี่ยน: pr (สร้าง / อนุมัติ / ลบ) · scanner (สแกนออก -> AutoPR trigger, ยกเลิกสแกน) · products (ชื่อ / รหัสสินค้า) · store:{คลัง} (StorePC เดิมสแกน)
+  useLive(["pr", "scanner", "products", ...(stk ? [`store:${stk}`] : [])], () => load(true), 15000);
 
   useEffect(() => {
     if (!codeK.trim() || part) {
