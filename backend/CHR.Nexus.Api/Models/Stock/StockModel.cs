@@ -164,7 +164,7 @@ namespace Nexus.Models
         public string ColumnOrder { get; set; }
         public static readonly string[] DefaultColumnOrder = { "NO", "IMAGE", "CUSTOMER", "CODE", "PARTA", "PARTB", "PARTNO", "MODEL", "NAME", "MAXMIN", "QTY", "BOX", "COIL", "PCS", "REMARK" };
         // ช่องข้อมูลสินค้าจาก Product Control ที่เลือกแสดงในตาราง Store ได้ (ไม่มีคอลัมน์ Col* ในฐาน - ติ๊ก = อยู่ใน ColumnOrder)
-        public static readonly string[] ExtraColumns = { "SUPPLIER", "CATEGORY", "PACKSIZE", "BIN" };
+        public static readonly string[] ExtraColumns = { "SUPPLIER", "CATEGORY", "PACKSIZE", "BIN", "PARTAB" };   // PARTAB = PART A / B in one column
         public bool HasColumn(string key) =>
             (ColumnOrder ?? "").Split(',').Any(k => string.Equals(k.Trim(), key, StringComparison.OrdinalIgnoreCase));
         public List<string> ColumnOrderList()

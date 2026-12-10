@@ -21,6 +21,7 @@ const COLUMNS: [string, string][] = [
   ["CODE", "PD CODE"],
   ["PARTA", "PART A"],
   ["PARTB", "PART B"],
+  ["PARTAB", "PART A / B"],
   ["PARTNO", "PART NO"],
   ["MODEL", "MODEL"],
   ["NAME", "PRODUCT NAME"],

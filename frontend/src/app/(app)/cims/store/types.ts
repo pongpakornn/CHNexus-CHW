@@ -101,6 +101,8 @@ export type Product = {
 };
 
 // PD CODE on screen: STORE-WIP parts keep PartCode "-" / "-." -> show PART B instead (display only, edits still key on partCode)
+// PART A / B column: both codes, blanks / "-" skipped
+export const partAB = (p: Pick<Product, "partA" | "partB">) => [p.partA, p.partB].map((x) => (x ?? "").trim()).filter((x) => x && x !== "-").join(" / ") || "-";
 export const codeOf = (p: Pick<Product, "partCode" | "partB">) => {
   const c = (p.partCode ?? "").trim();
   return !/[A-Za-z0-9]/.test(c) && p.partB ? p.partB : p.partCode; // "-", "-." ...
@@ -134,6 +136,7 @@ export const COLUMN_LABEL: Record<string, string> = {
   CODE: "PD CODE",
   PARTA: "PART A",
   PARTB: "PART B",
+  PARTAB: "PART A / B",
   PARTNO: "PART NO",
   MODEL: "MODEL",
   NAME: "PRODUCT NAME",

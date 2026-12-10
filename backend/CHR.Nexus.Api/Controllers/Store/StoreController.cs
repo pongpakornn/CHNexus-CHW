@@ -35,7 +35,7 @@ public sealed class StoreController : AppController
             "NO" => s.ColNo, "IMAGE" => s.ColImage, "CUSTOMER" => s.ColCustomer, "CODE" => s.ColCode, "PARTA" => s.ColPartA, "PARTB" => s.ColPartB,
             "PARTNO" => s.ColPartNo, "MODEL" => s.ColModel, "NAME" => s.ColName, "MAXMIN" => s.UseMaxMin, "QTY" => s.ColQty,
             "BOX" or "COIL" => s.ShowBoxColumn, "PCS" => s.ColStockPcs, "REMARK" => s.ColRemark,
-            "SUPPLIER" or "CATEGORY" or "PACKSIZE" or "BIN" => s.HasColumn(k),
+            "SUPPLIER" or "CATEGORY" or "PACKSIZE" or "BIN" or "PARTAB" => s.HasColumn(k),
             // ➕ ช่องกรอกเพิ่มเองของคลังนี้ (ติ๊กไว้ใน ADD / EDIT STOCK) - ช่องที่ถูกลบแล้ว = ไม่แสดง
             _ => CustomFields.IsKey(k) && cf.Any(d => d.FieldId == CustomFields.IdOf(k))
         };

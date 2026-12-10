@@ -5,7 +5,7 @@ import { Loading } from "@/components/layout/Page";
 import { StatusLamp } from "./StatusLamp";
 import { FlowButton, FlowChips } from "./FlowStatus";
 import { CoilRemark, masterOf, type CoilRow, type CoilState, type Field, type RowActions, type RowCfg } from "./TableRows";
-import { STATUS_COLOR, cardTone, codeOf, type Product } from "./types";
+import { STATUS_COLOR, cardTone, codeOf, partAB, type Product } from "./types";
 import { AddCoilButton, CoilActions, HideButton, PickBox } from "./CoilManageButtons";
 
 // 📱 จอมือถือ (กว้าง < 768): แสดงสินค้าเป็นการ์ดแทนตาราง (ไม่ต้องเลื่อนซ้าย-ขวาเพื่อดูยอด)
@@ -102,10 +102,11 @@ function Level({ p, labels, color }: { p: Product; labels: CardLabels; color: st
   );
 }
 
-const META: [string, keyof Product, string][] = [
+const META: [string, keyof Product | "partAB", string][] = [
   ["CUSTOMER", "customer", "CUSTOMER"],
   ["PARTA", "partA", "PART A"],
   ["PARTB", "partB", "PART B"],
+  ["PARTAB", "partAB", "PART A / B"],
   ["PARTNO", "partNo", "PART NO"],
   ["MODEL", "model", "MODEL"],
   ["SUPPLIER", "supplier", "SUPPLIER"],
@@ -125,11 +126,12 @@ export const ProductCard = memo(function ProductCard({ p, no, cfg, labels, coil,
     <Tile key={f} label={label} value={p[f] as string} {...extra} disabled={!editable(f)} onSave={(v) => act.save(p, f, v)} onEditing={act.editing} onDenied={() => act.denied(f)} />
   );
   const open = !!coil && !closing;
-  const meta = META.filter(([c, k]) => has(c) && p[k]);
+  const mv = (k: keyof Product | "partAB") => (k === "partAB" ? partAB(p) : (p[k] as string));
+  const meta = META.filter(([c, k]) => has(c) && mv(k));
   // หัวการ์ด = PD CODE (ว่าง -> PART NO) · ตัวที่ขึ้นเป็นหัวแล้วไม่ซ้ำในป้ายด้านล่าง
   const val = (v: string) => (v && v.trim() !== "-" ? v : "");
   const title = (has("CODE") && val(codeOf(p))) || val(p.partNo) || codeOf(p);
-  const metaShown = meta.filter(([, k]) => p[k] !== title && val(p[k] as string));
+  const metaShown = meta.filter(([, k]) => mv(k) !== title && val(mv(k)));
   // ช่องตัวเลข: 4 ช่อง = 2x2 · อื่น ๆ = 3 คอลัมน์ (ไม่มีช่องเดี่ยวค้างแถวท้าย)
   const nTiles = (has("MAXMIN") ? 2 : 0) + ["BOX", "QTY", "PCS"].filter(has).length;
 
@@ -175,7 +177,7 @@ export const ProductCard = memo(function ProductCard({ p, no, cfg, labels, coil,
         <div className="mt-2 flex flex-wrap gap-1.5">
           {metaShown.map(([c, k, l]) => (
             <span key={c} className="mc-meta">
-              <b>{l}</b> {p[k] as string}
+              <b>{l}</b> {mv(k)}
             </span>
           ))}
         </div>

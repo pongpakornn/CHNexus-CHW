@@ -20,6 +20,14 @@ public sealed class SummaryRowDto
     public decimal TotalOutQty { get; set; }
     public decimal FinalStock { get; set; }
     public string ImageUrl { get; set; }
+    // today's scans per type (keys IN, OUT, RETURN, READYOUT, REMAINDER; IN excludes RETURN/REMAINDER) for the TYPE picker
+    public Dictionary<string, TypeTotal> Types { get; set; } = new();
+}
+
+public sealed class TypeTotal
+{
+    public int Count { get; set; }
+    public decimal Qty { get; set; }
 }
 
 public sealed class TodayDto
@@ -31,6 +39,15 @@ public sealed class TodayDto
 
 public static class ScannerToday
 {
+    // IN saved with BoxChange = 0 is a REMAINDER scan (ScanService.BoxMove)
+    public static string TypeKey(string status, int? boxChange) => status == "IN" && boxChange == 0 ? "REMAINDER" : status;
+
+    public static void AddType(SummaryRowDto row, string key, decimal qty)
+    {
+        if (!row.Types.TryGetValue(key, out var t)) row.Types[key] = t = new TypeTotal();
+        t.Count++; t.Qty += qty;
+    }
+
     public static TodayDto Load(ScannerScope scope)
     {
         var svc = new ScanService();
@@ -85,6 +102,7 @@ public static class ScannerToday
                 if (string.IsNullOrEmpty(existing.PartCode) && !string.IsNullOrEmpty(item.PartCode)) existing.PartCode = item.PartCode;
                 if (string.IsNullOrEmpty(existing.PartName) && !string.IsNullOrEmpty(item.PartName)) existing.PartName = item.PartName;
             }
+            AddType(existing, TypeKey(item.Status, item.BoxChange), item.Qty);
             if (isIn) { existing.InCount++; existing.TotalInQty += item.Qty; }
             else if (isOut) { existing.OutCount++; existing.TotalOutQty += item.Qty; }
             existing.FinalStock = bal;
@@ -165,6 +183,10 @@ public static class ScannerToday
                 InCount = Convert.ToInt32(r["InN"]), TotalInQty = Convert.ToDecimal(r["InQ"]),
                 OutCount = Convert.ToInt32(r["OutN"]), TotalOutQty = Convert.ToDecimal(r["OutQ"]), FinalStock = Convert.ToDecimal(r["Bal"])
             });
+            // StorePC only knows IN / OUT (IN here includes RETURN)
+            var row = list[^1];
+            if (row.InCount > 0) row.Types["IN"] = new TypeTotal { Count = row.InCount, Qty = row.TotalInQty };
+            if (row.OutCount > 0) row.Types["OUT"] = new TypeTotal { Count = row.OutCount, Qty = row.TotalOutQty };
         }
         return list;
     }
