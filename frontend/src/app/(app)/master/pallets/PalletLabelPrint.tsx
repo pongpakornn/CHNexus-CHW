@@ -226,7 +226,7 @@ function SystemPreview({ items }: { items: LabelPallet[] }) {
   );
 }
 
-// PACKING card: logo · QR right · divider · CUSTOMER · TYPE · PALLET CODE (big, full width)
+// PACKING card: left = logo · divider · CUSTOMER · TYPE · PALLET CODE (big) · QR right
 function LabelCard({ c, fmt, s, qrMm, logoMm, a4, label }: { c: LabelPallet; fmt: Fmt } & CardOpts) {
   const style = { ...(s ? { "--s": s } : {}), ...(qrMm ? { "--qr": `${qrMm}mm` } : {}), ...(logoMm ? { "--logo": `${logoMm}mm` } : {}) } as React.CSSProperties;
   const lg = LOGOS[0];

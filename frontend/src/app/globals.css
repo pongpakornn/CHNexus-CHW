@@ -3861,13 +3861,13 @@ div.swap-in:has(> .show-strip) {
 }
 
 /* PALLET (Master Data › Pallet Master › EXPORT QR › PACKING), balanced (นนท์ 2026-12-11):
-   logo + CUSTOMER / TYPE rows (same label width) beside the QR · PALLET CODE big, centred, full card width at the bottom */
+   left column: logo · CUSTOMER · TYPE · PALLET CODE (big) - QR on the right, centred on the full card height */
 .pk-card.is-pallet {
   grid-template-rows: auto auto 1fr 1fr auto;
 }
 .pk-card.is-pallet .pk-qr {
-  grid-row: 1 / span 4;
-  align-self: start; /* QR up into the free top-right corner (นนท์ 2026-12-11) */
+  grid-row: 1 / -1;
+  align-self: center;
   margin-bottom: 0;
 }
 .pk-card.is-pallet .pk-div {
@@ -3885,8 +3885,7 @@ div.swap-in:has(> .show-strip) {
   font-size: calc(17px * var(--s));
 }
 .pk-card.is-pallet .pk-code {
-  grid-column: 1 / -1;
-  justify-content: center;
+  align-self: end;
   margin-top: calc(1.2mm * var(--s));
 }
 .pk-card.is-pallet .pk-code .pk-f {
@@ -3897,8 +3896,8 @@ div.swap-in:has(> .show-strip) {
   border-top: 1px solid #777;
 }
 .pk-card.is-pallet .pk-code .pk-v {
-  padding-top: calc(1px * var(--s));
-  font-size: calc(26px * var(--s));
+  padding-top: calc(1.5px * var(--s));
+  font-size: calc(24px * var(--s));
   font-weight: 900;
   letter-spacing: 0.02em;
   text-align: center;
