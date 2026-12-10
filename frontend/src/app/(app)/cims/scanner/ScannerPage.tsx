@@ -92,7 +92,7 @@ function looksIncomplete(raw: string, formats: ScanFormat[]) {
 }
 
 // paused = CHECK PALLET view is shown (ScannerSwitch keeps this page mounted but hidden): its global scan-capture handlers must stay off
-export default function ScannerPage({ paused = false, onPallet }: { paused?: boolean; onPallet?: () => void } = {}) {
+export default function ScannerPage({ paused = false, onPallet, readyOut = false }: { paused?: boolean; onPallet?: () => void; readyOut?: boolean } = {}) {
   const toast = useToast();
   const [ctx, setCtx] = useState<ScannerContext | null>(null);
   const [today, setToday] = useState<Today | null>(null);
@@ -567,6 +567,12 @@ export default function ScannerPage({ paused = false, onPallet }: { paused?: boo
             {onPallet && (
               <ToolBtn color="var(--teal)" icon="adjust" onClick={onPallet}>
                 CHECK PALLET
+              </ToolBtn>
+            )}
+            {readyOut && (
+              // shortcut: button + right only (นนท์ 2026-12-10) - target stock (STORE-WIP / STORE-FG) and the scan flow come next
+              <ToolBtn color="var(--success)" icon="return" title="ส่งยอดพร้อมใช้งาน (STORE-OUTS) เข้าคลัง" onClick={() => toast.show("READY OUT", "ปุ่มนี้รอกำหนดคลังปลายทาง (STORE-WIP / STORE-FG) — จะเปิดใช้งานในรอบถัดไป", "info")}>
+                READY OUT
               </ToolBtn>
             )}
             {ctx.buttons.display && (

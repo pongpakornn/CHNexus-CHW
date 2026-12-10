@@ -77,6 +77,7 @@ public sealed record MeDto(
             ["LG_DELIVERY"] = s.CanViewLgDelivery,   // DELIVERY & LOGISTICS > DELIVERY SCHEDULE
             ["palletControl"] = s.CanViewPallet,   // CIMS > PALLET CONTROL
             ["palletScan"] = s.CanPalletScan,
+            ["readyOut"] = s.CanReadyOut,   // Multi-Scanner > READY OUT button
             ["palletControlEdit"] = s.CanEditPallet,   // SYNC
             ["ppSetup"] = s.CanViewPpSetup,
             ["ppSetupAdd"] = s.CanAddPpSetup,
