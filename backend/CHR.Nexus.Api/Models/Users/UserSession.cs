@@ -132,6 +132,8 @@ namespace Nexus.Models
         // CIMS › PALLET CONTROL (schema Pallet, script 156) - PalletControl : VIEW = open / dashboard / list · EDIT = SYNC from PalletDB
         public bool CanViewPallet => P("PalletControl", p => p.CanView);
         public bool CanEditPallet => CanViewPallet && P("PalletControl", p => p.CanEdit);
+        // CIMS › Check Pallet (Multi-Scanner) - PalletScan : VIEW = CHECK PALLET button + scan IN / OUT / REPAIR + scan history (also needs MultiScanner VIEW)
+        public bool CanPalletScan => CanViewScannerMenu && P("PalletScan", p => p.CanView);
 
         // MANUFACTURING › KANBAN CONTROL (schema Kanban, script 72) - MFG_KANBAN
         //   VIEW = dashboard + pages · ADD = set kanban / add scan / receive / order · EDIT = edit kanban / set flow / target + auto · DEL = delete kanban / scan / order / return

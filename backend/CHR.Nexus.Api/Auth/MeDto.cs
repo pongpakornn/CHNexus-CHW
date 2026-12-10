@@ -76,6 +76,7 @@ public sealed record MeDto(
             ["pcMifcDelete"] = s.CanDeleteMifc,
             ["LG_DELIVERY"] = s.CanViewLgDelivery,   // DELIVERY & LOGISTICS > DELIVERY SCHEDULE
             ["palletControl"] = s.CanViewPallet,   // CIMS > PALLET CONTROL
+            ["palletScan"] = s.CanPalletScan,
             ["palletControlEdit"] = s.CanEditPallet,   // SYNC
             ["ppSetup"] = s.CanViewPpSetup,
             ["ppSetupAdd"] = s.CanAddPpSetup,
