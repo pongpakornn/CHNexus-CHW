@@ -123,7 +123,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - Whole PANTA master coils (not slit) keep the PANTA code in STORE-MAT: a part is "in STORE-MAT" only via Parts.IsShowInMaster (MAT is the IsMain stock, no PartStocks). Penta LabelName with grade digits glued to the size (20/20 1.6x) never matches by name -> clear it (re-run 155 after IMPORT PENTA).
 
-- Importing an old app (e.g. CheckPallet PalletDB on .2): take only the columns นนท์ names, own schema + table in CHR-Nexus, read-only source via its own ConnectionStrings key (app must start without it), upsert-only sync (never delete), sync in background so pages never wait. On .56 the key goes in backend appsettings.json ConnectionStrings.
+- Importing an old app (e.g. CheckPallet PalletDB on .2): take only the columns นนท์ names, own schema + table in CHR-Nexus, read-only source via its own ConnectionStrings key (app must start without it), upsert-only sync (never delete), sync in background so pages never wait. นนท์ 2026-12-10: after the first copy the new system runs on CHR-Nexus only (no live link to .2; key left unset = no sync, SYNC hidden). Multi-Scanner sub-tools switch the page in place (?view=...) instead of opening a modal.
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
