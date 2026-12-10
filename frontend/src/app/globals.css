@@ -6575,6 +6575,40 @@ html:has(#chr-splash.cs-hold) .page-in > * {
   box-shadow: 0 1px 0 #ebe7f3;
   animation: fm-pop 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
 }
+.col-order .co-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  cursor: grab;
+  user-select: none;
+  transition: transform 0.2s var(--ease-drop), box-shadow 0.2s var(--ease-drop), opacity 0.2s var(--ease-drop);
+}
+.col-order .co-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px -6px rgb(103 80 164 / 0.6);
+}
+.col-order .co-chip.is-drag {
+  opacity: 0.4;
+  cursor: grabbing;
+}
+.col-order .co-chip.is-over {
+  box-shadow: inset 3px 0 0 #2563eb, 0 4px 10px -6px rgb(37 99 235 / 0.7);
+}
+.col-order .co-nudge {
+  border-radius: 5px;
+  padding: 0 3px;
+  color: #b3aac8;
+  font-weight: 900;
+  line-height: 1;
+  transition: color 0.2s var(--ease-drop), background 0.2s var(--ease-drop);
+}
+.col-order .co-nudge:hover:not(:disabled) {
+  background: #efeafb;
+  color: var(--accent);
+}
+.col-order .co-nudge:disabled {
+  visibility: hidden;
+}
 .col-order em {
   font-style: normal;
   color: #c3bdd1;
