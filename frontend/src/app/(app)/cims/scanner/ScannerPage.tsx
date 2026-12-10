@@ -409,6 +409,8 @@ export default function ScannerPage({ paused = false, onPallet }: { paused?: boo
     if (v && hasThai(v)) v = toEnglish(v);
     setBarcode(v);
     if (!v) return;
+    // typed by hand on the phone keyboard (finger tap opened it): commit on Enter / Go only, no auto-commit timer
+    if (inputRef.current?.inputMode === "text") return;
     // ✨ ป้ายที่ลงท้ายด้วย "piece" (เช่น StorePC) -> ตัดรอบทันที
     if (v.trimEnd().toLowerCase().endsWith("piece")) return commit(v);
     lastChange.current = Date.now();
