@@ -241,6 +241,9 @@ namespace Nexus.Helpers
         // database/nexus/91_Lg_Delivery_Schedule.sql: Delivery & Logistics > DELIVERY SCHEDULE (schema LG)
         private static bool _lgDelivery;
         public static bool HasLgDelivery => _lgDelivery || (_lgDelivery = TableExists("LG.DsFiles") == true && TableExists("LG.DsRows") == true);
+        // database/nexus/156_Pallet_Control.sql: PALLET CONTROL (schema Pallet)
+        private static bool _pallet;
+        public static bool HasPallet => _pallet || (_pallet = TableExists("Pallet.Pallets") == true);
 
         // 🗂 MASTER DATA (24_Master_Data.sql): Master.Customers / Master.Suppliers (Schema ของระบบ)
         private static bool _master;
