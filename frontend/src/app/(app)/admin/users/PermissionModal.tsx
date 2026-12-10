@@ -18,7 +18,7 @@ const HEAD: Record<(typeof FLAGS)[number], string> = { view: "VIEW", add: "ADD",
 //   ระบบใหม่ = เพิ่มกลุ่มที่นี่ (SystemID ที่ไม่อยู่ในกลุ่มไหน = กลุ่ม OTHER ท้ายสุด)
 type Grp = { key: string; title: string; sub: string; color: string; icon: string; ids?: string[] };
 export const GROUPS: Grp[] = [
-  { key: "CIMS", title: "CIMS", sub: "CHR Inventory Management · Dashboard · Store · Scanner · Pick List · Max-Min · PR", color: "#6750a4", icon: "/icons/StoreMaxMin.png", ids: ["DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "PalletControl", "MultiScanner", "PalletScan", "PackingCard", "MAXMINCALC", "PR"] },
+  { key: "CIMS", title: "CIMS", sub: "CHR Inventory Management · Dashboard · Store · Scanner · Pick List · Max-Min · PR", color: "#6750a4", icon: "/icons/StoreMaxMin.png", ids: ["DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "PalletControl", "MultiScanner", "PackingCard", "MAXMINCALC", "PR"] },
   { key: "STOCK", title: "CIMS • STOCKS", sub: "สิทธิ์รายคลัง (ดู / Import / แก้ Max-Min)", color: "#0ea5e9", icon: "/icons/StoreWarehouse.png" },
   { key: "MASTER", title: "MASTER DATA", sub: "Customer · Supplier · Machine / Mold · Zone · Product Control · Layout · Kanban Mgmt · Forecast · Production Plan STD · Problem Check List", color: "#2563eb", icon: "/icons/ProductControl.png", ids: ["MasterData", "MD_EQUIPMENT", "MD_ZONE", "ProductControl", "LayoutSetup", "ForecastOrder", "PpSetup", "MFG_PROBLEMS"] },
   { key: "EDP", title: "EDP PLANNING", sub: "Dashboard · Plan Submission · EDP Planning · Plan Setting", color: "#7c3aed", icon: "/icons/ForecastOrder.png", ids: ["EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting"] },

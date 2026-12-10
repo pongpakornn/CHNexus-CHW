@@ -94,7 +94,6 @@ namespace Nexus.Services
             ("STOCK_INTEL", "Stock Intelligence",         "VIEW = open the analytics page (read only; the Dashboard right also opens it)"),
             ("StoreMaxMin", "Store(Max-Min)",            "VIEW = open + stocks (read only)  •  ADD = add stock / barcode format  •  EDIT = stock settings / barcode formats  •  DEL = delete stock"),
             ("MultiScanner", "Multi-Scanner",              "VIEW = open + scan (stocks + DISPLAY: ▸ SCAN STOCKS + DISPLAY below)  •  DEL = adjust scan  •  APPROVE = NOT DEDUCTED action (approve / register / delete)"),
-            ("PalletScan", "CIMS › Check Pallet (Multi-Scanner)", "VIEW = เห็นปุ่ม CHECK PALLET และสแกนพาเลท IN / OUT / REPAIR"),
             ("MasterData",  "Master Data › Customer / Supplier / Kanban Management", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive  •  DEL = delete (unused codes only)  •  also grants Machine / Mold and Zone & Workstation"),
             ("MD_EQUIPMENT", "Master Data › Machine / Mold Information", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive / repair  •  DEL = delete (MasterData also grants this)"),
             ("MD_ZONE",      "Master Data › Zone & Workstation", "VIEW = open  •  ADD = add zone / workstation / line-side store  •  EDIT = edit  •  DEL = delete (MasterData also grants this)"),
@@ -627,7 +626,7 @@ namespace Nexus.Services
         // กลุ่มระบบแบบเดียวกับหน้า PERMISSION (CIMS / MASTER DATA / EDP / PRODUCTION PLAN / CHEMICAL / USER MANAGEMENT)
         private static readonly (string Group, string[] Ids)[] PermGroups =
         {
-            ("CIMS", new[] { "DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "MultiScanner", "PalletScan", "PackingCard", "MAXMINCALC", "PR", "PalletControl" }),
+            ("CIMS", new[] { "DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "PR", "PalletControl" }),
             ("MASTER DATA", new[] { "MasterData", "MD_EQUIPMENT", "MD_ZONE", "ProductControl", "LayoutSetup", "ForecastOrder", "PpSetup" }),
             ("EDP PLANNING", new[] { "EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting" }),
             ("PRODUCTION PLAN", new[] { "PpDashboard", "PpCapacity", "PP_ORDER" }),

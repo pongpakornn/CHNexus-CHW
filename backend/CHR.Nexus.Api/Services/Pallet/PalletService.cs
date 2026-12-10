@@ -67,7 +67,7 @@ public sealed class PalletService
     public static bool SourceReady => !string.IsNullOrWhiteSpace(SourceConn) && !SourceConn.Contains('<');
 
     private sealed record Src(string Code, string Type, string Cust, string Status, string Text, DateTime? Up);
-    private sealed record Cur(string PalletCode, string PalletType, string CustomerShort, string CustomerCode, string Status, string StatusText, DateTime? SourceUpdatedAt, DateTime? LocalUpdatedAt);
+    private sealed record Cur(string PalletCode, string PalletType, string CustomerShort, string CustomerCode, string Status, string StatusText, DateTime? SourceUpdatedAt);
 
     private static string T(string s, int n) { s = (s ?? "").Trim(); return s.Length > n ? s[..n] : s; }
 
@@ -132,10 +132,8 @@ public sealed class PalletService
 
             using var c = Main();
             c.Open();
-            bool master = Nexus.Helpers.DbSchema.HasPalletMaster;   // script 157 missing = old behaviour (no local-edit rule)
-            string guard = master ? "AND (t.LocalUpdatedAt IS NULL OR TRY_CONVERT(datetime2, @up, 121) > t.LocalUpdatedAt)" : "";
             var cust = c.Query<string>("SELECT CustomerCode FROM Master.Customers").ToDictionary(x => x, x => x, StringComparer.OrdinalIgnoreCase);
-            var cur = c.Query<Cur>("SELECT PalletCode, PalletType, CustomerShort, CustomerCode, Status, StatusText, SourceUpdatedAt, " + (master ? "LocalUpdatedAt" : "CAST(NULL AS datetime2) AS LocalUpdatedAt") + " FROM Pallet.Pallets")
+            var cur = c.Query<Cur>("SELECT PalletCode, PalletType, CustomerShort, CustomerCode, Status, StatusText, SourceUpdatedAt FROM Pallet.Pallets")
                 .ToDictionary(x => x.PalletCode, StringComparer.OrdinalIgnoreCase);
             int added = 0, updated = 0, same = 0;
             var change = new List<object>();
@@ -144,7 +142,6 @@ public sealed class PalletService
                 string cc = cust.TryGetValue(s.Cust, out var m) ? m : null;
                 var p = new { code = s.Code, type = s.Type, cust = s.Cust, cc, status = s.Status, text = s.Text, up = s.Up?.ToString("yyyy-MM-dd HH:mm:ss.fffffff") };   // string: a DateTime parameter is sent as datetime and loses precision
                 if (!cur.TryGetValue(s.Code, out var o)) { added++; change.Add(p); }
-                else if (!PalletScanRules.SourceWins(s.Up, o.LocalUpdatedAt)) same++;   // edited in CHR-Nexus after the source row: keep the local scan
                 else if (o.PalletType != s.Type || o.CustomerShort != s.Cust || o.CustomerCode != cc || o.Status != s.Status || o.StatusText != s.Text || o.SourceUpdatedAt != s.Up) { updated++; change.Add(p); }
                 else same++;
             }
@@ -152,8 +149,8 @@ public sealed class PalletService
             using (var tx = c.BeginTransaction())
             {
                 if (change.Count > 0)
-                    c.Execute($@"MERGE Pallet.Pallets WITH (HOLDLOCK) AS t USING (SELECT @code AS Code) AS s ON t.PalletCode = s.Code
-                                WHEN MATCHED {guard} THEN UPDATE SET PalletType = @type, CustomerShort = @cust, CustomerCode = @cc, Status = @status, StatusText = @text, SourceUpdatedAt = TRY_CONVERT(datetime2, @up, 121), SyncedAt = SYSDATETIME()
+                    c.Execute(@"MERGE Pallet.Pallets WITH (HOLDLOCK) AS t USING (SELECT @code AS Code) AS s ON t.PalletCode = s.Code
+                                WHEN MATCHED THEN UPDATE SET PalletType = @type, CustomerShort = @cust, CustomerCode = @cc, Status = @status, StatusText = @text, SourceUpdatedAt = TRY_CONVERT(datetime2, @up, 121), SyncedAt = SYSDATETIME()
                                 WHEN NOT MATCHED THEN INSERT (PalletCode, PalletType, CustomerShort, CustomerCode, Status, StatusText, SourceUpdatedAt, SyncedAt)
                                      VALUES (@code, @type, @cust, @cc, @status, @text, TRY_CONVERT(datetime2, @up, 121), SYSDATETIME());", change, tx);
                 tx.Commit();
