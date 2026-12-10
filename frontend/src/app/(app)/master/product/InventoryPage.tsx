@@ -950,12 +950,6 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                 ariaLabel="FILTER CUSTOMER"
                 placeholder="พิมพ์ค้นหา CUSTOMER"
               />
-              <MenuSelect
-                className="w-[200px]"
-                value={filter == null ? "" : String(filter)}
-                options={[...(meta.canAll ? [{ value: "", label: "ALL STOCKS" }] : []), ...meta.stocks.map((s) => ({ value: String(s.stkId), label: s.code }))]}
-                onChange={(v) => changeFilter(v ? Number(v) : null)}
-              />
               {layout?.groupBy !== "NONE" && Object.keys(groupCounts).length > 0 && (
                 <MenuSelect
                   className="w-[220px]"
