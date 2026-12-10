@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loading } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
 import { today } from "@/lib/format";
@@ -11,7 +10,8 @@ import { fromThaiLayout, hasThai, thaiLayoutFixer } from "@/lib/thaiKeyboard";
 import { ACTION_TH, Lamp, dtBoth } from "../pallet/Signal";
 import { sig } from "../pallet/types";
 import { PalletHistoryModal } from "./PalletHistoryModal";
-import { ACTION_COLOR, type Move, MoveTable, type Summary } from "./PalletMoves";
+import { ACTION_COLOR, type Move, type Summary } from "./PalletMoves";
+import { PALLET_TYPES, PalletScanTables } from "./PalletScanTables";
 
 // CHECK PALLET panel (Multi-Scanner page in pallet mode, ?view=pallet, no window): scan ANY pallet code, mode = IN / OUT / REPAIR. No stock / customer picker.
 type Mode = "IN" | "OUT" | "REPAIR";
@@ -39,6 +39,32 @@ export function PalletScanPanel({ onBack }: { onBack: () => void }) {
     histRef.current = hist;
   }, [hist]);
   const tone = ACTION_COLOR[mode];
+
+  // table filters, remembered per browser ("" = ALL)
+  const [cust, setCust] = useState("");
+  const [ptype, setPtype] = useState("");
+  const custRef = useRef("");
+  useEffect(() => {
+    try {
+      const c = localStorage.getItem("pallet-scan-customer");
+      const t = localStorage.getItem("pallet-scan-type");
+      queueMicrotask(() => {
+        if (c) {
+          setCust(c);
+          custRef.current = c;
+        }
+        if (t && PALLET_TYPES.includes(t)) setPtype(t);
+      });
+    } catch {}
+  }, []);
+  const remember = (k: string, v: string) => {
+    try {
+      if (v) localStorage.setItem(k, v);
+      else localStorage.removeItem(k);
+    } catch {}
+  };
+  const setCustomer = (v: string) => (setCust(v), (custRef.current = v), remember("pallet-scan-customer", v));
+  const setType = (v: string) => (setPtype(v), remember("pallet-scan-type", v));
 
   const loadDay = useCallback(async () => {
     try {
@@ -91,6 +117,7 @@ export function PalletScanPanel({ onBack }: { onBack: () => void }) {
           const r = await api<ScanRes>("/pallets/scan", { method: "POST", body: { code: it.code, action: it.mode } });
           setLast({ ...r, key: Date.now() });
           if (r.sameStatus) toast.show("CHECK PALLET", `${r.pallet.palletCode} มีสถานะ ${ACTION_TH[it.mode]} อยู่แล้ว (สแกนซ้ำ)`, "warn");
+          if (custRef.current && r.pallet.customer && r.pallet.customer !== custRef.current) setCustomer(r.pallet.customer); // follow the scanned pallet
           loadDay();
         } catch (e) {
           toast.show("ERROR", (e as Error).message, "error");
@@ -224,21 +251,14 @@ export function PalletScanPanel({ onBack }: { onBack: () => void }) {
             </div>
           </section>
 
-          <section className="sc-card overflow-hidden">
-            <div className="sc-tbl-head flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <h3 className="text-sm font-extrabold uppercase tracking-wide">DAILY PALLET SCAN</h3>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
-                {(["IN", "OUT", "REPAIR"] as Mode[]).map((m) => (
-                  <span key={m} className="sc-pill" style={{ "--c": ACTION_COLOR[m] } as React.CSSProperties}>
-                    <span className="sc-pill-dot" />{m} {(m === "IN" ? s?.in : m === "OUT" ? s?.out : s?.repair)?.toLocaleString() ?? 0}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="max-h-[min(420px,50dvh)] overflow-auto">
-              {day ? <MoveTable rows={day.rows} empty={<div className="py-10 text-center text-sm font-bold text-ink-soft">ยังไม่มีรายการสแกนวันนี้</div>} /> : <Loading />}
-            </div>
-          </section>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
+            {(["IN", "OUT", "REPAIR"] as Mode[]).map((m) => (
+              <span key={m} className="sc-pill" style={{ "--c": ACTION_COLOR[m] } as React.CSSProperties}>
+                <span className="sc-pill-dot" />{m} {(m === "IN" ? s?.in : m === "OUT" ? s?.out : s?.repair)?.toLocaleString() ?? 0}
+              </span>
+            ))}
+          </div>
+          <PalletScanTables day={day} customer={cust} onCustomer={setCustomer} type={ptype} onType={setType} />
         </div>
       </div>
       {hist && <PalletHistoryModal onClose={() => (setHist(false), focus())} />}

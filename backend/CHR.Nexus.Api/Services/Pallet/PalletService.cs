@@ -11,6 +11,52 @@ public sealed record PalletRow(string PalletCode, string PalletType, string Stat
 public sealed record PalletCustomer(string Customer, string Name, int Total, int InStock, int Out, int Repair, int Other, List<string> Types);
 public sealed class PalletSyncException : Exception { public PalletSyncException(string m) : base(m) { } }   // Thai message meant for the user
 public sealed record PalletSyncResult(int Added, int Updated, int Unchanged, int Total, DateTime SyncedAt);
+public sealed record PalletBoardRow(string Customer, string CustomerName, string PalletCode, string PalletType, string Status, string StatusText, DateTime? UpdatedAt, int InFreq, int OutFreq, int RepairFreq, DateTime? LastMoveAt);
+public sealed record PalletMonth(string Customer, int Month, int In, int Out, int Repair);
+
+// pure rules of the board / export (unit tested)
+public static class PalletBoardRules
+{
+    // [From, To) window: day = that date, month = 1st..end of month, year = Jan 1..Dec 31; null = unknown period
+    public static (DateTime From, DateTime To)? Window(string period, DateTime date)
+    {
+        var d = date.Date;
+        return (period ?? "").Trim().ToLowerInvariant() switch
+        {
+            "day" => (d, d.AddDays(1)),
+            "month" => (new DateTime(d.Year, d.Month, 1), new DateTime(d.Year, d.Month, 1).AddMonths(1)),
+            "year" => (new DateTime(d.Year, 1, 1), new DateTime(d.Year + 1, 1, 1)),
+            _ => null
+        };
+    }
+
+    public static string PeriodText(string period, DateTime date) => (period ?? "").Trim().ToLowerInvariant() switch
+    {
+        "day" => date.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+        "month" => date.ToString("MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+        _ => date.Year.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    };
+
+    // FREQ per pallet from grouped (PalletCode, Action, count); REGISTER (and anything else) is ignored
+    public static Dictionary<string, (int In, int Out, int Repair)> Freq(IEnumerable<(string Code, string Action, int N)> g)
+    {
+        var d = new Dictionary<string, (int In, int Out, int Repair)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (code, action, n) in g)
+        {
+            d.TryGetValue(code, out var f);
+            switch (action) { case "IN": f.In += n; break; case "OUT": f.Out += n; break; case "REPAIR": f.Repair += n; break; default: continue; }
+            d[code] = f;
+        }
+        return d;
+    }
+
+    public static (int Count, int In, int Out, int Repair) Total(IEnumerable<PalletBoardRow> rows)
+    {
+        int c = 0, i = 0, o = 0, r = 0;
+        foreach (var x in rows) { c++; i += x.InFreq; o += x.OutFreq; r += x.RepairFreq; }
+        return (c, i, o, r);
+    }
+}
 
 // pure rules (unit tested)
 public static class PalletRules
@@ -89,6 +135,57 @@ public sealed class PalletService
             g.Count(x => x.Status == "IN"), g.Count(x => x.Status == "OUT"), g.Count(x => x.Status == "REPAIR"), g.Count(x => x.Status == "OTHER"),
             g.Select(x => x.Type).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t, Comparer<string>.Create(PalletRules.NaturalCompare)).ToList()))
             .OrderBy(x => x.Customer, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // every pallet with FREQ (IN / OUT / REPAIR) from Pallet.PalletMoves inside [from, to); one grouped query, REGISTER ignored
+    public List<PalletBoardRow> Board(DateTime from, DateTime to)
+    {
+        using var c = Main();
+        var pal = c.Query<(string Cust, string Name, string Code, string Type, string Status, string Text, DateTime? Up)>(
+            @"SELECT ISNULL(NULLIF(p.CustomerShort, ''), '-') AS Cust,
+                     NULLIF(ISNULL(NULLIF(mc.CustomerNameThai, ''), mc.CustomerName), '') AS Name,
+                     p.PalletCode AS Code, ISNULL(p.PalletType, '') AS [Type], p.Status, p.StatusText AS [Text], p.SourceUpdatedAt AS Up
+              FROM Pallet.Pallets p LEFT JOIN Master.Customers mc ON mc.CustomerCode = p.CustomerCode").ToList();
+        var freq = new Dictionary<string, (int In, int Out, int Repair)>(); var last = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        if (Nexus.Helpers.DbSchema.HasPalletMaster)
+        {
+            var g = c.Query<(string Code, string Action, int N, DateTime Last)>(
+                @"SELECT PalletCode AS Code, Action, COUNT(*) AS N, MAX(MovedAt) AS [Last] FROM Pallet.PalletMoves
+                  WHERE MovedAt >= @from AND MovedAt < @to GROUP BY PalletCode, Action", new { from, to }).ToList();
+            freq = PalletBoardRules.Freq(g.Select(x => (x.Code, x.Action, x.N)));
+            foreach (var x in g) if (x.Action != "REGISTER" && (!last.TryGetValue(x.Code, out var l) || x.Last > l)) last[x.Code] = x.Last;
+        }
+        var names = pal.Where(x => x.Name != null).GroupBy(x => x.Cust, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First().Name, StringComparer.OrdinalIgnoreCase);
+        var rows = pal.Select(x =>
+        {
+            freq.TryGetValue(x.Code, out var f);
+            return new PalletBoardRow(x.Cust, names.TryGetValue(x.Cust, out var n) ? n : x.Cust, x.Code, x.Type, x.Status, x.Text, x.Up, f.In, f.Out, f.Repair, last.TryGetValue(x.Code, out var lm) ? lm : null);
+        }).ToList();
+        rows.Sort((a, b) =>
+        {
+            int r = string.Compare(a.Customer, b.Customer, StringComparison.OrdinalIgnoreCase);
+            if (r == 0) r = PalletRules.NaturalCompare(a.PalletType, b.PalletType);
+            return r != 0 ? r : PalletRules.NaturalCompare(a.PalletCode, b.PalletCode);
+        });
+        return rows;
+    }
+
+    // non-zero (customer, month) pairs of one year + years that have moves (current year always, newest first)
+    public (List<PalletMonth> Months, List<int> Years) BoardMonths(int year)
+    {
+        var years = new List<int> { DateTime.Today.Year }; var months = new List<PalletMonth>();
+        if (!Nexus.Helpers.DbSchema.HasPalletMaster) return (months, years);
+        using var c = Main();
+        years.AddRange(c.Query<int>("SELECT DISTINCT YEAR(MovedAt) FROM Pallet.PalletMoves"));
+        var from = new DateTime(year, 1, 1);
+        var g = c.Query<(string Cust, int Month, string Action, int N)>(
+            @"SELECT ISNULL(NULLIF(p.CustomerShort, ''), '-') AS Cust, MONTH(m.MovedAt) AS [Month], m.Action, COUNT(*) AS N
+              FROM Pallet.PalletMoves m JOIN Pallet.Pallets p ON p.PalletCode = m.PalletCode   -- same pallets as Board (orphan moves would skew the chart vs table)
+              WHERE m.MovedAt >= @from AND m.MovedAt < @to AND m.Action IN ('IN','OUT','REPAIR')
+              GROUP BY ISNULL(NULLIF(p.CustomerShort, ''), '-'), MONTH(m.MovedAt), m.Action", new { from, to = from.AddYears(1) });
+        foreach (var k in g.GroupBy(x => (x.Cust.ToUpperInvariant(), x.Month)))
+            months.Add(new PalletMonth(k.First().Cust, k.Key.Month, k.Where(x => x.Action == "IN").Sum(x => x.N), k.Where(x => x.Action == "OUT").Sum(x => x.N), k.Where(x => x.Action == "REPAIR").Sum(x => x.N)));
+        return (months.OrderBy(x => x.Customer, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Month).ToList(), years.Distinct().OrderByDescending(x => x).ToList());
     }
 
     public List<PalletRow> Rows(string customer)

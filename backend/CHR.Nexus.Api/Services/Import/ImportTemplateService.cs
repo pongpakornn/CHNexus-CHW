@@ -32,6 +32,7 @@ namespace Nexus.Services
             public const string PR = "PR Management";
             public const string ActivityLog = "Activity Log";
             public const string Users = "User Management";
+            public const string Pallet = "Pallet Control";
         }
 
         public static string FolderFor(string system)

@@ -16,3 +16,11 @@ export const sig = (s: string) => SIGNAL[s as PStatus] ?? SIGNAL.OTHER;
 export const STATUS_ORDER: PStatus[] = ["IN", "OUT", "REPAIR", "OTHER"];
 // flashKeys builds a CSS attribute selector: strip quotes / backslashes from keys (same helper for the data attribute and the keys)
 export const fk = (s: string) => s.replace(/["\\]/g, "_");
+
+// PALLET CONTROL board (API: /pallets/board?year=) - see PLAN-pallet-board.md
+export type PBoardRow = PRow & { customer: string; customerName: string; inFreq: number; outFreq: number; repairFreq: number; lastMoveAt: string | null };
+export type PMonth = { customer: string; month: number; in: number; out: number; repair: number };
+export type PBoard = { year: number; years: number[]; syncedAt: string | null; canSync: boolean; rows: PBoardRow[]; months: PMonth[] };
+export const bKey = (r: { customer: string; palletCode: string }) => fk(`${r.customer}|${r.palletCode}`);
+// hex copies of SIGNAL colours for SVG charts (CSS vars are not safe in SVG attributes)
+export const SIG_HEX: Record<PStatus, string> = { IN: "#16a34a", OUT: "#2563eb", REPAIR: "#f59e0b", OTHER: "#9ca3af" };
