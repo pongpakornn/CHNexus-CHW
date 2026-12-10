@@ -101,7 +101,20 @@ export function PalletScanPanel({ onBack }: { onBack: () => void }) {
       setBusy(false);
     }
   }
+  // same helpers as the Multi-Scanner box: Thai layout -> English as it arrives, label ending "piece" = done,
+  // auto-commit when the scanner stops typing (guns that send no Enter) - not while typing by hand on the phone keyboard
+  const autoT = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(autoT.current), []);
+  function onCodeChange(v: string) {
+    if (v && hasThai(v)) v = toEnglish(v);
+    setCode(v);
+    clearTimeout(autoT.current);
+    if (!v.trim() || inputRef.current?.inputMode === "text") return;
+    if (v.trimEnd().toLowerCase().endsWith("piece")) return commit(v);
+    autoT.current = setTimeout(() => commit(inputRef.current?.value ?? ""), 120);
+  }
   function commit(raw: string) {
+    clearTimeout(autoT.current);
     let c = raw.trim();
     if (!c) return;
     if (hasThai(c)) c = toEnglish(c); // scanner typed on the Thai layout
@@ -165,15 +178,22 @@ export function PalletScanPanel({ onBack }: { onBack: () => void }) {
                   autoComplete="off"
                   spellCheck={false}
                   inputMode="none"
+                  // phone: a finger tap shows the keyboard (scanner guns / auto-focus keep it hidden)
+                  onPointerDown={(e) => {
+                    if (e.pointerType === "touch") e.currentTarget.inputMode = "text";
+                  }}
                   placeholder={busy ? "กำลังบันทึก..." : "ยิงบาร์โค้ด / QR พาเลทที่นี่"}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) => onCodeChange(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === "Tab") {
                       e.preventDefault();
                       commit(e.currentTarget.value);
                     }
                   }}
-                  onBlur={() => lock && setTimeout(() => !histRef.current && document.activeElement === document.body && inputRef.current?.focus({ preventScroll: true }), 60)}
+                  onBlur={(e) => {
+                    e.currentTarget.inputMode = "none";
+                    if (lock) setTimeout(() => !histRef.current && document.activeElement === document.body && inputRef.current?.focus({ preventScroll: true }), 60);
+                  }}
                   className="sc-scan-input"
                 />
                 <span className="sc-ready"><span className="sc-dot" />{busy ? "SAVING" : "READY"}</span>
