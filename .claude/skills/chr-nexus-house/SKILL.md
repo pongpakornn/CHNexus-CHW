@@ -129,5 +129,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - Every successful POST publishes a live topic (LivePublishMiddleware) -> the page's own reload can race the reply of the action that caused it. When a reload sends client state (modes), ignore replies sent with older state and update the ref before setState.
 
+- Views that show a derived amount in QTY/STOCK (STORE-OUTS SENT/READY) must save edits from the real row; the API writes QTY only when QTY itself changed (a MAX edit once overwrote stock with the view amount).
+- Thai-layout scanner input: convert with `thaiLayoutFixer` (whole raw text once a Thai char shows, incl. 2->'/' 3->'-'); per-change `toEnglish` lost digits 2/3.
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
