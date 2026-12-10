@@ -127,5 +127,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - Label / QR print modals: STYLE select next to FORMAT = PACKING (Pick List card family, `pk-card is-<kind>` + CH logo from `LOGOS`) or SYSTEM (server A4 QR sheet `ExportService.GenerateQrListPdf`, code only). `fitTexts` clears inline font-size on `.pk-v` -> size big values with a CSS class, not inline style.
 
+- Every successful POST publishes a live topic (LivePublishMiddleware) -> the page's own reload can race the reply of the action that caused it. When a reload sends client state (modes), ignore replies sent with older state and update the ref before setState.
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
