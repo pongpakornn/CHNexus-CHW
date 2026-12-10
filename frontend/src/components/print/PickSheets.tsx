@@ -9,7 +9,7 @@ export type CardOpts = { s?: number; qrMm?: number; logoMm?: number; a4?: boolea
 export type SheetProps<T> = { items: T[]; layout: Layout; keyOf: (c: T) => string; card: (c: T, o: CardOpts) => React.ReactNode; foot: string };
 
 // 🖨 รูปแบบพิมพ์ (หน้าต่าง SELECT PRINTER ของ WPF): A4 หลายใบต่อแผ่น (cols × rows) หรือฉลาก 62 × 40 mm (Brother QL-800)
-export type Layout = "A4-4" | "A4-6" | "A4-8" | "A4-28" | "A4-10" | "A4-12" | "A4-14" | "A4-21" | "LABEL";
+export type Layout = "A4-4" | "A4-6" | "A4-8" | "A4-28" | "A4-40" | "A4-10" | "A4-12" | "A4-14" | "A4-21" | "LABEL";
 export const LAYOUTS: { key: Layout; title: string; hint: string; cols: number; rows: number }[] = [
   { key: "A4-10", title: "10 / PAGE", hint: "2 × 5 • large", cols: 2, rows: 5 },
   { key: "A4-12", title: "12 / PAGE", hint: "2 × 6 • medium", cols: 2, rows: 6 },
@@ -24,9 +24,14 @@ export const BIG_LAYOUTS: typeof LAYOUTS = [
   { key: "A4-8", title: "8 / PAGE", hint: "2 × 4 • medium", cols: 2, rows: 4 },
   { key: "A4-28", title: "28 / PAGE", hint: "4 × 7 • small card", cols: 4, rows: 7 },
 ];
-const findLayout = (k: Layout) => [...LAYOUTS, ...BIG_LAYOUTS].find((l) => l.key === k)!;
+// Extra small A4 sheets for Pallet QR only (4 or 5 labels per row)
+export const SMALL_LAYOUTS: typeof LAYOUTS = [
+  BIG_LAYOUTS[3],
+  { key: "A4-40", title: "40 / PAGE", hint: "5 × 8 • mini", cols: 5, rows: 8 },
+];
+const findLayout = (k: Layout) => [...LAYOUTS, ...BIG_LAYOUTS, ...SMALL_LAYOUTS].find((l) => l.key === k)!;
 // ขนาดการ์ด A4 ตามจำนวนใบต่อแผ่น (PackingCardPrintService.CardSizes): s = ตัวคูณขนาดตัวอักษร / QR mm / โลโก้ mm
-export const sizes = (cols: number, rows: number) => (cols >= 4 ? { s: 0.46, qr: 11, logo: 4.8 } : rows <= 3 ? { s: 1.25, qr: 34, logo: 12 } : rows === 4 ? { s: 1.05, qr: 30, logo: 10.5 } : cols >= 3 ? { s: 0.56, qr: 13, logo: 6 } : rows >= 7 ? { s: 0.58, qr: 13.5, logo: 6.2 } : rows === 6 ? { s: 0.72, qr: 16, logo: 7.4 } : { s: 0.82, qr: 19, logo: 8.8 });
+export const sizes = (cols: number, rows: number) => (cols >= 5 ? { s: 0.38, qr: 9, logo: 4 } : cols >= 4 ? { s: 0.46, qr: 11, logo: 4.8 } : rows <= 3 ? { s: 1.25, qr: 34, logo: 12 } : rows === 4 ? { s: 1.05, qr: 30, logo: 10.5 } : cols >= 3 ? { s: 0.56, qr: 13, logo: 6 } : rows >= 7 ? { s: 0.58, qr: 13.5, logo: 6.2 } : rows === 6 ? { s: 0.72, qr: 16, logo: 7.4 } : { s: 0.82, qr: 19, logo: 8.8 });
 
 // ข้อความยาวเกินช่อง = ย่อตัวอักษรทีละนิดจนครบ (เล็กสุด 55%) แบบ FitA4Texts ของ WPF - ไม่ตัด "..."
 export function fitTexts(root: HTMLElement | null) {
