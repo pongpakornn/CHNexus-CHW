@@ -120,6 +120,7 @@ export const CIMS: SystemDef = {
     { href: "/cims/dashboard", label: "Dashboard", title: "DASHBOARD", icon: "/icons/Dashboard.png", can: "dashboard" },
     { href: "/cims/stock-intel", label: "Stock Intelligence", title: "CIMS • STOCK INTELLIGENCE", icon: "/icons/DashboardChart.png", can: "stockIntel" },
     { href: "/cims/store", label: "Store ( Max - Min )", title: "STORE ( MAX - MIN )", icon: "/icons/StoreMaxMin.png", can: "store" },
+    { href: "/cims/pallet", label: "Pallet Control", title: "PALLET CONTROL", icon: "/icons/StoreMaxMin.png", can: "palletControl" },
     { href: "/cims/scanner", label: "Multi-Scanner", title: "MULTI-SCANNER", icon: "/icons/MultiScanner.png", can: "scanner" },
     { href: "/cims/pick-list", label: "Pick List ERP", title: "PICK LIST (ERP)", icon: "/icons/PickList.png", can: "pickList" },
     { href: "/cims/max-min", label: "Max-Min Calculator", title: "MAX-MIN CALCULATOR", icon: "/icons/CalculatorMxMn.png", can: "maxMinCalc" },

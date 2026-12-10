@@ -36,6 +36,8 @@ if (mainDb.ConnectRetryCount <= 1) { mainDb.ConnectRetryCount = 3; mainDb.Connec
 if (string.IsNullOrEmpty(mainDb.ApplicationName) || mainDb.ApplicationName == "Core Microsoft SqlClient Data Provider") mainDb.ApplicationName = "CHR-Nexus";
 if (!string.IsNullOrEmpty(mainConn)) mainConn = mainDb.ConnectionString;
 GlobalConfig.Init(mainConn, erpConn);
+// PalletDB (192.168.10.2) = read-only source for PALLET CONTROL; missing = sync returns a Thai message, app still starts
+Nexus.Services.PalletService.SourceConn = builder.Configuration.GetConnectionString("Pallet");
 Storage.Init(builder.Configuration["Storage:Root"] ?? Path.Combine(builder.Environment.ContentRootPath, "..", "..", "storage"),
              builder.Configuration.GetSection("Storage:DirectExcelRoots").Get<string[]>(),
              builder.Configuration["Storage:ImageFallback:Stock"],

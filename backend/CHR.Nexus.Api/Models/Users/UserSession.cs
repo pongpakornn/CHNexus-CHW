@@ -129,6 +129,10 @@ namespace Nexus.Models
         public bool CanViewLgDelivery => P("LG_DELIVERY", p => p.CanView);
         public bool CanAddLgDelivery => CanViewLgDelivery && P("LG_DELIVERY", p => p.CanAdd);
 
+        // CIMS › PALLET CONTROL (schema Pallet, script 156) - PalletControl : VIEW = open / dashboard / list · EDIT = SYNC from PalletDB
+        public bool CanViewPallet => P("PalletControl", p => p.CanView);
+        public bool CanEditPallet => CanViewPallet && P("PalletControl", p => p.CanEdit);
+
         // MANUFACTURING › KANBAN CONTROL (schema Kanban, script 72) - MFG_KANBAN
         //   VIEW = dashboard + pages · ADD = set kanban / add scan / receive / order · EDIT = edit kanban / set flow / target + auto · DEL = delete kanban / scan / order / return
         public bool CanViewKanban => P("MFG_KANBAN", p => p.CanView);
