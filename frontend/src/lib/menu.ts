@@ -103,6 +103,8 @@ export const MASTER_ITEM: MenuItem = {
     { href: "/master/bom", label: "Product Structure (BOM)", title: "MASTER DATA • PRODUCT STRUCTURE (BOM)", icon: "/icons/ProductControl.png", can: "ppSetup" },
     // PROBLEM CHECK LIST (MFG_PROBLEMS, นนท์ 2026-12-06): reasons are set up here, หน้างาน reads them
     { href: "/master/problems", label: "Problem Check List", title: "MASTER DATA • PROBLEM CHECK LIST", icon: "/icons/registration.png", can: "mfgProblems" },
+    // PALLET MASTER (returnable pallets from CheckPallet): rights = PALLET CONTROL
+    { href: "/master/pallets", label: "Pallet Master", title: "MASTER DATA • PALLET MASTER", icon: "/icons/StoreMaxMin.png", can: "palletControl", caption: "Pallet" },
   ],
 };
 

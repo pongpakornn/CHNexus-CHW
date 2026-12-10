@@ -90,7 +90,8 @@ function looksIncomplete(raw: string, formats: ScanFormat[]) {
   return withDelim.some((f) => split(f).length < f.minFields);
 }
 
-export default function ScannerPage() {
+// paused = CHECK PALLET view is shown (ScannerSwitch keeps this page mounted but hidden): its global scan-capture handlers must stay off
+export default function ScannerPage({ paused = false, onPallet }: { paused?: boolean; onPallet?: () => void } = {}) {
   const toast = useToast();
   const [ctx, setCtx] = useState<ScannerContext | null>(null);
   const [today, setToday] = useState<Today | null>(null);
@@ -182,7 +183,7 @@ export default function ScannerPage() {
       return !v;
     });
   useEffect(() => {
-    if (!lockScan) return;
+    if (!lockScan || paused) return;
     const editable = (el: Element | null) =>
       !!el && el !== inputRef.current && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el as HTMLElement).isContentEditable);
     // มีหน้าต่าง / ป๊อปอัพเปิดอยู่ = ปล่อยให้ใช้งานหน้าต่างนั้น
@@ -220,7 +221,7 @@ export default function ScannerPage() {
       inp?.removeEventListener("blur", out);
       clearInterval(t);
     };
-  }, [lockScan]);
+  }, [lockScan, paused]);
 
   // ---------------------------------------------------------------- โหลดข้อมูล
   const loadContext = useCallback(async (m?: Modes) => {
@@ -282,6 +283,7 @@ export default function ScannerPage() {
 
   // 🎯 ตัวอักษรที่ยิงเข้ามาตอนโฟกัสไม่อยู่ในช่องพิมพ์ใด ๆ -> ส่งเข้าช่องสแกน (ป้ายไม่ขาดหัว)
   useEffect(() => {
+    if (paused) return;
     const k = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
       const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
@@ -291,7 +293,7 @@ export default function ScannerPage() {
     };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
-  }, []);
+  }, [paused]);
 
   // ---------------------------------------------------------------- สแกน
   function handle(r: ScanResult, p: Pending) {
@@ -553,6 +555,11 @@ export default function ScannerPage() {
             <ToolBtn color="var(--info)" icon="history" onClick={() => setShowHistory(true)} disabled={notAssigned}>
               HISTORY
             </ToolBtn>
+            {onPallet && (
+              <ToolBtn color="var(--teal)" icon="adjust" onClick={onPallet}>
+                CHECK PALLET
+              </ToolBtn>
+            )}
             {ctx.buttons.display && (
               <ToolBtn color="var(--accent)" icon="display" onClick={() => setShowDisplay(true)} disabled={notAssigned}>
                 DISPLAY
