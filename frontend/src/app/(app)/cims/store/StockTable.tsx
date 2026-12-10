@@ -426,6 +426,17 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       return { ...p, qty: String(n), stockPcs: n.toLocaleString(), stockBox: pack > 0 ? (Math.round((n / pack) * 100) / 100).toLocaleString() : "0" };
     });
   }, [rows, selfView, flowView]);
+  // one-stock flow: items per view on the switch (every row is listed in every view, so count from the same rows; live patches recount)
+  const flowCounts = useMemo(() => {
+    if (!meta?.stock?.isSelfFlow || !rows) return undefined;
+    const c = { WAIT: 0, SENT: 0, READY: 0 } as Record<FlowView, number>;
+    for (const p of rows) {
+      if ((Number(p.qty) || 0) > 0) c.WAIT++;
+      if ((Number(p.flowSent) || 0) > 0) c.SENT++;
+      if ((Number(p.flowDone) || 0) > 0) c.READY++;
+    }
+    return c;
+  }, [rows, meta?.stock?.isSelfFlow]);
   const pageRows = useMemo(() => viewRows?.slice(curPage * PAGE, (curPage + 1) * PAGE) ?? null, [viewRows, curPage]);
   // เปลี่ยนหน้า: ขึ้นบนสุดของตาราง + แถวทยอยเลื่อนเข้า
   const goPage = useCallback((n: number) => {
@@ -1112,7 +1123,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
 
       {isFlowFirst && (
         <div className="-mb-1 flex justify-end">
-          <FlowViewSwitch self={!!mStock?.isSelfFlow} value={flowView} onChange={(v) => (setFlowView(v), setFlip((n) => n + 1))} />
+          <FlowViewSwitch self={!!mStock?.isSelfFlow} counts={flowCounts} value={flowView} onChange={(v) => (setFlowView(v), setFlip((n) => n + 1))} />
         </div>
       )}
       <div ref={wrapRef} className={flip ? `flow-flip-${flip % 2}` : ""}>

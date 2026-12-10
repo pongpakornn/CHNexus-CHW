@@ -17,7 +17,7 @@ function Switch() {
   return (
     <>
       <div className={pallet ? "hidden" : "contents"}>
-        <ScannerPage paused={pallet} onPallet={allowed ? () => router.push(`${path}?view=pallet`) : undefined} />
+        <ScannerPage paused={pallet} onPallet={allowed ? () => router.push(`${path}?view=pallet`) : undefined} readyOut={!!(me?.can.scanner && me?.can.readyOut)} />
       </div>
       {pallet && <PalletScanPanel onBack={() => router.push(path)} />}
     </>
