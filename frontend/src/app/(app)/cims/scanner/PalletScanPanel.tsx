@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { today } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { mergeByKey } from "@/lib/liveRows";
-import { hasThai, toEnglish } from "@/lib/thaiKeyboard";
+import { fromThaiLayout, hasThai, thaiLayoutFixer } from "@/lib/thaiKeyboard";
 import { ACTION_TH, Lamp, dtBoth } from "../pallet/Signal";
 import { sig } from "../pallet/types";
 import { PalletHistoryModal } from "./PalletHistoryModal";
@@ -105,8 +105,9 @@ export function PalletScanPanel({ onBack }: { onBack: () => void }) {
   // auto-commit when the scanner stops typing (guns that send no Enter) - not while typing by hand on the phone keyboard
   const autoT = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(autoT.current), []);
+  const fixLayout = useRef(thaiLayoutFixer());
   function onCodeChange(v: string) {
-    if (v && hasThai(v)) v = toEnglish(v);
+    v = fixLayout.current(v);
     setCode(v);
     clearTimeout(autoT.current);
     if (!v.trim() || inputRef.current?.inputMode === "text") return;
@@ -117,7 +118,7 @@ export function PalletScanPanel({ onBack }: { onBack: () => void }) {
     clearTimeout(autoT.current);
     let c = raw.trim();
     if (!c) return;
-    if (hasThai(c)) c = toEnglish(c); // scanner typed on the Thai layout
+    if (hasThai(c)) c = fromThaiLayout(c); // scanner typed on the Thai layout
     queue.current.push({ code: c, mode });
     setCode("");
     if (lock) focus();
