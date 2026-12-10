@@ -417,16 +417,16 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   }, [pages, curPage]);
   // one-stock flow (STORE-OUTS): every product stays listed; SENT / READY views show their own quantity in the QTY column (read-only)
   const selfView = !!meta?.stock?.isSelfFlow && flowView !== "WAIT";
-  const pageRows = useMemo(() => {
-    const cut = rows?.slice(curPage * PAGE, (curPage + 1) * PAGE) ?? null;
-    if (!selfView || !cut) return cut;
-    // the view's own amount goes to QTY and to STOCK (PCS) / (BOX) too - STORE-OUTS hides QTY, so the cards / table showed the real stock (0)
-    return cut.map((p) => {
+  // the view's own amount goes to QTY and to STOCK (PCS) / (BOX) too - STORE-OUTS hides QTY, so the cards / table showed the real stock (0)
+  const viewRows = useMemo(() => {
+    if (!selfView || !rows) return rows;
+    return rows.map((p) => {
       const n = Number((flowView === "SENT" ? p.flowSent : p.flowDone) ?? 0) || 0;
       const pack = Number(p.packSize) || 0;
       return { ...p, qty: String(n), stockPcs: n.toLocaleString(), stockBox: pack > 0 ? (Math.round((n / pack) * 100) / 100).toLocaleString() : "0" };
     });
-  }, [rows, curPage, selfView, flowView]);
+  }, [rows, selfView, flowView]);
+  const pageRows = useMemo(() => viewRows?.slice(curPage * PAGE, (curPage + 1) * PAGE) ?? null, [viewRows, curPage]);
   // เปลี่ยนหน้า: ขึ้นบนสุดของตาราง + แถวทยอยเลื่อนเข้า
   const goPage = useCallback((n: number) => {
     setPage(n);
@@ -1093,7 +1093,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
 
       {cards && rows && rows.length > 0 && (
         <div className={`swap-${swap}`}>
-          <ShowCards rows={rows} stock={s} speed={speed} />
+          <ShowCards rows={viewRows ?? rows} stock={s} speed={speed} />
         </div>
       )}
 
