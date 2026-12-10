@@ -1,0 +1,65 @@
+# Phase 1: Docker on the dev PC (192.168.5.94, no pm2, no SQL Server); DB CHR-Nexus-Test on 192.168.10.56 over LAN.
+# 192.168.10.56 is production (pm2 web 3003 / api 5004). Ports 3200/5280 do not collide with
+# pm2 production or the test instance (3100/5180).
+# Usage: copy .env.example to .env, fill it, then: docker compose up -d --build
+# No SMB share: every file the API reads/writes lives in the named volume `chr_data` (mounted at /data, writable).
+
+x-api-env: &api-env
+  ASPNETCORE_ENVIRONMENT: Test            # reuses appsettings.Test.json; no *.Local.json in the image
+  ASPNETCORE_URLS: http://+:8080
+  TZ: Asia/Bangkok
+  XDG_DATA_HOME: /data/xdg                # UiPrefs.cs:13 (LocalApplicationData) -> writable volume
+  ConnectionStrings__Main: ${CONNECTIONSTRINGS_MAIN:?set in .env}
+  Jwt__Key: ${JWT_KEY:?set in .env}
+  Jwt__CookieName: chr_token_docker       # appsettings.Test.json uses chr_token_test = same cookie as the 3100 instance (cookies are per host, not port)
+  StorePc__Database: ${STOREPC_DATABASE:-StorePC-Test}
+  Cors__Origins__0: ${CORS_ORIGIN_0:-http://localhost:3200}
+  Cors__Origins__1: ${CORS_ORIGIN_1:-http://192.168.5.94:3200}
+  # --- every filesystem key (appsettings.json + appsettings.Test.json) ---
+  Storage__Root: /data/storage
+  Storage__ImagesRoot: /data/images
+  # "" = fallback disabled. Must be set explicitly (else appsettings.json UNC defaults apply) and must be quoted ""
+  # (a bare key passes through from the host env). Storage.Init drops IsNullOrWhiteSpace values.
+  Storage__ImageFallback__Stock: ""
+  Storage__ImageFallback__Legacy: ""
+  Storage__ImageFallback__StorePc: ""
+  Storage__ChatFiles: /data/Chat/Files
+  Storage__ChatImages: /data/Chat/Images
+  Storage__Signatures: /data/Signatures
+  # Storage__DirectExcelRoots stays [] from appsettings.Test.json (env cannot express an empty array)
+
+services:
+  api:
+    build: ./backend
+    image: chr-nexus-api:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    environment: *api-env
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:5280:8080"             # localhost only: health check; scanners/users go through web /api proxy
+      - "3200:3000"                       # web's port, published here because web shares this network namespace
+    volumes:
+      - chr_data:/data
+    # No healthcheck: the aspnet runtime image has no curl/wget. Check by hand: GET http://localhost:5280/api/health
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        API_URL: http://localhost:8080    # baked into Next rewrites at build time; same namespace as api
+    image: chr-nexus-web:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    # Shares api's network namespace so the API sees the Next proxy as loopback and trusts X-Forwarded-For
+    # (Infrastructure/Security.cs:18) = same as pm2. Without it every user has the web container's IP
+    # and one LoginGuard lockout hits everyone. No `ports:` allowed here; they are on api.
+    network_mode: "service:api"
+    environment:
+      TZ: Asia/Bangkok
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on:
+      - api
+
+volumes:
+  chr_data:

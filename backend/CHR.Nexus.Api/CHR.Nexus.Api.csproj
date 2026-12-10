@@ -10,6 +10,8 @@
   <ItemGroup>
     <!-- โลโก้ CHR สำหรับเอกสาร Excel (MIN REPORT : FM-EN-04-22) -->
     <EmbeddedResource Include="Assets\ch-logo.png" LogicalName="CHR.Logo.png" />
+    <!-- Thai PDF font (Sarabun, OFL) for Linux where Windows fonts do not exist -->
+    <None Include="Fonts\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />

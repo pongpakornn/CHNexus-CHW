@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+publish/
+_publish-new/
+**/appsettings.*.Local.json
+**/appsettings.Local.json
+**/appsettings.Development.json
+*.user
+.vs/
+.vs
+secrets
+**/secrets
+**/.env*

@@ -45,7 +45,7 @@ public sealed class ImagesController : ControllerBase
         if (path == null) return NotFound();
         string full = Path.GetFullPath(path);
         bool allowed = new[] { ImagePaths.StockRoot, ImagePaths.LegacyRoot, ImagePaths.StorePcRoot }
-            .Any(root => full.StartsWith(Path.GetFullPath(root).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+            .Any(root => full.StartsWith(Storage.Prefix(Path.GetFullPath(root)), StringComparison.OrdinalIgnoreCase));
         return allowed ? Send(ImageCacheHelper.Readable(full)) : NotFound();
     }
 

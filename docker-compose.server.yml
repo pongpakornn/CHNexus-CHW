@@ -1,0 +1,63 @@
+# Phase 2 (server): same as docker-compose.yml but pulls prebuilt images loaded with `docker load`. No build:, no source.
+# Needs next to it: .env (IMAGE_TAG set, see .env.example). Run scripts/docker-load-run.ps1 or:
+#   docker load -i chr-nexus-<tag>.tar.gz ; docker compose -f docker-compose.server.yml up -d
+# Set CORS_ORIGIN_0/1 (the target's own URLs) and STOREPC_DATABASE in .env before first start.
+# TODAY this file runs ASPNETCORE_ENVIRONMENT=Test: StorePC writes go to StorePc:Database (STOREPC_DATABASE)
+# and appsettings.*.Local.json is not loaded. Switching to Production needs the Storage overrides listed below.
+# The web image has API_URL baked in at build (http://localhost:8080, web shares api's network), so the service name `api` must stay.
+
+x-api-env: &api-env
+  # Production would stop loading appsettings.Test.json, so appsettings.json defaults (UNC paths, prod DB names)
+  # apply to every Storage key NOT overridden here. No SMB share: all files live in chr_data (/data). Override ALL of: Storage__Root, Storage__ImagesRoot,
+  # Storage__ImageFallback__Stock, __Legacy, __StorePc, Storage__ChatFiles, Storage__ChatImages, Storage__Signatures,
+  # Storage__DirectExcelRoots (Test sets it to []; env cannot express an empty array), plus StorePc__Database,
+  # Jwt__CookieName and Cors__Origins__*. Verify against appsettings.json before switching.
+  ASPNETCORE_ENVIRONMENT: Test
+  ASPNETCORE_URLS: http://+:8080
+  TZ: Asia/Bangkok
+  XDG_DATA_HOME: /data/xdg
+  ConnectionStrings__Main: ${CONNECTIONSTRINGS_MAIN:?set in .env}
+  Jwt__Key: ${JWT_KEY:?set in .env}
+  Jwt__CookieName: chr_token_docker
+  StorePc__Database: ${STOREPC_DATABASE:-StorePC-Test}
+  Cors__Origins__0: ${CORS_ORIGIN_0:?set in .env}
+  Cors__Origins__1: ${CORS_ORIGIN_1:?set in .env}
+  Storage__Root: /data/storage
+  Storage__ImagesRoot: /data/images
+  # "" = fallback disabled. Must be set explicitly (else appsettings.json UNC defaults apply) and must be quoted ""
+  # (a bare key passes through from the host env). Storage.Init drops IsNullOrWhiteSpace values.
+  Storage__ImageFallback__Stock: ""
+  Storage__ImageFallback__Legacy: ""
+  Storage__ImageFallback__StorePc: ""
+  Storage__ChatFiles: /data/Chat/Files
+  Storage__ChatImages: /data/Chat/Images
+  Storage__Signatures: /data/Signatures
+
+services:
+  api:
+    image: chr-nexus-api:${IMAGE_TAG:?set IMAGE_TAG in .env}
+    restart: unless-stopped
+    environment: *api-env
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:5280:8080"             # localhost only; users/scanners go through web /api proxy
+      - "3200:3000"                       # web's port, published here because web shares this network namespace
+    volumes:
+      - chr_data:/data
+
+  web:
+    image: chr-nexus-web:${IMAGE_TAG:?set IMAGE_TAG in .env}
+    restart: unless-stopped
+    # Shares api's network namespace so the API sees the Next proxy as loopback and trusts X-Forwarded-For
+    # (Infrastructure/Security.cs:18) = same as pm2. Without it one LoginGuard lockout hits every user.
+    network_mode: "service:api"
+    environment:
+      TZ: Asia/Bangkok
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on:
+      - api
+
+volumes:
+  chr_data:
