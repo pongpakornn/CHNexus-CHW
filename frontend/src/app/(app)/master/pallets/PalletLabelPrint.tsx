@@ -226,7 +226,7 @@ function SystemPreview({ items }: { items: LabelPallet[] }) {
   );
 }
 
-// PACKING card: left = logo · divider · CUSTOMER · TYPE · PALLET CODE (big) · QR right
+// PACKING card (นนท์'s layout): left = logo · divider · Customer · Type · Pallet Code · QR right, full card height
 function LabelCard({ c, fmt, s, qrMm, logoMm, a4, label }: { c: LabelPallet; fmt: Fmt } & CardOpts) {
   const style = { ...(s ? { "--s": s } : {}), ...(qrMm ? { "--qr": `${qrMm}mm` } : {}), ...(logoMm ? { "--logo": `${logoMm}mm` } : {}) } as React.CSSProperties;
   const lg = LOGOS[0];
@@ -246,7 +246,7 @@ function LabelCard({ c, fmt, s, qrMm, logoMm, a4, label }: { c: LabelPallet; fmt
       <div className="pk-div" />
       <div className="pk-row">{f("Customer", c.customer)}</div>
       <div className="pk-row">{f("Type", c.palletType)}</div>
-      <div className="pk-row pk-code">{f("", c.palletCode)}</div>
+      <div className="pk-row pk-code">{f("Pallet Code", c.palletCode)}</div>
     </div>
   );
 }
