@@ -121,5 +121,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - Long dashboard lists: bar kit (stock-intel/IntelCharts) takes opt-in `max` = rows before inner scroll (same wrapper tree always, fade from-surface, role=region); นนท์ wants ~5 rows visible, compact ~40px rows, cards sized to content (grid items-start), popup/table headers = house DarkGray sticky TH.
 
+- Whole PANTA master coils (not slit) keep the PANTA code in STORE-MAT: a part is "in STORE-MAT" only via Parts.IsShowInMaster (MAT is the IsMain stock, no PartStocks). Penta LabelName with grade digits glued to the size (20/20 1.6x) never matches by name -> clear it (re-run 155 after IMPORT PENTA).
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
