@@ -11,11 +11,46 @@ namespace CHR.Nexus.Api.Web;
 //   5) RequestLimit    : จำกัดจำนวนคำขอต่อเครื่อง (กันยิงถล่ม API) - long-poll เรียลไทม์ไม่นับ
 public static class ClientIp
 {
-    // API อยู่หลัง Next (proxy เครื่องเดียวกัน) -> IP จริงอยู่ใน X-Forwarded-For (เชื่อเฉพาะเมื่อมาจาก loopback)
+    private static IPNetwork[] _trusted = Array.Empty<IPNetwork>();
+
+    /// <summary>Config Proxy:TrustedNetworks (CIDR or single IP) = extra proxies trusted besides loopback. Bad entries are ignored (fail closed); returns one warning per ignored entry.</summary>
+    public static List<string> InitTrusted(string[] entries)
+    {
+        var warnings = new List<string>();
+        var nets = new List<IPNetwork>();
+        foreach (var raw in entries ?? Array.Empty<string>())
+        {
+            var s = raw?.Trim();
+            if (string.IsNullOrEmpty(s)) continue;
+            if (!s.Contains('/') && IPAddress.TryParse(s, out var a))
+            {
+                a = Norm(a);
+                s = $"{a}/{(a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128)}";
+            }
+            if (!IPNetwork.TryParse(s, out var net)) { warnings.Add($"Proxy:TrustedNetworks entry ignored (invalid): '{raw.Trim()}'"); continue; }
+            if (net.PrefixLength == 0) { warnings.Add($"Proxy:TrustedNetworks entry ignored (trusts everyone): '{s}'"); continue; }
+            nets.Add(net);
+        }
+        _trusted = nets.ToArray();
+        return warnings;
+    }
+
+    private static IPAddress Norm(IPAddress ip) => ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+
+    public static bool IsTrustedProxy(IPAddress ip)
+    {
+        if (ip == null) return false;
+        if (IPAddress.IsLoopback(ip)) return true;
+        var n = Norm(ip);
+        foreach (var net in _trusted) if (net.Contains(n)) return true;
+        return false;
+    }
+
+    // API อยู่หลัง Next (proxy) -> IP จริงอยู่ใน X-Forwarded-For (เชื่อเฉพาะเมื่อมาจาก loopback หรือ Proxy:TrustedNetworks)
     public static string Of(HttpContext ctx)
     {
         var ip = ctx.Connection.RemoteIpAddress;
-        if (ip != null && IPAddress.IsLoopback(ip))
+        if (IsTrustedProxy(ip))
         {
             // shortcut: first entry as before (proxy chain on .56 unverified; LastForwarded is safer once the chain is confirmed)
             string xff = ctx.Request.Headers["X-Forwarded-For"].ToString();
@@ -81,7 +116,7 @@ public sealed class SecurityMiddleware
         if (unsafeMethod && req.Path.StartsWithSegments("/api") && req.Headers.Origin.Count > 0)
         {
             var rip = ctx.Connection.RemoteIpAddress;
-            string fwd = rip != null && IPAddress.IsLoopback(rip) ? req.Headers["X-Forwarded-Host"].ToString() : null;
+            string fwd = ClientIp.IsTrustedProxy(rip) ? req.Headers["X-Forwarded-Host"].ToString() : null;
             var allowed = ctx.RequestServices.GetService<IConfiguration>()?.GetSection("Cors:Origins").Get<string[]>();
             // shortcut: log-only until production shows no false positives (proxy host / Cors:Origins), then block with 403
             if (!ClientIp.OriginOk(req.Headers.Origin.ToString(), req.Host.Value, fwd, allowed))

@@ -55,6 +55,8 @@ Storage.Init(builder.Configuration["Storage:Root"] ?? Path.Combine(builder.Envir
 CHR.Nexus.Api.Web.ChatFiles.Init(builder.Configuration["Storage:ChatFiles"], builder.Configuration["Storage:ChatImages"]);
 // ✍ ลายเซ็นผู้ใช้ (<UserID>-Signature.png) - ไม่ตั้ง = \\192.168.10.56\ProgramCHR\11. CHR Nexus\2. CHR Nexus - Signature
 Nexus.Services.SignatureStore.Init(builder.Configuration["Storage:Signatures"]);
+// 🔁 Extra trusted proxies (Docker web container) besides loopback; not set = loopback only. Warnings logged once after build.
+var proxyWarnings = CHR.Nexus.Api.Web.ClientIp.InitTrusted(builder.Configuration.GetSection("Proxy:TrustedNetworks").Get<string[]>());
 
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
 if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
@@ -116,6 +118,7 @@ LoginGuard.Canonical = uid =>
     return cmd.ExecuteScalar() as string;
 };
 CHR.Nexus.Api.Web.DropWarn.Logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("LogDrop");
+foreach (var w in proxyWarnings) app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Proxy").LogWarning("{Warning}", w);
 
 app.UseMiddleware<SecurityMiddleware>(); // 🛡 Security headers · กันคำขอบันทึกจากเว็บภายนอก (CSRF) · จำกัดคำขอต่อเครื่อง
 app.UseMiddleware<ClientContextMiddleware>();

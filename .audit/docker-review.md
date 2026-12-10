@@ -33,3 +33,26 @@ Lessons applied: L1 (file:line copied from Read/grep output), L2 (report written
 Verdict: OK to commit. Blocker resolved: `.env*` ignored, `.env.example` tracked (check-ignore exit 1; status lists only .env.example). `docker compose config --quiet` exit 0 (both compose files). No SHARE_ / /mnt/share / api:8080 leftovers in scoped files. PLAN.md matches build.
 Nits (not blockers): docs/docker.md:79 says only CORS_ORIGIN_0 is mandatory but docker-compose.server.yml requires CORS_ORIGIN_0 and _1. .env.example sets CORS_ORIGIN_0=http://SERVER_HOST:3200 placeholder, which overrides the phase-1 default if copied unedited (cookie/CORS fails on dev PC).
 Not checked: .env contents, real docker build/run, volume name chr-nexus_chr_data actual value.
+
+## Review 3 — trusted proxy + nginx (2026-12-10)
+Verdict: OK to commit. No blockers.
+Checked: Security.cs IsTrustedProxy/InitTrusted (IPNetwork net10 TryParse, bad entry and /0 refused = fail closed, v4-mapped normalised), AuthController.cs:85, Security.cs:119 Origin fwd host, Program.cs InitTrusted (config unset -> empty list -> loopback only = pm2 unchanged), ProxyTrustTests (static state reset per test; SecurityTests.cs does not touch trusted list so no cross-class race), both compose files, build/load scripts, nginx conf, docs headings (10 headings intact, no corruption).
+Consistency: proxy service present in docker-compose.yml:68 and docker-compose.server.yml:67; nginx:alpine pulled and saved in tar (docker-build-save.ps1:15,26); conf path checked on server (docker-load-run.ps1:11) and listed in copy hint; API_URL http://api:8080 in Dockerfile:9 / compose / script. No network_mode / 3200:3000 / localhost:8080 left in code, compose, scripts, docs.
+nginx: body 64m > largest RequestSizeLimit 60_000_000. Long-poll 20 s (LiveBus.cs:10) < 60 s timeout; location /api/live/ inherits server proxy_set_header (no override there). XFF overwritten, X-Real-IP cleared.
+Nits (not blockers):
+1. HANDOFF.md:137 and PLAN.md:16 still describe network_mode: service:api and API_URL=http://localhost:8080 -> stale, update with this commit.
+2. Security.cs:116 comment above Origin check and AuthController.cs:84 comment still say "loopback" only; now loopback or Proxy:TrustedNetworks.
+3. ClientContextMiddleware.cs:17 device name uses raw RemoteIpAddress: in Docker every web client is "WEB-172.30.0.10" (before: WEB-127.0.0.1, same collapse; pm2 unchanged). Not a regression.
+4. nginx proxy_read_timeout 120s is moot if Next's own rewrite proxy times out first (Next default ~30 s, next.config has no proxyTimeout). UNSURE: not tested with an import >30 s; pre-existing limit.
+5. Unneeded: Upgrade/Connection headers + map (conf comment admits no WebSocket today). Harmless, could delete.
+6. InitTrusted `raw.Trim()` at warning line is safe (raw non-null there).
+Not checked: .env, real docker build from clean, Linux Docker Engine source-IP behaviour (doc line 107 already marks unverified), HANDOFF/PLAN beyond grep.
+Lessons applied: L1 (file:line copied from grep/diff output); L2 (wrote via Bash, verified below).
+
+## Review 4 (final) 2026-12-10
+Verdict: OK to commit after fixing PLAN.md:16-18 (doc only).
+Blocker: PLAN.md:16 web fixed IP `172.30.0.10` (now .7); PLAN.md:17 `nginx:alpine` (now 1.31.11-alpine); PLAN.md:18 trust "= web IP only" (now PROXY_IP only; web not trusted). PLAN.md Proof section also says tests 188/188 (now 198).
+Consistent: both compose files identical on services, IPs .5/.6/.7, ip_range, Proxy__TrustedNetworks__0=PROXY_IP, nginx pin; build-save pulls/saves 1.31.11-alpine, load-run checks conf; nginx conf correct (/api/live/ and /api/ -> api:8080 no URI part, XFF overwrite, 64m, 60s live). docs/docker.md and HANDOFF.md: no network_mode/web-trust/unpinned leftovers except HANDOFF.md:155 (history, intended).
+Secrets: .env and next-env.d.ts ignored; .env.example only tracked env file; .env not opened.
+Not checked: real docker run, Linux bridge behaviour, .env contents.
+Lessons applied: L1 (lines from grep), L2 (verify write below).
