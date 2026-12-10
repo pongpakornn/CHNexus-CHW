@@ -95,6 +95,26 @@ public sealed class PalletController : AppController
         catch (Exception ex) { return Generic(ex, "เพิ่มพาเลทไม่สำเร็จ กรุณาลองใหม่หรือแจ้ง Admin"); }
     }
 
+    public sealed record QrPdfRequest(List<string> Codes);
+
+    // EXPORT QR › SYSTEM: same A4 QR sheet as Product Control / Layout (QR = pallet code, pallet code under it)
+    [HttpPost("export-qr")]
+    public IActionResult ExportQr([FromBody] QrPdfRequest req)
+    {
+        var g = GuardM(Me?.CanViewPallet == true); if (g != null) return g;
+        var want = (req?.Codes ?? new()).Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(5000).ToList();
+        var known = new HashSet<string>(_m.Master(null).Select(r => r.PalletCode), StringComparer.OrdinalIgnoreCase);
+        var codes = want.Where(known.Contains).ToList();
+        if (codes.Count == 0) return Fail("กรุณาเลือกพาเลทที่ต้องการ Export อย่างน้อย 1 รายการ");
+        try
+        {
+            string pdf = new ExportService().GenerateQrListPdf(codes.Select(c => (c, (IList<string>)new[] { c })), "Pallet", "PALLET_QR");
+            LogService.WriteLog(Uid, "PALLET_QR_EXPORT", $"PDF SYSTEM | {codes.Count} QR: {string.Join(", ", codes.Take(60))}{(codes.Count > 60 ? " …" : "")}", "PALLET");
+            return Download(pdf, "application/pdf");
+        }
+        catch (Exception ex) { return Generic(ex, "Export ไม่สำเร็จ"); }
+    }
+
     [HttpGet("template")]
     public IActionResult Template()
     {

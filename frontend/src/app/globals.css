@@ -3860,6 +3860,24 @@ div.swap-in:has(> .show-strip) {
   grid-template-rows: auto auto 1fr 1fr 1fr 1fr 1fr 1fr;
 }
 
+/* PALLET (Master Data › Pallet Master › EXPORT QR › PACKING): QR full card height on the right · CUSTOMER + TYPE · PALLET CODE big */
+.pk-card.is-pallet {
+  grid-template-rows: auto auto 1fr 1.5fr;
+}
+.pk-card.is-pallet .pk-qr {
+  grid-row: 1 / -1;
+  align-self: center;
+  margin-bottom: 0;
+}
+.pk-card.is-pallet .pk-div {
+  align-self: end;
+}
+.pk-card.is-pallet .pk-code .pk-v {
+  font-size: calc(30px * var(--s));
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
 /* แผ่น A4: ตาราง cols × rows · เส้นประรอบช่อง = แนวตัด · เลขหน้าด้านล่าง */
 .pk-page {
   position: relative;
