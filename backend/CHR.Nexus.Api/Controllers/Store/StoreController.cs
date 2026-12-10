@@ -392,7 +392,8 @@ public sealed class StoreController : AppController
             CheckNumber(p.Qty, o.Qty, "QTY");
             CheckNumber(p.StockPcs, o.StockPcs, "STOCK (PCS)");
             CheckNumber(p.StockBox, o.StockBox, stock.BoxHeader);
-            decimal? qtyVal = Qty.TryParse(p.Qty, out decimal q) ? q : null;
+            // QTY is written only when it was edited: an unchanged (maybe stale / view) QTY must never overwrite scans made meanwhile
+            decimal? qtyVal = p.Qty != o.Qty && Qty.TryParse(p.Qty, out decimal q) ? q : null;
             int? boxVal = null;
             if (p.StockPcs != o.StockPcs && Qty.TryParse(p.StockPcs, out decimal pcs)) { qtyVal = pcs; changes.Add($"STOCK(PCS): {o.StockPcs}->{p.StockPcs}"); }
             else if (p.StockBox != o.StockBox && Qty.TryParse(p.StockBox, out decimal box))

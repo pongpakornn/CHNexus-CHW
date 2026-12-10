@@ -561,6 +561,15 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         }
       },
       save: async (p, field, value) => {
+        // SENT / READY views show the view amount in QTY / STOCK -> edit and save from the real row, never the view numbers
+        const real = rowsRef.current?.find((x) => x.partId === p.partId);
+        if (real && real !== p) {
+          if (field !== "max" && field !== "min" && field !== "remark") {
+            toast.show("STOCK", "แก้ยอด STOCK ได้ที่หน้า WAIT TO SEND เท่านั้น (หน้านี้แสดงยอดส่งออก / พร้อมใช้งาน)", "warn");
+            return;
+          }
+          p = real;
+        }
         const original = { partCode: p.partCode, remark: p.remark, max: p.max, min: p.min, qty: p.qty, stockBox: p.stockBox, stockPcs: p.stockPcs };
         if ((original[field] ?? "") === value) return;
         const next = { ...original, [field]: value };

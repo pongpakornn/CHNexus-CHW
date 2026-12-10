@@ -7,7 +7,7 @@ import { Modal } from "@/components/modals/Modal";
 import { ChoiceCard } from "@/components/buttons/ChoiceCard";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
-import { hasThai, toEnglish } from "@/lib/thaiKeyboard";
+import { thaiLayoutFixer } from "@/lib/thaiKeyboard";
 import { AdjustModal } from "./AdjustModal";
 import { DeductModal } from "./DeductModal";
 import { DisplayModal } from "./DisplayModal";
@@ -405,8 +405,9 @@ export default function ScannerPage({ paused = false, onPallet }: { paused?: boo
   useEffect(() => {
     onBarcodeChangeRef.current = onBarcodeChange;
   });
+  const fixLayout = useRef(thaiLayoutFixer());
   function onBarcodeChange(v: string) {
-    if (v && hasThai(v)) v = toEnglish(v);
+    v = fixLayout.current(v);
     setBarcode(v);
     if (!v) return;
     // typed by hand on the phone keyboard (finger tap opened it): commit on Enter / Go only, no auto-commit timer
