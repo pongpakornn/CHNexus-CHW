@@ -179,7 +179,7 @@ public sealed class MfgDashboardService
                     SELECT x.PointCode, N'NG', {g}, {(rs ? "pr.Reason" : "CAST(NULL AS NVARCHAR(200))")}, x.OrderID, ISNULL(u.FullName, x.OperatorID), MIN(x.CreatedAt), MAX(x.CreatedAt), 0, COUNT(1), x.CardID
                     FROM Kanban.CardMoves x {pr} LEFT JOIN Nexus.Users u ON u.UserID = x.OperatorID
                     WHERE x.Result = 'NG' AND x.CreatedAt >= @from AND x.CreatedAt < @to{NotSetup("x.OrderID")}
-                    GROUP BY x.PointCode, {g}, {(rs ? "pr.Reason" : "CAST(NULL AS NVARCHAR(200))")}, x.OrderID, ISNULL(u.FullName, x.OperatorID), x.CardID
+                    GROUP BY x.PointCode, {(rs ? "pr.GroupCode, pr.Reason," : "")} x.OrderID, ISNULL(u.FullName, x.OperatorID), x.CardID
                     UNION ALL
                     SELECT x.PointCode, CASE WHEN (x.Mode = 'RUN' AND {(DbSchema.HasKanbanType ? "EXISTS (SELECT 1 FROM Kanban.Orders so JOIN Kanban.Kanbans sk ON sk.KanbanID = so.KanbanID WHERE so.OrderID = x.OrderID AND sk.KanbanType = N'SETUP')" : "1 = 0")}) THEN N'CHANGEOVER' ELSE x.Mode END, {g}, {(rs ? "ISNULL(pr.Reason, x.Reason)" : "x.Reason")}, ISNULL(x.OrderID, 0), NULL, CASE WHEN x.ModeSince < @from THEN @from ELSE x.ModeSince END, NULL,
                            DATEDIFF(SECOND, CASE WHEN x.ModeSince < @from THEN @from ELSE x.ModeSince END, GETDATE()), 0, x.CardID
@@ -265,14 +265,14 @@ public sealed class MfgDashboardService
                 CROSS APPLY (SELECT h.h, DATEADD(HOUR, h.h, @from) AS hs, DATEADD(HOUR, h.h + 1, @from) AS he
                              FROM (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15),(16),(17),(18),(19),(20),(21),(22),(23)) h(h)) v
                 WHERE x.PointCode IS NOT NULL AND x.Seconds > 0 AND x.CreatedAt >= @from AND x.CreatedAt < @to AND v.hs < x.CreatedAt AND v.he > a.st
-                GROUP BY x.PointCode, v.h, x.Kind, {g}, {(rs ? "ISNULL(pr.Reason, x.Reason)" : "x.Reason")}, x.OrderID, ISNULL(u.FullName, x.OperatorID)", new { from, to }).ToList();
+                GROUP BY x.PointCode, v.h, x.Kind, {(rs ? "pr.GroupCode, ISNULL(pr.Reason, x.Reason)" : "x.Reason")}, x.OrderID, ISNULL(u.FullName, x.OperatorID)", new { from, to }).ToList();
 
         var moves = c.Query<MoveFact>($@"SELECT x.PointCode AS P, DATEPART(HOUR, x.CreatedAt) AS H, x.Result AS Res, {g} AS G, {(rs ? "pr.Reason" : "CAST(NULL AS NVARCHAR(200))")} AS R,
                     x.OrderID AS O, ISNULL(u.FullName, x.OperatorID) AS Op, COUNT(1) AS N
                 FROM Kanban.CardMoves x {pr}
                 LEFT JOIN Nexus.Users u ON u.UserID = x.OperatorID
                 WHERE x.CreatedAt >= @from AND x.CreatedAt < @to{NotSetup("x.OrderID")}
-                GROUP BY x.PointCode, DATEPART(HOUR, x.CreatedAt), x.Result, {g}, {(rs ? "pr.Reason" : "CAST(NULL AS NVARCHAR(200))")}, x.OrderID, ISNULL(u.FullName, x.OperatorID)", new { from, to }).ToList();
+                GROUP BY x.PointCode, DATEPART(HOUR, x.CreatedAt), x.Result, {(rs ? "pr.GroupCode, pr.Reason," : "")} x.OrderID, ISNULL(u.FullName, x.OperatorID)", new { from, to }).ToList();
         return (time, moves);
     }
 
