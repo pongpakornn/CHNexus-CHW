@@ -87,12 +87,14 @@ docker run --rm -v chr-nexus_chr_data:/data -v "${PWD}/backup:/backup" alpine ta
 ## 9. Phase 2 — ติดตั้งที่บริษัทอื่น
 บนเครื่อง build:
 ```powershell
-.\scripts\docker-build-save.ps1      # ได้ dist\chr-nexus-<tag>.tar.gz และบอก IMAGE_TAG
+.\scripts\docker-build-save.ps1      # ได้โฟลเดอร์ dist\chr-nexus-<tag>\ พร้อมคัดลอก และบอก IMAGE_TAG
 ```
-คัดลอก 5 อย่างไปไว้โฟลเดอร์เดียวบนเครื่องปลายทาง: `chr-nexus-<tag>.tar.gz` (มี api, web และ nginx:1.31.11-alpine), `docker-compose.server.yml`, `docker\nginx\default.conf` (คง path สัมพัทธ์นี้), `.env` และ `scripts\docker-load-run.ps1`
-- ใน `.env` ปลายทางใส่ `IMAGE_TAG=<tag>`, `CONNECTIONSTRINGS_MAIN` ของฐานเขาเอง, `JWT_KEY` ใหม่, และ `CORS_ORIGIN_0` = URL ที่ผู้ใช้ของเขาเปิดเว็บ (บังคับ ไม่ใส่ compose ไม่ยอมรัน)
+คัดลอกโฟลเดอร์ `dist\chr-nexus-<tag>\` ทั้งโฟลเดอร์ไปเครื่องปลายทาง ในนั้นมีครบ: `chr-nexus-<tag>.tar.gz` (มี api, web และ nginx:1.31.11-alpine), `docker-compose.server.yml`, `docker\nginx\default.conf` (คง path สัมพัทธ์นี้), `docker-load-run.ps1`, `.env.example` และ `README-DEPLOY.txt` (5 ขั้น) · ปลายทางคัดลอก `.env.example` เป็น `.env` แล้วกรอก
+- ใน `.env` ปลายทางใส่ `IMAGE_TAG=<tag>`, `CONNECTIONSTRINGS_MAIN` ของฐานเขาเอง, `JWT_KEY` ใหม่ และ **ต้องใส่ทั้ง `CORS_ORIGIN_0` และ `CORS_ORIGIN_1`** (`docker-compose.server.yml:26-27` ใช้ `:?` ขาดตัวใดตัวหนึ่ง compose ไม่ยอมรัน) · ค่าคือ URL ที่ผู้ใช้พิมพ์เปิดเว็บ เช่น `http://<server-ip>:3200` และ `http://<server-name>:3200` (มี scheme และพอร์ต ไม่มี `/` ท้าย) · ใช้ใน CORS (`Program.cs:105-106`) และเช็ก Origin ของคำขอเขียน (`Security.cs:120`, ตอนนี้แค่บันทึก log ไม่บล็อก)
+- รัน DB script ใน `database\` บนฐานปลายทาง **ก่อนหรือพร้อม deploy** · ถ้าขาดจะเห็นเป็น error 400 ภาษาไทยที่ระบุชื่อสคริปต์ เช่น `/api/master/bom` -> `138_Bom_Routing.sql` (`BomController.cs:17`)
+- เปิดพอร์ต 3200 ใน Windows Firewall (PowerShell แบบ admin): `New-NetFirewallRule -DisplayName "CHR-Nexus 3200" -Direction Inbound -Protocol TCP -LocalPort 3200 -Action Allow -Profile Domain,Private`
 ```powershell
-.\docker-load-run.ps1 chr-nexus-<tag>.tar.gz
+.\docker-load-run.ps1 chr-nexus-<tag>.tar.gz   # รอจน /api/health ตอบ OK (สูงสุด 90 วิ) ไม่ผ่านจะแสดง log api 40 บรรทัดแล้ว exit 1
 ```
 - ย้อนกลับ: ตั้ง `IMAGE_TAG` ใน `.env` เป็น tag เก่า แล้ว `docker compose -f docker-compose.server.yml up -d`
 - tag ของ image = `<git sha>-<yyyyMMdd-HHmm>` และต่อท้าย `-dirty` ถ้ามีไฟล์ยังไม่ commit
@@ -100,7 +102,12 @@ docker run --rm -v chr-nexus_chr_data:/data -v "${PWD}/backup:/backup" alpine ta
 - ปลายทางใช้ volume `chr_data` ของเขาเอง (เริ่มว่าง) ไม่ต้อง mount share ใดๆ · สำรอง volume ตามหัวข้อ 8
 - web image ฝัง `API_URL=http://api:8080` ตอน build (Docker DNS ใน network `app`) จึงต้องคงชื่อ service `api`
 - เครื่องปลายทางแนะนำ Linux + Docker Engine · Windows Server ต้องใช้ WSL2 และตรวจก่อนว่ารองรับ Linux containers
-- `docker-compose.server.yml` ยังรัน `ASPNETCORE_ENVIRONMENT=Test` อยู่ ดูหัวไฟล์ว่าถ้าจะเปลี่ยนเป็น Production ต้อง override ค่าอะไรบ้าง
+- `docker-compose.server.yml:15` รัน `ASPNETCORE_ENVIRONMENT=Test` อยู่ ดูหัวไฟล์ว่าถ้าจะเปลี่ยนเป็น Production ต้อง override ค่าอะไรบ้าง · ผลของ Test บน server:
+  - ไม่โหลด `appsettings.Local.json` (`Program.cs:16-17`) และโหลด `appsettings.Test.json` แทน (ค่า path `C:\CHR-Nexus-Test`, cookie `chr_token_test`, CORS `localhost:3100` — ทุกค่าถูก env ใน compose ทับแล้ว ยกเว้น `Storage:DirectExcelRoots` ที่ Test ตั้งเป็น `[]`, `appsettings.Test.json:15`)
+  - ปิดการเขียน StorePC ถ้า `StorePC_DATABASE` ชี้ `StorePC` จริง (`Program.cs:46-47`, `StorePcWrite.cs:38`) · ค่าเริ่มต้น `StorePC-Test` (`docker-compose.server.yml:25`)
+  - โฟลเดอร์อัปโหลดชั่วคราวชื่อ `CHR-Nexus-Upload-Test` (`AppController.cs:87,89`)
+  - ไม่มีผลต่ออย่างอื่น: ไม่พบ `IsProduction`/`IsDevelopment` ใน backend (ตรวจด้วย grep)
+  - เปลี่ยนเป็น Production: ตั้ง `ASPNETCORE_ENVIRONMENT: Production` ใน compose พร้อม override Storage ให้ครบตามหัวไฟล์ (ไม่งั้นใช้ path UNC `\\192.168.10.56` จาก `appsettings.json:19-29`) และ `StorePc__Database` ให้เป็นฐานจริงของปลายทาง
 
 ## 10. ข้อจำกัดที่รู้แล้ว
 - ไม่มีสคริปต์สร้างฐานข้อมูลตั้งแต่ศูนย์ — ปลายทางต้องมีฐานที่โครงสร้างพร้อมแล้ว
