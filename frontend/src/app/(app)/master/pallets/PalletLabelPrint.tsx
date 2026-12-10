@@ -6,7 +6,7 @@ import { Modal } from "@/components/modals/Modal";
 import { Select } from "@/components/dropdowns/Select";
 import { useToast } from "@/components/notifications/Toasts";
 import { QrImage } from "@/components/print/QrImage";
-import { type CardOpts, type Layout, LAYOUTS, LayoutOption, SheetPreview, Sheets, fitTexts, makePdf } from "@/components/print/PickSheets";
+import { type CardOpts, type Layout, LAYOUTS, LayoutOption, SMALL_LAYOUTS, SheetPreview, Sheets, fitTexts, makePdf } from "@/components/print/PickSheets";
 import { download } from "@/lib/api";
 import { LOGOS } from "../product/PickingExport";
 
@@ -21,6 +21,7 @@ const STYLE_KEY = "pallet-label-style";
 const qrText = (c: LabelPallet, f: Fmt) => (f === "CODE" ? c.palletCode : `${c.palletCode};${c.palletType};${c.customer}`);
 // QR fills the card height (pallet card has only 2 text rows, so the QR can be much bigger than on Pick List)
 // fallback only: the pallet card CSS sizes its QR from the card height (globals.css .pk-card.is-pallet --q)
+const ALL = [...LAYOUTS, ...SMALL_LAYOUTS];
 const QR_MM: Record<string, number> = { "A4-10": 32, "A4-12": 28, "A4-14": 24, "A4-21": 23, LABEL: 24 };
 const card = (fmt: Fmt, layout: Layout) =>
   function PalletCard(c: LabelPallet, o: CardOpts) {
@@ -45,7 +46,7 @@ export function PalletLabelPrint({ items, title, onClose }: { items: LabelPallet
   const toast = useToast();
   const [fmt, setFmt] = useState<Fmt>("CODE");
   const [style, setStyle] = useState<Style>(() => readLs<Style>(STYLE_KEY, (v) => v === "PACKING" || v === "SYSTEM", "PACKING"));
-  const [layout, setLayout] = useState<Layout>(() => readLs<Layout>(LAYOUT_KEY, (v) => LAYOUTS.some((x) => x.key === v), "A4-21"));
+  const [layout, setLayout] = useState<Layout>(() => readLs<Layout>(LAYOUT_KEY, (v) => ALL.some((x) => x.key === v), "A4-21"));
   const [printing, setPrinting] = useState<{ mode: "print" | "pdf"; layout: Layout; fmt: Fmt } | null>(null);
   const [exporting, setExporting] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
@@ -106,7 +107,7 @@ export function PalletLabelPrint({ items, title, onClose }: { items: LabelPallet
     }
   }
 
-  const L = LAYOUTS.find((l) => l.key === (printing?.layout ?? layout))!;
+  const L = ALL.find((l) => l.key === (printing?.layout ?? layout))!;
   const go = (mode: "print" | "pdf") => n > 0 && setPrinting({ mode, layout, fmt });
   const busy = !!printing || exporting;
   const sys = style === "SYSTEM";
@@ -174,7 +175,7 @@ export function PalletLabelPrint({ items, title, onClose }: { items: LabelPallet
               <>
                 <div className={`mt-2 ${head}`}>A4 LAYOUT • เครื่องพิมพ์ทั่วไป</div>
                 <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
-                  {LAYOUTS.filter((l) => l.key !== "LABEL").map((l) => (
+                  {[...LAYOUTS.filter((l) => l.key !== "LABEL"), ...SMALL_LAYOUTS].map((l) => (
                     <LayoutOption key={l.key} l={l} on={layout === l.key} count={n} onPick={() => pick(l.key)} />
                   ))}
                 </div>
