@@ -41,6 +41,8 @@ export type ScannerContext = {
   layout?: { enabled: boolean; hint: string; stocks: number[]; items: LayoutQr[] };
   /** RETURN method remembered for this user ("" = never chosen) */
   returnMode?: "" | "TYPE" | "PACK";
+  /** READY OUT destinations (backend); missing = STORE-FG / STORE-WIP / PRODUCTION */
+  readyDests?: { code: string; name: string }[];
   codeHeader: string;
   contacts: string;
   formats: ScanFormat[];

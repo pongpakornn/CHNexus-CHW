@@ -96,6 +96,7 @@ public sealed class ScannerController : ControllerBase
             layout = LayoutCtx(list.Where(s => sc.AskLayout.Contains(s.StkId)).ToList(), HintFor(sc.AskLayout)),
             codeHeader = HeaderOf(list),
             returnMode = UserSettings.Get(u.UserId, KeyReturnMode, "") == "PACK" ? "PACK" : UserSettings.Get(u.UserId, KeyReturnMode, "") == "TYPE" ? "TYPE" : "",   // RETURN method remembered per user
+            readyDests = u.CanReadyOut ? ReadyDestsCtx() : new List<object>(),   // READY OUT destinations (STORE-OUTS)
             // ⌛ ใช้ตรวจป้ายที่ยังมาไม่ครบ (ScanInViewModel.LooksIncomplete) - Browser รอตัวอักษรต่อแทนที่จะตัดรอบ
             formats = sc.Formats.Where(f => f.IsActive).Select(f => new
             {
@@ -104,6 +105,20 @@ public sealed class ScannerController : ControllerBase
             }),
             contacts = sc.NotAssigned ? ScannerSetupService.ContactText(setup.GetAdminContacts()) : ""
         });
+    }
+
+    // READY OUT destinations: stock names from Stocks (a missing stock is left out) + PRODUCTION
+    private static List<object> ReadyDestsCtx()
+    {
+        var stocks = new StockService().GetStocks();
+        var list = new List<object>();
+        foreach (string c in ScanProcessor.ReadyDests)
+        {
+            if (c == ScanProcessor.ReadyDestProduction) { list.Add(new { code = c, name = "ออกไปผลิต (ไม่เข้าคลัง)" }); continue; }
+            var s = stocks.FirstOrDefault(x => string.Equals(x.Code, c, StringComparison.OrdinalIgnoreCase));
+            if (s != null) list.Add(new { code = c, name = s.Name });
+        }
+        return list;
     }
 
     private static object LayoutCtx(List<StockModel> stocks, string hint)
