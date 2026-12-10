@@ -27,6 +27,23 @@ public static class PalletExcel
         ws.Row(row).Height = 20.25;
     }
 
+    // PALLET HISTORY export: one sheet, every move matching the HISTORY filters
+    public static void WriteHistory(string path, IReadOnlyList<PalletMoveRow> moves)
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("HISTORY");
+        ImportTemplateService.Header(ws, new[] { "DATE TIME", "CUSTOMER", "PALLET CODE", "TYPE", "ACTION", "BEFORE", "AFTER", "BY" }, new double[] { 19, 16, 22, 18, 12, 12, 12, 24 });
+        int r = 2;
+        foreach (var x in moves)
+        {
+            ws.Cell(r, 1).Value = Dt(x.MovedAt); ws.Cell(r, 2).Value = x.Customer; ws.Cell(r, 3).Value = x.PalletCode; ws.Cell(r, 4).Value = x.PalletType;
+            ws.Cell(r, 5).Value = x.Action; ws.Cell(r, 6).Value = x.StatusBefore ?? "-"; ws.Cell(r, 7).Value = x.StatusAfter ?? "-"; ws.Cell(r, 8).Value = x.By ?? "-";
+            r++;
+        }
+        ImportTemplateService.Body(ws, r - 1, 8);
+        wb.SaveAs(path);
+    }
+
     public static void Write(string path, IReadOnlyList<PalletBoardRow> rows, IReadOnlyList<PalletMoveRow> moves, string periodText)
     {
         using var wb = new XLWorkbook();

@@ -107,6 +107,30 @@ public class PalletBoardTests
     }
 
     [Fact]
+    public void Excel_History_SheetHeaderRows()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "pallet-xlsx-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "h.xlsx");
+        try
+        {
+            PalletExcel.WriteHistory(path, new[]
+            {
+                new PalletMoveRow(1, "A1", "T", "A", "IN", "OUT", "IN", "tester", new DateTime(2026, 12, 5, 8, 30, 0)),
+                new PalletMoveRow(2, "B1", "T", "B", "OUT", null, null, null, new DateTime(2026, 12, 6, 9, 0, 0))
+            });
+            using var wb = new XLWorkbook(path);
+            var ws = wb.Worksheet("HISTORY");
+            Assert.Equal(new[] { "DATE TIME", "CUSTOMER", "PALLET CODE", "TYPE", "ACTION", "BEFORE", "AFTER", "BY" }, Enumerable.Range(1, 8).Select(i => ws.Cell(1, i).GetString()).ToArray());
+            Assert.Equal(3, ws.LastRowUsed().RowNumber());
+            Assert.Equal("B1", ws.Cell(3, 3).GetString());
+            Assert.Equal("-", ws.Cell(3, 8).GetString());
+            Assert.Equal(XLAlignmentHorizontalValues.Center, ws.Cell(2, 3).Style.Alignment.Horizontal);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Excel_SummaryAndMoves_Layout()
     {
         var rows = new[]

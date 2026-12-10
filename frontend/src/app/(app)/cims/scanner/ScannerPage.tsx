@@ -1116,7 +1116,7 @@ function Svg({ icon, className = "size-4" }: { icon: Ic; className?: string }) {
 }
 
 // ปุ่มโหมด (SCAN OUT / RETURN / REMAINDER / TEST): ปิด = ขอบสี · เปิด = พื้นสีเต็ม + แสง + จุดกะพริบ
-function ModeBtn({ color, on, icon, children, ...rest }: { color: string; on: boolean; icon: Ic; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+export function ModeBtn({ color, on, icon, children, ...rest }: { color: string; on: boolean; icon: Ic; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" className={`sc-mode ${on ? "is-on" : ""}`} style={{ "--c": color } as React.CSSProperties} aria-pressed={on} {...rest}>
       <Svg icon={icon} />
@@ -1127,7 +1127,7 @@ function ModeBtn({ color, on, icon, children, ...rest }: { color: string; on: bo
 }
 
 // ปุ่มเครื่องมือ (HISTORY / DISPLAY / DEDUCTED / NOT DEDUCTED / ADJUST): ปุ่มขาว ไอคอนสี · count = ป้ายจำนวน (alert = กะพริบเตือน)
-function ToolBtn({ color, icon, count, alert, children, ...rest }: { color: string; icon: Ic; count?: number; alert?: boolean; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+export function ToolBtn({ color, icon, count, alert, children, ...rest }: { color: string; icon: Ic; count?: number; alert?: boolean; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" className="sc-tool" style={{ "--c": color } as React.CSSProperties} {...rest}>
       <span className="sc-tool-ic">

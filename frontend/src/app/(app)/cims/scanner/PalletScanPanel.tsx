@@ -7,6 +7,7 @@ import { today } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { mergeByKey } from "@/lib/liveRows";
 import { fromThaiLayout, hasThai, thaiLayoutFixer } from "@/lib/thaiKeyboard";
+import { ModeBtn, ToolBtn } from "./ScannerPage";
 import { ACTION_TH, Lamp, dtBoth } from "../pallet/Signal";
 import { sig } from "../pallet/types";
 import { PalletHistoryModal } from "./PalletHistoryModal";
@@ -158,35 +159,37 @@ export function PalletScanPanel({ onBack }: { onBack: () => void }) {
   return (
     <>
       <div className="sc-page page-in flex flex-col gap-4 p-3 md:p-5" style={{ "--tone": tone } as React.CSSProperties}>
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="back-btn" onClick={onBack} title="กลับไปหน้า MULTI-SCANNER" aria-label="Back to Multi-Scanner">
-            <span className="back-ic">
-              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M19 12H5M11 6l-6 6 6 6" />
-              </svg>
+        <section className="sc-card sc-in relative z-20 p-4 md:p-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="back-btn" onClick={onBack} title="กลับไปหน้า MULTI-SCANNER" aria-label="Back to Multi-Scanner">
+              <span className="back-ic">
+                <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M19 12H5M11 6l-6 6 6 6" />
+                </svg>
+              </span>
+              <span className="back-txt">MULTI-SCANNER</span>
+            </button>
+            <span className="sc-logo grid size-12 shrink-0 place-items-center rounded-[16px]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/icons/MultiScanner.png" alt="" className="size-7 object-contain brightness-0 invert" />
             </span>
-            <span className="back-txt">MULTI-SCANNER</span>
-          </button>
-          <div className="min-w-0">
-            <h2 className="flex flex-wrap items-center gap-2 text-xl font-extrabold tracking-tight text-primary md:text-2xl">
-              CHECK PALLET
-              <span key={mode} className="sc-chip"><span className="sc-dot" />{mode}</span>
-            </h2>
-            <div className="mt-0.5 text-[12px] font-semibold text-ink-soft">ยิงรหัสพาเลทเพื่อรับเข้า · ส่งออก · ส่งซ่อม — สถานะอัพเดททันทีทุกจอ</div>
-          </div>
-        </div>
-        <div className="flex flex-col gap-4">
-          <section className="sc-card p-4">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="flex flex-wrap items-center gap-2 text-xl font-extrabold tracking-tight text-primary md:text-2xl">
+                CHECK PALLET
+                <span key={mode} className="sc-chip"><span className="sc-dot" />{mode}</span>
+              </h2>
+              <div className="mt-0.5 text-[12px] font-semibold text-ink-soft">ยิงรหัสพาเลทเพื่อรับเข้า · ส่งออก · ส่งซ่อม — สถานะอัพเดททันทีทุกจอ</div>
+            </div>
+            <div className="sc-tools ml-auto flex flex-wrap gap-2">
               {(["IN", "OUT", "REPAIR"] as Mode[]).map((m) => (
-                <button key={m} type="button" className={`sc-mode ${mode === m ? "is-on" : ""}`} style={{ "--c": ACTION_COLOR[m] } as React.CSSProperties} aria-pressed={mode === m} onClick={() => (setMode(m), focus())}>
+                <ModeBtn key={m} color={ACTION_COLOR[m]} on={mode === m} icon={m === "IN" ? "return" : m === "OUT" ? "out" : "adjust"} onClick={() => (setMode(m), focus())}>
                   SCAN {m}
-                  {mode === m && <span className="sc-dot" />}
-                </button>
+                </ModeBtn>
               ))}
               <span className="sc-sep hidden self-stretch sm:block" aria-hidden />
-              <button type="button" className="sc-tool" style={{ "--c": "var(--info)" } as React.CSSProperties} onClick={() => setHist(true)}>HISTORY</button>
+              <ToolBtn color="var(--info)" icon="history" onClick={() => setHist(true)}>HISTORY</ToolBtn>
             </div>
+          </div>
             <div className="mt-4">
               <div className="flex items-center gap-2">
                 <label className="sc-label" htmlFor="pallet-scan">SCAN PALLET CODE</label>
@@ -259,7 +262,6 @@ export function PalletScanPanel({ onBack }: { onBack: () => void }) {
             ))}
           </div>
           <PalletScanTables day={day} customer={cust} onCustomer={setCustomer} type={ptype} onType={setType} />
-        </div>
       </div>
       {hist && <PalletHistoryModal onClose={() => (setHist(false), focus())} />}
     </>
