@@ -78,6 +78,8 @@ export type SummaryRow = {
   totalOutQty: number;
   finalStock: number;
   imageUrl: string | null;
+  /** today's scans per type (IN excludes RETURN / REMAINDER); StorePC stocks: IN / OUT only */
+  types?: Record<string, { count: number; qty: number }>;
 };
 
 export type Today = { signature: string; rows: ScanRow[]; summary: SummaryRow[] };

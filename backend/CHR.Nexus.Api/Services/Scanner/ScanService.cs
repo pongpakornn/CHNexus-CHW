@@ -288,6 +288,9 @@ namespace Nexus.Services
                         using (var r = cmd.ExecuteReader()) while (r.Read()) map[r.GetInt32(0)] = r.GetString(1);
                     }
             }
+            // stock table shows the PART A / B column (Store setting) -> the scanner shows "A / B" too, unless a user / stock picked another field
+            foreach (var st in new Nexus.Services.StockService().GetStocks().Where(x => x.HasColumn("PARTAB")))
+                if (!map.TryGetValue(st.StkId, out var cur) || cur == "PartA" || cur == "PartB") map[st.StkId] = Helpers.ScanDisplay.PartAB;
             // PRODUCT CODE (ค่าเริ่มต้น) ที่ผู้ใช้เลือกเอง = แสดงรหัสปกติ
             foreach (var k in map.Where(kv => kv.Value == Helpers.ScanDisplay.Default).Select(kv => kv.Key).ToList()) map.Remove(k);
             return map;
@@ -352,11 +355,11 @@ namespace Nexus.Services
         //    ฐานที่ยังไม่รัน Update_20261010c.sql (ไม่มี StockTransfers.ScanTransactionID) = รายการสแกนอย่างเดียว
         public static string ScanRowsSource => Nexus.Helpers.DbSchema.HasTransferScanTx ? @"(
                 SELECT t.TransactionID, t.TransactionDate, t.StockID, t.TransactionType, t.PartID, t.PartACode, t.Quantity,
-                       t.UserID, t.ReferenceNo, t.IsCancelled" + WhoCols("t") + @"
+                       t.UserID, t.ReferenceNo, t.IsCancelled, t.BoxChange" + WhoCols("t") + @"
                 FROM Nexus.ScanTransactions t
                 UNION ALL
                 SELECT -st.TransferID, st.TransferDate, st.FromStockID, 'OUT', ISNULL(st.SourcePartID, st.PartID), sc.PartACode, st.Quantity,
-                       sc.UserID, sc.ReferenceNo, sc.IsCancelled" + WhoCols("sc") + @"
+                       sc.UserID, sc.ReferenceNo, sc.IsCancelled, CAST(NULL AS int)" + WhoCols("sc") + @"
                 FROM Nexus.StockTransfers st
                 JOIN Nexus.ScanTransactions sc ON sc.TransactionID = st.ScanTransactionID
                 WHERE st.TransferMode = 'SCAN')" : "Nexus.ScanTransactions";
@@ -386,7 +389,7 @@ namespace Nexus.Services
                                     ISNULL(m.PartNumber, '') AS PartNumber,
                                     ISNULL(m.Model, '') AS Model,
                                     ISNULL(t.ReferenceNo, '') AS ReferenceNo,
-                                    t.TransactionID, " + (Nexus.Helpers.DbSchema.HasTransferScanTx || Nexus.Helpers.DbSchema.HasLayout ? "t.Layout" : "CAST(NULL AS nvarchar(120)) AS Layout") + @"
+                                    t.TransactionID, t.BoxChange, " + (Nexus.Helpers.DbSchema.HasTransferScanTx || Nexus.Helpers.DbSchema.HasLayout ? "t.Layout" : "CAST(NULL AS nvarchar(120)) AS Layout") + @"
                                FROM " + ScanRowsSource + @" t
                                LEFT JOIN Nexus.Parts m ON t.PartID = m.PartID
                                WHERE t.TransactionDate >= CAST(CAST(GETDATE() AS DATE) AS DATETIME)
@@ -420,7 +423,8 @@ namespace Nexus.Services
                                 Model = rdr["Model"].ToString(),
                                 RefNo = rdr["ReferenceNo"].ToString(),
                                 IsDeductOut = Convert.ToInt64(rdr["TransactionID"]) < 0,
-                                Layout = rdr["Layout"] as string
+                                Layout = rdr["Layout"] as string,
+                                BoxChange = rdr["BoxChange"] == DBNull.Value ? (int?)null : Convert.ToInt32(rdr["BoxChange"])
                             });
                         }
                     }

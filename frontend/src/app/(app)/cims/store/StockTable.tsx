@@ -687,7 +687,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const s = meta.stock;
   const cols = mCols ?? meta.columns;
   const header = (c: string) =>
-    ({ NO: "NO.", IMAGE: "IMAGE", CUSTOMER: "CUSTOMER", CODE: "PD CODE", PARTA: "PART A", PARTB: "PART B", PARTNO: "PART NO", MODEL: "MODEL", NAME: "PRODUCT NAME", UNIT: "UNIT", QTY: s.qtyHeader, BOX: s.boxHeader, PCS: "STOCK (PCS)", REMARK: "REMARK", STATUS: "STATUS", SUPPLIER: "SUPPLIER", CATEGORY: "CATEGORY", PACKSIZE: "PACKING", BIN: "BIN" })[c] ??
+    ({ NO: "NO.", IMAGE: "IMAGE", CUSTOMER: "CUSTOMER", CODE: "PD CODE", PARTA: "PART A", PARTB: "PART B", PARTAB: "PART A / B", PARTNO: "PART NO", MODEL: "MODEL", NAME: "PRODUCT NAME", UNIT: "UNIT", QTY: s.qtyHeader, BOX: s.boxHeader, PCS: "STOCK (PCS)", REMARK: "REMARK", STATUS: "STATUS", SUPPLIER: "SUPPLIER", CATEGORY: "CATEGORY", PACKSIZE: "PACKING", BIN: "BIN" })[c] ??
     meta.customFields?.find((f) => f.key === c)?.label ??
     c;
   const width = cfg.width;

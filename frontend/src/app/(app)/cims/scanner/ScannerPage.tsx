@@ -20,6 +20,9 @@ import { qtyText, type LayoutQr, type ScanFormat, type ScannerContext, type Scan
 import { useLive } from "@/lib/live";
 
 // 📷 MULTI-SCANNER (ScanInView + ScanInViewModel) - เงื่อนไขทั้งหมดอยู่ที่ API (ScanProcessor) หน้านี้ส่งบาร์โค้ด + โหมด แล้วแสดงผล
+const SUM_TYPE_KEY = "chr-scanner-sum-type";
+const SUM_TYPES = ["IN", "OUT", "RETURN", "READY OUT", "REMAINDER"];
+const SUM_TYPE_KEY_OF: Record<string, string> = { IN: "IN", OUT: "OUT", RETURN: "RETURN", "READY OUT": "READYOUT", REMAINDER: "REMAINDER" };
 const SCOPE_KEY = "chr-scanner-scope"; // ฐานที่ยังไม่ให้ Admin กำหนดคลัง = จำคลังไว้ที่ Browser (แทนไฟล์ scanner_stock.txt)
 const TURBO_MS = 120;
 const MAX_WAIT_INCOMPLETE_MS = 1500;
@@ -108,6 +111,7 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
   const layoutRef = useRef("");
   const [busy, setBusy] = useState(false);
   const [summaryStk, setSummaryStk] = useState<number | null>(null);
+  const [summaryType, setSummaryTypeState] = useState(""); // TYPE picker of the summary table ("" = ALL), remembered per browser
   const [choose, setChoose] = useState<{ result: ScanResult; pending: Pending } | null>(null);
   const [qtyAsk, setQtyAsk] = useState<{ result: ScanResult; pending: Pending } | null>(null);
   const [qtyValue, setQtyValue] = useState("");
@@ -171,6 +175,23 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
   //   - กดปุ่ม / คลิกพื้นที่ว่างในหน้านี้เสร็จ = กลับมาที่ช่องสแกนเอง
   //   - ยิงเครื่องสแกนตอนเคอร์เซอร์ไม่ได้อยู่ในช่องไหน = ตัวอักษรเข้าช่องสแกนให้ (ไม่หายตัวแรก)
   //   - ไม่ยุ่งตอนพิมพ์ในช่องอื่น (EMPLOYEE / DEPARTMENT / ค้นหา) · ตอนเปิดหน้าต่าง / Dropdown / ปฏิทิน · ตอนลากเลือกข้อความ
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(SUM_TYPE_KEY);
+      if (v && SUM_TYPES.includes(v)) queueMicrotask(() => setSummaryTypeState(v));
+    } catch {
+      /* no storage = ALL */
+    }
+  }, []);
+  const setSummaryType = (v: string) => {
+    setSummaryTypeState(v);
+    try {
+      if (v) localStorage.setItem(SUM_TYPE_KEY, v);
+      else localStorage.removeItem(SUM_TYPE_KEY);
+    } catch {
+      /* not remembered */
+    }
+  };
   const [lockScan, setLockScan] = useState(true);
   useEffect(() => {
     try {
@@ -316,6 +337,9 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
           if (r.kind === "Test" || r.item.status === "MOVE") setTestRows((l) => [{ ...r.item!, layout: ctxRef.current?.layout?.enabled ? layoutRef.current || null : null }, ...l].slice(0, 12));
           else {
             setToday((t) => (t ? { ...t, rows: [r.item!, ...t.rows] } : t));
+            // multi-stock scope: both tables follow the stock just scanned (the STOCK picker still overrides)
+            const c = ctxRef.current;
+            if (c && (c.scope.auto ? c.stocks.length : c.scope.ids.length) > 1) setSummaryStk(r.item.stkId);
             loadToday(false).catch(() => {});
           }
         }
@@ -548,7 +572,17 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
     () => (ctx ? (ctx.scope.auto ? ctx.stocks : ctx.stocks.filter((s) => ctx.scope.ids.includes(s.stkId))) : []),
     [ctx],
   );
-  const summary = useMemo(() => (today?.summary ?? []).filter((s) => summaryStk == null || s.stkId === summaryStk), [today, summaryStk]);
+  const summary = useMemo(() => {
+    const list = (today?.summary ?? []).filter((s) => summaryStk == null || s.stkId === summaryStk);
+    if (!summaryType) return list;
+    const key = SUM_TYPE_KEY_OF[summaryType];
+    const inSide = key === "IN" || key === "RETURN" || key === "REMAINDER";
+    return list.flatMap((s) => {
+      const t = s.types?.[key];
+      if (!t || t.count === 0) return [];
+      return [{ ...s, inCount: inSide ? t.count : 0, totalInQty: inSide ? t.qty : 0, outCount: inSide ? 0 : t.count, totalOutQty: inSide ? 0 : t.qty }];
+    });
+  }, [today, summaryStk, summaryType]);
   const multi = !!ctx?.scope.isMulti;
   const notAssigned = !!ctx?.scope.notAssigned;
   // สีประจำโหมด (ช่องสแกน / ป้ายโหมด / ตัวเลข QTY) + ชื่อโหมดบนหัว
@@ -887,6 +921,7 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
                 onChange={(code) => setSummaryStk(scopeStocks.find((s) => s.code === code)?.stkId ?? null)}
               />
             )}
+            <CategoryPicker label="TYPE" allLabel="ALL" options={SUM_TYPES} value={summaryType} onChange={setSummaryType} />
           </div>
           <div className="max-h-[min(520px,60dvh)] overflow-auto">
             <table className="data-table t-center w-full">

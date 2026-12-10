@@ -3,7 +3,7 @@
 import { Fragment, memo, useState } from "react";
 import { Loading } from "@/components/layout/Page";
 import { StatusLamp } from "./StatusLamp";
-import { STATUS_COLOR, type Product } from "./types";
+import { STATUS_COLOR, partAB, type Product } from "./types";
 import { FlowButton, FlowChips } from "./FlowStatus";
 import { AddCoilButton, CoilActions, HideButton, PickBox, type CoilAct, type ManageMode } from "./CoilManageButtons";
 
@@ -160,6 +160,8 @@ export const ProductRow = memo(function ProductRow({
         return <td key={col} className="whitespace-nowrap font-bold">{p.partA}</td>;
       case "PARTB":
         return <td key={col} className="whitespace-nowrap font-bold">{p.partB}</td>;
+      case "PARTAB":
+        return <td key={col} className="whitespace-nowrap font-bold">{partAB(p)}</td>;
       case "PARTNO":
         return <td key={col} className="whitespace-nowrap font-bold">{p.partNo}</td>;
       case "MODEL":
