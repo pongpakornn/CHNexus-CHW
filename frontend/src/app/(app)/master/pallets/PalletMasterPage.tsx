@@ -36,8 +36,8 @@ type RowAct = { tick: (k: string, v: boolean) => void };
 
 const Row = memo(function Row({ r, no, on, act }: { r: MRow; no: number; on: boolean; act: RowAct }) {
   return (
-    <tr data-pm={dk(r)}>
-      <td className="text-center"><Checkbox checked={on} onChange={(v) => act.tick(rk(r), v)} /></td>
+    <tr data-pm={dk(r)} onClick={() => act.tick(rk(r), !on)} className={`cursor-pointer ${on ? "bg-accent-soft/20" : ""}`}>
+      <td className="text-center" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`SELECT ${r.palletCode}`} checked={on} onChange={(e) => act.tick(rk(r), e.target.checked)} /></td>
       <td className="text-center tabular-nums">{no}</td>
       <td className="font-bold">{r.customerName || r.customer}</td>
       <td className="text-center font-bold">{r.palletType}</td>
@@ -143,6 +143,7 @@ export default function PalletMasterPage() {
             <button type="button" className="fill-btn" onClick={openLabels} disabled={!rows}>
               {nTick > 0 ? `EXPORT QR (${nTick.toLocaleString()})` : "EXPORT QR"}
             </button>
+            {nTick > 0 && <button type="button" className="btn-ghost px-3 py-1 text-xs" onClick={() => setTicked(new Set())}>CLEAR SELECTION ({nTick.toLocaleString()})</button>}
             {canEdit && <button type="button" className="cta-btn is-purple" onClick={() => setAdding(true)}>＋ ADD PALLET</button>}
           </>
         }
@@ -171,7 +172,7 @@ export default function PalletMasterPage() {
           <table className="data-table store-table t-center w-full">
             <thead className="sticky top-0 z-10">
               <tr>
-                <th><Checkbox checked={allOn} onChange={tickPage} /></th>
+                <th><input type="checkbox" aria-label="SELECT PAGE" checked={allOn} onChange={(e) => tickPage(e.target.checked)} /></th>
                 <th>NO</th>
                 <th className="!text-left">CUSTOMER</th>
                 <th>TYPE PALLET</th>
