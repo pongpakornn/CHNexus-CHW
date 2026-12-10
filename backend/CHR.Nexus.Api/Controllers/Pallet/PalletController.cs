@@ -33,6 +33,57 @@ public sealed class PalletController : AppController
         catch (Exception ex) { return Generic(ex, "โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่หรือแจ้ง Admin"); }
     }
 
+    // one-page board: every pallet + yearly FREQ + monthly (customer, month) counts for the charts
+    [HttpGet("board")]
+    public IActionResult Board([FromQuery] int? year)
+    {
+        var g = Guard(Me?.CanViewPallet == true); if (g != null) return g;
+        int y = year ?? DateTime.Today.Year;
+        if (y < 2000 || y > 2100) return Fail("ปีไม่ถูกต้อง (2000-2100)");
+        try
+        {
+            _svc.AutoSync(TimeSpan.FromMinutes(5));
+            var rows = _svc.Board(new DateTime(y, 1, 1), new DateTime(y + 1, 1, 1));
+            var (months, years) = _svc.BoardMonths(y);
+            return Ok(new
+            {
+                year = y, years, syncedAt = _svc.SyncedAt(), canSync = Me.CanEditPallet && PalletService.SourceReady,
+                rows = rows.Select(r => new { customer = r.Customer, customerName = r.CustomerName, palletCode = r.PalletCode, palletType = r.PalletType, status = r.Status, statusText = r.StatusText, updatedAt = r.UpdatedAt, inFreq = r.InFreq, outFreq = r.OutFreq, repairFreq = r.RepairFreq, lastMoveAt = r.LastMoveAt }),
+                months = months.Select(m => new { customer = m.Customer, month = m.Month, @in = m.In, @out = m.Out, repair = m.Repair })
+            });
+        }
+        catch (Exception ex) { return Generic(ex, "โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่หรือแจ้ง Admin"); }
+    }
+
+    [HttpGet("export")]
+    public IActionResult Export([FromQuery] string customer, [FromQuery] string period, [FromQuery] string date)
+    {
+        var g = Guard(Me?.CanViewPallet == true); if (g != null) return g;
+        DateTime d = DateTime.Today;
+        if (!string.IsNullOrWhiteSpace(date) && !DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d)) return Fail("รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)");
+        if (d.Year < 2000 || d.Year > 2100) return Fail("ปีไม่ถูกต้อง (2000-2100)");
+        var w = PalletBoardRules.Window(period, d);
+        if (w == null) return Fail("ช่วงเวลาไม่ถูกต้อง (day / month / year)");
+        string cust = string.IsNullOrWhiteSpace(customer) ? null : customer.Trim();
+        try
+        {
+            var rows = _svc.Board(w.Value.From, w.Value.To).Where(r => cust == null || string.Equals(r.Customer, cust, StringComparison.OrdinalIgnoreCase)).ToList();
+            var moves = new List<PalletMoveRow>();
+            if (DbSchema.HasPalletMaster)
+            {
+                var (all, cut) = _m.Moves(w.Value.From, w.Value.To, null, null, ImportTemplateService.MaxExportRows);
+                if (cut) return Fail($"ข้อมูลมากเกิน {ImportTemplateService.MaxExportRows:N0} รายการ กรุณาเลือกช่วงเวลาให้แคบลง");
+                moves = all.Where(m => cust == null || string.Equals(m.Customer, cust, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+            if (rows.Count == 0 || (moves.Count == 0 && rows.All(r => r.InFreq + r.OutFreq + r.RepairFreq == 0))) return Fail("ไม่มีข้อมูลในช่วงเวลาที่เลือก");
+            string path = ImportTemplateService.NewPath(ImportTemplateService.Systems.Pallet, "PALLET_" + (period ?? "").Trim().ToLowerInvariant());
+            PalletExcel.Write(path, rows, moves, PalletBoardRules.PeriodText(period, d));
+            LogService.WriteLog(Uid, "EXPORT_PALLET_EXCEL", $"{period} {w.Value.From:yyyy-MM-dd} | Customer: {cust ?? "ALL"} | {rows.Count} pallets · {moves.Count} moves | File: {Path.GetFileName(path)}", "PalletControl");
+            return Download(path);
+        }
+        catch (Exception ex) { return Generic(ex, "Export ไม่สำเร็จ"); }
+    }
+
     [HttpGet]
     public IActionResult List([FromQuery] string customer)
     {
