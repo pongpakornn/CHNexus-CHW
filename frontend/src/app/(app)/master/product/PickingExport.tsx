@@ -27,7 +27,7 @@ export const LOGOS: { key: Logo; src: string; alt: string }[] = [
 ];
 export const logoKey = (stkId: number | null) => `picking-logo-${stkId ?? 0}`;
 // CHW line: the PICKING card always prints the CHW logo (LOGOS stays exported for Packing / Panta exports)
-const LOGO = LOGOS[1];
+const LOGO = LOGOS.find(l => l.key === "CHW")!;
 
 const LAYOUT_KEY = "picking-layout";
 const runKey = (stkId: number | null) => `picking-run-${stkId ?? 0}`; // จำแค่ PREFIX ของคลังนี้ · เลขรันอยู่ในฐานข้อมูล
