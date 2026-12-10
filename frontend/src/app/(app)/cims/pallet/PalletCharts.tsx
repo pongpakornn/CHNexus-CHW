@@ -28,7 +28,7 @@ export function PalletCharts({ data, customer, status, onCustomer, onStatus, onY
     const counts: Record<string, number> = {};
     for (const r of scoped) counts[r.status] = (counts[r.status] ?? 0) + 1;
     const byCust = new Map<string, number>();
-    for (const r of data.rows) byCust.set(r.customer, (byCust.get(r.customer) ?? 0) + r.outFreq);
+    for (const r of data.rows) if (r.status === "OUT") byCust.set(r.customer, (byCust.get(r.customer) ?? 0) + 1); // pallets out now
     const names = new Map(data.rows.map((r) => [r.customer, r.customerName]));
     const top: BarItem[] = [...byCust]
       .filter(([, v]) => v > 0)
@@ -63,7 +63,7 @@ export function PalletCharts({ data, customer, status, onCustomer, onStatus, onY
         <Reveal i={1} className="h-full xl:col-span-2">
           <Panel
             title="MONTHLY USAGE"
-            subtitle={`${data.year} · ${customer || "ALL CUSTOMERS"} · MOVES PER MONTH`}
+            subtitle={`${data.year} · ${customer || "ALL CUSTOMERS"} · PALLETS PER MONTH`}
             actions={yearPick}
             table={{ head: ["MONTH", "IN", "OUT", "REPAIR"], rows: MONTHS.map((m, i) => [m, monthly.in[i], monthly.out[i], monthly.repair[i]]) }}
           >
@@ -86,7 +86,7 @@ export function PalletCharts({ data, customer, status, onCustomer, onStatus, onY
         </Reveal>
       </div>
       <Reveal i={3}>
-        <Panel title="TOP CUSTOMERS" subtitle={`${data.year} · OUT FREQ. · CLICK = FILTER TABLE`}>
+        <Panel title="TOP CUSTOMERS" subtitle={`PALLETS OUT NOW · CLICK = FILTER TABLE`}>
           <BarList items={top} active={customer || null} onPick={(k) => onCustomer(customer === k ? "" : k)} max={5} empty="ยังไม่มีการส่งออกพาเลทในปีนี้" />
         </Panel>
       </Reveal>

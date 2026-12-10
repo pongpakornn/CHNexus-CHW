@@ -179,7 +179,7 @@ public sealed class PalletService
         years.AddRange(c.Query<int>("SELECT DISTINCT YEAR(MovedAt) FROM Pallet.PalletMoves"));
         var from = new DateTime(year, 1, 1);
         var g = c.Query<(string Cust, int Month, string Action, int N)>(
-            @"SELECT ISNULL(NULLIF(p.CustomerShort, ''), '-') AS Cust, MONTH(m.MovedAt) AS [Month], m.Action, COUNT(*) AS N
+            @"SELECT ISNULL(NULLIF(p.CustomerShort, ''), '-') AS Cust, MONTH(m.MovedAt) AS [Month], m.Action, COUNT(DISTINCT m.PalletCode) AS N   -- charts count pallets, not scans (นนท์ 2026-12-11)
               FROM Pallet.PalletMoves m JOIN Pallet.Pallets p ON p.PalletCode = m.PalletCode   -- same pallets as Board (orphan moves would skew the chart vs table)
               WHERE m.MovedAt >= @from AND m.MovedAt < @to AND m.Action IN ('IN','OUT','REPAIR')
               GROUP BY ISNULL(NULLIF(p.CustomerShort, ''), '-'), MONTH(m.MovedAt), m.Action", new { from, to = from.AddYears(1) });
