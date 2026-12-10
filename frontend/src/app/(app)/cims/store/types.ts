@@ -1,6 +1,8 @@
 // StockModel ของ API (ชื่อ property แบบ camelCase)
 export type Stock = {
   stkId: number;
+  /** name of the coil count (script 81): null = COIL · LOT · TAG */
+  countUnit?: string | null;
   code: string;
   name: string;
   unit: string;
@@ -17,6 +19,17 @@ export type Stock = {
   thirdButtonText: string;
   cardStyleSetting: string | null;
   stockType: string | null;
+  /** null = STORE (MAX-MIN) · "COATING" (SUBCONTRACT STORE) */
+  stockGroup?: string | null;
+  /** comma-separated stock codes whose parts this stock shares ("STORE-WIP,STORE-FG"); null = none */
+  sharePartsFrom?: string | null;
+  /** coating flow: next / previous stock code (COAT -> ZINC); null = not part of a flow */
+  flowTo?: string | null;
+  flowFrom?: string | null;
+  /** one-stock flow (script 131, STORE-OUTS): FlowTo = own code · IN = waiting · OUT = sent · RETURN = ready */
+  isSelfFlow?: boolean;
+  /** MANAGE STOCK menus of this stock (script 131): null = default (coil stock: all · other: none) */
+  manageMenus?: string | null;
   cardStyle: string;
   coilRowColumns: string | null;
   columnOrder: string | null;
@@ -76,10 +89,25 @@ export type Product = {
   stockPcs: string;
   remark: string;
   stockStatus: string;
+  /** per-part unit (KG / TON / SHEET / PCS) - null when not set */
+  unit?: string | null;
   /** ➕ ค่าช่องกรอกเพิ่มเองที่เปิดแสดง { CF12: "..." } */
   cf?: Record<string, string> | null;
   imageUrl: string | null;
+  /** coating flow: 1 = at the first stock · 2 = sent to plating · 3 = back (done) */
+  flowStage?: 1 | 2 | 3 | null;
+  flowSent?: number | null;
+  flowDone?: number | null;
 };
+
+// PD CODE on screen: STORE-WIP parts keep PartCode "-" / "-." -> show PART B instead (display only, edits still key on partCode)
+export const codeOf = (p: Pick<Product, "partCode" | "partB">) => {
+  const c = (p.partCode ?? "").trim();
+  return !/[A-Za-z0-9]/.test(c) && p.partB ? p.partB : p.partCode; // "-", "-." ...
+};
+
+// PRINT PACKING card (POST /store/{stkId}/manage/packing) - qr = the part's SYSTEM QR text
+export type PackCard = { partId: number; partA: string; partB: string; model: string; customer: string; partNo: string; name: string; packSize: string; qr: string };
 
 export type Counts = { total: number; max: number; min: number; noOrder: number } | null;
 
@@ -109,6 +137,7 @@ export const COLUMN_LABEL: Record<string, string> = {
   PARTNO: "PART NO",
   MODEL: "MODEL",
   NAME: "PRODUCT NAME",
+  UNIT: "UNIT",
   MAXMIN: "MAX / MIN",
   QTY: "QTY",
   BOX: "STOCK (BOX)",

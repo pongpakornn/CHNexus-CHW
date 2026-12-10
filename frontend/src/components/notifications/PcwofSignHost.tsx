@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { useLive } from "@/lib/live";
 import { sharedGet } from "@/lib/sharedGet";
 import { PC_PERM } from "@/lib/menu";
-import type { PcMeta, PcQueue } from "@/lib/pcwof";
+import { wofHref, type PcMeta, type PcQueue } from "@/lib/pcwof";
 import { useToast } from "@/components/notifications/Toasts";
 
 // ✍ WORK ORDER FOLLOW รอลงลายเซ็น: คิวของฉัน (/pcwof/sign/queue) · ครั้งแรกจำไว้เฉย ๆ · มีรายการใหม่ = Toast (กด = เปิดแผน) · ทุกหน้า
@@ -27,7 +27,7 @@ function Host() {
       if (ready.current === null) ready.current = (await api<PcMeta>("/pcwof/meta")).ready;
       if (!ready.current) return; // DB not installed yet
       const q = await sharedGet<PcQueue[]>("/pcwof/sign/queue");
-      const key = (x: PcQueue) => `${x.planId}|${x.month ?? ""}|${x.stepNo ?? ""}`;
+      const key = (x: PcQueue) => `${x.planId}|${x.month ?? ""}|${x.seq ?? 1}|${x.stepNo ?? ""}`;
       const first = seen.current === null;
       const prev = seen.current ?? new Set<string>();
       seen.current = new Set(q.map(key));
@@ -35,8 +35,8 @@ function Host() {
         q.filter((x) => !prev.has(key(x)))
           .slice(0, 3)
           .forEach((x) =>
-            toast.show(`✍ WORK ORDER FOLLOW รอลงลายเซ็น${x.title ? ` (${x.title})` : ""}`, `${x.customerName ?? ""} ${x.workOrderNo ?? ""} ${x.month ?? ""}\nกดเพื่อเปิดแผน`.trim(), "warn", {
-              onClick: () => router.push(`/pc/wof/${x.planId}${x.month ? `?month=${x.month}` : ""}`),
+            toast.show(`✍ WORK ORDER FOLLOW รอลงลายเซ็น${x.title ? ` (${x.title})` : ""}`, `${x.customerName ?? ""} ${x.workOrderNo ?? ""}${x.seq && x.seq > 1 ? ` (W/O #${x.seq})` : ""} ${x.month ?? ""}\nกดเพื่อเปิดแผน`.trim(), "warn", {
+              onClick: () => router.push(wofHref(x.planId, x.month, x.seq)),
               ms: 12000,
             }),
           );

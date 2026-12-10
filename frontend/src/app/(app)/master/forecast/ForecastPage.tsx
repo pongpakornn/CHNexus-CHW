@@ -32,7 +32,6 @@ export default function ForecastPage() {
   const [months, setMonths] = useState<Month[] | null>(null);
   const [canImport, setCanImport] = useState(false);
   const [tableMonth, setTableMonth] = useState("ALL");
-  const [topMonth, setTopMonth] = useState("ALL");
   const [cust, setCust] = useState("ALL"); // customer filter for chart, TOP 5 and table
   const [custs, setCusts] = useState<string[]>([]);
   useEffect(() => {
@@ -64,7 +63,6 @@ export default function ForecastPage() {
         setCanImport(r.canImport);
         if (select) {
           setTableMonth(select);
-          setTopMonth(select);
         }
       } catch (e) {
         toast.show("ERROR", "โหลดข้อมูล Forecast / Order ไม่สำเร็จ\n" + (e as Error).message, "error");
@@ -95,11 +93,11 @@ export default function ForecastPage() {
 
   const loadTop = useCallback(async () => {
     try {
-      setChart(await api("/forecast/top", { query: { month: topMonth === "ALL" ? undefined : topMonth, customer } }));
+      setChart(await api("/forecast/top", { query: { month: tableMonth === "ALL" ? undefined : tableMonth, customer } }));
     } catch (e) {
       toast.show("ERROR", "โหลดกราฟไม่สำเร็จ\n" + (e as Error).message, "error");
     }
-  }, [topMonth, toast, customer]);
+  }, [tableMonth, toast, customer]);
 
   useEffect(() => {
     if (!months) return;
@@ -195,14 +193,17 @@ export default function ForecastPage() {
         subtitle={`${all ? "All months" : months.find((m) => m.key === tableMonth)?.label} • ${total.toLocaleString()} item(s)`}
         actions={
           <>
-            {/* customer filter: chart, TOP 5 and table show only this customer */}
-            <MenuSelect
-              compact
-              className="w-[220px] max-w-full"
-              value={cust}
-              options={[{ value: "ALL", label: "ALL CUSTOMERS" }, ...custs.map((c) => ({ value: c, label: c }))]}
-              onChange={(v) => (setCust(v), setPage(0))}
-            />
+            {/* ONE filter for the whole page: customer + month drive the chart, TOP 5 and the table together */}
+            <div className="flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-line bg-surface-2/60 p-1 pl-3" role="group" aria-label="FILTER">
+              <span className="text-[11px] font-extrabold tracking-wide text-ink-soft">FILTER</span>
+              <MenuSelect compact className="w-[200px] max-w-full" value={cust} options={[{ value: "ALL", label: "ALL CUSTOMERS" }, ...custs.map((c) => ({ value: c, label: c }))]} onChange={(v) => (setCust(v), setPage(0))} />
+              <MenuSelect compact className="w-[170px] max-w-full" value={tableMonth} options={monthOpts} onChange={(v) => (setTableMonth(v), setPage(0))} />
+              {(cust !== "ALL" || tableMonth !== "ALL") && (
+                <button type="button" className="grid size-8 place-items-center rounded-full text-ink-soft transition hover:bg-danger/10 hover:text-danger" onClick={() => (setCust("ALL"), setTableMonth("ALL"), setPage(0))} title="ล้างตัวกรอง" aria-label="ล้างตัวกรอง">
+                  ✕
+                </button>
+              )}
+            </div>
             <ActionMenu
               actions={[
                 ...(months.length > 0
@@ -275,10 +276,7 @@ export default function ForecastPage() {
           {!chart ? <Loading /> : <MonthChart data={chart.months} year={chart.year} />}
         </Card>
         <Card
-          title="TOP 5 ORDER"
-          actions={
-            <MenuSelect compact className="w-[200px] max-w-full" value={topMonth} options={monthOpts} onChange={setTopMonth} />
-          }
+          title={`TOP 5 ORDER • ${all ? "ALL MONTHS" : (months.find((m) => m.key === tableMonth)?.label ?? "")}`}
           bodyClass="p-4"
         >
           {!chart ? (
@@ -311,12 +309,7 @@ export default function ForecastPage() {
       </div>
 
       <Card
-        title="ITEMS"
-        actions={
-          <>
-            <MenuSelect compact className="w-[200px] max-w-full" value={tableMonth} options={monthOpts} onChange={(v) => (setTableMonth(v), setPage(0))} />
-          </>
-        }
+        title={`ITEMS • ${all ? "ALL MONTHS" : (months.find((m) => m.key === tableMonth)?.label ?? "")}${customer ? ` • ${customer}` : ""}`}
       >
         <div className="border-b border-line/60 p-3">
           <SearchBox value={key} onChange={(v) => (setKey(v), setPage(0))} placeholder="ค้นหา ลูกค้า / PART A / PART NO / ชื่อสินค้า" />

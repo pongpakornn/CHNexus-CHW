@@ -16,3 +16,8 @@ node_modules/
 ## ไฟล์ของ CHR-Nexus (รูปสินค้า / Excel RPA / PR) - ไม่ขึ้น GitHub
 storage/
 
+
+## Docker: real values and built image archives - ไม่ขึ้น GitHub
+.env*
+!.env.example
+dist/

@@ -65,7 +65,7 @@ namespace Nexus.Models
         // 🃏 การ์ดสินค้า (แถบเลื่อนเหนือตาราง): null = เดิม (คลังที่แสดงรูป = การ์ดมีรูป / ไม่แสดงรูป = ไม่มีการ์ด)
         //   "IMAGE" = การ์ดมีรูป · "TEXT" = การ์ดไม่มีรูป (ตัวเลขใหญ่ อ่านไกล) · "OFF" = ไม่แสดงการ์ด
         public string CardStyleSetting { get; set; }
-        // ประเภทคลัง (ใช้เลือกไอคอนบนเว็บ): MATERIAL / PRODUCT / SPAREPART / COMPONENT / CONSUMABLE · null = ดูจากรหัสคลัง
+        // ประเภทคลัง (ใช้เลือกไอคอนบนเว็บ): MATERIAL / PRODUCT / SPAREPART / COMPONENT / CONSUMABLE / WIP / PIPE · null = ดูจากรหัสคลัง
         public string StockType { get; set; }
         public bool InSupplierImport { get; set; }
         public bool ShowManageStock { get; set; } = true;
@@ -103,7 +103,60 @@ namespace Nexus.Models
 
         public bool CoilRowShows(string key) =>
             string.IsNullOrWhiteSpace(CoilRowColumns) || CoilRowColumns.Split(',').Any(k => string.Equals(k.Trim(), key, StringComparison.OrdinalIgnoreCase));
-        public string BoxHeader => CountCoil ? "STOCK (COIL)" : "STOCK (BOX)";
+        // name of the coil count (script 81): NULL = COIL · LOT · TAG - only the label, 1 = 1 label in the coil register
+        public string CountUnit { get; set; }
+        // group on the Store ALL STOCKS page (script 87): NULL = STORE (MAX-MIN) · COATING (SIDELINE / FINAL cleared, script 116)
+        public string StockGroup { get; set; }
+        // script 88: comma-separated stock codes (e.g. STORE-WIP,STORE-FG) - a scan IN may take a part of those stocks without registering it here
+        public string SharePartsFrom { get; set; }
+        // script 89: code of the next stock in a flow (STORE-COAT -> STORE-ZINC) · FlowFrom = the stock that flows INTO this one (not a column, set by GetStocks)
+        public string FlowTo { get; set; }
+        public string FlowFrom { get; set; }
+        // script 131: one-stock flow (STORE-OUTS): FlowTo = own code · IN = waiting · OUT = sent · RETURN at the same stock = ready (ends the flow)
+        public bool IsSelfFlow => !string.IsNullOrEmpty(FlowTo) && string.Equals(FlowTo, Code, StringComparison.OrdinalIgnoreCase);
+
+        // script 131: MANAGE STOCK menus this stock uses (comma list of ManageMenuKeys) · NULL = as before (coil stock: DefaultCoilMenus · other stock: none)
+        public string ManageMenus { get; set; }
+        public static readonly string[] ManageMenuKeys = { "ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST", "PACKING" };
+        // work on the Coil register only -> never for a stock that does not count coils (HISTORY: coil log on coil stocks, HIDE/SHOW + scans on others)
+        public static readonly string[] CoilOnlyMenus = { "ADD", "ADJUST", "PICKLIST" };
+        // product cards (PRINT PACKING) -> only for stocks that do not count coils
+        public static readonly string[] GeneralOnlyMenus = { "PACKING" };
+        // NULL ManageMenus = as before script 131 (coil stock: these · other stock: none) - PICKLIST on by default (replaced the Excel PRINT PICK LIST of MAT / PANTA)
+        public static readonly string[] DefaultCoilMenus = { "ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST" };
+        private static bool MenuFits(string k, bool countCoil) => countCoil ? !GeneralOnlyMenus.Contains(k) : !CoilOnlyMenus.Contains(k);
+        public string[] ManageMenusOn
+        {
+            get
+            {
+                if (!ShowManageStock || IsLiveView) return Array.Empty<string>();
+                var keys = ManageMenus == null ? (CountCoil ? DefaultCoilMenus : Array.Empty<string>())
+                    : ManageMenus.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(k => k.ToUpperInvariant());
+                return ManageMenuKeys.Where(k => keys.Contains(k) && MenuFits(k, CountCoil)).ToArray();
+            }
+        }
+        public bool ManageAllows(string menu) => ManageMenusOn.Contains(menu);
+        /// <summary>value to store: NULL when it equals the default of this stock (MAT / PANTA stay NULL)</summary>
+        public static string NormManageMenus(string v, bool countCoil)
+        {
+            if (v == null) return null;
+            var keys = ManageMenuKeys.Where(k => v.Split(',').Any(x => string.Equals(x.Trim(), k, StringComparison.OrdinalIgnoreCase)) && MenuFits(k, countCoil)).ToArray();
+            var def = countCoil ? DefaultCoilMenus : Array.Empty<string>();
+            return keys.SequenceEqual(def) ? null : string.Join(",", keys);
+        }
+        public string[] ShareCodes => string.IsNullOrWhiteSpace(SharePartsFrom) ? System.Array.Empty<string>()
+            : SharePartsFrom.Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries);
+        /// <summary>normalized SharePartsFrom (upper, distinct, not this stock, max 200) · null = none</summary>
+        public static string NormShare(string v, string ownCode)
+        {
+            var codes = (v ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries)
+                .Select(c => c.ToUpperInvariant()).Where(c => !string.Equals(c, ownCode, System.StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
+            string s = string.Join(",", codes);
+            return s.Length == 0 ? null : s.Length > 200 ? s[..200] : s;
+        }
+        public static readonly string[] CountUnits = { "COIL", "LOT", "TAG" };
+        public string CoilUnit => CountUnit is "LOT" or "TAG" ? CountUnit : "COIL";
+        public string BoxHeader => CountCoil ? $"STOCK ({CoilUnit})" : "STOCK (BOX)";
         public bool ShowBoxColumn => ColStockBox || CountCoil;
 
         // ลำดับคอลัมน์ในตาราง Store ตามลำดับที่ติ๊กเลือก (คั่นด้วย ,) เช่น "CODE,NAME,MAXMIN,QTY,COIL"
@@ -180,13 +233,13 @@ namespace Nexus.Models
         // รหัสคลังห้ามชนกับ SystemID ของระบบ (เพราะใช้เป็นชื่อสิทธิ์)
         public static readonly string[] ReservedCodes =
             { "STK", "STOCK_MGR", "SCAN_IN", "SCAN_OUT", "STORE", "SCANNER", "DASHBOARD", "PDCONTROL", "PACKINGCARD", "PR", "MAXMINCALC", "ACTIVITYLOG", "USERMGMT",
-              "STOREMAXMIN", "MULTISCANNER", "PRODUCTCONTROL", "USERMANAGEMENT", "FORECASTORDER" };
+              "STOREMAXMIN", "MULTISCANNER", "PRODUCTCONTROL", "USERMANAGEMENT", "FORECASTORDER", "STOCK_INTEL" };
 
         private string UnitText => string.IsNullOrWhiteSpace(Unit) ? "KG" : Unit;
         public string UnitDisplay => UnitText;
         public string QtyHeader => $"STOCK ({UnitText}.)";   // ยอดคงคลังตามหน่วย เช่น STOCK (KG.)
-        public string MaxHeader => MaxMinInBox ? "MAX (BOX)" : MaxMinInCoil ? "MAX (COIL)" : $"MAX ({MaxMinUnit}.)";
-        public string MinHeader => MaxMinInBox ? "MIN (BOX)" : MaxMinInCoil ? "MIN (COIL)" : $"MIN ({MaxMinUnit}.)";
+        public string MaxHeader => MaxMinInBox ? "MAX (BOX)" : MaxMinInCoil ? $"MAX ({CoilUnit})" : $"MAX ({MaxMinUnit}.)";
+        public string MinHeader => MaxMinInBox ? "MIN (BOX)" : MaxMinInCoil ? $"MIN ({CoilUnit})" : $"MIN ({MaxMinUnit}.)";
 
         public string DisplayName => $"{Code} - {Name}";
 

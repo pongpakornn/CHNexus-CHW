@@ -19,6 +19,7 @@ import {
 } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { api, download } from "@/lib/api";
+import { changedKeys, flashKeys, mergeList } from "@/lib/liveRows";
 import { useLive } from "@/lib/live";
 import { useDebounced } from "@/lib/useDebounced";
 import { EdpBar } from "../EdpBar";
@@ -82,7 +83,11 @@ export default function EdpPlanning() {
         const r = await api<Res>("/edp/monitor", {
           query: { date: live ? undefined : date, shift, q },
         });
-        setData(r);
+        setData((prev) => {
+          const next = mergeList(prev, r, "rows", (x) => x.id);
+          if (next !== prev && prev) flashKeys(changedKeys(prev.rows, r.rows, (x) => x.id), "data-key");
+          return next;
+        });
         if (live && r.date) setDate(r.date.slice(0, 10));
       } catch (e) {
         if (!quiet)
@@ -246,6 +251,7 @@ export default function EdpPlanning() {
                       list.map((r) => (
                         <tr
                           key={r.id}
+                          data-key={r.id}
                           className={`${r.isProblem ? "edp-row-bad" : ""} ${r.isDone ? "edp-row-done" : ""}`}
                         >
                           {shift === "ALL" && <td>{r.shift}</td>}

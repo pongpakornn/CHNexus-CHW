@@ -91,9 +91,13 @@ namespace Nexus.Services
         public static readonly (string SysId, string Title, string Hint)[] Systems =
         {
             ("DASHBOARD",   "Dashboard",                  "VIEW = open the page"),
+            ("STOCK_INTEL", "Stock Intelligence",         "VIEW = open the analytics page (read only; the Dashboard right also opens it)"),
             ("StoreMaxMin", "Store(Max-Min)",            "VIEW = open + stocks (read only)  •  ADD = add stock / barcode format  •  EDIT = stock settings / barcode formats  •  DEL = delete stock"),
             ("MultiScanner", "Multi-Scanner",              "VIEW = open + scan (stocks + DISPLAY: ▸ SCAN STOCKS + DISPLAY below)  •  DEL = adjust scan  •  APPROVE = NOT DEDUCTED action (approve / register / delete)"),
-            ("MasterData",  "Master Data (Customer / Supplier)", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive  •  DEL = delete (unused codes only)"),
+            ("MasterData",  "Master Data › Customer / Supplier / Kanban Management", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive  •  DEL = delete (unused codes only)  •  also grants Machine / Mold and Zone & Workstation"),
+            ("MD_EQUIPMENT", "Master Data › Machine / Mold Information", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive / repair  •  DEL = delete (MasterData also grants this)"),
+            ("MD_ZONE",      "Master Data › Zone & Workstation", "VIEW = open  •  ADD = add zone / workstation / line-side store  •  EDIT = edit  •  DEL = delete (MasterData also grants this)"),
+            ("LayoutSetup",  "Master Data › Product Control › Layout Setup", "VIEW = open + layout QR  •  ADD = add location  •  EDIT = edit location  •  DEL = delete location"),
             ("ProductControl", "Master Data › Product Control", "VIEW = open + export QR  •  ADD = register / import  •  EDIT = edit / show-hide / image  •  DEL = delete"),
             ("EdpSubmission",  "EDP › Plan Submission",   "VIEW = open  •  EDIT = mark success / edit card / drag swap / finish shift"),
             ("EdpPlanning",    "EDP › EDP Planning",      "VIEW = open + export  •  EDIT = operator / remark / done"),
@@ -101,13 +105,24 @@ namespace Nexus.Services
             ("EdpGraph",       "EDP › Production Graph",  "VIEW = open the page"),
             ("PpDashboard",    "Production Plan › Dashboard", "VIEW = open the page"),
             ("PpCapacity",     "Production Plan › Capacity",  "VIEW = open  •  EDIT = record M/C Actual (working hour / stroke / man)"),
+            ("PP_ORDER",       "Production Plan › Production Order", "VIEW = open  •  ADD = new order  •  EDIT = edit / RELEASE / CANCEL"),
             ("PpSetup",        "Master Data › Production Plan STD", "VIEW = open  •  ADD = add machine / product  •  EDIT = edit STD / Plan SPH / product  •  DEL = delete"),
             ("ChemRecord",     "Chemical Control › Inspection Record", "VIEW = dashboard / control chart / export  •  ADD = record readings / corrective action / submit  •  EDIT = edit or delete others' readings / actions"),
             ("ChemSetup",      "Chemical Control › Parameter Setup", "VIEW = open  •  ADD = new parameter  •  EDIT = spec / control limits / check times  •  DEL = delete"),
             ("PC_WOF",      "PC Digital Workspace › Work Order Follow", "VIEW = open / dashboard  •  ADD = REGISTER PLAN  •  APPROVE = SETUP FLOW (editing = plan owner / editors · signing = users in SETUP FLOW)"),
-            ("MFG_KANBAN",  "Manufacturing › Kanban", "VIEW = dashboard / open  •  ADD = set kanban / add accumulated qty / receive / production order  •  EDIT = edit kanban / set flow / target + auto  •  DEL = delete kanban / scan / order / return qty"),
+            ("PC_MIFC",     "PC Digital Workspace › MIFC", "VIEW = open charts / tools / guide  •  ADD = new chart  •  EDIT = edit / save chart, manage tools  •  DEL = delete chart / tool"),
+            ("LG_DELIVERY", "Delivery & Logistics › Delivery Schedule", "VIEW = open / export  •  ADD = IMPORT DELIVERY SCHEDULE"),
+            ("MFG_DASHBOARD", "Manufacturing › Production Dashboard", "VIEW = เปิดหน้า Dashboard (ดูอย่างเดียว · มีสิทธิ์ MFG_KANBAN / ASSIGN ก็เห็นอยู่แล้ว)"),
+            ("MFG_PLANNING", "Manufacturing › Production Planning", "VIEW = เปิด Gantt Dashboard + Plan Status  •  ADD = สร้าง Work Order / Machine Downtime  •  EDIT = แก้ Work Order / Downtime / สถานะแผน  •  DEL = ลบ  (ไม่ติ๊ก: ผู้มีสิทธิ์ Production Dashboard ยังดูได้ · หัวหน้า Control ยังแก้ได้)"),
+            ("MFG_WORKSTATION", "Manufacturing › Workstation (หน้างาน)", "VIEW = เปิดหน้างาน  •  ADD = ใช้งาน: เริ่มงาน / ลง FG NG / พัก / ซ่อม / เปลี่ยนรุ่น"),
+            ("MFG_STATION", "Manufacturing › สร้างเครื่องหน้างาน (Station Accounts)", "VIEW = เปิดหน้า  •  ADD = สร้างบัญชีเครื่องหน้างาน  •  EDIT = แก้ชื่อ / รหัสผ่าน / จุดงาน / ล็อก-ปลดล็อก  •  DEL = ปิดบัญชี (ล็อก + เอาออกจากจุด)  (ไม่ติ๊ก: Master Admin + ผู้แก้ Zone & Workstation ได้อยู่แล้ว)"),
+            ("MFG_PROBLEMS", "Manufacturing › Problem Check List", "VIEW = เปิดหน้า  •  ADD = เพิ่มสาเหตุ  •  EDIT = แก้สาเหตุ / กลุ่ม / ประเภท  •  DEL = ปิดใช้งาน (ลบได้เฉพาะสาเหตุที่ยังไม่เคยถูกใช้)"),
+            ("MFG_KANBAN_ASSIGN", "Manufacturing › หัวหน้า Control (Assign / สั่งผลิต)", "ADD = assign เครื่องให้ Kanban (Kanban Board) + สั่งผลิตการ์ดที่รอ (STORE-WIP / STORE-FG) + เปิดหน้างานด้วยบัญชีตัวเอง  •  DEL = เรียกกลับ (RECALL) การ์ดที่สั่งผลิตแล้ว (ติ๊ก ADD ก็ได้อยู่แล้ว)"),
+            ("MFG_KANBAN",  "Manufacturing › Kanban", "VIEW = dashboard / เปิดหน้า Kanban  •  ADD = ตั้ง Kanban / ลงยอดสะสม / รับยอด / สั่งผลิต  •  EDIT = แก้ Kanban / ตั้ง FLOW / Target + AUTO  •  DEL = ลบ Kanban / ยอดสแกน / ใบสั่ง / คืนยอด  (รวมสิทธิ์ Kanban Board + สะสมยอดด้วย)"),
+            ("MFG_KANBAN_BOARD", "Manufacturing › Kanban Board", "VIEW = เปิด Kanban Board (ปุ่ม assign / สั่งผลิตบนบอร์ด = สิทธิ์หัวหน้า Control)"),
+            ("MFG_KANBAN_ACC", "Manufacturing › สะสมยอด / รับยอด", "VIEW = เปิดหน้า  •  ADD = ADD ยอดสะสมเอง + รับยอด  •  DEL = CLEAR ยอดสะสม + ลบยอดสแกน + คืนยอด"),
             ("PackingCard", "Pick List",                  "VIEW = open the page"),
-            ("MAXMINCALC",  "Max-Min Calculator",         "VIEW = open  •  EDIT = edit / import / calculate"),
+            ("MAXMINCALC",  "Max-Min Calculator",         "VIEW = open (also Master Data › Customer / Company Workdays)  •  EDIT = edit / import / calculate"),
             ("ForecastOrder", "Forecast / Order / Delivery", "VIEW = open + export  •  ADD = import forecast / order / delivery"),
             ("PR",          "PR Management",              "VIEW = open + approved list  •  ADD = submit  •  EDIT = edit / PR settings  •  DEL = delete  •  APPROVE = approve / reject / export"),
             ("ActivityLog", "Activity Log",               "VIEW = open the page"),
@@ -610,10 +625,13 @@ namespace Nexus.Services
         // กลุ่มระบบแบบเดียวกับหน้า PERMISSION (CIMS / MASTER DATA / EDP / PRODUCTION PLAN / CHEMICAL / USER MANAGEMENT)
         private static readonly (string Group, string[] Ids)[] PermGroups =
         {
-            ("CIMS", new[] { "DASHBOARD", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "ForecastOrder", "PR" }),
-            ("MASTER DATA", new[] { "MasterData", "ProductControl" }),
+            ("CIMS", new[] { "DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "MultiScanner", "PackingCard", "MAXMINCALC", "PR" }),
+            ("MASTER DATA", new[] { "MasterData", "MD_EQUIPMENT", "MD_ZONE", "ProductControl", "LayoutSetup", "ForecastOrder", "PpSetup" }),
             ("EDP PLANNING", new[] { "EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting" }),
-            ("PRODUCTION PLAN", new[] { "PpDashboard", "PpCapacity", "PpSetup" }),
+            ("PRODUCTION PLAN", new[] { "PpDashboard", "PpCapacity", "PP_ORDER" }),
+            ("PC DIGITAL WORKSPACE", new[] { "PC_WOF", "PC_MIFC" }),
+            ("DELIVERY & LOGISTICS", new[] { "LG_DELIVERY" }),
+            ("MANUFACTURING", new[] { "MFG_DASHBOARD", "MFG_PLANNING", "MFG_WORKSTATION", "MFG_STATION", "MFG_PROBLEMS", "MFG_KANBAN_ASSIGN", "MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC" }),
             ("CHEMICAL CONTROL", new[] { "ChemRecord", "ChemSetup" }),
             ("USER MANAGEMENT", new[] { "UserManagement", "ActivityLog" }),
         };
@@ -659,7 +677,7 @@ namespace Nexus.Services
                 foreach (var code in ValidSystemIds().Skip(Systems.Length))
                 {
                     ids.Cell(row, 1).Value = "CIMS • STOCKS"; ids.Cell(row, 2).Value = code; ids.Cell(row, 3).Value = "Stock (สิทธิ์รายคลัง)";
-                    ids.Cell(row, 4).Value = "VIEW = see the stock  •  ADD = import excel (TEMPLATE MAX-MIN / COIL)  •  EDIT = edit Max / Min / Qty  •  APPROVE (+ EDIT) = MANAGE STOCK (คลังที่นับ Coil)";
+                    ids.Cell(row, 4).Value = "VIEW = see the stock  •  ADD = import excel (TEMPLATE MAX-MIN / COIL)  •  EDIT = edit Max / Min only  •  APPROVE (+ EDIT) = edit Stock (Box) / Pcs / Qty + MANAGE STOCK (คลังที่นับ Coil)";
                     row++;
                 }
                 int idLast = Math.Max(2, row - 1);
@@ -794,7 +812,7 @@ namespace Nexus.Services
         public List<UserPermRow> GetPermissions(string userId)
         {
             var have = new Dictionary<string, (bool v, bool a, bool e, bool d, bool ap)>(StringComparer.OrdinalIgnoreCase);
-            var stocks = new List<(string Code, string Name, bool Coil)>();
+            var stocks = new List<(string Code, string Name, bool Coil, string Grp)>();
             using (var conn = new SqlConnection(_cs))
             {
                 conn.Open();
@@ -808,9 +826,9 @@ namespace Nexus.Services
                             have[r.GetString(0)] = (Y(1), Y(2), Y(3), Y(4), Y(5));
                         }
                 }
-                using (var cmd = new SqlCommand($"SELECT StockCode, StockName, {(Nexus.Helpers.DbSchema.HasCountCoil ? "ISNULL(CountCoil, 0)" : "CAST(0 AS BIT)")} FROM Nexus.Stocks ORDER BY SortNo, StockCode", conn))
+                using (var cmd = new SqlCommand($"SELECT StockCode, StockName, {(Nexus.Helpers.DbSchema.HasCountCoil ? "ISNULL(CountCoil, 0)" : "CAST(0 AS BIT)")}, {(Nexus.Helpers.DbSchema.HasStockGroup ? "StockGroup" : "CAST(NULL AS NVARCHAR(30))")} FROM Nexus.Stocks ORDER BY SortNo, StockCode", conn))
                 using (var r = cmd.ExecuteReader())
-                    while (r.Read()) stocks.Add((r.GetString(0), r["StockName"]?.ToString(), Convert.ToBoolean(r[2])));
+                    while (r.Read()) stocks.Add((r.GetString(0), r["StockName"]?.ToString(), Convert.ToBoolean(r[2]), r.IsDBNull(3) ? null : r.GetString(3)));
             }
 
             UserPermRow Row(string id, string title, string group, string hint)
@@ -820,11 +838,12 @@ namespace Nexus.Services
             }
             var list = Systems.Select(s => Row(s.SysId, s.Title, "SYSTEM", s.Hint)).ToList();
             // คลังที่นับ Coil (Material): APPROVE (+ EDIT) = ปุ่ม MANAGE STOCK (เพิ่ม Master Coil / แก้ไข / โอนย้าย / ปรับปรุงยอด / ประวัติ)
-            list.AddRange(stocks.Select(s => Row(s.Code, $"{s.Code}  •  {s.Name}", "STOCK",
-                "VIEW = see the stock (remark only)  •  ADD = import excel  •  EDIT = edit Max / Min / Qty / Stock box / pcs" +
-                (s.Coil ? "  •  APPROVE (+ EDIT) = 🧲 MANAGE STOCK button (add master coil / edit / transfer / adjust / history)" : ""))));
+            // group = STOCK (STORE MAX-MIN) or STOCK_COATING / STOCK_SIDELINE / STOCK_FINAL (same groups as the Store page)
+            list.AddRange(stocks.Select(s => Row(s.Code, $"{s.Code}  •  {s.Name}", s.Grp is "COATING" or "SIDELINE" or "FINAL" ? "STOCK_" + s.Grp : "STOCK",
+                "VIEW = see the stock (remark only)  •  ADD = import excel  •  EDIT = edit Max / Min only  •  APPROVE (+ EDIT) = edit Stock (Box) / Pcs / Qty" +
+                (s.Coil ? "  •  APPROVE (+ EDIT) also = 🧲 MANAGE STOCK button (add master coil / edit / transfer / adjust / history)" : ""))));
             if (list.Count > 0) list[0].GroupTitle = "SYSTEMS";
-            var firstStock = list.FirstOrDefault(r => r.Group == "STOCK");
+            var firstStock = list.FirstOrDefault(r => r.Group.StartsWith("STOCK"));
             if (firstStock != null) firstStock.GroupTitle = "STOCKS";
             return list;
         }

@@ -13,7 +13,7 @@ import { findItem, type MenuItem } from "@/lib/menu";
 // ตัวหนังสือในเมนู: วาดไว้ตลอด แค่จาง / เลื่อนออกตอนพับ = กาง-พับลื่น ไม่กระตุกจากการสร้าง / ลบ element
 const hide = (compact: boolean) => (compact ? "pointer-events-none -translate-x-2 opacity-0" : "translate-x-0 opacity-100");
 
-type MenuStock = { stkId: number; code: string; name: string; type: string };
+type MenuStock = { stkId: number; code: string; name: string; type: string; sharePartsFrom?: string | null };
 
 // คลังของ Product Control (โหลดครั้งเดียวต่อการเปิดเว็บ ใช้ร่วมกันทั้ง Sidebar จอใหญ่ + มือถือ)
 let stockCache: Promise<MenuStock[]> | null = null;
@@ -153,7 +153,7 @@ export function SidebarNav({ items, compact, onExpand, onNavigate }: { items: Me
                           </div>
                         );
                       }
-                      const kids = c.stockType ? stocks.filter((s) => s.type === c.stockType) : [];
+                      const kids = c.stockType ? stocks.filter((s) => s.type === c.stockType && !s.sharePartsFrom) /* shared stocks use another stock's parts: not in Master Data */ : [];
                       if (c.stockType && kids.length === 0) return null; // ไม่มีคลังประเภทนี้ที่ดูได้ = ไม่แสดง
                       const on = current?.href === c.href;
                       const sub = isOpen(c.href, on);

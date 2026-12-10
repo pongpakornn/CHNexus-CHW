@@ -14,7 +14,7 @@ import { masterOf, type CoilRow } from "./TableRows";
 import type { ManageMode } from "./CoilManageButtons";
 
 export type { ManageMode };
-import type { Product } from "./types";
+import { codeOf, type Product } from "./types";
 
 // 🧲 MANAGE STOCK ของคลังที่นับ Coil (สิทธิ์ EDIT + APPROVE ของคลัง)
 //   ADD    = ปุ่ม ＋ ที่บรรทัด PD CODE: เพิ่ม Master Coil / Number Coil
@@ -25,22 +25,29 @@ const kgNum = (s: string) => parseNum((s ?? "").replace(/,/g, ""));
 const ton = (kg: number | null) => (kg === null || Number.isNaN(kg) ? "-" : (kg / 1000).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }));
 
 // แถบบอกโหมดเหนือตาราง + ปุ่มออก
-export function ManageBar({ mode, onExit, picked = 0, busy = false, onHide }: { mode: ManageMode; onExit: () => void; picked?: number; busy?: boolean; onHide?: () => void }) {
+export function ManageBar({ mode, onExit, picked = 0, busy = false, onHide, onPrint }: { mode: ManageMode; onExit: () => void; picked?: number; busy?: boolean; onHide?: () => void; onPrint?: () => void }) {
   if (!mode) return null;
   const add = mode === "ADD";
   const hide = mode === "HIDE";
+  const pl = mode === "PICKLIST";
+  const pk = mode === "PACKING";
   return (
-    <div className={`mng-bar ${add ? "is-add" : "is-adj"}`} style={hide ? ({ "--c": "#64748b" } as React.CSSProperties) : undefined} role="status">
+    <div className={`mng-bar ${add ? "is-add" : "is-adj"}`} style={hide || pl || pk ? ({ "--c": hide ? "#64748b" : pl ? "#0891b2" : "#0d9488" } as React.CSSProperties) : undefined} role="status">
       <span className="mng-bar-ic" aria-hidden>
-        {add ? "＋" : hide ? "◌" : "⚖"}
+        {add ? "＋" : hide ? "◌" : pl || pk ? "🖨" : "⚖"}
       </span>
       <div className="min-w-0 flex-1">
-        <b>{add ? "ADD MASTER COIL / NUMBER COIL" : hide ? "HIDE PRODUCT" : "ADJUST STOCK"}</b>
-        <span>{add ? "กดปุ่ม ＋ ที่บรรทัด PD CODE เพื่อเพิ่ม Master Coil / Number Coil ที่ยังไม่มีในคลัง" : hide ? "ติ๊กเลือกหลายรายการแล้วกด HIDE (n) หรือกดปุ่มตาท้ายแถวเพื่อซ่อนทีละรายการ · สินค้าที่ซ่อนจะไม่แสดงในคลังนี้อีก · แสดงคืนได้ที่ MASTER DATA > PRODUCT CONTROL" : "เปิด Coil ของสินค้า แล้วใช้ปุ่ม EDIT / TRANSFER / ADJUST ที่แถว Coil ลูก"}</span>
+        <b>{add ? "ADD MASTER COIL / NUMBER COIL" : hide ? "HIDE PRODUCT" : pl ? "PRINT PICKLIST" : pk ? "PRINT PACKING" : "ADJUST STOCK"}</b>
+        <span>{add ? "กดปุ่ม ＋ ที่บรรทัด PD CODE เพื่อเพิ่ม Master Coil / Number Coil ที่ยังไม่มีในคลัง" : pl ? "เปิด Coil ของสินค้า แล้วติ๊กเลือก MASTER COIL (ทั้งม้วนแม่) หรือ NUMBER COIL (รายม้วน) ได้ทั้งสองแบบพร้อมกัน แล้วกด PRINT (n)" : pk ? "ติ๊กเลือกสินค้าที่ต้องการพิมพ์ป้ายแพ็ค แล้วกด PRINT (n)" : hide ? "ติ๊กเลือกหลายรายการแล้วกด HIDE (n) หรือกดปุ่มตาท้ายแถวเพื่อซ่อนทีละรายการ · สินค้าที่ซ่อนจะไม่แสดงในคลังนี้อีก · แสดงคืนได้ที่ MASTER DATA > PRODUCT CONTROL" : "เปิด Coil ของสินค้า แล้วใช้ปุ่ม EDIT / TRANSFER / ADJUST ที่แถว Coil ลูก"}</span>
       </div>
       {hide && (
         <button type="button" className="fill-btn is-xs" disabled={picked === 0 || busy} onClick={onHide}>
           HIDE ({picked})
+        </button>
+      )}
+      {(pl || pk) && (
+        <button type="button" className="fill-btn is-xs" disabled={picked === 0 || busy} onClick={onPrint}>
+          {busy ? "…" : "🖨"} PRINT ({picked})
         </button>
       )}
       <button type="button" className="fill-btn is-xs" onClick={onExit}>
@@ -72,7 +79,7 @@ function ReadTile({ label, value, tone }: { label: string; value: string; tone?:
 }
 
 // ================================================================ ➕ ADD
-export function AddCoilModal({ stkId, stockCode, product, onClose, onDone }: { stkId: number; stockCode: string; product: Product; onClose: () => void; onDone: (msg: string) => void }) {
+export function AddCoilModal({ stkId, stockCode, unitLabel = "STOCK (COIL)", product, onClose, onDone }: { stkId: number; stockCode: string; unitLabel?: string; product: Product; onClose: () => void; onDone: (msg: string) => void }) {
   const toast = useToast();
   const dlg = useDialogs();
   const [source, setSource] = useState<string | null | undefined>(undefined);
@@ -151,7 +158,7 @@ export function AddCoilModal({ stkId, stockCode, product, onClose, onDone }: { s
         </Field>
         <div className="grid grid-cols-2 gap-2 self-end">
           <ReadTile label="WEIGHT (TON)" value={ton(w)} />
-          <ReadTile label="STOCK (COIL)" value="+1" tone="var(--success)" />
+          <ReadTile label={unitLabel} value="+1" tone="var(--success)" />
         </div>
         <div className="sm:col-span-2">
           <Field label="REMARK">
@@ -179,7 +186,7 @@ export function AddCoilModal({ stkId, stockCode, product, onClose, onDone }: { s
 }
 
 // ================================================================ ✏️ EDIT
-export function EditCoilModal({ stkId, stockCode, partCode, row, onClose, onDone }: { stkId: number; stockCode: string; partCode: string; row: CoilRow; onClose: () => void; onDone: (msg: string) => void }) {
+export function EditCoilModal({ stkId, stockCode, unitLabel = "STOCK (COIL)", partCode, row, onClose, onDone }: { stkId: number; stockCode: string; unitLabel?: string; partCode: string; row: CoilRow; onClose: () => void; onDone: (msg: string) => void }) {
   const toast = useToast();
   const dlg = useDialogs();
   const old = kgNum(row.weight) ?? 0;
@@ -254,7 +261,7 @@ export function EditCoilModal({ stkId, stockCode, partCode, row, onClose, onDone
         </Field>
         <div className="grid grid-cols-3 gap-2 self-end">
           <ReadTile label="WEIGHT (TON)" value={ton(w)} />
-          <ReadTile label="STOCK (COIL)" value="1" />
+          <ReadTile label={unitLabel} value="1" />
           <ReadTile label="DIFF (KG)" value={diff === 0 ? "0" : `${diff > 0 ? "+" : ""}${qty(diff)}`} tone={diff < 0 ? "var(--danger)" : diff > 0 ? "var(--success)" : undefined} />
         </div>
         <div className="sm:col-span-2">
@@ -504,6 +511,98 @@ export function ManageHistoryModal({ stkId, stockCode, onClose }: { stkId: numbe
           </table>
           {list.length === 0 && <Empty>ยังไม่มีประวัติในช่วงวันที่นี้</Empty>}
         </div>
+      )}
+    </Modal>
+  );
+}
+
+// ================================================================ 🕘 HISTORY (general stocks: HIDE / SHOW + scan IN / OUT)
+type GRow = { at: string; kind: string; partCode: string; partB: string; partName: string; qty: number | null; by: string };
+const KIND_COLOR: Record<string, string> = { HIDE: "#64748b", SHOW: "#16a34a", IN: "#2563eb", OUT: "#ea580c" };
+
+export function GeneralHistoryModal({ stkId, stockCode, onClose }: { stkId: number; stockCode: string; onClose: () => void }) {
+  const [from, setFrom] = useState(today());
+  const [to, setTo] = useState(today());
+  const [rows, setRows] = useState<GRow[] | null>(null);
+  const [err, setErr] = useState("");
+  const seq = useRef(0);
+
+  useEffect(() => {
+    const n = ++seq.current;
+    const t = setTimeout(() => {
+      setRows(null);
+      setErr("");
+      api<GRow[] | { rows: GRow[] }>(`/store/${stkId}/manage/history`, { query: { from, to } })
+        .then((r) => n === seq.current && setRows(Array.isArray(r) ? r : r.rows))
+        .catch((e) => n === seq.current && (setErr("โหลดประวัติไม่สำเร็จ\n" + (e as Error).message), setRows([])));
+    }, 0);
+    return () => clearTimeout(t);
+  }, [stkId, from, to]);
+
+  const code = (r: GRow) => codeOf(r) || "-";
+  const fmtAt = (v: string) => (v ? v.replace("T", " ").slice(0, 16) : "-");
+  return (
+    <Modal
+      open
+      size="xl"
+      title={`🕘 HISTORY • ${stockCode}`}
+      onClose={onClose}
+      footer={<span className="mr-auto self-center text-xs font-bold text-ink-soft">{(rows?.length ?? 0).toLocaleString()} RECORDS • ซ่อน / แสดงสินค้า + สแกนเข้า / ออกของคลังนี้{(rows?.length ?? 0) >= 2000 ? " • แสดง 2,000 รายการล่าสุด เลือกช่วงวันที่ให้แคบลงเพื่อดูเก่ากว่านี้" : ""}</span>}
+    >
+      <div className="relative z-20 mb-3 flex flex-wrap items-center gap-3">
+        <DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} />
+      </div>
+      {!rows ? (
+        <Loading />
+      ) : err ? (
+        <div className="whitespace-pre-line rounded-xl bg-[#fdecea] px-3 py-3 text-sm font-bold text-danger">{err}</div>
+      ) : rows.length === 0 ? (
+        <Empty>ยังไม่มีประวัติในช่วงวันที่นี้</Empty>
+      ) : (
+        <>
+          <div className="hidden overflow-auto rounded-2xl border border-[#e7e4ef] md:block">
+            <table className="data-table t-center hist-table w-full">
+              <thead className="sticky top-0 z-[1]">
+                <tr>
+                  <th>DATE</th>
+                  <th>ACTION</th>
+                  <th>PD CODE</th>
+                  <th>PRODUCT NAME</th>
+                  <th className="text-right">QTY</th>
+                  <th>USER</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={i} className="sc-row" style={{ animationDelay: `${Math.min(i, 20) * 14}ms` }}>
+                    <td className="h-date whitespace-nowrap text-xs font-bold text-ink-soft">{fmtAt(r.at)}</td>
+                    <td className="whitespace-nowrap">
+                      <Badge color={KIND_COLOR[r.kind] ?? "var(--primary)"}>{r.kind}</Badge>
+                    </td>
+                    <td className="whitespace-nowrap font-extrabold text-primary">{code(r)}</td>
+                    <td className="min-w-[200px] text-xs font-semibold">{r.partName || "-"}</td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{r.qty === null ? "-" : qty(r.qty)}</td>
+                    <td className="whitespace-nowrap font-bold">{r.by || "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-col gap-2 md:hidden">
+            {rows.map((r, i) => (
+              <div key={i} className="rounded-2xl border border-[#e7e4ef] bg-white p-3">
+                <div className="flex items-center gap-2">
+                  <Badge color={KIND_COLOR[r.kind] ?? "var(--primary)"}>{r.kind}</Badge>
+                  <span className="text-[11px] font-bold text-ink-soft">{fmtAt(r.at)}</span>
+                  <b className="ml-auto tabular-nums">{r.qty === null ? "" : qty(r.qty)}</b>
+                </div>
+                <div className="mt-1.5 break-all text-[15px] font-black text-primary">{code(r)}</div>
+                <div className="text-xs font-semibold text-ink-soft">{r.partName || "-"}</div>
+                <div className="mt-1 text-[11px] font-bold text-ink-soft">BY {r.by || "-"}</div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
     </Modal>
   );

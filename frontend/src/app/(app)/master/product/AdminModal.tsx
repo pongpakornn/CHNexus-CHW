@@ -54,7 +54,7 @@ const CF_TYPES = [
 ];
 const typeName = (t: string) => (t === "SELECT" ? "DROPDOWN" : t);
 type Data = {
-  stocks: { stkId: number; code: string; name: string; count: number; stockType: string | null; isMain: boolean }[];
+  stocks: { stkId: number; code: string; name: string; count: number; stockType: string | null; isMain: boolean; sharePartsFrom?: string | null }[];
   layouts: { stkId: number; code: string; layout: Layout }[];
   columns: Opt[];
   qrFields: Opt[];
@@ -71,6 +71,10 @@ type Data = {
   customFields: CField[];
   hasQrFields: boolean;
   hasQrSep?: boolean;
+  pantaFields?: Opt[];
+  pantaStocks?: number[];
+  hasPantaQr?: boolean;
+  pantaFormat?: { name: string; delimiter: string; positions: Record<string, number> } | null;
 };
 // ▣ ตัวคั่นช่องใน QR ระบบ (รูปแบบที่ 2) - เลือกสำเร็จรูป หรือพิมพ์เอง (สูงสุด 5 ตัว)
 const QR_SEPS = [
@@ -82,15 +86,19 @@ const QR_SEPS = [
 ];
 const sepOf = (l: Layout) => l.qrSep || "|";
 const sepText = (s: string) => QR_SEPS.find((x) => x.value === s)?.label ?? s;
-type Tab = "DELETE" | "FIELDS" | "LISTS" | "FORM" | "COLUMNS" | "QR";
+type Tab = "DELETE" | "FIELDS" | "LISTS" | "FORM" | "COLUMNS" | "QR" | "PANTA";
+const PANTA_SAMPLE: Record<string, string> = { CODE: "A250-00017", NAME: "SAMPLE COIL", MOTHER: "M1234", COILNO: "C01", DATE: "08/12/2026", COIL: "1", WEIGHT: "1250.500" };
+const PANTA_DEF = ["CODE", "NAME", "MOTHER", "COILNO", "DATE", "COIL", "WEIGHT"];
+const pantaSepOf = (l: Layout) => l.pantaSep || ";";
+const pantaOf = (l: Layout) => (l.pantaFields?.length ? l.pantaFields : PANTA_DEF);
 const SIDE_KEY = "inv-admin-side";
 
 // 🛠 ADMIN ของ Inventory Registration (ProductControlAdminWindow - Level 1): STOCK DELETE / TABLE COLUMNS / QR CODE
-export function AdminModal({ ticked, onClose }: { ticked: number[]; onClose: (changed: boolean) => void }) {
+export function AdminModal({ ticked, onClose, initialTab }: { ticked: number[]; onClose: (changed: boolean) => void; initialTab?: Tab }) {
   const toast = useToast();
   const dlg = useDialogs();
   const [data, setData] = useState<Data | null>(null);
-  const [tab, setTab] = useState<Tab>("DELETE");
+  const [tab, setTab] = useState<Tab>(initialTab ?? "DELETE");
   const [changed, setChanged] = useState(false);
   const [layouts, setLayouts] = useState<Record<number, Layout>>({});
   const [dirty, setDirty] = useState<number[]>([]);
@@ -133,8 +141,13 @@ export function AdminModal({ ticked, onClose }: { ticked: number[]; onClose: (ch
 
   const load = () =>
     api<Data>("/products/admin")
-      .then((d) => {
+      .then((d0) => {
+        // stocks that share another stock's parts are not Master Data stocks
+        const shared = new Set(d0.stocks.filter((x) => x.sharePartsFrom).map((x) => x.stkId));
+        const d: Data = { ...d0, stocks: d0.stocks.filter((s) => !shared.has(s.stkId)), layouts: d0.layouts.filter((l) => !shared.has(l.stkId)) };
         setData(d);
+        // opened straight on PANTA (Setup Center): start on the first PANTA stock
+        if (initialTab === "PANTA") setCur((c) => (d.pantaStocks?.includes(c) ? c : (d.pantaStocks?.[0] ?? 0)));
         setLayouts(Object.fromEntries(d.layouts.map((l) => [l.stkId, { ...l.layout, qrFields: l.layout.qrFields.includes("CODE") ? l.layout.qrFields : ["CODE", ...l.layout.qrFields] }])));
         setDirty([]);
       })
@@ -155,10 +168,10 @@ export function AdminModal({ ticked, onClose }: { ticked: number[]; onClose: (ch
     setDirty((d) => (d.includes(cur) ? d : [...d, cur]));
   };
 
-  async function saveLayouts(kind: "COLUMNS" | "QR" | "FORM") {
+  async function saveLayouts(kind: "COLUMNS" | "QR" | "FORM" | "PANTA") {
     const list = dirty.map((id) => {
       const l = layouts[id];
-      return kind === "COLUMNS" ? { stkId: id, columns: l.columns, groupBy: l.groupBy } : kind === "FORM" ? { stkId: id, formFields: l.formFields } : { stkId: id, qrFields: l.qrFields, qrLabel: l.qrLabel, qrSep: sepOf(l) };
+      return kind === "COLUMNS" ? { stkId: id, columns: l.columns, groupBy: l.groupBy } : kind === "FORM" ? { stkId: id, formFields: l.formFields } : kind === "PANTA" ? { stkId: id, pantaFields: pantaOf(l), pantaSep: pantaSepOf(l) } : { stkId: id, qrFields: l.qrFields, qrLabel: l.qrLabel, qrSep: sepOf(l) };
     });
     if (kind === "COLUMNS") {
       const empty = dirty.find((id) => layouts[id].columns.length === 0);
@@ -464,6 +477,7 @@ export function AdminModal({ ticked, onClose }: { ticked: number[]; onClose: (ch
     ["FORM", "FORM FIELDS", "ช่องกรอกลงทะเบียน / Template", <path key="f" d="M5 4h14v16H5zM8.5 8.5h7M8.5 12h7M8.5 15.5h4" />],
     ["COLUMNS", "TABLE COLUMNS", "คอลัมน์ / จัดกลุ่ม", <path key="c" d="M4 5h16v14H4zM4 10h16M10 10v9M15 10v9" />],
     ["QR", "QR CODE", "ข้อมูลใน QR / ข้อความใต้ QR", <path key="q" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM18 14h2.5M14 18v2.5" />],
+    ["PANTA", "PICKLIST PANTA", "ข้อมูลใน QR ใบ Pick List Panta", <path key="pp" d="M5 4h14v16H5zM8.5 8h7M8.5 12h7M8.5 16h4" />],
   ];
 
   const tabName = TABS.find((x) => x[0] === tab)?.[1] ?? "";
@@ -471,6 +485,7 @@ export function AdminModal({ ticked, onClose }: { ticked: number[]; onClose: (ch
     setTab(t);
     setDrawer(false);
     if ((t === "FORM" || t === "FIELDS" || t === "LISTS") && cur === 0 && data) setCur(data.stocks[0]?.stkId ?? 0);
+    if (t === "PANTA" && data && !data.pantaStocks?.includes(cur)) setCur(data.pantaStocks?.[0] ?? 0);
     setEf(null);
     setEo(null);
   };
@@ -500,7 +515,7 @@ export function AdminModal({ ticked, onClose }: { ticked: number[]; onClose: (ch
             RESET
           </button>
         )}
-        <button className="cta-btn is-purple ml-auto" disabled={dirty.length === 0} onClick={() => saveLayouts(tab as "COLUMNS" | "QR" | "FORM")}>
+        <button className="cta-btn is-purple ml-auto" disabled={dirty.length === 0} onClick={() => saveLayouts(tab as "COLUMNS" | "QR" | "FORM" | "PANTA")}>
           💾 SAVE {dirty.length > 0 ? `(${dirty.length})` : ""}
         </button>
       </>
@@ -973,11 +988,11 @@ export function AdminModal({ ticked, onClose }: { ticked: number[]; onClose: (ch
             </div>
           )}
 
-          {(tab === "COLUMNS" || tab === "QR") && (
+          {(tab === "COLUMNS" || tab === "QR" || tab === "PANTA") && (
             <div key={tab} className="adm-pane grid content-start gap-4">
               <div className="adm-title">SELECT STOCK</div>
               <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-                {data.layouts.map((x, i) => {
+                {data.layouts.filter((x) => tab !== "PANTA" || (x.stkId !== 0 && data.pantaStocks?.includes(x.stkId))).map((x, i) => {
                   const st = stockOf(x.stkId);
                   return stockCard({ id: x.stkId, code: x.code, name: x.stkId === 0 ? "ค่าเริ่มต้นของทุกคลัง" : st?.name, type: st?.stockType, i }, cur === x.stkId, () => setCur(x.stkId), "accent", dirty.includes(x.stkId));
                 })}
@@ -1019,6 +1034,51 @@ export function AdminModal({ ticked, onClose }: { ticked: number[]; onClose: (ch
                       </div>
                     );
                   })()}
+                </div>
+              )}
+              {l && tab === "PANTA" && (
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+                  <div className="adm-box grid content-start gap-5">
+                    <div>
+                      <div className="adm-title mb-2">ข้อมูลใน QR ใบ PICKLIST PANTA (หน้าสแกนอ่าน คั่นด้วย {sepText(pantaSepOf(l))})</div>
+                      {orderList(pantaOf(l), data.pantaFields ?? [], (v) => edit((x) => ({ ...x, pantaFields: v.includes("CODE") ? v : ["CODE", ...v] })), "CODE")}
+                    </div>
+                    <div>
+                      <div className="adm-title mb-2">ตัวคั่นช่องใน QR (SEPARATOR)</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {QR_SEPS.map((s) => fill(pantaSepOf(l) === s.value, s.label, () => edit((x) => ({ ...x, pantaSep: s.value })), `psep-${s.label}`))}
+                        <input
+                          className="field w-24 font-mono"
+                          maxLength={5}
+                          placeholder="กำหนดเอง"
+                          value={QR_SEPS.some((s) => s.value === pantaSepOf(l)) ? "" : pantaSepOf(l)}
+                          onChange={(e) => edit((x) => ({ ...x, pantaSep: e.target.value.replace(/[\r\n]/g, "") || ";" }))}
+                        />
+                      </div>
+                    </div>
+                    {!data.hasPantaQr && <div className="text-xs font-bold text-warning">ฐานข้อมูลยังไม่รองรับ PICKLIST PANTA (database/nexus/147_Panta_Picklist.sql)</div>}
+                    {data.pantaFormat ? (
+                      (() => {
+                        const f = data.pantaFormat;
+                        const same = f.delimiter === pantaSepOf(l) && Object.entries(f.positions).every(([k, p]) => pantaOf(l).indexOf(k) + 1 === p);
+                        return (
+                          <div className={`rounded-lg px-3 py-2 text-xs font-bold ${same ? "bg-surface-2 text-ink-soft" : "bg-warning/10 text-warning"}`}>
+                            <div>BARCODE FORMAT {f.name}: ตัวคั่น {sepText(f.delimiter)} · {Object.entries(f.positions).map(([k, p]) => `${labelOf(data.pantaFields ?? [], k)} = ช่อง ${p}`).join(" · ")}</div>
+                            {!same && <div className="mt-1">ลำดับ / ตัวคั่นที่ตั้งไว้ต่างจาก Barcode Format นี้ — สแกนรับเข้าอาจอ่านผิดช่อง ต้องแก้ Barcode Format ให้ตรงกันด้วย</div>}
+                          </div>
+                        );
+                      })()
+                    ) : (
+                      <div className="text-xs font-bold text-warning">ยังไม่มี Barcode Format Picklist-Panta (สแกนรับเข้าไม่ได้ จนกว่าจะรันสคริปต์ 147)</div>
+                    )}
+                  </div>
+                  <div className="adm-box">
+                    <div className="adm-title mb-3">PREVIEW</div>
+                    <div className="mx-auto w-fit rounded-2xl bg-white p-3 shadow-[0_10px_24px_-14px_rgb(55_48_107/0.45)]">
+                      <QrImage text={pantaOf(l).map((k) => PANTA_SAMPLE[k] ?? k).join(pantaSepOf(l))} size={140} />
+                    </div>
+                    <div className="mt-3 break-all rounded-lg bg-surface-2 px-2 py-1.5 text-center font-mono text-[10px] text-ink-soft">{pantaOf(l).map((k) => PANTA_SAMPLE[k] ?? k).join(pantaSepOf(l))}</div>
+                  </div>
                 </div>
               )}
               {l && tab === "QR" && (

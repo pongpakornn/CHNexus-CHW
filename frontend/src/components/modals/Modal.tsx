@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { isTopOverlay, pushOverlay } from "@/lib/overlayStack";
 
 // หน้าต่างกลางจอ (แทน Window.ShowDialog ของ WPF) - Esc = ปิด
@@ -86,7 +87,9 @@ export function Modal({
 
   if (!shown) return null;
   const view = open ? { title, children, footer } : last;
-  return (
+  // portal to <body>: a parent with its own z-index (e.g. .stk-head z-40) would otherwise trap the window under the top bar (z-48)
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div className={`modal-bg fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4 ${open ? "" : "is-leaving pointer-events-none"}`} onMouseDown={onClose}>
       <div
         ref={dlg}
@@ -109,6 +112,7 @@ export function Modal({
         <div className={`modal-body min-h-0 flex-1 ${flush ? "flex overflow-hidden" : "overflow-auto p-4 sm:p-5"}`}>{view.children}</div>
         {view.footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#eeecf3] bg-[#faf9fd] px-4 py-3 sm:px-5">{view.footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

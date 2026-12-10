@@ -13,6 +13,7 @@ import { CardStack, formulaCards, formulaOf, n0, Rise, useKanbanData, useRun, wh
 //   สะสมยอด: sales scan history (+qty) per Kanban · target per Kanban + AUTO (reaches target = received automatically)
 //   รับยอด : accumulated >= target -> RECEIVE moves the target qty to "รอสั่งผลิต" (extra stays accumulated)
 //   รอสั่งผลิต: สั่งผลิต (opens the order page with this qty) · คืนยอด (back to accumulated)
+//   script 129: every STORE-FG OUT scan adds itself to every Kanban with the same PART A (SCAN badge) · CLEAR = total back to 0, history kept
 function TargetBox({ k, canEdit }: { k: Kanban; canEdit: boolean }) {
   const run = useRun();
   const [v, setV] = useState(String(k.target)); // parent keys this box by target -> resets when the saved target changes
@@ -84,6 +85,13 @@ export default function StockReceive() {
     if (await run(`/kanban/receipts/${id}`, "DELETE")) reload();
   }
 
+  async function clear(k: Kanban | null) {
+    const msg = k ? `${k.code} · ยอดสะสม ${n0(k.acc)} ชิ้น -> 0` : "ยอดสะสมของทุก Kanban จะกลับเป็น 0";
+    if (!(await dlg.confirm({ title: k ? "ล้างยอดสะสม ?" : "ล้างยอดสะสมทั้งหมด ?", message: `${msg}
+ประวัติยังอยู่ครบ (ไม่ถูกลบ)`, ok: "CLEAR", danger: true }))) return;
+    if (await run(`/kanban/kanbans/${k?.id ?? 0}/clear`, "POST")) reload();
+  }
+
   async function delScan(id: number, code: string, n: number) {
     if (!(await dlg.confirm({ title: "ลบประวัติยอดสะสม ?", message: `${code} +${n0(n)} ชิ้น`, ok: "DELETE", danger: true }))) return;
     if (await run(`/kanban/scans/${id}`, "DELETE")) reload();
@@ -109,6 +117,7 @@ export default function StockReceive() {
                         <th>KANBAN</th>
                         <th>CUSTOMER</th>
                         <th>QTY</th>
+                        <th>STOCK WIP</th>
                         <th>ใบ KANBAN</th>
                         <th>รับเมื่อ</th>
                         <th>ACTION</th>
@@ -125,6 +134,12 @@ export default function StockReceive() {
                           <td data-l="QTY" className="font-mono font-bold">
                             {n0(r.qty)}
                           </td>
+                          <td data-l="STOCK WIP" className="font-mono font-bold">
+                            {(() => {
+                              const q = data.kanbans.find((k) => k.id === r.kanbanId)?.wipQty;
+                              return q == null ? "-" : n0(q);
+                            })()}
+                          </td>
                           <td data-l="ใบ KANBAN">
                             <CardStack count={formulaCards(r.qty, r.perBox, formulaOf(data.kanbans.find((k) => k.id === r.kanbanId), data.formulas))} />
                           </td>
@@ -134,7 +149,7 @@ export default function StockReceive() {
                           </td>
                           <td data-l="ACTION">
                             <div className="flex flex-wrap justify-center gap-2">
-                              {can.delete && (
+                              {can.accDelete && (
                                 <button type="button" className="btn-ghost" onClick={() => giveBack(r.id, r.code, r.qty)}>
                                   ↩ คืนยอด
                                 </button>
@@ -158,7 +173,16 @@ export default function StockReceive() {
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             {/* accumulated per Kanban */}
             <Rise i={1}>
-              <Card title={`ยอดสะสมต่อ KANBAN • ${n0(kanbans.length)}`} actions={<SearchBox value={key} onChange={setKey} placeholder="ค้นหา CODE / PART / PRODUCT NAME" className="w-[240px] max-w-full" />} bodyClass="p-3 md:p-4">
+              <Card title={`ยอดสะสมต่อ KANBAN • ${n0(kanbans.length)}`} actions={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SearchBox value={key} onChange={setKey} placeholder="ค้นหา CODE / PART / PRODUCT NAME" className="w-[240px] max-w-full" />
+                    {can.accClear && (
+                      <button type="button" className="btn-ghost" disabled={!data.kanbans.some((k) => k.acc !== 0)} onClick={() => clear(null)} title="ล้างยอดสะสมทุก Kanban (ประวัติไม่ถูกลบ)">
+                        ⟲ CLEAR ALL
+                      </button>
+                    )}
+                  </div>
+                } bodyClass="p-3 md:p-4">
                 {kanbans.length === 0 ? (
                   <Empty>{data.kanbans.length ? "ไม่พบรายการที่ค้นหา" : "ยังไม่มี Kanban · สร้างที่ KANBAN MANAGEMENT"}</Empty>
                 ) : (
@@ -177,7 +201,15 @@ export default function StockReceive() {
                             <TargetBox key={`${k.id}-${k.target}`} k={k} canEdit={can.edit} />
                             <div className="min-w-[180px] flex-1">
                               <div className="mb-1 flex justify-between text-xs font-bold">
-                                <span className="text-ink-soft">ยอดสะสม</span>
+                                <span className="text-ink-soft">
+                                  ยอดสะสม
+                                  {!!k.scanQty && (
+                                    <span className="kb-pill is-blue ml-1" title="ยอดจากสแกน OUT ที่ STORE-FG (PART A เดียวกัน) ตั้งแต่ CLEAR ล่าสุด">
+                                      SCAN +{n0(k.scanQty)}
+                                    </span>
+                                  )}
+                                  {k.clearedAt && <span className="ml-1 font-normal">· CLEAR {when(k.clearedAt)}</span>}
+                                </span>
                                 <span className={`font-mono ${ready ? "text-success" : ""}`}>
                                   {n0(k.acc)} / {n0(k.target)}
                                 </span>
@@ -186,7 +218,12 @@ export default function StockReceive() {
                                 <span className={`kb-fill block ${ready ? "is-ok" : ""}`} style={{ width: `${pct}%` }} />
                               </span>
                             </div>
-                            {can.add && (
+                            {can.accClear && (
+                              <button type="button" className="btn-ghost" disabled={k.acc === 0} onClick={() => clear(k)} title="ล้างยอดสะสมเป็น 0 (ประวัติไม่ถูกลบ)">
+                                ⟲ CLEAR
+                              </button>
+                            )}
+                            {can.accAdd && (
                               <button type="button" className="btn bg-accent min-w-[120px]" disabled={!ready} onClick={() => receive(k)} title={ready ? "" : "ยอดสะสมยังไม่ถึงยอดที่กำหนด"}>
                                 ✔ รับยอด
                               </button>
@@ -203,7 +240,7 @@ export default function StockReceive() {
             {/* add accumulated qty + history */}
             <Rise i={2}>
               <Card title="＋ บันทึกยอดสะสม (สแกนขาย)" bodyClass="p-4" clip={false}>
-                {can.add && (
+                {can.accAdd && (
                   <div className="grid gap-3">
                     <label className="block min-w-0">
                       <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">KANBAN *</span>
@@ -232,12 +269,13 @@ export default function StockReceive() {
                     {data.scans.slice(0, 50).map((s) => (
                       <li key={s.id} className="flex items-center gap-2 rounded-xl border border-line/60 px-3 py-2 text-sm">
                         <b className="font-mono">{s.code}</b>
+                        {s.source === "SCAN" && <span className="kb-pill is-blue">SCAN</span>}
                         <span className="min-w-0 flex-1 truncate text-xs text-ink-soft">
                           {s.ref || "-"} · {when(s.at)}
                           {s.by ? ` · ${s.by}` : ""}
                         </span>
                         <b className="font-mono text-success">+{n0(s.qty)}</b>
-                        {can.delete && (
+                        {can.accDelete && (
                           <button type="button" className="kb-step-x" aria-label="ลบ" onClick={() => delScan(s.id, s.code, s.qty)}>
                             ✕
                           </button>

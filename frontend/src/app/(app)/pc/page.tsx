@@ -1,12 +1,20 @@
+"use client";
+
 import Link from "next/link";
+import { useAuth } from "@/lib/auth";
 import { PageBody } from "@/components/layout/Page";
 
 // 🗂 PC DIGITAL WORKSPACE: hero exactly like the main Systems page (title word-by-word, stamping-cell art, light sweep) + system cards below
 //   new PC system = add a card to CARDS
-const CARDS = [{ href: "/pc/wof", name: "Work Order Follow", sub: "Monthly Part Production Follow", art: "/images/systems/work-order-follow.webp", color: "#4f46e5" }];
+const CARDS: { href: string; name: string; sub: string; art: string; color: string; can?: string }[] = [
+  { href: "/pc/wof", name: "Work Order Follow", sub: "Monthly Part Production Follow", art: "/images/systems/work-order-follow.webp", color: "#4f46e5" },
+  { href: "/pc/mifc", name: "MIFC", sub: "Material & Information Flow Chart", art: "/images/systems/mifc.webp", color: "#2563eb", can: "pcMifc" },
+];
 const TITLE = ["PC Digital", "Workspace"];
 
 export default function Page() {
+  const { me } = useAuth();
+  const cards = CARDS.filter((c) => !c.can || me?.can[c.can]);
   let w = 0; // word index (stagger)
   return (
     <PageBody>
@@ -33,7 +41,7 @@ export default function Page() {
         </div>
 
         <div className="sys-grid">
-          {CARDS.map((c, i) => (
+          {cards.map((c, i) => (
             <Link key={c.href} href={c.href} className="sys-card" style={{ "--i": i, "--c": c.color } as React.CSSProperties}>
               <span className="sys-art" aria-hidden>
                 {/* eslint-disable-next-line @next/next/no-img-element */}

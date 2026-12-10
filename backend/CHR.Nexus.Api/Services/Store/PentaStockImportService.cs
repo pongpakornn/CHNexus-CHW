@@ -16,8 +16,8 @@ namespace Nexus.Services;
 public sealed class PentaStockImportService
 {
     public sealed record Src(string Key, int Row, string CoilNo, string MatNo, string MatType, string Spec, string Desc,
-                             string Qty, decimal? Wt, string Status, string Zone, string RcvDate, string Error, bool Superseded);
-    public sealed record Coil(string CoilNo, string MotherCoil, int StockId, string StockCode, string Status, string PartCode, decimal WeightKG, int CoilId = 0, int PartId = 0);
+                             string Qty, decimal? Wt, string Status, string Zone, string RcvDate, string Error, bool Superseded, string Pd = null);
+    public sealed record Coil(string CoilNo, string MotherCoil, int StockId, string StockCode, string Status, string PartCode, decimal WeightKG, int CoilId = 0, int PartId = 0, string LabelName = null);
     public sealed record State(int StkId, string File, List<Src> Rows);
     public sealed record ApplyResult(int Updated, int Added, int Same, int Skipped, List<string> Errors);
     public const string FWeight = "WEIGHT (KG)", FPd = "PD CODE";
@@ -25,11 +25,24 @@ public sealed class PentaStockImportService
     private static readonly string[] Required = { "COIL_NO", "MAT_NO", "REMAIN_WT" };
 
     // 2nd Penta layout "STOCK_CHR" (sheets MC + FG): MILL NO = mother coil, LABEL NO = coil / slit number, REMAIN WT = weight
-    private static readonly Dictionary<string, string> Alias = new(StringComparer.OrdinalIgnoreCase)
+    // users' sheet (NO PD CODE list): MASTER COIL (COIL_NO) / NUMBER COIL (MAT_NO) / REMAIN_WT (KG) / TYPE / PD CODE (กรอก) = PD CODE prefilled
+    private static readonly Dictionary<string, string[]> Alias = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["COIL_NO"] = "MILL NO", ["MAT_NO"] = "LABEL NO", ["REMAIN_WT"] = "REMAIN WT", ["REMAIN_QTY"] = "REMAIN QTY",
-        ["STATUS_CODE_DESC"] = "STATUS CODE", ["MAT_SPEC"] = "MAT SPEC", ["DESCRIPTION"] = "SIZE", ["RCV_DATE"] = "IN DATE",
+        ["COIL_NO"] = new[] { "MILL NO", "MASTER COIL (COIL_NO)" }, ["MAT_NO"] = new[] { "LABEL NO", "NUMBER COIL (MAT_NO)" },
+        ["REMAIN_WT"] = new[] { "REMAIN WT", "REMAIN_WT (KG)" }, ["REMAIN_QTY"] = new[] { "REMAIN QTY" },
+        ["STATUS_CODE_DESC"] = new[] { "STATUS CODE" }, ["MAT_SPEC"] = new[] { "MAT SPEC" }, ["DESCRIPTION"] = new[] { "SIZE" }, ["RCV_DATE"] = new[] { "IN DATE" },
+        ["MAT_TYPE"] = new[] { "TYPE" }, ["PD"] = new[] { "PD CODE (กรอก)", "PD CODE" },
     };
+
+    // MAT_TYPE of the users' sheet (TYPE = MASTER COIL / NUMBER COIL) -> MC / FG like the Penta file
+    public static string TypeOf(string t) => t?.Trim().ToUpperInvariant() switch { "MASTER COIL" => "MC", "NUMBER COIL" => "FG", null => null, var x => x };
+
+    // name a Panta-2 label carries (fields 6,7) = MAT_SPEC + DESCRIPTION; also Nexus.Coils.LabelName and the PICKLIST PANTA QR NAME
+    public static string LabelOf(string spec, string desc)
+    {
+        static string T(string v) => string.IsNullOrWhiteSpace(v) || v.Trim() == "-" ? "" : v.Trim();
+        return string.Join(" ", new[] { T(spec), T(desc) }.Where(x => x.Length > 0));
+    }
 
     public static bool IsPentaFile(IXLWorksheet ws)
     {
@@ -47,7 +60,7 @@ public sealed class PentaStockImportService
             string h = c.GetString().Trim().ToUpperInvariant();
             if (h.Length > 0 && !map.ContainsKey(h)) map[h] = c.Address.ColumnNumber;
         }
-        foreach (var (k, v) in Alias) if (!map.ContainsKey(k) && map.TryGetValue(v, out int i)) map[k] = i;
+        foreach (var (k, vs) in Alias) foreach (var v in vs) if (!map.ContainsKey(k) && map.TryGetValue(v, out int i)) map[k] = i;
         return map;
     }
 
@@ -103,11 +116,14 @@ public sealed class PentaStockImportService
                        : wtText != null && wt == null ? $"REMAIN_WT ไม่ใช่ตัวเลข ({wtText})"
                        : wt < 0 ? "REMAIN_WT ติดลบ" : null;
             string key = err != null ? $"ROW{sheetTag.Trim()}{n}" : (mat ?? coil).ToUpperInvariant();
-            raw.Add(new(key, n, coil, mat, Get(r, "MAT_TYPE") ?? sheetType, Get(r, "MAT_SPEC"), Get(r, "DESCRIPTION"), Get(r, "REMAIN_QTY"), wt,
-                        Get(r, "STATUS_CODE_DESC"), Get(r, "ZONE"), Get(r, "RCV_DATE"), err, false));
+            raw.Add(new(key, n, coil, mat, TypeOf(Get(r, "MAT_TYPE")) ?? sheetType, Get(r, "MAT_SPEC"), Get(r, "DESCRIPTION"), Get(r, "REMAIN_QTY"), wt,
+                        Get(r, "STATUS_CODE_DESC"), Get(r, "ZONE"), Get(r, "RCV_DATE"), err, false, OneCode(Get(r, "PD"))));
         }
         return raw;
     }
+
+    // PD CODE cell of the users' sheet: one code only (two codes in one cell / notes = not prefilled, user types it in the review)
+    public static string OneCode(string v) => v == null || v.IndexOfAny(new[] { ',', ' ', '/', ';' }) >= 0 ? null : v.Trim().ToUpperInvariant();
 
     private static List<Src> Finish(List<Src> raw)
     {
@@ -128,7 +144,7 @@ public sealed class PentaStockImportService
     public static List<Coil> LoadCoils()
     {
         using var conn = new SqlConnection(GlobalConfig.ConnStr);
-        return conn.Query<Coil>(@"SELECT k.CoilNo, ISNULL(k.MotherCoil, '') AS MotherCoil, k.StockID AS StockId, s.StockCode, k.Status, p.PartCode, k.WeightKG, k.CoilID AS CoilId, k.PartID AS PartId
+        return conn.Query<Coil>(@"SELECT k.CoilNo, ISNULL(k.MotherCoil, '') AS MotherCoil, k.StockID AS StockId, s.StockCode, k.Status, p.PartCode, k.WeightKG, k.CoilID AS CoilId, k.PartID AS PartId, " + (DbSchema.HasCoilLabel ? "k.LabelName" : "CAST(NULL AS NVARCHAR(200))") + @" AS LabelName
                                   FROM Nexus.Coils k JOIN Nexus.Stocks s ON s.StockID = k.StockID JOIN Nexus.Parts p ON p.PartID = k.PartID").ToList();
     }
 
@@ -138,7 +154,8 @@ public sealed class PentaStockImportService
         if (s.MatNo != null && byNo.TryGetValue(U(s.MatNo), out var a)) return (a, "MAT_NO = NUMBER COIL");
         if (s.CoilNo != null && byNo.TryGetValue(U(s.CoilNo), out var b)) return (b, "COIL_NO = COIL");
         var m = s.CoilNo == null ? null : byMother[U(s.CoilNo)].OrderBy(x => x.StockId == stkId ? 0 : 1).ThenBy(x => x.Status == "IN" ? 0 : 1).FirstOrDefault();
-        return m != null ? (m, "COIL_NO = MASTER COIL") : (null, null);
+        // master-only match in another stock (e.g. slits already received into STORE-MAT) = not this stock's coil -> NEW (was INVALID)
+        return m != null && m.StockId == stkId ? (m, "COIL_NO = MASTER COIL") : (null, null);
     }
 
     // ---------------------------------------------------------------- PREVIEW (read only)
@@ -164,7 +181,7 @@ public sealed class PentaStockImportService
             if (c == null)
             {
                 f.Insert(0, new(FWeight, null, Kg(s.Wt), true));
-                f.Insert(1, new(FPd, null, null, true));
+                f.Insert(1, new(FPd, null, s.Pd, true));
                 list.Add(new(s.Key, ImportReview.New, s.MatNo ?? s.CoilNo, sub, f,
                              $"ไม่มีใน CHR-Nexus · ใส่ PD CODE ของคลังนี้ แล้วระบบเพิ่ม{(s.MatType == "FG" ? $" NUMBER COIL {s.MatNo} (MASTER {s.CoilNo})" : $" MASTER COIL {s.CoilNo}")} · ไม่ใส่ = ข้าม", null));
                 continue;
@@ -224,6 +241,7 @@ public sealed class PentaStockImportService
             string wText = Ed(s.Key, FWeight);
             decimal? wt = wText != null && decimal.TryParse(wText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var w) ? w : s.Wt;
             var (c, how) = Match(s, st.StkId, byNo, byMother);
+            string label = LabelOf(s.Spec, s.Desc);
             bool child = FgChild(s, c, how, st.StkId);
             try
             {
@@ -231,6 +249,7 @@ public sealed class PentaStockImportService
                 {
                     if (Why(s, c, how, st.StkId) != null || !seen.Add(c.CoilNo)) { skipped++; continue; }
                     if (s.MatType == "FG" && s.CoilNo != null && how == "MAT_NO = NUMBER COIL") fgMothers.Add(s.CoilNo.Trim());
+                    SetLabel(conn, c, label, st.StkId);
                     if (wt == null || wt <= 0 || Math.Abs(wt.Value - c.WeightKG) < 0.5m) { same++; continue; }
                     var kg = Qty.Round(wt.Value, stock.AllowDecimal);
                     using var tr = conn.BeginTransaction();
@@ -242,7 +261,7 @@ public sealed class PentaStockImportService
                 }
                 else
                 {
-                    string pd = Ed(s.Key, FPd) ?? (child ? c.PartCode : null);
+                    string pd = Ed(s.Key, FPd) ?? (child ? c.PartCode : s.Pd);
                     if (string.IsNullOrEmpty(pd) || wt == null || wt <= 0) { skipped++; continue; }
                     bool fg = s.MatType == "FG" && s.MatNo != null;
                     string coilNo = (fg ? s.MatNo : s.CoilNo ?? s.MatNo).Trim(), mother = (s.CoilNo ?? coilNo).Trim();
@@ -259,6 +278,7 @@ public sealed class PentaStockImportService
                     CoilImportService.RegisterCoils(conn, tr, new[] { (coilNo, mother, kg) }, partId, st.StkId, stock.IsMain, uid);
                     int id = conn.ExecuteScalar<int>("SELECT CoilID FROM Nexus.Coils WHERE CoilNo = @coilNo", new { coilNo }, tr);
                     Log(conn, tr, stock, partId, pd, id, coilNo, mother, "ADD", 0, kg, st.File, uid);
+                    if (DbSchema.HasCoilLabel && label.Length is > 0 and <= 200) conn.Execute("UPDATE Nexus.Coils SET LabelName = @label WHERE CoilID = @id", new { label, id }, tr);
                     tr.Commit(); add++;
                     if (child) fgMothers.Add(mother);
                 }
@@ -287,6 +307,13 @@ public sealed class PentaStockImportService
             catch (Exception ex) { errors.Add($"{m}: {ex.Message}"); }
         }
         return new(upd, add, same, skipped, errors);
+    }
+
+    // Nexus.Coils.LabelName of a matched coil IN this stock (new column, filled from the file - no user data changed, so not logged)
+    private static void SetLabel(SqlConnection conn, Coil c, string label, int stkId)
+    {
+        if (!DbSchema.HasCoilLabel || label.Length == 0 || label.Length > 200 || c.LabelName == label) return;
+        conn.Execute("UPDATE Nexus.Coils SET LabelName = @label WHERE CoilID = @id AND StockID = @stk AND Status = 'IN'", new { label, id = c.CoilId, stk = stkId });
     }
 
     private static void Log(SqlConnection conn, SqlTransaction tr, StockModel stock, int partId, string partCode, int coilId, string coilNo, string mother,

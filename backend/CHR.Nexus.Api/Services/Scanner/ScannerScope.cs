@@ -30,7 +30,8 @@ public sealed class ScannerScope
     public List<StockModel> ScopeStocks => Auto ? Stocks.ToList() : Stocks.Where(s => ScopeIds.Contains(s.StkId)).ToList();
     public bool IsMultiScope => Auto || ScopeIds.Count > 1;
     public StockModel SelectedStock => IsMultiScope ? null : ScopeStocks.FirstOrDefault();
-    public bool CanChangeScope => AssignMode ? IsAdmin : User?.CanEditScanner == true;
+    // นนท์ 2026-12-01: every scanner user picks their own scan stocks, only among the stocks they may see + scan (Stocks) - server filters the ids
+    public bool CanChangeScope => AssignMode ? (IsAdmin || User?.CanViewScannerMenu == true) : User?.CanEditScanner == true;
 
     // คลังที่เห็นปุ่ม DEDUCTED / NOT DEDUCTED (null = ทุกคลังแบบเดิม)
     public List<int> DeductStockIds => !AssignMode ? null

@@ -174,6 +174,9 @@ namespace Nexus.Services
                                 if (moved.HasValue) boxDelta = -moved.Value; else recalcBox = true;
                             }
                         }
+                        // one-stock flow RETURN (script 131) never raised the stock -> cancel / edit moves no stock (only the scan row changes)
+                        if (stkId.HasValue && ScanService.ReturnKeepsStock(new StockService().GetStocks().FirstOrDefault(x => x.StkId == stkId.Value), type))
+                        { delta = 0; boxDelta = 0; recalcBox = false; }
 
                         // 3) ปรับยอดคลัง (ห้ามติดลบ)
                         decimal balance;

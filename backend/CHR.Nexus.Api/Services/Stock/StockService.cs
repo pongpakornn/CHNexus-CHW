@@ -39,7 +39,12 @@ namespace Nexus.Services
             + (Nexus.Helpers.DbSchema.HasStockType ? ", s.StockType" : ", CAST(NULL AS NVARCHAR(20)) AS StockType")
             + (Nexus.Helpers.DbSchema.HasSupplierImport ? ", s.InSupplierImport" : ", CAST(0 AS BIT) AS InSupplierImport")
             + (Nexus.Helpers.DbSchema.HasShowManageStock ? ", s.ShowManageStock" : ", CAST(1 AS BIT) AS ShowManageStock")
-            + (Nexus.Helpers.DbSchema.HasPentaPicking ? ", s.PentaPicking" : ", CAST(0 AS BIT) AS PentaPicking");
+            + (Nexus.Helpers.DbSchema.HasPentaPicking ? ", s.PentaPicking" : ", CAST(0 AS BIT) AS PentaPicking")
+            + (Nexus.Helpers.DbSchema.HasCountUnit ? ", s.CountUnit" : ", CAST(NULL AS NVARCHAR(10)) AS CountUnit")
+            + (Nexus.Helpers.DbSchema.HasStockGroup ? ", s.StockGroup" : ", CAST(NULL AS NVARCHAR(30)) AS StockGroup")
+            + (Nexus.Helpers.DbSchema.HasSharePartsFrom ? ", s.SharePartsFrom" : ", CAST(NULL AS NVARCHAR(200)) AS SharePartsFrom")
+            + (Nexus.Helpers.DbSchema.HasFlowTo ? ", s.FlowTo" : ", CAST(NULL AS NVARCHAR(50)) AS FlowTo")
+            + (Nexus.Helpers.DbSchema.HasManageMenus ? ", s.ManageMenus" : ", CAST(NULL AS NVARCHAR(100)) AS ManageMenus");
 
         // คลังทั้งหมด (คลังหลักอยู่บนสุด) พร้อมจำนวนรายการสินค้าในแต่ละคลัง
         // ⚡ แคชรายการคลังร่วมกันทุกคน (อายุสูงสุด 5 วินาที) · ทุกจุดที่บันทึก / แก้ / ลบคลังเรียก InvalidateStocks() ทันที
@@ -93,6 +98,7 @@ namespace Nexus.Services
                 }
                 LoadFormatIds(conn, list);
             }
+            foreach (var s in list) s.FlowFrom = list.FirstOrDefault(x => x.FlowTo != null && string.Equals(x.FlowTo, s.Code, StringComparison.OrdinalIgnoreCase))?.Code;
             return list;
         }
 
@@ -259,7 +265,12 @@ namespace Nexus.Services
                 StockType = rdr["StockType"] == DBNull.Value ? null : rdr["StockType"].ToString(),
                 InSupplierImport = Convert.ToBoolean(rdr["InSupplierImport"]),
                 ShowManageStock = Convert.ToBoolean(rdr["ShowManageStock"]),
-                PentaPicking = Convert.ToBoolean(rdr["PentaPicking"])
+                PentaPicking = Convert.ToBoolean(rdr["PentaPicking"]),
+                CountUnit = rdr["CountUnit"] == DBNull.Value ? null : rdr["CountUnit"].ToString(),
+                StockGroup = rdr["StockGroup"] == DBNull.Value ? null : rdr["StockGroup"].ToString(),
+                SharePartsFrom = rdr["SharePartsFrom"] == DBNull.Value ? null : rdr["SharePartsFrom"].ToString(),
+                FlowTo = rdr["FlowTo"] == DBNull.Value ? null : rdr["FlowTo"].ToString(),
+                ManageMenus = rdr["ManageMenus"] == DBNull.Value ? null : rdr["ManageMenus"].ToString()
             };
         }
 
@@ -301,12 +312,12 @@ namespace Nexus.Services
                         INSERT INTO Nexus.Stocks (StockCode, StockName, Unit, IsMain, UseMaxMin,
                             ShowColImage, ShowColCode, ShowColName, ShowColQuantity, ShowColRemark,
                             InPickList, InSupplier, InSystemQR, InExcel, OutPickList, OutSupplier, OutSystemQR,
-                            GroupBy, MaxMinBasis, ShowColCustomer, ShowColPartA, ShowColPartB, ShowColPartNumber, ShowColStockBox, ShowColStockPcs, ShowColNo, ShowColModel, OutExcel, AllowDecimal, CountCoil, ColumnOrder, ShowCoilRows, CoilRowColumns, MaxMinDecimal, CardStyle, NotSetButton, StockType, InSupplierImport, ShowManageStock, PentaPicking,
+                            GroupBy, MaxMinBasis, ShowColCustomer, ShowColPartA, ShowColPartB, ShowColPartNumber, ShowColStockBox, ShowColStockPcs, ShowColNo, ShowColModel, OutExcel, AllowDecimal, CountCoil, ColumnOrder, ShowCoilRows, CoilRowColumns, MaxMinDecimal, CardStyle, NotSetButton, StockType, InSupplierImport, ShowManageStock, PentaPicking, CountUnit, StockGroup, SharePartsFrom, FlowTo, ManageMenus,
                             SortNo, CreatedBy)
                         VALUES (@code, @name, @unit, 0, @maxmin,
                             @cimg, @ccode, @cname, @cqty, @crmk,
                             @ipl, @isup, @isys, @ixls, @opl, @osup, @osys,
-                            @grp, @mmb, @ccust, @cparta, @cpartb, @cpartno, @cbox, @cpcs, @cno, @cmodel, @oxls, @dec, @coil, @corder, @csub, @ccols, @mmdec, @card, @nset, @stype, @supimp, @showmng, @pentapk,
+                            @grp, @mmb, @ccust, @cparta, @cpartb, @cpartno, @cbox, @cpcs, @cno, @cmodel, @oxls, @dec, @coil, @corder, @csub, @ccols, @mmdec, @card, @nset, @stype, @supimp, @showmng, @pentapk, @cunit, @sgrp, @share, @flowto, @mmenus,
                             (SELECT ISNULL(MAX(SortNo), 0) + 1 FROM Nexus.Stocks), @uid);
                         SELECT CAST(SCOPE_IDENTITY() AS INT);";
                     if (!Nexus.Helpers.DbSchema.HasAllowDecimal) sql = sql.Replace(" AllowDecimal,", "").Replace(" @dec,", "");
@@ -321,6 +332,11 @@ namespace Nexus.Services
                     if (!Nexus.Helpers.DbSchema.HasSupplierImport) sql = sql.Replace(" InSupplierImport,", "").Replace(" @supimp,", "");
                     if (!Nexus.Helpers.DbSchema.HasShowManageStock) sql = sql.Replace(" ShowManageStock,", "").Replace(" @showmng,", "");
                     if (!Nexus.Helpers.DbSchema.HasPentaPicking) sql = sql.Replace(" PentaPicking,", "").Replace(" @pentapk,", "");
+                    if (!Nexus.Helpers.DbSchema.HasCountUnit) sql = sql.Replace(" CountUnit,", "").Replace(" @cunit,", "");
+                    if (!Nexus.Helpers.DbSchema.HasStockGroup) sql = sql.Replace(" StockGroup,", "").Replace(" @sgrp,", "");
+                    if (!Nexus.Helpers.DbSchema.HasSharePartsFrom) sql = sql.Replace(" SharePartsFrom,", "").Replace(" @share,", "");
+                    if (!Nexus.Helpers.DbSchema.HasFlowTo) sql = sql.Replace(" FlowTo,", "").Replace(" @flowto,", "");
+                    if (!Nexus.Helpers.DbSchema.HasManageMenus) sql = sql.Replace(" ManageMenus,", "").Replace(" @mmenus,", "");
 
                     int newId;
                     using (var cmd = new SqlCommand(sql, conn, trans))
@@ -372,7 +388,7 @@ namespace Nexus.Services
                             OutPickList = @opl, OutSupplier = @osup, OutSystemQR = @osys,
                             GroupBy = @grp, MaxMinBasis = @mmb, ShowColCustomer = @ccust, ShowColPartA = @cparta, ShowColPartB = @cpartb,
                             ShowColPartNumber = @cpartno, ShowColStockBox = @cbox, ShowColStockPcs = @cpcs,
-                                 ShowColNo = @cno, ShowColModel = @cmodel, OutExcel = @oxls, AllowDecimal = @dec, CountCoil = @coil, ColumnOrder = @corder, ShowCoilRows = @csub, CoilRowColumns = @ccols, MaxMinDecimal = @mmdec, CardStyle = @card, NotSetButton = @nset, StockType = @stype, InSupplierImport = @supimp, ShowManageStock = @showmng, PentaPicking = @pentapk,
+                                 ShowColNo = @cno, ShowColModel = @cmodel, OutExcel = @oxls, AllowDecimal = @dec, CountCoil = @coil, ColumnOrder = @corder, ShowCoilRows = @csub, CoilRowColumns = @ccols, MaxMinDecimal = @mmdec, CardStyle = @card, NotSetButton = @nset, StockType = @stype, InSupplierImport = @supimp, ShowManageStock = @showmng, PentaPicking = @pentapk, CountUnit = @cunit, StockGroup = @sgrp, SharePartsFrom = @share, FlowTo = @flowto, ManageMenus = @mmenus,
                             UpdatedBy = @uid, UpdatedDate = GETDATE()
                         WHERE StockID = @id";
                     if (!Nexus.Helpers.DbSchema.HasAllowDecimal) sql = sql.Replace(" AllowDecimal = @dec,", "");
@@ -387,6 +403,11 @@ namespace Nexus.Services
                     if (!Nexus.Helpers.DbSchema.HasSupplierImport) sql = sql.Replace(" InSupplierImport = @supimp,", "");
                     if (!Nexus.Helpers.DbSchema.HasShowManageStock) sql = sql.Replace(" ShowManageStock = @showmng,", "");
                     if (!Nexus.Helpers.DbSchema.HasPentaPicking) sql = sql.Replace(" PentaPicking = @pentapk,", "");
+                    if (!Nexus.Helpers.DbSchema.HasCountUnit) sql = sql.Replace(" CountUnit = @cunit,", "");
+                    if (!Nexus.Helpers.DbSchema.HasStockGroup) sql = sql.Replace(" StockGroup = @sgrp,", "");
+                    if (!Nexus.Helpers.DbSchema.HasSharePartsFrom) sql = sql.Replace(" SharePartsFrom = @share,", "");
+                    if (!Nexus.Helpers.DbSchema.HasFlowTo) sql = sql.Replace(" FlowTo = @flowto,", "");
+                    if (!Nexus.Helpers.DbSchema.HasManageMenus) sql = sql.Replace(" ManageMenus = @mmenus,", "");
 
                     using (var cmd = new SqlCommand(sql, conn, trans))
                     {
@@ -461,6 +482,11 @@ namespace Nexus.Services
             cmd.Parameters.AddWithValue("@supimp", s.InSupplierImport);
             cmd.Parameters.AddWithValue("@showmng", s.ShowManageStock);
             cmd.Parameters.AddWithValue("@pentapk", s.PentaPicking);
+            cmd.Parameters.AddWithValue("@cunit", s.CountUnit is "LOT" or "TAG" ? s.CountUnit : (object)DBNull.Value);
+            cmd.Parameters.AddWithValue("@sgrp", s.StockGroup is "COATING" ? s.StockGroup : (object)DBNull.Value);
+            cmd.Parameters.AddWithValue("@share", (object)StockModel.NormShare(s.SharePartsFrom, s.Code) ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@flowto", string.IsNullOrWhiteSpace(s.FlowTo) ? (object)DBNull.Value : s.FlowTo);
+            cmd.Parameters.AddWithValue("@mmenus", (object)StockModel.NormManageMenus(s.ManageMenus, s.CountCoil) ?? DBNull.Value);
         }
 
         private static void SaveFormatLinks(SqlConnection conn, SqlTransaction trans, int stkId, IEnumerable<int> fmtIds)
@@ -581,7 +607,7 @@ namespace Nexus.Services
                     cmd.Parameters.AddWithValue("@ccut", (object)f.CodeCut ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("@mstart", string.IsNullOrWhiteSpace(f.MatchStart) ? (object)DBNull.Value : f.MatchStart.Trim());
                     cmd.Parameters.AddWithValue("@mend", string.IsNullOrWhiteSpace(f.MatchEnd) ? (object)DBNull.Value : f.MatchEnd.Trim());
-                    cmd.Parameters.AddWithValue("@mby", f.MatchByName ? "NAME" : "CODE");
+                    cmd.Parameters.AddWithValue("@mby", BarcodeFormatModel.CleanMatchBy(f.MatchBy));   // keep PARTA / PARTB / PCODE ... (was NAME / CODE only: a UI save reset StoreWIP PARTB)
                     cmd.Parameters.AddWithValue("@nfld", string.IsNullOrWhiteSpace(f.NameFields) ? (object)DBNull.Value : f.NameFields.Trim());
                     cmd.Parameters.AddWithValue("@uid", userId);
                     cmd.Parameters.AddWithValue("@cpos", (object)f.CoilNoPos ?? DBNull.Value);

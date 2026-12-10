@@ -11,6 +11,7 @@ import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { RowAction, RowActions } from "@/components/button-action/RowAction";
+import { ApprovalFlowButton } from "@/components/flow/ApprovalFlowPreview";
 import { api, download } from "@/lib/api";
 import { sameData, useLive } from "@/lib/live";
 import { EASE } from "@/lib/motion";
@@ -467,7 +468,7 @@ function Approval({ d, busy, onSubmit, onSign, onReturn }: { d: Data; busy: bool
   const st = s?.status ?? "DRAFT";
   const wait = steps.find((f) => f.waiting);
   return (
-    <Card title="ขั้นตอนการอนุมัติ (APPROVAL FLOW)" actions={<span className={`ch-sheet-st is-${st.toLowerCase()}`}>{st === "APPROVED" ? "✓ APPROVED" : st === "SIGNING" ? "✍ อยู่ระหว่างอนุมัติ" : "DRAFT · ฉบับร่าง"}</span>}>
+    <Card title="ขั้นตอนการอนุมัติ (APPROVAL FLOW)" actions={<>{steps.length > 0 && <ApprovalFlowButton title="CHEMICAL CONTROL" doc={{ started: st !== "DRAFT", finished: st === "APPROVED", label: "SUBMIT FOR APPROVAL" }} steps={steps.map((f) => ({ key: f.slot, title: f.name, users: f.users.map((u) => u.name || u.userId), signed: f.signed ? { name: f.signed.name, at: f.signed.at } : null }))} />}<span className={`ch-sheet-st is-${st.toLowerCase()}`}>{st === "APPROVED" ? "✓ APPROVED" : st === "SIGNING" ? "✍ อยู่ระหว่างอนุมัติ" : "DRAFT · ฉบับร่าง"}</span></>}>
       <div className="ch-flow">
         {steps.length === 0 ? (
           <p className="ch-flow-none">ยังไม่ได้ตั้ง Flow การอนุมัติ · Admin ตั้งได้ที่ <Link href="/admin/setup/sign-flow-chem" className="underline">User Management › System Configuration › Chemical Control › Sign Flow</Link></p>

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Card, Loading, PageBody, PageHeader } from "@/components/layout/Page";
-import { EASE, fadeOnly, panelIn } from "@/lib/motion";
+import { EASE } from "@/lib/motion";
+import { Reveal } from "@/components/motion/Reveal";
 import { f0, f1 } from "@/lib/pp";
 import { PpChart, type Series } from "../PpChart";
 import { Kpi, MonthPicker, PpIcon } from "../shared";
@@ -140,7 +141,7 @@ export function WorkloadDash({ month, setMonth, picker }: { month: string; setMo
         />
       </div>
 
-      <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" animate="show" custom={2}>
+      <Reveal i={2}>
         <Card
           clip={false}
           title={`PLAN vs CURRENT • BY DEPARTMENT • ${EN(pm).toUpperCase()}`}
@@ -174,10 +175,10 @@ export function WorkloadDash({ month, setMonth, picker }: { month: string; setMo
             </motion.div>
           </AnimatePresence>
         </Card>
-      </motion.div>
+      </Reveal>
 
       <div className="pp-two">
-        <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.08 }} custom={0}>
+        <Reveal i={0}>
           <Card clip={false} title={`MAN-POWER TREND • N-1 → N+3 • ${metric.toUpperCase()}`} bodyClass="px-2 pb-3 pt-2 md:px-4">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div key={metric} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -8 }} transition={{ duration: 0.3, ease: EASE }}>
@@ -202,8 +203,8 @@ export function WorkloadDash({ month, setMonth, picker }: { month: string; setMo
             </AnimatePresence>
             <p className="pp-hint">แท่ง = คนตามแผน · เส้น = คนที่มีจริง (เดือนก่อน = Actual · เดือนนี้เป็นต้นไป = Current)</p>
           </Card>
-        </motion.div>
-        <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.08 }} custom={0}>
+        </Reveal>
+        <Reveal i={1}>
           <Card
             title={`DIRECT • SHORT / OVER • ${EN(pm).toUpperCase()}`}
             actions={
@@ -225,7 +226,7 @@ export function WorkloadDash({ month, setMonth, picker }: { month: string; setMo
                       </small>
                     </span>
                     <span className="bar">
-                      <motion.i initial={{ scaleX: 0 }} animate={{ scaleX: Math.min(1, g.have / gapMax) }} transition={{ duration: reduce ? 0 : 0.8, ease: EASE, delay: Math.min(k * 0.05, 0.5) }} />
+                      <i className="si-bar si-w" style={{ width: `${Math.min(1, g.have / gapMax) * 100}%`, "--d": `${Math.min(k * 50, 500)}ms` } as React.CSSProperties} />
                       <em style={{ left: `${Math.min(100, (g.plan / gapMax) * 100)}%` }} title={`Plan ${f1(g.plan)}`} />
                     </span>
                     <span className="v">{signed(g.d)}</span>
@@ -235,10 +236,10 @@ export function WorkloadDash({ month, setMonth, picker }: { month: string; setMo
             </div>
             <p className="pp-hint">เส้นสีส้ม = คน Direct ตามแผน · แถบ = คนที่มีจริง · เขียว = พอ · ส้ม = ขาดไม่เกิน 10% · แดง = ขาดมาก</p>
           </Card>
-        </motion.div>
+        </Reveal>
       </div>
 
-      <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.08 }} custom={0}>
+      <Reveal>
         <Card title="SUMMARY • ALL ROWS" actions={<span className="pp-hint m-0">{WL_ROWS.length} แถว · กดที่ TABLE เพื่อกรอกคนที่มีจริง</span>} bodyClass="p-0">
           <div className="pp-scroll">
             <table className="pp-table wl-sum">
@@ -286,12 +287,12 @@ export function WorkloadDash({ month, setMonth, picker }: { month: string; setMo
             </table>
           </div>
         </Card>
-      </motion.div>
+      </Reveal>
 
       {/* ตาราง WORKLOAD ทั้งหมด (ดูอย่างเดียว · ยอดตามไฟล์ Excel) */}
-      <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.05 }} custom={0}>
+      <Reveal>
         <WlTableCard table={table} ms={ms} upd={upd} curM={curM} />
-      </motion.div>
+      </Reveal>
     </PageBody>
   );
 }

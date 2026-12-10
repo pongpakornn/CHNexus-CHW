@@ -34,7 +34,7 @@ namespace Nexus.Core
             if (!string.IsNullOrWhiteSpace(imagesRoot)) ImagesRoot = imagesRoot.Trim().TrimEnd('\\', '/');
             foreach (var d in new[] { StockImages, LegacyImages, StorePcImages, Excel }) Directory.CreateDirectory(d);
             DirectExcelRoots = Array.FindAll(directExcelRoots ?? Array.Empty<string>(), r => !string.IsNullOrWhiteSpace(r))
-                                    .Select(r => r.Trim().Replace('/', '\\').TrimEnd('\\') + "\\").ToArray();
+                                    .Select(r => Prefix(r.Trim())).ToArray();
             ImageFallbacks = new[] { (StockImages, stockImages), (LegacyImages, legacyImages), (StorePcImages, storePcImages) }
                 .Where(x => !string.IsNullOrWhiteSpace(x.Item2)).Select(x => (x.Item1, x.Item2.Trim())).ToArray();
         }
@@ -45,7 +45,7 @@ namespace Nexus.Core
             if (string.IsNullOrWhiteSpace(localPath)) return null;
             foreach (var (local, fallback) in ImageFallbacks)
             {
-                string root = Path.GetFullPath(local).TrimEnd('\\') + "\\";
+                string root = Prefix(Path.GetFullPath(local));
                 if (localPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                     return Path.Combine(fallback, localPath.Substring(root.Length));
             }
@@ -56,14 +56,25 @@ namespace Nexus.Core
         {
             if (string.IsNullOrWhiteSpace(path) || DirectExcelRoots.Length == 0) return false;
             string full;
-            try { full = Path.GetFullPath(path.Trim()); } catch { return false; }
+            try { full = Path.GetFullPath(Norm(path.Trim())); } catch { return false; }
             return DirectExcelRoots.Any(r => full.StartsWith(r, StringComparison.OrdinalIgnoreCase));
         }
+
+        // ทั้ง '/' และ '\' -> ตัวคั่นของ OS นี้ (DB เก็บแบบ '\' แต่ Linux ไม่ถือเป็นตัวคั่น)
+        public static string Norm(string p) => p?.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+
+        // root + ตัวคั่นท้าย สำหรับเช็ก StartsWith
+        public static string Prefix(string root) => Norm(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
         public static string StockImages => ImagesRoot ?? Path.Combine(Root, "images", "stock");
         public static string LegacyImages => Path.Combine(Root, "images", "legacy");
         public static string StorePcImages => ImagesRoot != null ? Path.Combine(ImagesRoot, "StorePC") : Path.Combine(Root, "images", "storepc");
         public static string Excel => Path.Combine(Root, "excel");
+        // 3D part models: <ptId>.glb / <ptId>.gltf + <ptId>.json (spec call-outs); created on demand
+        // 🧊 3D part models: folder "3D Part Model" next to the stock image folders (นนท์ 2026-11-30), file = <Part A>.glb
+        public static string PartModels => ImagesRoot != null ? Path.Combine(ImagesRoot, "3D Part Model") : Path.Combine(Root, "images", "3D Part Model");
+        // 🧭 MIFC TOOLS images (symbol / line type pictures): <Mifc.Tools.Id>.<png|jpg|webp>, created on demand
+        public static string MifcTools => ImagesRoot != null ? Path.Combine(ImagesRoot, "MIFC Tools") : Path.Combine(Root, "images", "MIFC Tools");
 
         // Path ที่ตั้งไว้ในฐานข้อมูล (เช่น \\192.168.10.56\...\RPA - PR-StoreSP.xlsx) -> storage\excel\RPA - PR-StoreSP.xlsx
         //   Path ที่อยู่ใน storage อยู่แล้ว = ใช้ตามเดิม / ไม่ออกนอก storage ไม่ว่ากรณีใด
@@ -78,7 +89,7 @@ namespace Nexus.Core
                 if (full.StartsWith(Root.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return full;
             }
             catch { /* Path แปลก ๆ -> ใช้ชื่อไฟล์ */ }
-            string name = Path.GetFileName(p.Replace('/', '\\').TrimEnd('\\'));
+            string name = Path.GetFileName(Norm(p).TrimEnd(Path.DirectorySeparatorChar));
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '-');
             return Path.Combine(Excel, string.IsNullOrWhiteSpace(name) ? "unnamed.xlsx" : name);
         }

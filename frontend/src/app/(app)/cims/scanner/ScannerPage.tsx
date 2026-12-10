@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading } from "@/components/layout/Page";
 import { fmtDate } from "@/lib/format";
 import { Modal } from "@/components/modals/Modal";
+import { ChoiceCard } from "@/components/buttons/ChoiceCard";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
 import { hasThai, toEnglish } from "@/lib/thaiKeyboard";
@@ -107,6 +108,7 @@ export default function ScannerPage() {
   const [choose, setChoose] = useState<{ result: ScanResult; pending: Pending } | null>(null);
   const [qtyAsk, setQtyAsk] = useState<{ result: ScanResult; pending: Pending } | null>(null);
   const [qtyValue, setQtyValue] = useState("");
+  // RETURN popup: TYPE = จำนวนที่พิมพ์เอง · PACK = จำนวนตาม PACKING ของสินค้า
   const [showScope, setShowScope] = useState(false);
   const [showDisplay, setShowDisplay] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -122,13 +124,18 @@ export default function ScannerPage() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastChange = useRef(0);
   const lastScanAt = useRef(0);
+  // RETURN method remembered per user on the server (Nexus.UserSettings SCAN_RETURN_MODE): TYPE = typed qty · PACK = PackSize per scan
+  const [retMode, setRetMode] = useState<"" | "TYPE" | "PACK">("");
+  const [pickRet, setPickRet] = useState(false);
+  const retModeRef = useRef(retMode);
   const modesRef = useRef(modes);
   const ctxRef = useRef(ctx);
   const sigRef = useRef<string | null>(null);
   useEffect(() => {
     modesRef.current = modes;
     ctxRef.current = ctx;
-  }, [modes, ctx]);
+    retModeRef.current = retMode;
+  }, [modes, ctx, retMode]);
 
   const focusScan = useCallback(() => setTimeout(() => inputRef.current?.focus(), 0), []);
 
@@ -220,6 +227,7 @@ export default function ScannerPage() {
     const mm = m ?? modesRef.current;
     const c = await api<ScannerContext>("/scanner/context", { query: { scope: readScope(), ...mm } });
     setCtx(c);
+    setRetMode(c.returnMode === "PACK" || c.returnMode === "TYPE" ? c.returnMode : "");
     // ตำแหน่งที่จำไว้เป็นข้อความรูปแบบเก่า (Admin เปลี่ยนรูปแบบ QR) = แปลงเป็นข้อความตามรูปแบบปัจจุบัน
     if (c.layout?.enabled && layoutRef.current) {
       const m = matchLayout(layoutRef.current, c.layout.items);
@@ -257,8 +265,11 @@ export default function ScannerPage() {
 
   // 🔄 เรียลไทม์: ทุก 3 วินาทีดึงรายการวันนี้ (ไม่ดึงระหว่าง TEST MODE หรือภายใน 3 วินาทีหลังสแกน) + Admin เปลี่ยนคลังให้ -> ใช้เลย
   //    (ทันทีเมื่อมีการบันทึกจากเครื่องไหนก็ได้ + เช็คเองทุก 10 วินาที)
+  //    หัวข้อ: scanner (สแกน / ปรับ / ตั้งค่าจอ) · users + setup (Admin กำหนดคลัง / สิทธิ์ / แผนก) · layout · products · store:{คลังที่สแกน} (STORE-PC เดิมสแกน + ตั้งค่าคลัง)
+  const scopeIds = ctx?.scope.ids ?? [];
+  const storeTopics = scopeIds.length > 12 ? ["store"] : scopeIds.map((id) => `store:${id}`); // เกิน 12 คลัง = ฟังทั้งหมวด (/wait รับสูงสุด 20 หัวข้อ)
   useLive(
-    ["data"],
+    ["scanner", "users", "setup", "layout", "products", ...storeTopics],
     async () => {
       if (Date.now() - lastScanAt.current < 1500) return;
       const before = ctxRef.current;
@@ -323,10 +334,20 @@ export default function ScannerPage() {
       case "NeedStock":
         setChoose({ result: r, pending: p });
         return;
-      case "NeedQty":
+      case "NeedQty": {
+        const chosenStockId = p.chosenStockId ?? r.candidates?.[0]?.stkId;
+        // RETURN + PACKING: every scan = the part's PackSize, no popup (no PackSize -> typed popup for this scan only)
+        if (modesRef.current.return && retModeRef.current === "PACK") {
+          if (r.packSize && r.packSize > 0 && (r.qtyDecimal || Number.isInteger(r.packSize))) {
+            send({ ...p, chosenStockId, enteredQty: r.packSize });
+            return;
+          }
+          toast.show("PACKING", "สินค้านี้ยังไม่ได้ตั้ง PACKING กรุณากรอกจำนวนเอง", "warn");
+        }
         setQtyValue("");
-        setQtyAsk({ result: r, pending: { ...p, chosenStockId: p.chosenStockId ?? r.candidates?.[0]?.stkId } });
+        setQtyAsk({ result: r, pending: { ...p, chosenStockId } });
         return;
+      }
     }
     if (r.refreshDeduct) loadContext().catch(() => {});
     focusScan();
@@ -426,6 +447,27 @@ export default function ScannerPage() {
     focusScan();
   }
 
+  // RETURN button: off -> ask the method first (remembered one is pre-selected) · on -> turn off
+  function pressReturn() {
+    if (modes.return) return toggle("return");
+    setPickRet(true);
+  }
+
+  async function chooseReturn(m: "TYPE" | "PACK") {
+    setPickRet(false);
+    // save first: toggle() reloads the context, which would otherwise overwrite the mode with the old server value
+    try {
+      await api("/scanner/return-mode", { method: "POST", body: { mode: m } });
+    } catch {
+      toast.show("RETURN", "บันทึกวิธีรับคืนไม่สำเร็จ ใช้โหมดเดิมต่อ", "warn");
+      focusScan();
+      return;
+    }
+    setRetMode(m);
+    retModeRef.current = m;
+    toggle("return");
+  }
+
   function toggleMove() {
     const on = !moveRef.current;
     moveRef.current = on;
@@ -442,9 +484,11 @@ export default function ScannerPage() {
 
   // ---------------------------------------------------------------- แสดงผล
   const modeStatus = modes.out ? "OUT" : modes.return ? "RETURN" : "IN";
+  const retLabel = retMode === "PACK" ? "PACKING" : retMode === "TYPE" ? "TYPE QTY" : "";
   const rows = useMemo(
-    () => (today?.rows ?? []).filter((r) => r.status === modeStatus || (r.isDeductOut && modeStatus === "IN")),
-    [today, modeStatus],
+    // the STOCK picker filters BOTH tables (daily scan + movement summary) · นนท์ 2026-12-01
+    () => (today?.rows ?? []).filter((r) => (r.status === modeStatus || (r.isDeductOut && modeStatus === "IN")) && (summaryStk == null || r.stkId === summaryStk)),
+    [today, modeStatus, summaryStk],
   );
   const scopeStocks = useMemo(
     () => (ctx ? (ctx.scope.auto ? ctx.stocks : ctx.stocks.filter((s) => ctx.scope.ids.includes(s.stkId))) : []),
@@ -488,8 +532,8 @@ export default function ScannerPage() {
               </ModeBtn>
             )}
             {ctx.buttons.return && (
-              <ModeBtn color="var(--return)" on={modes.return} icon="return" onClick={() => toggle("return")} disabled={notAssigned}>
-                {modes.return ? "CANCEL RETURN" : "RETURN"}
+              <ModeBtn color="var(--return)" on={modes.return} icon="return" onClick={pressReturn} disabled={notAssigned}>
+                {modes.return ? "CANCEL RETURN" : "RETURN"}{modes.return && retLabel ? ` · ${retLabel}` : ""}
               </ModeBtn>
             )}
             {ctx.buttons.remainder && (
@@ -537,9 +581,9 @@ export default function ScannerPage() {
           {modes.test && <Banner color="var(--warning)" icon="test">TEST MODE ACTIVE (NOT SAVED) — ทดลองสแกน ไม่บันทึกยอด</Banner>}
           {move && <Banner color="var(--info)" icon="adjust">MOVE LOCATION MODE — สแกน QR LAYOUT ปลายทาง แล้วสแกนป้าย Coil ทีละม้วน (ไม่เปลี่ยนยอดคลัง)</Banner>}
           {modes.out && !move && <Banner color="var(--scanout)" icon="out">SCAN OUT MODE — ตัดสต็อกออก</Banner>}
-          {modes.return && <Banner color="var(--return)" icon="return">RETURN MODE — คืนเหล็กเข้าคลัง (กรอกจำนวนเอง)</Banner>}
+          {modes.return && <Banner color="var(--return)" icon="return">RETURN MODE{retLabel ? ` · ${retLabel}` : ""} — {retMode === "PACK" ? "คืนเข้าคลังทีละ PACKING (สแกนต่อเนื่อง ไม่ต้องกรอก)" : "คืนเข้าคลัง (กรอกจำนวนเอง)"}</Banner>}
           {modes.remainder && <Banner color="var(--teal)" icon="remainder">REMAINDER MODE — กรอกจำนวนเศษเอง ไม่นับกล่อง</Banner>}
-          {notAssigned && <Banner color="var(--danger)" icon="not">ยังไม่ได้เลือกคลังของ UserID นี้ กรุณาติดต่อ Admin</Banner>}
+          {notAssigned && <Banner color="var(--danger)" icon="not">{ctx?.scope.canChange ? "ยังไม่ได้เลือกคลังที่จะสแกน กดที่ช่อง STOCK เพื่อเลือกคลัง" : "ยังไม่ได้เลือกคลังของ UserID นี้ กรุณาติดต่อ Admin"}</Banner>}
         </div>
 
         {/* ช่องสแกน + EMPLOYEE / DEPARTMENT + LAYOUT + STOCK */}
@@ -641,8 +685,8 @@ export default function ScannerPage() {
           <div className={`sm:col-span-2 ${STOCK_SPAN[extras]}`}>
             <label className="sc-label">STOCK</label>
             <button
-              onClick={() => (notAssigned ? setLocked(ctx.contacts) : ctx.scope.canChange ? setShowScope(true) : null)}
-              title={notAssigned ? "ยังไม่ได้กำหนดคลังสแกน กรุณาติดต่อ Admin" : ctx.scope.assignMode && !ctx.scope.canChange ? "Stocks are set by the Admin (User Management)" : "Choose the stocks to scan"}
+              onClick={() => (ctx.scope.canChange ? setShowScope(true) : notAssigned ? setLocked(ctx.contacts) : null)}
+              title={notAssigned && !ctx.scope.canChange ? "ยังไม่ได้กำหนดคลังสแกน กรุณาติดต่อ Admin" : notAssigned ? "กดเพื่อเลือกคลังที่จะสแกน" : ctx.scope.assignMode && !ctx.scope.canChange ? "Stocks are set by the Admin (User Management)" : "Choose the stocks to scan"}
               className={`sc-stock ${notAssigned ? "is-off" : ""} ${ctx.scope.canChange || notAssigned ? "is-click" : ""}`}
             >
               <span className="sc-stock-ic">
@@ -832,6 +876,15 @@ export default function ScannerPage() {
         </div>
       </Modal>
 
+      {/* RETURN method (asked each time RETURN is pressed; the remembered choice is pre-selected) */}
+      <Modal open={pickRet} title="RETURN" onClose={() => (setPickRet(false), focusScan())} footer={<button className="btn-ghost" onClick={() => (setPickRet(false), focusScan())}>CANCEL</button>}>
+        <p className="mb-3 text-sm font-semibold">เลือกวิธีรับคืน</p>
+        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="RETURN METHOD">
+          <ChoiceCard color="#2563eb" icon={<span aria-hidden>⌨️</span>} title="TYPE QTY" detail="กรอกจำนวนเองทุกครั้งที่สแกน" on={retMode === "TYPE"} onClick={() => chooseReturn("TYPE")} />
+          <ChoiceCard color="#16a34a" icon={<span aria-hidden>📦</span>} title="PACKING" detail="สแกนต่อเนื่อง จำนวน = PACKING ของสินค้า" on={retMode === "PACK"} delay={1} onClick={() => chooseReturn("PACK")} />
+        </div>
+      </Modal>
+
       {/* 🔢 กรอกจำนวน (เศษ / คืนเหล็ก) */}
       <Modal
         open={!!qtyAsk}
@@ -861,13 +914,14 @@ export default function ScannerPage() {
           }}
         >
           <p className="mb-4 whitespace-pre-line text-sm font-semibold">{qtyAsk?.result.message}</p>
-          <input
-            autoFocus
-            className="field !h-14 !text-center !text-2xl"
-            inputMode="decimal"
-            value={qtyValue}
-            onChange={(e) => setQtyValue(e.target.value.replace(/[^0-9.]/g, ""))}
-          />
+            <input
+              autoFocus
+              className="field !h-14 !text-center !text-2xl"
+              inputMode="decimal"
+              aria-label="QTY"
+              value={qtyValue}
+              onChange={(e) => setQtyValue(e.target.value.replace(/[^0-9.]/g, ""))}
+            />
         </form>
       </Modal>
 

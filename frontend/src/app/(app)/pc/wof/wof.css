@@ -1102,7 +1102,7 @@ thead .wof-s2 {
 /* ---- sticky block v3: 3 fixed-width left columns (PART | PL | ROW) via <colgroup>, identical in thead / tbody / tfoot ---- */
 .wof-page {
   --w-g: 24px;
-  --w-s2: 64px;
+  --w-s2: 100px;
   --w-day: 46px;
   --w-tot: 64px;
 }
@@ -1229,7 +1229,7 @@ thead .wof-s2 {
 }
 @media (max-width: 767px) {
   .wof-page {
-    --w-s2: 54px;
+    --w-s2: 88px;
     --w-day: 44px;
   }
   .wof-part-img {
@@ -1258,3 +1258,338 @@ thead .wof-s2 {
 .wof-part-act .wof-mv:focus-visible{outline:2px solid #6750a4;outline-offset:2px}
 .wof-part-act .wof-mv:disabled{opacity:.35;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){.wof-part-act .wof-mv{transition:none}}
+
+/* row label: AUTO badge (row filled by the system) */
+.wof-rl {
+  white-space: nowrap; /* td.wof-s2 is sticky = already the positioning box for the badge */
+}
+.wof-auto-b {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 6.5px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 10px;
+  letter-spacing: 0.04em;
+}
+.wof-table td.wof-ro {
+  background: #f0fdf4;
+}
+/* AUTO switch (per user) */
+.wof-autosw {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.wof-autosw > span {
+  display: inline-block;
+  min-width: 0 !important;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+.wof-autosw input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.wof-autosw i {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background 0.2s ease;
+}
+.wof-autosw i::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  transition: transform 0.2s ease;
+}
+.wof-autosw input:checked + i {
+  background: #16a34a;
+}
+.wof-autosw input:checked + i::after {
+  transform: translateX(14px);
+}
+.wof-autosw input:focus-visible + i {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+}
+.wof-autosw small {
+  max-width: 260px;
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: var(--ink-soft);
+}
+/* DELIVERY FILE modal */
+.wof-df-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.wof-df-chips button {
+  padding: 4px 10px;
+  border: 1px solid var(--w-line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+}
+.wof-df-chips button.is-on {
+  border-color: #2563eb;
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+.wof-df-tbl {
+  max-height: 52vh;
+  overflow: auto;
+  border: 1px solid var(--w-line);
+  border-radius: 12px;
+}
+.wof-df-tbl table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.wof-df-tbl th,
+.wof-df-tbl td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--w-line);
+  text-align: left;
+  vertical-align: top;
+}
+.wof-df-tbl th {
+  position: sticky;
+  top: 0;
+  background: #f4f4f9;
+  z-index: 1;
+}
+.wof-df-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.wof-df-days span {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  font-variant-numeric: tabular-nums;
+}
+.wof-df-days span.is-chg {
+  background: #fef3c7;
+  color: #92400e;
+  font-weight: 800;
+}
+
+/* ---- BACK (same family as .sys-back) ---- */
+.wof-back {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 16px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--accent) 8%, #fff);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  transition: background-color 0.3s var(--ease-drop), color 0.3s var(--ease-drop), box-shadow 0.35s var(--ease-drop), transform 0.35s var(--ease-drop);
+}
+.wof-back-ic {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.35s var(--ease-drop);
+}
+.wof-back:hover,
+.wof-back:focus-visible {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 10px 18px -10px var(--accent);
+  transform: translateY(-1px);
+}
+.wof-back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.wof-back:hover .wof-back-ic {
+  transform: translateX(-3px);
+}
+.wof-back:active {
+  transform: scale(0.95);
+}
+
+/* ---- W/O groups (one table + signature block per W/O of the month) ---- */
+.wof-groups {
+  display: grid;
+  gap: 22px;
+}
+.wof-grp {
+  display: grid;
+  gap: 10px;
+  scroll-margin-top: 80px;
+}
+.wof-grp + .wof-grp {
+  padding-top: 18px;
+  border-top: 2px dashed var(--w-line);
+}
+.wof-grp.is-new {
+  animation: wof-grp-in 0.6s var(--ease-drop) both;
+}
+@keyframes wof-grp-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+.wof-grp-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.wof-grp-no {
+  padding: 4px 12px;
+  border-radius: 9999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.wof-grp-note {
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+.wof-grp-hint {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #15803d;
+}
+.wof-grp + .wof-grp .wof-item td {
+  animation: none;
+}
+/* Stock cells typed by hand: corner dot + tint (AUTO never overwrites them) */
+.wof-table td.is-manual {
+  position: relative;
+  background: #fffbeb;
+}
+.wof-table td.is-manual::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d97706;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wof-back,
+  .wof-back-ic {
+    transition: none;
+  }
+  .wof-grp.is-new {
+    animation: none;
+  }
+}
+@media print {
+  .wof-grp {
+    break-inside: auto;
+  }
+  .wof-grp + .wof-grp {
+    break-before: page;
+  }
+}
+
+/* ---- header action tiles (ADD W/O · ADD PART · SEND FOR SIGN): same look as the EXCEL fab ---- */
+.wof-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  --g1: #14b8a6;
+  --g2: #0f766e;
+  --sh: 15 118 110;
+}
+.wof-tile.is-purple { --g1: #8b5cf6; --g2: #6d28d9; --sh: 109 40 217; }
+.wof-tile.is-green { --g1: #22c55e; --g2: #15803d; --sh: 21 128 61; }
+.wof-tile-fab {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 9999px;
+  color: #fff;
+  background: linear-gradient(145deg, var(--g1), var(--g2));
+  box-shadow: 0 8px 18px -6px rgb(var(--sh) / 0.55);
+  transition: transform 0.25s var(--ease-drop), box-shadow 0.25s var(--ease-drop);
+}
+.wof-tile-fab svg {
+  width: 28px;
+  height: 28px;
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.wof-tile:hover .wof-tile-fab { transform: translateY(-2px); box-shadow: 0 12px 22px -6px rgb(var(--sh) / 0.65); }
+.wof-tile:hover .wof-tile-fab svg { transform: scale(1.1); }
+.wof-tile:active .wof-tile-fab { transform: scale(0.92); }
+.wof-tile:focus-visible .wof-tile-fab { outline: 2px solid var(--g2); outline-offset: 3px; }
+.wof-tile-cap {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  text-align: left;
+  color: var(--ink-soft, #5b5668);
+}
+.wof-tile-cap small { font-size: 11px; font-weight: 700; color: #9a95a6; }
+.wof-tgt { display: flex; align-items: center; gap: 6px; min-width: 120px; }
+.wof-tgt small { font-size: 11px; font-weight: 800; color: #9a95a6; }
+
+/* signature pen: stroke draws via dash offset */
+.wof-sign .wof-ink { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.wof-sign .wof-ok { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+.wof-sign:hover .wof-ink,
+.wof-sign.is-busy .wof-ink { animation: wof-write 0.9s var(--ease-drop) forwards; }
+.wof-sign.is-busy .wof-ink { animation-iteration-count: infinite; }
+.wof-sign.is-busy .wof-pen { animation: wof-pen 0.9s var(--ease-drop) infinite; }
+.wof-sign:hover:not(.is-busy):not(.is-done) .wof-pen { animation: wof-pen 0.9s var(--ease-drop) 1; }
+.wof-sign.is-done .wof-ink { stroke-dashoffset: 0; animation: none; }
+.wof-sign.is-done .wof-pen { opacity: 0.25; }
+.wof-sign.is-done .wof-ok { opacity: 1; animation: wof-write 0.45s var(--ease-drop) 0.1s both; }
+@keyframes wof-write { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes wof-pen { 0% { transform: translate(-2px, 3px) rotate(-4deg); } 50% { transform: translate(1px, 0) rotate(2deg); } 100% { transform: translate(-2px, 3px) rotate(-4deg); } }
+.wof-sign .wof-pen { transform-box: fill-box; transform-origin: 100% 0; }
+@media (prefers-reduced-motion: reduce) {
+  .wof-tile-fab, .wof-tile-fab svg { transition-duration: 0.01s; }
+  .wof-sign .wof-ink, .wof-sign .wof-pen, .wof-sign .wof-ok { animation: none !important; }
+  .wof-sign .wof-ink { stroke-dashoffset: 0; }
+  .wof-sign.is-done .wof-ok { opacity: 1; stroke-dashoffset: 0; }
+}
+@media (max-width: 639px) {
+  .wof-tile-cap { display: none; }
+  .wof-tgt { min-width: 100px; }
+}

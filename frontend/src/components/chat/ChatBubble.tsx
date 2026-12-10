@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { DotsMenu, type DotsItem } from "@/components/menus/DotsMenu";
 import { Icon } from "@/components/icons";
-import { wofTokenOf } from "@/lib/pcwof";
+import { wofHref, wofTokenOf } from "@/lib/pcwof";
 import { LOCKS_TOKEN, LOCKS_URL, minTokenOf, openMinSign } from "@/lib/minSign";
 
 // 💬 กล่องข้อความของแชท (แบบ IG)
@@ -172,7 +172,7 @@ export function ChatBubble({
                 ) : wofDoc ? (
                   <>
                     {wofDoc.text}
-                    <a href={`/pc/wof/${wofDoc.id}${wofDoc.month ? `?month=${wofDoc.month}` : ""}`} className="mr-chat-doc mt-1.5 block text-center">
+                    <a href={wofHref(wofDoc.id, wofDoc.month, wofDoc.seq)} className="mr-chat-doc mt-1.5 block text-center">
                       ✍ เปิดแผ่นงาน WORK ORDER FOLLOW
                     </a>
                   </>

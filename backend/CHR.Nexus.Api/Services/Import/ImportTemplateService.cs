@@ -13,7 +13,7 @@ namespace Nexus.Services
     public class ImportTemplateService
     {
         // Web: ไฟล์ Export สร้างที่ Server (โฟลเดอร์ชั่วคราว) แล้วส่งให้ Browser ดาวน์โหลด (WPF เดิม = Desktop\CIMS_Export)
-        public static string ExportFolder => Path.Combine(Path.GetTempPath(), "CHR-Nexus-Export");
+        public static string ExportFolder => Path.Combine(Path.GetTempPath(), "CHR-Nexus-Export" + (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Test" ? "-Test" : ""));
 
         // เปิดไฟล์ที่สร้างเสร็จขึ้นมาเลย (Excel) - เปิดไม่ได้ (เช่นเครื่องไม่มี Excel) -> เปิดโฟลเดอร์แล้วเลือกไฟล์ไว้ให้
         // Web: ไม่เปิดไฟล์ที่ Server - Controller ส่งไฟล์ให้ Browser ดาวน์โหลดแทน
@@ -180,7 +180,7 @@ namespace Nexus.Services
                     case "MAXMIN": if (s.UseMaxMin) { heads.Add(s.MaxHeader); heads.Add(s.MinHeader); } break;
                     case "QTY": if (s.ColQty) heads.Add(s.QtyHeader); break;
                     case "BOX": if (s.ColStockBox && !s.CountCoil) heads.Add("STOCK (BOX)"); break;
-                    case "COIL": if (s.CountCoil) heads.Add("STOCK (COIL)"); break;
+                    case "COIL": if (s.CountCoil) heads.Add(s.BoxHeader); break;
                     // คลังหน่วย PCS: ยอดคงคลังคือ STOCK (PCS.) อยู่แล้ว ไม่ใส่ STOCK (PCS) ซ้ำอีกคอลัมน์
                     case "PCS": if (s.ColStockPcs && !SameHead(s.QtyHeader, "STOCK (PCS)")) heads.Add("STOCK (PCS)"); break;
                     case "REMARK": if (s.ColRemark) heads.Add("REMARK"); break;
@@ -216,7 +216,7 @@ namespace Nexus.Services
                     case "SUPPLIER": heads.Add("SUPPLIER"); break;
                     case "CATEGORY": heads.Add("CATEGORY"); break;
                     case "MAXMIN": if (s.UseMaxMin) { heads.Add(s.MaxHeader); heads.Add(s.MinHeader); } break;
-                    case "COIL": if (s.CountCoil) heads.Add("STOCK (COIL)"); break;
+                    case "COIL": if (s.CountCoil) heads.Add(s.BoxHeader); break;
                     case "QTY": heads.Add(s.QtyHeader); break;
                     case "BOX": if (s.ColStockBox && !s.CountCoil) heads.Add("STOCK (BOX)"); break;
                     case "PCS": if (s.ColStockPcs && !SameHead(s.QtyHeader, "STOCK (PCS)")) heads.Add("STOCK (PCS)"); break;
@@ -224,7 +224,7 @@ namespace Nexus.Services
             }
             foreach (var must in new[] { "PRODUCT NAME", "PRODUCT CODE" }) if (!heads.Contains(must)) heads.Insert(1, must);
             if (s.UseMaxMin && !heads.Contains(s.MaxHeader)) heads.AddRange(new[] { s.MaxHeader, s.MinHeader });
-            if (s.CountCoil && !heads.Contains("STOCK (COIL)")) heads.Add("STOCK (COIL)");
+            if (s.CountCoil && !heads.Contains(s.BoxHeader)) heads.Add(s.BoxHeader);
             if (!heads.Contains(s.QtyHeader)) heads.Add(s.QtyHeader);
             heads.Add(s.GroupByCustomer ? "CUSTOMER" : s.GroupBySupplier ? "SUPPLIER" : "CATEGORY");
             heads.Add("BIN");
@@ -398,7 +398,7 @@ namespace Nexus.Services
                     "SHOW/HIDE" => 1,
                     "REMARK" => i == 0 ? "ตัวอย่าง" : "",
                     "WEIGHT (KG)" => coil ? 3936 : 1.5,
-                    "STOCK (COIL)" => "",
+                    "STOCK (COIL)" or "STOCK (LOT)" or "STOCK (TAG)" => "",
                     "STOCK (BOX)" => 3,
                     "STOCK (PCS)" => 150,
                     _ when h.StartsWith("MAX") => coil ? 5 : 200,

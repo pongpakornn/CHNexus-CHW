@@ -39,7 +39,7 @@ function PageTitle({ uid }: { uid?: string }) {
 // 🧭 หน้าหลัก: Sidebar (กาง 260 / พับ 80 แบบเดิม) + แถบชื่อหน้า - จอเล็ก (มือถือ / แท็บเล็ต) = เมนูเลื่อนออกด้านซ้าย
 //   Sidebar ตามระบบ: /cims = เมนู CIMS · /systems /master = เมนูหลัก (เลือกระบบ · MASTER DATA · USER MANAGEMENT)
 //   /admin (ใช้ร่วมทุกระบบ) = คง Sidebar ของระบบที่กดมา
-//   ปุ่มสามขีด: กางอยู่ = สามขีด · พับอยู่ = ขีดหมุนเป็นลูกศร
+//   ปุ่มแฮมเบอร์เกอร์เคลื่อนไหว: เมนูเปิด = X · ปิด / พับ = สามขีด
 export function Shell({ children }: { children: React.ReactNode }) {
   const { me, logout } = useAuth();
   const path = usePathname();
@@ -72,16 +72,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
     setLastPath(path);
     setMobile(false);
   }
-  // มือถือ: เมนูปิด = สามขีด, เปิด = ลูกศร · จอใหญ่: กาง = สามขีด, พับ = ลูกศร
+  // เมนูเปิด (มือถือ: ลิ้นชักเปิด · จอใหญ่: กางอยู่) = ไอคอน X · ปิด / พับ = สามขีด
   const menuOpen = narrow ? mobile : open;
-  const arrow = narrow ? mobile : !open;
 
   return (
     <div className="flex h-dvh overflow-hidden">
       {/* Sidebar จอใหญ่: กล่องนอกเลื่อนกว้าง 80 <-> 260 ส่วนข้างในกว้าง 260 ตลอด (ซ่อนส่วนเกิน) = ไอคอนอยู่ที่เดิม ตัวหนังสือไม่ถูกบีบ */}
       <aside className="sb-panel hidden shrink-0 overflow-hidden bg-sidebar shadow-xl backdrop-blur md:flex" style={{ width: open ? 260 : 80 }}>
         <div className="flex h-full w-[260px] shrink-0 flex-col">
-          <SidebarBrand compact={!open} system={sys === "cims" ? "CIMS" : sys === "edp" ? "EDP" : sys === "pp" ? "PLAN" : sys === "chem" ? "CHEM" : sys === "pc" ? "PC" : sys === "wof" ? "WOF" : sys === "mfg" ? "MES" : undefined} />
+          <SidebarBrand compact={!open} system={sys === "cims" ? "CIMS" : sys === "edp" ? "EDP" : sys === "pp" ? "PLAN" : sys === "chem" ? "CHEM" : sys === "pc" ? "PC" : sys === "wof" ? "WOF" : sys === "mfg" ? "MES" : sys === "lg" ? "LOGISTICS" : sys === "mifc" ? "MIFC" : undefined} />
           <Suspense>
             <SidebarNav items={items} compact={!open} onExpand={() => setOpen(true)} />
           </Suspense>
@@ -93,7 +92,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className={`fixed inset-0 z-50 md:hidden ${mobile ? "" : "pointer-events-none"}`} aria-hidden={!mobile} inert={!mobile}>
         <div className={`sb-dim absolute inset-0 bg-black/40 ${mobile ? "opacity-100" : "opacity-0"}`} onClick={() => setMobile(false)} />
         <aside className={`sb-drawer absolute inset-y-0 left-0 flex w-[260px] flex-col bg-sidebar shadow-2xl backdrop-blur ${mobile ? "translate-x-0" : "-translate-x-full"}`}>
-          <SidebarBrand compact={false} system={sys === "cims" ? "CIMS" : sys === "edp" ? "EDP" : sys === "pp" ? "PLAN" : sys === "chem" ? "CHEM" : sys === "pc" ? "PC" : sys === "wof" ? "WOF" : sys === "mfg" ? "MES" : undefined} />
+          <SidebarBrand compact={false} system={sys === "cims" ? "CIMS" : sys === "edp" ? "EDP" : sys === "pp" ? "PLAN" : sys === "chem" ? "CHEM" : sys === "pc" ? "PC" : sys === "wof" ? "WOF" : sys === "mfg" ? "MES" : sys === "lg" ? "LOGISTICS" : sys === "mifc" ? "MIFC" : undefined} />
           <Suspense>
             <SidebarNav items={items} compact={false} onNavigate={() => setMobile(false)} />
           </Suspense>
@@ -107,13 +106,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => (window.innerWidth < 768 ? setMobile((v) => !v) : setOpen((o) => !o))}
-            className={`menu-toggle ${arrow ? "is-arrow" : ""}`}
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            className="menu-toggle"
+            aria-label="เปิด/ปิดเมนู"
             aria-expanded={menuOpen}
           >
-            <span className="bars" id="bar1" />
-            <span className="bars" id="bar2" />
-            <span className="bars" id="bar3" />
+            <svg viewBox="0 0 32 32" aria-hidden>
+              <path className="mt-line mt-line-tb" d="M27 10 13 10C10.8 10 9 8.2 9 6 9 3.5 10.8 2 13 2 15.2 2 17 3.8 17 6L17 26C17 28.2 18.8 30 21 30 23.2 30 25 28.2 25 26 25 23.8 23.2 22 21 22L7 22" />
+              <path className="mt-line" d="M7 16 27 16" />
+            </svg>
           </button>
           {/* ↩ กลับหน้าเลือกระบบ (ทุกหน้ายกเว้นหน้าเลือกระบบเอง) */}
           {path !== "/systems" && (

@@ -6,12 +6,15 @@ import { useToast } from "@/components/notifications/Toasts";
 import { MonthChart, type MonthPoint } from "@/components/charts/Charts";
 import { CustomerDonut } from "@/components/charts/CustomerDonut";
 import { Icon, type IconName } from "@/components/icons";
+import { CountUp, Reveal } from "@/components/motion/Reveal";
 import { Card, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { api } from "@/lib/api";
 import { stockIcon, tileStyle } from "@/lib/stockIcons";
 import { useLive } from "@/lib/live";
+import { mergeList } from "@/lib/liveRows";
+import { GROUPS, groupOf } from "../store/StockCards";
 
-type StockRow = { stkId: number; code: string; name: string; stockType: string | null; items: number; maxCount: number; minCount: number };
+type StockRow = { stkId: number; code: string; name: string; stockType: string | null; stockGroup?: string | null; items: number; maxCount: number; minCount: number };
 type Cards = { stocks: StockRow[]; totals: { stocks: number; items: number; max: number; min: number }; time: string; canStore: boolean };
 type Charts = { month: string; year: number; customers: { name: string; amount: number; percentage: number }[]; months: (MonthPoint & { month: number })[] };
 type Kind = "STOCK" | "PRODUCT" | "MAX" | "MIN";
@@ -39,7 +42,7 @@ function Spark({ values, tone, className = "" }: { values: { code: string; v: nu
     d += ` C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6},${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`;
   }
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className={`pointer-events-auto overflow-visible ${className}`} preserveAspectRatio="none" role="img" aria-label="จำนวนแยกตามคลัง">
+    <svg viewBox={`0 0 ${W} ${H}`} className={`si-fade pointer-events-auto overflow-visible ${className}`} preserveAspectRatio="none" role="img" aria-label="จำนวนแยกตามคลัง">
       <title>{values.map((x) => `${x.code}: ${x.v.toLocaleString()}`).join("\n")}</title>
       <defs>
         <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
@@ -65,7 +68,11 @@ export default function DashboardPage() {
 
   const loadCards = useCallback(async () => {
     try {
-      setCards(await api<Cards>("/dashboard/cards"));
+      const r = await api<Cards>("/dashboard/cards");
+      setCards((prev) => {
+        const m = mergeList(prev, r, "stocks", (s) => s.stkId, ["time"]);
+        return m.time === r.time ? m : { ...m, time: r.time }; // clock keeps ticking; stocks array ref kept so rows do not re-render
+      });
     } catch {
       /* รอบหน้าลองใหม่ */
     }
@@ -99,7 +106,8 @@ export default function DashboardPage() {
 
   return (
     // จอใหญ่: หน้าสูงเต็มจอ แถวกราฟยืดลงไปจนสุด ไม่เหลือพื้นที่ว่างด้านล่าง
-    <PageBody className="xl:min-h-full">
+    <PageBody className="page-own xl:min-h-full">
+      <Reveal i={0}>
       <PageHeader
         icon="/icons/Dashboard.png"
         title="Dashboard"
@@ -120,20 +128,21 @@ export default function DashboardPage() {
           </div>
         }
       />
+      </Reveal>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {(Object.keys(CARD) as Kind[]).map((k) => {
+        {(Object.keys(CARD) as Kind[]).map((k, ki) => {
           const c = CARD[k];
           const on = open === k;
           const v = valueOf(k);
           const n = noteOf(k);
           return (
+            <Reveal key={k} i={ki + 1} className="h-full">
             <button
-              key={k}
               type="button"
               onClick={() => toggle(k)}
               aria-expanded={on}
-              className="group relative min-h-[152px] overflow-hidden rounded-[22px] border border-[#e2e4f0] bg-surface p-5 shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] hover:shadow-[0_1px_2px_rgb(20_25_60/0.05),0_20px_40px_-22px_rgb(40_45_110/0.38)] text-left transition duration-300 hover:-translate-y-0.5"
+              className="group relative h-full min-h-[152px] w-full overflow-hidden rounded-[22px] border border-[#e2e4f0] bg-surface p-5 shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] hover:shadow-[0_1px_2px_rgb(20_25_60/0.05),0_20px_40px_-22px_rgb(40_45_110/0.38)] text-left transition duration-300 hover:-translate-y-0.5"
               style={
                 on
                   ? { borderColor: tint(c.tone, 70), boxShadow: `0 0 0 1px ${tint(c.tone, 55)}, 0 18px 40px -22px ${c.tone}`, background: `linear-gradient(120deg, ${tint(c.tone, 7)} 0%, var(--surface) 45%, ${tint(c.tone, 12)} 100%)` }
@@ -167,7 +176,7 @@ export default function DashboardPage() {
                 <div className="min-w-0">
                   <div className="text-[13px] font-extrabold uppercase tracking-wide text-[#1f2350]">{c.title}</div>
                   <div className="mt-0.5 text-[34px] font-extrabold leading-tight tabular-nums" style={{ color: k === "MAX" || k === "MIN" ? c.tone : "#1f2350" }}>
-                    {typeof v === "number" ? v.toLocaleString() : v}
+                    {typeof v === "number" ? <CountUp value={v} /> : v}
                   </div>
                   {k === "STOCK" ? (
                     <div className="mt-2 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-[#1f2350]">
@@ -190,6 +199,7 @@ export default function DashboardPage() {
                 <Spark className="absolute bottom-5 right-4 w-[46%] max-w-[130px]" tone={c.tone} values={cards.stocks.map((s) => ({ code: s.code, v: rowValue(k, s) }))} />
               )}
             </button>
+            </Reveal>
           );
         })}
       </div>
@@ -222,8 +232,21 @@ export default function DashboardPage() {
               </div>
               <div className={`fold ${folded ? "is-closed" : ""}`} inert={folded}>
                 <div>
-                  <div key={kind} className="view-in grid gap-3 border-t border-line/60 p-4 sm:grid-cols-2 xl:grid-cols-3">
-                    {cards.stocks.map((s, i) => {
+                  <div key={kind} className="view-in grid gap-5 border-t border-line/60 p-4">
+                  {/* grouped like Store (Max-Min): STORE (MAX-MIN) · SUBCONTRACT STORE */}
+                  {GROUPS.map(([g, label]) => {
+                    const rows = cards.stocks.map((s, i) => [s, i] as const).filter(([s]) => groupOf(s.stockGroup) === g);
+                    if (rows.length === 0) return null;
+                    return (
+                  <section key={g || "main"}>
+                    {cards.stocks.some((s) => groupOf(s.stockGroup)) && (
+                      <div className="mb-2.5 flex items-center gap-2">
+                        <h4 className="text-xs font-extrabold uppercase tracking-wide text-[#1f2350]">{label}</h4>
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-primary">{rows.length}</span>
+                      </div>
+                    )}
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {rows.map(([s, i]) => {
                       const [ic, col] = stockIcon(s.code, i, s.stockType);
                       return (
                         <button
@@ -254,6 +277,10 @@ export default function DashboardPage() {
                       );
                     })}
                   </div>
+                  </section>
+                    );
+                  })}
+                  </div>
                 </div>
               </div>
             </section>
@@ -267,16 +294,20 @@ export default function DashboardPage() {
             <Loading />
           </Card>
         ) : (
-          <CustomerDonut title={`CUSTOMER ORDER • ${charts.month}`} period={charts.month} rows={charts.customers} empty="ยังไม่มี Order ของเดือนนี้" fill />
+          <Reveal i={0} className="flex [&>*]:min-w-0 [&>*]:flex-1">
+            <CustomerDonut title={`CUSTOMER ORDER • ${charts.month}`} period={charts.month} rows={charts.customers} empty="ยังไม่มี Order ของเดือนนี้" fill />
+          </Reveal>
         )}
         {!charts ? (
           <Card title="FORECAST / ORDER / DELIVERY">
             <Loading />
           </Card>
         ) : (
-          <section className="flex flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface shadow-sm">
-            <MonthChart data={charts.months} year={charts.year} fill header={{ icon: "/images/dashboard/chart.png", title: `FORECAST / ORDER / DELIVERY • ${charts.year}` }} />
-          </section>
+          <Reveal i={1} className="flex [&>*]:min-w-0 [&>*]:flex-1">
+            <section className="flex flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface shadow-sm">
+              <MonthChart data={charts.months} year={charts.year} fill header={{ icon: "/images/dashboard/chart.png", title: `FORECAST / ORDER / DELIVERY • ${charts.year}` }} />
+            </section>
+          </Reveal>
         )}
       </div>
     </PageBody>

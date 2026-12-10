@@ -112,6 +112,7 @@ namespace Nexus.Services
             using (var conn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand($@"SELECT p.PartID, p.PartCode, p.Description, p.PackSize,
                                                       InStocks = STUFF((SELECT ',' + CAST(ps.StockID AS VARCHAR(10)) FROM Nexus.PartStocks ps WHERE ps.PartID = p.PartID FOR XML PATH('')), 1, 1, ''),
+                                                      ShownIn = STUFF((SELECT ',' + CAST(ps.StockID AS VARCHAR(10)) FROM Nexus.PartStocks ps WHERE ps.PartID = p.PartID AND ps.IsShow = 1 FOR XML PATH('')), 1, 1, ''),
                                                       InMain = CASE WHEN ISNULL(p.IsShowInMaster, 0) = 1 THEN 1 ELSE 0 END
                                                FROM Nexus.Parts p WITH (NOLOCK) WHERE p.IsActive = 1 AND {where}", conn))
             {
@@ -124,6 +125,7 @@ namespace Nexus.Services
                             Id = Convert.ToInt32(r["PartID"]), Code = r["PartCode"].ToString(), Name = r["Description"].ToString(),
                             Pack = r["PackSize"] == DBNull.Value ? 1 : Convert.ToInt32(r["PackSize"]),
                             Stocks = new HashSet<int>(r["InStocks"].ToString().Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)),
+                            Shown = new HashSet<int>(r["ShownIn"].ToString().Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)),
                             InMain = Convert.ToInt32(r["InMain"]) == 1
                         });
             }
@@ -141,6 +143,8 @@ namespace Nexus.Services
                 }
                 var mine = rows.Where(x => preferStocks.Any(s => x.Stocks.Contains(s) || (x.InMain && mainIds.Contains(s)))).ToList();
                 if (mine.Count == 1) hit = mine[0];
+                // still several in the receiving stock: the one SHOWN there wins (a hidden duplicate never does) · several shown = refuse as before
+                else if (mine.Count > 1 && mine.Count(x => preferStocks.Any(x.Shown.Contains)) == 1) hit = mine.First(x => preferStocks.Any(x.Shown.Contains));
             }
             if (hit == null)
             {
@@ -234,7 +238,7 @@ namespace Nexus.Services
         private class NameRow
         {
             public int Id; public string Code; public string Name; public int Pack; public string Norm;
-            public HashSet<int> Stocks; public bool InMain;
+            public HashSet<int> Stocks; public HashSet<int> Shown = new(); public bool InMain;
         }
 
         // ขนาดเหล็ก "1.000 X 175.00 X COIL" / "2.800 X 1285.00 X 810" -> 1X175XC / 2.8X1285X810 (null = ป้ายไม่มีขนาด)
@@ -531,6 +535,18 @@ namespace Nexus.Services
             public string Status { get; set; }
         }
 
+        // Packing (Nexus.Parts.PackSize) of one part - null = not set
+        public decimal? PackSizeOf(int partId)
+        {
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT PackSize FROM Nexus.Parts WHERE PartID = @id", conn))
+            {
+                cmd.Parameters.AddWithValue("@id", partId);
+                conn.Open();
+                return cmd.ExecuteScalar() is object v && v != DBNull.Value && Convert.ToDecimal(v) > 0 ? Convert.ToDecimal(v) : (decimal?)null;
+            }
+        }
+
         public (string Code, string Name) PartLabel(int partId)
         {
             using (var conn = new SqlConnection(_connectionString))
@@ -719,6 +735,11 @@ namespace Nexus.Services
             }
         }
 
+        // one-stock flow (script 131, STORE-OUTS): RETURN = back from the subcontractor = "พร้อมใช้งาน", the flow ends there
+        //   -> the RETURN scan row is kept but the stock is NOT raised (else the part would show "รอส่ง" again); cancel / edit of it moves no stock either
+        public static bool ReturnKeepsStock(StockModel stock, string txType) =>
+            string.Equals(txType, "RETURN", StringComparison.OrdinalIgnoreCase) && stock != null && !stock.IsMain && stock.IsSelfFlow;
+
         public bool UpdateStock(int ptId, string partCode, string partACode, decimal qty, string userId, string refNo, string txType = "IN", StockModel stock = null, bool remainder = false, CoilLabel coil = null,
                                 ScanWho who = null)
         {
@@ -746,7 +767,8 @@ namespace Nexus.Services
                     // กล่อง / Coil ที่รายการนี้ขยับ: ดู BoxMove()
                     object boxMove = BoxMove(stock, txType, remainder);
 
-                    if (stock != null && !stock.IsMain)
+                    if (ReturnKeepsStock(stock, txType)) { }   // one-stock flow: scan row only (see ReturnKeepsStock)
+                    else if (stock != null && !stock.IsMain)
                     {
                         using (SqlCommand cmdAdd = new SqlCommand("Nexus.sp_Stock_AddQty", conn, trans) { CommandType = CommandType.StoredProcedure })
                         {
@@ -1193,6 +1215,7 @@ namespace Nexus.Services
                 {
                     try
                     {
+                        int txId = 0;
                         int pcPt = stock?.WritesStorePc == true ? StorePcWrite.Begin(conn, trans, stock.StkId, ptId) : 0;   // STORE-FG: balance check uses StorePC's balance
                         // คลังหลักที่นับ Coil: Coil อยู่ที่ Nexus.Parts.CoilQuantity
                         bool mainCoil = !isOther && stock != null && stock.CountCoil && Nexus.Helpers.DbSchema.HasCountCoil;
@@ -1259,7 +1282,7 @@ namespace Nexus.Services
                                 : (refNo.Length > RefNoMaxLength ? refNo.Substring(0, RefNoMaxLength) : refNo);
                             cmdLog.Parameters.Add("@RefNo", SqlDbType.VarChar, RefNoMaxLength).Value = (object)safeRefNo ?? DBNull.Value;
 
-                            int txId = Convert.ToInt32(cmdLog.ExecuteScalar());
+                            txId = Convert.ToInt32(cmdLog.ExecuteScalar());
                             // 🧲 จ่ายออกทั้งลูก: Coil ลูกนี้ (อยู่ในคลังนี้) -> OUT / สแกนเศษไม่นับ Coil
                             if (stock != null && stock.CountCoil && !remainder)
                             {
@@ -1270,6 +1293,7 @@ namespace Nexus.Services
 
                         if (pcPt > 0) StorePcWrite.Apply(conn, trans, pcPt, qty, true, boxOut, userId, partACode, refNo);
                         trans.Commit();
+                        if (stock?.WritesStorePc == true) KanbanAccumService.OnFgOut(txId);   // STORE-FG OUT -> KANBAN สะสมยอด (after commit, background, never fails the scan)
                         return true;
                     }
                     catch (Exception ex)

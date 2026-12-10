@@ -178,6 +178,8 @@ namespace Nexus.Models
             }
             coilNo = F(CoilNoPos);
             motherCoil = F(MotherCoilPos);
+            // whole master coil (PICKLIST PANTA card: NUMBER COIL blank) = the master coil itself -> stored as 1 Master Coil
+            if (coilNo == null && motherCoil != null) { coilNo = motherCoil; return; }
 
             // ✂️ หัวป้ายหาย (สแกนเนอร์ตัดตัวอักษรแรก ๆ เช่น "0774-003" จาก 0790774-003): ป้ายมีเลข Coil เต็มอีกช่อง (Panta #5)
             // -> ใช้ตัวเต็ม กันระบบมองเป็น Coil ใหม่แล้วรับเข้าซ้ำ

@@ -3,9 +3,10 @@
 import { memo, useState, useSyncExternalStore } from "react";
 import { Loading } from "@/components/layout/Page";
 import { StatusLamp } from "./StatusLamp";
+import { FlowButton, FlowChips } from "./FlowStatus";
 import { CoilRemark, masterOf, type CoilRow, type CoilState, type Field, type RowActions, type RowCfg } from "./TableRows";
-import { STATUS_COLOR, cardTone, type Product } from "./types";
-import { AddCoilButton, CoilActions, HideButton } from "./CoilManageButtons";
+import { STATUS_COLOR, cardTone, codeOf, type Product } from "./types";
+import { AddCoilButton, CoilActions, HideButton, PickBox } from "./CoilManageButtons";
 
 // 📱 จอมือถือ (กว้าง < 768): แสดงสินค้าเป็นการ์ดแทนตาราง (ไม่ต้องเลื่อนซ้าย-ขวาเพื่อดูยอด)
 const MQ = "(max-width: 767px)";
@@ -127,7 +128,7 @@ export const ProductCard = memo(function ProductCard({ p, no, cfg, labels, coil,
   const meta = META.filter(([c, k]) => has(c) && p[k]);
   // หัวการ์ด = PD CODE (ว่าง -> PART NO) · ตัวที่ขึ้นเป็นหัวแล้วไม่ซ้ำในป้ายด้านล่าง
   const val = (v: string) => (v && v.trim() !== "-" ? v : "");
-  const title = (has("CODE") && val(p.partCode)) || val(p.partNo) || p.partCode;
+  const title = (has("CODE") && val(codeOf(p))) || val(p.partNo) || codeOf(p);
   const metaShown = meta.filter(([, k]) => p[k] !== title && val(p[k] as string));
   // ช่องตัวเลข: 4 ช่อง = 2x2 · อื่น ๆ = 3 คอลัมน์ (ไม่มีช่องเดี่ยวค้างแถวท้าย)
   const nTiles = (has("MAXMIN") ? 2 : 0) + ["BOX", "QTY", "PCS"].filter(has).length;
@@ -156,9 +157,17 @@ export const ProductCard = memo(function ProductCard({ p, no, cfg, labels, coil,
           </div>
           <div className="mt-1 break-all text-[17px] font-black leading-tight text-[#1e2a5a]">{title || "-"}</div>
           {has("NAME") && <div className="mt-0.5 text-[13px] font-semibold leading-snug text-ink-soft">{p.partName}</div>}
+          {has("UNIT") && <div className="mt-0.5 text-[11px] font-extrabold tracking-wide text-ink-soft">UNIT: {p.unit || "-"}</div>}
+          {cfg.flow && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              <FlowChips p={p} code={cfg.flow} self={cfg.flowSelf} />
+              <FlowButton onClick={() => act.flow(p)} />
+            </div>
+          )}
         </div>
         {cfg.manage === "ADD" && <AddCoilButton onClick={() => act.addCoil(p)} />}
         {cfg.manage === "HIDE" && <HideButton busy={cfg.hideBusy === p.partId} picked={cfg.picked.has(p.partId)} onPick={() => act.pick(p)} onClick={() => act.hide(p)} />}
+        {cfg.manage === "PACKING" && <PickBox color="#0d9488" label="SELECT PRODUCT" checked={cfg.picked.has(p.partId)} onChange={() => act.pick(p)} />}
         {cfg.cols.includes("STATUS") && <StatusLamp status={p.stockStatus} size={24} className="shrink-0" />}
       </div>
 
@@ -233,18 +242,20 @@ function MobileCoils({ list, cfg, act }: { list: CoilState; cfg: RowCfg; act: Ro
                 {r.weight} {cfg.unit} · {r.ton} TON
               </div>
             </div>
+            {cfg.manage === "PICKLIST" && <PickBox label="SELECT MASTER COIL" checked={cfg.pickMasters.has(masterOf(r))} onChange={() => act.pickMaster(masterOf(r))} />}
             <span className="mc-coil-n">{r.coilNo}</span>
           </div>
         ) : (
           <div key={r.coilId} className="mc-coil">
             <div className="flex items-center gap-2">
               <span className="mc-no">#{r.no}</span>
-              <span className="min-w-0 break-all text-[14px] font-black text-[#1e2a5a]">{r.coilNo}</span>
+              <span className="min-w-0 flex-1 break-all text-[14px] font-black text-[#1e2a5a]">{r.coilNo}</span>
+              {cfg.manage === "PICKLIST" && <PickBox label="SELECT NUMBER COIL" checked={cfg.pickCoils.has(r.coilId)} onChange={() => act.pickCoil(r)} />}
             </div>
             <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
               {keys.map((k) => (
                 <div key={k} className="min-w-0 text-[11.5px]">
-                  <span className="font-bold text-ink-soft">{k === "WEIGHT" ? `WEIGHT (${cfg.unit})` : COIL_LABEL[k]}</span>
+                  <span className="font-bold text-ink-soft">{k === "WEIGHT" ? `WEIGHT (${cfg.unit})` : k === "COIL" ? cfg.boxHeader : COIL_LABEL[k]}</span>
                   <div className="truncate font-extrabold text-ink">{coilVal(k, r) || "-"}</div>
                 </div>
               ))}

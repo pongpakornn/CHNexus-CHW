@@ -30,7 +30,7 @@ public sealed class MasterDataController : AppController
         if (!Me.CanViewProductControl) return Ok(Array.Empty<object>());
         // Product Control rights only (not each stock's Store(Max-Min) VIEW) - same rule as ProductsController.PcView
         return Ok(new StockService().GetStocks()
-                                    .Select(s => new { s.StkId, s.Code, s.Name, type = (s.StockType ?? "OTHER").ToUpperInvariant() }));
+                                    .Select(s => new { s.StkId, s.Code, s.Name, type = (s.StockType ?? "OTHER").ToUpperInvariant(), s.SharePartsFrom }));
     }
 
     // ---------------------------------------------------------------- Customer / Supplier
@@ -41,10 +41,13 @@ public sealed class MasterDataController : AppController
         if (k == null) return NotFound();
         if (Me?.CanViewMasterData != true) return Deny();
         if (!DbSchema.HasMasterData) return NotReady();
-        return Ok(new { label = k.Label, can = Can, rows = new PartnerService(k).List() });
+        var svc = new PartnerService(k);
+        return Ok(new { label = k.Label, can = Can, thai = svc.HasThai, rows = svc.List() });
     }
 
-    public sealed record PartnerRequest(string Code, string Name, bool? IsActive);
+    public sealed record PartnerRequest(string Code, string Name, bool? IsActive, string NameThai = null);
+
+    private static string ThaiOf(PartnerRequest req) => Regex.Replace((req?.NameThai ?? "").Trim(), @"\s+", " ") is { Length: > 0 } t ? t : null;
 
     internal static (string Code, string Name, string Error) Clean(PartnerKind k, PartnerRequest req)
     {
@@ -69,8 +72,10 @@ public sealed class MasterDataController : AppController
         if (svc.CodeExists(code)) return Fail($"มี {k.Label} CODE \"{code}\" อยู่แล้ว");
         try
         {
-            int id = svc.Add(code, name, Uid);
-            LogService.WriteLog(Uid, $"MASTER_{k.Label}_ADD", $"{k.Label}: {code} | {name ?? "-"} | ACTIVE", code);
+            string thai = ThaiOf(req);
+            if (thai?.Length > 200) return Fail($"{k.Label} NAME (THAI) ยาวเกิน 200 ตัวอักษร");
+            int id = svc.Add(code, name, thai, Uid);
+            LogService.WriteLog(Uid, $"MASTER_{k.Label}_ADD", $"{k.Label}: {code} | {name ?? "-"}{(thai != null ? " | " + thai : "")} | ACTIVE", code);
             return Ok(new { id, message = $"เพิ่ม {k.Label} {code} แล้ว (ACTIVE)" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึกไม่สำเร็จ"); }
@@ -92,12 +97,15 @@ public sealed class MasterDataController : AppController
         if (code != old.Code && old.Parts > 0) return Fail($"{k.Label} CODE \"{old.Code}\" มีสินค้าใช้อยู่ {old.Parts:N0} รายการ\nเปลี่ยนรหัสไม่ได้ (แก้ชื่อ / สถานะได้)");
         if (code != old.Code && svc.CodeExists(code, id)) return Fail($"มี {k.Label} CODE \"{code}\" อยู่แล้ว");
         bool active = req?.IsActive ?? old.IsActive;
+        string thai = req?.NameThai == null ? old.NameThai : ThaiOf(req);   // not sent = keep
+        if (thai?.Length > 200) return Fail($"{k.Label} NAME (THAI) ยาวเกิน 200 ตัวอักษร");
         try
         {
-            svc.Update(id, code, name, active, Uid);
+            svc.Update(id, code, name, thai, active, Uid);
             var changes = new List<string>();
             if (code != old.Code) changes.Add($"Code: {old.Code} > {code}");
             if ((name ?? "") != (old.Name ?? "")) changes.Add($"Name: {old.Name ?? "-"} > {name ?? "-"}");
+            if (svc.HasThai && (thai ?? "") != (old.NameThai ?? "")) changes.Add($"Name (Thai): {old.NameThai ?? "-"} > {thai ?? "-"}");
             if (active != old.IsActive) changes.Add($"Status: {(old.IsActive ? "ACTIVE" : "INACTIVE")} > {(active ? "ACTIVE" : "INACTIVE")}");
             LogService.WriteLog(Uid, $"MASTER_{k.Label}_EDIT", $"{k.Label}: {code} | {(changes.Count == 0 ? "no change" : string.Join(" | ", changes))}", code);
             return Ok(new { message = $"บันทึก {k.Label} {code} แล้ว" });

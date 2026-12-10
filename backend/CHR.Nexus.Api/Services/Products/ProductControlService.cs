@@ -340,6 +340,38 @@ namespace Nexus.Services
         }
 
         // ⚖️ น้ำหนักสินค้า (KG) ของคลังที่ไม่นับ Coil (Nexus.Parts.WeightKG) - null = ไม่ได้ใส่
+        /// <summary>Stroke / StrokePcs of the given parts (only parts that have a value)</summary>
+        public Dictionary<int, (int? Stroke, int? Pcs)> GetStrokes(IEnumerable<int> ids)
+        {
+            var r = new Dictionary<int, (int?, int?)>();
+            if (!Nexus.Helpers.DbSchema.HasPartStroke) return r;
+            var list = ids.Distinct().ToList();
+            if (list.Count == 0) return r;
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT PartID, Stroke, StrokePcs FROM Nexus.Parts WHERE PartID IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@ids, ',')) AND (Stroke IS NOT NULL OR StrokePcs IS NOT NULL)", conn))
+            {
+                cmd.Parameters.AddWithValue("@ids", string.Join(",", list));
+                conn.Open();
+                using (var rd = cmd.ExecuteReader())
+                    while (rd.Read()) r[rd.GetInt32(0)] = (rd.IsDBNull(1) ? (int?)null : rd.GetInt32(1), rd.IsDBNull(2) ? (int?)null : rd.GetInt32(2));
+            }
+            return r;
+        }
+
+        /// <summary>sets Stroke / StrokePcs (null = clear)</summary>
+        public void SetStroke(int ptId, int? stroke, int? pcs)
+        {
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("UPDATE Nexus.Parts SET Stroke = @s, StrokePcs = @c WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.AddWithValue("@s", (object)stroke ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@c", (object)pcs ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                cmd.ExecuteNonQuery();
+            }
+        }
+
         public decimal? GetPartWeight(int ptId)
         {
             using (var conn = new SqlConnection(_connectionString))
@@ -349,6 +381,93 @@ namespace Nexus.Services
                 conn.Open();
                 var v = cmd.ExecuteScalar();
                 return v == null || v == DBNull.Value ? (decimal?)null : Convert.ToDecimal(v);
+            }
+        }
+
+        // 🧲 steel form of STORE-MAT / PANTA parts (Nexus.Parts.SteelForm, script 77): M = COIL · S = SLIT · C = SHEET
+        public static readonly IReadOnlyDictionary<string, string> SteelForms = new Dictionary<string, string> { ["M"] = "COIL (M)", ["S"] = "SLIT (S)", ["C"] = "SHEET (C)" };
+
+        public Dictionary<int, string> GetSteelForms()
+        {
+            var map = new Dictionary<int, string>();
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT PartID, SteelForm FROM Nexus.Parts WHERE SteelForm IS NOT NULL", conn))
+            {
+                conn.Open();
+                using (var r = cmd.ExecuteReader()) while (r.Read()) map[r.GetInt32(0)] = r.GetString(1);
+            }
+            return map;
+        }
+
+        /// <summary>sets the steel form; "" / null = clear · returns the old value (null = was not set)</summary>
+        public string SetSteelForm(int ptId, string form)
+        {
+            form = string.IsNullOrWhiteSpace(form) ? null : form.Trim().ToUpperInvariant();
+            if (form != null && !SteelForms.ContainsKey(form)) throw new ArgumentException("STEEL TYPE ต้องเป็น M / S / C");
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("UPDATE Nexus.Parts SET SteelForm = @f OUTPUT deleted.SteelForm WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.Add(new SqlParameter("@f", SqlDbType.Char, 1) { Value = (object)form ?? DBNull.Value });
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                var old = cmd.ExecuteScalar();
+                return old == null || old == DBNull.Value ? null : old.ToString();
+            }
+        }
+
+        // PartCode of a part (null = no such part)
+        /// <summary>(PartCode, PartA, PartB) of a part, null when it does not exist</summary>
+        public (string Code, string PartA, string PartB)? GetPartNames(int ptId)
+        {
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT PartCode, PartA, " + (Nexus.Helpers.DbSchema.HasPartB ? "PartB" : "CAST(NULL AS NVARCHAR(50))") + " FROM Nexus.Parts WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                using (var r = cmd.ExecuteReader())
+                    return r.Read() ? (r.IsDBNull(0) ? null : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)) : null;
+            }
+        }
+
+        public string GetPartCode(int ptId)
+        {
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT PartCode FROM Nexus.Parts WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                return cmd.ExecuteScalar() as string;
+            }
+        }
+
+        // unit of the part (Nexus.Parts.Unit, script 101)
+        public static readonly string[] PartUnits = { "KG", "TON", "SHEET", "PCS" };
+
+        public string GetPartUnit(int ptId)
+        {
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT Unit FROM Nexus.Parts WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                var v = cmd.ExecuteScalar();
+                return v == null || v == DBNull.Value ? null : v.ToString();
+            }
+        }
+
+        /// <summary>sets the unit; "" / null = clear · returns the old value (null = was not set)</summary>
+        public string SetPartUnit(int ptId, string unit)
+        {
+            unit = string.IsNullOrWhiteSpace(unit) ? null : unit.Trim().ToUpperInvariant();
+            if (unit != null && !PartUnits.Contains(unit)) throw new ArgumentException("UNIT ต้องเป็น KG / TON / SHEET / PCS");
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("UPDATE Nexus.Parts SET Unit = @u OUTPUT deleted.Unit WHERE PartID = @p", conn))
+            {
+                cmd.Parameters.Add(new SqlParameter("@u", SqlDbType.NVarChar, 20) { Value = (object)unit ?? DBNull.Value });
+                cmd.Parameters.AddWithValue("@p", ptId);
+                conn.Open();
+                var old = cmd.ExecuteScalar();
+                return old == null || old == DBNull.Value ? null : old.ToString();
             }
         }
 
@@ -712,14 +831,12 @@ namespace Nexus.Services
         }
 
         // 🎯 ตรวจสอบค่าซ้ำในระบบผ่าน PartCode (partACode มิเรอร์จาก PartCode)
-        // ซ้ำจริง = PRODUCT CODE + PART A + PART B เหมือนกัน (ตรงกับ UX_MST_PART_CODE_PARTA · STORE-SUB ใช้ '-' แยกกันด้วย PART B · 53_StoreSub_PartB_From_ERP.sql)
+        // ซ้ำจริง = PRODUCT CODE + PART A + PART B เหมือนกัน (ตรงกับ UX_MST_PART_CODE_PARTA · STORE-WIP ใช้ '-' แยกกันด้วย PART B · 53_StoreSub_PartB_From_ERP.sql)
         // PartID of the row CheckDuplicateCodeAsync matched (same PRODUCT CODE + PART A + PART B)
-        public int FindPartId(string partACode, string partA, string partB)
+        public int FindPartId(string partACode, string partA, string partB, string partNo = null)
         {
             using (IDbConnection db = new SqlConnection(_connectionString))
-                return db.ExecuteScalar<int?>(@"SELECT TOP 1 PartID FROM Nexus.Parts WHERE PartCode = @PartACode AND ISNULL(PartA, '') = ISNULL(@PartA, '')" +
-                                              (Nexus.Helpers.DbSchema.HasPartB ? " AND ISNULL(PartB, '') = ISNULL(@PartB, '')" : "") + " ORDER BY PartID",
-                                              new { PartACode = partACode ?? "", PartA = string.IsNullOrWhiteSpace(partA) ? null : partA.Trim(), PartB = string.IsNullOrWhiteSpace(partB) ? null : partB.Trim() }) ?? 0;
+                return db.ExecuteScalar<int?>("SELECT TOP 1 PartID FROM Nexus.Parts WHERE " + SamePartSql + " ORDER BY PartID", SameParams(partACode, partA, partB, partNo)) ?? 0;
         }
 
         // Part is in (and visible in) this stock: main = IsShowInMaster, other = PartStocks row with IsShow = 1
@@ -739,13 +856,25 @@ namespace Nexus.Services
             }
         }
 
-        public async Task<bool> CheckDuplicateCodeAsync(string partACode, string partA = null, int exceptPtId = 0, string partB = null)
+        // same part = same PRODUCT CODE + PART A + PART B ("-" counts as empty) · PRODUCT CODE "-" with no PART A / B also compares PART NO
+        private static string SamePartSql => @"PartCode = @PartACode AND ISNULL(NULLIF(LTRIM(RTRIM(PartA)), '-'), '') = @PartA"
+            + (Nexus.Helpers.DbSchema.HasPartB ? " AND ISNULL(NULLIF(LTRIM(RTRIM(PartB)), '-'), '') = @PartB" : "")
+            + " AND (@PartACode <> '-' OR @PartA <> '' OR @PartB <> '' OR ISNULL(NULLIF(LTRIM(RTRIM(PartNumber)), '-'), '') = @PartNo)";
+        private static Dapper.DynamicParameters SameParams(string code, string a, string b, string no)
+        {
+            static string N(string v) { v = (v ?? "").Trim(); return v == "-" ? "" : v; }
+            var p = new Dapper.DynamicParameters();
+            p.Add("PartACode", (code ?? "").Trim()); p.Add("PartA", N(a)); p.Add("PartB", N(b)); p.Add("PartNo", N(no));
+            return p;
+        }
+
+        public async Task<bool> CheckDuplicateCodeAsync(string partACode, string partA = null, int exceptPtId = 0, string partB = null, string partNo = null)
         {
             using (IDbConnection db = new SqlConnection(_connectionString))
             {
-                string sql = @"SELECT COUNT(1) FROM Nexus.Parts WHERE PartCode = @PartACode
-                               AND ISNULL(PartA, '') = ISNULL(@PartA, '')" + (Nexus.Helpers.DbSchema.HasPartB ? " AND ISNULL(PartB, '') = ISNULL(@PartB, '')" : "") + " AND PartID <> @Except";
-                int count = await db.ExecuteScalarAsync<int>(sql, new { PartACode = partACode ?? "", PartA = string.IsNullOrWhiteSpace(partA) ? null : partA.Trim(), PartB = string.IsNullOrWhiteSpace(partB) ? null : partB.Trim(), Except = exceptPtId }).ConfigureAwait(false);
+                var p = SameParams(partACode, partA, partB, partNo);
+                p.Add("Except", exceptPtId);
+                int count = await db.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM Nexus.Parts WHERE " + SamePartSql + " AND PartID <> @Except", p).ConfigureAwait(false);
                 return count > 0;
             }
         }

@@ -4,6 +4,7 @@
   "description": "CHR-NEXUS: npm run dev = API (ASP.NET) + Web (Next.js)",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:test": "node scripts/dev.mjs --test",
     "dev:web": "npm --prefix frontend run dev:web",
     "dev:api": "dotnet run --project backend/CHR.Nexus.Api --launch-profile http",
     "build": "npm --prefix frontend run build && dotnet build backend/CHR.Nexus.slnx -c Release",

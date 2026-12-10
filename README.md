@@ -62,9 +62,61 @@ dotnet user-secrets set "Jwt:Key" "<สุ่มอย่างน้อย 32 �
 
 Server จริง: ใช้ `appsettings.Local.json` หรือ Environment Variables (`ConnectionStrings__Main`, `Jwt__Key`) และตั้ง `API_URL` ให้ Frontend
 
+## เปิดอินสแตนซ์ทดสอบ (`npm run dev:test`)
+
+ใช้ทดสอบโปรแกรมบนเครื่องเดียวกับระบบจริง (pm2 เสิร์ฟ web 3003 / api 5004 จากโฟลเดอร์ repo นี้ — ดู `deploy-pm2.cmd`) โดยไม่ชนกัน
+
+```bash
+npm run dev:test   # web http://localhost:3100 · api http://localhost:5180 · ASPNETCORE_ENVIRONMENT=Test
+```
+
+> ⚠️ ยังไม่เคยรัน `npm run dev:test` ครบวงจร (ยังไม่มีฐานทดสอบจริงให้ลอง) — ขั้นตอนด้านล่างเขียนตามโค้ด ไม่ใช่ผลทดสอบ
+
+**ตั้งค่าครั้งเดียว (ผู้ใช้ทำเอง)**
+1. **ลอกชุดฐานทดสอบ** — `database/test-instance-create.sql` ใน SSMS (ต่อ SQL ตัวเดียวกับฐานจริง ด้วย Login sysadmin) → Execute
+   ลอก 4 ฐานในรอบเดียวด้วย `BACKUP ... COPY_ONLY` → `RESTORE` เป็นชื่อใหม่ (ฐานจริงอ่านอย่างเดียว ไม่ถูกแก้):
+   `CHR-Nexus → CHR-Nexus-Test` · `StorePC → StorePC-Test` · `StoreSP → StoreSP-Test` · `StoreWIP → StoreWIP-Test`
+   `@refresh` = `0` ฐานที่มีอยู่แล้วจะถูกข้าม · `1` = DROP แล้วลอกใหม่ (ใช้รีเฟรชข้อมูลทดสอบ)
+2. **ชี้ view ที่ข้ามฐานให้ถูกตัว** — `database/test-instance-storepc.sql` ต่อไปที่ **CHR-Nexus-Test** แล้ว Execute
+   `Nexus.vw_StorePcLive` อ่าน `StorePC.dbo.MST_PART` และ `Nexus.vw_StockMonitoring` อ้างต่ออีกชั้น (เกือบทุกหน้าถาม view นี้)
+   `@storePcDb = N'StorePC-Test'` = ชี้ไปสำเนา · `NULL` = ทำ view ว่าง สำหรับที่ที่ไม่มีฐาน StorePC เลย
+3. **สร้าง SQL Login ของชุดทดสอบ** — `database/test-instance-logins.sql` (Login sysadmin) ใส่รหัสผ่าน 2 ช่องบนหัวไฟล์ แล้ว Execute
+   ได้ `chrnexus_test_app` (db_owner) และ `chrnexus_test_read` (db_datareader) **ผูกเฉพาะฐานที่ลงท้าย `-Test`** เท่านั้น
+   ทั้งคู่เข้า `CHR-Nexus` / `CIMS` / `StorePC` ของจริงไม่ได้ (ตรวจได้ด้วย `sqlcmd -d CHR-Nexus` → `Cannot open database`)
+4. สร้าง `backend/CHR.Nexus.Api/appsettings.Test.Local.json` (git ไม่เก็บ) ใส่:
+   - `ConnectionStrings:Main` ของฐานทดสอบ — **ชื่อฐานต้องขึ้นต้นด้วย `CHR-Nexus`**
+   - `Jwt:Key` สุ่มยาว ≥ 32 ตัว **คนละค่ากับของจริง** (คุกกี้ไม่แยกตามพอร์ต — `Jwt:CookieName = chr_token_test` แยกชื่อให้แล้ว แต่ถ้า Key เหมือนกัน token ของสองระบบใช้ข้ามกันได้)
+   - `ConnectionStrings:Erp` ปล่อยว่าง
+
+   ```json
+   {
+     "ConnectionStrings": {
+       "Main": "Server=192.168.10.56; Database=CHR-Nexus-Test; User ID=chrnexus_test_app; Password=...; TrustServerCertificate=True;",
+       "Erp": ""
+     },
+     "Jwt": { "Key": "<สุ่มยาว 32+ ตัว คนละค่ากับของจริง>" }
+   }
+   ```
+5. สร้างโฟลเดอร์ `C:\CHR-Nexus-Test\` (ที่เก็บไฟล์ทั้งหมดของตัวทดสอบ ตามที่ `appsettings.Test.json` ระบุ)
+6. เช็กว่าเครื่องไม่ได้ตั้ง environment variable `ConnectionStrings__Main` ไว้ — มันจะทับค่าใน `appsettings.Test.json`
+7. `npm run dev:test`
+
+**สิ่งที่โหมด Test แยกให้**
+- `dev.mjs --test`: พอร์ต 3100 / 5180 (env `PORT` / `API_URL` ยัง override ได้), ใช้ `dotnet run --launch-profile test`
+- ไม่โหลด `appsettings.Local.json` (กันค่าฐานจริงรั่วเข้า) — โหลด `appsettings.Test.Local.json` แทน
+- Web ใช้โฟลเดอร์ build แยก `.next-test` (`NEXT_DIST_DIR`; `npm run dev` ใช้ `.next-dev`) เพราะ `frontend/.next` คือโฟลเดอร์ที่ pm2 เสิร์ฟเว็บจริง — รัน dev ทับ = เว็บจริงพัง
+- ฐาน `StorePC` แยกตัว: `StorePc:Database` (ตั้งไว้ `StorePC-Test` ใน `appsettings.Test.json`) — คำสั่ง `StorePC.dbo.*` ทั้งหมดถูกเปลี่ยนชื่อฐานตอนรันผ่าน `StorePcWrite.Fix()` · ถ้าโหมด Test ยังชี้ `StorePC` ของจริง `StorePcWrite.Disabled` จะปฏิเสธการเขียนพร้อมข้อความภาษาไทย
+- โฟลเดอร์ Upload/Export ชั่วคราวแยก: `%TEMP%\CHR-Nexus-Upload-Test`, `%TEMP%\CHR-Nexus-Export-Test`
+- Storage ทุกตัวชี้ `C:\CHR-Nexus-Test\...` (ไม่ใช่ UNC 192.168.10.56 จริง), `Storage:DirectExcelRoots` ว่าง, CORS อนุญาตเฉพาะ `http://localhost:3100`
+
+**ข้อจำกัด — ยังติดตั้งให้บริษัทอื่นจากศูนย์ไม่ได้**
+- `database/nexus/01_Create_CHR-Nexus.sql` **ไม่ใช่สคริปต์สร้างฐานจากศูนย์** — มัน BACKUP ฐาน `CIMS` แล้ว RESTORE เป็น `CHR-Nexus` + เปลี่ยน schema จึงใช้กับบริษัทที่ไม่มี CIMS ไม่ได้ และหยุดทำงานถ้ามีฐาน `CHR-Nexus` อยู่แล้ว
+- migration `database/nexus/02_*` ถึง `75_*` รันเรียงตามเลข บางไฟล์บังคับ `DB_NAME() = 'CHR-Nexus'` จึงใช้กับฐานชื่ออื่นไม่ได้ทันที
+- ถ้าจะติดตั้งให้บริษัทอื่น ต้องทำสคริปต์ schema + seed จากศูนย์ก่อน (**ยังไม่ได้ทำ**)
+
 ## 🔒 แยกจากระบบที่ใช้งานจริง
 
-- API **ไม่ยอมเริ่มทำงาน** ถ้า `ConnectionStrings:Main` ไม่ใช่ฐาน `CHR-Nexus` — ห้ามแตะฐาน `CIMS` ของระบบจริง
+- API **ไม่ยอมเริ่มทำงาน** ถ้าชื่อฐานใน `ConnectionStrings:Main` ไม่ขึ้นต้นด้วย `CHR-Nexus` (เช่น `CHR-Nexus-Test` ใช้ได้) — ห้ามแตะฐาน `CIMS` ของระบบจริง
 - **ERP `192.168.10.10` = อ่านอย่างเดียว** (ยืมข้อมูลมาแสดง / ปริ้น Pick List) ทุกคำสั่งผ่าน `ErpReadOnly`: SELECT เท่านั้น + Rollback ทุกครั้ง
   แนะนำให้ใช้ Login ของ ERP ที่มีสิทธิ์แค่ `db_datareader` ตั้งค่าเอง (ห้ามใส่รหัสผ่านในไฟล์ที่ขึ้น GitHub):
   `dotnet user-secrets set "ConnectionStrings:Erp" "Server=192.168.10.10; Database=CHR; User ID=...; Password=...; TrustServerCertificate=True;"`

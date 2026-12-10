@@ -29,7 +29,7 @@ public sealed class MaxMinController : AppController
         return s != null && Me.CanViewStock(s) ? s : null;
     }
 
-    private static string Unit(StockModel s) => s.MaxMinInBox ? "BOX" : s.MaxMinInCoil ? "COIL" : s.MaxMinUnit;
+    private static string Unit(StockModel s) => s.MaxMinInBox ? "BOX" : s.MaxMinInCoil ? s.CoilUnit : s.MaxMinUnit;
 
     private (List<MaxMinFormula> list, StockCalcSetting setting, MaxMinFormula formula) Formula(int stkId)
     {

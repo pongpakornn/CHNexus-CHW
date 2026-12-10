@@ -15,6 +15,10 @@ const devOrigins = [
 ];
 
 const nextConfig: NextConfig = {
+  // npm run dev / dev:test build into their own folder so they never overwrite the live .next that pm2 serves
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
+  // Docker image only: NEXT_OUTPUT=standalone emits a self-contained server; unset = unchanged (pm2 deploy)
+  ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   allowedDevOrigins: devOrigins,
   // ป้าย "N / Insight" มุมจอของ Next.js (แสดงเฉพาะตอน npm run dev) - ปิดไว้ไม่ให้ผู้ใช้เห็น · Error จริงยังแสดงตามปกติ
   devIndicators: false,

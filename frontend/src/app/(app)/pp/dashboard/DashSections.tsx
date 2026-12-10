@@ -9,7 +9,8 @@ import { MonthChart, type MonthPoint } from "@/components/charts/Charts";
 import { CustomerDonut } from "@/components/charts/CustomerDonut";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
-import { EASE, fadeOnly, panelIn } from "@/lib/motion";
+import { EASE } from "@/lib/motion";
+import { Reveal } from "@/components/motion/Reveal";
 import { f0, f1 } from "@/lib/pp";
 import { PpChart, type Series } from "../PpChart";
 import { Seg } from "../Seg";
@@ -24,7 +25,6 @@ import { WlGrid, WlLegend } from "../capacity/workload/WlGrid";
 type Charts = { month: string; year: number; customers: { name: string; amount: number; percentage: number }[]; months: (MonthPoint & { month: number })[] };
 
 export function ForecastSection() {
-  const reduce = useReducedMotion();
   const [charts, setCharts] = useState<Charts | null>(null);
   const [err, setErr] = useState("");
   const load = useCallback(
@@ -42,24 +42,28 @@ export function ForecastSection() {
 
   if (err && !charts) return null; // ไม่มีสิทธิ์ / โหลดไม่ได้ = ไม่แสดงส่วนนี้ (Dashboard ส่วนอื่นใช้ได้ตามปกติ)
   return (
-    <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" animate="show" custom={0} className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
-      {!charts ? (
-        <Card title="CUSTOMER ORDER">
-          <Loading />
-        </Card>
-      ) : (
-        <CustomerDonut title={`CUSTOMER ORDER • ${charts.month}`} period={charts.month} rows={charts.customers} empty="ยังไม่มี Order ของเดือนนี้" fill />
-      )}
-      {!charts ? (
-        <Card title="FORECAST / ORDER / DELIVERY">
-          <Loading />
-        </Card>
-      ) : (
-        <section className="flex flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface shadow-sm">
-          <MonthChart data={charts.months} year={charts.year} fill header={{ icon: "/images/dashboard/chart.png", title: `FORECAST / ORDER / DELIVERY • ${charts.year}` }} />
-        </section>
-      )}
-    </motion.div>
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
+      <Reveal i={0} className="grid">
+        {!charts ? (
+          <Card title="CUSTOMER ORDER">
+            <Loading />
+          </Card>
+        ) : (
+          <CustomerDonut title={`CUSTOMER ORDER • ${charts.month}`} period={charts.month} rows={charts.customers} empty="ยังไม่มี Order ของเดือนนี้" fill />
+        )}
+      </Reveal>
+      <Reveal i={1} className="grid">
+        {!charts ? (
+          <Card title="FORECAST / ORDER / DELIVERY">
+            <Loading />
+          </Card>
+        ) : (
+          <section className="flex flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface shadow-sm">
+            <MonthChart data={charts.months} year={charts.year} fill header={{ icon: "/images/dashboard/chart.png", title: `FORECAST / ORDER / DELIVERY • ${charts.year}` }} />
+          </section>
+        )}
+      </Reveal>
+    </div>
   );
 }
 
@@ -175,7 +179,6 @@ export function WlTableCard({ table, ms, upd, curM }: { table: WlTable; ms: WlRe
 }
 
 export function WorkloadSection({ month, dept }: { month: string; dept?: string }) {
-  const reduce = useReducedMotion();
   const { res, err } = useWorkload(month);
   const { table, upd } = useWlTable(res);
   const ms = res?.data.months ?? [];
@@ -189,12 +192,12 @@ export function WorkloadSection({ month, dept }: { month: string; dept?: string 
     );
   return (
     <>
-      <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.08 }} custom={0}>
+      <Reveal i={0}>
         <WlByDept key={dept ?? "ALL"} table={table} months={ms.map((m) => m.month)} curM={curM} dept={dept} />
-      </motion.div>
-      <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.05 }} custom={0}>
+      </Reveal>
+      <Reveal>
         <WlTableCard table={table} ms={ms} upd={upd} curM={curM} />
-      </motion.div>
+      </Reveal>
     </>
   );
 }

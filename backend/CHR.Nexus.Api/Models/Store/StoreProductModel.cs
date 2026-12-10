@@ -16,6 +16,11 @@ namespace Nexus.Models
         // PartID (คลังอื่นที่ไม่ใช่คลังหลัก)
         public int PartId { get; set; }
 
+        // coating flow (script 89): 1 = at this stock, 2 = sent and not back yet, 3 = done, null = stock not in a flow
+        public int? FlowStage { get; set; }
+        public decimal? FlowSent { get; set; }
+        public decimal? FlowDone { get; set; }
+
         // คอลัมน์เสริมที่คลังเลือกแสดงได้ (CUSTOMER / PART A / PART NO / STOCK (BOX) / STOCK (PCS))
         public string Customer { get; set; }
         public string PartA { get; set; }
@@ -32,6 +37,9 @@ namespace Nexus.Models
 
         private string _stockPcs;
         public string StockPcs { get => _stockPcs; set { _stockPcs = value; OnPropertyChanged(); } }
+
+        // unit of the part (KG / TON / SHEET / PCS), null = not set or view without the column (script 101)
+        public string Unit { get; set; }
 
         // หัวกลุ่มของตาราง: Category (ค่าเดิม) หรือ Customer ตามการตั้งค่าคลัง
         private string _groupKey;

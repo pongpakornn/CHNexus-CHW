@@ -1,0 +1,98 @@
+# Phase 1: Docker on the dev PC (192.168.5.94, no pm2, no SQL Server); DB CHR-Nexus-Test on 192.168.10.56 over LAN.
+# 192.168.10.56 is production (pm2 web 3003 / api 5004). Ports 3200/5280 do not collide with
+# pm2 production or the test instance (3100/5180).
+# Usage: copy .env.example to .env, fill it, then: docker compose up -d --build
+# No SMB share: every file the API reads/writes lives in the named volume `chr_data` (mounted at /data, writable).
+
+x-api-env: &api-env
+  ASPNETCORE_ENVIRONMENT: Test            # reuses appsettings.Test.json; no *.Local.json in the image
+  ASPNETCORE_URLS: http://+:8080
+  # Trust X-Forwarded-* ONLY from the nginx proxy (fixed IP; web is NOT trusted, see docs/docker.md). Never the subnet: host port-forwards to 127.0.0.1:5280
+  # arrive from the subnet gateway, which must stay untrusted so a local process cannot spoof X-Forwarded-For.
+  Proxy__TrustedNetworks__0: ${PROXY_IP:-172.30.0.5}
+  TZ: Asia/Bangkok
+  XDG_DATA_HOME: /data/xdg                # UiPrefs.cs:13 (LocalApplicationData) -> writable volume
+  ConnectionStrings__Main: ${CONNECTIONSTRINGS_MAIN:?set in .env}
+  Jwt__Key: ${JWT_KEY:?set in .env}
+  Jwt__CookieName: chr_token_docker       # appsettings.Test.json uses chr_token_test = same cookie as the 3100 instance (cookies are per host, not port)
+  StorePc__Database: ${STOREPC_DATABASE:-StorePC-Test}
+  Cors__Origins__0: ${CORS_ORIGIN_0:-http://localhost:3200}
+  Cors__Origins__1: ${CORS_ORIGIN_1:-http://192.168.5.94:3200}
+  # --- every filesystem key (appsettings.json + appsettings.Test.json) ---
+  Storage__Root: /data/storage
+  Storage__ImagesRoot: /data/images
+  # "" = fallback disabled. Must be set explicitly (else appsettings.json UNC defaults apply) and must be quoted ""
+  # (a bare key passes through from the host env). Storage.Init drops IsNullOrWhiteSpace values.
+  Storage__ImageFallback__Stock: ""
+  Storage__ImageFallback__Legacy: ""
+  Storage__ImageFallback__StorePc: ""
+  Storage__ChatFiles: /data/Chat/Files
+  Storage__ChatImages: /data/Chat/Images
+  Storage__Signatures: /data/Signatures
+  # Storage__DirectExcelRoots stays [] from appsettings.Test.json (env cannot express an empty array)
+
+services:
+  api:
+    build: ./backend
+    image: chr-nexus-api:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    environment: *api-env
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:5280:8080"             # localhost only: health check; users/scanners go through proxy :3200
+    networks:
+      app:
+        ipv4_address: ${API_IP:-172.30.0.6}
+    volumes:
+      - chr_data:/data
+    # No healthcheck: the aspnet runtime image has no curl/wget. Check by hand: GET http://localhost:5280/api/health
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        API_URL: http://api:8080          # baked into Next rewrites at build time; resolved by Docker DNS on network `app`
+    image: chr-nexus-web:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    networks:
+      app:
+        ipv4_address: ${WEB_IP:-172.30.0.7}
+    environment:
+      TZ: Asia/Bangkok
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on:
+      - api
+
+  # Only entry point for users: /api -> api, rest -> web; overwrites X-Forwarded-For with the socket address (docker/nginx/default.conf).
+  # Fixed IP = the only address the API trusts. web/api are not trusted (a Linux host can reach bridge IPs directly).
+  proxy:
+    image: nginx:1.31.11-alpine
+    restart: unless-stopped
+    ports:
+      - "3200:8080"
+    networks:
+      app:
+        ipv4_address: ${PROXY_IP:-172.30.0.5}
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]          # root master starts, then workers drop to user nginx
+    depends_on:
+      - web
+      - api
+
+# 172.30.0.0/24: outside 192.168.x (LAN, Docker Desktop internals) and 172.17-172.29 (Docker auto-allocated pools).
+# PROXY_IP/API_IP/WEB_IP are fixed below .128 (nginx resolves upstream names once at start); ip_range hands auto-assigned containers only 172.30.0.128/25, so nothing can take them.
+# Override DOCKER_SUBNET/PROXY_IP in .env if it clashes; PROXY_IP must lie in DOCKER_SUBNET outside its ip_range (and edit ip_range to match).
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-172.30.0.0/24}
+          ip_range: 172.30.0.128/25
+
+volumes:
+  chr_data:

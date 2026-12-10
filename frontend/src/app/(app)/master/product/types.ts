@@ -1,5 +1,5 @@
-export type InvStock = { stkId: number; code: string; name: string; stockType?: string | null; isMain: boolean; countCoil: boolean; showCoilRows: boolean; isLiveView: boolean; edpCol?: "PARTA" | "PARTB" | null; canView: boolean; canAdd: boolean; canEdit: boolean; canDelete: boolean };
-export type Layout = { stockId: number; columns: string[]; groupBy: string; qrFields: string[]; qrLabel: string[]; qrSep?: string; formFields: string[] };
+export type InvStock = { stkId: number; code: string; name: string; stockType?: string | null; isMain: boolean; countCoil: boolean; showCoilRows: boolean; isLiveView: boolean; sharePartsFrom?: string | null; edpCol?: "PARTA" | "PARTB" | null; canView: boolean; canAdd: boolean; canEdit: boolean; canDelete: boolean };
+export type Layout = { stockId: number; columns: string[]; groupBy: string; qrFields: string[]; qrLabel: string[]; qrSep?: string; pantaFields?: string[]; pantaSep?: string; formFields: string[] };
 export type Meta = {
   can: { add: boolean; edit: boolean; delete: boolean; admin: boolean };
   /** มีสิทธิ์ดูทุกคลัง = เลือก ALL STOCKS ได้ */
@@ -11,6 +11,14 @@ export type Meta = {
   savedFilter: number | null;
   savedStocks: string;
   hasCoilRegister: boolean;
+  hasSteelForm?: boolean;
+  /** per-part unit (Parts.Unit) available */
+  hasPartUnit?: boolean;
+  /** Parts.Stroke / StrokePcs available (script 130) */
+  hasPartStroke?: boolean;
+  /** 3D part model API available (click part image -> 3D viewer) */
+  hasPartModel?: boolean;
+  partUnits?: string[];
   /** ➕ ช่องกรอกเพิ่มเองของคลัง (ADMIN > CUSTOM FIELDS) - key = CF12 */
   customFields?: CustomField[];
 };
@@ -32,6 +40,8 @@ export type Part = {
   partB: string;
   partNo: string;
   model: string;
+  stroke?: number | null;
+  strokePcs?: number | null;
   isShow: boolean;
   isShowMain: boolean;
   imageFileName: string | null;
@@ -64,6 +74,13 @@ export type Form = {
   masterCoil: string;
   coilKg: string;
   partWeight: string;
+  /** steel form of STORE-MAT / PANTA parts: M = COIL · S = SLIT · C = SHEET · "" = not set (script 77) */
+  steelForm: string;
+  /** per-part unit KG / TON / SHEET / PCS · "" = not set */
+  unit: string;
+  /** press STROKE / STROKE PCS (positive integers) · "" = not set */
+  stroke: string;
+  strokePcs: string;
   /** ➕ ค่าช่องเพิ่มเอง { CF12: "..." } */
   cf: Record<string, string>;
 };
@@ -87,6 +104,10 @@ export const EMPTY_FORM: Form = {
   masterCoil: "",
   coilKg: "",
   partWeight: "",
+  steelForm: "",
+  unit: "",
+  stroke: "",
+  strokePcs: "",
   cf: {},
 };
 
@@ -109,5 +130,9 @@ export const formOf = (p: Part): Form => ({
   masterCoil: "",
   coilKg: "",
   partWeight: "",
+  steelForm: "",
+  unit: "",
+  stroke: p.stroke == null ? "" : String(p.stroke),
+  strokePcs: p.strokePcs == null ? "" : String(p.strokePcs),
   cf: { ...(p.cf ?? {}) },
 });

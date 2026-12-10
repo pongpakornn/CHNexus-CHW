@@ -54,7 +54,7 @@ public sealed class ScannerController : ControllerBase
             stocks = sc.Stocks.Select(s => new
             {
                 s.StkId, s.Code, s.Name, s.IsMain, s.CanScanIn, s.CanScanOut, supportsReturn = ScannerScope.SupportsReturn(s),
-                s.AllowDecimal, s.CountCoil, s.IsLiveView, unit = s.UnitDisplay, codeHeader = HeaderOf(new[] { s })
+                s.AllowDecimal, s.CountCoil, s.IsLiveView, s.StockGroup, unit = s.UnitDisplay, codeHeader = HeaderOf(new[] { s })
             }),
             scope = new
             {
@@ -95,6 +95,7 @@ public sealed class ScannerController : ControllerBase
             // 📍 LAYOUT: คลังที่เปิดปุ่ม LAYOUT -> ช่อง LAYOUT (เติมเองเมื่อสแกน QR ตำแหน่ง) + รายการ QR ตำแหน่งทั้งหมด (Browser จับคู่เอง ไม่ต้องถาม Server)
             layout = LayoutCtx(list.Where(s => sc.AskLayout.Contains(s.StkId)).ToList(), HintFor(sc.AskLayout)),
             codeHeader = HeaderOf(list),
+            returnMode = UserSettings.Get(u.UserId, KeyReturnMode, "") == "PACK" ? "PACK" : UserSettings.Get(u.UserId, KeyReturnMode, "") == "TYPE" ? "TYPE" : "",   // RETURN method remembered per user
             // ⌛ ใช้ตรวจป้ายที่ยังมาไม่ครบ (ScanInViewModel.LooksIncomplete) - Browser รอตัวอักษรต่อแทนที่จะตัดรอบ
             formats = sc.Formats.Where(f => f.IsActive).Select(f => new
             {
@@ -134,6 +135,20 @@ public sealed class ScannerController : ControllerBase
         catch (Exception ex) { return Ok(ScanResult.Err("เกิดข้อผิดพลาด: " + CHR.Nexus.Api.Web.AppController.Safe(ex, HttpContext, _me.UserId))); }
     }
 
+    // RETURN method per UserID (Nexus.UserSettings, fallback UiPrefs): TYPE = typed qty · PACK = PackSize per scan
+    internal const string KeyReturnMode = "SCAN_RETURN_MODE";
+    public sealed record ReturnModeRequest(string Mode);
+
+    [HttpPost("return-mode")]
+    public IActionResult SaveReturnMode([FromBody] ReturnModeRequest req)
+    {
+        if (User_?.CanViewScannerMenu != true) return NoAccess();
+        string m = req?.Mode == "PACK" ? "PACK" : req?.Mode == "TYPE" ? "TYPE" : null;
+        if (m == null) return BadRequest(new { message = "Mode must be TYPE or PACK" });
+        UserSettings.Set(User_.UserId, KeyReturnMode, m);
+        return Ok(new { mode = m });
+    }
+
     // 🏬 SCAN STOCKS: Level 1 เปลี่ยนของตัวเองได้ (บันทึกเป็นค่าของ UserID) / ฐานเดิม = EDIT ของ Multi-Scanner เลือกเอง (จำไว้ที่ Browser)
     public sealed record ScopeRequest(bool Auto, List<int> Ids, int? PriorityId);
 
@@ -147,7 +162,11 @@ public sealed class ScannerController : ControllerBase
         var ids = (req.Ids ?? new()).Where(id => sc.Stocks.Any(s => s.StkId == id)).Distinct().ToList();
         if (sc.AssignMode)
         {
-            try { new ScannerSetupService().SaveAssignment(u.UserId, req.Auto ? sc.Stocks.Select(s => s.StkId) : ids, req.PriorityId, u.UserId, sc.AssignedDeduct); }
+            try
+            {
+                new ScannerSetupService().SaveAssignment(u.UserId, req.Auto ? sc.Stocks.Select(s => s.StkId) : ids, req.PriorityId, u.UserId, sc.AssignedDeduct);
+                LogService.WriteLog(u.UserId, "SCAN_SCOPE", "Scan stocks: " + (req.Auto ? "ALL" : string.Join(", ", sc.Stocks.Where(s => ids.Contains(s.StkId)).Select(s => s.Code))), "");
+            }
             catch (Exception ex) { return BadRequest(new { message = "บันทึกคลังที่สแกนไม่สำเร็จ\n" + CHR.Nexus.Api.Web.AppController.Safe(ex, HttpContext, _me.UserId) }); }
         }
         return Ok(new { serialized = ScannerScope.FormatScope(req.Auto, ids, req.PriorityId) });

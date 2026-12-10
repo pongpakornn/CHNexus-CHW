@@ -81,8 +81,8 @@ public sealed class AuthController : ControllerBase
         {
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,
-            // Next proxy ต่อ API ด้วย http ภายในเครื่อง -> ดู X-Forwarded-Proto (เชื่อเฉพาะที่มาจาก loopback = proxy ของเราเอง)
-            Secure = Request.IsHttps || (Request.HttpContext.Connection.RemoteIpAddress is { } rip && System.Net.IPAddress.IsLoopback(rip)
+            // Next proxy ต่อ API ด้วย http ภายในเครื่อง -> ดู X-Forwarded-Proto (เชื่อเฉพาะที่มาจาก loopback หรือ Proxy:TrustedNetworks = proxy ของเราเอง)
+            Secure = Request.IsHttps || (CHR.Nexus.Api.Web.ClientIp.IsTrustedProxy(Request.HttpContext.Connection.RemoteIpAddress)
                      && Request.Headers["X-Forwarded-Proto"].ToString().Split(',')[0].Trim().Equals("https", StringComparison.OrdinalIgnoreCase)),
             Expires = DateTimeOffset.UtcNow.AddHours(_opt.Hours)
         });

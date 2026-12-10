@@ -1,4 +1,48 @@
-/* 🔀 Flow diagram: white cards with a colored left bar (like an org chart) · curved lines drawn in · one motion curve (--ease-drop) */
+/* 🔀 Flow diagram: pill nodes with a colored icon chip · dashed track + colored trace + glowing packet · one motion curve (--ease-drop) */
+.fd-wrap {
+  position: relative;
+}
+.fd-fit-btn {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  z-index: 3;
+  border-radius: 99px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--g-100, #f1f1f3);
+  transition:
+    background 0.2s,
+    transform 0.45s var(--ease-drop);
+}
+.fd-fit-btn:hover {
+  background: var(--g-200, #e4e4e7);
+  transform: translateY(-1px);
+}
+.fd-fit {
+  transition:
+    width 0.45s var(--ease-drop),
+    height 0.45s var(--ease-drop);
+}
+.fd-fit > .fd {
+  transform-origin: top left;
+  transition: transform 0.45s var(--ease-drop);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fd-fit-btn,
+  .fd-fit,
+  .fd-fit > .fd {
+    transition: none;
+  }
+}
+/* opt-in: center a short flow in its box (Store coating FLOW popup) - wider flows still scroll from the left */
+.fd-center .fd {
+  justify-content: center;
+  padding-left: 16px;
+}
 .fd-scroll {
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -19,14 +63,26 @@
   overflow: visible;
   pointer-events: none;
 }
+/* faint dashed track (always visible) + colored trace drawn by the clock in FlowDiagram.tsx + packet with a fake glow (no SVG filter) */
 .fd-line {
   fill: none;
-  stroke: #6366f1;
-  stroke-width: 1.6;
-  stroke-opacity: 0.7;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: fd-draw 0.7s var(--ease-drop) forwards;
+  stroke: var(--ink-soft, #6b7280);
+  stroke-opacity: 0.3;
+  stroke-width: 1.4;
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+}
+.fd-trace {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.fd-glow {
+  fill: var(--c, #6366f1);
+  opacity: 0.22;
+}
+.fd-dot {
+  fill: #fff;
 }
 .fd-col {
   position: relative;
@@ -36,24 +92,34 @@
   justify-items: stretch;
 }
 .fd-col-head {
-  display: grid;
-  gap: 1px;
-  border-radius: 10px;
-  padding: 4px 10px;
-  text-align: center;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  justify-self: center;
+  border-radius: 999px;
+  padding: 3px 12px;
   background: var(--g-100, #f1f1f3);
+  color: var(--ink-soft);
   animation: fd-in 0.45s var(--ease-drop) both;
-  animation-delay: calc(var(--ci) * 0.12s);
+  animation-delay: calc(var(--ci) * var(--step, 0.9s));
+  transition:
+    background-color 0.45s var(--ease-drop),
+    color 0.45s var(--ease-drop);
+}
+.fd-col-head.is-active {
+  color: #4338ca;
+  background: color-mix(in srgb, #6366f1 16%, var(--surface, #fff));
 }
 .fd-col-head b {
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 900;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.1em;
 }
 .fd-col-head span {
   font-size: 10px;
   font-weight: 700;
-  color: var(--ink-soft);
+  opacity: 0.8;
 }
 .fd-nodes {
   display: grid;
@@ -63,24 +129,43 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 220px;
+  width: 232px;
   max-width: 70vw;
   border: 1px solid var(--line);
-  border-left: 5px solid var(--c);
-  border-radius: 12px;
-  padding: 10px 12px;
+  border-radius: 32px;
+  padding: 8px 18px 8px 8px;
   background: var(--surface, #fff);
-  box-shadow: 0 10px 22px -18px rgb(15 23 42 / 0.55);
-  animation: fd-in 0.45s var(--ease-drop) both;
-  animation-delay: calc(var(--ci) * 0.12s + var(--ni) * 0.05s);
-  transition: box-shadow 0.4s var(--ease-drop);
+  box-shadow: 0 8px 18px -16px rgb(15 23 42 / 0.5);
+  animation: fd-in 0.5s var(--ease-drop) both;
+  animation-delay: calc(var(--ci) * var(--step, 0.9s) + var(--ni) * 0.06s);
+  transition:
+    box-shadow 0.5s var(--ease-drop),
+    border-color 0.5s var(--ease-drop),
+    background-color 0.5s var(--ease-drop);
+}
+/* node without an icon: small colored dot instead of the chip */
+.fd-node:not(:has(.fd-icon))::before {
+  content: "";
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--c);
+}
+/* the column the packet just reached: ring + soft shadow (box-shadow only, the node never moves or resizes so the lines stay attached) */
+.fd-node.is-active {
+  border-color: color-mix(in srgb, var(--c) 60%, var(--line));
+  background: color-mix(in srgb, var(--c) 5%, var(--surface, #fff));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--c) 24%, transparent),
+    0 14px 26px -14px var(--c);
 }
 .fd-node:hover {
-  box-shadow: 0 16px 28px -16px var(--c);
+  box-shadow: 0 14px 26px -16px var(--c);
 }
 .fd-node.is-muted {
   border-style: dashed;
-  border-left-style: solid;
   opacity: 0.75;
 }
 .fd-icon {
@@ -90,18 +175,16 @@
   width: 40px;
   height: 40px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 50%;
   font-size: 20px;
-  background: color-mix(in srgb, var(--c) 10%, #fff);
+  background: color-mix(in srgb, var(--c) 14%, var(--surface, #fff));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 45%, transparent);
 }
 .fd-title {
   overflow: hidden;
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 13px;
   font-weight: 900;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--c) 60%, transparent);
-  text-underline-offset: 3px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -119,11 +202,6 @@
   font-weight: 700;
   color: var(--ink-soft);
 }
-@keyframes fd-draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
 /* fade only: a moving card would put the measured line ends in the wrong place */
 @keyframes fd-in {
   from {
@@ -135,17 +213,56 @@
     gap: 40px;
   }
   .fd-node {
-    width: 180px;
+    width: 190px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fd-line {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
   .fd-node,
   .fd-col-head {
     animation: none;
     transition: none;
+  }
+}
+
+/* hold mode (water drop): nodes after the held column are muted; the held column's node gets two expanding rings (transform + opacity only) */
+.fd-col.is-after .fd-node {
+  border-style: dashed;
+  opacity: 0.5;
+}
+.fd-node.is-hold {
+  position: relative;
+  border-color: color-mix(in srgb, var(--c) 60%, var(--line));
+  background: color-mix(in srgb, var(--c) 5%, var(--surface, #fff));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--c) 24%, transparent),
+    0 14px 26px -14px var(--c);
+}
+.fd-ripple {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--c);
+  border-radius: 32px;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: fd-ripple 1.8s ease-out infinite;
+  animation-delay: calc(var(--ci, 0) * 0s + 0.9s);
+}
+.fd-ripple-2 {
+  animation-delay: 1.8s;
+}
+@keyframes fd-ripple {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22, 1.5);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fd-ripple {
+    display: none;
   }
 }

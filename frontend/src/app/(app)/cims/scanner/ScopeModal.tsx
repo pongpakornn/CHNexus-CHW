@@ -6,6 +6,7 @@ import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
 import { qty } from "@/lib/format";
 import { stockIcon, tileStyle } from "@/lib/stockIcons";
+import { GROUPS, groupOf } from "../store/StockCards";
 import type { ScannerContext } from "./types";
 
 // ข้อมูลการ์ดคลังแบบหน้า Store (Max-Min) - ไม่มีสิทธิ์ดู Store = แสดงการ์ดโดยไม่มีจำนวนสินค้า
@@ -79,8 +80,20 @@ export function ScopeModal({ ctx, onClose, onSaved }: { ctx: ScannerContext; onC
         </span>
       </button>
 
-      <div className={`mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 ${auto ? "sk-locked" : ""}`}>
-        {ctx.stocks.map((s, i) => {
+      <div className={`mt-4 ${auto ? "sk-locked" : ""}`}>
+        {GROUPS.map(([g, label]) => {
+          const items = ctx.stocks.map((s, i) => [s, i] as const).filter(([s]) => groupOf(s.stockGroup) === g);
+          if (items.length === 0) return null;
+          return (
+            <section key={g} className="mb-6 last:mb-0">
+              {(g || GROUPS.some(([k]) => k && ctx.stocks.some((s) => groupOf(s.stockGroup) === k))) && (
+                <div className="mb-3 flex items-center gap-2">
+                  <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#1f2350]">{label}</h2>
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-extrabold tabular-nums text-primary">{items.length}</span>
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {items.map(([s, i]) => {
           const card = cards[s.stkId];
           const [ic, col] = stockIcon(s.code, i, card?.stockType);
           const on = chosen.includes(s.stkId);
@@ -168,6 +181,10 @@ export function ScopeModal({ ctx, onClose, onSaved }: { ctx: ScannerContext; onC
                 </button>
               )}
             </div>
+          );
+        })}
+              </div>
+            </section>
           );
         })}
       </div>

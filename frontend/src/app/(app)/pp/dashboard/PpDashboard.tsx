@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Card, Loading, PageBody, PageHeader } from "@/components/layout/Page";
-import { EASE, panelIn, fadeOnly } from "@/lib/motion";
+import { EASE } from "@/lib/motion";
+import { Reveal } from "@/components/motion/Reveal";
 import { DOW, deptOf, dowOf, f0, f1, monthLabel, pc, thisMonth, type Calc } from "@/lib/pp";
 import { PpChart, type Series } from "../PpChart";
 import { ConditionMatrix, DeptPicker, EffPill, Kpi, MonthPicker, PpIcon, usePpMonth, type DeptTab } from "../shared";
@@ -38,7 +39,6 @@ export default function PpDashboard() {
 
 function DeptDash({ dept, month, setMonth, picker }: { dept: string; month: string; setMonth: (m: string) => void; picker: React.ReactNode }) {
   const router = useRouter();
-  const reduce = useReducedMotion();
   const D = deptOf(dept);
   const { data, calcs } = usePpMonth(dept, month);
   const [view, setView] = useState<"machine" | "daily">("machine");
@@ -210,7 +210,7 @@ function DeptDash({ dept, month, setMonth, picker }: { dept: string; month: stri
         />
       </div>
 
-      <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" animate="show" custom={2}>
+      <Reveal i={2}>
         <Card
           clip={false}
           title={view === "machine" ? (metric === "day" ? "WORKLOAD / DAY / M/C • BY MACHINE" : "PLAN vs ACTUAL • BY MACHINE") : acc ? "PLAN vs ACTUAL • ACCUMULATED" : "PLAN vs ACTUAL • DAILY (ALL M/C)"}
@@ -250,10 +250,10 @@ function DeptDash({ dept, month, setMonth, picker }: { dept: string; month: stri
             />
           )}
         </Card>
-      </motion.div>
+      </Reveal>
 
       <div className="pp-two">
-        <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.08 }} custom={0}>
+        <Reveal i={0}>
           <Card title="EFF% BY MACHINE • TARGET" bodyClass="p-3 md:p-4">
             <div className="pp-eff">
               {effList.map(({ m, c }: { m: { id: number; code: string; group: string }; c: Calc }, i) => {
@@ -265,7 +265,7 @@ function DeptDash({ dept, month, setMonth, picker }: { dept: string; month: stri
                       <small>{m.group}</small>
                     </span>
                     <span className="bar">
-                      <motion.i initial={{ scaleX: 0 }} animate={{ scaleX: Math.min(1, c.A4 / effMax) }} transition={{ duration: reduce ? 0 : 0.8, ease: EASE, delay: Math.min(i * 0.04, 0.5) }} />
+                      <i className="si-bar si-w" style={{ width: `${Math.min(1, c.A4 / effMax) * 100}%`, "--d": `${Math.min(i * 40, 500)}ms` } as React.CSSProperties} />
                       <em style={{ left: `${(c.C4 / effMax) * 100}%` }} title={`Target ${pc(c.C4)}`} />
                     </span>
                     <span className="v" title={c.A2 ? `Actual ${f1(c.A2)} hr · ${f0(c.A1)} stroke` : "ยังไม่มี Actual ของเดือนนี้"}>
@@ -277,19 +277,19 @@ function DeptDash({ dept, month, setMonth, picker }: { dept: string; month: stri
             </div>
             <p className="pp-hint">เส้นสีส้ม = Target Eff ของเครื่อง · เขียว = ถึงเป้า · ส้ม = ใกล้เป้า (≥ 85% ของเป้า) · แดง = ต่ำกว่า</p>
           </Card>
-        </motion.div>
-        <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.08 }} custom={0}>
+        </Reveal>
+        <Reveal i={1}>
           <Card title="PLAN SPH • SHIFT LOAD" bodyClass="p-3 md:p-4">
             <ShiftLoad list={list} shifts={data.shifts.map((s) => s.name)} />
           </Card>
-        </motion.div>
+        </Reveal>
       </div>
 
-      <motion.div variants={reduce ? fadeOnly : panelIn} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.08 }} custom={0}>
+      <Reveal>
         <Card title={`CONDITION M/C • ${D.name} TABLE`} actions={<span className="pp-hint m-0">กดชื่อเครื่อง = ดูรายละเอียด / บันทึก Actual</span>}>
           <ConditionMatrix data={data} calcs={calcs} dept={D.slug} />
         </Card>
-      </motion.div>
+      </Reveal>
       <WorkloadSection month={month} dept={dept} />
     </PageBody>
   );

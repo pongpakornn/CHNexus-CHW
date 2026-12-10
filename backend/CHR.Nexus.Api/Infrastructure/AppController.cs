@@ -84,7 +84,9 @@ public abstract class AppController : ControllerBase
     }
 
     // ไฟล์ Excel ที่อัปโหลด -> เก็บชั่วคราวที่ Server (ตัวอ่าน Excel เดิมรับเป็น path)
-    public static readonly string UploadDir = Path.Combine(Path.GetTempPath(), "CHR-Nexus-Upload");
+    public static readonly string UploadDir = Path.Combine(Path.GetTempPath(), "CHR-Nexus-Upload" + EnvTag);
+    // Test instance keeps its own temp folder: SweepUploads deletes files older than 1 h and would eat the live one\x27s
+    internal static string EnvTag => Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Test" ? "-Test" : "";
 
     private static void CheckUpload(IFormFile file)
     {

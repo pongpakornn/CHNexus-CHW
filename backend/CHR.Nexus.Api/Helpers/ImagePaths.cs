@@ -23,9 +23,9 @@ namespace Nexus.Helpers
         {
             if (string.IsNullOrWhiteSpace(imageFileName)) return null;
             string f = imageFileName.Trim();
-            if (f.StartsWith(StorePcPrefix, StringComparison.OrdinalIgnoreCase)) return Path.Combine(StorePcRoot, f.Substring(StorePcPrefix.Length).Trim());
+            if (f.StartsWith(StorePcPrefix, StringComparison.OrdinalIgnoreCase)) return Path.Combine(StorePcRoot, Nexus.Core.Storage.Norm(f.Substring(StorePcPrefix.Length).Trim()));
             if (Path.IsPathRooted(f)) return f;
-            return f.Contains('\\') || f.Contains('/') ? Path.Combine(StockRoot, f.Replace('/', '\\')) : Path.Combine(LegacyRoot, f);
+            return f.Contains('\\') || f.Contains('/') ? Path.Combine(StockRoot, Nexus.Core.Storage.Norm(f)) : Path.Combine(LegacyRoot, f);
         }
 
         // ชื่อโฟลเดอร์ของคลัง (ตัดตัวอักษรที่ใช้ตั้งชื่อโฟลเดอร์ไม่ได้)
@@ -33,6 +33,7 @@ namespace Nexus.Helpers
         {
             string s = (stockCode ?? "STOCK").Trim();
             foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '-');
+            s = s.Replace('\\', '-');   // Linux: '\' is not "invalid" but would break the stored form
             return s.Length == 0 ? "STOCK" : s;
         }
 
@@ -55,10 +56,10 @@ namespace Nexus.Helpers
             var rx = new Regex("^" + Regex.Escape(code) + @"-(\d+)$", RegexOptions.IgnoreCase);
             if (!string.IsNullOrWhiteSpace(currentImageFileName))
             {
-                string cur = currentImageFileName.Replace('/', '\\');
+                string cur = Nexus.Core.Storage.Norm(currentImageFileName);
                 string curDir = Path.GetDirectoryName(cur) ?? "";
                 if (string.Equals(curDir, code, StringComparison.OrdinalIgnoreCase) && rx.IsMatch(Path.GetFileNameWithoutExtension(cur)))
-                    return Path.Combine(code, Path.GetFileNameWithoutExtension(cur) + extension);
+                    return code + "\\" + Path.GetFileNameWithoutExtension(cur) + extension;   // stored form is always '\'
             }
 
             int max = Directory.EnumerateFiles(dir)
@@ -66,7 +67,7 @@ namespace Nexus.Helpers
                 .Where(m => m.Success)
                 .Select(m => int.TryParse(m.Groups[1].Value, out int n) ? n : 0)
                 .DefaultIfEmpty(0).Max();
-            return Path.Combine(code, $"{code}-{(max + 1):00}{extension}");
+            return $"{code}\\{code}-{(max + 1):00}{extension}";   // stored form is always '\'
         }
     }
 }

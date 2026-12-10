@@ -10,37 +10,36 @@ import { type CardOpts, type Layout, LAYOUTS, LayoutOption, SheetPreview, Sheets
 import { api } from "@/lib/api";
 
 // ▣ EXPORT QR › PICKING: การ์ดรูปแบบ Pick List ของสินค้า (Inventory Registration)
-//   Bill -> RUNNING (ตัวอักษรนำหน้า 0-2 ตัว + เลขรัน เช่น A0001) · Group เหมือนเดิม (ตามการจัดกลุ่มของตาราง)
+//   Bill -> RUNNING (PREFIX + ปี ค.ศ. 2 หลัก + ลำดับ 4 หลัก เช่น A26-0001) นับต่อคลัง ต่อปี ที่ฐานข้อมูล · Group เหมือนเดิม
 //   Work Order -> PART A (ขึ้นไปบรรทัดบน) + CUSTOMER บรรทัดเดียวกัน · Product Code -> PART NO. · Product Name เหมือนเดิม
 //   ตัด LOT NO. / Part Name · Production date / Inspection date / Delivery date = เว้นว่างไว้เขียนมือ · Quantity / Packsize + หน่วย
-//   QR = รูปแบบ QR ที่ตั้งไว้ของคลัง (ADMIN > QR CODE) · LOGO เลือก CHR / CHW
-export type PickingReq = { mode: "SELECTED" | "ALL"; ids: number[]; stkId: number | null; stockName: string };
+//   QR = รูปแบบ QR ที่ตั้งไว้ของคลัง (ADMIN > QR CODE) · LOGO = CHW อย่างเดียว
+export type PickingReq = { mode: "SELECTED" | "ALL"; ids: number[]; stkId: number | null; stockName: string; customer?: string };
 
 type Row = { ptId: number; code: string; partNo: string; name: string; partA: string; customer: string; packSize: string; group: string; qr: string };
-type Card = Row & { run: string; qty: string; logo: Logo };
+type Card = Row & { run: string; qty: string };
 
 // โลโก้บนการ์ด: CHR = ซีเอช เรดิเอเตอร์ (ตัวเดิมของ Pick List) · CHW = ซีเอชวัฒนายนต์
-type Logo = "CHR" | "CHW";
-const LOGOS: { key: Logo; src: string; alt: string }[] = [
+export type Logo = "CHR" | "CHW";
+export const LOGOS: { key: Logo; src: string; alt: string }[] = [
   { key: "CHR", src: "/images/picklist/ch-logo.png", alt: "CH. RADIATORS CO.,LTD." },
   { key: "CHW", src: "/images/picklist/chw-logo.png", alt: "CH WATANAYONT CO.,LTD." },
 ];
-const logoKey = (stkId: number | null) => `picking-logo-${stkId ?? 0}`;
+export const logoKey = (stkId: number | null) => `picking-logo-${stkId ?? 0}`;
+// CHW line: the PICKING card always prints the CHW logo (LOGOS stays exported for Packing / Panta exports)
+const LOGO = LOGOS.find(l => l.key === "CHW")!;
 
 const LAYOUT_KEY = "picking-layout";
-const runKey = (stkId: number | null) => `picking-run-${stkId ?? 0}`;
+const runKey = (stkId: number | null) => `picking-run-${stkId ?? 0}`; // จำแค่ PREFIX ของคลังนี้ · เลขรันอยู่ในฐานข้อมูล
 const keyOf = (c: Card) => `${c.ptId}|${c.run}`;
 const pickingCard = (c: Card, o: CardOpts) => <PickingCardView c={c} {...o} />;
 
-// ตัวอักษรนำหน้า 0-2 ตัว (A-Z) / เลขเริ่ม 1-8 หลัก
+// ตัวอักษรนำหน้า 0-2 ตัว (A-Z)
 const cleanPrefix = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2);
-const cleanStart = (v: string) => v.replace(/\D/g, "").slice(0, 8);
-const runOf = (prefix: string, start: string, i: number) => {
-  const digits = start || "0001";
-  return prefix + String(Number(digits) + i).padStart(digits.length, "0");
-};
+// เลขรัน = PREFIX + ปี ค.ศ. 2 หลัก + "-" + ลำดับ 4 หลัก เช่น A26-0001 · ปีกับลำดับมาจากฐานข้อมูล (Nexus.PickingRun)
+export const runOf = (prefix: string, year: number, start: number, i: number) => `${prefix}${String(year).slice(-2)}-${String(start + i).padStart(4, "0")}`;
 
-function readJson<T>(k: string): T | null {
+export function readJson<T>(k: string): T | null {
   try {
     const v = localStorage.getItem(k);
     return v ? (JSON.parse(v) as T) : null;
@@ -48,7 +47,7 @@ function readJson<T>(k: string): T | null {
     return null;
   }
 }
-function writeJson(k: string, v: unknown) {
+export function writeJson(k: string, v: unknown) {
   try {
     localStorage.setItem(k, JSON.stringify(v));
   } catch {
@@ -64,28 +63,28 @@ export function PickingExport({ req, onClose, source }: { req: PickingReq | null
   const [data, setData] = useState<PickData | null>(null);
   const [layout, setLayout] = useState<Layout>("A4-10");
   const [prefix, setPrefix] = useState("A");
-  const [start, setStart] = useState("0001");
+  const [run, setRun] = useState<{ year: number; start: number } | null>(null); // เลขถัดไปจากฐาน (null = ยังไม่รู้)
   const [unit, setUnit] = useState("");
-  const [logo, setLogo] = useState<Logo>("CHR");
+  const [busy, setBusy] = useState(false);
   const [printing, setPrinting] = useState<{ items: Card[]; layout: Layout; mode: "print" | "pdf" } | null>(null);
   const printRef = useRef<HTMLDivElement>(null);
 
-  // เปิดหน้าต่าง: โหลดข้อมูลการ์ด + รูปแบบ / RUNNING ล่าสุดของคลังนี้ (จำในเครื่อง)
+  // เปิดหน้าต่าง: โหลดข้อมูลการ์ด + รูปแบบ / PREFIX ที่จำไว้ + เลขรันถัดไปจากฐานข้อมูล
   useEffect(() => {
     if (!req) return;
     let alive = true;
     queueMicrotask(() => {
       if (!alive) return;
       setData(null);
+      setRun(null);
       const l = readJson<Layout>(LAYOUT_KEY);
       if (l && LAYOUTS.some((x) => x.key === l)) setLayout(l);
-      const r = readJson<{ prefix: string; next: string }>(runKey(req.stkId));
+      const r = readJson<{ prefix: string }>(runKey(req.stkId));
       setPrefix(r ? cleanPrefix(r.prefix ?? "") : "A");
-      setStart(r?.next ? cleanStart(r.next) : "0001");
-      // โลโก้ที่เลือกล่าสุดของคลังนี้ · ยังไม่เคยเลือก = คลังชื่อมี CHW ใช้ CHW นอกนั้น CHR
-      const lg = readJson<Logo>(logoKey(req.stkId));
-      setLogo(lg === "CHR" || lg === "CHW" ? lg : /CHW/i.test(req.stockName) ? "CHW" : "CHR");
     });
+    api<{ year: number; start: number }>("/products/picking/run", { method: "POST", body: { stkId: req.stkId ?? 0, count: 0 } })
+      .then((r) => alive && setRun(r))
+      .catch((e) => alive && toast.show("ERROR", "อ่านเลขรันจากฐานข้อมูลไม่สำเร็จ\n" + (e as Error).message, "error"));
     (source ? source() : api<PickData>("/products/picking", { method: "POST", body: req }))
       .then((d) => {
         if (!alive) return;
@@ -106,11 +105,10 @@ export function PickingExport({ req, onClose, source }: { req: PickingReq | null
     () =>
       (data?.items ?? []).map((r, i) => ({
         ...r,
-        run: runOf(prefix, start, i),
+        run: run ? runOf(prefix, run.year, run.start, i) : "",
         qty: r.packSize ? `${r.packSize} ${unit}`.trim() : "",
-        logo,
       })),
-    [data, prefix, start, unit, logo],
+    [data, prefix, run, unit],
   );
 
   function pickLayout(v: Layout) {
@@ -118,18 +116,26 @@ export function PickingExport({ req, onClose, source }: { req: PickingReq | null
     writeJson(LAYOUT_KEY, v);
   }
 
-  function go(mode: "print" | "pdf") {
-    if (cards.length === 0) return;
-    setPrinting({ items: cards, layout, mode });
+  // กดพิมพ์ = จองเลขจริงจากฐานก่อน (สองเครื่องกดพร้อมกันได้คนละชุด) แล้วค่อยวาดการ์ดด้วยเลขที่จองได้
+  async function go(mode: "print" | "pdf") {
+    if (cards.length === 0 || busy || !req) return;
+    setBusy(true);
+    try {
+      const r = await api<{ year: number; start: number }>("/products/picking/run", { method: "POST", body: { stkId: req.stkId ?? 0, count: cards.length } });
+      setRun({ year: r.year, start: r.start + cards.length });
+      setPrinting({ items: cards.map((c, i) => ({ ...c, run: runOf(prefix, r.year, r.start, i) })), layout, mode });
+    } catch (e) {
+      toast.show("ERROR", "จองเลขรันไม่สำเร็จ ยังไม่ได้พิมพ์\n" + (e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  // วาดการ์ด + QR ครบแล้วค่อยพิมพ์ / แปลง PDF -> จำเลขถัดไป + ลง Activity Log
+  // วาดการ์ด + QR ครบแล้วค่อยพิมพ์ / แปลง PDF -> ลง Activity Log (เลขรันจองไว้ตั้งแต่ตอนกดพิมพ์แล้ว)
   useLayoutEffect(() => {
     if (!printing || !req) return;
     let done = false;
     const finish = () => {
-      const digits = start || "0001";
-      writeJson(runKey(req.stkId), { prefix, next: String(Number(digits) + printing.items.length).padStart(digits.length, "0") });
       const first = printing.items[0]?.run ?? "";
       const last = printing.items[printing.items.length - 1]?.run ?? "";
       api("/products/picking/log", {
@@ -137,7 +143,7 @@ export function PickingExport({ req, onClose, source }: { req: PickingReq | null
         body: { mode: req.mode, ids: printing.items.map((c) => c.ptId), stkId: req.stkId, stockName: req.stockName, layout: `${printing.mode.toUpperCase()} ${printing.layout}`, running: `${first} - ${last}` },
       }).catch(() => {});
     };
-    const run = async () => {
+    const doPrint = async () => {
       if (done) return;
       done = true;
       fitTexts(printRef.current);
@@ -168,15 +174,15 @@ export function PickingExport({ req, onClose, source }: { req: PickingReq | null
       const logos = box ? [...box.querySelectorAll<HTMLImageElement>("img.pk-logo")].every((i) => i.complete) : false;
       if ((ready && logos) || Date.now() - started > 3000) {
         clearInterval(tick);
-        run();
+        doPrint();
       }
     }, 80);
     return () => clearInterval(tick);
-  }, [printing, req, prefix, start, toast, onClose]);
+  }, [printing, req, toast, onClose]);
 
   const L = LAYOUTS.find((l) => l.key === (printing?.layout ?? layout))!;
   const n = cards.length;
-  const firstRun = n ? cards[0].run : runOf(prefix, start, 0);
+  const firstRun = n ? cards[0].run : run ? runOf(prefix, run.year, run.start, 0) : "";
   const lastRun = n ? cards[n - 1].run : "";
 
   return (
@@ -191,10 +197,10 @@ export function PickingExport({ req, onClose, source }: { req: PickingReq | null
             <button className="fill-btn mr-auto" onClick={onClose}>
               CANCEL
             </button>
-            <button className="cta-btn is-red" onClick={() => go("pdf")} disabled={!!printing || n === 0}>
+            <button className="cta-btn is-red" onClick={() => go("pdf")} disabled={!!printing || busy || n === 0 || !run}>
               ⬇ EXPORT PDF
             </button>
-            <button className="cta-btn is-purple" onClick={() => go("print")} disabled={!!printing || n === 0}>
+            <button className="cta-btn is-purple" onClick={() => go("print")} disabled={!!printing || busy || n === 0 || !run}>
               🖨 PRINT
             </button>
           </>
@@ -202,28 +208,7 @@ export function PickingExport({ req, onClose, source }: { req: PickingReq | null
       >
         <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
           <div className="grid content-start gap-2">
-            <div className="text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">LOGO</div>
-            <div className="grid grid-cols-2 gap-2">
-              {LOGOS.map((l) => (
-                <button
-                  key={l.key}
-                  type="button"
-                  title={l.alt}
-                  className={`pk-opt !p-2 ${logo === l.key ? "is-on" : ""}`}
-                  onClick={() => {
-                    setLogo(l.key);
-                    if (req) writeJson(logoKey(req.stkId), l.key);
-                  }}
-                >
-                  <span className="grid w-full gap-1">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={l.src} alt={l.alt} className="h-7 w-full object-contain" draggable={false} />
-                    <b className="text-center text-[12px] font-black text-primary">{l.key}</b>
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">RUNNING (แทน BILL)</div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">RUNNING (แทน BILL)</div>
             <div className="flex items-end gap-2">
               <label className="grid gap-1 text-[10px] font-extrabold text-ink-soft">
                 PREFIX
@@ -233,19 +218,21 @@ export function PickingExport({ req, onClose, source }: { req: PickingReq | null
                   maxLength={2}
                   value={prefix}
                   title="ตัวอักษรนำหน้า 0-2 ตัว เช่น A / AB (ว่าง = เลขอย่างเดียว)"
-                  onChange={(e) => setPrefix(cleanPrefix(e.target.value))}
+                  onChange={(e) => {
+                    const v = cleanPrefix(e.target.value);
+                    setPrefix(v);
+                    if (req) writeJson(runKey(req.stkId), { prefix: v });
+                  }}
                 />
               </label>
               <label className="grid gap-1 text-[10px] font-extrabold text-ink-soft">
                 START
                 <input
-                  className="field !h-9 !w-[110px] text-center font-mono text-sm"
-                  placeholder="0001"
-                  inputMode="numeric"
-                  maxLength={8}
-                  value={start}
-                  title="เลขเริ่ม (จำนวนหลักตามที่กรอก เช่น 0001 = 4 หลัก)"
-                  onChange={(e) => setStart(cleanStart(e.target.value))}
+                  className="field !h-9 !w-[110px] cursor-not-allowed text-center font-mono text-sm opacity-70"
+                  value={run ? `${String(run.year).slice(-2)}-${String(run.start).padStart(4, "0")}` : "..."}
+                  readOnly
+                  tabIndex={-1}
+                  title="เลขถัดไปของคลังนี้ในปีนี้ - มาจากฐานข้อมูล แก้เองไม่ได้ (ปีใหม่เริ่ม 0001 ใหม่)"
                 />
               </label>
               <label className="grid gap-1 text-[10px] font-extrabold text-ink-soft">
@@ -268,7 +255,7 @@ export function PickingExport({ req, onClose, source }: { req: PickingReq | null
             </div>
             <div className="font-mono text-[12px] font-bold text-accent">
               {n ? `${firstRun} → ${lastRun}` : firstRun}
-              <span className="ml-2 font-sans text-[10.5px] font-semibold text-ink-soft">(ครั้งถัดไปเริ่มต่อจากเลขสุดท้ายให้เอง)</span>
+              <span className="ml-2 font-sans text-[10.5px] font-semibold text-ink-soft">(เลขรันนับต่อกันทั้งบริษัท แยกตามคลัง · ขึ้นปีใหม่เริ่ม 0001 ใหม่)</span>
             </div>
 
             <div className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">A4 LAYOUT • เครื่องพิมพ์ทั่วไป</div>
@@ -325,12 +312,11 @@ function PickingCardView({ c, s, qrMm, logoMm, a4, label }: { c: Card } & CardOp
       ))}
     </div>
   );
-  const lg = LOGOS.find((x) => x.key === c.logo) ?? LOGOS[0];
   const style = { ...(s ? { "--s": s } : {}), ...(qrMm ? { "--qr": `${qrMm}mm` } : {}), ...(logoMm ? { "--logo": `${logoMm}mm` } : {}) } as React.CSSProperties;
   return (
     <div className={`pk-card is-picking ${a4 ? "is-a4" : ""} ${label ? "is-label" : ""}`} style={style}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={lg.src} alt={lg.alt} className="pk-logo" draggable={false} />
+      <img src={LOGO.src} alt={LOGO.alt} className="pk-logo" draggable={false} />
       <div className="pk-qr">{c.qr ? <QrImage text={c.qr} size={label ? 64 : 96} className="pk-qr-img" /> : <span className="pk-qr-empty" />}</div>
       <div className="pk-div" />
       {row([["Running", c.run], ["Group", c.group]], { stars: [1.6, 1], full: !!label })}

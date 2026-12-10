@@ -60,6 +60,15 @@ public sealed class LiveWatcher : BackgroundService
     private static void Active() => Interlocked.Exchange(ref _activeTicks, DateTime.UtcNow.Ticks);
     private static readonly ConcurrentDictionary<int, (StockModel S, DateTime At)> StockCache = new();   // ตั้งค่าคลังไม่ค่อยเปลี่ยน · ไม่ต้องโหลดทุกวินาที
 
+    // ตั้งค่าคลังจากแคชร่วม (ไม่อ่าน DB ทุกคำขอ /wait) · หมดอายุ 15 วินาที หรือเมื่อมีการบันทึก (Poke)
+    public static StockModel CachedStock(int stkId)
+    {
+        if (StockCache.TryGetValue(stkId, out var c) && DateTime.UtcNow - c.At < TimeSpan.FromSeconds(15)) return c.S;
+        var s = new StockService().GetStock(stkId);
+        if (s != null) StockCache[stkId] = (s, DateTime.UtcNow);
+        return s;
+    }
+
     public static void Watch(int stkId)
     {
         if (!Watched.ContainsKey(stkId)) Active();
@@ -124,13 +133,7 @@ public sealed class LiveWatcher : BackgroundService
     // Token เดียวกับที่หน้าคลังใช้อยู่ (ตัวเลข + ตั้งค่า + โครงตาราง + Coil) - คลังถูกลบ = "-"
     private static string Token(int stkId)
     {
-        StockModel s;
-        if (StockCache.TryGetValue(stkId, out var c) && DateTime.UtcNow - c.At < TimeSpan.FromSeconds(15)) s = c.S;
-        else
-        {
-            s = new StockService().GetStock(stkId);
-            if (s != null) StockCache[stkId] = (s, DateTime.UtcNow);
-        }
+        var s = CachedStock(stkId);
         if (s == null) return "-";
         if (s.IsLiveView)
         {
@@ -150,7 +153,7 @@ public sealed class LivePublishMiddleware
 
     private static readonly HashSet<string> OwnTopicAreas = new(StringComparer.OrdinalIgnoreCase) { "log", "chat", "support" };
     // หมวดที่ไม่มีจอ "data" (Dashboard / คลัง / PR / PICK LIST / SCANNER / MAX-MIN / FORECAST / USERS) แสดงข้อมูลของมัน · แจ้งแค่ชื่อหมวด (จอที่ฟังหมวดนั้นยังอัพเดททันที)
-    private static readonly HashSet<string> NoDataAreas = new(StringComparer.OrdinalIgnoreCase) { "notifications", "buglog", "edp", "chem", "profile", "signature", "pcwof" };
+    private static readonly HashSet<string> NoDataAreas = new(StringComparer.OrdinalIgnoreCase) { "notifications", "buglog", "edp", "chem", "profile", "signature", "pcwof", "logistics", "mfg", "mifc" };
     private static readonly HashSet<string> PrefPaths = new(StringComparer.OrdinalIgnoreCase) { "/api/products/filter", "/api/products/default-stocks", "/api/pr/stock",
         "/api/forecast/file/read", "/api/forecast/file/preview", "/api/forecast/file/check", "/api/forecast/file/export",
         "/api/pp/pcs/import", "/api/pp/workload/excel" };   // 📂 FORECAST FILE: อ่าน / ตรวจ / ส่งออก ไม่ได้เปลี่ยนข้อมูล

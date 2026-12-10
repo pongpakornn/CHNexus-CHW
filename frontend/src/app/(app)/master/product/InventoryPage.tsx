@@ -3,7 +3,10 @@
 import { GroupRow, useCollapsed } from "@/components/tables/GroupRow";
 import { ActionMenu } from "@/components/menus/ActionMenu";
 import { MenuSelect } from "@/components/dropdowns/MenuSelect";
+import { ComboBox } from "@/components/dropdowns/ComboBox";
+import { Select } from "@/components/dropdowns/Select";
 import { Pager } from "@/components/tables/Pager";
+import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/modals/Modal";
 import { useToast } from "@/components/notifications/Toasts";
@@ -26,7 +29,16 @@ import { LayoutPanel } from "../../admin/users/LayoutPanel";
 import { CoilPanel, type CoilRow } from "./CoilPanel";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
+import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
+const PartModelViewer = dynamic(() => import("./model3d/PartModelViewer"), { ssr: false });
 import { EMPTY_FORM, formOf, type Form, type Layout, type Meta, type Part } from "./types";
+// steel form (script 77) · same codes as the STORE-MAT / PANTA group header
+const STEEL_FORMS = [
+  { value: "", label: "— ไม่ระบุ —" },
+  { value: "M", label: "COIL (M)" },
+  { value: "S", label: "SLIT (S)" },
+  { value: "C", label: "SHEET (C)" },
+];
 
 const PAGE = 100;
 
@@ -67,13 +79,16 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   const dlg = useDialogs();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [filter, setFilter] = useState<number | null>(null);
-  const [edpOnly, setEdpOnly] = useState(false); // 🏭 FILTER EDP: เฉพาะชิ้นงานที่ระบบ EDP ใช้ (STORE-FG / STORE-SUB)
+  const [cust, setCust] = useState(""); // FILTER CUSTOMER: empty = all customers
+  const [edpOnly, setEdpOnly] = useState(false); // 🏭 FILTER EDP: เฉพาะชิ้นงานที่ระบบ EDP ใช้ (STORE-FG / STORE-WIP)
   const [formStk, setFormStk] = useState<number | null>(null); // คลังที่ลงทะเบียน -> ช่องกรอกตามคอลัมน์ของคลังนั้น (null = ทุกช่อง)
   const [key, setKey] = useState("");
   const [page, setPage] = useState(0);
   const [groupCounts, setGroupCounts] = useState<Record<string, number>>({}); // จำนวนรายการทั้งหมดของแต่ละกลุ่ม (ทุกหน้า) // หน้าที่แสดง (ละ PAGE รายการ) · ค้นหา / เปลี่ยนคลัง = กลับหน้าแรก
+  const [grp, setGrp] = useState(""); // FILTER GROUP: "" = ทุกกลุ่ม
   const search = (v: string) => (setKey(v), setPage(0));
   const [rows, setRows] = useState<Part[] | null>(null);
+  const [showF, setShowF] = useState<"ALL" | "SHOWN" | "HIDDEN">("ALL"); // filter on the loaded page (server pages by 100)
   const [total, setTotal] = useState(0);
   const [layout, setLayout] = useState<Layout | null>(null);
   const [coilStk, setCoilStk] = useState<number | null>(null);
@@ -81,6 +96,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   const [form, setForm] = useState<Form>(EMPTY_FORM);
   const [editId, setEditId] = useState<number | null>(null);
   const [viewId, setViewId] = useState<number | null>(null);
+  const [viewer3d, setViewer3d] = useState<{ ptId: number; name: string; img: string | null } | null>(null);
   const [oldCode, setOldCode] = useState<string | null>(null);
   const [inMain, setInMain] = useState(true);
   const [others, setOthers] = useState<number[]>([]);
@@ -101,12 +117,21 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   // search-box suggestions of the selected stock (PRODUCT CODE / NAME / MASTER COIL / NUMBER COIL) - same endpoint as Store (Max-Min)
   const kSug = useDebounced(key.trim(), 250);
   const [sugg, setSugg] = useState<{ q: string; list: Suggestion[] }>({ q: "", list: [] });
+  // suggestions: products from the same word search as the table (code / PART NO / name / PART A / B / model ... incl. hidden,
+  //   any stock or ALL) + coil numbers of the picked stock
   useEffect(() => {
-    if (filter == null || kSug.length < 2) return;
+    if (kSug.length < 2) return;
     let live = true;
-    api<Suggestion[]>(`/store/${filter}/search-suggest`, { query: { q: kSug } })
-      .then((list) => live && setSugg({ q: kSug, list }))
-      .catch(() => undefined);
+    // backend ranks near matches over every visible column (prefix first); store suggest adds Number / Master Coil
+    Promise.all([
+      api<Suggestion[]>("/products/suggest", { query: { q: kSug, stkId: filter ?? undefined } }).catch(() => [] as Suggestion[]),
+      filter == null ? Promise.resolve([] as Suggestion[]) : api<Suggestion[]>(`/store/${filter}/search-suggest`, { query: { q: kSug } }).catch(() => [] as Suggestion[]),
+    ]).then(([p, s]) => {
+      if (!live) return;
+      const coils = s.filter((x) => x.kind.includes("COIL"));
+      const seen = new Set<string>();
+      setSugg({ q: kSug, list: [...coils, ...p].filter((x) => !seen.has(x.text) && seen.add(x.text)).slice(0, 10) });
+    });
     return () => {
       live = false;
     };
@@ -141,8 +166,10 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   }, []);
 
   useEffect(() => {
+    // stocks that share another stock's parts (sharePartsFrom) are not Master Data stocks: hide them
     api<Meta>("/products/meta")
-      .then((raw) => {
+      .then((raw0) => {
+        const raw: Meta = { ...raw0, stocks: raw0.stocks.filter((s) => !s.sharePartsFrom) };
         const m: Meta = type ? { ...raw, canAll: false, stocks: raw.stocks.filter((s) => (s.stockType ?? "OTHER").toUpperCase() === type) } : raw;
         const pick = (id: number | null | undefined) => (id != null && m.stocks.some((s) => s.stkId === id) ? id : null);
         const first = type ? (pick(stk) ?? pick(m.savedFilter) ?? m.stocks[0]?.stkId ?? null) : m.savedFilter;
@@ -160,8 +187,11 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   }, [toast, applyDefaultStocks, type, stk]);
 
   const query = useCallback(
-    (skip: number) => api<{ total: number; layout: Layout; coilStkId: number | null; groups?: Record<string, number>; rows: Part[] }>("/products", { query: { key: k, stkId: filter ?? undefined, skip, take: PAGE, edp: edpOnly || undefined } }),
-    [k, filter, edpOnly],
+    async (skip: number) => {
+      // FILTER GROUP is applied on the server (still paged)
+      return api<{ total: number; layout: Layout; coilStkId: number | null; groups?: Record<string, number>; rows: Part[] }>("/products", { query: { key: k, stkId: filter ?? undefined, skip, take: PAGE, edp: edpOnly || undefined, group: grp || undefined, customer: cust || undefined } });
+    },
+    [k, filter, edpOnly, grp, cust],
   );
 
   const reload = useCallback(async () => {
@@ -172,10 +202,15 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
       if (v !== verRef.current) return;
       // ลบ / ซ่อนจนหน้านี้ว่าง -> ไปหน้าสุดท้ายที่ยังมีรายการ
       if (r.rows.length === 0 && page > 0 && r.total > 0) return setPage(Math.ceil(r.total / PAGE) - 1);
-      setRows(r.rows);
+      setRows((cur) => {
+        if (!cur) return r.rows;
+        const next = mergeByKey(cur, r.rows, (p) => p.ptId);
+        if (next !== cur) flashKeys(changedKeys(cur, r.rows, (p) => p.ptId), "data-key");
+        return next;
+      });
       setTotal(r.total);
-      setGroupCounts(r.groups ?? {});
-      setLayout(r.layout);
+      setGroupCounts((c) => (JSON.stringify(c) === JSON.stringify(r.groups ?? {}) ? c : (r.groups ?? {})));
+      setLayout((l) => (JSON.stringify(l) === JSON.stringify(r.layout) ? l : r.layout));
       setCoilStk(r.coilStkId);
     } catch (e) {
       toast.show("ERROR", "โหลดข้อมูลไม่สำเร็จ: " + (e as Error).message, "error");
@@ -216,7 +251,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
   const groups = useMemo(() => {
     const g: { key: string; items: Part[] }[] = [];
     const none = layout?.groupBy === "NONE";
-    const list = [...(rows ?? [])];
+    const list = (rows ?? []).filter((p) => showF === "ALL" || p.isShow === (showF === "SHOWN"));
     if (!none) list.sort((a, b) => (a.groupKey ?? "").localeCompare(b.groupKey ?? ""));
     for (const p of list) {
       const gk = none ? "" : p.groupKey || "-";
@@ -225,7 +260,8 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
       else g.push({ key: gk, items: [p] });
     }
     return g;
-  }, [rows, layout]);
+  }, [rows, layout, showF]);
+  const nShown = (rows ?? []).filter((p) => p.isShow).length;
 
   // ☰ ช่วยกรอก: ค่าที่เคยกรอก (โหลดครั้งแรกที่คลิกช่อง)
   const [cfSug, setCfSug] = useState<Record<number, string[]>>({});
@@ -281,7 +317,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     admin: meta.can.admin,
   };
   // 🏭 กด EDP = ตารางแบบหน้า Product Control ของ EDP Systems (.exe): IMAGE · PART CODE · PART NO · PRODUCT NAME · HG TYPE · PCS/HG · HG QTY · CT(S) · STD(M) · WEIGHT
-  // 🏭 FILTER EDP: STORE-FG = PART A · STORE-SUB = PART B (ตามคลังชิ้นงาน EDP ที่ผูกด้วย StockID)
+  // 🏭 FILTER EDP: STORE-FG = PART A · STORE-WIP = PART B (ตามคลังชิ้นงาน EDP ที่ผูกด้วย StockID)
   const edpCol = meta.stocks.find((s) => s.stkId === filter)?.edpCol ?? null;
   const cols = edpOnly ? EDP_COLS.map((c) => (c[0] === "PARTA" && edpCol === "PARTB" ? "PARTB" : c[0])) : (layout?.columns ?? []);
   // ช่องกรอกของคลังที่เลือกในหัว REGISTER PRODUCT
@@ -360,8 +396,8 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     setForm({ ...formOf(p) });
     setCoilText(null);
     try {
-      const d = await api<{ partWeight: number | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
-      setForm((f) => (f.partCode === p.partCode ? { ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), cf: { ...(d.cf ?? {}) } } : f));
+      const d = await api<{ partWeight: number | null; steelForm?: string | null; unit?: string | null; stroke?: number | null; strokePcs?: number | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
+      setForm((f) => (f.partCode === p.partCode ? { ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", unit: d.unit ?? "", stroke: d.stroke == null ? "" : String(d.stroke), strokePcs: d.strokePcs == null ? "" : String(d.strokePcs), cf: { ...(d.cf ?? {}) } } : f));
     } catch {
       /* ใช้ข้อมูลจากรายการแนะนำ */
     }
@@ -377,43 +413,25 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     const f = document.getElementById("reg-form");
     if (f && f.getBoundingClientRect().top < 0) f.scrollIntoView({ behavior: "smooth", block: "start" });
     try {
-      const d = await api<{ stockIds: number[]; coilText: string | null; partWeight: number | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
+      const d = await api<{ stockIds: number[]; coilText: string | null; partWeight: number | null; steelForm?: string | null; unit?: string | null; stroke?: number | null; strokePcs?: number | null; cf?: Record<string, string> }>(`/products/${p.ptId}/detail`, { query: { code: p.partCode, stkId: filter ?? undefined } });
       setInMain(p.isShowMain);
       setOthers(d.stockIds);
       setCoilText(d.coilText);
-      setForm((f) => ({ ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), cf: { ...(d.cf ?? {}) } }));
+      setForm((f) => ({ ...f, partWeight: d.partWeight == null ? "" : String(d.partWeight), steelForm: d.steelForm ?? "", unit: d.unit ?? "", stroke: d.stroke == null ? "" : String(d.stroke), strokePcs: d.strokePcs == null ? "" : String(d.strokePcs), cf: { ...(d.cf ?? {}) } }));
     } catch {
       /* แสดงข้อมูลได้แม้โหลดคลังไม่สำเร็จ */
     }
   }
 
-  async function changeFilter(v: number | null) {
-    if (!editId && !viewId && v != null) {
-      setFormStk(v);
-      const s = meta?.stocks.find((x) => x.stkId === v);
-      if (s?.canAdd) {
-        setInMain(s.isMain);
-        setOthers(s.isMain ? [] : [s.stkId]);
-      }
-    }
-    setEdpOnly(false);
-    setFilter(v);
-    setPage(0);
-    setCoils({});
-    api("/products/filter", { method: "POST", body: v }).catch(() => {});
-  }
-
-
-
   async function save(isEdit: boolean) {
-    if (!form.partCode.trim()) return toast.show("WARNING", "กรุณากรอกรหัสสินค้าก่อนทำการลงทะเบียนครับ", "warn");
     if (form.packSize.trim() && !/^\d+$/.test(form.packSize.trim())) return toast.show("WARNING", "PACKING ต้องเป็นตัวเลขเท่านั้นครับ", "warn");
     if (!inMain && others.length === 0) return toast.show("WARNING", "กรุณาเลือกคลัง (STOCK) อย่างน้อย 1 คลังครับ", "warn");
     setBusy(true);
     try {
       // ➕ ส่งเฉพาะช่องเพิ่มเองที่อยู่ในฟอร์มของคลังนี้ (ช่องอื่นของสินค้าไม่แตะ) · ว่าง = ล้างค่า
       const cf = Object.fromEntries(fieldKeys.filter((k) => k.startsWith("CF") && cfDefs.some((d) => d.key === k)).map((k) => [k, form.cf[k] ?? ""]));
-      const body = { ...form, cf, partWeight: showPartWeight ? form.partWeight : undefined, inMain, otherStockIds: others, filterStkId: filter, oldCode };
+      // no PRODUCT CODE = "-" (นนท์ 2026-12-01; the part is told apart by PART A / PART B)
+      const body = { ...form, partCode: form.partCode.trim() || "-", cf, partWeight: showPartWeight ? form.partWeight : undefined, steelForm: coilForm && meta?.hasSteelForm ? form.steelForm : undefined, unit: meta?.hasPartUnit ? form.unit : undefined, stroke: meta?.hasPartStroke ? form.stroke : undefined, strokePcs: meta?.hasPartStroke ? form.strokePcs : undefined, inMain, otherStockIds: others, filterStkId: filter, oldCode };
       const r = await api<{ message: string; deduct?: DeductMore | null }>(isEdit ? `/products/${editId}` : "/products", { method: isEdit ? "PUT" : "POST", body });
       if (r.message.includes("⚠")) await dlg.alert({ title: isEdit ? "SAVE CHANGES" : "REGISTER", message: r.message, tone: "warn" });
       else toast.show(isEdit ? "SAVE CHANGES" : "REGISTER", r.message, "ok");
@@ -481,7 +499,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
 
   async function openExport() {
     try {
-      const r = await api<{ count: number }>("/products/count", { query: { stkId: filter ?? undefined } });
+      const r = await api<{ count: number }>("/products/count", { query: { stkId: filter ?? undefined, customer: cust || undefined } });
       setExportOpen({ all: r.count });
     } catch (e) {
       toast.show("ERROR", "โหลดรายการสินค้าไม่สำเร็จ\n" + (e as Error).message, "error");
@@ -492,7 +510,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
     setExportOpen(null);
     if (mode === "SELECTED" && ticked.length === 0) return toast.show("WARNING", "กรุณาเลือกรายการที่ต้องการ Export อย่างน้อย 1 รายการครับ", "warn");
     try {
-      await download("/products/export-qr", undefined, { mode, ids: ticked, stkId: filter, stockName: filterStock?.code ?? "ALL STOCKS" });
+      await download("/products/export-qr", undefined, { mode, ids: ticked, stkId: filter, stockName: filterStock?.code ?? "ALL STOCKS", customer: cust });
       toast.show("EXPORT QR", "ส่งออกไฟล์ QR เรียบร้อยแล้ว!", "ok");
     } catch (e) {
       toast.show("ERROR", "Export ไม่สำเร็จ: " + (e as Error).message, "error");
@@ -541,12 +559,19 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
       case "IMAGE":
         return (
           <td key={c}>
-            {p.imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={p.imageUrl} alt="" loading="lazy" className="h-12 w-12 rounded-lg bg-surface-2 object-contain" />
-            ) : (
-              <div className="grid h-12 w-12 place-items-center rounded-lg bg-surface-2 text-line">▣</div>
-            )}
+            {(() => {
+              const thumb = p.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={p.imageUrl} alt="" loading="lazy" className="h-12 w-12 rounded-lg bg-surface-2 object-contain" />
+              ) : (
+                <div className="grid h-12 w-12 place-items-center rounded-lg bg-surface-2 text-line">▣</div>
+              );
+              return meta.hasPartModel ? (
+                <button type="button" title="ดูโมเดล 3D" aria-label="VIEW 3D" className="rounded-lg transition hover:ring-2 hover:ring-accent" onClick={(e) => { e.stopPropagation(); setViewer3d({ ptId: p.ptId, name: p.partName, img: p.imageUrl }); }}>
+                  {thumb}
+                </button>
+              ) : thumb;
+            })()}
           </td>
         );
       case "SUPPLIER":
@@ -577,6 +602,10 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
         return <td key={c} className="text-right">{p.packSize}</td>;
       case "BIN":
         return <td key={c}>{p.location}</td>;
+      case "STROKE":
+        return <td key={c} className="text-right">{p.stroke ?? ""}</td>;
+      case "STROKEPCS":
+        return <td key={c} className="text-right">{p.strokePcs ?? ""}</td>;
       // คลังที่นับ Coil: ป้ายสรุป (กด = กางรายการ Coil จัดกลุ่มตาม Master แก้ / ลบได้) · คลังอื่นแสดงข้อความเดิม
       case "MOTHER":
         return (
@@ -626,7 +655,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
 
 
   const allTicked = (rows ?? []).length > 0 && (rows ?? []).every((r) => ticked.includes(r.ptId));
-  const ncols = cols.length + 2;
+  const ncols = cols.length + 3;
 
   return (
     <PageBody className="md-gray md-color-actions">
@@ -724,7 +753,6 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                     CLEAR
                   </button>
                 )}
-                {formStock && <span className="md-status is-on">STOCK · {formStock.code}</span>}
               </>
             }
             bodyClass="p-4 md:p-5"
@@ -734,10 +762,10 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
               <div className={`flex shrink-0 flex-row items-start gap-3 sm:flex-col sm:items-center ${showImage ? "" : "hidden"}`}>
                 <button
                   type="button"
-                  disabled={!(can.add || can.edit)}
-                  onClick={() => imgRef.current?.click()}
+                  disabled={!(can.add || can.edit) && !(meta.hasPartModel && viewId)}
+                  onClick={() => (meta.hasPartModel && viewId ? setViewer3d({ ptId: viewId, name: form.partName, img: form.imageUrl }) : imgRef.current?.click())}
                   className="reg-img group grid size-[132px] place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-line bg-surface-2 text-xs font-bold text-ink-soft transition hover:border-accent sm:size-[150px]"
-                  title="เลือกรูปสินค้า"
+                  title={meta.hasPartModel && viewId ? "ดูโมเดล 3D" : "เลือกรูปสินค้า"}
                 >
                   {form.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -764,6 +792,11 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                     if (f) uploadImage(f);
                   }}
                 />
+                {meta.hasPartModel && viewId && (can.add || can.edit) && (
+                  <button type="button" onClick={() => imgRef.current?.click()} className="rounded-lg border border-line px-2 py-1 text-[11px] font-extrabold tracking-wide text-ink-soft transition hover:border-accent hover:text-accent">
+                    CHANGE IMAGE
+                  </button>
+                )}
                 <div className="rounded-xl border border-line/70 bg-white p-1.5" title="QR CODE = PRODUCT CODE">
                   <QrImage text={form.partCode.trim()} size={96} />
                 </div>
@@ -823,6 +856,24 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                         return FIELDS[k] ? <Fragment key={k}>{input(FIELDS[k][0], FIELDS[k][1], FIELDS[k][2])}</Fragment> : k.startsWith("CF") ? <Fragment key={k}>{cfInput(k)}</Fragment> : null;
                     }
                   })}
+                  {meta.hasPartStroke && (
+                    <>
+                      {input("STROKE", "stroke", { numeric: true, placeholder: "1" })}
+                      {input("STROKE PCS", "strokePcs", { numeric: true, placeholder: "2" })}
+                    </>
+                  )}
+                  {meta.hasPartUnit && (
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">UNIT</span>
+                      <Select ariaLabel="UNIT" value={form.unit} options={[{ value: "", label: "-" }, ...(meta.partUnits ?? []).map((u) => ({ value: u, label: u }))]} onChange={(v) => setForm({ ...form, unit: v })} />
+                    </label>
+                  )}
+                  {coilForm && meta.hasSteelForm && (
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">STEEL TYPE</span>
+                      <Select ariaLabel="STEEL TYPE" value={form.steelForm} options={STEEL_FORMS} onChange={(v) => setForm({ ...form, steelForm: v })} />
+                    </label>
+                  )}
                 </div>
                 {meta.hasCoilRegister && coilText && <div className="mt-2 text-xs font-bold text-accent">{coilText}</div>}
                 {/* แก้ไขสินค้า: ช่อง Coil ในฟอร์ม = เพิ่ม Coil ใหม่ · Coil เดิมแก้ / ลบ / เปลี่ยนชื่อ Master ที่แถว Coil ใต้สินค้าในตาราง */}
@@ -891,12 +942,22 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
           title={`PRODUCTS • ${total.toLocaleString()}`}
           actions={
             <>
-              <MenuSelect
+              <ComboBox
                 className="w-[200px]"
-                value={filter == null ? "" : String(filter)}
-                options={[...(meta.canAll ? [{ value: "", label: "ALL STOCKS" }] : []), ...meta.stocks.map((s) => ({ value: String(s.stkId), label: s.code }))]}
-                onChange={(v) => changeFilter(v ? Number(v) : null)}
+                value={cust}
+                options={[{ value: "", label: "ALL CUSTOMERS" }, ...meta.suggestions.customers.map((c) => ({ value: c, label: c }))]}
+                onChange={(v) => (setCust(v), setPage(0), setTicked([]))}
+                ariaLabel="FILTER CUSTOMER"
+                placeholder="พิมพ์ค้นหา CUSTOMER"
               />
+              {layout?.groupBy !== "NONE" && Object.keys(groupCounts).length > 0 && (
+                <MenuSelect
+                  className="w-[220px]"
+                  value={grp}
+                  options={[{ value: "", label: `ALL GROUPS (${Object.values(groupCounts).reduce((a, b) => a + b, 0)})` }, ...Object.entries(groupCounts).sort(([a], [b]) => a.localeCompare(b)).map(([g, n]) => ({ value: g, label: `${g} (${n})` }))]}
+                  onChange={(v) => (setGrp(v), setPage(0))}
+                />
+              )}
               {!!filterStock?.edpCol && (
                 <button
                   type="button"
@@ -912,6 +973,16 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
         >
           <div className="border-b border-line/60 p-3">
             <SearchField value={key} onChange={search} placeholder="ค้นหา PRODUCT CODE / ชื่อ / PART A / BIN / MASTER COIL / NUMBER COIL" suggestions={filter != null && sugg.q === key.trim() ? sugg.list : []} />
+            {rows && rows.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Show / hide filter">
+                {([["ALL", "ALL", rows.length], ["SHOWN", "👁 SHOWN", nShown], ["HIDDEN", "🚫 HIDDEN", rows.length - nShown]] as const).map(([v, l, n]) => (
+                  <button key={v} type="button" aria-pressed={showF === v} className={`fill-btn is-xs ${showF === v ? "is-on" : ""}`} onClick={() => setShowF(v)}>
+                    {l} · {n}
+                  </button>
+                ))}
+                {total > PAGE && <span className="text-[11px] font-semibold text-ink-soft">นับเฉพาะหน้านี้ ({rows.length} รายการ)</span>}
+              </div>
+            )}
           </div>
           <div ref={listRef} className="max-h-[calc(100dvh-280px)] min-h-[360px] overflow-auto">
             {!rows ? (
@@ -925,6 +996,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                     <th>
                       <input type="checkbox" checked={allTicked} onChange={(e) => setTicked(e.target.checked ? rows.map((r) => r.ptId) : [])} />
                     </th>
+                    <th>STATUS</th>
                     {cols.map((c) => (
                       <th key={c}>{label(c)}</th>
                     ))}
@@ -939,6 +1011,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                         <Fragment key={p.ptId}>
                           {/* สินค้าที่มี Coil: กดที่ไหนก็ได้ในแถว = กาง / พับรายการ Master Coil / Coil (ยกเว้นปุ่ม / ช่องติ๊ก) */}
                           <tr
+                            data-key={p.ptId}
                             className={`${viewId === p.ptId ? "bg-accent-soft/40" : ""} ${p.isShow ? "" : "[&>td:not(:last-child)]:opacity-50"} ${coilStk && p.coilCount > 0 ? "cursor-pointer" : ""}`}
                             onClick={(e) => {
                               if (!coilStk || p.coilCount <= 0 || (e.target as HTMLElement).closest("button, input, a, label, select")) return;
@@ -947,6 +1020,9 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                           >
                             <td>
                               <input type="checkbox" checked={ticked.includes(p.ptId)} onChange={(e) => setTicked((t) => (e.target.checked ? [...t, p.ptId] : t.filter((x) => x !== p.ptId)))} />
+                            </td>
+                            <td>
+                              <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-extrabold transition-colors duration-200 ${p.isShow ? "bg-[#e8f5e9] text-success" : "bg-line/60 text-ink-soft"}`}>{p.isShow ? "👁 SHOWN" : "🚫 HIDDEN"}</span>
                             </td>
                             {cols.map((c) => cell(p, c))}
                             <td className="whitespace-nowrap text-right">
@@ -1008,6 +1084,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
           }}
         />
       )}
+      {viewer3d && <PartModelViewer ptId={viewer3d.ptId} partName={viewer3d.name} imageUrl={viewer3d.img} canEdit={can.add || can.edit} onClose={() => setViewer3d(null)} />}
       <Modal open={tplOpen} size="xl" title="📄 TEMPLATE EXCEL" onClose={() => setTplOpen(false)}>
         <p className="mb-4 text-sm font-semibold text-ink-soft">เลือกคลัง: ระบบสร้าง Template ตามคอลัมน์ที่คลังนั้นแสดงใน Store (Max-Min)</p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -1059,8 +1136,8 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
             delay={1}
             color="#16a34a"
             icon={<Glyph d={GLYPH.qr} />}
-            title={`EXPORT ALL IN ${filterStock?.code ?? "ALL STOCKS"} (${exportOpen?.all.toLocaleString()})`}
-            detail="สินค้าทั้งหมดในคลัง (ไม่ต้องติ๊ก / ไม่ขึ้นกับคำค้นหา)"
+            title={`EXPORT ALL IN ${filterStock?.code ?? "ALL STOCKS"}${cust ? ` • ${cust}` : ""} (${exportOpen?.all.toLocaleString()})`}
+            detail={`สินค้าทั้งหมดในคลัง${cust ? ` • ลูกค้า ${cust}` : ""} (ไม่ต้องติ๊ก / ไม่ขึ้นกับคำค้นหา)`}
             meta="PDF • QR CODE"
             onClick={() => exportQr("ALL")}
           />
@@ -1069,11 +1146,11 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
             color="#e11d48"
             icon={<Glyph d={GLYPH.sheet} />}
             title={`PICKING (${(ticked.length || exportOpen?.all || 0).toLocaleString()})`}
-            detail={`การ์ดแบบ Pick List: RUNNING A0001 · PART A / CUSTOMER · PART NO · PACKING + หน่วย — ${ticked.length ? `เฉพาะ ${ticked.length} รายการที่ติ๊กไว้` : `ทั้งหมดใน ${filterStock?.code ?? "ALL STOCKS"} (ไม่ได้ติ๊ก)`}`}
+            detail={`การ์ดแบบ Pick List: RUNNING A0001 · PART A / CUSTOMER · PART NO · PACKING + หน่วย — ${ticked.length ? `เฉพาะ ${ticked.length} รายการที่ติ๊กไว้` : `ทั้งหมดใน ${filterStock?.code ?? "ALL STOCKS"}${cust ? ` • ${cust}` : ""} (ไม่ได้ติ๊ก)`}`}
             meta="PREVIEW • PRINT / PDF"
             onClick={() => {
               setExportOpen(null);
-              setPicking({ mode: ticked.length ? "SELECTED" : "ALL", ids: ticked, stkId: filter, stockName: filterStock?.code ?? "ALL STOCKS" });
+              setPicking({ mode: ticked.length ? "SELECTED" : "ALL", ids: ticked, stkId: filter, stockName: filterStock?.code ?? "ALL STOCKS", customer: cust });
             }}
           />
         </div>

@@ -66,7 +66,7 @@ export default function KanbanOrders() {
   const can = data?.can ?? { add: false, edit: false, delete: false };
 
   const receipt = data?.receipts.find((r) => r.id === receiptId && r.status === "WAITING") ?? null;
-  const ready = useMemo(() => (data?.kanbans ?? []).filter(isReady), [data]);
+  const ready = useMemo(() => (data?.kanbans ?? []).filter((k) => isReady(k) && !k.bomId), [data]);
   const custOpts = useMemo(() => [...new Set(ready.map((k) => k.customer).filter((c): c is string => !!c))].sort().map((c) => ({ value: c, label: c })), [ready]);
   const usable = useMemo(() => ready.filter((k) => !customer || k.customer === customer), [ready, customer]);
   const sel = receipt ? (data?.kanbans.find((k) => k.id === receipt.kanbanId) ?? null) : (usable.find((k) => String(k.id) === kid) ?? null);

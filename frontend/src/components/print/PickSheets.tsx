@@ -9,7 +9,7 @@ export type CardOpts = { s?: number; qrMm?: number; logoMm?: number; a4?: boolea
 export type SheetProps<T> = { items: T[]; layout: Layout; keyOf: (c: T) => string; card: (c: T, o: CardOpts) => React.ReactNode; foot: string };
 
 // 🖨 รูปแบบพิมพ์ (หน้าต่าง SELECT PRINTER ของ WPF): A4 หลายใบต่อแผ่น (cols × rows) หรือฉลาก 62 × 40 mm (Brother QL-800)
-export type Layout = "A4-10" | "A4-12" | "A4-14" | "A4-21" | "LABEL";
+export type Layout = "A4-4" | "A4-6" | "A4-8" | "A4-28" | "A4-10" | "A4-12" | "A4-14" | "A4-21" | "LABEL";
 export const LAYOUTS: { key: Layout; title: string; hint: string; cols: number; rows: number }[] = [
   { key: "A4-10", title: "10 / PAGE", hint: "2 × 5 • large", cols: 2, rows: 5 },
   { key: "A4-12", title: "12 / PAGE", hint: "2 × 6 • medium", cols: 2, rows: 6 },
@@ -17,8 +17,16 @@ export const LAYOUTS: { key: Layout; title: string; hint: string; cols: number; 
   { key: "A4-21", title: "21 / PAGE", hint: "3 × 7 • small", cols: 3, rows: 7 },
   { key: "LABEL", title: "LABEL 62 × 40", hint: "Brother QL-800 • 1 ดวง / ใบ", cols: 1, rows: 1 },
 ];
+// Bigger cards (2 / 3 / 4 rows) used by EMPLOYEE CARD only - kept out of LAYOUTS so the Pick List pages keep their lists
+export const BIG_LAYOUTS: typeof LAYOUTS = [
+  { key: "A4-4", title: "4 / PAGE", hint: "2 × 2 • extra large", cols: 2, rows: 2 },
+  { key: "A4-6", title: "6 / PAGE", hint: "2 × 3 • large", cols: 2, rows: 3 },
+  { key: "A4-8", title: "8 / PAGE", hint: "2 × 4 • medium", cols: 2, rows: 4 },
+  { key: "A4-28", title: "28 / PAGE", hint: "4 × 7 • small card", cols: 4, rows: 7 },
+];
+const findLayout = (k: Layout) => [...LAYOUTS, ...BIG_LAYOUTS].find((l) => l.key === k)!;
 // ขนาดการ์ด A4 ตามจำนวนใบต่อแผ่น (PackingCardPrintService.CardSizes): s = ตัวคูณขนาดตัวอักษร / QR mm / โลโก้ mm
-export const sizes = (cols: number, rows: number) => (cols >= 3 ? { s: 0.56, qr: 13, logo: 6 } : rows >= 7 ? { s: 0.58, qr: 13.5, logo: 6.2 } : rows === 6 ? { s: 0.72, qr: 16, logo: 7.4 } : { s: 0.82, qr: 19, logo: 8.8 });
+export const sizes = (cols: number, rows: number) => (cols >= 4 ? { s: 0.46, qr: 11, logo: 4.8 } : rows <= 3 ? { s: 1.25, qr: 34, logo: 12 } : rows === 4 ? { s: 1.05, qr: 30, logo: 10.5 } : cols >= 3 ? { s: 0.56, qr: 13, logo: 6 } : rows >= 7 ? { s: 0.58, qr: 13.5, logo: 6.2 } : rows === 6 ? { s: 0.72, qr: 16, logo: 7.4 } : { s: 0.82, qr: 19, logo: 8.8 });
 
 // ข้อความยาวเกินช่อง = ย่อตัวอักษรทีละนิดจนครบ (เล็กสุด 55%) แบบ FitA4Texts ของ WPF - ไม่ตัด "..."
 export function fitTexts(root: HTMLElement | null) {
@@ -37,7 +45,7 @@ export function fitTexts(root: HTMLElement | null) {
 
 // แผ่นที่พิมพ์ / Export PDF: A4 (cols × rows ต่อแผ่น) หรือฉลาก 1 ดวงต่อหน้า
 export function Sheets<T>({ items, layout, keyOf, card, foot }: SheetProps<T>) {
-  const L = LAYOUTS.find((l) => l.key === layout)!;
+  const L = findLayout(layout);
   if (L.key === "LABEL")
     return (
       <>
@@ -83,7 +91,7 @@ export function SheetPreview<T>(props: SheetProps<T> & { fitPage?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.5);
   const label = layout === "LABEL";
-  const L = LAYOUTS.find((l) => l.key === layout)!;
+  const L = findLayout(layout);
   const per = label ? 1 : L.cols * L.rows;
   const total = Math.max(1, Math.ceil(items.length / per));
   const shown = items.slice(0, PREVIEW_MAX * per);

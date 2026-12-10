@@ -20,7 +20,7 @@ public sealed class LiveController : AppController
         foreach (var t in list)
             if (t.StartsWith("store:", StringComparison.OrdinalIgnoreCase) && int.TryParse(t[6..], out int id) && id > 0)
             {
-                var s = new StockService().GetStock(id);
+                var s = LiveWatcher.CachedStock(id);
                 if (s != null && Me.CanViewStock(s)) LiveWatcher.Watch(id);
             }
         if (v == null) return Ok(new { v = LiveBus.Version, boot = Boot, changed = Array.Empty<string>() });

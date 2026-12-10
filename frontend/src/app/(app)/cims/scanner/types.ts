@@ -9,6 +9,7 @@ export type ScanStock = {
   allowDecimal: boolean;
   countCoil: boolean;
   isLiveView: boolean;
+  stockGroup?: string | null;
   unit: string;
   codeHeader: string;
 };
@@ -38,6 +39,8 @@ export type ScannerContext = {
   who: { askEmployee: boolean; askDepartment: boolean; employeeHint: string; departmentHint: string; departments: string[] };
   /** 📍 LAYOUT: คลังที่เปิดปุ่ม LAYOUT (สิทธิ์ SCAN STOCKS) -> ช่อง LAYOUT + QR ตำแหน่งทั้งหมด (จับคู่ที่ Browser) */
   layout?: { enabled: boolean; hint: string; stocks: number[]; items: LayoutQr[] };
+  /** RETURN method remembered for this user ("" = never chosen) */
+  returnMode?: "" | "TYPE" | "PACK";
   codeHeader: string;
   contacts: string;
   formats: ScanFormat[];
@@ -85,6 +88,8 @@ export type ScanResult = {
   focus: "employee" | "department" | "layout" | null;
   candidates: { stkId: number; code: string; name: string }[] | null;
   qtyDecimal: boolean;
+  /** NeedQty of RETURN: the part's Packing (popup choice "qty = PACKING"), null = not set */
+  packSize?: number | null;
   toastTitle: string | null;
   toastMessage: string | null;
   toastOk: boolean | null;

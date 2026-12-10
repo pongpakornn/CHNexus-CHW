@@ -9,7 +9,8 @@ import { MonthField } from "@/components/forms/MonthField";
 import { EASE, staggerDelay } from "@/lib/motion";
 import { DEPTS, calcMachine, conditionCols, f0, f1, f2, monthLabel, pc, type Calc, type Col, type PpMonth, type Sum } from "@/lib/pp";
 import { useToast } from "@/components/notifications/Toasts";
-import { Ring, Spark, useCount } from "./PpChart";
+import { CountUp } from "@/components/motion/Reveal";
+import { Ring, Spark } from "./PpChart";
 
 // 📈 PRODUCTION PLAN: ข้อมูลทั้งเดือนของหน่วยงาน (โหลดครั้งเดียว คำนวณที่หน้าเว็บ) + อัพเดทเองเมื่อมีคนบันทึก (หัวข้อ "pp")
 export type MonthRes = { data: PpMonth; can: { actual: boolean; setup: boolean; pcs?: boolean } };
@@ -101,7 +102,6 @@ export function Kpi({
   spark?: (number | null)[];
 }) {
   const reduce = useReducedMotion();
-  const v = useCount(value);
   const [c, c2] = TONE[tone];
   return (
     <motion.div
@@ -120,7 +120,8 @@ export function Kpi({
           {badge}
         </div>
         <div className="v">
-          {fmt(v)}
+          {/* counts up once the card is on screen (house CountUp, no per-frame React render) */}
+          <CountUp value={value} format={fmt} />
           {unit && <small>{unit}</small>}
         </div>
         <div className="s">{sub}</div>
