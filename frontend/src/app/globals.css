@@ -3860,22 +3860,44 @@ div.swap-in:has(> .show-strip) {
   grid-template-rows: auto auto 1fr 1fr 1fr 1fr 1fr 1fr;
 }
 
-/* PALLET (Master Data › Pallet Master › EXPORT QR › PACKING): QR full card height on the right · CUSTOMER + TYPE · PALLET CODE big */
+/* PALLET (Master Data › Pallet Master › EXPORT QR › PACKING), balanced (นนท์ 2026-12-11):
+   logo + CUSTOMER / TYPE rows (same label width) beside the QR · PALLET CODE big, centred, full card width at the bottom */
 .pk-card.is-pallet {
-  grid-template-rows: auto auto 1fr 1.5fr;
+  grid-template-rows: auto auto 1fr 1fr auto;
 }
 .pk-card.is-pallet .pk-qr {
-  grid-row: 1 / -1;
+  grid-row: 1 / span 4;
   align-self: center;
   margin-bottom: 0;
 }
 .pk-card.is-pallet .pk-div {
   align-self: end;
 }
+.pk-card.is-pallet .pk-row {
+  align-self: center;
+  margin-bottom: 0;
+}
+.pk-card.is-pallet .pk-row:not(.pk-code) .pk-l {
+  min-width: 4.8em;
+}
+.pk-card.is-pallet .pk-code {
+  grid-column: 1 / -1;
+  justify-content: center;
+  margin-top: calc(1.2mm * var(--s));
+}
+.pk-card.is-pallet .pk-code .pk-f {
+  flex: 1;
+}
+.pk-card.is-pallet .pk-code .pk-u {
+  border-bottom: 0;
+  border-top: 1px solid #777;
+}
 .pk-card.is-pallet .pk-code .pk-v {
-  font-size: calc(30px * var(--s));
+  padding-top: calc(1px * var(--s));
+  font-size: calc(26px * var(--s));
   font-weight: 900;
   letter-spacing: 0.02em;
+  text-align: center;
 }
 
 /* แผ่น A4: ตาราง cols × rows · เส้นประรอบช่อง = แนวตัด · เลขหน้าด้านล่าง */
