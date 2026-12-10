@@ -15,6 +15,7 @@ import { HistoryModal } from "./HistoryModal";
 import { ScopeModal } from "./ScopeModal";
 import { CategoryPicker } from "../store/Toolbar";
 import { StatusPill } from "./Pill";
+import { ReadyOutModal, readReadyPick, READY_KEY, type ReadyPick } from "./ReadyOutModal";
 import { qtyText, type LayoutQr, type ScanFormat, type ScannerContext, type ScanResult, type ScanRow, type Today } from "./types";
 import { useLive } from "@/lib/live";
 
@@ -119,6 +120,11 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
   const [showAdjust, setShowAdjust] = useState(false);
   const [move, setMove] = useState(false); // 📍 MOVE LOCATION: สแกน QR LAYOUT ปลายทาง แล้วสแกน Coil ทีละม้วน = ย้ายตำแหน่ง (ไม่แตะยอด)
   const moveRef = useRef(false);
+  // READY OUT mode (client-side only, like MOVE): null = off · pick = method + destination (remembered in localStorage)
+  const [ready, setReady] = useState<ReadyPick | null>(null);
+  const readyRef = useRef<ReadyPick | null>(null);
+  const [pickReady, setPickReady] = useState(false);
+  const [readyPref, setReadyPref] = useState<ReadyPick>({ qty: "PACK", dest: "" });
 
   const inputRef = useRef<HTMLInputElement>(null);
   const empRef = useRef<HTMLInputElement>(null);
@@ -343,7 +349,7 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
       case "NeedQty": {
         const chosenStockId = p.chosenStockId ?? r.candidates?.[0]?.stkId;
         // RETURN + PACKING: every scan = the part's PackSize, no popup (no PackSize -> typed popup for this scan only)
-        if (modesRef.current.return && retModeRef.current === "PACK") {
+        if ((modesRef.current.return && retModeRef.current === "PACK") || readyRef.current?.qty === "PACK") {
           if (r.packSize && r.packSize > 0 && (r.qtyDecimal || Number.isInteger(r.packSize))) {
             send({ ...p, chosenStockId, enteredQty: r.packSize });
             return;
@@ -371,7 +377,7 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
     try {
       const r = await api<ScanResult>("/scanner/scan", {
         method: "POST",
-        body: { ...p, ...modesRef.current, ...(moveRef.current ? { out: false, return: false, remainder: false, move: true } : {}), employeeId: employee, department, layout: c.layout?.enabled ? layoutRef.current : "", clientScope: readScope() },
+        body: { ...p, ...modesRef.current, ...(readyRef.current ? { readyOut: true, readyDest: readyRef.current.dest, readyQty: readyRef.current.qty } : {}), ...(moveRef.current ? { out: false, return: false, remainder: false, move: true } : {}), employeeId: employee, department, layout: c.layout?.enabled ? layoutRef.current : "", clientScope: readScope() },
       });
       handle(r, p);
     } catch (e) {
@@ -436,6 +442,7 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
       setMove(false);
       setTestRows([]);
     } // เปิดโหมดอื่น = ออกจาก MOVE
+    if (readyRef.current && key !== "test") setReadyOn(null); // any other mode turns READY OUT off
     if (key === "out") {
       if (m.out && ctx?.modes.outOnly) return;
       m.out = !m.out;
@@ -478,11 +485,47 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
     toggle("return");
   }
 
+  function setReadyOn(v: ReadyPick | null) {
+    readyRef.current = v;
+    setReady(v);
+  }
+
+  // READY OUT button: off -> popup (method + destination) · on -> turn off
+  function pressReady() {
+    if (ready) {
+      setReadyOn(null);
+      return focusScan();
+    }
+    setReadyPref(readReadyPick());
+    setPickReady(true);
+  }
+
+  function confirmReady(p: ReadyPick) {
+    setPickReady(false);
+    try {
+      localStorage.setItem(READY_KEY, JSON.stringify(p));
+    } catch {
+      /* not remembered */
+    }
+    if (moveRef.current) {
+      moveRef.current = false;
+      setMove(false);
+      setTestRows([]);
+    }
+    const m = { ...modesRef.current, out: false, return: false, remainder: false };
+    modesRef.current = m;
+    setModes(m);
+    setReadyOn(p);
+    loadContext(m).catch(() => {});
+    focusScan();
+  }
+
   function toggleMove() {
     const on = !moveRef.current;
     moveRef.current = on;
     setMove(on);
     if (on) {
+      if (readyRef.current) setReadyOn(null);
       const m = { ...modes, out: false, return: false, remainder: false };
       modesRef.current = m;
       setModes(m);
@@ -494,11 +537,11 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
   }
 
   // ---------------------------------------------------------------- แสดงผล
-  const modeStatus = modes.out ? "OUT" : modes.return ? "RETURN" : "IN";
+  const modeStatus = ready ? "READYOUT" : modes.out ? "OUT" : modes.return ? "RETURN" : "IN";
   const retLabel = retMode === "PACK" ? "PACKING" : retMode === "TYPE" ? "TYPE QTY" : "";
   const rows = useMemo(
     // the STOCK picker filters BOTH tables (daily scan + movement summary) · นนท์ 2026-12-01
-    () => (today?.rows ?? []).filter((r) => (r.status === modeStatus || (r.isDeductOut && modeStatus === "IN")) && (summaryStk == null || r.stkId === summaryStk)),
+    () => (today?.rows ?? []).filter((r) => (r.status === modeStatus || (r.isDeductOut && modeStatus === "IN") || (r.status === "READYOUT" && modeStatus === "OUT")) && (summaryStk == null || r.stkId === summaryStk)),
     [today, modeStatus, summaryStk],
   );
   const scopeStocks = useMemo(
@@ -509,8 +552,8 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
   const multi = !!ctx?.scope.isMulti;
   const notAssigned = !!ctx?.scope.notAssigned;
   // สีประจำโหมด (ช่องสแกน / ป้ายโหมด / ตัวเลข QTY) + ชื่อโหมดบนหัว
-  const tone = move ? "var(--info)" : modes.test ? "var(--warning)" : modes.out ? "var(--scanout)" : modes.return ? "var(--return)" : modes.remainder ? "var(--teal)" : "var(--success)";
-  const modeLabel = move ? "MOVE" : modes.test ? "TEST" : modes.out ? "OUT" : modes.return ? "RETURN" : modes.remainder ? "REMAINDER" : "IN";
+  const tone = move ? "var(--info)" : modes.test ? "var(--warning)" : ready ? "var(--teal)" : modes.out ? "var(--scanout)" : modes.return ? "var(--return)" : modes.remainder ? "var(--teal)" : "var(--success)";
+  const modeLabel = move ? "MOVE" : modes.test ? "TEST" : ready ? "READY OUT" : modes.out ? "OUT" : modes.return ? "RETURN" : modes.remainder ? "REMAINDER" : "IN";
   const codeHeader = ctx?.codeHeader ?? "PRODUCT CODE";
   const layoutOn = !!ctx?.layout?.enabled;
   const extras = (ctx?.who.askEmployee ? 1 : 0) + (ctx?.who.askDepartment ? 1 : 0) + (layoutOn ? 1 : 0);
@@ -570,10 +613,9 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
               </ToolBtn>
             )}
             {readyOut && (
-              // shortcut: button + right only (นนท์ 2026-12-10) - target stock (STORE-WIP / STORE-FG) and the scan flow come next
-              <ToolBtn color="var(--success)" icon="return" title="ส่งยอดพร้อมใช้งาน (STORE-OUTS) เข้าคลัง" onClick={() => toast.show("READY OUT", "ปุ่มนี้รอกำหนดคลังปลายทาง (STORE-WIP / STORE-FG) — จะเปิดใช้งานในรอบถัดไป", "info")}>
-                READY OUT
-              </ToolBtn>
+              <ModeBtn color="var(--teal)" on={!!ready} icon="return" onClick={pressReady} disabled={notAssigned}>
+                {ready ? `CANCEL READY OUT · ${ready.qty === "PACK" ? "PACKING" : "TYPE QTY"} → ${ready.dest}` : "READY OUT"}
+              </ModeBtn>
             )}
             {ctx.buttons.display && (
               <ToolBtn color="var(--accent)" icon="display" onClick={() => setShowDisplay(true)} disabled={notAssigned}>
@@ -602,6 +644,7 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
         <div className="mt-3 flex flex-col gap-2 empty:hidden">
           {modes.test && <Banner color="var(--warning)" icon="test">TEST MODE ACTIVE (NOT SAVED) — ทดลองสแกน ไม่บันทึกยอด</Banner>}
           {move && <Banner color="var(--info)" icon="adjust">MOVE LOCATION MODE — สแกน QR LAYOUT ปลายทาง แล้วสแกนป้าย Coil ทีละม้วน (ไม่เปลี่ยนยอดคลัง)</Banner>}
+          {ready && <Banner color="var(--teal)" icon="return">READY OUT MODE · {ready.qty === "PACK" ? "PACKING" : "TYPE QTY"} → {ready.dest} — ตัดยอดพร้อมใช้งาน STORE-OUTS {ready.dest === "PRODUCTION" ? "แล้วส่งออกไปผลิต" : `แล้วรับเข้า ${ready.dest}`}</Banner>}
           {modes.out && !move && <Banner color="var(--scanout)" icon="out">SCAN OUT MODE — ตัดสต็อกออก</Banner>}
           {modes.return && <Banner color="var(--return)" icon="return">RETURN MODE{retLabel ? ` · ${retLabel}` : ""} — {retMode === "PACK" ? "คืนเข้าคลังทีละ PACKING (สแกนต่อเนื่อง ไม่ต้องกรอก)" : "คืนเข้าคลัง (กรอกจำนวนเอง)"}</Banner>}
           {modes.remainder && <Banner color="var(--teal)" icon="remainder">REMAINDER MODE — กรอกจำนวนเศษเอง ไม่นับกล่อง</Banner>}
@@ -913,6 +956,8 @@ export default function ScannerPage({ paused = false, onPallet, readyOut = false
           <ChoiceCard color="#16a34a" icon={<span aria-hidden>📦</span>} title="PACKING" detail="สแกนต่อเนื่อง จำนวน = PACKING ของสินค้า" on={retMode === "PACK"} delay={1} onClick={() => chooseReturn("PACK")} />
         </div>
       </Modal>
+
+      <ReadyOutModal open={pickReady} pick={readyPref} dests={ctx.readyDests} onClose={() => (setPickReady(false), focusScan())} onConfirm={confirmReady} />
 
       {/* 🔢 กรอกจำนวน (เศษ / คืนเหล็ก) */}
       <Modal

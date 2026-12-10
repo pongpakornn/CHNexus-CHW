@@ -390,7 +390,7 @@ function Edit({
 }) {
   const [edit, setEdit] = useState<string | null>(null);
   const done = (commit: boolean) => {
-    if (edit !== null && commit) onSave(edit.trim());
+    if (edit !== null && commit) onSave(edit.trim() || (value === "-" ? "-" : "")); // "-" = not set: empty edit keeps it
     setEdit(null);
     onEditing(false);
   };
@@ -420,7 +420,7 @@ function Edit({
       onClick={() => {
         if (disabled) return;
         onEditing(true);
-        setEdit(value ?? "");
+        setEdit(value === "-" ? "" : (value ?? ""));
       }}
     >
       {value || "-"}

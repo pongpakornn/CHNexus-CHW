@@ -1088,11 +1088,22 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         />
       )}
 
-      {/* แถวเดียว: ค้นหา + หมวด + สวิตช์ SHOW (จอแคบตัดลงบรรทัดใหม่เอง) */}
+      {cards && rows && rows.length > 0 && (
+        <div className={`swap-${swap}`}>
+          <ShowCards rows={viewRows ?? rows} stock={s} speed={speed} />
+        </div>
+      )}
+
+      <ManageBar mode={manage} onExit={() => (setManage(""), clearPicks())} picked={manage === "PICKLIST" ? pickCoils.size + pickMasters.size : picked.size} busy={hideBusy !== null || printBusy} onHide={hideSelected} onPrint={printSelected} />
+      {/* 🧲 MANAGE STOCK ลอยติดวงกลมโปรไฟล์ (เฉพาะคลังนี้ + ผู้มีสิทธิ์) */}
+      {manageAllowed && <ManageDock stockCode={s.code} menus={meta?.manageMenus ?? []} mode={manage} onPick={pickMode} onHistory={() => setMHistory(true)} />}
+
+      {/* แถวเดียวติดตาราง: ค้นหา + หมวด + FLOW + สวิตช์ SHOW (จอแคบตัดลงบรรทัดใหม่เอง) */}
       <div className="relative z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-[#e2e4f0] bg-surface px-4 py-3 shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-24px_rgb(40_45_110/0.28)]">
         <SearchField value={key} onChange={setKey} placeholder="Search Part Code, Part Name, Part No, Customer, Master Coil or Number Coil..." suggestions={sugg.q === key.trim() ? sugg.list : []} />
         <CategoryPicker label={meta.groupLabel} allLabel={meta.allLabel} options={meta.categories} value={cat} onChange={setCat} />
         <div className="ml-auto flex flex-wrap items-center gap-4">
+          {isFlowFirst && <FlowViewSwitch self={!!mStock?.isSelfFlow} counts={flowCounts} value={flowView} onChange={(v) => (setFlowView(v), setFlip((n) => n + 1))} />}
           <Toggle label="SHOW PRODUCTION" on={production} onChange={toggleProduction} />
           {s.cardStyle !== "OFF" && <Toggle label="SHOW CARD" on={cards} onChange={toggleCards} />}
           {coilsOn && !s.isLiveView && <Toggle label="SHOW COILS" on={showCoils} onChange={toggleShowCoils} />}
@@ -1111,21 +1122,6 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         </div>
       </div>
 
-      {cards && rows && rows.length > 0 && (
-        <div className={`swap-${swap}`}>
-          <ShowCards rows={viewRows ?? rows} stock={s} speed={speed} />
-        </div>
-      )}
-
-      <ManageBar mode={manage} onExit={() => (setManage(""), clearPicks())} picked={manage === "PICKLIST" ? pickCoils.size + pickMasters.size : picked.size} busy={hideBusy !== null || printBusy} onHide={hideSelected} onPrint={printSelected} />
-      {/* 🧲 MANAGE STOCK ลอยติดวงกลมโปรไฟล์ (เฉพาะคลังนี้ + ผู้มีสิทธิ์) */}
-      {manageAllowed && <ManageDock stockCode={s.code} menus={meta?.manageMenus ?? []} mode={manage} onPick={pickMode} onHistory={() => setMHistory(true)} />}
-
-      {isFlowFirst && (
-        <div className="-mb-1 flex justify-end">
-          <FlowViewSwitch self={!!mStock?.isSelfFlow} counts={flowCounts} value={flowView} onChange={(v) => (setFlowView(v), setFlip((n) => n + 1))} />
-        </div>
-      )}
       <div ref={wrapRef} className={flip ? `flow-flip-${flip % 2}` : ""}>
       <div
         ref={scrollRef}

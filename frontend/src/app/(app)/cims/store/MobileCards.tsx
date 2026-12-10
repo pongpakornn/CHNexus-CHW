@@ -30,7 +30,7 @@ const num = (v: string) => Number((v ?? "").replace(/,/g, "")) || 0;
 function Tile({ label, value, color, strong, wide, disabled, onSave, onEditing, onDenied }: { label: string; value: string; color?: string; strong?: boolean; wide?: boolean; disabled?: boolean; onSave: (v: string) => void; onEditing: (v: boolean) => void; onDenied: () => void }) {
   const [edit, setEdit] = useState<string | null>(null);
   const done = (commit: boolean) => {
-    if (edit !== null && commit) onSave(edit.trim());
+    if (edit !== null && commit) onSave(edit.trim() || (value === "-" ? "-" : "")); // "-" = not set: empty edit keeps it
     setEdit(null);
     onEditing(false);
   };
@@ -57,7 +57,7 @@ function Tile({ label, value, color, strong, wide, disabled, onSave, onEditing, 
       type="button"
       className={`mc-tile ${wide ? "col-span-full is-wide" : ""} ${disabled ? "is-ro" : ""}`}
       style={{ "--c": color } as React.CSSProperties}
-      onClick={() => (disabled ? null : (onEditing(true), setEdit(value ?? "")))}
+      onClick={() => (disabled ? null : (onEditing(true), setEdit(value === "-" ? "" : (value ?? ""))))}
       onDoubleClick={() => disabled && onDenied()}
     >
       <span className="mc-tile-cap">{label}</span>

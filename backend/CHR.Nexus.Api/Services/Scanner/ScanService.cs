@@ -446,7 +446,7 @@ namespace Nexus.Services
         {
             if (stock != null && stock.CountCoil) return remainder ? 0 : 1;
             bool isOtherStock = stock != null && !stock.IsMain;
-            return !isOtherStock || txType == "RETURN" ? (object)DBNull.Value : (remainder ? 0 : 1);
+            return !isOtherStock || txType == "RETURN" || txType == "READYOUT" ? (object)DBNull.Value : (remainder ? 0 : 1);
         }
 
         // ==========================================
@@ -737,8 +737,10 @@ namespace Nexus.Services
 
         // one-stock flow (script 131, STORE-OUTS): RETURN = back from the subcontractor = "พร้อมใช้งาน", the flow ends there
         //   -> the RETURN scan row is kept but the stock is NOT raised (else the part would show "รอส่ง" again); cancel / edit of it moves no stock either
+        //   READYOUT (READY OUT = take the ready amount away) is the same: scan row only, ready = RETURN - READYOUT (StoreProductService.FlowSumsSql)
         public static bool ReturnKeepsStock(StockModel stock, string txType) =>
-            string.Equals(txType, "RETURN", StringComparison.OrdinalIgnoreCase) && stock != null && !stock.IsMain && stock.IsSelfFlow;
+            (string.Equals(txType, "RETURN", StringComparison.OrdinalIgnoreCase) || string.Equals(txType, "READYOUT", StringComparison.OrdinalIgnoreCase))
+            && stock != null && !stock.IsMain && stock.IsSelfFlow;
 
         public bool UpdateStock(int ptId, string partCode, string partACode, decimal qty, string userId, string refNo, string txType = "IN", StockModel stock = null, bool remainder = false, CoilLabel coil = null,
                                 ScanWho who = null)

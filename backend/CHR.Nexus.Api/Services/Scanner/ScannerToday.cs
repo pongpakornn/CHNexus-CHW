@@ -65,13 +65,13 @@ public static class ScannerToday
                 string v = ScanDisplay.Resolve(key, item.PartCode, item.PartA, item.PartNumber, item.Model, item.PartName, item.RefNo, displayFormats, item.PartB);
                 item.DisplayCode = string.IsNullOrWhiteSpace(v) ? null : v;
             }
-            if (item.Status == "IN" || item.Status == "RETURN" || item.Status == "OUT") dto.Rows.Insert(0, ScanRowDto.From(item));
+            if (item.Status == "IN" || item.Status == "RETURN" || item.Status == "OUT" || item.Status == "READYOUT") dto.Rows.Insert(0, ScanRowDto.From(item));
 
             if (item.PartId <= 0 && string.IsNullOrWhiteSpace(item.PartACode)) continue;
             decimal bal = balances.TryGetValue((item.StkId, item.PartId), out decimal b) ? b : 0;
             var existing = summary.FirstOrDefault(x => x.StkId == item.StkId &&
                 (item.PartId > 0 ? x.PartId == item.PartId : x.PartId <= 0 && x.PartCode == item.PartACode));
-            bool isIn = item.Status == "IN" || item.Status == "RETURN", isOut = item.Status == "OUT";
+            bool isIn = item.Status == "IN" || item.Status == "RETURN", isOut = item.Status == "OUT" || item.Status == "READYOUT";   // READY OUT = out-type row
             if (existing == null)
             {
                 summary.Add(existing = new SummaryRowDto
