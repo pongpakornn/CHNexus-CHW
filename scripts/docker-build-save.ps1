@@ -33,6 +33,25 @@ $z = New-Object IO.Compression.GZipStream($out, [IO.Compression.CompressionLevel
 $in.CopyTo($z); $z.Dispose(); $out.Dispose(); $in.Dispose()
 Remove-Item $tar
 
-'{0}  {1:N1} MB' -f $gz, ((Get-Item $gz).Length / 1MB)
+# ready-to-copy folder for the server: everything phase 2 needs in one place (archive is MOVED in, not copied)
+$rel = Join-Path $root "dist\chr-nexus-$tag"
+New-Item -ItemType Directory -Force (Join-Path $rel 'docker\nginx') | Out-Null
+Move-Item $gz $rel
+Copy-Item docker-compose.server.yml, .env.example, scripts\docker-load-run.ps1 $rel
+Copy-Item docker\nginx\default.conf (Join-Path $rel 'docker\nginx')
+@"
+CHR-Nexus server deploy ($tag)
+1. Copy this whole folder to the server (Docker running, Linux containers).
+2. Copy .env.example to .env and fill it: IMAGE_TAG=$tag, CONNECTIONSTRINGS_MAIN, JWT_KEY (new, 32+ chars),
+   CORS_ORIGIN_0 and CORS_ORIGIN_1 (BOTH required: the URLs users type, e.g. http://<server-ip>:3200 and http://<server-name>:3200), STOREPC_DATABASE.
+3. Run the DB scripts (database\) on the server DB first or together with the deploy; a missing one shows as a Thai 400 message naming the script.
+4. PowerShell: .\docker-load-run.ps1 chr-nexus-$tag.tar.gz   (waits until /api/health is OK)
+5. Firewall (PowerShell admin): New-NetFirewallRule -DisplayName "CHR-Nexus 3200" -Direction Inbound -Protocol TCP -LocalPort 3200 -Action Allow -Profile Domain,Private
+Rollback: set IMAGE_TAG in .env to the old tag, then docker compose -f docker-compose.server.yml up -d
+Full guide: docs\docker.md section 9.
+"@ | Set-Content (Join-Path $rel 'README-DEPLOY.txt') -Encoding utf8
+
+$gzOut = Join-Path $rel (Split-Path $gz -Leaf)
+'{0}  {1:N1} MB' -f $gzOut, ((Get-Item $gzOut).Length / 1MB)
 "IMAGE_TAG=$tag   <- put this in .env on the target"
-"Copy to the server: $gz, docker-compose.server.yml, docker\nginx\default.conf (same relative path), .env, scripts\docker-load-run.ps1"
+"Copy this folder to the server: $rel"
