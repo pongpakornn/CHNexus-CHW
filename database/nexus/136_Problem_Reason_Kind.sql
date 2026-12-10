@@ -7,8 +7,8 @@
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' OR OBJECT_ID(N'Kanban.ProblemReasons', N'U') IS NULL
-BEGIN RAISERROR(N'Run on CHR-Nexus after 128 - nothing was changed', 16, 1); SET NOEXEC ON; END
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' OR OBJECT_ID(N'Kanban.ProblemReasons', N'U') IS NULL
+BEGIN RAISERROR(N'Run on a CHR-Nexus database after 128 - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 IF COL_LENGTH(N'Kanban.ProblemReasons', N'Kind') IS NULL ALTER TABLE Kanban.ProblemReasons ADD Kind NVARCHAR(20) NULL;
 GO

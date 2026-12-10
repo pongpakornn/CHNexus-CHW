@@ -1,5 +1,5 @@
 /* CHR-Nexus 119 rollback: drops Nexus.PartDocuments (only if empty, to protect uploaded history) */
-IF DB_NAME() <> N'CHR-Nexus'
+IF DB_NAME() NOT LIKE N'CHR-Nexus%'
 BEGIN
     RAISERROR(N'Run this script on the CHR-Nexus database only.', 16, 1);
     RETURN;

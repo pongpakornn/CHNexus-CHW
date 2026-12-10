@@ -13,8 +13,8 @@
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' OR OBJECT_ID(N'Kanban.Cards', N'U') IS NULL OR OBJECT_ID(N'Kanban.WorkLogs', N'U') IS NULL OR OBJECT_ID(N'Kanban.CardMoves', N'U') IS NULL
-BEGIN RAISERROR(N'Run on CHR-Nexus after 72 / 105 - nothing was changed', 16, 1); SET NOEXEC ON; END
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' OR OBJECT_ID(N'Kanban.Cards', N'U') IS NULL OR OBJECT_ID(N'Kanban.WorkLogs', N'U') IS NULL OR OBJECT_ID(N'Kanban.CardMoves', N'U') IS NULL
+BEGIN RAISERROR(N'Run on a CHR-Nexus database after 72 / 105 - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 IF OBJECT_ID(N'Kanban.StationAccounts', N'U') IS NULL
     CREATE TABLE Kanban.StationAccounts

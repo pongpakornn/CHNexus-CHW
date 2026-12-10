@@ -8,8 +8,8 @@
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' OR OBJECT_ID(N'Master.LineSideStores', N'U') IS NULL
-BEGIN RAISERROR(N'Run on CHR-Nexus after 74_Master_Zones_Workstations.sql - nothing was changed', 16, 1); SET NOEXEC ON; END
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' OR OBJECT_ID(N'Master.LineSideStores', N'U') IS NULL
+BEGIN RAISERROR(N'Run on a CHR-Nexus database after 74_Master_Zones_Workstations.sql - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 IF COL_LENGTH(N'Master.LineSideStores', N'StoreType') IS NULL
     ALTER TABLE Master.LineSideStores ADD StoreType NVARCHAR(10) NOT NULL
