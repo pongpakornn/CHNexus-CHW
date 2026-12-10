@@ -3867,7 +3867,7 @@ div.swap-in:has(> .show-strip) {
 }
 .pk-card.is-pallet .pk-qr {
   grid-row: 1 / span 4;
-  align-self: center;
+  align-self: start; /* QR up into the free top-right corner (นนท์ 2026-12-11) */
   margin-bottom: 0;
 }
 .pk-card.is-pallet .pk-div {
@@ -3879,6 +3879,10 @@ div.swap-in:has(> .show-strip) {
 }
 .pk-card.is-pallet .pk-row:not(.pk-code) .pk-l {
   min-width: 4.8em;
+  font-size: calc(15px * var(--s));
+}
+.pk-card.is-pallet .pk-row:not(.pk-code) .pk-v {
+  font-size: calc(17px * var(--s));
 }
 .pk-card.is-pallet .pk-code {
   grid-column: 1 / -1;
