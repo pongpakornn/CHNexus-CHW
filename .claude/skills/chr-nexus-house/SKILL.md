@@ -125,5 +125,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - Importing an old app (e.g. CheckPallet PalletDB on .2): take only the columns นนท์ names, own schema + table in CHR-Nexus, read-only source via its own ConnectionStrings key (app must start without it), upsert-only sync (never delete), sync in background so pages never wait. นนท์ 2026-12-10: after the first copy the new system runs on CHR-Nexus only (no live link to .2; key left unset = no sync, SYNC hidden). Multi-Scanner sub-tools switch the page in place (?view=...) instead of opening a modal.
 
+- Label / QR print modals: STYLE select next to FORMAT = PACKING (Pick List card family, `pk-card is-<kind>` + CH logo from `LOGOS`) or SYSTEM (server A4 QR sheet `ExportService.GenerateQrListPdf`, code only). `fitTexts` clears inline font-size on `.pk-v` -> size big values with a CSS class, not inline style.
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
