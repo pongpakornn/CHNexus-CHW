@@ -124,3 +124,29 @@ Re-check items left undone: designer D6 (framer panels vs splash on cold load); 
 - `database/nexus/76_Picking_Run.sql` + `_rollback.sql` (new, re-runnable, guard `DB_NAME() LIKE 'CHR-Nexus%'` so the -Test copies can take it). **NOT RUN** — needs approval. Until it runs, the picking dialog refuses to print and says to run script 76.
 - Numbers already printed from the old per-browser counters are not known to the DB. Seed `LastNo` per stock above the highest number printed by hand (commented MERGE at the end of script 76) or the new sequence will reissue them.
 - Checked: `dotnet build` 0 warnings 0 errors · `npx tsc --noEmit` clean · eslint clean · `vitest` 3/3 on the new `PickingExport.test.ts` · both SQL files and both generated statements parse clean with the SSMS parser. NOT checked in a browser (no login) and the MERGE's concurrency behaviour has not been exercised against a real server.
+
+## 2026-11-28 · Test DB: STORE-FG live on StorePC-Test
+- Owner confirmed on .56: 4 `-Test` DBs exist; `vw_StorePcLive` -> `StorePC-Test` (200 rows); `chrnexus_test_app` mapped in CHR-Nexus-Test + StorePC-Test; `Nexus.PickingRun` exists. Owner then set `LiveSource = 'StorePC'` on STORE-FG in CHR-Nexus-Test.
+- `test-instance-create.sql` step 4: LiveSource is nulled only when the run does NOT copy StorePC; otherwise kept. Parses clean (SSMS ScriptDom).
+- Isolation audit (code): only connection strings are Main + Erp (Erp empty in Test); Main in `appsettings.Test.Local.json` -> CHR-Nexus-Test; no `ConnectionStrings__*` / `StorePc__Database` env overrides; all `StorePC.dbo.*` SQL in C# goes through `StorePcWrite.Fix` (StorePcWrite.cs:39,71, ScannerToday.cs:116,144); no outbound HTTP/SMTP in the API. DB-side module scan of CHR-Nexus-Test not yet run.
+- NOT verified: a logged-in pass on 3100, a real IN/OUT scan landing in `[StorePC-Test].dbo.TRN_SCAN`.
+
+## 2026-12-10 · Docker deploy phase 1 (dev PC) — branch feature/docker-deploy
+- Goal: ship as two Linux images (api, web) so the target never holds source or appsettings secrets. Built on the dev PC, moved as `.tar` (`scripts/docker-build-save.ps1`, `scripts/docker-load-run.ps1`, `docker-compose.server.yml`). Docker does not stop decompiling .NET DLLs or reading minified JS: protection = who has admin on the target.
+- Machines: dev PC 192.168.5.94 (no pm2, no SQL Server). Production pm2 + SQL + share are on 192.168.10.56.
+- `docker-compose.yml`: api (`ASPNETCORE_ENVIRONMENT=Test`, 127.0.0.1:5280->8080) + web (`network_mode: service:api`, published 3200->3000). Why network_mode: API trusts X-Forwarded-* only from loopback (`Infrastructure/Security.cs:18`, `Controllers/Auth/AuthController.cs:85`); separate containers would put every user on one IP -> one LoginGuard lockout for all.
+- No SMB share (target is another company): all files in named volume `chr_data` at `/data`; `Storage__ImageFallback__*=""` disables the UNC defaults. Backup/restore commands: `docs/docker.md`.
+- Secrets only in root `.env` (gitignored; template `.env.example`): `CONNECTIONSTRINGS_MAIN` -> 192.168.10.56,1433 / CHR-Nexus-Test / chrnexus_test_app, `JWT_KEY`. Cookie name `chr_token_docker` (avoids clash with `chr_token_test` on 3100).
+- Code changes for Linux (Windows behaviour unchanged): `Storage.Norm/Prefix` (`Infrastructure/Storage.cs`); `ImagePaths` Resolve/NextImageName/SafeCode (stored image name always `CODE\CODE-NN.ext`); `ImagesController` allow-list; `ExportService` registers bundled Sarabun (`backend/CHR.Nexus.Api/Fonts`, OFL) after Leelawadee UI/Tahoma; `frontend/next.config.ts` `output: standalone` only when `NEXT_OUTPUT=standalone` (pm2 build unchanged).
+- Tests: backend 188/188 incl. new `StoragePathTests.cs` (run on Windows only; no WSL dotnet run).
+- Live on dev PC: `docker compose build` OK (api 533 MB, web 428 MB; web image has no src/, .env, .git); stack up; `/api/health` 200 direct and via web; login probe 401 with Thai message; `/data` created by uid 1654 (app); 5280 bound to 127.0.0.1. Owner confirmed in browser: logged-in pages, image upload, Thai QR PDF.
+- Audits: `.audit/docker-linux-audit.md`, `.audit/docker-review.md`, `.audit/docker-security.md`.
+- NOT done / known limits:
+  - Phase 2 (server) not started; target OS unknown (Linux preferred; Windows Server needs WSL2).
+  - No from-scratch DB schema+seed script: blocker for another company (`01_Create` restores our data incl. users/hashes).
+  - `ExportPRToExcel` uses a hard-coded `\\192.168.10.3` path (`ExportService.cs` ~:277) -> unusable in Docker.
+  - Existing product images missing in the Docker test (files are on our share).
+  - ASP.NET DataProtection keys not persisted (startup warning; JWT auth uses its own key, impact not checked).
+  - ClosedXML AdjustToContents on Linux has only DejaVu fonts (column widths may differ).
+  - Env vars show secrets via `docker inspect` to anyone with docker rights.
+  - Linux branch of path code only exercised by the live run, not by unit tests on Linux.
