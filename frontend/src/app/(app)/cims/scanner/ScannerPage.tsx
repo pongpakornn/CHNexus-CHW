@@ -24,6 +24,7 @@ const TURBO_MS = 120;
 const MAX_WAIT_INCOMPLETE_MS = 1500;
 
 type Modes = { out: boolean; return: boolean; remainder: boolean; test: boolean };
+const sameModes = (a: Modes, b: Modes) => a.out === b.out && a.return === b.return && a.remainder === b.remainder && a.test === b.test;
 type Pending = { barcode: string; chosenStockId?: number; enteredQty?: number };
 
 // 📍 QR LAYOUT (ตำแหน่งจัดเก็บ): รับได้ทุกรูปแบบที่ตั้งใน LAYOUT SETUP + ป้ายเก่าที่พิมพ์ก่อนเปลี่ยนรูปแบบ
@@ -228,7 +229,9 @@ export default function ScannerPage({ paused = false, onPallet }: { paused?: boo
     const mm = m ?? modesRef.current;
     const c = await api<ScannerContext>("/scanner/context", { query: { scope: readScope(), ...mm } });
     setCtx(c);
-    setRetMode(c.returnMode === "PACK" || c.returnMode === "TYPE" ? c.returnMode : "");
+    // a reply to a request sent with older modes (e.g. the live reload fired by POST /return-mode) must not undo a newer mode choice
+    const fresh = sameModes(mm, modesRef.current);
+    if (fresh) setRetMode(c.returnMode === "PACK" || c.returnMode === "TYPE" ? c.returnMode : "");
     // ตำแหน่งที่จำไว้เป็นข้อความรูปแบบเก่า (Admin เปลี่ยนรูปแบบ QR) = แปลงเป็นข้อความตามรูปแบบปัจจุบัน
     if (c.layout?.enabled && layoutRef.current) {
       const m = matchLayout(layoutRef.current, c.layout.items);
@@ -242,10 +245,11 @@ export default function ScannerPage({ paused = false, onPallet }: { paused?: boo
         }
       }
     }
-    setModes((cur) => {
-      const next = { out: c.modes.out, return: c.modes.return, remainder: c.modes.remainder, test: c.modes.test };
-      return cur.out === next.out && cur.return === next.return && cur.remainder === next.remainder && cur.test === next.test ? cur : next;
-    });
+    if (fresh)
+      setModes((cur) => {
+        const next = { out: c.modes.out, return: c.modes.return, remainder: c.modes.remainder, test: c.modes.test };
+        return sameModes(cur, next) ? cur : next;
+      });
     if (c.who.askDepartment) setDepartment((d) => (d && !c.who.departments.includes(d) ? "" : d));
     return c;
   }, []);
@@ -443,6 +447,7 @@ export default function ScannerPage({ paused = false, onPallet }: { paused?: boo
       m.remainder = !m.remainder;
       if (m.remainder) m.return = false;
     } else m.test = !m.test;
+    modesRef.current = m; // now, not after the render: a live reload / scan sent before the commit must see the new mode
     setModes(m);
     if (key === "test" && !m.test) setTestRows([]);
     loadContext(m).catch(() => {});
@@ -476,6 +481,7 @@ export default function ScannerPage({ paused = false, onPallet }: { paused?: boo
     setMove(on);
     if (on) {
       const m = { ...modes, out: false, return: false, remainder: false };
+      modesRef.current = m;
       setModes(m);
       loadContext(m).catch(() => {});
       toast.show("📍 MOVE LOCATION", layoutRef.current ? `ย้ายไปที่ : ${layoutRef.current}
@@ -620,6 +626,13 @@ export default function ScannerPage({ paused = false, onPallet }: { paused?: boo
                 autoComplete="off"
                 spellCheck={false}
                 inputMode="none"
+                // phone: a finger tap on the box shows the keyboard (auto-focus / scanner guns keep it hidden)
+                onPointerDown={(e) => {
+                  if (e.pointerType === "touch") e.currentTarget.inputMode = "text";
+                }}
+                onBlur={(e) => {
+                  e.currentTarget.inputMode = "none";
+                }}
                 placeholder={busy ? "กำลังบันทึก..." : "ยิงบาร์โค้ด / QR ที่นี่"}
                 onChange={(e) => onBarcodeChange(e.target.value)}
                 onKeyDown={(e) => {
