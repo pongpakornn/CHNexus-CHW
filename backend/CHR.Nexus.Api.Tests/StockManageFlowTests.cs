@@ -1,4 +1,4 @@
-using Nexus.Models;
+﻿using Nexus.Models;
 using Nexus.Services;
 using Xunit;
 
@@ -12,10 +12,10 @@ public class StockManageFlowTests
 
     // MAT / PANTA (NULL) = the menus of before (ADD, ADJUST, HIDE, HISTORY) + PICKLIST (moved here from the Excel menu)
     [Fact] public void Coil_stock_null_has_all_menus() => Assert.Equal(new[] { "ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST" }, Coil().ManageMenusOn);
-    // other stocks: nothing until EDIT STOCK turns menus on
-    [Fact] public void Plain_stock_null_has_none() => Assert.Empty(Plain().ManageMenusOn);
+    // other stocks (2026-12-12): ADJUST OUT / HIDE / HISTORY / PACKING by default
+    [Fact] public void Plain_stock_null_has_general_defaults() => Assert.Equal(new[] { "ADJUST", "HIDE", "HISTORY", "PACKING" }, Plain().ManageMenusOn);
     // ADD MASTER COIL (and the coil-only ADJUST / PICKLIST) never on a stock that does not count coils · HISTORY works for both
-    [Fact] public void Plain_stock_never_gets_coil_menus() => Assert.Equal(new[] { "HIDE", "HISTORY" }, Plain("ADD,ADJUST,HIDE,HISTORY,PICKLIST").ManageMenusOn);
+    [Fact] public void Plain_stock_never_gets_coil_menus() => Assert.Equal(new[] { "ADJUST", "HIDE", "HISTORY" }, Plain("ADD,ADJUST,HIDE,HISTORY,PICKLIST").ManageMenusOn);   // ADJUST = adjust-out on general stocks
     // PRINT PACKING only on stocks that do not count coils, PICKLIST only on coil stocks
     [Fact] public void Packing_is_general_only() => Assert.Equal(new[] { "HIDE", "PACKING" }, Plain("HIDE,PACKING").ManageMenusOn);
     [Fact] public void Coil_stock_never_gets_packing() => Assert.Equal(new[] { "HISTORY", "PICKLIST" }, Coil("PACKING,HISTORY,PICKLIST").ManageMenusOn);
@@ -25,7 +25,8 @@ public class StockManageFlowTests
     [Fact] public void Master_switch_off_closes_everything() { var s = Coil(); s.ShowManageStock = false; Assert.Empty(s.ManageMenusOn); }
     [Fact] public void Default_list_is_stored_as_null() => Assert.Null(StockModel.NormManageMenus("HISTORY,ADD,HIDE,ADJUST,PICKLIST", true));
     [Fact] public void Plain_stock_hide_is_stored() => Assert.Equal("HIDE", StockModel.NormManageMenus("ADD,HIDE", false));
-    [Fact] public void Plain_stock_nothing_is_null() => Assert.Null(StockModel.NormManageMenus("ADD", false));
+    [Fact] public void Plain_stock_nothing_is_empty_not_null() => Assert.Equal("", StockModel.NormManageMenus("ADD", false));
+    [Fact] public void Plain_default_is_stored_as_null() => Assert.Null(StockModel.NormManageMenus("PACKING,HISTORY,HIDE,ADJUST", false));
     [Fact] public void Coil_stock_none_is_empty_not_null() => Assert.Equal("", StockModel.NormManageMenus("", true));
 
     // one-stock flow: FlowTo = own code; RETURN there keeps the stock (record-only), COAT / ZINC RETURN as before
