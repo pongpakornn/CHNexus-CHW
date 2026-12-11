@@ -31,6 +31,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Status changes (send / sign / reject) re-check status under `UPDLOCK, HOLDLOCK` inside the transaction.
 
 ## Pitfalls seen
+- Stock writes from Store pages (ADJUST OUT etc.) go through ScanService.UpdateStockOut, never their own SQL: one ScanTransactions row, STORE-FG mirrored only by StorePcWrite, Kanban OnFgOut fires too. PCS cuts = loose pieces only (Quantity - BoxQuantity*Pack) or boxes and pieces drift. STORE-FG list hides by StorePC IS_SHOW_MST -> no HIDE on FG.
 - EDP.PlanHeaders.SHIFT is 'DAY' / 'NIGHT' (not D/N); ACT pcs only on IS_DONE=1 cards.
 - Scripts with filtered indexes need `SET QUOTED_IDENTIFIER ON` (sqlcmd default is OFF); with XACT_ABORT ON a failed dry-run aborts the outer tran — check nothing was left.
 - Customer display name = Master.Customers (CustomerNameThai → CustomerName → code); short codes (ZF, HMMT) may have no name.
