@@ -22,7 +22,7 @@ IF OBJECT_ID(N'Kanban.ProblemReasons', N'U') IS NULL
         IsActive   BIT           NOT NULL CONSTRAINT DF_ProblemReasons_Active DEFAULT (1),
         CreatedAt  DATETIME      NOT NULL CONSTRAINT DF_ProblemReasons_At DEFAULT (GETDATE()),
         CONSTRAINT UQ_ProblemReasons UNIQUE (GroupCode, Reason)
-GO
+    );
 GO
 IF COL_LENGTH(N'Kanban.CardMoves', N'ReasonID') IS NULL ALTER TABLE Kanban.CardMoves ADD ReasonID INT NULL;
 IF COL_LENGTH(N'Kanban.WorkLogs', N'ReasonID') IS NULL ALTER TABLE Kanban.WorkLogs ADD ReasonID INT NULL;
