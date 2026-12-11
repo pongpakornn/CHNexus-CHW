@@ -377,7 +377,27 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
         {section(
           "TABLE COLUMNS (order = order ticked)",
           <>
-            <div className="flex flex-wrap gap-2">{[...COLUMNS, ...cfCols].map(([k, l]) => chip(k, cols.includes(k), l, () => toggleCol(k), false, cols.indexOf(k) + 1))}</div>
+            {/* ticked chips can be dragged onto another ticked chip to swap display order (e.g. 4 -> 3); click still ticks / unticks */}
+            <div className="flex flex-wrap gap-2">
+              {[...COLUMNS, ...cfCols].map(([k, l]) => {
+                const on = cols.includes(k);
+                return (
+                  <span
+                    key={k}
+                    draggable={on}
+                    onDragStart={on ? (e) => (setDragCol(k), e.dataTransfer.setData("text/plain", k), (e.dataTransfer.effectAllowed = "move")) : undefined}
+                    onDragOver={(e) => on && dragCol && (e.preventDefault(), dragCol !== k && setOverCol(k))}
+                    onDragLeave={() => setOverCol((o) => (o === k ? null : o))}
+                    onDrop={(e) => (e.preventDefault(), on && dragCol && moveCol(cols.indexOf(dragCol), cols.indexOf(k)), setDragCol(null), setOverCol(null))}
+                    onDragEnd={() => (setDragCol(null), setOverCol(null))}
+                    className={`col-drag ${on ? "is-on" : ""} ${dragCol === k ? "is-drag" : ""} ${overCol === k ? "is-over" : ""}`}
+                    title={on ? "ลากไปวางบนช่องอื่นเพื่อสลับลำดับ" : undefined}
+                  >
+                    {chip(k, on, l, () => toggleCol(k), false, cols.indexOf(k) + 1)}
+                  </span>
+                );
+              })}
+            </div>
             {order(cols, [...COLUMNS, ...cfCols])}
             <div className="mt-2 text-[11px] font-semibold text-ink-soft">
               ➕ = ช่องกรอกเพิ่มเองของคลัง · เพิ่ม / แก้ / ลบ ช่องได้ที่ MASTER DATA &gt; Product Control &gt; ADMIN &gt; CUSTOM FIELDS{stkId ? "" : " (สร้างคลังก่อนแล้วค่อยเพิ่มช่อง)"}
