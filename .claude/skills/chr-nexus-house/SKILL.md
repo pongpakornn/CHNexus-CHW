@@ -133,5 +133,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Thai-layout scanner input: convert with `thaiLayoutFixer` (whole raw text once a Thai char shows, incl. 2->'/' 3->'-'); per-change `toEnglish` lost digits 2/3.
 - Live loaders that merge rows: do the merge / flashKeys OUTSIDE the setState updater (keep last data in a ref) - StrictMode runs updaters twice; a year/filter pick must drop slower replies for the old value.
 - Pallet Control = one-page board (charts top, table grouped by customer, FREQ from Pallet.PalletMoves); Excel exports = SUMMARY sheet with per-group TOTAL + GRAND TOTAL, plus a detail sheet.
+- Backup tables (`*_BakNNN`, `Bak_*`, `SyncBak.*`) come only from our fix scripts, never from the app. นนท์ wants them cleared once the fix is confirmed (script 166 dropped 100 on 2026-12-11): drop whole sets, check no module/FK refs first.
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
