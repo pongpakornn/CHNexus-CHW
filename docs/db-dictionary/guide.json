@@ -1,0 +1,94 @@
+{
+ "rules": [
+  {
+   "t": "เขียนได้เฉพาะ CHR-Nexus",
+   "d": "ทุก script ต้องเขียนลงฐาน CHR-Nexus เท่านั้น ห้ามแก้ฐานอื่น (CLAUDE.md: Write ONLY to CHR-Nexus)"
+  },
+  {
+   "t": "ERP .10 / StorePC / EDP_SYSTEM = SELECT only",
+   "d": "สามแหล่งนี้อ่านอย่างเดียว ห้าม INSERT / UPDATE / DELETE / DDL ถ้าต้องใช้ข้อมูล ให้ SELECT มาคัดลอกลง CHR-Nexus (เช่น ชนิดเหล็กจาก ERP ลง Nexus.Parts.SteelForm)"
+  },
+  {
+   "t": "ห้ามแตะ CIMS (WPF)",
+   "d": "ตารางที่ CIMS ใช้ร่วมอยู่ใน Nexus.* ห้ามเปลี่ยนชื่อ / ชนิด / ลบคอลัมน์ที่ CIMS WPF อ่านอยู่ และห้ามแก้ CIMS handbook"
+  },
+  {
+   "t": "ตั้งชื่อและโครง script",
+   "d": "ไฟล์อยู่ที่ database/nexus/NN_Name.sql คู่กับ NN_Name_rollback.sql (NN = เลขถัดไป) ต้องมี guard DB_NAME() = CHR-Nexus และรันซ้ำได้ (เช็ก OBJECT_ID / COL_LENGTH ก่อน ADD / CREATE) พร้อม PRINT จำนวนแถว"
+  },
+  {
+   "t": "Dry-run ก่อนเสมอ",
+   "d": "ครอบด้วย BEGIN TRAN ... ROLLBACK (ตัวแปร @Commit = 0) รันดูจำนวนแถวที่กระทบและเทียบกับที่คาด ค่อยตั้ง @Commit = 1 รันจริง รันด้วย sqlcmd -f i:65001,o:65001 เพื่อให้ภาษาไทยไม่เพี้ยน"
+  },
+  {
+   "t": "สำรองแถวก่อน UPDATE / DELETE",
+   "d": "คัดลอกแถวที่จะแก้ไปตาราง Bak (เช่น Pallet.Bak_PalletMoves_164) ก่อน แล้ว rollback script ดึงกลับ (ใช้ SET IDENTITY_INSERT ถ้ามี identity) เมื่อ นนท์ ยืนยันผลแล้วค่อย DROP ตารางสำรอง (script 166) และห้าม DROP / DELETE / UPDATE ข้อมูลเดิมโดยไม่ถาม นนท์ ก่อน"
+  },
+  {
+   "t": "SET QUOTED_IDENTIFIER ON",
+   "d": "sqlcmd ตั้งค่าเริ่มต้นเป็น OFF ถ้าตารางมี filtered index จะ Error Msg 1934 ใส่ SET QUOTED_IDENTIFIER ON ไว้หัว script และใน session ที่ตรวจด้วยมือ เมื่อใช้ XACT_ABORT ON dry-run ที่พังจะทำให้ tran ภายนอกถูก abort ให้เช็กว่าไม่มีอะไรค้าง"
+  },
+  {
+   "t": "Users / Permissions ใช้ร่วมกับ CIMS",
+   "d": "Nexus.Users และ Nexus.Permissions ใช้ร่วมกับ CIMS WPF การเปลี่ยนโครงสร้างคอลัมน์ล็อกอินต้องแก้พร้อมกันทั้งสองระบบ ห้ามทำฝั่งเดียว"
+  },
+  {
+   "t": "ห้าม script แถวสิทธิ์",
+   "d": "ห้าม INSERT / UPDATE Nexus.Permissions ผ่าน script ระบบใหม่ให้ลงทะเบียน SystemID ในโค้ด (UserAdminService + UserSession + MeDto) และเพิ่มในกลุ่มของ PermissionModal (ACCESS CONTROL) ในการเปลี่ยนเดียวกัน ถ้าคลังหาย จากตัวเลือกมักเป็นเพราะสิทธิ์รายคลังของผู้ใช้ (SystemID = รหัสคลัง) ไม่ใช่ filter"
+  },
+  {
+   "t": "DbSchema feature gate",
+   "d": "backend/Helpers/DbSchema.cs เปิด / ปิดฟีเจอร์ตามว่ามีตาราง / คอลัมน์ในฐานหรือไม่ (TableExists / COL_LENGTH) ผลคือโค้ดใหม่ใช้กับฐานเก่าได้โดยฟีเจอร์ถูกปิด แต่การ DROP ตาราง / คอลัมน์เหล่านั้นจะทำให้ฟีเจอร์ปิดเงียบ ๆ ตรวจก่อนลบเสมอ"
+  },
+  {
+   "t": "Schema ระบบและ synonym",
+   "d": "ตารางจริงอยู่ที่ Nexus.* ส่วน CIMS.* / Core.* (script 25_System_Schemas) เป็น SYNONYM ชี้ไป Nexus.* ใช้ได้ทั้งสองชื่อ ข้อมูลชุดเดียวกัน ตารางใหม่ของแต่ละระบบอยู่ใน schema ของระบบนั้น (เช่น Pallet.*, Kanban.*, EDP.*) ก่อน DROP ตรวจว่ามี synonym / view / proc ที่อ้างถึงหรือไม่ (assumed: ตรวจ dbo synonym ด้วย เพราะไม่ได้อ่านใน repo)"
+  },
+  {
+   "t": "ทุกการเขียนต้องมี log",
+   "d": "API บันทึกการเขียนลง Nexus.SystemLogs (หน้า ACTIVITY LOG อ่านจากตารางนี้) script ที่แก้ข้อมูลควรใส่แถวลง SystemLogs เอง (ActionType = 'SCRIPT_NNN', Reference = ค่าเดิม) เพื่อใช้ย้อนกลับ ตามตัวอย่าง script 163"
+  }
+ ],
+ "steps": [
+  {
+   "t": "1. เขียน script ถัดไป",
+   "d": "สร้าง database/nexus/NN_Name.sql โดยใช้เลขถัดจากไฟล์ล่าสุด (ดูด้วย ls) ใช้ template header ด้านล่าง เพิ่มคอลัมน์ด้วย IF COL_LENGTH(N'Schema.Table', N'Col') IS NULL ALTER TABLE ... ADD ... และสร้างตารางด้วย IF OBJECT_ID(N'Schema.Table', N'U') IS NULL CREATE TABLE ... (ตัวอย่าง 157_Pallet_Master_Scan.sql) ตั้งชื่อ constraint เองเช่น PK_ / DF_ เพื่อให้ rollback DROP ได้"
+  },
+  {
+   "t": "2. เขียน rollback",
+   "d": "สร้าง NN_Name_rollback.sql ใน guard เดียวกัน DROP เฉพาะสิ่งที่ script นี้เพิ่ม (DROP CONSTRAINT ก่อน DROP COLUMN) ถ้า script แก้ข้อมูลเดิม ให้ rollback คืนจากตาราง Bak / SystemLogs"
+  },
+  {
+   "t": "3. Dry-run",
+   "d": "รัน script ด้วย @Commit = 0 (BEGIN TRAN ... ROLLBACK) ตรวจ PRINT จำนวนแถวและผล SELECT เทียบกับที่คาด เช่น sqlcmd -S <server> -d CHR-Nexus -f i:65001,o:65001 -i <ไฟล์> (Windows path ใช้ cygpath -w) ชื่อ server อย่าใส่ secret ใน repo"
+  },
+  {
+   "t": "4. รันจริง",
+   "d": "ถ้า script เพิ่มอย่างเดียว (ตาราง / คอลัมน์ / view / แถวใหม่) รันได้เลย แต่ถ้าลบ หรือ UPDATE ข้อมูลเดิม ต้องถาม นนท์ ก่อน (ใบอนุมัติเดียว: what / why / risk / undo) ตั้ง @Commit = 1 รันแล้วตรวจจำนวน"
+  },
+  {
+   "t": "5. Backend",
+   "d": "เพิ่มคอลัมน์ใน model / Dapper query ใน backend/CHR.Nexus.Api (Controllers/Models/Services ของระบบนั้น) ถ้าฟีเจอร์ต้องทำงานกับฐานที่ยังไม่รัน script ให้เพิ่ม gate ใน Helpers/DbSchema.cs ตรวจ API response ให้ตรงกับ type ฝั่ง frontend (id เป็น string หรือ number) และเขียน SystemLogs ทุกการเขียน"
+  },
+  {
+   "t": "6. สิทธิ์ (ถ้ามีระบบ / หน้าใหม่)",
+   "d": "ลงทะเบียน SystemID ในโค้ด (UserAdminService + UserSession + MeDto) และเพิ่มใน PermissionModal ในการเปลี่ยนเดียวกัน บังคับสิทธิ์ที่ API ไม่ใช่แค่ซ่อนปุ่ม"
+  },
+  {
+   "t": "7. Frontend",
+   "d": "เพิ่ม type / ฟอร์ม / คอลัมน์ใน frontend/ โดยคัดลอกหน้าที่ใกล้เคียงที่สุดและใช้ house components (Select, ComboBox, GroupRow, Modal, Card) label UPPERCASE อังกฤษ ข้อความไทย รองรับ desktop / tablet / phone"
+  },
+  {
+   "t": "8. Build ตรวจ",
+   "d": "frontend: npx tsc --noEmit -p . + npx eslint <ไฟล์> + npx next build · backend: dotnet build"
+  },
+  {
+   "t": "9. Release",
+   "d": "branch feature/<name> หรือ fix/<name> -> merge --no-ff -> push -> คัดลอกไฟล์ที่เปลี่ยนไป deploy share (ถามผู้ดูแล) Nexus (ตรวจด้วย cmp) จากนั้นเพิ่มแถวประวัติ (วันที่ + สรุปไทย ใหม่สุดก่อน) ใน section 09 ของ CHR-Nexus handbook นนท์ รัน deploy-pm2.cmd และทดสอบ รัน SQL script บน production DB ตามลำดับก่อน deploy โค้ด (assumed: ตามลำดับนี้ เพราะ DbSchema gate รองรับฐานที่ยังไม่อัพเดท)"
+  }
+ ],
+ "templates": {
+  "header": "-- ============================================================================\n-- NN_Name.sql : <what it does> (<who/date>)  (CHR-Nexus only)\n--   <details: tables / columns touched, add-only or not>\n--   @Commit = 0 -> dry-run.\n-- Rollback: NN_Name_rollback.sql\n-- ============================================================================\nSET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON;\nGO\nIF DB_NAME() <> N'CHR-Nexus' BEGIN RAISERROR(N'Run on CHR-Nexus only - nothing was changed', 16, 1); SET NOEXEC ON; END\nGO\n-- add-only part (safe to re-run)\nIF COL_LENGTH(N'Schema.Table', N'NewCol') IS NULL ALTER TABLE Schema.Table ADD NewCol NVARCHAR(50) NULL;\nGO\n-- data-changing part: dry-run first\nDECLARE @Commit BIT = 0;\nBEGIN TRAN;\nIF OBJECT_ID('Schema.Bak_Table_NN') IS NULL\n    SELECT * INTO Schema.Bak_Table_NN FROM Schema.Table WHERE <condition>;\n-- UPDATE / DELETE here ...\nPRINT CONCAT('rows: ', @@ROWCOUNT);\nINSERT Nexus.SystemLogs (UserID, ActionType, Description, Reference, LogDate)\n    VALUES ('<UserID>', 'SCRIPT_NN', N'| what changed', <old value or NULL>, SYSDATETIME());\nIF @Commit = 1 BEGIN COMMIT; PRINT 'COMMITTED'; END ELSE BEGIN ROLLBACK; PRINT 'DRY-RUN - rolled back'; END\nGO",
+  "rollback": "-- NN rollback: <what is restored>\nSET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON;\nGO\nIF DB_NAME() <> N'CHR-Nexus' BEGIN RAISERROR(N'Run on CHR-Nexus only - nothing was changed', 16, 1); SET NOEXEC ON; END\nGO\nBEGIN TRAN;\n-- restore rows from the backup table (IDENTITY_INSERT ON/OFF if the table has an identity)\n-- UPDATE t SET ... FROM Schema.Table t JOIN Schema.Bak_Table_NN b ON b.<key> = t.<key>;\n-- remove what the script added (constraint first, then column)\n-- IF COL_LENGTH(N'Schema.Table', N'NewCol') IS NOT NULL ALTER TABLE Schema.Table DROP COLUMN NewCol;\nCOMMIT;\nGO"
+ }
+}
