@@ -181,8 +181,9 @@ export function PalletScanPanel({ onBack }: { onBack: () => void }) {
               <div className="mt-0.5 text-[12px] font-semibold text-ink-soft">ยิงรหัสพาเลทเพื่อรับเข้า · ส่งออก · ส่งซ่อม — สถานะอัพเดททันทีทุกจอ</div>
             </div>
             <div className="sc-tools ml-auto flex flex-wrap gap-2">
-              {(["IN", "OUT", "REPAIR"] as Mode[]).map((m) => (
-                <ModeBtn key={m} color={ACTION_COLOR[m]} on={mode === m} icon={m === "IN" ? "return" : m === "OUT" ? "out" : "adjust"} onClick={() => (setMode(m), focus())}>
+              {/* like the Store scanner: IN is the default, no button; OUT / REPAIR toggle (press again = back to IN) */}
+              {(["OUT", "REPAIR"] as Mode[]).map((m) => (
+                <ModeBtn key={m} color={ACTION_COLOR[m]} on={mode === m} icon={m === "OUT" ? "out" : "adjust"} onClick={() => (setMode(mode === m ? "IN" : m), focus())}>
                   SCAN {m}
                 </ModeBtn>
               ))}
