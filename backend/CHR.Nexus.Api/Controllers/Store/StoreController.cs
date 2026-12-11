@@ -449,6 +449,50 @@ public sealed class StoreController : AppController
         return Ok(new { count = ok, message = (req.Show ? "แสดง " : "ซ่อน ") + $"{ok} รายการแล้ว" + (ok < ids.Count ? $" (ไม่สำเร็จ {ids.Count - ok})" : "") });
     }
 
+    public sealed record AdjustOutRequest(string Mode, decimal Qty, string Remark);
+
+    // MANAGE STOCK > ADJUST of a stock that does not count coils = take stock out through the Multi-Scanner OUT (ScanService.UpdateStockOut):
+    //   same transaction, same ScanTransactions OUT row (ReferenceNo "MANAGE ADJUST PCS|BOX n"), same StorePC mirror for STORE-FG
+    //   PCS = pieces only (like a remainder scan, no box move) · BOX = qty boxes x PACK SIZE pieces, -1 box per box
+    [HttpPost("{stkId:int}/products/{partId:int}/adjust-out")]
+    public IActionResult AdjustOut(int stkId, int partId, [FromBody] AdjustOutRequest req)
+    {
+        if (partId <= 0) return Fail("ไม่พบสินค้านี้ใน CHR-Nexus");
+        var s = ManageStock(stkId, "ADJUST", out var deny);
+        if (s == null) return deny;
+        if (s.CountCoil) return Fail($"คลัง {s.Code} นับ Coil - ใช้ ADJUST ของทะเบียน Coil แทน");
+        string mode = (req?.Mode ?? "").Trim().ToUpperInvariant();
+        if (mode != "PCS" && mode != "BOX") return Fail("กรุณาเลือกโหมด PCS หรือ BOX");
+        decimal qty = req.Qty;
+        if (qty <= 0) return Fail("กรุณากรอกจำนวนมากกว่า 0");
+        if ((mode == "BOX" || !s.AllowDecimal) && qty != decimal.Truncate(qty)) return Fail(mode == "BOX" ? "จำนวนกล่องต้องเป็นจำนวนเต็ม" : $"คลัง {s.Code} ไม่รับจำนวนทศนิยม");
+        if (qty > 1_000_000) return Fail("จำนวนมากเกินไป");
+        string remark = (req.Remark ?? "").Trim();
+        if (remark.Length > 200) remark = remark[..200];
+        try
+        {
+            var scan = new ScanService();
+            var (code, _) = scan.PartLabel(partId);
+            if (code == null) return Fail("ไม่พบสินค้านี้ใน CHR-Nexus");
+            int boxes = 0;
+            decimal pcs = qty;
+            if (mode == "BOX")
+            {
+                if (scan.PackSizeOf(partId) is not decimal pack) return Fail("สินค้านี้ไม่มี PACK SIZE - ตัดเป็นกล่องไม่ได้ ใช้โหมด PCS แทน");
+                boxes = (int)qty;
+                pcs = qty * pack;
+            }
+            // ReferenceNo is varchar: a Thai remark would turn into '?', so it goes only to the Activity Log
+            string refNo = $"MANAGE ADJUST {mode}" + (mode == "BOX" ? $" {boxes}" : "") + (remark.Length > 0 && remark.All(c => c < 128 && (char.IsLetterOrDigit(c) || " -_./#()".Contains(c))) ? $" | {remark}" : "");   // plain text only: no | or line breaks (History note / StorePC REF_NO)
+            if (!scan.UpdateStockOut(partId, code, code, pcs, Uid, refNo, s, remainder: mode == "PCS", boxes: Math.Max(boxes, 1), loosePack: mode == "PCS" && scan.PackSizeOf(partId) is decimal pk && pk > 0 ? pk : 0))
+                return Fail("ตัดสต็อกไม่สำเร็จ: " + (scan.LastError ?? "ข้อมูลเปลี่ยนไปแล้ว กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง"));
+            string what = mode == "BOX" ? $"{boxes:N0} กล่อง ({Qty.Text(pcs, s.AllowDecimal)} ชิ้น)" : $"{Qty.Text(pcs, s.AllowDecimal)} ชิ้น";
+            LogService.WriteLog(Uid, "STORE_ADJUST_OUT", $"| Stock: {s.Code} | {mode} | Qty: {pcs} | Boxes: {boxes} | PartID: {partId} | Remark: {remark}", code);
+            return Ok(new { message = $"ตัดสต็อก {code} {what} แล้ว", qty = pcs, boxes });
+        }
+        catch (Exception ex) { return Fail(ex, "ตัดสต็อกไม่สำเร็จ"); }
+    }
+
     // Search box suggestions (coil numbers + products), max 10
     [HttpGet("{stkId:int}/search-suggest")]
     public IActionResult SearchSuggest(int stkId, [FromQuery] string q)
@@ -819,7 +863,7 @@ public sealed class StoreController : AppController
         if (Me?.CanViewStore != true) { deny = Deny(); return null; }
         var s = VisibleStock(stkId);
         if (s == null) { deny = Deny("คุณไม่มีสิทธิ์ดูคลังนี้"); return null; }
-        if (s.IsLiveView) { deny = Fail(StockModel.LiveViewMessage); return null; }
+        if (s.IsLiveView && !s.WritesStorePc) { deny = Fail(StockModel.LiveViewMessage); return null; }   // STORE-FG: menus limited by StockModel.LiveStorePcMenus
         if (!CanManage(s, menu)) { deny = Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK > {menu} ของคลัง {s.Code} (หรือคลังนี้ไม่ได้เปิดเมนู {menu})"); return null; }
         return s;
     }
@@ -871,11 +915,21 @@ public sealed class StoreController : AppController
         var s = ManageStock(stkId, "PACKING", out var deny);
         if (s == null) return deny;
         var ids = (req?.PartIds ?? new()).Where(i => i > 0).Distinct().ToList();
-        if (ids.Count == 0) return Fail("กรุณาเลือกสินค้าที่ต้องการพิมพ์อย่างน้อย 1 รายการครับ");
+        int notInNexus = (req?.PartIds ?? new()).Count(i => i < 0);   // live rows of StorePC parts not in CHR-Nexus (vw_StorePcLive PartID = -PT_ID)
+        if (ids.Count == 0) return Fail(notInNexus > 0 ? "สินค้าที่เลือกยังไม่มีใน CHR-Nexus - พิมพ์การ์ดไม่ได้ครับ" : "กรุณาเลือกสินค้าที่ต้องการพิมพ์อย่างน้อย 1 รายการครับ");
         if (ids.Count > 5000) return Fail("เลือกได้ไม่เกิน 5,000 รายการต่อครั้งครับ");
         try
         {
-            var parts = new ProductControlService().GetInventoryForQR("", s.StkId).GroupBy(p => p.PtId).ToDictionary(g => g.Key, g => g.First());
+            // STORE-FG (live view): row ids = Nexus PartID matched by vw_StorePcLive, maybe without a PartStocks row -> look up all parts
+            //   PART A / B on the card stay the Nexus values (the Multi-Scanner finds the part by them; StorePcWrite needs PartA = StorePC PT_ACODE anyway)
+            var parts = new ProductControlService().GetInventoryForQR("", s.WritesStorePc ? null : s.StkId).GroupBy(p => p.PtId).ToDictionary(g => g.Key, g => g.First());
+            if (s.WritesStorePc)
+            {
+                // all-parts lookup -> keep only the parts the FG live list shows (no cards for other stocks' parts)
+                using var conn = new Microsoft.Data.SqlClient.SqlConnection(global::Nexus.Core.GlobalConfig.ConnStr);
+                var live = Dapper.SqlMapper.Query<int>(conn, "SELECT DISTINCT PartID FROM Nexus.vw_StorePcLive WHERE PartID > 0").ToHashSet();
+                parts = parts.Where(kv => live.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
+            }
             string T(string v) => string.IsNullOrWhiteSpace(v) || v.Trim() == "-" ? "" : v.Trim();
             var items = new List<object>(); var skipped = new List<string>();
             int gone = 0;
@@ -887,6 +941,7 @@ public sealed class StoreController : AppController
                 items.Add(new { partId = p.PtId, partA = T(p.PartA), partB = T(p.PartB), model = T(p.Model), customer = T(p.Customer), partNo = T(p.PartNo), name = T(p.PartName), packSize = T(p.PackSize), qr });
             }
             if (gone > 0) skipped.Add($"{gone} รายการ: ไม่อยู่ในคลัง {s.Code}");
+            if (notInNexus > 0) skipped.Add($"{notInNexus} รายการ: ยังไม่มีใน CHR-Nexus");
             LogService.WriteLog(Uid, "STORE_PRINT_PACKING", $"| Stock: {s.Code} | {items.Count:N0} cards | PartID: {string.Join(",", ids.Take(100))}{(ids.Count > 100 ? " ..." : "")}", s.Code);
             return Ok(new { items, skipped });
         }

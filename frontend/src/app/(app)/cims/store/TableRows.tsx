@@ -27,6 +27,8 @@ export type RowCfg = {
   isLiveView: boolean;
   /** 🧲 MANAGE STOCK: ADD = ปุ่ม ＋ ที่ PD CODE · ADJUST = ปุ่ม ACTION ที่แถว Coil ลูก */
   manage: ManageMode;
+  /** ADJUST mode of a general stock: click a row = AdjustOutModal for that product */
+  adjustRow?: boolean;
   /** Coil row whose EDIT / ADJUST modal is open (its button shows the red X) */
   coilOpen: { coilId: number; kind: CoilAct } | null;
   /** HIDE mode: PartID being saved (its eye button is disabled) */
@@ -52,6 +54,7 @@ export type RowActions = {
   opened: (partId: number) => void;
   saveCoilRemark: (r: CoilRow, v: string) => void;
   addCoil: (p: Product) => void;
+  adjustOut: (p: Product) => void;
   coilAct: (a: CoilAct, r: CoilRow) => void;
   hide: (p: Product) => void;
   pick: (p: Product) => void;
@@ -215,8 +218,9 @@ export const ProductRow = memo(function ProductRow({
     <>
       <tr
         data-pid={p.partId}
-        className={`${p.stockStatus === "NO_CONFIG" ? "bg-[#f2f4f5] text-[#adb5bd] [&_img]:opacity-25" : ""} ${cfg.rowToggle ? "mat-row cursor-pointer" : ""} ${cfg.rowToggle && open ? "is-open" : ""}`}
-        onClick={cfg.rowToggle ? (e) => !(e.target as HTMLElement).closest("input, button, [data-edit]") && act.toggle(p) : undefined}
+        className={`${p.stockStatus === "NO_CONFIG" ? "bg-[#f2f4f5] text-[#adb5bd] [&_img]:opacity-25" : ""} ${cfg.rowToggle ? "mat-row cursor-pointer" : ""} ${cfg.rowToggle && open ? "is-open" : ""} ${cfg.adjustRow ? "cursor-pointer hover:bg-[#fff7ed]" : ""}`}
+        title={cfg.adjustRow ? "ADJUST STOCK" : undefined}
+        onClick={cfg.rowToggle ? (e) => !(e.target as HTMLElement).closest("input, button, [data-edit]") && act.toggle(p) : cfg.adjustRow ? (e) => !(e.target as HTMLElement).closest("input, button, textarea, [data-edit]") && act.adjustOut(p) : undefined}
       >
         {cfg.cols.map(cell)}
         {cfg.manage === "HIDE" && (

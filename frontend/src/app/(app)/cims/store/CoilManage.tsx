@@ -25,7 +25,7 @@ const kgNum = (s: string) => parseNum((s ?? "").replace(/,/g, ""));
 const ton = (kg: number | null) => (kg === null || Number.isNaN(kg) ? "-" : (kg / 1000).toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }));
 
 // แถบบอกโหมดเหนือตาราง + ปุ่มออก
-export function ManageBar({ mode, onExit, picked = 0, busy = false, onHide, onPrint }: { mode: ManageMode; onExit: () => void; picked?: number; busy?: boolean; onHide?: () => void; onPrint?: () => void }) {
+export function ManageBar({ mode, general = false, onExit, picked = 0, busy = false, onHide, onPrint }: { general?: boolean; mode: ManageMode; onExit: () => void; picked?: number; busy?: boolean; onHide?: () => void; onPrint?: () => void }) {
   if (!mode) return null;
   const add = mode === "ADD";
   const hide = mode === "HIDE";
@@ -38,7 +38,7 @@ export function ManageBar({ mode, onExit, picked = 0, busy = false, onHide, onPr
       </span>
       <div className="min-w-0 flex-1">
         <b>{add ? "ADD MASTER COIL / NUMBER COIL" : hide ? "HIDE PRODUCT" : pl ? "PRINT PICKLIST" : pk ? "PRINT PACKING" : "ADJUST STOCK"}</b>
-        <span>{add ? "กดปุ่ม ＋ ที่บรรทัด PD CODE เพื่อเพิ่ม Master Coil / Number Coil ที่ยังไม่มีในคลัง" : pl ? "เปิด Coil ของสินค้า แล้วติ๊กเลือก MASTER COIL (ทั้งม้วนแม่) หรือ NUMBER COIL (รายม้วน) ได้ทั้งสองแบบพร้อมกัน แล้วกด PRINT (n)" : pk ? "ติ๊กเลือกสินค้าที่ต้องการพิมพ์ป้ายแพ็ค แล้วกด PRINT (n)" : hide ? "ติ๊กเลือกหลายรายการแล้วกด HIDE (n) หรือกดปุ่มตาท้ายแถวเพื่อซ่อนทีละรายการ · สินค้าที่ซ่อนจะไม่แสดงในคลังนี้อีก · แสดงคืนได้ที่ MASTER DATA > PRODUCT CONTROL" : "เปิด Coil ของสินค้า แล้วใช้ปุ่ม EDIT / TRANSFER / ADJUST ที่แถว Coil ลูก"}</span>
+        <span>{add ? "กดปุ่ม ＋ ที่บรรทัด PD CODE เพื่อเพิ่ม Master Coil / Number Coil ที่ยังไม่มีในคลัง" : pl ? "เปิด Coil ของสินค้า แล้วติ๊กเลือก MASTER COIL (ทั้งม้วนแม่) หรือ NUMBER COIL (รายม้วน) ได้ทั้งสองแบบพร้อมกัน แล้วกด PRINT (n)" : pk ? "ติ๊กเลือกสินค้าที่ต้องการพิมพ์ป้ายแพ็ค แล้วกด PRINT (n)" : hide ? "ติ๊กเลือกหลายรายการแล้วกด HIDE (n) หรือกดปุ่มตาท้ายแถวเพื่อซ่อนทีละรายการ · สินค้าที่ซ่อนจะไม่แสดงในคลังนี้อีก · แสดงคืนได้ที่ MASTER DATA > PRODUCT CONTROL" : general ? "กดที่แถว (หรือการ์ด) สินค้าที่ต้องการตัดยอด · ตัดได้ทีละรายการ เป็นชิ้น (เศษ) หรือเป็นกล่อง" : "เปิด Coil ของสินค้า แล้วใช้ปุ่ม EDIT / TRANSFER / ADJUST ที่แถว Coil ลูก"}</span>
       </div>
       {hide && (
         <button type="button" className="fill-btn is-xs" disabled={picked === 0 || busy} onClick={onHide}>
@@ -517,8 +517,10 @@ export function ManageHistoryModal({ stkId, stockCode, onClose }: { stkId: numbe
 }
 
 // ================================================================ 🕘 HISTORY (general stocks: HIDE / SHOW + scan IN / OUT)
-type GRow = { at: string; kind: string; partCode: string; partB: string; partName: string; qty: number | null; by: string };
-const KIND_COLOR: Record<string, string> = { HIDE: "#64748b", SHOW: "#16a34a", IN: "#2563eb", OUT: "#ea580c" };
+type GRow = { at: string; kind: string; partCode: string; partB: string; partName: string; qty: number | null; by: string; mode?: string | null; remark?: string | null; note?: string | null };
+const KIND_COLOR: Record<string, string> = { HIDE: "#64748b", SHOW: "#16a34a", IN: "#2563eb", OUT: "#ea580c", ADJUST: "#ea580c", ADJUST_OUT: "#ea580c" };
+// ADJUST row: "PCS" / "BOX" + remark (fields may be missing on old rows)
+const gNote = (r: GRow) => [r.note, r.mode, r.remark].map((x) => (x ?? "").trim()).filter(Boolean).join(" • ");
 
 export function GeneralHistoryModal({ stkId, stockCode, onClose }: { stkId: number; stockCode: string; onClose: () => void }) {
   const [from, setFrom] = useState(today());
@@ -569,6 +571,7 @@ export function GeneralHistoryModal({ stkId, stockCode, onClose }: { stkId: numb
                   <th>PD CODE</th>
                   <th>PRODUCT NAME</th>
                   <th className="text-right">QTY</th>
+                  <th>MODE / REMARK</th>
                   <th>USER</th>
                 </tr>
               </thead>
@@ -582,6 +585,7 @@ export function GeneralHistoryModal({ stkId, stockCode, onClose }: { stkId: numb
                     <td className="whitespace-nowrap font-extrabold text-primary">{code(r)}</td>
                     <td className="min-w-[200px] text-xs font-semibold">{r.partName || "-"}</td>
                     <td className="whitespace-nowrap text-right tabular-nums">{r.qty === null ? "-" : qty(r.qty)}</td>
+                    <td className="min-w-[120px] text-xs font-semibold text-[#b45309]">{gNote(r) || "-"}</td>
                     <td className="whitespace-nowrap font-bold">{r.by || "-"}</td>
                   </tr>
                 ))}
@@ -598,6 +602,7 @@ export function GeneralHistoryModal({ stkId, stockCode, onClose }: { stkId: numb
                 </div>
                 <div className="mt-1.5 break-all text-[15px] font-black text-primary">{code(r)}</div>
                 <div className="text-xs font-semibold text-ink-soft">{r.partName || "-"}</div>
+                {gNote(r) && <div className="mt-0.5 text-[11px] font-bold text-[#b45309]">{gNote(r)}</div>}
                 <div className="mt-1 text-[11px] font-bold text-ink-soft">BY {r.by || "-"}</div>
               </div>
             ))}
