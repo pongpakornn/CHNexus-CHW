@@ -252,7 +252,7 @@ td.note{color:var(--ink);font-size:13px;min-width:12em}
   <h2 class="rv" style="margin-top:36px;font-size:24px">TEMPLATE สคริปต์มาตรฐาน</h2>
   <div class="sub rv" id="tplsub" style="margin-top:12px"></div>
   <div class="code rv" id="tpl"></div>
-  <h2 class="rv" style="margin-top:36px;font-size:24px">VIEW / PROCEDURE / SYNONYM</h2>
+  <h2 class="rv" style="margin-top:36px;font-size:24px">VIEW / PROCEDURE / FUNCTION / TRIGGER / SYNONYM</h2>
   <div class="rv" id="objs" style="margin-top:12px"></div>
 </div></section>
 </main>
@@ -310,7 +310,7 @@ const tpls = Object.entries(G.templates || {});
 let tplOn = 0;
 const drawTpl = () => { $('#tplsub').innerHTML = tpls.map(([k], i) => `<button aria-pressed="${i === tplOn}" data-tpl="${i}">${esc(k.toUpperCase())}</button>`).join('');
   $('#tpl').innerHTML = codeBlock(tpls[tplOn]?.[1] || ''); };
-$('#objs').innerHTML = `<div class="list">${D.mods.map(m => `<div class="li"><span class="chip ${m.t.includes('VIEW') ? 'fk' : 'pk'}">${esc(m.t.replace('SQL_', '').replace(/_/g, ' '))}</span><code>${esc(m.n)}</code></div>`).join('')}</div>
+$('#objs').innerHTML = `<div class="list">${(D.m || []).map(m => `<div class="li"><span class="chip ${m.t === 'VIEW' ? 'fk' : m.t === 'TRIGGER' ? 'w' : 'pk'}">${esc(m.t)}</span><button data-mod="${esc(m.n)}">${esc(m.n)}</button><span style="color:var(--soft);font-size:13px">${esc(m.desc)}</span></div>`).join('')}</div>
   <p style="color:var(--soft);font-size:14px;margin-top:14px">SYNONYM ${D.syn.length} ตัว (schema ${esc([...new Set(D.syn.map(s => s.n.split('.')[0]))].join(' / '))}) ชี้ไปที่ตาราง Nexus.* ตัวจริง เพื่อให้โค้ดเก่า / CIMS อ่านชื่อเดิมได้ ห้ามลบตาราง Nexus ที่มี synonym ชี้อยู่</p>`;
 $('#foot').innerHTML = `ข้อมูลโครงสร้าง ณ ${esc(D.gen)} · ${T.length} ตาราง · ${num(nCols)} คอลัมน์ · ${num(nRows)} แถว (นับตอนสร้างหน้า) · เขียนเฉพาะฐาน CHR-Nexus เท่านั้น ERP .10 / StorePC / EDP_SYSTEM อ่านอย่างเดียว · ไม่มีข้อมูลจริงในตารางอยู่ในหน้านี้ มีแต่โครงสร้าง`;
 
@@ -498,6 +498,46 @@ function show() {
   $('.x', dr).focus();
 }
 const XBTN = '<button class="x" type="button" data-close aria-label="ปิด"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
+const MODS = D.m || [], MBY = Object.fromEntries(MODS.map(m => [m.n, m]));
+const MTY = {VIEW: 'VIEW', PROC: 'STORED PROCEDURE', FUNC: 'FUNCTION', TRIGGER: 'TRIGGER'};
+function modSql(m) {
+  const kw = {VIEW: 'VIEW', PROC: 'PROCEDURE', FUNC: 'FUNCTION', TRIGGER: 'TRIGGER'}[m.t] || 'VIEW';
+  const bakN = `${m.n.split('.')[1]}_def_${today}`;
+  return {
+    DEFINITION: m.def,
+    'SAFE CHANGE': `-- ============================================================================
+-- NN_Alter_${m.n.split('.')[1]}.sql : change ${MTY[m.t]} ${m.n} safely (CHR-Nexus only)
+--   1) keep the current definition  2) CREATE OR ALTER in a dry-run transaction  3) test  4) commit
+-- ============================================================================
+SET NOEXEC OFF; SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;
+GO
+IF DB_NAME() <> N'CHR-Nexus' BEGIN RAISERROR(N'Run on CHR-Nexus only - nothing was changed', 16, 1); SET NOEXEC ON; END
+GO
+-- 1) backup of the current definition (a text copy you can re-run to undo)
+SELECT OBJECT_DEFINITION(OBJECT_ID(N'${m.n}')) AS current_definition;   -- copy the result into NN_Alter_..._rollback.sql
+GO
+-- 2) paste the DEFINITION tab here, change CREATE -> CREATE OR ALTER, edit, then run.
+--    DDL is transactional: wrap it to test without keeping it.
+BEGIN TRAN;
+-- CREATE OR ALTER ${kw} ${m.n} ...   (one statement, its own batch - use EXEC(N'...') inside the transaction)
+${m.t === 'VIEW' ? `-- 3) test: SELECT TOP (20) * FROM ${m.n};` : m.t === 'TRIGGER' ? `-- 3) test: do one INSERT / UPDATE on ${m.on} inside this transaction and check the result` : `-- 3) test: EXEC ${m.n} ...;   (with real parameters)`}
+ROLLBACK;   -- change to COMMIT when the test result is right
+GO
+${m.t === 'TRIGGER' ? `-- Stop the trigger for a moment (bulk fix) and turn it back on:
+-- DISABLE TRIGGER ${m.n} ON ${m.on};
+-- ...fix...
+-- ENABLE TRIGGER ${m.n} ON ${m.on};
+` : ''}-- Who depends on it (check before renaming columns):
+SELECT OBJECT_SCHEMA_NAME(referencing_id) + '.' + OBJECT_NAME(referencing_id) AS used_by
+FROM sys.sql_expression_dependencies WHERE referenced_id = OBJECT_ID(N'${m.n}');`
+  };
+}
+function openMod(n) {
+  const m = MBY[n]; if (!m) return; clearTimeout(closeT); if (dr.hidden) lastFocus = document.activeElement;
+  cur = {mod: m}; tab = 'SQL'; sqlTab = 'INFO'; dr.style.cssText = cTone(m.sys);
+  dr.innerHTML = `<div class="dh"><div class="row"><div class="ic">${icon(m.sys)}</div><div style="flex:1"><h2 id="dtitle">${esc(m.n)}</h2><p>${esc(MTY[m.t] || m.t)} · ${esc(SYS[m.sys]?.name || '')}${m.desc ? ' · ' + esc(m.desc) : ''}</p></div>${XBTN}</div><div class="meta" style="padding-bottom:14px"><span class="chip">${esc(MTY[m.t] || m.t)}</span>${m.on ? `<span class="chip">ON ${esc(m.on)}</span>` : ''}${m.modified ? `<span class="chip">MODIFIED ${esc(m.modified)}</span>` : ''}${m.ext.length ? `<span class="chip">READS ${esc(m.ext.join(', '))}</span>` : ''}</div></div><div class="db" id="dbody"></div>`;
+  body(); show();
+}
 function openLib(no) {
   const x = LIB[no]; if (!x) return; clearTimeout(closeT); if (dr.hidden) lastFocus = document.activeElement;
   cur = {lib: x}; tab = 'SQL'; sqlTab = 'SCRIPT'; dr.style.cssText = cTone(x.sys);
@@ -532,6 +572,16 @@ function close() {
 }
 function body(col) {
   const t = cur, el = $('#dbody'); let h = '';
+  if (t.mod) {
+    const m = t.mod, q = modSql(m), tabs = ['INFO', 'DEFINITION', 'SAFE CHANGE'];
+    const link = r => BY[r] ? `<button data-open="${esc(r)}">${esc(r)}</button>` : MBY[r] ? `<button data-mod="${esc(r)}">${esc(r)}</button>` : `<code>${esc(r)}</code>`;
+    h = `<div class="sub" role="group" aria-label="Detail">${tabs.map(k => `<button type="button" aria-pressed="${k === sqlTab}" data-sql="${k}">${k}</button>`).join('')}</div>`;
+    if (sqlTab === 'INFO') h += `${m.desc ? `<div class="dsc"><b>ทำอะไร</b>${esc(m.desc)}</div>` : ''}${m.how ? `<div class="dsc"><b>ทำงานยังไง</b>${esc(m.how)}</div>` : ''}${m.params ? `<div class="dsc"><b>PARAMETERS</b>${esc(m.params)}</div>` : ''}${m.used ? `<div class="dsc"><b>ใช้ที่</b>${esc(m.used)}</div>` : ''}${m.care ? `<div class="gotcha">${WARN}<div>${esc(m.care)}</div></div>` : ''}
+      <h3 style="margin:16px 0 10px;font-size:14px;letter-spacing:.06em">อ่าน / ใช้ข้อมูลจาก</h3>${m.refs.length || m.ext.length ? `<div class="list">${[...m.refs, ...m.ext].map(r => `<div class="li">${link(r)}${m.ext.includes(r) ? '<span class="chip w">ฐานอื่น (อ่านอย่างเดียว)</span>' : ''}</div>`).join('')}</div>` : '<div class="empty">-</div>'}
+      <h3 style="margin:16px 0 10px;font-size:14px;letter-spacing:.06em">ถูกเรียกใช้โดย (ใน DB)</h3>${m.by.length ? `<div class="list">${m.by.map(r => `<div class="li">${link(r)}</div>`).join('')}</div>` : '<div class="empty">ไม่มี object อื่นใน DB เรียกใช้ (อาจถูกเรียกจากโค้ด API ดู "ใช้ที่")</div>'}`;
+    else h += `${sqlTab === 'SAFE CHANGE' ? `<div class="safe">${WARN}<div>ก่อนแก้: เก็บ definition เดิมไว้ (ขั้น 1) ทดสอบใน transaction แล้ว ROLLBACK ก่อน ถ้ามี object อื่น / โค้ดใช้อยู่ ห้ามเปลี่ยนชื่อคอลัมน์ที่ส่งออก${m.t === 'TRIGGER' ? ' · trigger ทำงานทุกครั้งที่เขียนตาราง ' + esc(m.on) : ''}</div></div>` : ''}<div class="code">${codeBlock(q[sqlTab] || '')}</div>`;
+    el.innerHTML = `<div class="vin">${h}</div>`; el.scrollTop = 0; return;
+  }
   if (t.lib) {
     const x = t.lib, q = {SCRIPT: x.src, ROLLBACK: x.rb};
     h = `<div class="dsc"><b>ทำอะไร</b>${esc(x.what)}</div>${x.how ? `<div class="dsc"><b>ใช้ซ้ำยังไง</b>${esc(x.how)}</div>` : ''}
@@ -562,7 +612,8 @@ function body(col) {
     const out = t.fk.map(f => `<div class="li"><code>${esc(f[0])}</code> → <button data-open="${esc(f[1])}">${esc(f[1])}</button><span style="color:var(--soft)">.${esc(f[2])}</span></div>`).join('');
     const inn = t.inn.map(r => `<div class="li"><button data-open="${esc(r[0])}">${esc(r[0])}</button><span style="color:var(--soft)">.${esc(r[1])} → ${esc(r[2])}</span></div>`).join('');
     h = `<h3 style="margin:0 0 10px;font-size:14px;letter-spacing:.06em">ตารางนี้ชี้ไปที่ (FK ออก)</h3>${out ? `<div class="list">${out}</div>` : '<div class="empty">ไม่มี FK ออก (อาจเชื่อมกันด้วยโค้ดโดยไม่มี FK ดู NOTE ของคอลัมน์)</div>'}
-      <h3 style="margin:20px 0 10px;font-size:14px;letter-spacing:.06em">ตารางอื่นที่ชี้มาที่ตารางนี้ (FK เข้า)</h3>${inn ? `<div class="list">${inn}</div>` : '<div class="empty">ไม่มีตารางอื่นชี้มา</div>'}`;
+      <h3 style="margin:20px 0 10px;font-size:14px;letter-spacing:.06em">ตารางอื่นที่ชี้มาที่ตารางนี้ (FK เข้า)</h3>${inn ? `<div class="list">${inn}</div>` : '<div class="empty">ไม่มีตารางอื่นชี้มา</div>'}
+      <h3 style="margin:20px 0 10px;font-size:14px;letter-spacing:.06em">VIEW / PROCEDURE / TRIGGER ที่ใช้ตารางนี้</h3>${(() => { const k = t.s + '.' + t.n, ms = MODS.filter(m => m.on === k || m.refs.includes(k)); return ms.length ? `<div class="list">${ms.map(m => `<div class="li"><span class="chip">${esc(m.t)}</span><button data-mod="${esc(m.n)}">${esc(m.n)}</button></div>`).join('')}</div>` : '<div class="empty">ไม่มี</div>'; })()}`;
   } else if (tab === 'INDEXES') {
     h = t.idx.length ? `<div class="list">${t.idx.map(x => `<div class="li"><span class="chip ${x[1] ? 'pk' : ''}">${x[1] ? 'UNIQUE' : 'INDEX'}</span><code>${esc(x[0])}</code><span style="color:var(--soft)">(${esc(x[2])})</span>${x[3] ? `<span class="chip w">FILTER ${esc(x[3])}</span>` : ''}</div>`).join('')}</div>${t.idx.some(x => x[3]) ? `<div class="gotcha" style="margin-top:12px">${WARN}<div>มี filtered index: สคริปต์ที่เขียนตารางนี้ต้องมี <code>SET QUOTED_IDENTIFIER ON</code> ไม่งั้นจะ error Msg 1934</div></div>` : ''}` : '<div class="empty">ไม่มี index เพิ่มเติม (มีแค่ PK)</div>';
   } else if (tab === 'CHECKS') {
@@ -591,7 +642,8 @@ let SC = null;
 function goSys(k) { $('#sim').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); SC?.focus?.(k); }
 
 /* search */
-const idx = []; for (const t of T) { idx.push({k: t.s+'.'+t.n, t, txt: (t.s+'.'+t.n+' '+(t.desc||'')).toLowerCase()}); for (const c of t.cols) idx.push({k: t.s+'.'+t.n, t, c: c[0], txt: (c[0]+' '+(c[7]||'')).toLowerCase()}); }
+const idx = []; for (const m of (D.m || [])) idx.push({k: m.n, mod: m, t: {sys: m.sys, n: m.n}, txt: (m.n + ' ' + m.desc).toLowerCase()});
+for (const t of T) { idx.push({k: t.s+'.'+t.n, t, txt: (t.s+'.'+t.n+' '+(t.desc||'')).toLowerCase()}); for (const c of t.cols) idx.push({k: t.s+'.'+t.n, t, c: c[0], txt: (c[0]+' '+(c[7]||'')).toLowerCase()}); }
 const q = $('#q'), res = $('#res'); let hits = [], act = -1, deb;
 const mk = (s, w) => { const i = s.toLowerCase().indexOf(w); return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + w.length)) + '</mark>' + esc(s.slice(i + w.length)); };
 function search() {
@@ -613,7 +665,7 @@ q.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && !res.hidden && opts.length) { e.preventDefault(); pick(act < 0 ? 0 : act); }
   else if (e.key === 'Escape') { res.hidden = true; res.innerHTML = ''; hits = []; }
 });
-function pick(i) { const x = hits[i]; if (!x) return; res.hidden = true; open(x.k, x.c); }
+function pick(i) { const x = hits[i]; if (!x) return; res.hidden = true; x.mod ? openMod(x.k) : open(x.k, x.c); }
 
 /* events */
 document.addEventListener('click', e => {
@@ -622,6 +674,7 @@ document.addEventListener('click', e => {
   if (b.dataset.t) return open(b.dataset.t);
   if (b.dataset.bak) return openSys(b.dataset.bak);
   if (b.dataset.lib) return openLib(+b.dataset.lib);
+  if (b.dataset.mod) return openMod(b.dataset.mod);
   if (b.dataset.lk != null) { libKind = b.dataset.lk; libN = 24; return drawLib(); }
   if (b.dataset.sq) return openSys(b.dataset.sq, 'q');
   if (b.dataset.open) return open(b.dataset.open);
@@ -661,7 +714,7 @@ const links = $$('.nav a'); const spy = new IntersectionObserver(es => es.forEac
 ['overview', 'sim', 'scripts', 'howto', 'guide'].forEach(id => spy.observe(document.getElementById(id)));
 
 /* simulator */
-if (window.mountScene) { try { SC = mountScene($('#scene'), D, {onTable: k => open(k), onBackup: k => openSys(k), onQueries: k => openSys(k, 'q')}) || null; } catch (e) { console.error(e); $('#sim').hidden = true; } } else $('#sim').hidden = true;
+if (window.mountScene) { try { SC = mountScene($('#scene'), D, {onModule: n => openMod(n), onTable: k => open(k), onBackup: k => openSys(k), onQueries: k => openSys(k, 'q')}) || null; } catch (e) { console.error(e); $('#sim').hidden = true; } } else $('#sim').hidden = true;
 
 /* deep link */
 const fromHash = () => { const h = location.hash.slice(1); if (h.startsWith('t-')) { const t = T.find(x => slug(x) === h); if (t) open(t.s+'.'+t.n); } };

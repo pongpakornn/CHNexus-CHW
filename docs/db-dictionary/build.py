@@ -91,10 +91,27 @@ def main():
                         cols=[[c["n"], c["t"], c["nl"], c["id"], c["cp"], c["df"], c["pk"], notes.get(c["n"], "")] for c in t["cols"]],
                         fk=[[f["c"], f["ref"], f["rc"]] for f in t["fk"]], idx=[[x["n"], x["u"], x["cols"], x["flt"]] for x in t["idx"]],
                         chk=[[x["n"], x["d"]] for x in t["chk"]], trg=t["trg"]))
+    # programmable objects (views / procs / functions / triggers): modules.json from modules.sql (SELECT only)
+    TY = {"VIEW": "VIEW", "SQL_STORED_PROCEDURE": "PROC", "SQL_SCALAR_FUNCTION": "FUNC", "SQL_INLINE_TABLE_VALUED_FUNCTION": "FUNC", "SQL_TABLE_VALUED_FUNCTION": "FUNC", "SQL_TRIGGER": "TRIGGER"}
+    mods_p = HERE / "modules.json"
+    raw = json.loads(mods_p.read_text(encoding="utf-8")) if mods_p.exists() else []
+    tsys = {t["s"] + "." + t["n"]: t["sys"] for t in out}
+    mlist = []
+    for x in raw:
+        d = desc.get(x["n"]) or {}
+        refs = sorted({r["r"] for r in (x.get("refs") or [])})
+        guess = tsys.get(x.get("on") or "") or next((tsys[r] for r in refs if r in tsys), "MASTER")
+        mlist.append(dict(n=x["n"], t=TY.get(x["t"], x["t"]), sys=d.get("sys") if d.get("sys") in keys else guess, on=x.get("on"),
+                          refs=refs, ext=sorted({r["r"] for r in (x.get("ext") or [])}), created=x.get("created"), modified=x.get("modified"),
+                          desc=d.get("desc", ""), how=d.get("how", ""), used=d.get("used", ""), care=d.get("care", ""), params=d.get("params", ""),
+                          **{"def": mask(x.get("def") or "")}))
+    names = {o["n"] for o in mlist}
+    for mo in mlist: mo["by"] = sorted(o["n"] for o in mlist if mo["n"] in o["refs"])
+    for mo in mlist: mo["refs"] = [r for r in mo["refs"] if r in tsys or r in names]
     used = {t["sys"] for t in out}
     data = dict(gen=datetime.date.today().isoformat(),
                 sys=[dict(k=k, name=n, th=th, how=how, c=c, i=i) for k, n, th, how, c, i in SYSTEMS if k in used],
-                t=out, syn=m["syn"], mods=m["mods"], guide=guide, howto=howto, lib=lib)
+                t=out, syn=m["syn"], mods=m["mods"], guide=guide, howto=howto, lib=lib, m=mlist)
     js = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html = (HERE / "template.html").read_text(encoding="utf-8").replace("__DATA__", js).replace("__SCENE__", scene)
     (HERE / "index.html").write_text(html, encoding="utf-8", newline="\n")
