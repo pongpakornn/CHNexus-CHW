@@ -114,6 +114,15 @@ footer{padding:36px 0 60px;color:var(--soft);font-size:13.5px}
 .edge.t{top:63px;background:linear-gradient(var(--bg),color-mix(in srgb,var(--bg) 0%,transparent))}
 .edge.b{bottom:0;height:90px;background:linear-gradient(color-mix(in srgb,var(--bg) 0%,transparent),var(--bg))}
 .scene{position:relative;background:var(--sf);border:1px solid var(--line);border-radius:22px;box-shadow:var(--sh);overflow:hidden;min-height:320px}
+.libbar{display:grid;gap:4px}
+.lib{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+.lc{text-align:left;border:1px solid var(--line);background:var(--sf);border-radius:16px;padding:14px 16px;cursor:pointer;display:grid;gap:6px;transition:transform .45s var(--ease),box-shadow .45s var(--ease),border-color .25s}
+.lc:hover{transform:translateY(-3px);box-shadow:var(--shh);border-color:color-mix(in srgb,var(--c) 45%,var(--line))}
+.lc .top3{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lc b.no{font-family:"JetBrains Mono",monospace;color:var(--c)}
+.lc h3{margin:0;font-size:15px}
+.lc p{margin:0;color:var(--soft);font-size:13.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.kd{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c)}
 .sysbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .qlist{display:grid;gap:12px;margin-top:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))}
 .qcard{background:var(--sf);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px;align-content:start}
@@ -198,7 +207,7 @@ td.note{color:var(--ink);font-size:13px;min-width:12em}
 <a class="skip" href="#main">ข้ามไปเนื้อหา</a>
 <header class="top"><div class="wrap">
   <div class="logo"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><ellipse cx="12" cy="5.5" rx="7" ry="2.8"/><path d="M5 5.5v13c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-13M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></svg></i>CHR-NEXUS DATABASE</div>
-  <nav class="nav" aria-label="Sections"><a href="#overview">OVERVIEW</a><a href="#sim">SIMULATOR</a><a href="#systems">SYSTEMS</a><a href="#howto">QUERY</a><a href="#guide">GUIDE</a></nav>
+  <nav class="nav" aria-label="Sections"><a href="#overview">OVERVIEW</a><a href="#sim">OFFICE</a><a href="#scripts">SCRIPTS</a><a href="#howto">QUERY</a><a href="#guide">GUIDE</a></nav>
 </div></header>
 <main id="main">
 <div class="hero" id="overview"><div class="wrap">
@@ -217,16 +226,16 @@ td.note{color:var(--ink);font-size:13px;min-width:12em}
 </div></div>
 
 <section id="sim"><div class="wrap">
-  <div class="sh rv"><div><h2>DATABASE OFFICE</h2><p>ภาพจำลองฐานข้อมูลทั้งก้อน: ห้อง = ระบบ, โต๊ะ / ตู้ = ตาราง (ยิ่งสูงยิ่งมีข้อมูลเยอะ), คนเดินถือข้อมูล = ความสัมพันธ์ (FK) ระหว่างระบบ กดห้องหรือโต๊ะเพื่อเปิดดูรายละเอียด</p></div></div>
+  <div class="sh rv"><div><h2>DATABASE OFFICE</h2><p>ห้อง = ระบบ · โต๊ะ / ตู้ = ตาราง (ยิ่งสูงยิ่งมีข้อมูลเยอะ) · คนเดินถือข้อมูล = ความสัมพันธ์ (FK) ระหว่างระบบ — กดที่ห้องเพื่อซูมเข้าไปดูคำอธิบายและรายการตาราง แล้วกดตารางเพื่อดูรายละเอียด</p></div></div>
   <div class="scene rv" id="scene"></div>
 </div></section>
 
-<section id="systems"><div class="wrap">
-  <div class="sh rv"><div><h2>ระบบทั้งหมด</h2><p>แต่ละการ์ด = กลุ่มตารางของหนึ่งระบบ แถบสีแสดงสัดส่วนจำนวนตาราง กดเพื่อเลื่อนไปดูตารางของระบบนั้น</p></div></div>
-  <div class="grid" id="sysgrid"></div>
+<section id="scripts"><div class="wrap">
+  <div class="sh rv"><div><h2>SCRIPT LIBRARY</h2><p>ทุกสคริปต์ที่เคยใช้เพิ่ม / แก้ / ล้างข้อมูลใน CHR-Nexus พร้อมคำอธิบายภาษาไทย เปิดดูแล้วคัดลอกไปใช้ซ้ำได้ (dry-run ก่อนเสมอ)</p></div></div>
+  <div class="libbar rv"><input class="flt" id="lq" type="search" placeholder="ค้นหาสคริปต์ เช่น STORE-WIP, Pallet, 149" aria-label="ค้นหาสคริปต์"><div class="sub" id="lk" role="group" aria-label="Script kind"></div></div>
+  <div class="lib" id="lib"></div>
+  <div style="text-align:center;margin-top:16px"><button class="btn gh" type="button" id="libmore" hidden>แสดงเพิ่ม</button></div>
 </div></section>
-
-<div id="sysd"></div>
 
 <section id="howto"><div class="wrap">
   <div class="sh rv"><div><h2>เรียนใช้ QUERY ทีละขั้น</h2><p>เริ่มจากอ่านข้อมูลอย่างเดียว แล้วค่อยไปถึงการสำรองและกู้คืน ทุกตัวอย่างใช้ชื่อตารางจริงของ CHR-Nexus</p></div></div>
@@ -285,18 +294,6 @@ $('#stats').innerHTML = [['TABLES', T.length], ['COLUMNS', nCols], ['SYSTEMS', D
 const bySys = k => T.filter(t => t.sys === k).sort((a, b) => (a.s+a.n).localeCompare(b.s+b.n));
 const H = D.howto || {};
 const maxT = Math.max(...D.sys.map(s => bySys(s.k).length));
-$('#sysgrid').innerHTML = D.sys.map((s, i) => { const ts = bySys(s.k), rows = ts.reduce((a, t) => a + t.rows, 0);
-  return `<button class="sc rv" style="${cTone(s.k)};--d:${Math.min(i % 4 * 60 + Math.floor(i / 4) * 40, 360)}ms" data-go="${s.k}" aria-label="${esc(s.name)}, ${ts.length} ตาราง">
-    <div class="ic">${icon(s.k)}</div><h3>${esc(s.name)}</h3><p>${esc(s.th)}</p>
-    <div class="bar" aria-hidden="true"><i style="--w:${(ts.length / maxT).toFixed(3)}"></i></div>
-    <div class="chips"><span class="chip">${ts.length} TABLES</span><span class="chip">${fmt(rows)} ROWS</span></div></button>`; }).join('');
-
-$('#sysd').innerHTML = D.sys.map(s => { const ts = bySys(s.k); if (!ts.length) return '';
-  return `<section class="sys" id="sys-${s.k.toLowerCase()}" style="${cTone(s.k)}"><div class="wrap">
-    <div class="syshead rv"><div class="ic">${icon(s.k, 30)}</div><div><h2>${esc(s.name)}</h2><p>${esc(s.th)}</p>${s.how ? `<p style="margin-top:6px;color:var(--ink);font-size:14.5px">${esc(s.how)}</p>` : ''}</div></div>
-    <div class="sysbar rv"><button class="btn" type="button" data-bak="${s.k}">BACKUP ทั้งระบบ (${ts.length} ตาราง)</button>${(H.bySys?.[s.k] || []).length ? `<button class="btn gh" type="button" data-sq="${s.k}">QUERY ที่ใช้บ่อย</button>` : ''}</div>
-    <div class="tg">${ts.map((t, i) => tcard(t, i)).join('')}</div></div></section>`; }).join('');
-
 function tcard(t, i) {
   const pk = t.cols.filter(c => c[6]).map(c => c[0]);
   return `<button class="tc rv" style="--d:${Math.min(i % 3 * 50 + Math.floor(i / 3) * 30, 300)}ms" data-t="${esc(t.s+'.'+t.n)}">
@@ -480,6 +477,19 @@ $('#lessons').innerHTML = (H.basics || []).map((x, i) => `<div class="qcard rv">
 $('#faq').innerHTML = (H.faq || []).map(x => `<details class="rv"><summary>${esc(x.q)}</summary><div class="in2">${x.d ? `<p style="margin:0;color:var(--soft);font-size:14px">${esc(x.d)}</p>` : ''}<div class="code">${codeBlock(x.sql)}</div></div></details>`).join('');
 if (!(H.basics || []).length) $('#howto').hidden = true;
 
+/* script library */
+const LIB = (D.lib || []).map((x, i) => (x.i = i, x)), KIND = {DATA: 'แก้ข้อมูล', FIX: 'แก้ไข / ล้าง', DROP: 'ลบ', ADD: 'เพิ่มโครงสร้าง', SYNC: 'ดึงจากระบบอื่น', SEED: 'ข้อมูลตั้งต้น'};
+let libKind = '', libN = 24;
+function libList() { const w = $('#lq').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return LIB.filter(x => (!libKind || x.kind === libKind) && w.every(v => (x.no + ' ' + x.file + ' ' + x.title + ' ' + x.what + ' ' + (x.tables || []).join(' ')).toLowerCase().includes(v))).sort((a, b) => b.i - a.i); }
+function drawLib() {
+  const all = libList(), xs = all.slice(0, libN);
+  $('#lk').innerHTML = [['', 'ALL'], ...Object.keys(KIND).filter(k => LIB.some(x => x.kind === k)).map(k => [k, k])].map(([k, l]) => `<button type="button" data-lk="${k}" aria-pressed="${k === libKind}">${l}${k ? '' : ' ' + LIB.length}</button>`).join('');
+  $('#lib').innerHTML = xs.map((x, i) => `<button class="lc rv in" type="button" data-lib="${x.i}" style="${cTone(x.sys)};--d:${Math.min(i % 12 * 40, 360)}ms"><div class="top3"><b class="no">#${x.no}</b><span class="chip ${x.kind === 'DATA' || x.kind === 'FIX' || x.kind === 'DROP' ? 'w' : ''}">${esc(x.kind)} · ${esc(KIND[x.kind] || '')}</span><span class="kd"></span><small style="color:var(--soft)">${esc(SYS[x.sys]?.name || '')}${x.date ? ' · ' + esc(x.date) : ''}</small></div><h3>${esc(x.title)}</h3><p>${esc(x.what)}</p></button>`).join('') || '<div class="empty">ไม่พบสคริปต์</div>';
+  $('#libmore').hidden = all.length <= libN;
+}
+if (LIB.length) { drawLib(); $('#lq').addEventListener('input', () => { libN = 24; drawLib(); }); $('#libmore').addEventListener('click', () => { libN += 24; drawLib(); }); } else $('#scripts').hidden = true;
+
 /* drawer */
 const dr = $('#dr'), dim = $('#dim'); let lastFocus = null, cur = null, tab = 'COLUMNS', sqlTab = 'SELECT';
 function show() {
@@ -488,6 +498,12 @@ function show() {
   $('.x', dr).focus();
 }
 const XBTN = '<button class="x" type="button" data-close aria-label="ปิด"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
+function openLib(no) {
+  const x = LIB[no]; if (!x) return; clearTimeout(closeT); if (dr.hidden) lastFocus = document.activeElement;
+  cur = {lib: x}; tab = 'SQL'; sqlTab = 'SCRIPT'; dr.style.cssText = cTone(x.sys);
+  dr.innerHTML = `<div class="dh"><div class="row"><div class="ic">${icon(x.sys)}</div><div style="flex:1"><h2 id="dtitle">#${x.no} ${esc(x.title)}</h2><p>${esc(x.file)}</p></div>${XBTN}</div><div class="meta" style="padding-bottom:14px"><span class="chip">${esc(x.kind)} · ${esc(KIND[x.kind] || '')}</span>${x.date ? `<span class="chip">${esc(x.date)}</span>` : ''}${(x.tables || []).slice(0, 4).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div></div><div class="db" id="dbody"></div>`;
+  body(); show();
+}
 function openSys(k, mode) {
   const s = SYS[k]; if (!s) return; clearTimeout(closeT); if (dr.hidden) lastFocus = document.activeElement;
   cur = {sysK: k, mode}; tab = 'SQL'; sqlTab = mode === 'q' ? 0 : 'BACKUP ALL'; dr.style.cssText = cTone(k);
@@ -516,6 +532,14 @@ function close() {
 }
 function body(col) {
   const t = cur, el = $('#dbody'); let h = '';
+  if (t.lib) {
+    const x = t.lib, q = {SCRIPT: x.src, ROLLBACK: x.rb};
+    h = `<div class="dsc"><b>ทำอะไร</b>${esc(x.what)}</div>${x.how ? `<div class="dsc"><b>ใช้ซ้ำยังไง</b>${esc(x.how)}</div>` : ''}
+      <div class="sub" role="group" aria-label="Script">${Object.keys(q).map(k => `<button type="button" aria-pressed="${k === sqlTab}" data-sql="${k}">${k}${q[k] == null ? ' (ไม่มี)' : ''}</button>`).join('')}</div>
+      <div class="safe">${WARN}<div>คัดลอกไปแก้ค่าให้ตรงงานใหม่ รัน dry-run (@Commit = 0) ดูจำนวนก่อนเสมอ ถ้าแก้ / ลบข้อมูลเดิม: BACKUP ก่อน และขออนุมัติก่อน</div></div>
+      ${q[sqlTab] ? `<div class="code">${codeBlock(q[sqlTab])}</div>` : `<div class="empty">${x[sqlTab === 'SCRIPT' ? 'big' : 'big_rb'] ? 'สคริปต์ยาวเกินไปที่จะแสดงในหน้านี้ เปิดไฟล์ใน repo: database/nexus/' + esc(sqlTab === 'SCRIPT' ? x.file : x.rollback) : 'ไม่มีไฟล์นี้'}</div>`}`;
+    el.innerHTML = `<div class="vin">${h}</div>`; el.scrollTop = 0; return;
+  }
   if (t.sysK) {
     if (t.mode === 'q') {
       h = (H.bySys?.[t.sysK] || []).map(x => `<div class="qcard" style="margin-bottom:12px"><h3>${esc(x.t)}</h3><div class="code">${codeBlock(x.sql)}</div></div>`).join('');
@@ -563,7 +587,8 @@ function body(col) {
   if (col) { const r = document.getElementById('col-' + col) || el.querySelector(`.cr[data-c="${CSS.escape(col.toLowerCase())}"]`); if (r) { r.scrollIntoView({block: 'center'}); r.classList.add('flash'); } }
   $$('.tab', dr).forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
 }
-function goSys(k) { document.getElementById('sys-' + k.toLowerCase())?.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); }
+let SC = null;
+function goSys(k) { $('#sim').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); SC?.focus?.(k); }
 
 /* search */
 const idx = []; for (const t of T) { idx.push({k: t.s+'.'+t.n, t, txt: (t.s+'.'+t.n+' '+(t.desc||'')).toLowerCase()}); for (const c of t.cols) idx.push({k: t.s+'.'+t.n, t, c: c[0], txt: (c[0]+' '+(c[7]||'')).toLowerCase()}); }
@@ -596,6 +621,8 @@ document.addEventListener('click', e => {
   if (b.dataset.go) return goSys(b.dataset.go);
   if (b.dataset.t) return open(b.dataset.t);
   if (b.dataset.bak) return openSys(b.dataset.bak);
+  if (b.dataset.lib) return openLib(+b.dataset.lib);
+  if (b.dataset.lk != null) { libKind = b.dataset.lk; libN = 24; return drawLib(); }
   if (b.dataset.sq) return openSys(b.dataset.sq, 'q');
   if (b.dataset.open) return open(b.dataset.open);
   if (b.dataset.h != null) return pick(+b.dataset.h);
@@ -631,10 +658,10 @@ const io = new IntersectionObserver(es => { let k = 0;
 }, {threshold: .1, rootMargin: '-60px 0px -4% 0px'});
 $$('.rv').forEach(el => io.observe(el));
 const links = $$('.nav a'); const spy = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + (e.target.id.startsWith('sys-') ? 'systems' : e.target.id))); }), {rootMargin: '-45% 0px -50% 0px'});
-['overview', 'sim', 'systems', 'howto', 'guide'].forEach(id => spy.observe(document.getElementById(id))); $$('.sys').forEach(s => spy.observe(s));
+['overview', 'sim', 'scripts', 'howto', 'guide'].forEach(id => spy.observe(document.getElementById(id)));
 
 /* simulator */
-if (window.mountScene) { try { mountScene($('#scene'), D, (k, tk) => tk ? open(tk) : goSys(k)); } catch (e) { console.error(e); $('#sim').hidden = true; } } else $('#sim').hidden = true;
+if (window.mountScene) { try { SC = mountScene($('#scene'), D, {onTable: k => open(k), onBackup: k => openSys(k), onQueries: k => openSys(k, 'q')}) || null; } catch (e) { console.error(e); $('#sim').hidden = true; } } else $('#sim').hidden = true;
 
 /* deep link */
 const fromHash = () => { const h = location.hash.slice(1); if (h.startsWith('t-')) { const t = T.find(x => slug(x) === h); if (t) open(t.s+'.'+t.n); } };

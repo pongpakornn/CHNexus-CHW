@@ -3,7 +3,7 @@
 #   2) or just rebuild from the committed meta.json:  py -3 build.py
 # Inputs: meta.json (structure, no row data) · desc/*.json (Thai descriptions per table) · guide.json · SYSTEMS below
 # Output: index.html (publish it to the artifact, see README.md)
-import json, sys, datetime, pathlib
+import json, sys, datetime, pathlib, re
 
 HERE = pathlib.Path(__file__).parent
 
@@ -27,6 +27,13 @@ SYSTEMS = [
     ("BOM", "BOM / ROUTING", "โครงสร้างสินค้า (BOM) และขั้นตอนการผลิตของแต่ละสินค้า", "", "#9333ea", '<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M12 12H5v5M12 12h7v5"/>'),
     ("LG", "LG DELIVERY SCHEDULE", "ไฟล์แผนส่งของลูกค้า LG ที่นำเข้า แยกเป็นรายการและช่องรายวัน", "", "#0369a1", '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>'),
 ]
+
+
+def mask(t):
+    """Hide server addresses / share paths / passwords before a script is published in the page."""
+    t = re.sub(r"(?i)\\\\[^\s'\"]+|//\d{1,3}(?:\.\d{1,3}){3}[^\s'\"]*", "<SHARE PATH>", t)
+    t = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "<SERVER>", t)
+    return re.sub(r"(?i)(password|pwd)\s*=\s*[^;'\"\s]+", r"\1=<HIDDEN>", t)
 
 
 def load_meta(arg):
@@ -61,6 +68,15 @@ def main():
     guide = json.loads((HERE / "guide.json").read_text(encoding="utf-8"))
     howto_p = HERE / "howto.json"
     howto = json.loads(howto_p.read_text(encoding="utf-8")) if howto_p.exists() else {}
+    lib, LIM = [], 40_000  # embed script text up to 40 KB, bigger ones are only linked
+    lib_p, sql_dir = HERE / "scripts.json", HERE.parent.parent / "database" / "nexus"
+    for x in (json.loads(lib_p.read_text(encoding="utf-8")) if lib_p.exists() else []):
+        for key, f in (("src", x.get("file")), ("rb", x.get("rollback"))):
+            fp = sql_dir / f if f else None
+            if fp and fp.exists():
+                if fp.stat().st_size <= LIM: x[key] = mask(fp.read_text(encoding="utf-8-sig", errors="replace"))
+                else: x["big" if key == "src" else "big_rb"] = True
+        lib.append(x)
     scene_p = HERE / "scene.js"
     scene = scene_p.read_text(encoding="utf-8").replace("</", "<\\/") if scene_p.exists() else ""
     keys = {s[0] for s in SYSTEMS}
@@ -78,7 +94,7 @@ def main():
     used = {t["sys"] for t in out}
     data = dict(gen=datetime.date.today().isoformat(),
                 sys=[dict(k=k, name=n, th=th, how=how, c=c, i=i) for k, n, th, how, c, i in SYSTEMS if k in used],
-                t=out, syn=m["syn"], mods=m["mods"], guide=guide, howto=howto)
+                t=out, syn=m["syn"], mods=m["mods"], guide=guide, howto=howto, lib=lib)
     js = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html = (HERE / "template.html").read_text(encoding="utf-8").replace("__DATA__", js).replace("__SCENE__", scene)
     (HERE / "index.html").write_text(html, encoding="utf-8", newline="\n")

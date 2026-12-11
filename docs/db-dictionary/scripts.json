@@ -1,0 +1,2496 @@
+[
+ {
+  "no": 1,
+  "file": "01_Create_CHR-Nexus.sql",
+  "rollback": null,
+  "date": "2026-10-22",
+  "kind": "SYNC",
+  "sys": "ADMIN",
+  "title": "สร้างฐาน CHR-Nexus จาก CIMS",
+  "what": "Backup ฐาน CIMS แบบ COPY_ONLY แล้ว Restore เป็นฐานใหม่ CHR-Nexus และเปลี่ยน schema CIMS เป็น Nexus ทั้งหมด (ตาราง View Procedure Trigger) โดยไม่แตะฐาน CIMS เดิม",
+  "how": "รันครั้งเดียวด้วยบัญชี sysadmin บนเครื่องหลัก แก้ชื่อฐานต้นทาง/ปลายทางและโฟลเดอร์ไฟล์ .mdf ก่อนรัน",
+  "tables": [
+   "Nexus.*"
+  ]
+ },
+ {
+  "no": 2,
+  "file": "02_Add_StockType.sql",
+  "rollback": null,
+  "date": "2026-10-24",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "เพิ่มประเภทคลัง (StockType)",
+  "what": "เพิ่มคอลัมน์ StockType ให้คลัง ใช้เลือกไอคอนคลังบนเว็บ (MATERIAL / PRODUCT / SPAREPART / COMPONENT / CONSUMABLE) และเติมค่าให้คลังที่ยังว่าง",
+  "how": "รันซ้ำได้ ถ้าจะเพิ่มประเภทใหม่ให้แก้รายการค่าและส่วนเติมค่าเริ่มต้น",
+  "tables": [
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 3,
+  "file": "03_Add_Support.sql",
+  "rollback": null,
+  "date": "2026-10-24",
+  "kind": "ADD",
+  "sys": "CHAT",
+  "title": "แชทแจ้ง Admin (Support)",
+  "what": "สร้างตารางเรื่องที่ผู้ใช้แจ้ง (ปัญหา / อัพเดท / ขอสิทธิ์) และข้อความในเรื่องนั้น สำหรับปุ่มหูฟังมุมขวาบน",
+  "how": "รันซ้ำได้ ใช้เป็นแบบสร้างตารางหัวเรื่อง + ข้อความ",
+  "tables": [
+   "Nexus.SupportThreads",
+   "Nexus.SupportMessages"
+  ]
+ },
+ {
+  "no": 4,
+  "file": "04_Add_Chat.sql",
+  "rollback": null,
+  "date": "2026-10-24",
+  "kind": "ADD",
+  "sys": "CHAT",
+  "title": "แชทระหว่างผู้ใช้",
+  "what": "สร้างตารางข้อความแชทหนึ่งต่อหนึ่ง เห็นเฉพาะข้อความที่ตัวเองส่งหรือได้รับ มีเวลาอ่านของผู้รับ",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.ChatMessages"
+  ]
+ },
+ {
+  "no": 5,
+  "file": "05_Chat_EditDelete.sql",
+  "rollback": null,
+  "date": "2026-10-24",
+  "kind": "ADD",
+  "sys": "CHAT",
+  "title": "แก้ไข/ลบข้อความแชท",
+  "what": "เพิ่มคอลัมน์เวลาแก้ไข/ลบข้อความ และคอลัมน์ซ่อนแชททั้งหมดเฉพาะฝั่งที่กดลบ",
+  "how": "รันซ้ำได้ (เพิ่มคอลัมน์เมื่อยังไม่มี)",
+  "tables": [
+   "Nexus.ChatMessages",
+   "Nexus.SupportMessages"
+  ]
+ },
+ {
+  "no": 6,
+  "file": "06_Chat_Attach_React.sql",
+  "rollback": null,
+  "date": "2026-10-24",
+  "kind": "ADD",
+  "sys": "CHAT",
+  "title": "แนบไฟล์/รูปและกดอีโมจิในแชท",
+  "what": "เพิ่มคอลัมน์ไฟล์แนบ (ชื่อ ที่เก็บ ขนาด ชนิด) และตารางอีโมจิตอบข้อความ คนละ 1 อีโมจิต่อข้อความ",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.ChatMessages",
+   "Nexus.SupportMessages",
+   "Nexus.ChatReactions"
+  ]
+ },
+ {
+  "no": 7,
+  "file": "07_Coil_Remark.sql",
+  "rollback": null,
+  "date": "2026-10-25",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "หมายเหตุของ Coil ลูก",
+  "what": "เพิ่มคอลัมน์ Remark ให้ Coil ลูกแต่ละม้วน พิมพ์ได้ในแถว Coil หน้า Store",
+  "how": "รันซ้ำได้ คอลัมน์ว่างได้ ไม่กระทบข้อมูลเดิม",
+  "tables": [
+   "Nexus.Coils"
+  ]
+ },
+ {
+  "no": 8,
+  "file": "08_Performance_Indexes.sql",
+  "rollback": null,
+  "date": "2026-10-26",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "เพิ่ม Index ความเร็ว",
+  "what": "สร้าง Index บน Parts (IsActive / IsShowInMaster) และ ForecastOrderImports ตามที่ SQL Server แนะนำ ไม่แก้ข้อมูล",
+  "how": "รันซ้ำได้ ใช้เป็นแบบเพิ่ม Index เมื่อหน้าไหนช้า",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.ForecastOrderImports"
+  ]
+ },
+ {
+  "no": 9,
+  "file": "09_ProductControl_FormFields.sql",
+  "rollback": null,
+  "date": "2026-10-27",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "ช่องกรอกลงทะเบียนสินค้าแยกตามคลัง",
+  "what": "เพิ่ม FormFields ในตั้งค่าคลัง และ WeightKG ในสินค้า พร้อมตั้งค่าเริ่มต้นตามคลัง (เฉพาะคลังที่ยังไม่เคยตั้ง)",
+  "how": "รันซ้ำได้ ไม่แก้ข้อมูลเดิม",
+  "tables": [
+   "Nexus.ProductControlSettings",
+   "Nexus.Parts"
+  ]
+ },
+ {
+  "no": 10,
+  "file": "10_BugLog.sql",
+  "rollback": null,
+  "date": "2026-10-27",
+  "kind": "ADD",
+  "sys": "ADMIN",
+  "title": "Bug Log",
+  "what": "สร้างตารางเก็บ error ของ API และหน้าเว็บ ข้อความซ้ำนับเพิ่ม (Hits) เก็บ 90 วัน",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.BugLogs"
+  ]
+ },
+ {
+  "no": 11,
+  "file": "11_User_LastSeen.sql",
+  "rollback": null,
+  "date": "2026-10-27",
+  "kind": "ADD",
+  "sys": "ADMIN",
+  "title": "สถานะ ONLINE ไม่ค้าง (LastSeenAt)",
+  "what": "เพิ่ม LastSeenAt ในผู้ใช้ ให้โปรแกรมส่ง heartbeat ถ้าเงียบเกิน 3 นาทีระบบตั้ง OFFLINE ให้เอง",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.Users"
+  ]
+ },
+ {
+  "no": 12,
+  "file": "12_Custom_Fields.sql",
+  "rollback": null,
+  "date": "2026-10-28",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "ช่องกรอกเพิ่มเอง (Custom Fields) ต่อคลัง",
+  "what": "สร้างตารางนิยามช่องที่ Admin เพิ่มเอง และค่าของช่องต่อสินค้า (คีย์ CF + FieldID)",
+  "how": "รันซ้ำได้ สร้างตารางใหม่อย่างเดียว",
+  "tables": [
+   "Nexus.PartFieldDefs",
+   "Nexus.PartFieldValues"
+  ]
+ },
+ {
+  "no": 13,
+  "file": "13_Custom_Field_Unit_Dropdown.sql",
+  "rollback": null,
+  "date": "2026-10-28",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "Custom Field: หน่วย + Dropdown",
+  "what": "เพิ่มหน่วยของช่องตัวเลข และชนิด DROPDOWN พร้อมตารางรายการตัวเลือก",
+  "how": "รันซ้ำได้ ต่อจากสคริปต์ 12",
+  "tables": [
+   "Nexus.PartFieldDefs",
+   "Nexus.PartFieldOptions"
+  ]
+ },
+ {
+  "no": 14,
+  "file": "14_Custom_Field_Suggest_Auto.sql",
+  "rollback": null,
+  "date": "2026-10-30",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "Custom Field: ช่วยกรอก/เติมอัตโนมัติ",
+  "what": "เพิ่ม Suggest (แสดงค่าที่เคยกรอก) และ AutoFrom (เติมค่าจากช่องต้นทาง เช่น SUPPLIER)",
+  "how": "รันซ้ำได้ ต่อจากสคริปต์ 13",
+  "tables": [
+   "Nexus.PartFieldDefs"
+  ]
+ },
+ {
+  "no": 15,
+  "file": "15_Custom_Field_Types_Units.sql",
+  "rollback": null,
+  "date": "2026-10-30",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "Custom Field: ชนิดข้อมูลและหน่วยสำเร็จรูป",
+  "what": "สร้างตารางชนิดสำเร็จรูป (เช่น WEIGHT = NUMBER + KG) และรายการหน่วย พร้อมใส่หน่วยเริ่มต้น",
+  "how": "รันซ้ำได้ ใส่หน่วยเริ่มต้นครั้งแรกเท่านั้น",
+  "tables": [
+   "Nexus.PartFieldTypes",
+   "Nexus.PartFieldUnits"
+  ]
+ },
+ {
+  "no": 16,
+  "file": "16_Qr_Separator.sql",
+  "rollback": null,
+  "date": "2026-11-02",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "ตัวคั่นช่องใน QR ตั้งเองต่อคลัง",
+  "what": "เพิ่มคอลัมน์ QrSep ตั้งตัวคั่นช่องใน QR รูปแบบที่ 2 ต่อคลัง ค่าว่างคือ | เหมือนเดิม",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.ProductControlSettings"
+  ]
+ },
+ {
+  "no": 17,
+  "file": "17_Scan_Qr_Suffix.sql",
+  "rollback": null,
+  "date": "2026-11-02",
+  "kind": "ADD",
+  "sys": "SCANNER",
+  "title": "ต่อท้าย QR ตอนสแกนรับเข้า",
+  "what": "เพิ่มสิทธิ์ต่อผู้ใช้+คลัง ให้ต่อท้าย QR ด้วยวันที่ ค่าจากช่องสินค้า และเลขรันนิ่ง พร้อมตารางเก็บเลขรัน",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.UserScanStocks",
+   "Nexus.ScanQrRunning"
+  ]
+ },
+ {
+  "no": 18,
+  "file": "18_Coil_Manage.sql",
+  "rollback": null,
+  "date": "2026-11-05",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "ประวัติ MANAGE STOCK ของคลัง Coil",
+  "what": "สร้างตารางเก็บประวัติเพิ่ม/แก้/โอน/ปรับยอด Coil ที่ทำผ่านปุ่ม MANAGE STOCK (ปุ่ม HISTORY)",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.CoilManageLog"
+  ]
+ },
+ {
+  "no": 19,
+  "file": "19_Min_Report.sql",
+  "rollback": null,
+  "date": "2026-11-05",
+  "kind": "ADD",
+  "sys": "MINREPORT",
+  "title": "MIN REPORT (แจ้งเตือนสินค้าค้างที่ MIN)",
+  "what": "สร้างตารางตั้งค่า คลังที่ใช้ ประวัติช่วงใต้ MIN และรายงานสาเหตุที่ผู้ใช้กรอก พร้อมค่าเริ่มต้น",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.MinReportSettings",
+   "Nexus.MinReportStocks",
+   "Nexus.MinWatch",
+   "Nexus.MinReports"
+  ]
+ },
+ {
+  "no": 20,
+  "file": "20_Storage_Layout.sql",
+  "rollback": null,
+  "date": "2026-11-06",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "LAYOUT SETUP ตำแหน่งจัดเก็บ",
+  "what": "สร้างประเภท/ชื่อตำแหน่งจัดเก็บ รูปแบบ QR ตำแหน่ง และสิทธิ์สแกนตำแหน่งก่อนรับเข้า",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.LayoutTypes",
+   "Nexus.LayoutLocations",
+   "Nexus.LayoutSettings",
+   "Nexus.UserScanStocks"
+  ]
+ },
+ {
+  "no": 21,
+  "file": "21_Min_Report_Sign.sql",
+  "rollback": null,
+  "date": "2026-11-06",
+  "kind": "ADD",
+  "sys": "MINREPORT",
+  "title": "MIN REPORT: รูปแบบแสดงผล + flow ลายเซ็น",
+  "what": "สร้างตารางรูปแบบแสดงสินค้าต่อคลัง flow ลายเซ็น 4 ช่อง (Prepared / Checked / Checked / Approved) และลายเซ็นที่ลงแล้ว",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.MinReportDisplay",
+   "Nexus.MinReportFlow",
+   "Nexus.MinReportSigns"
+  ]
+ },
+ {
+  "no": 22,
+  "file": "22_User_Password_Hash.sql",
+  "rollback": null,
+  "date": "2026-11-06",
+  "kind": "ADD",
+  "sys": "ADMIN",
+  "title": "รหัสผ่านแบบ Hash",
+  "what": "เพิ่มคอลัมน์ PasswordHash (PBKDF2-SHA256) ไม่แตะคอลัมน์ Password เดิม API สร้าง Hash ให้บัญชีเดิมเองเบื้องหลัง",
+  "how": "รันซ้ำได้ ล้างคอลัมน์ Password ได้เมื่อ CIMS เลิกใช้",
+  "tables": [
+   "Nexus.Users"
+  ]
+ },
+ {
+  "no": 23,
+  "file": "23_Min_Report_Reasons.sql",
+  "rollback": null,
+  "date": "2026-11-06",
+  "kind": "ADD",
+  "sys": "MINREPORT",
+  "title": "MIN REPORT: ตัวเลือกหมายเหตุ",
+  "what": "สร้างตารางปุ่มหมายเหตุที่เลือกตอนกด REPORT เรียงตาม SortNo พร้อมตัวเลือกเริ่มต้น",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.MinReportReasons"
+  ]
+ },
+ {
+  "no": 24,
+  "file": "24_Master_Data.sql",
+  "rollback": null,
+  "date": "2026-11-07",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "MASTER DATA: Customer / Supplier",
+  "what": "สร้างตารางลูกค้าและผู้ขายกลาง ข้อมูลตั้งต้นดึงจากรหัสที่มีใน Parts",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Master.Customers",
+   "Master.Suppliers"
+  ]
+ },
+ {
+  "no": 25,
+  "file": "25_System_Schemas.sql",
+  "rollback": null,
+  "date": "2026-11-07",
+  "kind": "ADD",
+  "sys": "ADMIN",
+  "title": "Schema ตามระบบ (synonym)",
+  "what": "สร้าง synonym CIMS.* และ Core.* ชี้ไปตารางเดิม Nexus.* เพื่อเรียกด้วยชื่อระบบได้โดยไม่ย้ายตารางจริง",
+  "how": "รันซ้ำได้ ย้ายตารางจริงภายหลังเมื่อโปรแกรมเก่าเลิกใช้",
+  "tables": [
+   "Master.*",
+   "CIMS.*",
+   "Core.*"
+  ]
+ },
+ {
+  "no": 26,
+  "file": "26_EDP_Planning.sql",
+  "rollback": null,
+  "date": "2026-11-09",
+  "kind": "ADD",
+  "sys": "EDP",
+  "title": "EDP PLANNING ย้ายมาอยู่ CHR-Nexus",
+  "what": "สร้าง schema EDP (รอบ หัวแผน การ์ด log แม่แบบ) และ view ชิ้นงาน คัดลอกข้อมูลจาก EDP_SYSTEM ครั้งเดียวแบบอ่านอย่างเดียว",
+  "how": "รันซ้ำได้ ถ้ามีตารางชื่อเก่าให้รัน 27 ก่อน",
+  "tables": [
+   "EDP.Rounds",
+   "EDP.PlanHeaders",
+   "EDP.PlanCards",
+   "EDP.PlanEditLogs",
+   "EDP.PlanTimeFixLogs",
+   "EDP.PlanTemplates",
+   "EDP.PlanTemplateCards"
+  ]
+ },
+ {
+  "no": 27,
+  "file": "27_EDP_Rename.sql",
+  "rollback": null,
+  "date": "2026-11-09",
+  "kind": "DATA",
+  "sys": "EDP",
+  "title": "เปลี่ยนชื่อตาราง EDP",
+  "what": "เปลี่ยนชื่อตาราง EDP ด้วย sp_rename ให้บอกว่าเก็บอะไร (ข้อมูลไม่หาย) สำหรับฐานที่รัน 26 รุ่นแรก",
+  "how": "รันซ้ำได้ แล้วรัน 26 อีกครั้งเพื่อสร้าง view ชื่อใหม่",
+  "tables": [
+   "EDP.Rounds",
+   "EDP.PlanHeaders",
+   "EDP.PlanCards"
+  ]
+ },
+ {
+  "no": 28,
+  "file": "28_EDP_Swap_Undo.sql",
+  "rollback": null,
+  "date": "2026-11-09",
+  "kind": "ADD",
+  "sys": "EDP",
+  "title": "เก็บค่าเดิมตอนลากสลับการ์ด (UNDO SWAP)",
+  "what": "เพิ่มคอลัมน์ใน log แก้เวลา เก็บเวลาเดิม/ใหม่และ BatchID ให้ย้อนกลับด้วยปุ่ม UNDO SWAP ได้",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "EDP.PlanTimeFixLogs"
+  ]
+ },
+ {
+  "no": 29,
+  "file": "29_EDP_Alert.sql",
+  "rollback": null,
+  "date": "2026-11-09",
+  "kind": "ADD",
+  "sys": "EDP",
+  "title": "EDP ALERT",
+  "what": "สร้างตารางตั้งค่าแจ้งเตือนการ์ดเลยเวลาที่ยังไม่ MARK SUCCESS (1 แถวทั้งระบบ)",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "EDP.AlertSettings"
+  ]
+ },
+ {
+  "no": 30,
+  "file": "30_EDP_Sync_From_EDP_SYSTEM.sql",
+  "rollback": null,
+  "date": "2026-11-10",
+  "kind": "SYNC",
+  "sys": "EDP",
+  "title": "ปรับแผน EDP ให้ตรงกับ EDP_SYSTEM",
+  "what": "ดึงหัวแผน การ์ด และ log จากฐาน EDP_SYSTEM (อ่านอย่างเดียว) มาให้ตรงกันใน schema EDP ของ CHR-Nexus",
+  "how": "รันซ้ำได้ ถ้าไม่มีอะไรต่างจะไม่เปลี่ยน ตรวจผลก่อนบันทึก",
+  "tables": [
+   "EDP.PlanHeaders",
+   "EDP.PlanCards",
+   "EDP.PlanEditLogs"
+  ]
+ },
+ {
+  "no": 31,
+  "file": "31_StorePC_Sync_To_Nexus.sql",
+  "rollback": null,
+  "date": "2026-11-10",
+  "kind": "SYNC",
+  "sys": "STORE",
+  "title": "ปรับสต็อก STORE-PC ให้ตรง StorePC",
+  "what": "ดึง STOCK MAX MIN REMARK SHOW และ PACK SIZE จากฐาน StorePC (อ่านอย่างเดียว) มาไว้ใน CHR-Nexus เพื่อเตรียมย้ายระบบ ไม่ทับชื่อสินค้า",
+  "how": "รันซ้ำได้ ใช้เป็นแบบซิงค์จากฐานอื่นแบบ SELECT อย่างเดียว",
+  "tables": [
+   "Nexus.PartStocks",
+   "Nexus.Parts"
+  ]
+ },
+ {
+  "no": 32,
+  "file": "32_Min_Report_Alert_Users.sql",
+  "rollback": null,
+  "date": "2026-11-10",
+  "kind": "ADD",
+  "sys": "MINREPORT",
+  "title": "เลือกผู้รับแจ้งเตือน MIN REPORT รายคลัง",
+  "what": "เพิ่ม AlertUsers (UserID คั่นด้วย ,) ว่างคือทุกคนที่ดูคลังนั้นได้",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.MinReportStocks"
+  ]
+ },
+ {
+  "no": 33,
+  "file": "33_Production_Plan.sql",
+  "rollback": null,
+  "date": "2026-11-11",
+  "kind": "ADD",
+  "sys": "PP",
+  "title": "PRODUCTION PLAN (Capacity Planning)",
+  "what": "สร้าง schema ProductionPlan: เครื่องจักร ชั่วโมงต่อกะ ค่ากลางสูตร ตาราง Product ของเครื่อง และ Actual รายวัน แทน Excel PRESS 1",
+  "how": "รันซ้ำได้ ต้องรันก่อนสคริปต์ seed 34-36",
+  "tables": [
+   "ProductionPlan.Machines",
+   "ProductionPlan.ShiftHours",
+   "ProductionPlan.Settings",
+   "ProductionPlan.MachineParts",
+   "ProductionPlan.DailyActuals"
+  ]
+ },
+ {
+  "no": 34,
+  "file": "34_Production_Plan_Seed_PRESS1.sql",
+  "rollback": null,
+  "date": "2026-11-11",
+  "kind": "SEED",
+  "sys": "PP",
+  "title": "ข้อมูลตั้งต้น PRESS 1 จาก Excel",
+  "what": "นำเข้าเครื่อง 17 เครื่อง ค่า STD และตาราง Product ของแต่ละเครื่อง และเพิ่ม PART B ที่ยังไม่มีใน STORE-SUB",
+  "how": "รันซ้ำได้ ข้ามเมื่อมีเครื่อง PRESS1 แล้ว ใช้เป็นแบบ seed ไฟล์ Excel อื่น",
+  "tables": [
+   "ProductionPlan.Machines",
+   "ProductionPlan.MachineParts",
+   "Nexus.Parts"
+  ]
+ },
+ {
+  "no": 35,
+  "file": "35_Production_Plan_Seed_Depts.sql",
+  "rollback": null,
+  "date": "2026-11-11",
+  "kind": "SEED",
+  "sys": "PP",
+  "title": "ข้อมูลตั้งต้น PRESS 2 / ASSEMBLY / PIPE / PAINT",
+  "what": "นำเข้าเครื่อง ค่า STD และตาราง Product ของ 5 หน่วยงานจาก Excel Capacity เดือน ธ.ค. 26 และเพิ่ม PART A / PART B ที่ยังไม่มี",
+  "how": "รันซ้ำได้ ข้ามหน่วยงานที่มีเครื่องอยู่แล้ว",
+  "tables": [
+   "ProductionPlan.Machines",
+   "ProductionPlan.MachineParts",
+   "Nexus.Parts"
+  ]
+ },
+ {
+  "no": 36,
+  "file": "36_Production_Plan_Seed_QC.sql",
+  "rollback": null,
+  "date": "2026-11-11",
+  "kind": "SEED",
+  "sys": "PP",
+  "title": "ข้อมูลตั้งต้นหน่วยงาน QC",
+  "what": "นำเข้าสถานีตรวจ QC และตาราง Product จาก Excel QUALITY CAPACITY PLANNING ธ.ค. 2026",
+  "how": "รันซ้ำได้ ข้ามหน่วยงานที่มีเครื่องแล้ว",
+  "tables": [
+   "ProductionPlan.Machines",
+   "ProductionPlan.MachineParts",
+   "Nexus.Parts"
+  ]
+ },
+ {
+  "no": 37,
+  "file": "37_Chemical_Control.sql",
+  "rollback": null,
+  "date": "2026-11-11",
+  "kind": "ADD",
+  "sys": "CHEM",
+  "title": "CHEMICAL CONTROL (น้ำยาเคมี ED Paint)",
+  "what": "สร้าง schema ChemControl: พารามิเตอร์ ผลตรวจวัดต่อกะ บันทึกการแก้ไข ใบตรวจ และ flow ลายเซ็น แทน Excel ใบตรวจสอบค่าน้ำยา",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "ChemControl.Parameters",
+   "ChemControl.Readings",
+   "ChemControl.Actions",
+   "ChemControl.Sheets",
+   "ChemControl.SignFlow",
+   "ChemControl.Signs"
+  ]
+ },
+ {
+  "no": 38,
+  "file": "38_Production_Plan_Workload.sql",
+  "rollback": null,
+  "date": "2026-11-11",
+  "kind": "ADD",
+  "sys": "PP",
+  "title": "WORKLOAD อัตรากำลังคนรายเดือน",
+  "what": "สร้างตารางจำนวนคนจริงต่อเดือนต่อหน่วยงาน (Direct / Ind1 / Ind2) แทนชีท ManPower",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "ProductionPlan.WorkloadHeads"
+  ]
+ },
+ {
+  "no": 39,
+  "file": "39_Layout_3D_Index.sql",
+  "rollback": null,
+  "date": "2026-11-11",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "Index สำหรับหน้า Layout 3D",
+  "what": "เพิ่ม Index ให้หา \"รายการล่าสุดของแต่ละม้วน\" ใน CoilMoves เร็วขึ้น ไม่มีตารางใหม่",
+  "how": "รันซ้ำได้ ไม่รันก็ใช้งานได้แต่ช้าลงเมื่อประวัติเยอะ",
+  "tables": [
+   "Nexus.Coils",
+   "Nexus.CoilMoves",
+   "Nexus.ScanTransactions"
+  ]
+ },
+ {
+  "no": 39,
+  "file": "39_Production_Plan_Pcs_Override_Forecast_Summary.sql",
+  "rollback": null,
+  "date": "2026-11-11",
+  "kind": "ADD",
+  "sys": "PP",
+  "title": "PCS กำหนดเองรายเดือน + Forecast Summary + วันทำงานบริษัท",
+  "what": "สร้างตาราง PCS override รายเดือนต่อแถว Product ตาราง Forecast Summary (DIFF 2 / DIFF 3) และใส่วันทำงานบริษัท ต.ค. 26 / ม.ค. 27",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "ProductionPlan.PcsOverrides",
+   "Nexus.ForecastSummary"
+  ]
+ },
+ {
+  "no": 40,
+  "file": "40_EDP_Alert_Sound_Users.sql",
+  "rollback": null,
+  "date": "2026-11-12",
+  "kind": "ADD",
+  "sys": "EDP",
+  "title": "EDP ALERT: เสียงและผู้รับแจ้งเตือน",
+  "what": "เพิ่มคอลัมน์ผู้รับ ชนิดเสียง ความดัง ข้อความไทย/พม่า และตารางไฟล์เสียงที่อัพโหลดเอง",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "EDP.AlertSettings",
+   "EDP.AlertVoices"
+  ]
+ },
+ {
+  "no": 41,
+  "file": "41_Production_Plan_Workload_Excel.sql",
+  "rollback": null,
+  "date": "2026-11-12",
+  "kind": "ADD",
+  "sys": "PP",
+  "title": "WORKLOAD เทียบกับ Excel Work load",
+  "what": "สร้างตารางยอดอ้างอิงจากชีท ManPower และตารางเหตุผลที่ยอดตรง/ไม่ตรง",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "ProductionPlan.WorkloadRef",
+   "ProductionPlan.WorkloadNotes"
+  ]
+ },
+ {
+  "no": 42,
+  "file": "42_Production_Plan_Workload_Notes_Nov26.sql",
+  "rollback": null,
+  "date": "2026-11-12",
+  "kind": "SEED",
+  "sys": "PP",
+  "title": "เหตุผล Workload ตรง/ไม่ตรง (ไฟล์ พ.ย. 26)",
+  "what": "ใส่หมายเหตุเหตุผลที่ยอด Workload ต่างจากไฟล์ Excel พ.ย. 26 เฉพาะที่ยังไม่มี ไม่ทับที่แก้ไว้",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "ProductionPlan.WorkloadNotes"
+  ]
+ },
+ {
+  "no": 43,
+  "file": "43_User_Org_Options.sql",
+  "rollback": null,
+  "date": "2026-11-13",
+  "kind": "ADD",
+  "sys": "ADMIN",
+  "title": "ตัวเลือก Position / Division / Section / Unit ของผู้ใช้",
+  "what": "สร้างตารางตัวเลือก dropdown ของหน้า ADD USER / EDIT USER และดึงค่าที่ผู้ใช้มีอยู่แล้วมาเป็นตัวเลือก",
+  "how": "รันซ้ำได้ ไม่สร้างซ้ำ",
+  "tables": [
+   "Nexus.UserOrgOptions",
+   "Nexus.Users"
+  ]
+ },
+ {
+  "no": 44,
+  "file": "44_EDP_Daily_Template.sql",
+  "rollback": null,
+  "date": "2026-11-14",
+  "kind": "ADD",
+  "sys": "EDP",
+  "title": "แม่แบบประจำวันของ EDP",
+  "what": "เพิ่มคอลัมน์ IS_DAILY เลือกแม่แบบ 1 ตัวเป็นแม่แบบทั้งวัน 6 รอบ",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "EDP.PlanTemplates"
+  ]
+ },
+ {
+  "no": 45,
+  "file": "45_EDP_Store_FG.sql",
+  "rollback": null,
+  "date": "2026-11-14",
+  "kind": "DATA",
+  "sys": "EDP",
+  "title": "คลังชิ้นงาน EDP เปลี่ยนจาก STORE-PC เป็น STORE-FG",
+  "what": "แก้ view EDP.vw_Parts ให้หาคลังด้วยรหัส STORE-FG (ยังรับรหัสเดิม) เพื่อให้ชิ้นงาน EDP กลับมา",
+  "how": "รันแล้วรัน 30 ใหม่เพื่อผูกการ์ด ใช้เป็นแบบเมื่อรหัสคลังถูกเปลี่ยน",
+  "tables": [
+   "EDP.vw_Parts"
+  ]
+ },
+ {
+  "no": 46,
+  "file": "46_EDP_Daily_Skip.sql",
+  "rollback": null,
+  "date": "2026-11-14",
+  "kind": "ADD",
+  "sys": "EDP",
+  "title": "รอบที่ตั้งใจให้ว่าง (Daily Skip)",
+  "what": "สร้างตารางจำรอบที่ผู้วางแผนตั้งใจให้ว่าง จะไม่แสดงร่างจากแม่แบบประจำวันซ้ำ",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "EDP.PlanDailySkips"
+  ]
+ },
+ {
+  "no": 47,
+  "file": "47_Min_Tracking.sql",
+  "rollback": null,
+  "date": "2026-11-14",
+  "kind": "ADD",
+  "sys": "MINREPORT",
+  "title": "MIN TRACKING รายวัน",
+  "what": "สร้างตารางติดตามสินค้าใต้ MIN รายวัน และเพิ่ม ResolvedQty ใน MinWatch",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.MinWatchDays",
+   "Nexus.MinWatch"
+  ]
+ },
+ {
+  "no": 48,
+  "file": "48_EDP_Part_Stocks.sql",
+  "rollback": null,
+  "date": "2026-11-14",
+  "kind": "ADD",
+  "sys": "EDP",
+  "title": "ผูกคลังชิ้นงาน EDP ด้วย StockID",
+  "what": "สร้าง EDP.PartStocks ผูกคลัง FG (PART A) และ SUB (PART B) ด้วยเลข StockID เปลี่ยนรหัสคลังได้ไม่กระทบ EDP และตั้ง Min Report ของ STORE-SUB",
+  "how": "รันซ้ำได้ เพิ่มคลังอื่นได้โดยเพิ่มแถวใน PartStocks",
+  "tables": [
+   "EDP.PartStocks",
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 49,
+  "file": "49_EDP_Sync_Before_Cutoff.sql",
+  "rollback": null,
+  "date": "2026-11-16",
+  "kind": "SYNC",
+  "sys": "EDP",
+  "title": "ดึงแผน EDP เก่าก่อนวัน cutoff",
+  "what": "คัดลอกแผน EDP ก่อนวันที่ @cut จาก EDP_SYSTEM มาลง CHR-Nexus ไม่แตะแผนวันที่ตั้งแต่ @cut (ข้อมูลที่กรอกบนเว็บ)",
+  "how": "ตั้ง @cut และ @apply = 0 ดูจำนวนก่อน แล้วเปลี่ยนเป็น 1 รันอีกครั้ง",
+  "tables": [
+   "EDP.PlanHeaders",
+   "EDP.PlanCards",
+   "EDP.PlanEditLogs",
+   "EDP.PlanTimeFixLogs"
+  ]
+ },
+ {
+  "no": 49,
+  "file": "49_Min_Last_Move.sql",
+  "rollback": null,
+  "date": "2026-11-14",
+  "kind": "ADD",
+  "sys": "MINREPORT",
+  "title": "MIN REPORT: แจ้งซ้ำเมื่อไม่เคลื่อนไหว",
+  "what": "เพิ่ม LastMoveAt ใน MinWatch ให้รายการที่รายงานแล้วแจ้งซ้ำเมื่อไม่มีการเคลื่อนไหวครบ StuckDays วัน พร้อมค่าตั้งต้นจากยอดรายวัน",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.MinWatch",
+   "Nexus.MinWatchDays"
+  ]
+ },
+ {
+  "no": 50,
+  "file": "50_Production_Plan_History_2026.sql",
+  "rollback": null,
+  "date": "2026-11-14",
+  "kind": "SEED",
+  "sys": "PP",
+  "title": "ยอด Capacity ย้อนหลัง ม.ค.-พ.ย. 2026 จาก Excel",
+  "what": "นำเข้า M/C Actual รายวัน PCS รายเดือน และวันทำงานบริษัท ม.ค.-พ.ย. 2026 จาก Excel ของหน่วยงาน เพิ่มเครื่อง/Group ที่ขาด และ FromMonth/ToMonth ของแถว",
+  "how": "รันซ้ำได้ วันที่มีในระบบแล้วไม่แตะ ใช้เป็นแบบนำเข้าย้อนหลัง (มี path ไฟล์เครื่องหลักในหัวสคริปต์)",
+  "tables": [
+   "ProductionPlan.Machines",
+   "ProductionPlan.MachineParts",
+   "ProductionPlan.DailyActuals",
+   "ProductionPlan.PcsOverrides",
+   "ProductionPlan.MonthPlans"
+  ]
+ },
+ {
+  "no": 51,
+  "file": "51_EDP_Parts_Prefer_HG.sql",
+  "rollback": null,
+  "date": "2026-11-16",
+  "kind": "FIX",
+  "sys": "EDP",
+  "title": "EDP vw_Parts เลือกคลังที่มีค่า HG",
+  "what": "แก้ view ให้ชิ้นงานที่อยู่ทั้งสองคลัง EDP เลือกคลังที่มี PCS/HG หรือ HG QTY ก่อน (เดิมเลือกตามลำดับเสมอ ทำให้บางชิ้นไม่ขึ้น)",
+  "how": "มีขั้นตรวจก่อน (อ่านอย่างเดียว) แล้วค่อย ALTER VIEW รันซ้ำได้",
+  "tables": [
+   "EDP.vw_Parts",
+   "EDP.PartStocks"
+  ]
+ },
+ {
+  "no": 52,
+  "file": "52_Stock_Order.sql",
+  "rollback": null,
+  "date": "2026-11-16",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "ลำดับการแสดงคลัง",
+  "what": "ตั้ง SortNo ของคลังเป็น PANTA > MAT > FG > SUB > COMPONENT > SP > CONS ผูกด้วย StockID",
+  "how": "แก้รายการ (StockID, ลำดับ) ใน VALUES แล้วรัน หรือปรับที่หน้า SORT STOCKS",
+  "tables": [
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 53,
+  "file": "53_StoreSub_PartB_From_ERP.sql",
+  "rollback": null,
+  "date": "2026-11-16",
+  "kind": "SYNC",
+  "sys": "STORE",
+  "title": "PART B ของ STORE-SUB จาก ERP",
+  "what": "คัดลอกสินค้า PART B (3,792 แถว) จาก ERP แบบ SELECT มาใส่ STORE-SUB: เพิ่มตัวใหม่แบบซ่อน แก้ฟิลด์ตัวเดิม และเปลี่ยน unique key เป็น (PartCode, PartA, PartB)",
+  "how": "@apply = 0 ดู dry-run ก่อน แล้วเป็น 1 เพื่อบันทึก",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.PartStocks"
+  ]
+ },
+ {
+  "no": 54,
+  "file": "54_Mat_Panta_From_ERP.sql",
+  "rollback": null,
+  "date": "2026-11-17",
+  "kind": "SYNC",
+  "sys": "STORE",
+  "title": "สินค้า STORE-MAT / STORE-PANTA จาก ERP",
+  "what": "คัดลอกสินค้า 4C / 4L และ Master Coil คงคลังจาก ERP แบบอ่านอย่างเดียว เพิ่มสินค้าใหม่ ทำให้ตัวเดิมแสดงในคลัง ไม่เปลี่ยนจำนวน MAX/MIN",
+  "how": "@apply = 0 dry-run ก่อน",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.PartStocks",
+   "Nexus.Coils"
+  ]
+ },
+ {
+  "no": 56,
+  "file": "56_Stock_SupplierImport.sql",
+  "rollback": null,
+  "date": "2026-11-17",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "เมนู IMPORT PENTA STOCK ต่อคลัง",
+  "what": "เพิ่ม InSupplierImport เปิดเมนูตรวจไฟล์ Supplier ให้ STORE-MAT และ STORE-PANTA",
+  "how": "รันซ้ำได้ ถอนด้วย ALTER TABLE DROP COLUMN",
+  "tables": [
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 57,
+  "file": "57_Stock_ShowManage.sql",
+  "rollback": null,
+  "date": "2026-11-17",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "ซ่อน/แสดงปุ่ม MANAGE STOCK ต่อคลัง",
+  "what": "เพิ่ม ShowManageStock (ค่าเริ่มต้น 1) สิทธิ์ยังเหมือนเดิม",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 58,
+  "file": "58_PR_Department_Users.sql",
+  "rollback": "58_PR_Department_Users_rollback.sql",
+  "date": "2026-11-17",
+  "kind": "ADD",
+  "sys": "PR",
+  "title": "แผนกของผู้ขอ PR อัตโนมัติ",
+  "what": "สร้างตารางผู้ใช้ต่อแผนก ปรับ trigger PR อัตโนมัติให้ใช้แผนกของผู้ขอ และย้าย PR เดิมของผู้ใช้ 33310 ไปแผนกจัดซื้อตามที่นนท์ขอ",
+  "how": "ไฟล์ rollback คืน trigger เดิม ถ้าจะย้ายผู้ใช้อื่นให้แก้ UserID/แผนก",
+  "tables": [
+   "Nexus.DepartmentUsers",
+   "Nexus.ScanTransactions"
+  ]
+ },
+ {
+  "no": 59,
+  "file": "59_EDP_Shift_Operator.sql",
+  "rollback": null,
+  "date": "2026-11-17",
+  "kind": "ADD",
+  "sys": "EDP",
+  "title": "ผู้เปิดกะ (OPERATOR) ของ EDP",
+  "what": "สร้างตารางเก็บรหัสพนักงานที่เริ่มแต่ละกะ DAY/NIGHT ของวันแผน",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "EDP.ShiftOperators"
+  ]
+ },
+ {
+  "no": 60,
+  "file": "60_Stock_PentaPicking.sql",
+  "rollback": null,
+  "date": "2026-11-17",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "QR PICK LIST ในเมนู IMPORT PENTA STOCK",
+  "what": "เพิ่ม PentaPicking เปิดการพิมพ์บัตร Pick List QR ให้ STORE-MAT และ STORE-PANTA",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 61,
+  "file": "61_PC_WorkOrderFollow.sql",
+  "rollback": null,
+  "date": "2026-11-17",
+  "kind": "ADD",
+  "sys": "PCWOF",
+  "title": "WORK ORDER FOLLOW v1",
+  "what": "สร้าง schema PC และตาราง Work Order Follow รายเดือนต่อลูกค้า (แผน ผลิต ส่ง รายวัน 1-31) รุ่นแรก",
+  "how": "ถูกแทนด้วย v2 (สคริปต์ 62)",
+  "tables": [
+   "PC.WoSheets",
+   "PC.WoEditors",
+   "PC.WoItems",
+   "PC.WoCells",
+   "PC.WoSigns"
+  ]
+ },
+ {
+  "no": 62,
+  "file": "62_PC_WorkOrderFollow_v2.sql",
+  "rollback": null,
+  "date": "2026-11-18",
+  "kind": "ADD",
+  "sys": "PCWOF",
+  "title": "WORK ORDER FOLLOW v2 (แผนต่อเจ้าของ+ลูกค้า)",
+  "what": "สร้างโมเดลใหม่ (WoPlans, WoMonths, Flows, WoApprovals) และทิ้งตาราง v1 เฉพาะเมื่อยังมี WoSheets ซึ่งเป็นข้อมูลทดสอบ",
+  "how": "รันซ้ำได้ (ตาราง v1 ถูกทิ้งเฉพาะครั้งแรก)",
+  "tables": [
+   "PC.WoPlans",
+   "PC.WoEditors",
+   "PC.WoItems",
+   "PC.WoMonths",
+   "PC.WoCells",
+   "PC.Flows",
+   "PC.WoApprovals"
+  ]
+ },
+ {
+  "no": 63,
+  "file": "63_PC_WoItems_Months.sql",
+  "rollback": null,
+  "date": "2026-11-18",
+  "kind": "ADD",
+  "sys": "PCWOF",
+  "title": "ช่วงเดือนที่ชิ้นงาน WOF ใช้",
+  "what": "เพิ่ม FromMonth / ToMonth ให้ชิ้นงานใน WOF แสดงเฉพาะเดือนที่อยู่ในช่วง",
+  "how": "รันหลัง 62 ถอนด้วย DROP COLUMN",
+  "tables": [
+   "PC.WoItems"
+  ]
+ },
+ {
+  "no": 65,
+  "file": "65_CoilMoves_Layout.sql",
+  "rollback": null,
+  "date": "2026-11-18",
+  "kind": "ADD",
+  "sys": "SCANNER",
+  "title": "MOVE LOCATION ของ Coil",
+  "what": "เพิ่มคอลัมน์ Layout ใน CoilMoves ให้ย้ายตำแหน่งจัดเก็บเป็นหนึ่งแถว Action = MOVE_LAYOUT",
+  "how": "รันซ้ำได้ ก่อนถอนต้องลบแถว MOVE_LAYOUT",
+  "tables": [
+   "Nexus.CoilMoves"
+  ]
+ },
+ {
+  "no": 66,
+  "file": "66_Parts_MainHidden.sql",
+  "rollback": "66_Parts_MainHidden_rollback.sql",
+  "date": "2026-11-18",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "ซ่อนใน Store แยกจากอยู่ใน STORE-MAT (MainHidden)",
+  "what": "แยกธง IsShowInMaster (อยู่ใน STORE-MAT) ออกจาก MainHidden (ซ่อนในตาราง Max-Min) และปรับ view ให้ใช้ธงใหม่ ข้อมูลเดิมไม่เปลี่ยน",
+  "how": "มี rollback คืน view เดิม",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.vw_StockMonitoring"
+  ]
+ },
+ {
+  "no": 67,
+  "file": "67_StorePC_Users_FG.sql",
+  "rollback": "67_StorePC_Users_FG_rollback.sql",
+  "date": "2026-11-18",
+  "kind": "DATA",
+  "sys": "ADMIN",
+  "title": "เพิ่มผู้ใช้ StorePC เข้า CHR-Nexus (สิทธิ์ STORE-FG)",
+  "what": "เพิ่มผู้ใช้จาก StorePC ที่ยังไม่มีใน Nexus.Users พร้อมสิทธิ์ Multi-Scanner + ดู Store + STORE-FG ไม่แตะผู้ใช้เดิม",
+  "how": "มี rollback ลบเฉพาะแถวที่สคริปต์เพิ่มไว้ (บันทึกไว้)",
+  "tables": [
+   "Nexus.Users",
+   "Nexus.Permissions"
+  ]
+ },
+ {
+  "no": 68,
+  "file": "68_Min_Reason_Groups.sql",
+  "rollback": "68_Min_Reason_Groups_rollback.sql",
+  "date": "2026-11-20",
+  "kind": "ADD",
+  "sys": "MINREPORT",
+  "title": "กลุ่มหมายเหตุ MIN REASON",
+  "what": "สร้างกลุ่มหมายเหตุที่แสดงเป็นปุ่มในกล่อง REPORT กำหนดคลังที่เห็นได้ และผูกหมายเหตุเดิมเข้ากลุ่ม CIMS",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Nexus.MinReasonGroups",
+   "Nexus.MinReportReasons"
+  ]
+ },
+ {
+  "no": 69,
+  "file": "69_Min_Watch_Restart.sql",
+  "rollback": null,
+  "date": "2026-11-20",
+  "kind": "FIX",
+  "sys": "MINREPORT",
+  "title": "รีสตาร์ท Min Watch (ล้างแถวทดสอบ)",
+  "what": "ปิดแถวทดสอบที่แจ้งเตือนผิดคลัง และล้างยอดรายวันของช่วงที่ยังเปิด เพื่อให้คำนวณใหม่ตามหน่วย MAX/MIN ของคลัง",
+  "how": "รันเมื่อเปลี่ยนหน่วยการเทียบ MAX/MIN ของคลัง",
+  "tables": [
+   "Nexus.MinWatch",
+   "Nexus.MinWatchDays"
+  ]
+ },
+ {
+  "no": 70,
+  "file": "70_Store_Group_Material.sql",
+  "rollback": "70_Store_Group_Material_rollback.sql",
+  "date": "2026-11-23",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "Store จัดกลุ่มตาม MATERIAL ได้",
+  "what": "แก้ view vw_StockMonitoring ให้จัดกลุ่มตามเกรดเหล็กได้ ตั้งต่อคลังที่ STOCK SETTING > GROUP BY ไม่มีข้อมูลเปลี่ยน",
+  "how": "มี rollback คืน view ของสคริปต์ 66",
+  "tables": [
+   "Nexus.vw_StockMonitoring"
+  ]
+ },
+ {
+  "no": 71,
+  "file": "71_Master_Machine_Mold_Breaks.sql",
+  "rollback": "71_Master_Machine_Mold_Breaks_rollback.sql",
+  "date": "2026-11-24",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "Machine / Mold / เวลาพักบริษัท",
+  "what": "สร้างตารางข้อมูลเครื่องจักร แม่พิมพ์ (ลูกค้า/บริษัท) และเวลาพักต่อกะ",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Master.Machines",
+   "Master.Molds",
+   "Master.CompanyBreaks"
+  ]
+ },
+ {
+  "no": 72,
+  "file": "72_Mfg_Kanban.sql",
+  "rollback": "72_Mfg_Kanban_rollback.sql",
+  "date": "2026-11-24",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "MANUFACTURING > KANBAN CONTROL",
+  "what": "สร้าง schema Kanban: Kanban + flow, ยอดสะสม, กฎ, ใบรับ, ใบสั่งผลิต, ขั้นตอน และการ์ด",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Kanban.Kanbans",
+   "Kanban.FlowSteps",
+   "Kanban.Rules",
+   "Kanban.Scans",
+   "Kanban.Orders",
+   "Kanban.OrderSteps",
+   "Kanban.Cards",
+   "Kanban.Receipts"
+  ]
+ },
+ {
+  "no": 73,
+  "file": "73_Mfg_Kanban_Part.sql",
+  "rollback": "73_Mfg_Kanban_Part_rollback.sql",
+  "date": "2026-11-24",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "ผูก Kanban กับสินค้า",
+  "what": "เพิ่ม PartID / PartA / PartNo ใน Kanban (ไม่มี FK เพื่อให้ Kanban อยู่ต่อเมื่อลบสินค้า)",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Kanban.Kanbans"
+  ]
+ },
+ {
+  "no": 74,
+  "file": "74_Master_Zones_Workstations.sql",
+  "rollback": "74_Master_Zones_Workstations_rollback.sql",
+  "date": "2026-11-24",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "Zone / Workstation / Line-side Store",
+  "what": "สร้างตารางที่เก็บ line-side โซนผลิต และสถานีงาน (ผูกเครื่องและจำนวนคนได้)",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Master.LineSideStores",
+   "Master.ProductionZones",
+   "Master.Workstations"
+  ]
+ },
+ {
+  "no": 75,
+  "file": "75_Mfg_Kanban_Formula.sql",
+  "rollback": "75_Mfg_Kanban_Formula_rollback.sql",
+  "date": "2026-11-24",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "สูตรคำนวณจำนวนการ์ด Kanban",
+  "what": "สร้างตารางสูตร CARDS = ROUND(QTY x (1+ALLOWANCE%) / PACKING) มีสูตรเริ่มต้น 1 แถว และ FormulaID ใน Kanban",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Kanban.Formulas",
+   "Kanban.Kanbans"
+  ]
+ },
+ {
+  "no": 76,
+  "file": "76_Master_Zones_From_MachineStd.sql",
+  "rollback": "76_Master_Zones_From_MachineStd_rollback.sql",
+  "date": "2026-11-26",
+  "kind": "SEED",
+  "sys": "MASTER",
+  "title": "Zone จาก MACHINE STD ของ Production Plan",
+  "what": "สร้างโซนละหนึ่งแถวต่อ DEPT+GROUP ของเครื่องที่ใช้งาน (เพิ่มอย่างเดียว) ภายหลังถูกแทนด้วย 82",
+  "how": "ลบด้วย rollback ได้ (CreatedBy = SCRIPT76)",
+  "tables": [
+   "Master.ProductionZones",
+   "ProductionPlan.Machines"
+  ]
+ },
+ {
+  "no": 77,
+  "file": "77_Steel_Form.sql",
+  "rollback": "77_Steel_Form_rollback.sql",
+  "date": "2026-11-27",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "ชนิดเหล็ก (SteelForm) ของ STORE-MAT/PANTA",
+  "what": "เพิ่ม SteelForm M=COIL S=SLIT C=SHEET เติมจากชื่อสินค้า (ขนาด TxWxL / TxWxC) เฉพาะที่ยังว่าง ใช้จัดกลุ่มตารางตามชนิด",
+  "how": "เติมเฉพาะแถวที่ยังเป็น NULL ปรับกฎที่ส่วน CASE ได้",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.vw_StockMonitoring"
+  ]
+ },
+ {
+  "no": 78,
+  "file": "78_Customers_Thai_From_ERP.sql",
+  "rollback": "78_Customers_Thai_From_ERP_rollback.sql",
+  "date": "2026-11-27",
+  "kind": "SYNC",
+  "sys": "MASTER",
+  "title": "ชื่อลูกค้า (ไทย) จาก ERP",
+  "what": "เพิ่ม CustomerNameThai และเติมชื่อจาก ERP (SELECT อย่างเดียว) เติมเฉพาะช่องว่าง ตัวที่มีแล้วเก็บไว้ ค่าเดิมสำรองใน Master.Customers_Bak78",
+  "how": "@fillExisting = 0 คือไม่แตะลูกค้าเดิม ตั้ง 1 เมื่อต้องการเติมชื่อให้ตัวเดิม",
+  "tables": [
+   "Master.Customers",
+   "Master.Customers_Bak78"
+  ]
+ },
+ {
+  "no": 79,
+  "file": "79_Product_Search_Words.sql",
+  "rollback": "79_Product_Search_Words_rollback.sql",
+  "date": "2026-11-27",
+  "kind": "FIX",
+  "sys": "MASTER",
+  "title": "ค้นหาสินค้าแบบหลายคำ",
+  "what": "แก้การค้นหา Product Control ให้แยกเป็นคำ (สูงสุด 6) แถวแสดงเมื่อทุกคำปรากฏในคอลัมน์ใดคอลัมน์หนึ่ง แก้ปัญหาชื่อที่มีเว้นวรรคซ้ำ",
+  "how": "รันซ้ำได้ มี rollback (เปลี่ยน view/ฟังก์ชันเท่านั้น)",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.PartFieldValues"
+  ]
+ },
+ {
+  "no": 80,
+  "file": "80_Components_From_ERP.sql",
+  "rollback": "80_Components_From_ERP_rollback.sql",
+  "date": "2026-11-27",
+  "kind": "SYNC",
+  "sys": "STORE",
+  "title": "Component (รหัส H%) จาก ERP",
+  "what": "คัดลอกรหัสชิ้นส่วน H% (919 แถว) จาก ERP เป็นสินค้าใหม่และผูก STORE-CPN แบบซ่อนทั้งหมด ผู้ใช้เลือก SHOW ตัวที่ใช้เอง",
+  "how": "รันซ้ำได้ ข้ามรหัสที่มีแล้ว",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.PartStocks"
+  ]
+ },
+ {
+  "no": 81,
+  "file": "81_Stock_Count_Unit.sql",
+  "rollback": "81_Stock_Count_Unit_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "ชื่อหน่วยนับ Coil (COIL / LOT / TAG)",
+  "what": "เพิ่ม CountUnit ต่อคลัง และตั้ง STORE-MAT / STORE-PANTA เป็น LOT เปลี่ยนแค่ชื่อที่แสดง ตัวเลขเหมือนเดิม",
+  "how": "ตั้งเฉพาะคลังที่ยังเป็น NULL ปรับรหัสคลังตามต้องการ",
+  "tables": [
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 82,
+  "file": "82_Zones_From_Workload.sql",
+  "rollback": "82_Zones_From_Workload_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "DATA",
+  "sys": "MASTER",
+  "title": "Zone = หน่วยงานของ Workload",
+  "what": "เพิ่ม Division / SortNo ใน Zone สร้าง 11 โซนตามแถว Workload และย้าย 61 โซนจากสคริปต์ 76 ไปเป็น Workstation ของโซนแผนก",
+  "how": "มี rollback และต้องรันหลัง 74/76",
+  "tables": [
+   "Master.ProductionZones",
+   "Master.Workstations"
+  ]
+ },
+ {
+  "no": 83,
+  "file": "83_Mat_Category_4C_Coil.sql",
+  "rollback": "83_Mat_Category_4C_Coil_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "STORE-MAT กลับเป็น 4C และทุกตัวเป็น COIL",
+  "what": "แก้ category ของสินค้าที่แสดงใน STORE-MAT เป็น 4C และตั้ง SteelForm = M ให้ทุกตัวของ MAT/PANTA เก็บค่าเดิมใน Nexus.Parts_Bak83",
+  "how": "มี rollback จากตารางสำรอง",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.Parts_Bak83"
+  ]
+ },
+ {
+  "no": 84,
+  "file": "84_Steel_Form_From_PickList.sql",
+  "rollback": "84_Steel_Form_From_PickList_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "SYNC",
+  "sys": "STORE",
+  "title": "ชนิดเหล็กจากประวัติเบิก (Pick List) ของ ERP",
+  "what": "ตั้ง SteelForm ของ MAT/PANTA จากประวัติเบิก ERP: หน่วย Sheet = SHEET, เบิกด้วย Number Coil = SLIT, Master Coil ล้วน = COIL",
+  "how": "รันซ้ำได้ ค่าเดิมสำรองใน Nexus.Parts_Bak84",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.Parts_Bak84"
+  ]
+ },
+ {
+  "no": 85,
+  "file": "85_Mat_Panta_Group_Category.sql",
+  "rollback": "85_Mat_Panta_Group_Category_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "STORE-MAT/PANTA จัดกลุ่มตาม CATEGORY",
+  "what": "เปลี่ยน GroupBy ของสองคลังจาก MATERIAL เป็น CATEGORY (4C / 4L)",
+  "how": "มี rollback",
+  "tables": [
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 86,
+  "file": "86_Stock_Coat.sql",
+  "rollback": "86_Stock_Coat_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "คลังใหม่ STORE-COAT",
+  "what": "สร้างคลัง Coated WIP คัดลอกตั้งค่า Barcode Format และ Product Control จาก STORE-SUB (ไม่คัดลอกสินค้า ยอด สิทธิ์)",
+  "how": "ใช้เป็นแบบสร้างคลังใหม่โดยคัดลอกจากคลังที่มีอยู่ ปรับรหัสคลังต้นแบบ/ปลายทาง",
+  "tables": [
+   "Nexus.Stocks",
+   "Nexus.StockBarcodeFormats",
+   "Nexus.ProductControlSettings"
+  ]
+ },
+ {
+  "no": 87,
+  "file": "87_Stock_Group.sql",
+  "rollback": "87_Stock_Group_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "กลุ่มของคลังในหน้า Store (StockGroup)",
+  "what": "เพิ่ม StockGroup (COATING / SIDELINE) และตั้ง STORE-COAT เป็น COATING",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 88,
+  "file": "88_Stock_Zinc_Share_Parts.sql",
+  "rollback": "88_Stock_Zinc_Share_Parts_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "Flow Coating ส่วนที่ 2: STORE-ZINC + แชร์สินค้า",
+  "what": "เพิ่ม SharePartsFrom (รับสินค้าจากคลังอื่นเข้าคลังนี้เมื่อสแกนรับ) และสร้างคลัง STORE-ZINC (Store หลัง Zinc) แบบเดียวกับ COAT",
+  "how": "รันซ้ำได้ ใช้เป็นแบบสร้างคลังปลายทางของ flow",
+  "tables": [
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 89,
+  "file": "89_Stock_Flow_To.sql",
+  "rollback": "89_Stock_Flow_To_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "Flow Coating ส่วนที่ 3: FlowTo",
+  "what": "เพิ่ม FlowTo (คลังถัดไปของ flow) แสดงสถานะ 1=อยู่ที่นี่ 2=ส่งแล้วยังไม่รับ 3=จบ และตั้ง COAT -> ZINC",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 90,
+  "file": "90_Wof_Auto.sql",
+  "rollback": "90_Wof_Auto_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "ADD",
+  "sys": "PCWOF",
+  "title": "WOF แถว AUTO (STOCK)",
+  "what": "ขยาย CHECK ให้ PC.WoCells รับ RowKey = ST (สต็อกจากการสแกนรับ FG รายวัน)",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "PC.WoCells"
+  ]
+ },
+ {
+  "no": 91,
+  "file": "91_Lg_Delivery_Schedule.sql",
+  "rollback": "91_Lg_Delivery_Schedule_rollback.sql",
+  "date": "2026-11-28",
+  "kind": "ADD",
+  "sys": "LG",
+  "title": "DELIVERY & LOGISTICS: Delivery Schedule",
+  "what": "สร้าง schema LG ตารางไฟล์นำเข้าและตารางแผนส่งรายวัน (PLAN/ACTL/BAL/STOCK) ต่อลูกค้า",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "LG.DsFiles",
+   "LG.DsRows"
+  ]
+ },
+ {
+  "no": 92,
+  "file": "92_Wof_Stock_Manual_MultiWo.sql",
+  "rollback": "92_Wof_Stock_Manual_MultiWo_rollback.sql",
+  "date": "2026-11-29",
+  "kind": "DATA",
+  "sys": "PCWOF",
+  "title": "WOF: Stock พิมพ์เอง + หลาย W/O ต่อเดือน",
+  "what": "เพิ่ม IsManual และ WoSeq สร้าง PK/FK ใหม่ และ backfill ช่อง ST จากการสแกนรับ STORE-FG (ลบแล้วสร้างใหม่ เฉพาะช่องที่ไม่ใช่พิมพ์เอง)",
+  "how": "รันตรวจจำนวนก่อน-หลังที่สคริปต์พิมพ์ มี rollback",
+  "tables": [
+   "PC.WoCells",
+   "PC.WoMonths",
+   "PC.WoApprovals"
+  ]
+ },
+ {
+  "no": 95,
+  "file": "95_Wof_Rampai_Nov_Plans.sql",
+  "rollback": "95_Wof_Rampai_Nov_Plans_rollback.sql",
+  "date": "2026-11-29",
+  "kind": "DATA",
+  "sys": "PCWOF",
+  "title": "จัดแผน WOF ให้ RAMPAI (พ.ย. 2026)",
+  "what": "ย้ายแผน WOF ที่ใช้งานของผู้ใช้ 2124 ให้เจ้าของ 01734 และสร้างแผนต่อลูกค้าที่มีการ์ด EDP ในเดือน พ.ย. 2026 บันทึกแถวที่สร้างลง PC.Wof95Log",
+  "how": "ใช้เป็นแบบย้ายเจ้าของแผน ปรับ UserID/เดือน รัน rollback เพื่อลบแถวที่สร้าง",
+  "tables": [
+   "PC.WoPlans",
+   "PC.WoItems",
+   "PC.Wof95Log"
+  ]
+ },
+ {
+  "no": 96,
+  "file": "96_Lg_Delivery_Items.sql",
+  "rollback": "96_Lg_Delivery_Items_rollback.sql",
+  "date": "2026-11-29",
+  "kind": "ADD",
+  "sys": "LG",
+  "title": "Delivery Schedule v2 (เลือกสินค้าเอง)",
+  "what": "สร้างตารางสินค้าที่ผู้ใช้เลือกต่อลูกค้า และตารางจำนวนรายวัน ย้ายข้อมูลทดสอบจาก v1 เก็บ v1 ไว้เป็นประวัตินำเข้า",
+  "how": "มี rollback (ข้อมูลที่แก้หลังรันจะหาย)",
+  "tables": [
+   "LG.DsItems",
+   "LG.DsCells",
+   "LG.DsRows"
+  ]
+ },
+ {
+  "no": 97,
+  "file": "97_Wof_Refresh_Auto_Nov.sql",
+  "rollback": null,
+  "date": "2026-11-29",
+  "kind": "FIX",
+  "sys": "PCWOF",
+  "title": "รีเฟรชแถว AUTO ของ WOF เดือน พ.ย. 2026",
+  "what": "คำนวณใหม่ ST (สแกนรับ STORE-FG) และ PROD_D/PROD_N (การ์ด EDP ที่ MARK แล้ว) ไม่แตะช่องพิมพ์เอง และ W/O ที่ส่ง/อนุมัติแล้ว",
+  "how": "@Commit = 0 dry-run ก่อน แก้เดือน/W/O ที่หัวสคริปต์",
+  "tables": [
+   "PC.WoCells",
+   "EDP.PlanCards",
+   "Nexus.ScanTransactions"
+  ]
+ },
+ {
+  "no": 98,
+  "file": "98_Delete_Suspect_Scans_Cons.sql",
+  "rollback": "98_Delete_Suspect_Scans_Cons_rollback.sql",
+  "date": "2026-11-30",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "ลบสแกนผิด 3 รายการของ LW33-03002 (STORE-CONS)",
+  "what": "ลบสแกนที่ยิงบาร์โค้ดลงช่องจำนวน (33,030,021 / 30,030,023 / 63,060,047) เฉพาะ TransactionID 1788-1790 สำรองไว้ก่อน",
+  "how": "เป็นแบบลบสแกนระบุ ID: แก้ ID/StockID แล้ว @Commit = 0 ตรวจก่อน",
+  "tables": [
+   "Nexus.ScanTransactions",
+   "Nexus.ScanTransactions_Deleted98"
+  ]
+ },
+ {
+  "no": 99,
+  "file": "99_Steel_Form_From_ERP.sql",
+  "rollback": "99_Steel_Form_From_ERP_rollback.sql",
+  "date": "2026-11-30",
+  "kind": "SYNC",
+  "sys": "STORE",
+  "title": "ชนิดเหล็กจากกลุ่มสินค้า ERP (FPDCOLOR)",
+  "what": "ตั้ง SteelForm จากกลุ่มสินค้า ERP: COIL->M SLIT->S SHEET->C เปลี่ยน 97 จาก 653 แถว เฉพาะแถวที่ยังเท่าค่าที่เห็น (ไม่ทับที่แก้มือ)",
+  "how": "@Commit = 0 dry-run ค่าเดิมสำรองใน Nexus.Parts_Bak99",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.Parts_Bak99"
+  ]
+ },
+ {
+  "no": 100,
+  "file": "100_Min_Reasons_From_OEE.sql",
+  "rollback": "100_Min_Reasons_From_OEE_rollback.sql",
+  "date": "2026-11-30",
+  "kind": "SEED",
+  "sys": "MINREPORT",
+  "title": "หมายเหตุ MIN เพิ่มจาก OEE downtime",
+  "what": "เพิ่มเหตุผลประเภท \"รอ/ติด\" จากไฟล์ OEE (รอชิ้นงาน พาเลท เครน เปลี่ยนแม่พิมพ์ รอเหล็ก/Coil เหล็กใช้ไม่ได้) เพิ่มอย่างเดียวและข้ามข้อความที่มีแล้ว",
+  "how": "รันซ้ำได้ ใช้เป็นแบบเพิ่มเหตุผลเข้ากลุ่ม",
+  "tables": [
+   "Nexus.MinReportReasons",
+   "Nexus.MinReasonGroups"
+  ]
+ },
+ {
+  "no": 101,
+  "file": "101_Steel_Group_Unit.sql",
+  "rollback": "101_Steel_Group_Unit_rollback.sql",
+  "date": "2026-11-30",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "จัดกลุ่มเหล็กตามชนิด + คอลัมน์ UNIT",
+  "what": "เพิ่ม Parts.Unit เติมหน่วยจาก ERP (KG/TON/SHEET/PCS) เพิ่ม GROUP BY STEEL ใน view และเปลี่ยน GroupBy ของ MAT/PANTA เป็น STEEL สำรองค่าเดิมไว้",
+  "how": "มี rollback จาก Nexus.Stocks_Bak101",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.Stocks",
+   "Nexus.vw_StockMonitoring"
+  ]
+ },
+ {
+  "no": 102,
+  "file": "102_Store_Chain_Final_FG.sql",
+  "rollback": "102_Store_Chain_Final_FG_rollback.sql",
+  "date": "2026-11-30",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "Chain LINE-SIDE -> FINAL -> STORE FG",
+  "what": "เพิ่ม StoreType (LINESIDE / FINAL / FG) และ NextStoreID ใน LineSideStores ให้ต่อกันเป็นสาย",
+  "how": "รันซ้ำได้ ต้องรันหลัง 74",
+  "tables": [
+   "Master.LineSideStores"
+  ]
+ },
+ {
+  "no": 103,
+  "file": "103_Station_Store_Final_Cards.sql",
+  "rollback": "103_Station_Store_Final_Cards_rollback.sql",
+  "date": "2026-11-30",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "Workstation -> Line-side Store + FINAL และการ์ดคลัง",
+  "what": "เพิ่ม StoreID / FinalID ใน Workstations ขยายกลุ่มคลังเป็น COATING/SIDELINE/FINAL และสร้างการ์ดคลังของ line-side ที่มี (คัดจาก STORE-COAT)",
+  "how": "รันซ้ำได้ ภายหลังบางส่วนถูกล้างโดย 116",
+  "tables": [
+   "Master.Workstations",
+   "Nexus.Stocks",
+   "Nexus.StockBarcodeFormats"
+  ]
+ },
+ {
+  "no": 104,
+  "file": "104_Machines_From_Maintenance.sql",
+  "rollback": "104_Machines_From_Maintenance_rollback.sql",
+  "date": "2026-11-30",
+  "kind": "SYNC",
+  "sys": "MASTER",
+  "title": "Machine จากระบบ Maintenance",
+  "what": "คัดลอกเครื่อง 1,074 รายการจากฐาน CHR_Maintenance (SELECT อย่างเดียว) เพิ่มเฉพาะรหัสที่ยังไม่มีใน Master.Machines",
+  "how": "รันซ้ำได้ rollback ลบเฉพาะ CreatedBy = SCRIPT104",
+  "tables": [
+   "Master.Machines"
+  ]
+ },
+ {
+  "no": 105,
+  "file": "105_Kanban_Workstation.sql",
+  "rollback": "105_Kanban_Workstation_rollback.sql",
+  "date": "2026-11-30",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "KANBAN > WORKSTATION (หน้าจอสถานี)",
+  "what": "สร้างตารางสถานะโหมดของสถานี (IDLE/RUN/BREAK/REPAIR/CHANGEOVER) เวลาที่ใช้ต่อโหมด และการเคลื่อนการ์ด FG/NG",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Kanban.StationState",
+   "Kanban.WorkLogs",
+   "Kanban.CardMoves"
+  ]
+ },
+ {
+  "no": 106,
+  "file": "106_Mifc.sql",
+  "rollback": "106_Mifc_rollback.sql",
+  "date": "2026-12-01",
+  "kind": "ADD",
+  "sys": "MIFC",
+  "title": "MIFC (Material & Information Flow Chart)",
+  "what": "สร้าง schema Mifc: แผนภูมิ ประวัติการบันทึก และเครื่องมือ (สัญลักษณ์/เส้น)",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Mifc.Charts",
+   "Mifc.ChartHistories",
+   "Mifc.Tools"
+  ]
+ },
+ {
+  "no": 107,
+  "file": "107_Mifc_Customer.sql",
+  "rollback": "107_Mifc_Customer_rollback.sql",
+  "date": "2026-12-01",
+  "kind": "ADD",
+  "sys": "MIFC",
+  "title": "ลูกค้าของ MIFC chart",
+  "what": "เพิ่มคอลัมน์ Customer ใน Mifc.Charts",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Mifc.Charts"
+  ]
+ },
+ {
+  "no": 108,
+  "file": "108_Hide_Sub_No_MaxMin.sql",
+  "rollback": "108_Hide_Sub_No_MaxMin_rollback.sql",
+  "date": "2026-12-01",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "ซ่อนสินค้า STORE-SUB ที่ไม่มี MAX/MIN",
+  "what": "ตั้ง IsShow = 0 ให้สินค้า STORE-SUB ที่ MAX และ MIN เป็น 0 (409 แถว ยอด 0) ไม่ลบ การสแกนไม่เปลี่ยน สำรองใน Nexus.PartStocks_Bak108",
+  "how": "ปรับรหัสคลังและเงื่อนไขได้ มี rollback",
+  "tables": [
+   "Nexus.PartStocks",
+   "Nexus.PartStocks_Bak108"
+  ]
+ },
+ {
+  "no": 109,
+  "file": "109_Barcode_Format_FG_SUB.sql",
+  "rollback": "109_Barcode_Format_FG_SUB_rollback.sql",
+  "date": "2026-12-01",
+  "kind": "FIX",
+  "sys": "SCANNER",
+  "title": "คืน Barcode Format ของ FG และเพิ่มของ SUB",
+  "what": "คืนชื่อและตัวอย่างของ FormatID 2 กลับเป็น StoreFG ที่ถูกแก้ผิด แล้วเพิ่มรูปแบบ StoreSUB (QTY = ฟิลด์ 5 ขั้นต่ำ 7 ฟิลด์)",
+  "how": "ใช้เป็นแบบเพิ่ม Barcode Format คัดลอกจากรูปแบบเดิม",
+  "tables": [
+   "Nexus.BarcodeFormats"
+  ]
+ },
+ {
+  "no": 110,
+  "file": "110_StoreSUB_Match_PartB.sql",
+  "rollback": "110_StoreSUB_Match_PartB_rollback.sql",
+  "date": "2026-12-01",
+  "kind": "FIX",
+  "sys": "SCANNER",
+  "title": "StoreSUB จับคู่สินค้าด้วย PART B",
+  "what": "เปลี่ยน MatchBy ของรูปแบบ StoreSUB เป็น PARTB เพราะฉลาก SUB ใช้รหัส PART B",
+  "how": "มี rollback",
+  "tables": [
+   "Nexus.BarcodeFormats"
+  ]
+ },
+ {
+  "no": 111,
+  "file": "111_Remove_Dup_PartB_B229-00004.sql",
+  "rollback": "111_Remove_Dup_PartB_B229-00004_rollback.sql",
+  "date": "2026-12-01",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "ลบ PART B ซ้ำที่ไม่มีรูป (B229-00004)",
+  "what": "ลบแถวซ้ำ PartID 14919 (ไม่มีรูป ซ่อน ยอด 0 ไม่เคยสแกน) เก็บตัว 19558 สำรองไว้ใน _Bak111",
+  "how": "ใช้เป็นแบบลบสินค้าซ้ำ: เปลี่ยน PartID และตรวจว่าไม่มีตารางอื่นอ้างถึง",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.PartStocks"
+  ]
+ },
+ {
+  "no": 112,
+  "file": "112_StoreSUB_Show_Scanned.sql",
+  "rollback": "112_StoreSUB_Show_Scanned_rollback.sql",
+  "date": "2026-12-02",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "แสดงใน STORE-SUB ทุกตัวที่เคยสแกนรับเข้า",
+  "what": "ตั้ง IsShow 0 -> 1 ให้สินค้า STORE-SUB ที่มีสแกน IN ที่ไม่ถูกยกเลิก ไม่แตะ MAX/MIN/ยอด",
+  "how": "รันซ้ำได้ (จับตัวที่สแกนหลังด้วย) สำรองใน _Bak112",
+  "tables": [
+   "Nexus.PartStocks"
+  ]
+ },
+ {
+  "no": 113,
+  "file": "113_Wof_ProdSource.sql",
+  "rollback": "113_Wof_ProdSource_rollback.sql",
+  "date": "2026-12-02",
+  "kind": "ADD",
+  "sys": "PCWOF",
+  "title": "แหล่งข้อมูลผลิตต่อแผน WOF",
+  "what": "เพิ่ม ProdSource (EDP หรือ NONE) ใน WoPlans ค่าเริ่มต้น EDP แผนเดิมทำงานเหมือนเดิม",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "PC.WoPlans"
+  ]
+ },
+ {
+  "no": 114,
+  "file": "114_Plan_Dec_PartB_Show_Images.sql",
+  "rollback": "114_Plan_Dec_PartB_Show_Images_rollback.sql",
+  "date": "2026-12-02",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "Part B และรูปจากไฟล์ PLAN ธ.ค. 2026",
+  "what": "ตั้ง IsShow = 1 ให้ Part B ทุกตัวในไฟล์ PLAN ธ.ค. และตั้งชื่อไฟล์รูป (Part A / Part B) เฉพาะที่ยังว่าง",
+  "how": "@Commit = 0 dry-run ก่อน มี rollback จาก _Bak114",
+  "tables": [
+   "Nexus.PartStocks",
+   "Nexus.Parts"
+  ]
+ },
+ {
+  "no": 115,
+  "file": "115_Wof_Oraphan_Dec_Plans.sql",
+  "rollback": "115_Wof_Oraphan_Dec_Plans_rollback.sql",
+  "date": "2026-12-02",
+  "kind": "DATA",
+  "sys": "PCWOF",
+  "title": "แผน WOF ของ ORAPHAN ธ.ค. 2026",
+  "what": "สร้างแผน WOF ต่อลูกค้าสำหรับผู้ใช้ 01041 จากไฟล์ PLAN ธ.ค. (ProdSource = NONE, AUTO ปิด) บันทึกแถวที่สร้างใน PC.Wof115Log",
+  "how": "ใช้เป็นแบบสร้างแผนให้ผู้ใช้อื่น: เปลี่ยน UserID และไฟล์ต้นทาง",
+  "tables": [
+   "PC.WoPlans",
+   "PC.WoItems",
+   "PC.Wof115Log",
+   "Nexus.UserSettings"
+  ]
+ },
+ {
+  "no": 116,
+  "file": "116_Clear_Store_Sideline.sql",
+  "rollback": "116_Clear_Store_Sideline_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "DROP",
+  "sys": "STORE",
+  "title": "ล้าง Store Sideline และ FINAL",
+  "what": "สำรองแล้วลบการ์ดคลังว่างของกลุ่ม SIDELINE/FINAL (STORE-SL x4 + FINAL-EDP) หยุดถ้ามีสินค้า/สแกน/Coil; FINAL เป็นจุดแบบ workstation",
+  "how": "มี rollback จากตาราง _Bak116",
+  "tables": [
+   "Nexus.Stocks",
+   "Master.LineSideStores",
+   "Master.Workstations",
+   "Kanban.FlowSteps"
+  ]
+ },
+ {
+  "no": 117,
+  "file": "117_Kanban_Types.sql",
+  "rollback": "117_Kanban_Types_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "ประเภท Kanban (สั่งผลิต / สั่งเบิก)",
+  "what": "สร้างตาราง KanbanTypes (PRODUCTION / WITHDRAWAL) และ KanbanType ใน Kanban ค่าเริ่มต้น PRODUCTION",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Kanban.KanbanTypes",
+   "Kanban.Kanbans"
+  ]
+ },
+ {
+  "no": 119,
+  "file": "119_Part_Documents.sql",
+  "rollback": "119_Part_Documents_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "DOCUMENT CONTROL เอกสารต่อสินค้า",
+  "what": "สร้างตารางเอกสารผลิต (Q-POINT, WI_OP, WI_ABN, SKILL, PACKING) อัพโหลดซ้ำ = Version ใหม่ ตัวเก่า IsActive = 0",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.PartDocuments"
+  ]
+ },
+ {
+  "no": 120,
+  "file": "120_Station_Login_Box_Count.sql",
+  "rollback": "120_Station_Login_Box_Count_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "STATION LOGIN + นับกล่องต่อการ์ด",
+  "what": "สร้างบัญชีสถานี เซสชันพนักงานสแกนบัตร สถานะจุด และนับชิ้นต่อการ์ด+ขั้นตอน เพิ่ม Released ในการ์ด",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Kanban.StationAccounts",
+   "Kanban.StationSessions",
+   "Kanban.PointState",
+   "Kanban.CardStepPcs",
+   "Kanban.Cards"
+  ]
+ },
+ {
+  "no": 121,
+  "file": "121_Employee_Card_Version.sql",
+  "rollback": "121_Employee_Card_Version_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "ADD",
+  "sys": "ADMIN",
+  "title": "เวอร์ชันบัตรพนักงาน",
+  "what": "สร้างตารางเวอร์ชันบัตรต่อผู้ใช้ บัตรหาย = CANCEL CARD แล้วออกใหม่ Version + 1",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.EmployeeCards"
+  ]
+ },
+ {
+  "no": 122,
+  "file": "122_Card_Assigned_Point.sql",
+  "rollback": "122_Card_Assigned_Point_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "หัวหน้าเลือกเครื่องของการ์ด",
+  "what": "เพิ่ม AssignedPoint / AssignedBy / AssignedAt ในการ์ด (NULL = จุดคงที่ของขั้นตอน)",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Kanban.Cards"
+  ]
+ },
+ {
+  "no": 123,
+  "file": "123_StoreSub_MaxMin_To_Box.sql",
+  "rollback": "123_StoreSub_MaxMin_To_Box_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "MAX/MIN ของ STORE-SUB จาก PCS เป็น BOX",
+  "what": "แก้ MAX/MIN/PackSize ของ 4 ตัวที่ถูกเก็บเป็น PCS ให้เป็น BOX (แบ่งลงตัว) เพื่อไม่ให้แดงตลอด",
+  "how": "ใช้เป็นแบบ: แก้รายการ Part และ @sub แล้วรัน สำรองใน _Bak123",
+  "tables": [
+   "Nexus.PartStocks",
+   "Nexus.PartStocks_Bak123"
+  ]
+ },
+ {
+  "no": 124,
+  "file": "124_Part_Documents_Seq.sql",
+  "rollback": "124_Part_Documents_Seq_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "หลายไฟล์ต่อชนิดเอกสาร",
+  "what": "เพิ่ม Seq ใน PartDocuments แถวเดิมเป็น 1 แต่ละไฟล์มี Version ของตัวเอง",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.PartDocuments"
+  ]
+ },
+ {
+  "no": 125,
+  "file": "125_Kanban_Clear_Test_Runs.sql",
+  "rollback": "125_Kanban_Clear_Test_Runs_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "FIX",
+  "sys": "KANBAN",
+  "title": "ล้างรันทดสอบ Kanban ก่อนทดสอบหน้างาน",
+  "what": "ลบข้อมูลรัน (ใบสั่ง การ์ด การเคลื่อน เวลา สถานี ใบรับ สแกน) เก็บข้อมูลหลักไว้ สำรองแต่ละตารางเป็น _Bak125",
+  "how": "มี rollback รันซ้ำจะลบรันใหม่อีกครั้ง (เก็บสำรองแรกไว้)",
+  "tables": [
+   "Kanban.Orders",
+   "Kanban.Cards",
+   "Kanban.CardMoves",
+   "Kanban.WorkLogs",
+   "Kanban.Scans",
+   "Kanban.Receipts"
+  ]
+ },
+ {
+  "no": 126,
+  "file": "126_Clear_Coat_Zinc_Scans.sql",
+  "rollback": "126_Clear_Coat_Zinc_Scans_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "ล้างสแกนทดสอบ STORE-COAT / STORE-ZINC",
+  "what": "ลบประวัติสแกนของสองคลังนี้ (ยอด PartStocks ไม่เปลี่ยน) สำรองใน ScanTransactions_Bak126",
+  "how": "ใช้เป็นแบบล้างสแกนทดสอบ: เปลี่ยนรหัสคลัง",
+  "tables": [
+   "Nexus.ScanTransactions",
+   "Nexus.ScanTransactions_Bak126"
+  ]
+ },
+ {
+  "no": 127,
+  "file": "127_Reset_Coat_Zinc_Test_Balance.sql",
+  "rollback": "127_Reset_Coat_Zinc_Test_Balance_rollback.sql",
+  "date": "2026-12-03",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "รีเซ็ตยอดทดสอบ COAT/ZINC เป็น 0",
+  "what": "ตั้ง Quantity / BoxQuantity ของสองคลังเป็น 0 (เฉพาะแถวที่ไม่ใช่ 0) MAX/MIN/REMARK/IsShow คงเดิม สำรองใน _Bak127",
+  "how": "ใช้ต่อจากสคริปต์ล้างสแกน",
+  "tables": [
+   "Nexus.PartStocks",
+   "Nexus.PartStocks_Bak127"
+  ]
+ },
+ {
+  "no": 128,
+  "file": "128_Kanban_Problem_Reasons.sql",
+  "rollback": "128_Kanban_Problem_Reasons_rollback.sql",
+  "date": "2026-12-04",
+  "kind": "SEED",
+  "sys": "KANBAN",
+  "title": "เหตุผลปัญหา/ดาวน์ไทม์ของหน้างาน",
+  "what": "สร้าง ProblemReasons จากไฟล์ OEE (8 กลุ่ม + รายละเอียด) และ ReasonID ใน CardMoves / WorkLogs / PointState",
+  "how": "รันซ้ำได้ เพิ่มเฉพาะเหตุผลที่ยังไม่มี",
+  "tables": [
+   "Kanban.ProblemReasons",
+   "Kanban.CardMoves",
+   "Kanban.WorkLogs",
+   "Kanban.PointState"
+  ]
+ },
+ {
+  "no": 129,
+  "file": "129_Kanban_Fg_Accum.sql",
+  "rollback": "129_Kanban_Fg_Accum_rollback.sql",
+  "date": "2026-12-04",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "สะสมยอด Kanban จากสแกน OUT STORE-FG",
+  "what": "เพิ่ม Source / ScanTransactionID ใน Scans และตาราง AccClears (ตัวคั่นเคลียร์ยอด) ยอดสะสม = Scans - Receipts - AccClears",
+  "how": "รันซ้ำได้ ไม่ backfill",
+  "tables": [
+   "Kanban.Scans",
+   "Kanban.AccClears"
+  ]
+ },
+ {
+  "no": 130,
+  "file": "130_Part_Stroke.sql",
+  "rollback": "130_Part_Stroke_rollback.sql",
+  "date": "2026-12-04",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "Stroke / StrokePcs ของสินค้า",
+  "what": "เพิ่มจำนวน stroke และชิ้นต่อ stroke ในข้อมูลสินค้า ให้ Production Planning อ่าน",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.Parts"
+  ]
+ },
+ {
+  "no": 131,
+  "file": "131_Stock_Manage_Menus_StoreOuts.sql",
+  "rollback": "131_Stock_Manage_Menus_StoreOuts_rollback.sql",
+  "date": "2026-12-04",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "เมนู MANAGE STOCK ต่อคลัง + คลัง STORE-OUTS",
+  "what": "เพิ่ม ManageMenus (เมนูที่แต่ละคลังใช้) และสร้างคลัง STORE-OUTS (Subcontract: IN=รอส่ง OUT=ส่งออก RETURN=พร้อมใช้) คัดลอกจาก STORE-COAT",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.Stocks",
+   "Nexus.StockBarcodeFormats",
+   "Nexus.ProductControlSettings"
+  ]
+ },
+ {
+  "no": 132,
+  "file": "132_Clear_Test_Runs_And_Outs_Scans.sql",
+  "rollback": "132_Clear_Test_Runs_And_Outs_Scans_rollback.sql",
+  "date": "2026-12-04",
+  "kind": "FIX",
+  "sys": "KANBAN",
+  "title": "ล้างข้อมูลทดสอบหน้างานอีกครั้ง (Kanban + OUTS)",
+  "what": "ลบข้อมูลรัน Kanban และสแกนทดสอบ COAT/ZINC/OUTS พร้อมตั้งยอดเป็น 0 สำรองเป็น _Bak132",
+  "how": "ครั้งเดียว: รันซ้ำจะหยุดเมื่อมีตารางสำรอง มี rollback",
+  "tables": [
+   "Kanban.Orders",
+   "Kanban.Cards",
+   "Nexus.ScanTransactions",
+   "Nexus.PartStocks"
+  ]
+ },
+ {
+  "no": 133,
+  "file": "133_Kanban_Dashboard_Indexes.sql",
+  "rollback": "133_Kanban_Dashboard_Indexes_rollback.sql",
+  "date": "2026-12-04",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "Index วันที่สำหรับ Dashboard MANUFACTURING",
+  "what": "เพิ่ม Index CreatedAt บน WorkLogs และ CardMoves",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Kanban.WorkLogs",
+   "Kanban.CardMoves"
+  ]
+ },
+ {
+  "no": 134,
+  "file": "134_Clear_Mfg_Test_Runs.sql",
+  "rollback": "134_Clear_Mfg_Test_Runs_rollback.sql",
+  "date": "2026-12-04",
+  "kind": "FIX",
+  "sys": "KANBAN",
+  "title": "ล้างรันทดสอบ MANUFACTURING อีกรอบ",
+  "what": "ลบข้อมูลรันทั้งหมด เหลือ Kanban Management ไว้ สำรองเป็น _Bak134",
+  "how": "ครั้งเดียว (หยุดถ้ามีตารางสำรอง) มี rollback",
+  "tables": [
+   "Kanban.Orders",
+   "Kanban.Cards",
+   "Kanban.CardMoves",
+   "Kanban.WorkLogs"
+  ]
+ },
+ {
+  "no": 135,
+  "file": "135_Kanban_Type_Setup.sql",
+  "rollback": "135_Kanban_Type_Setup_rollback.sql",
+  "date": "2026-12-04",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "Kanban ประเภท SETUP",
+  "what": "เพิ่มประเภท SETUP (สั่ง Setup เครื่องจักร) เวลาบนการ์ด SETUP นับเป็น CHANGEOVER และสแกน OUT FG ไม่เพิ่มยอด",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Kanban.KanbanTypes"
+  ]
+ },
+ {
+  "no": 136,
+  "file": "136_Problem_Reason_Kind.sql",
+  "rollback": "136_Problem_Reason_Kind_rollback.sql",
+  "date": "2026-12-06",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "ชนิดการใช้เหตุผลปัญหา (Kind)",
+  "what": "เพิ่ม Kind (NG / REPAIR / BREAK / CHANGEOVER / ALL) ใน ProblemReasons ค่าว่างคือ ALL",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Kanban.ProblemReasons"
+  ]
+ },
+ {
+  "no": 137,
+  "file": "137_Workload_Undo_Import_1206.sql",
+  "rollback": "137_Workload_Undo_Import_1206_rollback.sql",
+  "date": "2026-12-07",
+  "kind": "FIX",
+  "sys": "PP",
+  "title": "ย้อนการนำเข้า Work load Excel ของ 6 ธ.ค.",
+  "what": "ย้อนการนำเข้าไฟล์ผิด: คืนค่า 36 แถวที่ถูกทับ (จากสำเนาฐานทดสอบ) และลบ 11 แถวใหม่ เฉพาะแถวที่ยังติดเวลานำเข้านั้น สำรองใน _Bak137",
+  "how": "ใช้เป็นแบบย้อน import ผิด: เปลี่ยนเวลาประทับและแหล่งค่าเดิม",
+  "tables": [
+   "ProductionPlan.WorkloadRef",
+   "ProductionPlan.WorkloadRef_Bak137"
+  ]
+ },
+ {
+  "no": 138,
+  "file": "138_Bom_Routing.sql",
+  "rollback": "138_Bom_Routing_rollback.sql",
+  "date": "2026-12-06",
+  "kind": "ADD",
+  "sys": "BOM",
+  "title": "PRODUCT STRUCTURE (BOM) v1 + ROUTING",
+  "what": "สร้าง schema Bom: BOM ต่อสินค้า ขั้นตอน routing (Kanban type เครื่อง วัตถุดิบ ออกเป็น WIP/FG) และรายการย่อย",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Bom.Products",
+   "Bom.Steps",
+   "Bom.StepLines"
+  ]
+ },
+ {
+  "no": 139,
+  "file": "139_Bom_Kanban_Plan.sql",
+  "rollback": "139_Bom_Kanban_Plan_rollback.sql",
+  "date": "2026-12-07",
+  "kind": "ADD",
+  "sys": "BOM",
+  "title": "BOM คุม Kanban และใบสั่งผลิต",
+  "what": "เพิ่มคอลัมน์ใน Bom.Steps / Bom.Products / Workstations / Kanbans และสร้างตารางใบสั่งผลิต",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Bom.Steps",
+   "Bom.Products",
+   "Master.Workstations",
+   "Kanban.Kanbans",
+   "ProductionPlan.ProdOrders",
+   "ProductionPlan.ProdOrderKanbans"
+  ]
+ },
+ {
+  "no": 140,
+  "file": "140_Bom_Step_Kanban.sql",
+  "rollback": "140_Bom_Step_Kanban_rollback.sql",
+  "date": "2026-12-07",
+  "kind": "ADD",
+  "sys": "BOM",
+  "title": "ขั้นตอน BOM เลือก Kanban ที่มีอยู่",
+  "what": "เพิ่ม KanbanID (FK) ใน Bom.Steps flow ยังอยู่ที่ Kanban Management",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Bom.Steps"
+  ]
+ },
+ {
+  "no": 141,
+  "file": "141_Kanban_Type_Fields.sql",
+  "rollback": "141_Kanban_Type_Fields_rollback.sql",
+  "date": "2026-12-07",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "ช่องเพิ่มตามประเภท Kanban (เบิก / Setup)",
+  "what": "เพิ่ม WithdrawKind QtyMode StdQty (สั่งเบิก) และ MachineType MachineCode (สั่ง Setup) ทั้งหมด NULL",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Kanban.Kanbans"
+  ]
+ },
+ {
+  "no": 142,
+  "file": "142_Pp_Actual_NovDec_2026.sql",
+  "rollback": "142_Pp_Actual_NovDec_2026_rollback.sql",
+  "date": "2026-12-07",
+  "kind": "SEED",
+  "sys": "PP",
+  "title": "M/C Actual พ.ย.-ธ.ค. 2026 จาก Excel Capacity",
+  "what": "นำเข้า Working hour / Stroke / Man รายวันต่อเครื่องจากไฟล์ Capacity 7 ไฟล์: วันที่ขาด = เพิ่ม ต่าง = แก้ เท่ากัน = ไม่แตะ ข้ามวันที่ stroke และชั่วโมงเป็น 0",
+  "how": "แถวที่แก้สำรองใน DailyActuals_Bak142 มี rollback (หัวสคริปต์มี path ไฟล์เครื่องอื่น)",
+  "tables": [
+   "ProductionPlan.DailyActuals",
+   "ProductionPlan.DailyActuals_Bak142"
+  ]
+ },
+ {
+  "no": 143,
+  "file": "143_Mifc_Excel_Charts.sql",
+  "rollback": "143_Mifc_Excel_Charts_rollback.sql",
+  "date": "2026-12-07",
+  "kind": "SEED",
+  "sys": "MIFC",
+  "title": "สร้าง MIFC chart จาก Excel 4 ไฟล์",
+  "what": "สร้างแผนภูมิ MIFC 4 ชุด (Brk Tilt / Brk Reservoir / Back Plate IMV 640 / Assembly Pipe) ตามไฟล์ Excel เดิม ข้ามถ้ามีรหัสแผนภูมิแล้ว",
+  "how": "เป็นแบบ insert chart ผ่าน FlowJson (มี path ไฟล์ต้นทางในหัวสคริปต์)",
+  "tables": [
+   "Mifc.Charts",
+   "Mifc.ChartHistories"
+  ]
+ },
+ {
+  "no": 144,
+  "file": "144_Store_Pipe.sql",
+  "rollback": "144_Store_Pipe_rollback.sql",
+  "date": "2026-12-08",
+  "kind": "SYNC",
+  "sys": "STORE",
+  "title": "คลังใหม่ STORE-PIPE + ท่อ/เหล็ก จาก ERP",
+  "what": "สร้างคลัง Pipe & Tube Material ตั้งค่าคัดลอกจาก STORE-CPN และนำรหัส DK% / DH% / EM% (ข้ามรหัสซ้ำที่มี CR LF 37 แถว) จาก ERP เป็นสินค้าซ่อนทั้งหมด",
+  "how": "ใช้เป็นแบบสร้างคลังจากรหัส ERP: เปลี่ยน prefix รหัส สิทธิ์ให้ที่ USER MANAGEMENT",
+  "tables": [
+   "Nexus.Stocks",
+   "Nexus.Parts",
+   "Nexus.PartStocks",
+   "Nexus.ProductControlSettings"
+  ]
+ },
+ {
+  "no": 145,
+  "file": "145_Store_Pipe_Own_Settings.sql",
+  "rollback": "145_Store_Pipe_Own_Settings_rollback.sql",
+  "date": "2026-12-08",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "STORE-PIPE ใช้เลย์เอาต์ของตัวเอง",
+  "what": "เปลี่ยนเลย์เอาต์ Product Control ของ STORE-PIPE (IMAGE, CODE, NAME, PACKSIZE) ไม่ใช้ของ STORE-CPN แตะเฉพาะแถวที่สคริปต์ 144 สร้างและยังไม่มีใครแก้",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Nexus.ProductControlSettings",
+   "Nexus.Stocks"
+  ]
+ },
+ {
+  "no": 146,
+  "file": "146_Store_Sub_Restore_MaxMin_Show.sql",
+  "rollback": "146_Store_Sub_Restore_MaxMin_Show_rollback.sql",
+  "date": "2026-12-08",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "ย้อน IMPORT MAX-MIN ผิดของ STORE-SUB",
+  "what": "คืน MAX / MIN / IsShow ของ STORE-SUB จากสำเนาฐาน backup ของ 7 ธ.ค. ที่ Restore เป็นฐานชั่วคราว ไม่แตะยอด สำรองค่าปัจจุบันก่อน",
+  "how": "ใช้เป็นแบบกู้ค่าจากสำเนา backup: เปลี่ยนชื่อฐาน restore และ StockID",
+  "tables": [
+   "Nexus.PartStocks",
+   "Nexus.Bak_PartStocks_SUB_20261208"
+  ]
+ },
+ {
+  "no": 147,
+  "file": "147_Panta_Picklist.sql",
+  "rollback": "147_Panta_Picklist_rollback.sql",
+  "date": "2026-12-08",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "PICKLIST PANTA: รูปแบบ QR ของบัตร",
+  "what": "เพิ่ม PantaQrFields / PantaQrSep ต่อคลัง และสร้าง Barcode Format \"Picklist-Panta\" (CODE;NAME;MOTHER;COILNO;DATE;COIL;WEIGHT)",
+  "how": "รันซ้ำได้",
+  "tables": [
+   "Nexus.ProductControlSettings",
+   "Nexus.BarcodeFormats"
+  ]
+ },
+ {
+  "no": 148,
+  "file": "148b_Panta_Move_CTK0472BC.sql",
+  "rollback": "148b_Panta_Move_CTK0472BC_rollback.sql",
+  "date": "2026-12-08",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "ย้าย Master Coil CTK0472B/C ไป STORE-PANTA",
+  "what": "ย้ายสอง Master Coil ที่ยังอยู่ที่ Penta แต่ลงผิดใน STORE-MAT ไป STORE-PANTA ปรับสินค้า/น้ำหนักและนับยอดใหม่ ลง CoilMoves และ CoilManageLog",
+  "how": "ใช้เป็นแบบย้าย coil ข้ามคลัง: เปลี่ยนรหัส Coil และสินค้า สำรองใน Bak_Coils มี rollback",
+  "tables": [
+   "Nexus.Coils",
+   "Nexus.CoilMoves",
+   "Nexus.CoilManageLog",
+   "Nexus.PartStocks"
+  ]
+ },
+ {
+  "no": 148,
+  "file": "148_Panta_MasterCoil.sql",
+  "rollback": "148_Panta_MasterCoil_rollback.sql",
+  "date": "2026-12-08",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "สแกน Master Coil ของ PANTA + รายการ NO PD CODE",
+  "what": "เพิ่ม LabelName ใน Coils ผูกสินค้าที่ยังไม่อยู่ใน STORE-PANTA และสร้างสินค้าใหม่ 6 รหัสจาก ERP แบบสคริปต์ 54",
+  "how": "รันซ้ำได้ มี rollback",
+  "tables": [
+   "Nexus.Coils",
+   "Nexus.PartStocks",
+   "Nexus.Parts"
+  ]
+ },
+ {
+  "no": 149,
+  "file": "149_Store_Sub_To_Wip.sql",
+  "rollback": "149_Store_Sub_To_Wip_rollback.sql",
+  "date": "2026-12-09",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "เปลี่ยนรหัสคลัง STORE-SUB เป็น STORE-WIP",
+  "what": "เปลี่ยนรหัสคลังเหมือนปุ่ม EDIT STOCK ใน transaction เดียว (Stocks + Permissions) และข้อความที่เก็บรหัสไว้ (SharePartsFrom, FlowSteps/OrderSteps.Point, CHECK ของ Point) ไม่แตะ path รูปและประวัติ",
+  "how": "เปลี่ยนรหัสเก่า/ใหม่ที่หัวสคริปต์ สำรองแถวก่อนแก้ รัน rollback เพื่อย้อน",
+  "tables": [
+   "Nexus.Stocks",
+   "Nexus.Permissions",
+   "Kanban.FlowSteps",
+   "Kanban.OrderSteps"
+  ]
+ },
+ {
+  "no": 150,
+  "file": "150_Wip_Kind_Images_Format.sql",
+  "rollback": "150_Wip_Kind_Images_Format_rollback.sql",
+  "date": "2026-12-09",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "ตาม SUB -> WIP: ชนิดเบิก ชื่อ Barcode Format และ path รูป",
+  "what": "เปลี่ยน WithdrawKind SUB เป็น WIP (CHECK + แถว) เปลี่ยนชื่อรูปแบบ StoreSUB เป็น StoreWIP และเปลี่ยน path รูป STORE-SUB\\STORE-SUB-NN เป็น STORE-WIP\\STORE-WIP-NN",
+  "how": "รันหลัง 149 คัดลอกไฟล์รูปไปโฟลเดอร์ใหม่ก่อน สำรองใน Bak_Wip2_*",
+  "tables": [
+   "Bom.Steps",
+   "Kanban.Kanbans",
+   "Nexus.BarcodeFormats",
+   "Nexus.Parts",
+   "PC.WoItems"
+  ]
+ },
+ {
+  "no": 151,
+  "file": "151_Packing_Barcode_Format.sql",
+  "rollback": "151_Packing_Barcode_Format_rollback.sql",
+  "date": "2026-12-09",
+  "kind": "ADD",
+  "sys": "STORE",
+  "title": "Barcode Format ของบัตร PRINT PACKING",
+  "what": "เพิ่มรูปแบบ StorePacking (PK:) และ StorePackingB (PB:) 6 ฟิลด์ MatchStart กันไม่ให้ปนกับฉลาก FG/WIP ไม่แก้รูปแบบเดิม",
+  "how": "INSERT อย่างเดียว ปรับ prefix/ฟิลด์ให้ตรง PackingQr.cs",
+  "tables": [
+   "Nexus.BarcodeFormats"
+  ]
+ },
+ {
+  "no": 152,
+  "file": "152_Workload_Nov_Dec_From_Dec_File.sql",
+  "rollback": "152_Workload_Nov_Dec_From_Dec_File_rollback.sql",
+  "date": "2026-12-09",
+  "kind": "FIX",
+  "sys": "PP",
+  "title": "Workload อ้างอิง พ.ย. + ธ.ค. จากไฟล์ธ.ค.",
+  "what": "ตั้ง WorkloadRef ของ 11/2026 (N-1) และ 12/2026 (N) 22 แถวตามไฟล์ Work load ธ.ค. 26 สำรองใน _Bak152",
+  "how": "รันครั้งเดียว (หยุดถ้ามี _Bak152) มี rollback",
+  "tables": [
+   "ProductionPlan.WorkloadRef",
+   "ProductionPlan.WorkloadRef_Bak152"
+  ]
+ },
+ {
+  "no": 153,
+  "file": "153_Workload_Heads_Dec26.sql",
+  "rollback": "153_Workload_Heads_Dec26_rollback.sql",
+  "date": "2026-12-09",
+  "kind": "SEED",
+  "sys": "PP",
+  "title": "Workload Current (คนจริง) ธ.ค. 2026",
+  "what": "เพิ่มจำนวนคนจริงเดือน 12/2026 ต่อหน่วยงาน (Direct / Ind1 / Ind2) ตามไฟล์ Current (Dec) เฉพาะแถวที่ยังไม่มี",
+  "how": "ใช้เป็นแบบกรอกคนจริงเดือนใหม่: แก้ตาราง @n และเดือน",
+  "tables": [
+   "ProductionPlan.WorkloadHeads"
+  ]
+ },
+ {
+  "no": 154,
+  "file": "154_Edp_Fix_Times_20261210.sql",
+  "rollback": "154_Edp_Fix_Times_20261210_rollback.sql",
+  "date": "2026-12-10",
+  "kind": "FIX",
+  "sys": "EDP",
+  "title": "แก้เวลาการ์ด EDP วันที่ 10 ธ.ค. 2026",
+  "what": "คำนวณ TIME_START / TIME_END ใหม่ของรอบ 1-3 กะ DAY ที่ลากสลับแล้วเวลาซ้อน (เริ่มที่แม่แบบ ความยาว = HG x 3.25) ไม่แตะแผน/ยอด สำรองเวลาเดิมใน PlanCards_Bak154",
+  "how": "@Commit = 0 dry-run เปลี่ยนวันที่และจุดเริ่มรอบได้",
+  "tables": [
+   "EDP.PlanCards",
+   "EDP.PlanCards_Bak154"
+  ]
+ },
+ {
+  "no": 155,
+  "file": "155_Panta_MasterCoil_Codes.sql",
+  "rollback": "155_Panta_MasterCoil_Codes_rollback.sql",
+  "date": "2026-12-10",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "Master Coil NO MAT CODE ของ PANTA (ไฟล์ตอบกลับผู้ใช้)",
+  "what": "ทำให้สินค้า PANTA 63 ตัวแสดงใน STORE-MAT ให้รับ Master Coil ด้วยรหัสเดียวกัน และแก้สินค้าของ Coil CX51006A-007/-008 ตามที่นนท์ตัดสิน",
+  "how": "@Commit = 0 (ค่าเริ่มต้น) = dry-run ใน BEGIN TRAN ... ROLLBACK ตั้ง 1 เพื่อเก็บ มี rollback",
+  "tables": [
+   "Nexus.Parts",
+   "Nexus.Coils",
+   "Nexus.PartStocks"
+  ]
+ },
+ {
+  "no": 156,
+  "file": "156_Pallet_Control.sql",
+  "rollback": "156_Pallet_Control_rollback.sql",
+  "date": "2026-12-10",
+  "kind": "ADD",
+  "sys": "PALLET",
+  "title": "PALLET CONTROL (พาเลทกลับได้)",
+  "what": "สร้าง schema Pallet และตาราง Pallets (สำเนา 5 คอลัมน์จากฐาน PalletDB ที่อ่านอย่างเดียว) สถานะ IN/OUT/REPAIR/OTHER",
+  "how": "รันซ้ำได้ มี rollback (หัวสคริปต์ระบุที่อยู่ฐานต้นทาง)",
+  "tables": [
+   "Pallet.Pallets"
+  ]
+ },
+ {
+  "no": 157,
+  "file": "157_Pallet_Master_Scan.sql",
+  "rollback": "157_Pallet_Master_Scan_rollback.sql",
+  "date": "2026-12-10",
+  "kind": "ADD",
+  "sys": "PALLET",
+  "title": "Pallet: master และการสแกน",
+  "what": "เพิ่ม Origin / ผู้สร้าง / LocalUpdatedAt ใน Pallets และตารางบันทึกทุก register / IN / OUT / REPAIR ซิงค์ไม่ทับค่าที่แก้ใหม่กว่าในเครื่อง",
+  "how": "รันซ้ำได้ ต้องรัน 156 ก่อน",
+  "tables": [
+   "Pallet.Pallets",
+   "Pallet.PalletMoves"
+  ]
+ },
+ {
+  "no": 158,
+  "file": "158_Clear_StoreOuts_Test_Scans.sql",
+  "rollback": "158_Clear_StoreOuts_Test_Scans_rollback.sql",
+  "date": "2026-12-10",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "ล้างสแกนทดสอบ STORE-OUTS รอบ 1",
+  "what": "ลบสแกนทดสอบ 7 แถวที่ STORE-OUTS (ล้างสถานะ SENT/READY) ยอดเป็น 0 อยู่แล้ว สำรองใน Bak_ScanTx_158",
+  "how": "เป็นแบบล้างสแกนตาม ID: แก้รายการ ID และ @Commit = 0 ก่อน",
+  "tables": [
+   "Nexus.ScanTransactions",
+   "Nexus.Bak_ScanTx_158"
+  ]
+ },
+ {
+  "no": 159,
+  "file": "159_Fix_StoreOuts_B224_Stock.sql",
+  "rollback": "159_Fix_StoreOuts_B224_Stock_rollback.sql",
+  "date": "2026-12-10",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "แก้ยอด B224-00030 ที่ STORE-OUTS (ไม่เคยรัน)",
+  "what": "ตั้งยอดกลับเป็น 0 หลัง bug ที่บันทึกยอดจากมุมมอง SENT OUT เป็น QTY ถูกแทนด้วยสคริปต์ 160",
+  "how": "ไม่ต้องรัน ใช้สคริปต์ 160 แทน",
+  "tables": [
+   "Nexus.PartStocks"
+  ]
+ },
+ {
+  "no": 160,
+  "file": "160_Clear_StoreOuts_Test_Scans_2.sql",
+  "rollback": "160_Clear_StoreOuts_Test_Scans_2_rollback.sql",
+  "date": "2026-12-10",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "ล้างสแกนทดสอบ STORE-OUTS รอบ 2 + แก้ยอด",
+  "what": "ลบสแกนทดสอบ 9 แถว (BJ12, B224-00030) และตั้งยอด B224-00030 ที่ STORE-OUTS เป็น 0 สำรอง Bak_ScanTx_160 / Bak_PartStocks_160",
+  "how": "@Commit = 0 dry-run",
+  "tables": [
+   "Nexus.ScanTransactions",
+   "Nexus.PartStocks"
+  ]
+ },
+ {
+  "no": 161,
+  "file": "161_Clear_StoreOuts_Test_Scans_3.sql",
+  "rollback": "161_Clear_StoreOuts_Test_Scans_3_rollback.sql",
+  "date": "2026-12-10",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "ล้างสแกนทดสอบ STORE-OUTS รอบ 3",
+  "what": "ลบสแกนทดสอบ 12 แถว (B224-00030, B224-00026) ยอดเป็น 0 อยู่แล้ว สำรอง Bak_ScanTx_161",
+  "how": "@Commit = 0 dry-run",
+  "tables": [
+   "Nexus.ScanTransactions"
+  ]
+ },
+ {
+  "no": 162,
+  "file": "162_Clear_StoreOuts_Test_Scans_4.sql",
+  "rollback": "162_Clear_StoreOuts_Test_Scans_4_rollback.sql",
+  "date": "2026-12-10",
+  "kind": "FIX",
+  "sys": "STORE",
+  "title": "ล้างสแกนทดสอบ STORE-OUTS รอบ 4",
+  "what": "ลบสแกนทดสอบ 15 แถว รวม READYOUT 3 แถว ยอดเป็น 0 อยู่แล้ว สำรอง Bak_ScanTx_162",
+  "how": "@Commit = 0 dry-run",
+  "tables": [
+   "Nexus.ScanTransactions"
+  ]
+ },
+ {
+  "no": 163,
+  "file": "163_StoreOuts_PartAB_Column.sql",
+  "rollback": "163_StoreOuts_PartAB_Column_rollback.sql",
+  "date": "2026-12-10",
+  "kind": "DATA",
+  "sys": "STORE",
+  "title": "ตาราง STORE-OUTS แสดง PART A / B",
+  "what": "เปลี่ยน ColumnOrder ของ STORE-OUTS จาก PARTB เป็น PARTAB และซ่อนคอลัมน์ PART B เดิม (เฉพาะเมื่อยังเป็น PARTB) ค่าเก่าเก็บใน SystemLogs",
+  "how": "@Commit = 0 dry-run มี rollback",
+  "tables": [
+   "Nexus.Stocks",
+   "Nexus.SystemLogs"
+  ]
+ },
+ {
+  "no": 164,
+  "file": "164_Clear_Pallet_Test_Scans.sql",
+  "rollback": "164_Clear_Pallet_Test_Scans_rollback.sql",
+  "date": "2026-12-11",
+  "kind": "FIX",
+  "sys": "PALLET",
+  "title": "ล้างสแกนทดสอบ Pallet รอบ 1",
+  "what": "ลบ PalletMoves 1-19 (4 พาเลท) คืนสถานะพาเลทเป็น IN ก่อนทดสอบ สำรองใน Bak_PalletMoves_164 / Bak_Pallets_164",
+  "how": "@Commit = 0 dry-run มี rollback",
+  "tables": [
+   "Pallet.PalletMoves",
+   "Pallet.Pallets"
+  ]
+ },
+ {
+  "no": 165,
+  "file": "165_Clear_Pallet_Test_Scans_2.sql",
+  "rollback": "165_Clear_Pallet_Test_Scans_2_rollback.sql",
+  "date": "2026-12-11",
+  "kind": "FIX",
+  "sys": "PALLET",
+  "title": "ล้างสแกนทดสอบ Pallet รอบ 2",
+  "what": "ลบ PalletMoves 20-103 (42 พาเลท 4P00 / DENSO) คืนสถานะพาเลท สำรองใน Bak_PalletMoves_165 / Bak_Pallets_165",
+  "how": "@Commit = 0 dry-run มี rollback",
+  "tables": [
+   "Pallet.PalletMoves",
+   "Pallet.Pallets"
+  ]
+ },
+ {
+  "no": 166,
+  "file": "166_Drop_Unused_Backup_Tables.sql",
+  "rollback": null,
+  "date": "2026-12-11",
+  "kind": "DROP",
+  "sys": "ADMIN",
+  "title": "ทิ้งตารางสำรอง/log ที่ไม่มีระบบใช้",
+  "what": "ทิ้งตารางสำรองและ log 100 ตารางจากสคริปต์แก้ข้อมูลเดิม (ตรวจแล้วไม่มี code/view/proc/trigger อ้างถึง) rollback ของสคริปต์เก่าที่พึ่งตารางเหล่านี้จะใช้ไม่ได้อีก",
+  "how": "@Scope = OLD ทิ้งเฉพาะที่สร้างก่อน 8 ธ.ค. หรือ ALL ทั้ง 100 ไม่มี rollback",
+  "tables": [
+   "Nexus.*_Bak*",
+   "Nexus.Bak_*"
+  ]
+ }
+]
