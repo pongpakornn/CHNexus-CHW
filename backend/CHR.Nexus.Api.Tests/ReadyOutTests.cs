@@ -11,7 +11,7 @@ public class ReadyOutTests
     private static readonly StockModel Outs = new() { Code = "STORE-OUTS", FlowTo = "STORE-OUTS" };
 
     [Theory]
-    [InlineData("STORE-FG", "STORE-FG")]
+    [InlineData("STORE-FG", null)]   // removed destination 2026-12-12
     [InlineData(" store-wip ", "STORE-WIP")]
     [InlineData("production", "PRODUCTION")]
     [InlineData("STORE-OUTS", null)]
@@ -42,4 +42,24 @@ public class ReadyOutTests
         Assert.Equal(40m, sent);
         Assert.Equal(35m, ready);
     }
+
+    // RETURN / READY OUT quantity modes: 1 box = 1 row
+    [Fact]
+    public void Boxes_mode_writes_one_row_per_box()
+    {
+        var (rows, ask, warn) = ScanProcessor.QtyRows("BOXES", 50m, 3m, 0, false);
+        Assert.Null(ask); Assert.Null(warn);
+        Assert.Equal(new[] { 50m, 50m, 50m }, rows);
+    }
+    [Fact] public void Boxes_mode_asks_box_count() => Assert.Equal("BOX", ScanProcessor.QtyRows("BOXES", 50m, null, 0, false).Ask);
+    [Fact] public void Boxes_mode_needs_pack_size() => Assert.NotNull(ScanProcessor.QtyRows("BOXES", null, 3m, 0, false).Warn);
+    [Fact] public void Boxes_mode_whole_number_only() => Assert.NotNull(ScanProcessor.QtyRows("BOXES", 50m, 2.5m, 0, false).Warn);
+    [Fact] public void Boxes_mode_capped() => Assert.NotNull(ScanProcessor.QtyRows("BOXES", 50m, ScanProcessor.MaxRowsPerScan + 1, 0, false).Warn);
+    [Fact] public void All_mode_full_packs_plus_remainder() => Assert.Equal(new[] { 50m, 50m, 20m }, ScanProcessor.QtyRows("ALL", 50m, null, 120m, false).Rows);
+    [Fact] public void All_mode_without_pack_one_row() => Assert.Equal(new[] { 120m }, ScanProcessor.QtyRows("ALL", null, null, 120m, false).Rows);
+    [Fact] public void All_mode_nothing_warns() => Assert.NotNull(ScanProcessor.QtyRows("ALL", 50m, null, 0m, false).Warn);
+    [Fact] public void All_mode_capped() => Assert.NotNull(ScanProcessor.QtyRows("ALL", 1m, null, ScanProcessor.MaxRowsPerScan + 1, false).Warn);
+    [Fact] public void Pack_mode_one_row() => Assert.Equal(new[] { 50m }, ScanProcessor.QtyRows("PACK", 50m, null, 0, false).Rows);
+    [Fact] public void Type_mode_asks_pieces() => Assert.Equal("PCS", ScanProcessor.QtyRows("", 50m, null, 0, false).Ask);
+    [Fact] public void Type_mode_typed_row() => Assert.Equal(new[] { 7m }, ScanProcessor.QtyRows("TYPE", 50m, 7m, 0, false).Rows);
 }
