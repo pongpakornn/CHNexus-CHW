@@ -1,0 +1,278 @@
+{
+ "basics": [
+  {
+   "t": "1. เปิด SSMS และต่อเข้า CHR-Nexus",
+   "d": "เปิด SQL Server Management Studio แล้ว Connect ไปที่ SQL Server ของบริษัท ขอ server / login จาก นนท์ (อย่าเขียนรหัสผ่านลงไฟล์หรือแชท) แล้วเลือกฐาน CHR-Nexus ที่ช่อง Available Databases",
+   "sql": "-- ไม่มี SQL ในขั้นนี้: Object Explorer > Connect > Database Engine\n-- Server name / Login = ขอจาก นนท์\n-- เลือกฐาน CHR-Nexus แล้วกด New Query"
+  },
+  {
+   "t": "2. เช็กว่าอยู่ฐานที่ถูกต้อง",
+   "d": "ก่อนรันอะไรให้ดูชื่อฐานเสมอ ถ้าไม่ใช่ CHR-Nexus ให้สลับด้วย USE (ฐานอื่นอย่าง ERP / StorePC / EDP_SYSTEM อ่านได้อย่างเดียว)",
+   "sql": "USE [CHR-Nexus];\nGO\nSELECT DB_NAME() AS CurrentDb;   -- ต้องเป็น CHR-Nexus"
+  },
+  {
+   "t": "3. ดูข้อมูลล่าสุดด้วย TOP + ORDER BY",
+   "d": "ตารางใหญ่ห้าม SELECT * ทั้งตาราง ให้ใช้ TOP และเรียงใหม่สุดก่อนด้วย DESC",
+   "sql": "SELECT TOP (20) TransactionID, PartID, Quantity, TransactionType, TransactionDate\nFROM [Nexus].[ScanTransactions]\nORDER BY TransactionDate DESC;"
+  },
+  {
+   "t": "4. กรองด้วย WHERE และ LIKE (ภาษาไทยต้องมี N)",
+   "d": "ข้อความไทยต้องใส่ N นำหน้า (N'...') ไม่งั้นตัวอักษรจะเพี้ยนเป็น ??? ใช้ % เป็นตัวแทนอักขระใดๆ",
+   "sql": "SELECT TOP (50) PartID, PartCode, Description\nFROM [Nexus].[Parts]\nWHERE PartCode LIKE N'%<PART CODE>%'\n   OR Description LIKE N'%<คำค้น>%'\nORDER BY PartCode;"
+  },
+  {
+   "t": "5. JOIN สองตารางผ่าน FK",
+   "d": "Nexus.PartStocks มี FK PartID -> Nexus.Parts และ StockID -> Nexus.Stocks จึงเชื่อมสามตารางเพื่อดูว่าชิ้นส่วนอยู่คลังไหน เหลือเท่าไร",
+   "sql": "SELECT s.StockCode, p.PartCode, ps.Quantity, ps.MinQuantity, ps.MaxQuantity\nFROM [Nexus].[PartStocks] ps\nJOIN [Nexus].[Parts]  p ON p.PartID  = ps.PartID\nJOIN [Nexus].[Stocks] s ON s.StockID = ps.StockID\nWHERE p.PartCode = N'<PART CODE>';"
+  },
+  {
+   "t": "6. สรุปด้วย GROUP BY + COUNT / SUM",
+   "d": "นับจำนวนรายการและรวมจำนวนต่อคลัง ทุกคอลัมน์ที่ไม่ได้อยู่ใน COUNT/SUM ต้องอยู่ใน GROUP BY",
+   "sql": "SELECT s.StockCode, COUNT(*) AS Items, SUM(ps.Quantity) AS TotalQty\nFROM [Nexus].[PartStocks] ps\nJOIN [Nexus].[Stocks] s ON s.StockID = ps.StockID\nGROUP BY s.StockCode\nORDER BY TotalQty DESC;"
+  },
+  {
+   "t": "7. หาคอลัมน์ / ตารางที่ไม่รู้ชื่อ",
+   "d": "จำชื่อคอลัมน์ได้แค่บางส่วน ให้ค้นจาก INFORMATION_SCHEMA แล้วค่อยไปเปิดตารางนั้น (หรือค้นในหน้า dictionary นี้ก็ได้)",
+   "sql": "SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, DATA_TYPE\nFROM INFORMATION_SCHEMA.COLUMNS\nWHERE COLUMN_NAME LIKE N'%Quantity%'\nORDER BY TABLE_SCHEMA, TABLE_NAME;"
+  },
+  {
+   "t": "8. อ่านบันทึกกิจกรรมล่าสุด (SystemLogs)",
+   "d": "ทุกการเขียนข้อมูลจะถูก log ลง Nexus.SystemLogs (วันที่อยู่ที่ LogDate, ประเภทอยู่ที่ ActionType) ใช้ไล่ย้อนว่าใครทำอะไรเมื่อไร",
+   "sql": "SELECT TOP (50) LogDate, UserID, ActionType, Description, Reference, ComputerName\nFROM [Nexus].[SystemLogs]\nWHERE LogDate >= CAST(GETDATE() AS date)   -- วันนี้\nORDER BY LogDate DESC;"
+  },
+  {
+   "t": "9. ซ้อมแก้ข้อมูลด้วย BEGIN TRAN ... ROLLBACK (dry-run)",
+   "d": "ก่อนแก้ข้อมูลจริงต้องซ้อมในทรานแซกชันแล้ว ROLLBACK ดูจำนวนแถวก่อน จะ COMMIT จริงต่อเมื่อ @Commit = 1 และตัวเลขตรงที่คาด (ตัวอย่างนี้ rollback เสมอเพราะ @Commit = 0)",
+   "sql": "DECLARE @StockID INT = 0;   -- <- set the StockID\nDECLARE @PartID INT = 0;   -- <- set the PartID\nDECLARE @Commit BIT = 0;   -- 0 = ซ้อม, 1 = บันทึกจริง\nBEGIN TRAN;\nUPDATE [Nexus].[PartStocks]\n   SET MinQuantity = 0\nWHERE StockID = @StockID AND PartID = @PartID;   -- ต้องมี WHERE\nPRINT CONCAT('rows: ', @@ROWCOUNT);\nIF @Commit = 1 BEGIN COMMIT; PRINT 'COMMITTED'; END\nELSE BEGIN ROLLBACK; PRINT 'DRY-RUN - rolled back'; END"
+  },
+  {
+   "t": "10. กู้ข้อมูลจากตาราง Bak_",
+   "d": "script ที่แก้ข้อมูลเดิมจะสำรองแถวไว้ในตาราง Bak_<ชื่อ>_<เลข script> ก่อน (ตารางสำรองบางตัวถูกลบแล้วหลังยืนยันผล ชื่อด้านล่างเป็นตัวอย่าง) กู้ด้วย UPDATE ... FROM ... JOIN โดยซ้อมก่อนเสมอ",
+   "sql": "DECLARE @Commit BIT = 0;\nBEGIN TRAN;\nUPDATE t SET t.MinQuantity = b.MinQuantity\nFROM [Nexus].[PartStocks] t\nJOIN [Nexus].[Bak_PartStocks_NN] b ON b.StockID = t.StockID AND b.PartID = t.PartID;\nPRINT CONCAT('rows: ', @@ROWCOUNT);\nIF @Commit = 1 COMMIT; ELSE ROLLBACK;"
+  },
+  {
+   "t": "11. WITH (NOLOCK) ไม่จำเป็น",
+   "d": "ตารางใน CHR-Nexus เล็กถึงกลาง SELECT ธรรมดาไม่ค่อยบล็อกกัน ไม่ต้องใส่ NOLOCK เพราะอาจอ่านข้อมูลที่ยังไม่ commit หรืออ่านซ้ำ/ข้ามแถว ใช้เฉพาะกรณีจำเป็นจริงและรับได้ว่าตัวเลขอาจคลาดเคลื่อน (ห้ามใช้กับตัวเลขที่ส่งต่อหรือใช้แก้ข้อมูล)",
+   "sql": "-- แบบปกติ (แนะนำ)\nSELECT COUNT(*) FROM [Nexus].[ScanTransactions];\n-- เลี่ยง: SELECT ... FROM [Nexus].[ScanTransactions] WITH (NOLOCK)"
+  },
+  {
+   "t": "12. ห้าม UPDATE / DELETE โดยไม่มี WHERE",
+   "d": "ลืม WHERE = แก้/ลบทั้งตาราง ให้เขียน SELECT ด้วยเงื่อนไขเดียวกันก่อน ดูจำนวนแถว แล้วค่อยเปลี่ยนเป็น UPDATE/DELETE ในทรานแซกชัน (BEGIN TRAN) และขออนุมัติ นนท์ ก่อนลบหรือแก้ข้อมูลเดิม",
+   "sql": "DECLARE @StockID INT = 0;   -- <- set the StockID\n-- 1) ดูก่อนว่าจะโดนกี่แถว\nSELECT COUNT(*) FROM [Nexus].[PartStocks] WHERE StockID = @StockID AND Quantity = 0;\n-- 2) ค่อยแก้ (ในทรานแซกชัน + ซ้อมก่อน)\n-- BEGIN TRAN; DELETE ... WHERE StockID = @StockID AND Quantity = 0; ROLLBACK;"
+  }
+ ],
+ "faq": [
+  {
+   "q": "ชิ้นส่วนนี้อยู่คลังไหนบ้าง เหลือเท่าไร",
+   "sql": "SELECT s.StockCode, p.PartCode, ps.Quantity, ps.MinQuantity, ps.MaxQuantity\nFROM [Nexus].[PartStocks] ps\nJOIN [Nexus].[Parts]  p ON p.PartID  = ps.PartID\nJOIN [Nexus].[Stocks] s ON s.StockID = ps.StockID\nWHERE p.PartCode = N'<PART CODE>';",
+   "d": "1 ชิ้นส่วนมีได้หลายคลัง (หนึ่งแถวใน PartStocks ต่อคลัง)"
+  },
+  {
+   "q": "ชิ้นส่วนไหนต่ำกว่า MIN ในคลังหนึ่ง",
+   "sql": "DECLARE @StockID INT = 0;   -- <- set the StockID\nSELECT p.PartCode, ps.Quantity, ps.MinQuantity\nFROM [Nexus].[PartStocks] ps\nJOIN [Nexus].[Parts] p ON p.PartID = ps.PartID\nWHERE ps.StockID = @StockID AND ps.MinQuantity > 0\n  AND ps.Quantity < ps.MinQuantity\nORDER BY ps.Quantity - ps.MinQuantity;",
+   "d": "ตั้ง MinQuantity = 0 หมายถึงไม่ได้ตั้งค่า จึงตัดออก"
+  },
+  {
+   "q": "รายการที่ยังต่ำกว่า MIN ค้างอยู่ (MIN REPORT) มีอะไร",
+   "sql": "SELECT StockID, PartCode, PartName, Qty, MinQty, BelowSince\nFROM [Nexus].[MinWatch]\nWHERE ResolvedAt IS NULL\nORDER BY BelowSince;",
+   "d": "ResolvedAt เป็น NULL = ยังไม่กลับมาเกิน MIN (assumed จากชื่อคอลัมน์)"
+  },
+  {
+   "q": "วันนี้สแกนอะไรเข้า/ออกคลังนี้บ้าง",
+   "sql": "DECLARE @StockID INT = 0;   -- <- set the StockID\nSELECT t.TransactionDate, t.TransactionType, p.PartCode, t.Quantity, t.BalanceAfter, t.UserID\nFROM [Nexus].[ScanTransactions] t\nJOIN [Nexus].[Parts] p ON p.PartID = t.PartID\nWHERE t.StockID = @StockID AND t.TransactionDate >= CAST(GETDATE() AS date)\n  AND t.IsCancelled = 0\nORDER BY t.TransactionDate DESC;",
+   "d": "IsCancelled = 1 คือรายการที่ถูกยกเลิก"
+  },
+  {
+   "q": "วันนี้ใครแก้ข้อมูลอะไรบ้าง",
+   "sql": "SELECT LogDate, UserID, ActionType, Description, Reference\nFROM [Nexus].[SystemLogs]\nWHERE LogDate >= CAST(GETDATE() AS date)\n  AND UserID = N'<UserID>'\nORDER BY LogDate DESC;",
+   "d": "ตัดเงื่อนไข UserID ออกถ้าอยากดูทุกคน"
+  },
+  {
+   "q": "ประวัติการปรับยอด (adjust) ของชิ้นส่วนหนึ่ง",
+   "sql": "SELECT a.AdjustDate, a.UserID, a.Action, a.OldQuantity, a.NewQuantity, a.REASON\nFROM [Nexus].[ScanAdjustments] a\nJOIN [Nexus].[Parts] p ON p.PartID = a.PartID\nWHERE p.PartCode = N'<PART CODE>'\nORDER BY a.AdjustDate DESC;",
+   "d": "เหตุผลอยู่ที่คอลัมน์ REASON (ตัวพิมพ์ใหญ่)"
+  },
+  {
+   "q": "ใครมีสิทธิ์อะไรบ้าง",
+   "sql": "SELECT u.FullName, pm.SystemID, pm.CanView, pm.CanAdd, pm.CanEdit, pm.CanDelete, pm.CanApprove\nFROM [Nexus].[Permissions] pm\nJOIN [Nexus].[Users] u ON u.UserID = pm.UserID\nWHERE pm.UserID = N'<UserID>';",
+   "d": "ห้าม SELECT คอลัมน์ Password / PasswordHash ออกมา"
+  },
+  {
+   "q": "Error ล่าสุดของระบบ (Bug log)",
+   "sql": "SELECT TOP (20) LastAt, Severity, Source, Message, Hits, IsRead\nFROM [Nexus].[BugLogs]\nORDER BY LastAt DESC;",
+   "d": "Hits = จำนวนครั้งที่ error ซ้ำ"
+  }
+ ],
+ "bySys": {
+  "STORE": [
+   {
+    "t": "ยอดคงเหลือรวมต่อคลัง",
+    "sql": "SELECT s.StockCode, COUNT(*) AS Items, SUM(ps.Quantity) AS TotalQty\nFROM [Nexus].[PartStocks] ps\nJOIN [Nexus].[Stocks] s ON s.StockID = ps.StockID\nGROUP BY s.StockCode\nORDER BY TotalQty DESC;"
+   },
+   {
+    "t": "คอยล์ในคลังหนึ่ง (ตามน้ำหนัก)",
+    "sql": "DECLARE @StockID INT = 0;   -- <- set the StockID\nSELECT CoilNo, MotherCoil, WeightKG, Status, ReceivedDate\nFROM [Nexus].[Coils]\nWHERE StockID = @StockID\nORDER BY ReceivedDate DESC;"
+   }
+  ],
+  "SCANNER": [
+   {
+    "t": "สแกนล่าสุดของ user",
+    "sql": "SELECT TOP (50) TransactionDate, StockID, PartID, Quantity, TransactionType\nFROM [Nexus].[ScanTransactions]\nWHERE UserID = N'<UserID>'\nORDER BY TransactionDate DESC;"
+   },
+   {
+    "t": "ใบโอนระหว่างคลังล่าสุด",
+    "sql": "SELECT TOP (50) TransferID, FromStockCode, ToStockCode, PartCode, Quantity, TransferMode\nFROM [Nexus].[StockTransfers]\nORDER BY TransferID DESC;"
+   }
+  ],
+  "MINREPORT": [
+   {
+    "t": "รายการค้างใต้ MIN",
+    "sql": "SELECT StockID, PartCode, PartName, Qty, MinQty, BelowSince\nFROM [Nexus].[MinWatch]\nWHERE ResolvedAt IS NULL\nORDER BY BelowSince;"
+   },
+   {
+    "t": "รายงาน MIN ล่าสุด",
+    "sql": "SELECT TOP (30) ReportID, StockCode, PartCode, Qty, MinQty, DaysStuck, Reason\nFROM [Nexus].[MinReports]\nORDER BY ReportID DESC;"
+   }
+  ],
+  "PR": [
+   {
+    "t": "PR ล่าสุดพร้อมรายการ",
+    "sql": "SELECT TOP (50) h.PRNumber, h.PRDate, h.Status, h.RequestDepartment, d.Description, d.RequestQuantity, d.Unit\nFROM [Nexus].[PRHeaders] h\nJOIN [Nexus].[PRDetails] d ON d.PRNumber = h.PRNumber\nORDER BY h.PRDate DESC;"
+   },
+   {
+    "t": "PR ที่ยังไม่ export",
+    "sql": "SELECT PRNumber, PRDate, Status, Source\nFROM [Nexus].[PRHeaders]\nWHERE IsExported = 0\nORDER BY PRDate DESC;"
+   }
+  ],
+  "PLANNING": [
+   {
+    "t": "Forecast / Order / Delivery ต่อลูกค้า",
+    "sql": "SELECT TOP (100) Customer, MonthStart, Forecast, [Order], Delivery\nFROM [Nexus].[ForecastSummary]\nORDER BY MonthStart DESC, Customer;"
+   },
+   {
+    "t": "วันทำงานของลูกค้า",
+    "sql": "SELECT WorkDate\nFROM [Nexus].[CustomerWorkdays]\nWHERE CustomerCode = N'<CUSTOMER CODE>'\nORDER BY WorkDate DESC;"
+   }
+  ],
+  "MASTER": [
+   {
+    "t": "ค้นชิ้นส่วนจาก PartCode / รายละเอียด",
+    "sql": "SELECT TOP (50) PartID, PartCode, Description\nFROM [Nexus].[Parts]\nWHERE PartCode LIKE N'%<PART CODE>%'\n   OR Description LIKE N'%<คำค้น>%'\nORDER BY PartCode;"
+   },
+   {
+    "t": "เครื่องจักรตามโซน",
+    "sql": "SELECT MachineCode, MachineName, MachineType, MachineZone, Status\nFROM [Master].[Machines]\nORDER BY MachineZone, MachineCode;"
+   }
+  ],
+  "ADMIN": [
+   {
+    "t": "Bug log ล่าสุด",
+    "sql": "SELECT TOP (20) LastAt, Severity, Source, Message, Hits, IsRead\nFROM [Nexus].[BugLogs]\nORDER BY LastAt DESC;"
+   },
+   {
+    "t": "ผู้ใช้ที่ล็อกอยู่ตอนนี้ (ไม่ดึงรหัสผ่าน)",
+    "sql": "SELECT UserID, FullName, Department, LastLogin\nFROM [Nexus].[Users]\nWHERE IsOnline = 1\nORDER BY LastLogin DESC;"
+   }
+  ],
+  "CHAT": [
+   {
+    "t": "ห้องสนทนา support ที่ยังเปิด",
+    "sql": "SELECT ThreadID, UserID, Topic, Status, UpdatedAt\nFROM [Nexus].[SupportThreads]\nWHERE ClosedAt IS NULL\nORDER BY UpdatedAt DESC;"
+   },
+   {
+    "t": "ข้อความในห้องหนึ่ง",
+    "sql": "DECLARE @ThreadID INT = 0;   -- <- set the ThreadID\nSELECT CreatedAt, SenderUserID, IsAdmin, Body\nFROM [Nexus].[SupportMessages]\nWHERE ThreadID = @ThreadID AND DeletedAt IS NULL\nORDER BY CreatedAt;"
+   }
+  ],
+  "KANBAN": [
+   {
+    "t": "Order กับ Kanban ต้นแบบ",
+    "sql": "SELECT o.OrderID, k.KanbanCode, k.KanbanName, o.Qty, o.Cards, o.CreatedAt\nFROM [Kanban].[Orders] o\nJOIN [Kanban].[Kanbans] k ON k.KanbanID = o.KanbanID\nORDER BY o.OrderID DESC;"
+   },
+   {
+    "t": "ประวัติการ์ดเคลื่อนที่ล่าสุด",
+    "sql": "SELECT TOP (50) CreatedAt, CardID, OrderID, StepSeq, Result, PointCode\nFROM [Kanban].[CardMoves]\nORDER BY CreatedAt DESC;"
+   }
+  ],
+  "EDP": [
+   {
+    "t": "แผนรายวันพร้อมการ์ด",
+    "sql": "SELECT TOP (100) h.PLH_DATE, h.SHIFT, c.PT_ID, c.QTY_PLAN, c.QTY_ACT, c.IS_DONE\nFROM [EDP].[PlanHeaders] h\nJOIN [EDP].[PlanCards] c ON c.PLH_ID = h.PLH_ID\nORDER BY h.PLH_DATE DESC;"
+   },
+   {
+    "t": "ประวัติแก้แผนล่าสุด",
+    "sql": "SELECT TOP (50) *\nFROM [EDP].[PlanEditLogs]\nORDER BY LOG_ID DESC;"
+   }
+  ],
+  "PCWOF": [
+   {
+    "t": "WO plan กับรายการชิ้นส่วน",
+    "sql": "SELECT p.PlanID, p.CustomerCode, i.PartCode, i.PackSize\nFROM [PC].[WoPlans] p\nJOIN [PC].[WoItems] i ON i.PlanID = p.PlanID\nWHERE p.IsDeleted = 0\nORDER BY p.PlanID DESC, i.SortNo;"
+   },
+   {
+    "t": "สถานะ WO รายเดือน",
+    "sql": "SELECT PlanID, MonthStart, WorkOrderNo, Status, SentAt\nFROM [PC].[WoMonths]\nORDER BY MonthStart DESC;"
+   }
+  ],
+  "PP": [
+   {
+    "t": "เครื่องจักรกับแผนรายเดือน",
+    "sql": "SELECT m.MachineCode, mp.MonthStart, mp.QtyLine, mp.TargetEff, mp.ManPower\nFROM [ProductionPlan].[MonthPlans] mp\nJOIN [ProductionPlan].[Machines] m ON m.MachineID = mp.MachineID\nORDER BY mp.MonthStart DESC, m.MachineCode;"
+   },
+   {
+    "t": "ผลจริงรายวันของเครื่องหนึ่ง",
+    "sql": "DECLARE @MachineID INT = 0;   -- <- set the MachineID\nSELECT WorkDate, WorkHours, Stroke, Man\nFROM [ProductionPlan].[DailyActuals]\nWHERE MachineID = @MachineID\nORDER BY WorkDate DESC;"
+   }
+  ],
+  "PALLET": [
+   {
+    "t": "พาเลทตามสถานะ",
+    "sql": "SELECT Status, COUNT(*) AS Pallets\nFROM [Pallet].[Pallets]\nGROUP BY Status;"
+   },
+   {
+    "t": "ประวัติเคลื่อนไหวพาเลท",
+    "sql": "SELECT TOP (50) MovedAt, PalletCode, Action, StatusBefore, StatusAfter, UserID\nFROM [Pallet].[PalletMoves]\nORDER BY MovedAt DESC;"
+   }
+  ],
+  "CHEM": [
+   {
+    "t": "พารามิเตอร์ที่ควบคุม",
+    "sql": "SELECT ParamID, Code, Name, Unit, SpecMin, SpecMax, Target\nFROM [ChemControl].[Parameters]\nORDER BY Line, Code;"
+   },
+   {
+    "t": "ค่าที่วัดล่าสุด",
+    "sql": "SELECT TOP (50) r.ReadDate, p.Code, r.Shift, r.Value, r.InspectorName\nFROM [ChemControl].[Readings] r\nJOIN [ChemControl].[Parameters] p ON p.ParamID = r.ParamID\nORDER BY r.ReadDate DESC;"
+   }
+  ],
+  "MIFC": [
+   {
+    "t": "แผนผัง (chart) ทั้งหมด",
+    "sql": "SELECT Id, Code, Name, LineName, PartNo, Status, Version\nFROM [Mifc].[Charts]\nORDER BY Code;"
+   },
+   {
+    "t": "ประวัติเวอร์ชันของ chart",
+    "sql": "DECLARE @ChartId INT = 0;   -- <- set the ChartId\nSELECT Version, Action, ChangedBy, ChangedAt\nFROM [Mifc].[ChartHistories]\nWHERE ChartId = @ChartId\nORDER BY Version DESC;"
+   }
+  ],
+  "BOM": [
+   {
+    "t": "BOM กับขั้นตอน",
+    "sql": "SELECT b.BomID, b.PartID, s.SeqNo, s.Process, s.Machine, s.Output\nFROM [Bom].[Products] b\nJOIN [Bom].[Steps] s ON s.BomID = b.BomID\nORDER BY b.BomID, s.SeqNo;"
+   },
+   {
+    "t": "BOM ที่ใช้งานอยู่",
+    "sql": "SELECT BomID, PartID, Customer, PerBox\nFROM [Bom].[Products]\nWHERE IsActive = 1;"
+   }
+  ],
+  "LG": [
+   {
+    "t": "ไฟล์ DS ที่นำเข้าล่าสุด",
+    "sql": "SELECT TOP (20) FileID, MonthRef, FileName, Parts, ImportedBy, ImportedDate\nFROM [LG].[DsFiles]\nORDER BY ImportedDate DESC;"
+   },
+   {
+    "t": "รายการ DS พร้อมยอดรายวัน",
+    "sql": "SELECT TOP (100) i.Customer, i.PartNo, c.MonthRef, c.Day, c.Qty\nFROM [LG].[DsItems] i\nJOIN [LG].[DsCells] c ON c.ItemID = i.ItemID\nWHERE i.IsDeleted = 0\nORDER BY c.MonthRef DESC, i.PartNo, c.Day;"
+   }
+  ]
+ }
+}

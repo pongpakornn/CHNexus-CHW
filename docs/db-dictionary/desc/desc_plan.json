@@ -1,0 +1,500 @@
+{
+  "EDP.Rounds": {
+    "sys": "EDP",
+    "desc": "ตั้งค่ารอบผลิต 1 แถว = 1 รอบ (ชั่วโมงเริ่ม-จบ) ใช้จัดการ์ดแผนเข้ารอบ",
+    "used": "EDP PLANNING / SUBMISSION · EdpService.cs",
+    "cols": {
+      "ROUND_ID": "เลขรอบ 1-6 (ไม่ใช่ identity ใส่เอง)",
+      "START_HOUR": "ชั่วโมงเริ่มรอบ (0-23)",
+      "END_HOUR": "ชั่วโมงจบรอบ"
+    },
+    "notes": "ย้ายมาจาก MST_ROUND_CONFIG ของ EDP_SYSTEM · ไม่มี FK แต่ PlanCards.ROUND_ID อ้างค่านี้ (view EDP.vw_PlanCards หา EFF_ROUND_ID จากเวลาถ้า ROUND_ID ไม่ตรงรอบ)"
+  },
+  "EDP.PlanHeaders": {
+    "sys": "EDP",
+    "desc": "หัวแผนผลิต 1 แถว = 1 วันที่ + 1 กะ เก็บสถานะแผน (READY / IN PROGRESS / COMPLETED)",
+    "used": "EDP PLANNING / SUBMISSION · EdpService.cs (อ่านโดย WorkOrderFollowService.cs ดึงยอด PROD)",
+    "cols": {
+      "PLH_DATE": "วันที่ของแผน",
+      "SHIFT": "กะ DAY / NIGHT",
+      "STAT": "READY -> IN PROGRESS (กด START) -> COMPLETED (ปิดกะ) ย้อนกลับได้",
+      "CREATE_BY": "รหัสผู้สร้าง (UserID)"
+    },
+    "notes": "unique (PLH_DATE, SHIFT) · สร้างแถวอัตโนมัติตอน SAVE การ์ดครั้งแรกของวัน/กะ"
+  },
+  "EDP.PlanCards": {
+    "sys": "EDP",
+    "desc": "การ์ดแผนผลิต 1 ใบ = 1 ชิ้นงานในรอบหนึ่งของแผน เก็บแผน / ยอดจริง / สถานะ DONE / ผลิตไม่ได้",
+    "used": "EDP PLANNING (วางแผน) + SUBMISSION (กรอกยอดจริง MARK SUCCESS) + GRAPH · EdpService.cs",
+    "cols": {
+      "PLH_ID": "หัวแผน (EDP.PlanHeaders) ไม่มี FK จริง",
+      "PT_ID": "= Nexus.Parts.PartID (STORE-PC) ไม่มี FK",
+      "TIME_START": "เวลาเริ่มของการ์ด เก็บเป็นข้อความ (เช่น HH:mm)",
+      "TIME_END": "เวลาจบของการ์ด เก็บเป็นข้อความ",
+      "QTY_PLAN": "จำนวนแผน (ชิ้น)",
+      "HG_PLAN": "จำนวนแผนเป็นหน่วย HG (hanger)",
+      "QTY_ACT": "ยอดจริง (ชิ้น) ตอนกรอก SUBMISSION",
+      "HG_ACT": "ยอดจริงหน่วย HG",
+      "IS_DONE": "1 = กด MARK SUCCESS แล้ว (นับเป็น PROD ของ WOF)",
+      "IS_VISIBLE": "0 = ซ่อนการ์ด (ไม่แสดง / ไม่นับ)",
+      "IS_PROBLEM": "1 = ผลิตไม่ได้ (มี REMARK เหตุผล)",
+      "OP_NAME": "ชื่อ / รหัสผู้ปฏิบัติงานของการ์ด",
+      "CUR_STD_TIME_HG": "STD time ต่อ HG (นาที) ตอนวางแผน ค่าเริ่มต้น 3.25",
+      "TOTAL_TIME_MIN": "เวลารวมตามแผน (นาที)",
+      "TIME_DIFF_MIN": "ผลต่างเวลาจริง-แผน (นาที)",
+      "ACCUM_DIFF_MIN": "ผลต่างเวลาสะสม (นาที)",
+      "QTY_DIFF": "ผลต่างจำนวน (ยอดจริง - แผน)",
+      "ROUND_ID": "รอบผลิต (EDP.Rounds) NULL = ให้ view คำนวณจากเวลา"
+    },
+    "notes": "ชื่อคอลัมน์คงเดิมจากโปรแกรม EDP Windows (TRN_PLAN_D) · ควรอ่านผ่าน view EDP.vw_PlanCards (EFF_ROUND_ID) · การ์ดที่แก้ซ้ำ/สลับเวลาบันทึกใน PlanTimeFixLogs · TIME_START/END เป็น varchar ไม่ใช่ time"
+  },
+  "EDP.PlanEditLogs": {
+    "sys": "EDP",
+    "desc": "ประวัติแก้การ์ดจากหน้างาน 1 แถว = 1 ครั้งที่แก้ (ค่าเดิม -> ค่าใหม่ หรือแจ้งผลิตไม่ได้พร้อมเหตุผล)",
+    "used": "EDP SUBMISSION (เขียน) + EDP REPORT (อ่าน) · EdpService.cs",
+    "cols": {
+      "PLD_ID": "การ์ด (EDP.PlanCards.PLD_ID) ไม่มี FK",
+      "OLD_CUST": "ลูกค้าก่อนแก้",
+      "NEW_CUST": "ลูกค้าหลังแก้",
+      "OLD_PT_NO": "PART NO ก่อนแก้",
+      "NEW_PT_NO": "PART NO หลังแก้",
+      "IS_PROBLEM": "1 = บันทึกว่าผลิตไม่ได้ (REMARK = เหตุผล)",
+      "EDIT_BY": "ผู้แก้ (UserID)"
+    },
+    "notes": "append-only ไม่แก้/ลบจากโค้ด"
+  },
+  "EDP.PlanTimeFixLogs": {
+    "sys": "EDP",
+    "desc": "ประวัติแก้เวลา / รอบ ของการ์ด (สลับการ์ด, ซ่อมเวลา) เก็บค่าเดิม-ใหม่เพื่อ UNDO",
+    "used": "EDP PLANNING (swap / undo) · EdpService.cs · สคริปต์ซ่อมเวลา database/nexus/154_Edp_Fix_Times_20261210.sql",
+    "cols": {
+      "PLD_ID": "การ์ด (EDP.PlanCards.PLD_ID) ไม่มี FK",
+      "BATCH_ID": "GUID ของการกระทำเดียวกัน ใช้ UNDO ทั้งชุด",
+      "OLD_ROUND_ID": "รอบก่อนแก้",
+      "NEW_ROUND_ID": "รอบหลังแก้",
+      "FIX_BY": "ผู้แก้ (UserID) NULL = สคริปต์ / ระบบเดิม"
+    },
+    "notes": "UNDO อ่านแถวตาม BATCH_ID แล้วคืนค่า OLD_* ให้การ์ด"
+  },
+  "EDP.PlanTemplates": {
+    "sys": "EDP",
+    "desc": "หัวแม่แบบแผน 1 แถว = 1 แม่แบบ (ชื่อ + กะ) ไว้โหลดการ์ดลงแผนเร็ว ๆ",
+    "used": "EDP PLAN SETTING / PLANNING · EdpService.cs, EdpController.cs",
+    "cols": {
+      "SHIFT": "กะของแม่แบบ DAY / NIGHT / ALL (ALL = ทั้งวัน)",
+      "ROUND_ID": "รอบของแม่แบบ (NULL = หลายรอบ ดูที่การ์ดในแม่แบบ)",
+      "IS_DAILY": "1 = แม่แบบประจำวัน (มีได้ 1 ตัว กะ ALL) ระบบสร้างร่างแผนให้ทุกวัน"
+    },
+    "notes": "TPL_NAME ซ้ำไม่ได้ (บันทึกซ้ำ = เขียนทับการ์ดเดิม) · ลบแม่แบบ = ลบการ์ดในแม่แบบด้วย"
+  },
+  "EDP.PlanTemplateCards": {
+    "sys": "EDP",
+    "desc": "การ์ดในแม่แบบแผน 1 แถว = 1 การ์ดที่จะคัดลอกลง EDP.PlanCards ตอนใช้แม่แบบ",
+    "used": "EDP PLAN SETTING / PLANNING · EdpService.cs",
+    "cols": {
+      "TPL_ID": "แม่แบบ (FK EDP.PlanTemplates)",
+      "SEQ": "ลำดับการ์ดในแม่แบบ",
+      "PT_ID": "= Nexus.Parts.PartID ไม่มี FK",
+      "ROUND_ID": "รอบ (NULL = คำนวณจากเวลา)"
+    }
+  },
+  "EDP.PlanDailySkips": {
+    "sys": "EDP",
+    "desc": "รอบที่ผู้วางแผนตั้งใจเว้นว่าง 1 แถว = 1 วัน + กะ + รอบ ไม่ให้แม่แบบประจำวันสร้างร่างซ้ำ",
+    "used": "EDP PLANNING (SAVE ALL / CLEAR) · EdpService.cs",
+    "cols": {
+      "SHIFT": "DAY / NIGHT",
+      "ROUND_ID": "รอบที่ถูกข้าม (EDP.Rounds)"
+    },
+    "notes": "ถ้ารอบนั้นมีการ์ดภายหลัง แถว skip จะถูกลบ"
+  },
+  "EDP.PartStocks": {
+    "sys": "EDP",
+    "desc": "ระบุคลังชิ้นงานที่ EDP ใช้จับคู่ชิ้นงาน 1 แถว = 1 คลัง (ผูกด้วย StockID) ว่าใช้ช่อง PART A หรือ PART B",
+    "used": "EDP / PRODUCTION PLAN (stock lookup) · EdpService.cs PartStocks(), ProductionPlanService.cs",
+    "cols": {
+      "StockID": "เลขคลัง (Nexus stock master) ไม่มี FK เปลี่ยนรหัส/ชื่อคลังได้ไม่กระทบ",
+      "PartCol": "PARTA = คลัง FG · PARTB = คลัง WIP (STORE-SUB)",
+      "SortNo": "ลำดับ ถ้าชิ้นงานอยู่ทั้ง 2 คลังใช้ค่าตามลำดับนี้"
+    },
+    "notes": "สร้างโดย 48_EDP_Part_Stocks.sql ค่าเริ่มต้นหาจากรหัสคลังครั้งเดียว"
+  },
+  "EDP.ShiftOperators": {
+    "sys": "EDP",
+    "desc": "ผู้ปฏิบัติงาน (รหัสพนักงาน) ที่เริ่มกะ 1 แถว = 1 วัน + 1 กะ",
+    "used": "EDP SUBMISSION (START กะ) + EDP REPORT · EdpService.cs",
+    "cols": {
+      "PLAN_DATE": "วันที่ของแผน (ตรงกับ PlanHeaders.PLH_DATE)",
+      "SHIFT": "DAY / NIGHT",
+      "OPERATOR_CODE": "รหัสพนักงานผู้เริ่มกะ"
+    },
+    "notes": "ไม่มี FK ผูกกับ PlanHeaders ด้วยวันที่+กะ"
+  },
+  "EDP.AlertSettings": {
+    "sys": "EDP",
+    "desc": "ตั้งค่าแจ้งเตือนการ์ดเลยเวลา ทั้งระบบมีแถวเดียว (Id = 1) รวมเสียงและผู้รับแจ้ง",
+    "used": "EDP PLAN SETTING (ALERT) + หน้า SUBMISSION ที่เล่นเสียง · EdpService.cs, EdpController.cs",
+    "cols": {
+      "Id": "บังคับ = 1 (CHECK) มีแถวเดียว",
+      "GraceMinutes": "เลยเวลาจบการ์ดกี่นาทีจึงแจ้ง",
+      "RemindMinutes": "กด CANCEL แล้วแจ้งซ้ำทุกกี่นาที",
+      "OnlyStarted": "1 = แจ้งเฉพาะแผนที่กด START แล้ว",
+      "AlertUsers": "UserID ผู้รับแจ้ง คั่นด้วย comma (ว่าง = ทุกคนที่ MARK ได้)",
+      "SoundId": "เลขเสียงเตือนที่เลือก (ค่าเริ่มต้น 15)",
+      "LeadRepeat": "จำนวนครั้งที่เล่นเสียงนำซ้ำ",
+      "GapSeconds": "ช่วงห่างระหว่างการแจ้ง (วินาที)",
+      "AlarmVolume": "ความดังเสียงเตือน 0-1",
+      "VoiceVolume": "ความดังเสียงพูด 0-1",
+      "VoiceRate": "ความเร็วเสียงพูด (1 = ปกติ)",
+      "MsgTh": "ข้อความแจ้งเตือนภาษาไทย",
+      "MsgMy": "ข้อความแจ้งเตือนภาษาพม่า"
+    },
+    "notes": "คอลัมน์เสียง/ผู้รับ เพิ่มภายหลังโดย 40_EDP_Alert_Sound_Users.sql"
+  },
+  "EDP.AlertVoices": {
+    "sys": "EDP",
+    "desc": "ไฟล์เสียงประโยคแจ้งเตือนที่อัพโหลดเอง 1 แถว = 1 ประโยค ต่อ 1 ภาษา",
+    "used": "EDP PLAN SETTING (ALERT VOICE) · EdpService.cs, EdpController.cs",
+    "cols": {
+      "Lang": "รหัสภาษา (เช่น th / my)",
+      "TextKey": "SHA-256 (hex 64 ตัว) ของข้อความประโยค ใช้หาไฟล์เสียงตรงกับประโยค",
+      "Text": "ข้อความประโยคต้นฉบับ",
+      "Audio": "ไฟล์เสียง (binary)",
+      "ContentType": "ชนิดไฟล์ เช่น audio/mpeg"
+    },
+    "notes": "แก้ข้อความแล้ว TextKey เปลี่ยน = ต้องอัพโหลดเสียงใหม่"
+  },
+  "PC.WoPlans": {
+    "sys": "PCWOF",
+    "desc": "แผน Work Order Follow 1 แถว = 1 ลูกค้าของ 1 เจ้าของแผน (เจ้าของ PC แต่ละคน)",
+    "used": "PC WOF (list / plan) · WorkOrderFollowService.cs",
+    "cols": {
+      "OwnerUserID": "UserID เจ้าของแผน (Nexus.Users) ไม่มี FK",
+      "CustomerCode": "รหัสลูกค้า (ใช้จับคู่ชิ้นงานจาก EDP ถ้า ProdSource = EDP)",
+      "IsDeleted": "1 = ลบแบบ soft delete (unique index นับเฉพาะ IsDeleted = 0)",
+      "ProdSource": "แหล่งยอดผลิต PROD_D/PROD_N: 'EDP' = ดึงจากการ์ด EDP ที่ MARK แล้ว · 'NONE' = พิมพ์เอง"
+    },
+    "notes": "unique (OwnerUserID, CustomerCode) เฉพาะที่ยังไม่ลบ"
+  },
+  "PC.WoEditors": {
+    "sys": "PCWOF",
+    "desc": "ผู้ร่วมแก้แผน WOF 1 แถว = 1 ผู้ใช้ที่ได้สิทธิ์แก้แผนของคนอื่น",
+    "used": "PC WOF (แชร์แผน) · WorkOrderFollowService.cs",
+    "cols": {
+      "UserID": "UserID ผู้ร่วมแก้ (ไม่มี FK)"
+    },
+    "notes": "บันทึกแบบลบทั้งหมดแล้วใส่ใหม่ต่อแผน"
+  },
+  "PC.WoItems": {
+    "sys": "PCWOF",
+    "desc": "ชิ้นงานในแผน WOF 1 แถว = 1 ชิ้นงาน ถือข้ามเดือน (สำเนาข้อมูลชิ้นงานจาก Nexus.Parts ตอนเพิ่ม)",
+    "used": "PC WOF (plan page) · WorkOrderFollowService.cs (AddItem / AddEdpParts)",
+    "cols": {
+      "PartID": "FK Nexus.Parts (STORE-PC)",
+      "PartCode": "สำเนา Product Code ตอนเพิ่ม",
+      "PartA": "สำเนา PART A ตอนเพิ่ม",
+      "PartB": "สำเนา PART B ตอนเพิ่ม",
+      "PackSize": "จำนวนต่อกล่อง (แก้ได้ในแผน)",
+      "FromMonth": "แสดงตั้งแต่เดือนนี้ (วันที่ 1) NULL = ตั้งแต่แรก",
+      "ToMonth": "แสดงถึงเดือนนี้ NULL = ถึงปัจจุบัน · ToMonth < FromMonth = ซ่อนถาวร"
+    },
+    "notes": "ชิ้นงานเห็นในเดือน M เมื่อ FromMonth<=M<=ToMonth · ลบชิ้นงานของแผน EDP = ตั้ง ToMonth ไม่ลบแถว กันเพิ่มกลับอัตโนมัติ"
+  },
+  "PC.WoMonths": {
+    "sys": "PCWOF",
+    "desc": "ใบ W/O ของแผนต่อเดือน 1 แถว = 1 W/O (WoSeq) ของ 1 แผน 1 เดือน เก็บเลข W/O และสถานะส่งอนุมัติ",
+    "used": "PC WOF (plan page, ส่งอนุมัติ) · WorkOrderFollowService.cs",
+    "cols": {
+      "MonthStart": "วันที่ 1 ของเดือน",
+      "WorkOrderNo": "เลข W/O ที่ผู้ใช้กรอก (ว่างได้)",
+      "Status": "DRAFT / SENT (รออนุมัติ) / APPROVED / REJECTED · แก้ข้อมูลได้เฉพาะ DRAFT / REJECTED",
+      "SentBy": "ผู้กดส่งอนุมัติ (UserID)",
+      "WoSeq": "ลำดับ W/O ในเดือนเดียวกัน (1 = ใบแรก มีได้หลายใบ)"
+    },
+    "notes": "PK (PlanID, MonthStart, WoSeq) · ยอด dashboard รวมทุก W/O ของเดือน"
+  },
+  "PC.WoCells": {
+    "sys": "PCWOF",
+    "desc": "ตัวเลขรายวัน 1 แถว = 1 ชิ้นงาน x 1 แถวข้อมูล (RowKey) x 1 วัน ของ W/O หนึ่งใบ",
+    "used": "PC WOF (grid กรอก/import Excel, AUTO sync จาก EDP + scan FG) · WorkOrderFollowService.cs",
+    "cols": {
+      "MonthStart": "วันที่ 1 ของเดือน (ไม่ใช่ FK ตรง; คู่กับ WoSeq ชี้ PC.WoMonths ผ่านแผนของชิ้นงาน)",
+      "RowKey": "PL / OR (Order) / WO / ORDER (สั่งผลิต) / PROD_D (ผลิตได้ Day) / PROD_N (Night) / DEL (Delivery) / ST (สต็อก FG)",
+      "Day": "วันที่ในเดือน 1-31",
+      "Qty": "จำนวน (>= 0)",
+      "IsManual": "1 = ผู้ใช้พิมพ์เอง (เฉพาะแถว ST) AUTO ไม่ทับ",
+      "WoSeq": "ลำดับ W/O ในเดือน (1 = ใบแรก)"
+    },
+    "notes": "PROD_D/PROD_N = ผลิตจริงจากการ์ด EDP ที่ IS_DONE=1 (กะ DAY->PROD_D อื่น ๆ ->PROD_N) · ST = ยอดสแกนเข้า STORE-FG รายวัน (AUTO) · ส่ง Qty ว่างตอนบันทึก = ลบแถว · 'PL' ใช้ในผลรวม Dashboard (น่าจะเป็นแผน) ไม่พบหน้าที่เขียนชัดเจน"
+  },
+  "PC.WoApprovals": {
+    "sys": "PCWOF",
+    "desc": "ลายเซ็นอนุมัติ W/O 1 แถว = 1 ขั้น (StepNo) ของ W/O หนึ่งใบ ตาม flow ใน PC.Flows",
+    "used": "PC WOF (อนุมัติ) + PC SETUP FLOW · WorkOrderFollowService.cs",
+    "cols": {
+      "StepNo": "ลำดับขั้นอนุมัติ (ตรงกับ PC.Flows.StepNo)",
+      "Status": "PENDING / SIGNED / REJECTED",
+      "SignedBy": "UserID ผู้เซ็น / ปฏิเสธ",
+      "SignedAt": "เวลาที่เซ็น / ปฏิเสธ",
+      "Remark": "หมายเหตุ / เหตุผลที่ปฏิเสธ",
+      "WoSeq": "ลำดับ W/O (ส่วนของ FK ไป PC.WoMonths)"
+    },
+    "notes": "ขั้นที่รออยู่ = StepNo ต่ำสุดที่ PENDING; ถ้ามี REJECTED ไม่มีขั้นที่รอ · ใครใน PC.Flows ขั้นนั้นเซ็นได้"
+  },
+  "PC.Flows": {
+    "sys": "PCWOF",
+    "desc": "ตั้งค่า flow อนุมัติ 1 แถว = 1 ผู้ใช้ในขั้นหนึ่งของ flow (หลายคนต่อขั้น = คนใดคนหนึ่งเซ็นได้)",
+    "used": "PC SETUP FLOW · WorkOrderFollowService.cs, WorkOrderFollowController.cs",
+    "cols": {
+      "FlowKey": "ชื่อ flow ปัจจุบันมีค่าเดียวคือ 'WOF'",
+      "StepNo": "ลำดับขั้น",
+      "Title": "ชื่อขั้น เช่น Checked / Approved",
+      "UserID": "ผู้ที่เซ็นขั้นนี้ได้"
+    },
+    "notes": "บันทึกแบบลบทั้ง flow แล้วใส่ใหม่ · ว่างอยู่ = ยังไม่มีขั้นอนุมัติ"
+  },
+  "ProductionPlan.Machines": {
+    "sys": "PP",
+    "desc": "เครื่องจักรของ Capacity Planning 1 แถว = 1 เครื่อง ในหน่วยงาน (Dept) พร้อมค่า STD ของเครื่อง",
+    "used": "PP CAPACITY (setup เครื่อง + ตาราง P1-P9) · ProductionPlanService.cs",
+    "cols": {
+      "Dept": "หน่วยงาน เช่น PRESS1 (ตัวพิมพ์ใหญ่)",
+      "MachineCode": "ชื่อเครื่อง เช่น PROG 200-19 · unique ต่อ Dept",
+      "GroupName": "กลุ่มเครื่อง (GROUP 1 ...) ตามตารางสรุป Excel",
+      "SubGroup": "กลุ่มย่อย (Group 1.1 ...)",
+      "QtyLine": "C2 จำนวนไลน์",
+      "TargetEff": "C4 ประสิทธิภาพเป้าหมาย (0.85 = 85%)",
+      "ManPower": "P7 คนมาตรฐานต่อไลน์",
+      "SphOverride": "C3 SPH 100% กำหนดเอง (NULL = คำนวณจาก Stroke / ชม.เครื่อง)",
+      "StrokeByPcs": "1 = Stroke = PCS / Pcs.per Stroke (เครื่อง Transfer ไม่คูณ Total Process)",
+      "FromMonth": "ใช้ตั้งแต่เดือน NULL = ทุกเดือน",
+      "ToMonth": "ใช้ถึงเดือน NULL = ปัจจุบัน"
+    }
+  },
+  "ProductionPlan.MachineParts": {
+    "sys": "PP",
+    "desc": "แถว Product ของเครื่อง 1 แถว = 1 ชิ้นงานที่ผลิตบนเครื่อง พร้อม Process / Cycle time",
+    "used": "PP CAPACITY (ตาราง Product ของเครื่อง) · ProductionPlanService.cs",
+    "cols": {
+      "ItemID": "รหัสแถว (PcsOverrides.ItemID อ้างถึง)",
+      "PartAID": "Nexus.Parts.PartID (PART A / STORE-PC) ไม่มี FK",
+      "PartBID": "Nexus.Parts.PartID (PART B / STORE-SUB) NULL ได้ ไม่มี FK",
+      "ProcessCode": "รหัสกระบวนการ เช่น PI#1^CU#1^...",
+      "TotalProcess": "จำนวน process ทั้งหมดของชิ้นงาน",
+      "PcsPerStroke": "ชิ้นต่อ stroke",
+      "CycleTime": "MC CT (วินาที) -> SPH = 3600 / CT",
+      "StdMan": "คนมาตรฐานของแถว",
+      "FromMonth": "ใช้ตั้งแต่เดือน NULL = ทุกเดือน",
+      "ToMonth": "ใช้ถึงเดือน NULL = ปัจจุบัน"
+    },
+    "notes": "PCS ไม่เก็บที่นี่: = ยอด Order ของเดือน หรือ Forecast (ตาม PART A) ยกเว้นมี PcsOverrides"
+  },
+  "ProductionPlan.DailyActuals": {
+    "sys": "PP",
+    "desc": "M/C Actual รายวัน 1 แถว = 1 เครื่อง x 1 วัน ที่หน้างานบันทึก (ชั่วโมงทำงาน / Stroke / คน)",
+    "used": "PP CAPACITY (กรอก Actual) · ProductionPlanService.cs",
+    "cols": {
+      "WorkHours": "ชั่วโมงทำงานของเครื่อง (Working hour)",
+      "Stroke": "จำนวน Stroke ที่ทำได้จริง",
+      "Man": "จำนวนคนที่ใช้จริง"
+    }
+  },
+  "ProductionPlan.MonthPlans": {
+    "sys": "PP",
+    "desc": "แผนของเดือนตาม Excel ต่อเครื่อง 1 แถว = 1 เครื่อง x 1 เดือน (ค่าที่ snapshot จาก Excel ย้อนหลัง)",
+    "used": "PP CAPACITY (ย้อนหลัง ม.ค.-พ.ย. 2026) · ProductionPlanService.cs · สร้างโดย 50_Production_Plan_History_2026.sql",
+    "cols": {
+      "P1": "Stroke/Month ตามตารางสรุป Excel",
+      "C3": "SPH 100% ของเดือนนั้น",
+      "QtyLine": "C2 จำนวนไลน์ของเดือนนั้น",
+      "TargetEff": "C4 ประสิทธิภาพเป้าหมายของเดือนนั้น",
+      "ManPower": "P7 คน STD ต่อไลน์ของเดือนนั้น",
+      "Source": "ที่มา เช่น ชื่อไฟล์ / ชีท Excel"
+    },
+    "notes": "มีแถว = หน้าเว็บใช้ค่าเหล่านี้แทนการคำนวณจาก PCS x Process; ไม่มีแถว = คำนวณเอง"
+  },
+  "ProductionPlan.PcsOverrides": {
+    "sys": "PP",
+    "desc": "PCS ที่กำหนดเองรายเดือน 1 แถว = 1 แถว Product (MachineParts) x 1 เดือน แทนยอด Order / Forecast",
+    "used": "PP CAPACITY (แก้ PCS) · ProductionPlanService.cs",
+    "cols": {
+      "MonthStart": "วันที่ 1 ของเดือน",
+      "ItemID": "ProductionPlan.MachineParts.ItemID (ไม่มี FK)",
+      "Pcs": "จำนวน PCS ที่ใช้แทน (0 = ไม่นับ เช่นชิ้นเดียวกันผลิตหลายเครื่อง)"
+    }
+  },
+  "ProductionPlan.ShiftHours": {
+    "sys": "PP",
+    "desc": "ตารางชั่วโมงผลิตต่อรูปแบบกะ (Plan SPH 1 กะ / 2 กะ / + OT) ใช้เลือกคำนวณ Capacity",
+    "used": "PP CAPACITY (ตั้งค่า) · ProductionPlanService.cs",
+    "cols": {
+      "ShiftName": "ชื่อรูปแบบ เช่น Plan SPH 2 Shift + OT (3 Hrs.)",
+      "Hours": "ชั่วโมงผลิตต่อวันของรูปแบบนี้"
+    },
+    "notes": "ค่าเริ่มต้น 5 แถวตาม Excel (7.75 / 10.75 / 15.5 / 18.5 / 21.5)"
+  },
+  "ProductionPlan.Settings": {
+    "sys": "PP",
+    "desc": "ค่ากลางของสูตร Capacity แบบ key-value 1 แถว = 1 ค่า",
+    "used": "PP CAPACITY (ตั้งค่า) · ProductionPlanService.cs",
+    "cols": {
+      "SettingKey": "ManHourFactor (P8 ตัวคูณ 1.023) / ManHourPerDay (P9 ชม./คน/วัน 11)",
+      "SettingValue": "ค่าตัวเลข"
+    }
+  },
+  "ProductionPlan.WorkloadHeads": {
+    "sys": "PP",
+    "desc": "จำนวนคนที่มีจริง (Current) ต่อเดือน ต่อหน่วยงาน 1 แถว = 1 เดือน x 1 แถวหน่วยงาน",
+    "used": "PP WORKLOAD (Man-power Plan & Actual) · ProductionPlanService.cs",
+    "cols": {
+      "MonthStart": "วันที่ 1 ของเดือน",
+      "RowKey": "หน่วยงาน: TPS / DELIVERY / QA / QC / PRESS1 / PRESS2 / ASSEMBLY / DIE / PIPEPART / PIPEASSY / PAINTPART",
+      "Direct": "คนทางตรง (Direct) ที่มีจริง",
+      "Ind1": "คนทางอ้อมกลุ่ม 1 (Indirect 1)",
+      "Ind2": "คนทางอ้อมกลุ่ม 2 (Indirect 2)"
+    },
+    "notes": "เดือน N-1 ใช้เป็น Actual ของเดือนก่อน เดือน N = Current (Ind1/Ind2 ใช้ต่อ N..N+3) · PDT/Direct ของแผนคำนวณจาก Capacity ไม่เก็บซ้ำ"
+  },
+  "ProductionPlan.WorkloadRef": {
+    "sys": "PP",
+    "desc": "ยอดอ้างอิงจากไฟล์ Excel Work load (ชีท 9. ManPower) 1 แถว = 1 เดือน x 1 หน่วยงาน ไว้เทียบกับยอดที่ระบบคำนวณ",
+    "used": "PP WORKLOAD (IMPORT WORK LOAD EXCEL) · WorkloadExcelService.cs, PpExcelController.cs",
+    "cols": {
+      "RowKey": "หน่วยงาน (TPS / DELIVERY / QA / QC / PRESS1 ... เหมือน WorkloadHeads)",
+      "Pdt": "ยอด PDT ในไฟล์ Excel",
+      "Direct": "ยอด Direct ในไฟล์ Excel",
+      "Production": "Actual Production ของเดือนที่ผ่านมาในไฟล์",
+      "FileName": "ชื่อไฟล์ที่ Import",
+      "FileMonth": "เดือน N ของไฟล์ที่ Import"
+    },
+    "notes": "Import ซ้ำ = เขียนทับ MonthStart+RowKey เดิม"
+  },
+  "ProductionPlan.WorkloadNotes": {
+    "sys": "PP",
+    "desc": "หมายเหตุเหตุผลที่ยอดตรง / ไม่ตรงกับ Excel 1 แถว = 1 เดือน x 1 หน่วยงาน",
+    "used": "PP WORKLOAD · ProductionPlanController.cs, WorkloadExcelService.cs",
+    "cols": {
+      "RowKey": "หน่วยงาน (เหมือน WorkloadRef)",
+      "Note": "ข้อความหมายเหตุที่ผู้ใช้พิมพ์"
+    }
+  },
+  "ProductionPlan.ProdOrders": {
+    "sys": "PP",
+    "desc": "ใบสั่งผลิต (Production Order) 1 แถว = 1 ใบ จาก BOM ระบุชิ้นงาน เครื่อง วัน กะ จำนวน เมื่อ RELEASE จะสร้าง Kanban order ให้",
+    "used": "PP ORDERS · ProdOrderService.cs",
+    "cols": {
+      "OrderNo": "เลขใบสั่งผลิต (unique)",
+      "BomID": "FK Bom.Products (สูตรการผลิตที่ใช้)",
+      "PartID": "Nexus.Parts.PartID ของชิ้นงานที่สั่ง ไม่มี FK",
+      "MachineCode": "รหัสเครื่อง (ตรงกับ Machines.MachineCode) ไม่มี FK",
+      "Shift": "DAY / NIGHT",
+      "Qty": "จำนวนที่สั่งผลิต (ชิ้น) > 0",
+      "PerBox": "จำนวนต่อกล่อง > 0 (override ของ BOM หรือ PackSize)",
+      "Status": "PLANNED -> RELEASED -> DONE / CANCELLED",
+      "ReleasedBy": "ผู้กด RELEASE",
+      "ReleasedAt": "เวลา RELEASE"
+    },
+    "notes": "ตารางใหม่ (script 139) ตอนนี้ยังไม่มีข้อมูล"
+  },
+  "ProductionPlan.ProdOrderKanbans": {
+    "sys": "PP",
+    "desc": "ตารางเชื่อมใบสั่งผลิตกับ Kanban order ที่ถูกสร้างตอน RELEASE 1 แถว = 1 Kanban order ของ 1 ใบสั่งผลิต",
+    "used": "PP ORDERS (release) + KANBAN · ProdOrderService.cs, KanbanService.cs",
+    "cols": {
+      "OrderID": "ใบสั่งผลิต (FK ProductionPlan.ProdOrders)",
+      "KanbanOrderID": "FK Kanban.Orders",
+      "StepSeq": "ลำดับขั้น (Bom.Steps.SeqNo) ที่ทำให้เกิด Kanban order นี้",
+      "Kind": "PI = Kanban ผลิต (production) · PW = Kanban เบิก (withdraw) 1 ใบต่อ 1 การเบิก"
+    }
+  },
+  "ChemControl.Parameters": {
+    "sys": "CHEM",
+    "desc": "พารามิเตอร์ควบคุมน้ำยาเคมี 1 แถว = 1 รายการตรวจ (ค่า spec, ขีดควบคุม, ความถี่ตรวจ) ของไลน์ ED Paint",
+    "used": "CHEM SETUP (master) + RECORD + CHART + DASHBOARD · ChemControlService.cs",
+    "cols": {
+      "Code": "รหัสพารามิเตอร์ เช่น ZP-TA (unique)",
+      "Line": "ไลน์ผลิต ค่าเริ่มต้น ED PAINT LINE",
+      "Process": "บ่อ / กระบวนการ เช่น Pre-Degreasing, Zinc Phosphate",
+      "Category": "CHEMICAL / WATER / PAINT / TEMPERATURE",
+      "SpecMin": "ขีดจำกัดข้อกำหนดล่าง (LSL)",
+      "SpecMax": "ขีดจำกัดข้อกำหนดบน (USL)",
+      "LCL": "ขีดจำกัดควบคุมล่าง (Control Chart)",
+      "UCL": "ขีดจำกัดควบคุมบน (Control Chart)",
+      "Target": "ค่าเป้าหมาย (Center Line)",
+      "Decimals": "ทศนิยมที่แสดง",
+      "Shifts": "'DN' = กลางวัน+กลางคืน · 'D' = กลางวันอย่างเดียว",
+      "DayTimes": "เวลาตรวจกะกลางวัน คั่น comma เช่น 08:30,13:30 (ลำดับ = Slot)",
+      "NightTimes": "เวลาตรวจกะกลางคืน คั่น comma เช่น 20:00,01:00",
+      "Method": "วิธีตรวจวัด / หมายเหตุมาตรฐาน",
+      "FormNo": "เลขที่แบบฟอร์ม เช่น FM-PD-04-03/1",
+      "IsActive": "0 = ปิดใช้ ไม่แสดงในหน้ากรอก"
+    },
+    "notes": "ผู้ใช้เพิ่มรายการใหม่เองได้ (ไม่ผูกกับโค้ด)"
+  },
+  "ChemControl.Readings": {
+    "sys": "CHEM",
+    "desc": "ผลตรวจวัด 1 แถว = 1 ค่าที่วัดได้ ของ 1 พารามิเตอร์ ต่อวัน กะ และครั้งที่ตรวจ",
+    "used": "CHEM RECORD (กรอก) + CHART + DASHBOARD · ChemControlService.cs",
+    "cols": {
+      "Shift": "D = กลางวัน · N = กลางคืน",
+      "Slot": "ครั้งที่ตรวจในกะ (1,2,...) ตรงกับลำดับเวลาใน DayTimes / NightTimes",
+      "ReadTime": "เวลาที่วัดจริง HH:mm",
+      "Value": "ค่าที่วัดได้ (หน่วยตาม Parameters.Unit)",
+      "InspectorID": "UserID ผู้ตรวจ",
+      "InspectorName": "ชื่อผู้ตรวจ (สำเนาตอนบันทึก)"
+    },
+    "notes": "unique (ParamID, ReadDate, Shift, Slot) · ผู้ตรวจคนอื่นแก้ค่าของช่องที่มีคนบันทึกแล้วไม่ได้ (เช็กใน controller)"
+  },
+  "ChemControl.Actions": {
+    "sys": "CHEM",
+    "desc": "บันทึกการแก้ไขและปรับค่าน้ำยา (Corrective Action) 1 แถว = 1 เหตุการณ์ที่ค่าผิดปกติแล้วปรับแก้",
+    "used": "CHEM RECORD (ส่วน Corrective Action) · ChemControlService.cs",
+    "cols": {
+      "ActDate": "วันที่เกิดเหตุ",
+      "CheckTime": "เวลาที่ตรวจพบ HH:mm",
+      "Problem": "ปัญหาที่พบ",
+      "ValueBefore": "ค่าที่วัดได้ก่อนแก้ไข",
+      "ValueAfter": "ค่าที่วัดได้หลังแก้ไข",
+      "Correction": "วิธีแก้ไข / จำนวนน้ำยาที่เติม",
+      "AdjustTime": "เวลาที่ปรับค่าน้ำยา HH:mm",
+      "Responsible": "ผู้รับผิดชอบ"
+    }
+  },
+  "ChemControl.Sheets": {
+    "sys": "CHEM",
+    "desc": "ใบบันทึกประจำเดือน 1 แถว = 1 พารามิเตอร์ x 1 เดือน เก็บสถานะการเซ็นอนุมัติ",
+    "used": "CHEM RECORD / CHART (ส่งเซ็น, ตีกลับ) + inbox ผู้เซ็น · ChemControlService.cs",
+    "cols": {
+      "PeriodYear": "ปี ค.ศ.",
+      "PeriodMonth": "เดือน 1-12",
+      "Status": "DRAFT -> SIGNING (ส่งเซ็นแล้ว) -> APPROVED (เซ็นครบ) · ตีกลับ = กลับ DRAFT",
+      "NextSlot": "ช่องเซ็นที่รออยู่ (1 Prepared / 2 Checked / 3 Reviewed / 4 Approved) NULL = ไม่มี",
+      "SubmittedBy": "ผู้กดส่งเซ็น (UserID)",
+      "DoneAt": "เวลาที่เซ็นครบ"
+    },
+    "notes": "unique (ParamID, PeriodYear, PeriodMonth) · ส่งเซ็นใหม่/ตีกลับ = ลบแถวใน Signs ของใบนั้น"
+  },
+  "ChemControl.SignFlow": {
+    "sys": "CHEM",
+    "desc": "ตั้งค่า flow ลายเซ็น 1 แถว = 1 ช่องเซ็น (Slot 1-4) ของ 1 พารามิเตอร์ หรือค่าเริ่มต้นรวม",
+    "used": "USER MANAGEMENT SETUP › SIGN FLOW (หน้าเดียวกับ MIN REPORT) · ChemControlService.cs",
+    "cols": {
+      "ParamID": "0 = ค่าเริ่มต้นของทุกพารามิเตอร์ · >0 = ตั้งเฉพาะรายการ (ไม่มี FK)",
+      "Slot": "1 Prepared / 2 Checked / 3 Reviewed / 4 Approved",
+      "Mode": "OFF = ไม่ใช้ช่องนี้ · ANY / ONE = ใช้ช่อง (ผู้ใช้ใน Users คนใดคนหนึ่งเซ็นได้ ตามโค้ดปัจจุบัน)",
+      "Users": "UserID ผู้เซ็นได้ คั่นด้วย comma"
+    },
+    "notes": "ถ้ารายการนั้นไม่มีช่องที่เปิดใช้ ระบบใช้ flow ของ ParamID = 0 · ช่องนับว่าเปิดเมื่อ Mode <> OFF และมี Users"
+  },
+  "ChemControl.Signs": {
+    "sys": "CHEM",
+    "desc": "ลายเซ็นที่ลงแล้ว 1 แถว = 1 ช่องเซ็น (Slot) ของใบบันทึกรายเดือน",
+    "used": "CHEM RECORD / CHART (เซ็น) · ChemControlService.cs",
+    "cols": {
+      "Slot": "1 Prepared / 2 Checked / 3 Reviewed / 4 Approved",
+      "UserID": "ผู้ที่เซ็น",
+      "UserName": "ชื่อผู้เซ็น (สำเนาตอนเซ็น)"
+    },
+    "notes": "รูปลายเซ็นไม่อยู่ในตารางนี้ ดึงจากโปรไฟล์ผู้ใช้ (SignatureStore) · ตีกลับ/ส่งเซ็นใหม่ = ลบทั้งใบ"
+  }
+}

@@ -22,7 +22,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Search boxes: word-split AND over every visible text column + suggestions ranked prefix-first (`Services/Products/PartSuggest`).
 
 ## Data rules
-- Write only CHR-Nexus. ERP .10 / StorePC / EDP_SYSTEM = SELECT only. Nexus.Permissions shared with CIMS: never script permission rows; register SystemIDs in code.
+- Write only CHR-Nexus. ERP .10 / StorePC = SELECT only (EDP lives in CHR-Nexus now); other don't-touch systems: SELECT + copy into CHR-Nexus. Every DB script also runs on นนท์'s local DESKTOP-TJ7525D\SQLEXPRESS / CHR-NEXUS (user-secret ConnectionStrings:Local; local was 34 tables vs 138 on 2026-12-11 - sync first). Nexus.Permissions shared with CIMS: never script permission rows; register SystemIDs in code.
 - Shared stocks (`Stocks.SharePartsFrom`, e.g. STORE-COAT/ZINC use SUB/FG parts) are hidden from the Master Data sidebar; separate stocks show.
 - WOF: several W/O per plan-month (`WoSeq`), each with own cells + approvals; AUTO fills W/O #1 only; Stock (ST) = STORE-FG daily scan IN, manual cells (`IsManual`) never overwritten.
 - WOF plans have ProdSource (EDP = AUTO pulls PROD from EDP, NONE = typed by hand); add new types in one place (`ProdSources` in WorkOrderFollowService + `PROD_SOURCES` in lib/pcwof.ts + DB CHECK). AUTO itself is a per-user setting (UserSettings WOF_AUTO).
@@ -134,6 +134,11 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Live loaders that merge rows: do the merge / flashKeys OUTSIDE the setState updater (keep last data in a ref) - StrictMode runs updaters twice; a year/filter pick must drop slower replies for the old value.
 - Pallet Control = one-page board (charts top, table grouped by customer, FREQ from Pallet.PalletMoves); Excel exports = SUMMARY sheet with per-group TOTAL + GRAND TOTAL, plus a detail sheet.
 - Backup tables (`*_BakNNN`, `Bak_*`, `SyncBak.*`) come only from our fix scripts, never from the app. นนท์ wants them cleared once the fix is confirmed (script 166 dropped 100 on 2026-12-11): drop whole sets, check no module/FK refs first.
+
+## Motion + smoothness (2026-12-11)
+- House motion = MenuSelect `.ms-menu` (Multi-Scanner TYPE filter): clip-path unfold 0.45s `--ease-drop` + items glide up 26px staggered 60ms. Reuse it for page open / panels / lists, never a different curve.
+- Long pages: focus reveal (in on scroll down, back on scroll up) + soft top/bottom edge fade; never let motion cost smoothness (no backdrop-blur on big areas, pause off-screen work).
+- DB dictionary artifact (docs/db-dictionary, build.py): rebuild + republish on every DB change; backup script (BACKUP tab) before any data change. Inline generated JS that renders at load must sit after `hl` / helpers (TDZ crash = blank page).
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
