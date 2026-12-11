@@ -65,6 +65,7 @@ const MANAGE_GROUPS: { title: string; coil: boolean; hint: string; menus: { key:
     coil: false,
     hint: "ใช้ได้เฉพาะคลังที่ปิด STOCK (COIL)",
     menus: [
+      { key: "ADJUST", label: "ADJUST STOCK (ตัดยอด / สแกนออกทีละรายการ)" },
       { key: "PACKING", label: "PRINT PACKING" },
       { key: "HIDE", label: "HIDE PRODUCT" },
       { key: "HISTORY", label: "HISTORY" },
@@ -73,6 +74,7 @@ const MANAGE_GROUPS: { title: string; coil: boolean; hint: string; menus: { key:
 ];
 // NULL ManageMenus = default: coil stock ADD / ADJUST / HIDE / HISTORY · other stock none
 const DEFAULT_COIL_MENUS = ["ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST"];
+const DEFAULT_GENERAL_MENUS = ["ADJUST", "HIDE", "HISTORY", "PACKING"];
 
 
 const NEW_STOCK: Partial<Stock> = {
@@ -153,9 +155,9 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
   const toggleCol = (k: string) => setCols((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   const toggleSub = (k: string) => setSubs((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   const supplier = !!(s.inSupplier || s.outSupplier);
-  // MANAGE STOCK menus ticked: null = default (coil stock = all · other = none) · the API stores the default back as null
+  // MANAGE STOCK menus ticked: null = default (coil stock = all · other = ADJUST/HIDE/HISTORY/PACKING) · the API stores the default back as null
   const coil = cols.includes("COIL");
-  const menusOn = s.manageMenus == null ? (coil ? DEFAULT_COIL_MENUS : []) : s.manageMenus.split(",").filter(Boolean);
+  const menusOn = s.manageMenus == null ? (coil ? DEFAULT_COIL_MENUS : DEFAULT_GENERAL_MENUS) : s.manageMenus.split(",").filter(Boolean);
   const toggleMenu = (k: string) => set("manageMenus", (menusOn.includes(k) ? menusOn.filter((x) => x !== k) : [...menusOn, k]).join(","));
 
   async function save() {
@@ -481,7 +483,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
                   })}
                 </div>
               </div>,
-              coil ? "คลัง COIL ใช้กลุ่ม COIL" : "คลังทั่วไปใช้กลุ่ม GENERAL",
+              "ปุ่มพิมพ์ใน MANAGE STOCK: คลังนับ Coil = PICKLIST · คลังทั่วไป = PACKING",
             )}
           </div>,
         )}

@@ -118,7 +118,7 @@ public sealed class CoilManageController : AppController
     {
         if (Me?.CanViewStore != true) return Deny();
         if (!Me.CanViewStock(s)) return Deny("คุณไม่มีสิทธิ์ดูคลังนี้");
-        if (s.IsLiveView) return Fail(StockModel.LiveViewMessage);
+        if (s.IsLiveView && !s.WritesStorePc) return Fail(StockModel.LiveViewMessage);   // STORE-FG: its Nexus scan rows
         if (!Me.CanEditStockQty(s)) return Deny($"คุณไม่มีสิทธิ์ MANAGE STOCK ของคลัง {s.Code}\n(ต้องมี EDIT + APPROVE ของคลังนี้ที่หน้ากำหนดสิทธิ์)");
         if (!s.ManageAllows("HISTORY")) return Deny($"คลัง {s.Code} ไม่ได้เปิดเมนู MANAGE STOCK > HISTORY\n(ตั้งค่าได้ที่ EDIT STOCK > MANAGE STOCK)");
         DateTime f = (from ?? DateTime.Today).Date, t = (to ?? DateTime.Today).Date;

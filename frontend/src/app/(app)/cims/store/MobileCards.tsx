@@ -136,7 +136,12 @@ export const ProductCard = memo(function ProductCard({ p, no, cfg, labels, coil,
   const nTiles = (has("MAXMIN") ? 2 : 0) + ["BOX", "QTY", "PCS"].filter(has).length;
 
   return (
-    <article data-pid={p.partId} className={`mc-card ${off ? "is-off" : ""}`} style={{ "--tone": tone.line } as React.CSSProperties}>
+    <article
+      data-pid={p.partId}
+      className={`mc-card ${off ? "is-off" : ""} ${cfg.adjustRow ? "cursor-pointer" : ""}`}
+      style={{ "--tone": tone.line } as React.CSSProperties}
+      onClick={cfg.adjustRow ? (e) => !(e.target as HTMLElement).closest("input, button, textarea, [data-edit]") && act.adjustOut(p) : undefined}
+    >
       <div className="flex items-start gap-3">
         {has("IMAGE") && (
           <span className="mc-img">
