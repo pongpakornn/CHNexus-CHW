@@ -1,7 +1,8 @@
-/* Isometric "database office" scene v2. Canvas 2D, no libraries.
+/* Isometric "database office" scene v3. Canvas 2D, no libraries.
    mountScene(host, D, cb) -> { focus(sysKey), overview() }
-   D = {sys:[{k,name,th,how,c}], t:[{s,n,sys,rows,desc,fk:[[col,'Schema.Table',ref]]}], howto:{bySys:{k:[...]}}}
-   cb = { onTable('Schema.Table'), onBackup(sysKey), onQueries(sysKey) }
+   D = {sys:[{k,name,th,how,c}], t:[{s,n,sys,rows,desc,fk:[[col,'Schema.Table',ref]]}], howto:{bySys:{k:[...]}},
+        m:[{n,t:'VIEW'|'PROC'|'FUNC'|'TRIGGER',sys,on,refs,by,desc,ext:['Db.schema.obj']}], syn:[{n:'CIMS.Parts',to:'[Nexus].[Parts]'}]}
+   cb = { onTable('Schema.Table'), onModule('Schema.Name'), onBackup(sysKey), onQueries(sysKey) }
    Rendering: static sprites (plate + one per room) are drawn once per size/theme; zoom = one canvas transform of
    those sprites (no geometry work per frame); the zoomed room is re-rendered crisp when the move ends. */
 function mountScene(host, D, cb) {
@@ -30,12 +31,12 @@ function mountScene(host, D, cb) {
       'clip-path:inset(0 0 100% 0 round 16px);opacity:0;transition:clip-path .45s ' + EZ + ',opacity .45s ' + EZ + '}' +
       '.dbs-panel.dbs-vis{display:flex}.dbs-panel.dbs-on{clip-path:inset(0 0 0 0 round 16px);opacity:1}' +
       '.dbs-phone .dbs-panel{position:relative;top:auto;right:auto;bottom:auto;width:auto;margin:0 8px 8px;overflow:visible}' +
-      '.dbs-back{align-self:flex-start;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:600 13px/1 inherit;cursor:pointer;transition:background .2s,border-color .2s}' +
+      '.dbs-back{align-self:flex-start;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:600;font-size:13px;line-height:1;font-family:inherit;cursor:pointer;transition:background .2s,border-color .2s}' +
       '.dbs-back:hover{background:var(--act,rgb(127 127 127/.12));border-color:var(--ac)}' +
-      '.dbs-h{margin:0;font:700 17px/1.3 inherit;display:flex;align-items:center;gap:8px;outline:none}.dbs-dot{width:12px;height:12px;border-radius:50%;flex:none}' +
+      '.dbs-h{margin:0;font-weight:700;font-size:17px;line-height:1.3;font-family:inherit;display:flex;align-items:center;gap:8px;outline:none}.dbs-dot{width:12px;height:12px;border-radius:50%;flex:none}' +
       '.dbs-p{margin:0;font-size:13px;line-height:1.55;color:var(--soft)}.dbs-p b{color:var(--ink)}' +
-      '.dbs-chips{display:flex;gap:6px;flex-wrap:wrap}.dbs-chips span{font:700 11px/1 inherit;letter-spacing:.04em;padding:7px 10px;border-radius:999px;background:var(--act,rgb(127 127 127/.12));color:var(--ink)}' +
-      '.dbs-acts{display:flex;gap:8px;flex-wrap:wrap}.dbs-acts button{flex:1 1 140px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--ac);background:transparent;color:var(--ac);font:700 12px/1.2 inherit;cursor:pointer;transition:background .2s,color .2s,transform .15s}' +
+      '.dbs-chips{display:flex;gap:6px;flex-wrap:wrap}.dbs-chips span{font-weight:700;font-size:11px;line-height:1;font-family:inherit;letter-spacing:.04em;padding:7px 10px;border-radius:999px;background:var(--act,rgb(127 127 127/.12));color:var(--ink)}' +
+      '.dbs-acts{display:flex;gap:8px;flex-wrap:wrap}.dbs-acts button{flex:1 1 140px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--ac);background:transparent;color:var(--ac);font-weight:700;font-size:12px;line-height:1.2;font-family:inherit;cursor:pointer;transition:background .2s,color .2s,transform .15s}' +
       '.dbs-acts button:hover{background:var(--ac);color:var(--sf)}.dbs-acts button:active{transform:scale(.97)}.dbs-acts .dbs-q{border-color:var(--bl,var(--ac));color:var(--bl,var(--ac))}.dbs-acts .dbs-q:hover{background:var(--bl,var(--ac));color:var(--sf)}' +
       '.dbs-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}' +
       '.dbs-li{opacity:0;transform:translateY(26px);transition:transform .45s ' + EZ + ',opacity .45s ' + EZ + '}.dbs-on .dbs-li{opacity:1;transform:none}.dbs-panel:not(.dbs-on) .dbs-li{transition-delay:0s!important}' +
@@ -43,7 +44,14 @@ function mountScene(host, D, cb) {
       '.dbs-row:hover,.dbs-row:focus-visible{background:var(--act,rgb(127 127 127/.12));border-color:var(--line)}' +
       '.dbs-tn{font-weight:700;font-size:12.5px;word-break:break-all}.dbs-tr{font-size:11.5px;color:var(--soft);font-variant-numeric:tabular-nums;text-align:right}' +
       '.dbs-td{grid-column:1/-1;font-size:12px;line-height:1.4;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-      '@media(max-width:639px){.dbs-bar button{min-height:44px}}' +
+      '.dbs-sh{margin:8px 0 0;font-weight:700;font-size:11px;line-height:1.2;letter-spacing:.06em;color:var(--soft)}' +
+      '.dbs-ty{align-self:start;font-weight:700;font-size:10px;line-height:1;letter-spacing:.04em;padding:4px 8px;border-radius:999px;color:#fff;text-align:center}' +
+      '.dbs-lg{position:absolute;left:8px;bottom:8px;z-index:2;max-width:min(230px,calc(100% - 16px));background:var(--sf);color:var(--ink);border:1px solid var(--line);border-radius:12px;font-family:inherit;font-size:11.5px;line-height:1.25;box-shadow:0 4px 14px rgb(0 0 0/.12);opacity:.96}' +
+      '.dbs-lg summary{cursor:pointer;list-style:none;padding:0 12px;min-height:34px;display:flex;align-items:center;font-weight:700;font-size:11.5px;letter-spacing:.04em}.dbs-lg summary::-webkit-details-marker{display:none}' +
+      '.dbs-lg summary:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:12px}' +
+      '.dbs-lg ul{list-style:none;margin:0;padding:0 12px 10px;display:flex;flex-direction:column;gap:4px}.dbs-lg li{display:flex;align-items:center;gap:8px}.dbs-lg svg{flex:none;width:18px;height:18px}' +
+      '.dbs-phone .dbs-lg{left:auto;right:8px;bottom:auto;top:8px}' +
+      '@media(max-width:639px){.dbs-bar button{min-height:44px}.dbs-lg summary{min-height:44px}}' +
       '@media(prefers-reduced-motion:reduce){.dbs-panel,.dbs-li{transition:none!important}}';
     document.head.appendChild(st);
   }
@@ -103,7 +111,7 @@ function mountScene(host, D, cb) {
 
   /* ---------- model + layout (screen independent) ---------- */
   var sysIdx = {}, byName = {};
-  var rooms = D.sys.map(function (s, i) { sysIdx[s.k] = i; return { s: s, i: i, tabs: [], total: 0, col: rgb(s.c), fa: 1, hv: 0, e: 0 }; });
+  var rooms = D.sys.map(function (s, i) { sysIdx[s.k] = i; return { s: s, i: i, tabs: [], mods: [], strip: [], total: 0, col: rgb(s.c), fa: 1, hv: 0, e: 0 }; });
   D.t.forEach(function (t) {
     var r = rooms[sysIdx[t.sys]];
     if (!r) return;
@@ -111,12 +119,39 @@ function mountScene(host, D, cb) {
     tb.h = 0.25 + Math.log10(tb.rows + 1) * 0.34; // busy tables are taller
     r.tabs.push(tb); r.total += tb.rows; byName[tb.name] = tb;
   });
+  /* modules: triggers sit on their parent table (same room), the rest stand in a strip east of the tables */
+  var TYPE = {
+    VIEW: { l: 'VIEW', c: [59, 130, 246], cc: '#2563eb', o: 0 }, PROC: { l: 'PROC', c: [139, 92, 246], cc: '#7c3aed', o: 1 },
+    FUNC: { l: 'FUNC', c: [20, 184, 166], cc: '#0f766e', o: 2 }, TRIGGER: { l: 'TRIGGER', c: [245, 158, 11], cc: '#b45309', o: 3 }
+  };
+  var mods = [], SW = 0.9, PSTEP = 0.72;
+  (D.m || []).forEach(function (o) {
+    var r = rooms[sysIdx[o.sys]], ty = TYPE[o.t], tb;
+    if (!r || !ty) return;
+    var seen = {}, ex = (o.ext || []).map(function (e) { return String(e).split('.')[0]; }).filter(function (e) { return !seen[e] && (seen[e] = 1); });
+    var m = { o: o, name: o.n, room: r, ty: ty, ext: ex.join('/') };
+    tb = o.t === 'TRIGGER' && o.on ? byName[o.on] : null;
+    if (tb && tb.room === r) { m.tb = tb; (tb.trg = tb.trg || []).push(m); } else r.strip.push(m);
+    r.mods.push(m); mods.push(m);
+  });
+  var synRoom = rooms.map(function () { return { n: 0, pre: {} }; }); // synonyms pointing at tables of each zone
+  (D.syn || []).forEach(function (sy) {
+    var tb = byName[String(sy.to).replace(/[\[\]]/g, '')];
+    if (tb) { var q = synRoom[tb.room.i]; q.n++; q.pre[String(sy.n).split('.')[0]] = 1; }
+  });
   rooms.forEach(function (r) {
     var n = Math.max(1, r.tabs.length);
     r.tabs.sort(function (a, b) { return b.rows - a.rows; }); // tall ones at the back
     r.cols = Math.ceil(Math.sqrt(n)); r.rws = Math.ceil(n / r.cols);
-    r.w = Math.max(r.cols + 0.9, 2.8); r.d = Math.max(r.rws + 0.9, 2.8);
-    r.gx0 = (r.w - r.cols) / 2; r.gy0 = (r.d - r.rws) / 2;
+    var bw = Math.max(r.cols + 0.9, 2.8), ns = r.strip.length, sc = 0, per = 0;
+    r.d = Math.max(r.rws + 0.9, 2.8);
+    r.strip.sort(function (a, b) { return (a.ext ? 10 : 0) + a.ty.o - (b.ext ? 10 : 0) - b.ty.o; }); // outside-world readers on the outer column
+    if (ns) {
+      sc = ns <= Math.floor((r.d - 0.5) / PSTEP) ? 1 : 2; per = Math.ceil(ns / sc);
+      r.d = Math.max(r.d, 0.5 + per * PSTEP + (sc > 1 ? PSTEP / 2 : 0));
+    }
+    r.bw = bw; r.sc = sc; r.per = per; r.w = bw + sc * SW;
+    r.gx0 = (bw - r.cols) / 2; r.gy0 = (r.d - r.rws) / 2;
     r.tabs.forEach(function (tb, i) { tb.ci = i % r.cols; tb.ri = (i / r.cols) | 0; });
   });
   // shelf packing: deepest first, left aligned rows, row width ~ sqrt(area) so the plate is near square
@@ -136,7 +171,17 @@ function mountScene(host, D, cb) {
         r.gx = r.ox + r.gx0; r.gy = r.oy + r.gy0;
         r.tabs.forEach(function (tb) {
           tb.x0 = r.gx + tb.ci + 0.15; tb.y0 = r.gy + tb.ri + 0.15; tb.x1 = tb.x0 + 0.7; tb.y1 = tb.y0 + 0.7; tb.dep = tb.x1 + tb.y1;
+          if (tb.trg) tb.trg.forEach(function (m, j) {
+            m.cx = (tb.x0 + tb.x1) / 2 + (j - (tb.trg.length - 1) / 2) * 0.28; m.cy = (tb.y0 + tb.y1) / 2; m.z0 = tb.h; m.h = 0.4; m.hx = 0.13; m.hy = 0.13; m.dep = tb.dep + 0.01;
+          });
         });
+        r.strip.forEach(function (m, i) {
+          var col = (i / r.per) | 0, rw = i % r.per, t = m.o.t;
+          m.cx = r.ox + r.bw + (col + 0.5) * SW; m.cy = r.oy + 0.45 + (rw + 0.5 + 0.5 * col) * PSTEP; m.z0 = 0;
+          m.hx = t === 'VIEW' ? 0.28 : t === 'TRIGGER' ? 0.15 : 0.21; m.hy = t === 'VIEW' ? 0.12 : t === 'TRIGGER' ? 0.15 : 0.18; m.h = t === 'VIEW' ? 0.8 : t === 'PROC' ? 0.85 : t === 'TRIGGER' ? 0.4 : 0.6;
+          m.dep = m.cx + m.cy + 0.3;
+        });
+        r.mods.forEach(function (m) { m.x0 = m.cx - m.hx; m.x1 = m.cx + m.hx; m.y0 = m.cy - m.hy; m.y1 = m.cy + m.hy; });
       });
       WX = Math.max(WX, row.w); row.yl = y + row.d + GAP / 2; y += row.d + GAP;
     });
@@ -166,6 +211,7 @@ function mountScene(host, D, cb) {
       if (b && b.room !== a.room) { links[a.room.i].push({ a: a, b: b }); links[b.room.i].push({ a: b, b: a }); }
     });
   });
+  var mHit = mods.slice().sort(function (a, b) { return b.dep - a.dep; });
   var queries = D.howto && D.howto.bySys || {};
 
   /* ---------- state ---------- */
@@ -175,7 +221,7 @@ function mountScene(host, D, cb) {
   var cam0 = { k: 10, X0: 0, Y0: 0 }, cam = { k: 10, X0: 0, Y0: 0 }, camFrom = { k: 10, X0: 0, Y0: 0 }, camTo = { k: 10, X0: 0, Y0: 0 };
   var L1 = null, anim = false, at = 0, invS = 1;
   var baseSp = null, t0 = reduced ? -1e9 : Infinity, vis = false, raf = 0, pend = 0, last = 0, dirty = true, inval = true, busy = true;
-  var hoverRoom = null, hoverTb = null, mx = 0, my = 0, hitList = [], fs = 11;
+  var hoverRoom = null, hoverTb = null, hoverMod = null, listMod = null, mx = 0, my = 0, hitList = [], fs = 11;
   var rnd = rng(42);
 
   /* ---------- people: exactly one per zone ---------- */
@@ -235,7 +281,7 @@ function mountScene(host, D, cb) {
   var wrap = el('div', 'dbs');
   var cv = el('canvas'), ctx = cv.getContext('2d');
   cv.setAttribute('role', 'img');
-  cv.setAttribute('aria-label', 'ผังสำนักงานฐานข้อมูล ' + rooms.length + ' ระบบ ' + D.t.length + ' ตาราง รวม ' + fmt(totalRows) + ' แถว: แต่ละห้องคือหนึ่งระบบ แต่ละโต๊ะคือหนึ่งตาราง คนเดินส่งข้อมูลตามความสัมพันธ์ FK เลือกระบบจากรายการปุ่มเพื่อซูมเข้า');
+  cv.setAttribute('aria-label', 'ผังสำนักงานฐานข้อมูล ' + rooms.length + ' ระบบ ' + D.t.length + ' ตาราง' + (mods.length ? ' ' + mods.length + ' view/procedure/function/trigger' : '') + ' รวม ' + fmt(totalRows) + ' แถว: แต่ละห้องคือหนึ่งระบบ แต่ละโต๊ะคือหนึ่งตาราง คนเดินส่งข้อมูลตามความสัมพันธ์ FK เลือกระบบจากรายการปุ่มเพื่อซูมเข้า');
   var bar = el('div', 'dbs-bar');
   var tog = el('button', null, 'ซ่อนคน'); tog.type = 'button'; tog.setAttribute('aria-pressed', 'false');
   tog.addEventListener('click', function () {
@@ -243,6 +289,19 @@ function mountScene(host, D, cb) {
     tog.setAttribute('aria-pressed', showPeople ? 'false' : 'true'); invalidate();
   });
   bar.appendChild(tog);
+  if (mods.length) {
+    var lg = el('details', 'dbs-lg'), sm = el('summary', null, 'สัญลักษณ์'), lu = el('ul'), ic = function (d, col) { return '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="' + col + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; };
+    lg.open = window.innerWidth >= 640;
+    [
+      [ic('<rect x="2.5" y="3.5" width="15" height="9.5" rx="1.5" fill="' + TYPE.VIEW.cc + '" fill-opacity=".25"/><path d="M10 13v3M6.5 16.5h7"/>', TYPE.VIEW.cc), 'VIEW = จอภาพ'],
+      [ic('<rect x="4.5" y="8.5" width="11" height="8" rx="1.5" fill="' + TYPE.PROC.cc + '" fill-opacity=".25"/><rect x="6.5" y="4" width="7" height="4.5" rx="1"/><path d="M10 4V2"/>', TYPE.PROC.cc), 'PROC = หุ่นยนต์'],
+      [ic('<rect x="4.5" y="2.5" width="11" height="15" rx="1.5" fill="' + TYPE.FUNC.cc + '" fill-opacity=".25"/><path d="M7 6h6M7.5 10h.1M10 10h.1M12.5 10h.1M7.5 13.5h.1M10 13.5h.1M12.5 13.5h.1"/>', TYPE.FUNC.cc), 'FUNC = เครื่องคิดเลข'],
+      [ic('<path d="M4.5 14a5.5 5.5 0 0 1 11 0z" fill="' + TYPE.TRIGGER.cc + '" fill-opacity=".25"/><path d="M3 16.5h14M10 5V3.5"/>', TYPE.TRIGGER.cc), 'TRIGGER = กระดิ่ง'],
+      [ic('<circle cx="10" cy="6" r="3"/><path d="M4.5 17c0-3.5 2.5-5.5 5.5-5.5s5.5 2 5.5 5.5z"/>', 'currentColor'), 'คน = ความสัมพันธ์ FK'],
+      [ic('<path d="M2.5 10h15" stroke-dasharray="2.5 2.5"/>', 'currentColor'), 'เส้นประ = อ่านฐานอื่น']
+    ].forEach(function (a) { var li = el('li'); li.innerHTML = a[0]; li.appendChild(document.createTextNode(a[1])); lu.appendChild(li); });
+    lg.appendChild(sm); lg.appendChild(lu); wrap.appendChild(lg);
+  }
   var tip = el('div', 'dbs-tip'); tip.setAttribute('aria-hidden', 'true');
   var sr = el('ul', 'dbs-sr'), srBtn = [];
   rooms.forEach(function (r) {
@@ -288,12 +347,29 @@ function mountScene(host, D, cb) {
       li.appendChild(b); ul.appendChild(li);
     });
     panel.appendChild(ul);
+    if (r.mods.length) {
+      panel.appendChild(el('h4', 'dbs-sh', 'VIEW / PROCEDURE / TRIGGER'));
+      var ul2 = el('ul', 'dbs-list'), nt = r.tabs.length;
+      r.mods.slice().sort(function (a, b) { return a.ty.o - b.ty.o || (a.name < b.name ? -1 : 1); }).forEach(function (m, i) {
+        var li = el('li', 'dbs-li'), b = el('button', 'dbs-row'), chip = el('span', 'dbs-ty', m.ty.l); b.type = 'button'; chip.style.background = m.ty.cc;
+        li.style.transitionDelay = (120 + Math.min(nt + i, 14) * 60) + 'ms';
+        b.appendChild(el('span', 'dbs-tn', m.name)); b.appendChild(chip);
+        if (m.o.desc) b.appendChild(el('span', 'dbs-td', m.o.desc));
+        b.addEventListener('click', function () { if (cb.onModule) cb.onModule(m.name); });
+        var on = function () { listMod = m; invalidate(); }, off = function () { if (listMod === m) { listMod = null; invalidate(); } };
+        b.addEventListener('mouseenter', on); b.addEventListener('focus', on); b.addEventListener('mouseleave', off); b.addEventListener('blur', off);
+        li.appendChild(b); ul2.appendChild(li);
+      });
+      panel.appendChild(ul2);
+    }
+    var sq = synRoom[r.i];
+    if (sq.n > 0) panel.appendChild(el('p', 'dbs-p', 'SYNONYM ' + sq.n + ' ตัว (' + Object.keys(sq.pre).map(function (x) { return x + '.*'; }).join(' / ') + ') ชี้มาที่ตารางในห้องนี้'));
     return h;
   }
   function showPanel(r) {
     clearTimeout(hideT);
     if (!r) {
-      panel.classList.remove('dbs-on'); listTb = null;
+      panel.classList.remove('dbs-on'); listTb = null; listMod = null;
       hideT = setTimeout(function () { if (!focus) panel.classList.remove('dbs-vis'); }, 480);
       return;
     }
@@ -336,7 +412,7 @@ function mountScene(host, D, cb) {
     };
   }
   function geom(r) { // projected polygons of one room under the current k/X0/Y0
-    var g = { floor: P3([r.ox, r.oy, 0, r.ox + r.w, r.oy, 0, r.ox + r.w, r.oy + r.d, 0, r.ox, r.oy + r.d, 0]), tb: [], bb: [1e9, 1e9, -1e9, -1e9] };
+    var g = { floor: P3([r.ox, r.oy, 0, r.ox + r.w, r.oy, 0, r.ox + r.w, r.oy + r.d, 0, r.ox, r.oy + r.d, 0]), tb: [], mb: [], bb: [1e9, 1e9, -1e9, -1e9] };
     bbox(g.floor, g.bb); bbox(P3([r.ox, r.oy, WALL, r.ox + r.w, r.oy, WALL, r.ox, r.oy + r.d, WALL]), g.bb);
     r.tabs.forEach(function (tb, i) {
       var x0 = tb.x0, y0 = tb.y0, x1 = tb.x1, y1 = tb.y1, h = tb.h, q = {};
@@ -346,7 +422,92 @@ function mountScene(host, D, cb) {
       q.sil = P3([x0, y0, h, x1, y0, h, x1, y0, 0, x1, y1, 0, x0, y1, 0, x0, y1, h]);
       q.bb = [1e9, 1e9, -1e9, -1e9]; bbox(q.sil, q.bb); bbox(q.sil, g.bb); g.tb[i] = q;
     });
+    r.mods.forEach(function (m, i) {
+      var q = { bb: [1e9, 1e9, -1e9, -1e9] }, z1 = m.z0 + m.h, w;
+      bbox(P3([m.x0, m.y0, m.z0, m.x1, m.y0, m.z0, m.x1, m.y1, m.z0, m.x0, m.y1, m.z0, m.x0, m.y0, z1, m.x1, m.y0, z1, m.x1, m.y1, z1, m.x0, m.y1, z1]), q.bb);
+      q.bb[0] -= 0.12 * k; q.bb[2] += 0.12 * k; q.bb[1] -= 0.12 * k; q.bb[3] += 0.04 * k; // bell dome / glow rings stick out of the box
+      q.cx = (q.bb[0] + q.bb[2]) / 2; q.cy = (q.bb[1] + q.bb[3]) / 2; q.rx = (q.bb[2] - q.bb[0]) / 2 + 2; q.ry = (q.bb[3] - q.bb[1]) / 2 + 2;
+      bbox(q.bb, g.bb);
+      if (m.ext && !m.tb) { // dashed link to the room edge + small label under the prop
+        w = (m.ext.length + 2) * labFs() * 0.62; pr(m.cx, m.cy, 0);
+        bbox([X - w / 2, Y + labFs() * 2.4, X + w / 2, Y + labFs() * 2.4], g.bb);
+      }
+      g.mb[i] = q;
+    });
     return g;
+  }
+  function labFs() { return clamp(k * 0.22, 6.5, 9.5); }
+
+  /* module props (baked into the room sprite). Boxes use the iso faces: top, left (y1 side, the big one), right (x1 side) */
+  function typeColors() {
+    var dk = T.dark;
+    Object.keys(TYPE).forEach(function (n) {
+      var c = TYPE[n].c;
+      TYPE[n].p = {
+        top: css(mix(c, WHITE, dk ? 0.35 : 0.5)), l: css(c), r: css(mix(c, BLACK, 0.3)), ln: css(mix(c, BLACK, 0.55), 0.75),
+        pad: css(c, dk ? 0.3 : 0.24), pl: css(c, 0.85), acc: css(c), glass: css(mix(BLACK, c, 0.22)), lite: css(mix(c, WHITE, 0.7))
+      };
+    });
+  }
+  function box(c, p, x0, y0, x1, y1, z0, z1, ct, cl, cr) {
+    c.lineJoin = 'round'; c.lineWidth = 1; c.strokeStyle = p.ln;
+    c.fillStyle = ct; poly(c, P3([x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1])); c.fill(); c.stroke();
+    c.fillStyle = cl; poly(c, P3([x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1])); c.fill(); c.stroke();
+    c.fillStyle = cr; poly(c, P3([x1, y1, z0, x1, y0, z0, x1, y0, z1, x1, y1, z1])); c.fill(); c.stroke();
+  }
+  function dot(c, x, y, z, rad, col) { pr(x, y, z); c.fillStyle = col; c.beginPath(); c.arc(X, Y, Math.max(0.8, rad * k), 0, TAU); c.fill(); }
+  function drawBell(c, m, lw) { // allocation free: also repainted over walkers
+    var p = m.ty.p, u = k, bx, by;
+    pr(m.cx, m.cy, m.z0); bx = X; by = Y;
+    c.lineWidth = lw; c.strokeStyle = p.ln; c.fillStyle = p.r; c.beginPath(); c.ellipse(bx, by, 0.15 * u, 0.075 * u, 0, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = p.l; c.beginPath(); c.moveTo(bx - 0.115 * u, by - 0.03 * u); c.arc(bx, by - 0.03 * u, 0.115 * u, Math.PI, TAU); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = lw * 1.4; c.beginPath(); c.arc(bx, by - 0.03 * u, 0.082 * u, Math.PI * 1.1, Math.PI * 1.45); c.stroke();
+    c.fillStyle = p.acc; c.beginPath(); c.arc(bx, by - 0.165 * u, 0.03 * u, 0, TAU); c.fill();
+    c.strokeStyle = p.pl; c.lineWidth = lw * 1.2; c.lineCap = 'round';
+    c.beginPath(); c.arc(bx, by - 0.06 * u, 0.2 * u, Math.PI * 1.18, Math.PI * 1.82); c.stroke();
+    c.globalAlpha *= 0.55; c.beginPath(); c.arc(bx, by - 0.06 * u, 0.29 * u, Math.PI * 1.22, Math.PI * 1.78); c.stroke(); c.globalAlpha /= 0.55;
+  }
+  function drawProp(c, m) {
+    var p = m.ty.p, t = m.o.t, cx = m.cx, cy = m.cy, x0 = m.x0, x1 = m.x1, y0 = m.y0, y1 = m.y1, i;
+    c.fillStyle = p.pad; c.strokeStyle = p.pl; c.lineWidth = 1.2; // coloured floor tile = type accent
+    poly(c, P3([cx - 0.3, cy - 0.3, 0, cx + 0.3, cy - 0.3, 0, cx + 0.3, cy + 0.3, 0, cx - 0.3, cy + 0.3, 0])); c.fill(); c.stroke();
+    shadowOf(c, m);
+    if (t === 'TRIGGER') { drawBell(c, m, 1); return; }
+    if (t === 'VIEW') { // glass display on a stand
+      box(c, p, cx - 0.13, y0 + 0.02, cx + 0.13, y1 - 0.02, 0, 0.05, p.top, p.l, p.r);
+      box(c, p, cx - 0.04, cy - 0.04, cx + 0.04, cy + 0.04, 0.05, 0.3, p.top, p.l, p.r);
+      box(c, p, x0, cy - 0.05, x1, cy + 0.05, 0.28, 0.8, p.top, p.glass, p.r);
+      for (i = 0; i < 4; i++) { // bars on the glass
+        var bx0 = x0 + 0.05 + i * 0.12, bh = [0.12, 0.24, 0.17, 0.32][i];
+        c.fillStyle = p.lite; poly(c, P3([bx0, cy + 0.05, 0.33, bx0 + 0.08, cy + 0.05, 0.33, bx0 + 0.08, cy + 0.05, 0.33 + bh, bx0, cy + 0.05, 0.33 + bh])); c.fill();
+      }
+    } else if (t === 'PROC') { // robot terminal
+      box(c, p, x0, y0, x1, y1, 0, 0.46, p.top, p.l, p.r);
+      c.fillStyle = p.glass; poly(c, P3([x0 + 0.06, y1, 0.14, x1 - 0.06, y1, 0.14, x1 - 0.06, y1, 0.36, x0 + 0.06, y1, 0.36])); c.fill();
+      c.strokeStyle = p.lite; c.lineWidth = 1; c.beginPath();
+      for (i = 0; i < 3; i++) { pr(x0 + 0.1, y1, 0.31 - i * 0.06); c.moveTo(X, Y); pr(x0 + 0.1 + [0.2, 0.28, 0.14][i], y1, 0.31 - i * 0.06); c.lineTo(X, Y); }
+      c.stroke();
+      box(c, p, cx - 0.13, cy - 0.12, cx + 0.13, cy + 0.12, 0.5, 0.7, p.top, p.l, p.r);
+      dot(c, cx - 0.06, cy + 0.12, 0.6, 0.05, '#fff'); dot(c, cx + 0.06, cy + 0.12, 0.6, 0.05, '#fff');
+      dot(c, cx - 0.06, cy + 0.12, 0.6, 0.022, '#222'); dot(c, cx + 0.06, cy + 0.12, 0.6, 0.022, '#222');
+      c.strokeStyle = p.ln; c.lineWidth = 1.2; c.beginPath(); pr(cx, cy, 0.7); c.moveTo(X, Y); pr(cx, cy, 0.88); c.lineTo(X, Y); c.stroke();
+      dot(c, cx, cy, 0.9, 0.045, p.acc);
+    } else { // FUNC: calculator kiosk
+      box(c, p, x0, y0, x1, y1, 0, 0.6, p.top, p.l, p.r);
+      c.fillStyle = p.glass; poly(c, P3([x0 + 0.05, y1, 0.44, x1 - 0.05, y1, 0.44, x1 - 0.05, y1, 0.54, x0 + 0.05, y1, 0.54])); c.fill();
+      c.fillStyle = p.lite; poly(c, P3([cx + 0.02, y1, 0.47, x1 - 0.08, y1, 0.47, x1 - 0.08, y1, 0.51, cx + 0.02, y1, 0.51])); c.fill();
+      for (i = 0; i < 9; i++) dot(c, cx - 0.12 + (i % 3) * 0.12, y1, 0.34 - ((i / 3) | 0) * 0.1, 0.034, 'rgba(255,255,255,.9)');
+    }
+  }
+  function extLink(c, m) { // dashed line to the room edge + external db name
+    var p = m.ty.p, fs2 = labFs(), txt = '\u2197 ' + m.ext;
+    c.save(); c.strokeStyle = p.pl; c.lineWidth = 1.3; c.setLineDash([k * 0.12, k * 0.09]); c.lineCap = 'round';
+    c.beginPath(); pr(m.x1, m.cy, 0); c.moveTo(X, Y); pr(m.room.ox + m.room.w - 0.05, m.cy, 0); c.lineTo(X, Y); c.stroke(); c.setLineDash([]);
+    c.fillStyle = p.acc; c.beginPath(); c.arc(X, Y, 2.2, 0, TAU); c.fill();
+    if (k < 22) { c.restore(); return; } // overview scale: label would be noise
+    pr(m.cx, m.cy, 0); c.font = '700 ' + fs2 + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.lineWidth = 3; c.strokeStyle = css(T.plate, 0.9); c.lineJoin = 'round'; c.strokeText(txt, X, Y + fs2 * 2.2);
+    c.fillStyle = css(T.ink, 0.9); c.fillText(txt, X, Y + fs2 * 2.2); c.restore();
   }
 
   function wallSeg(c, r, x1, y1, x2, y2) {
@@ -404,18 +565,26 @@ function mountScene(host, D, cb) {
     c.stroke();
     var x1 = r.ox + r.w, y1 = r.oy + r.d;
     wallSeg(c, r, r.ox, y1, r.ox, r.oy); wallSeg(c, r, r.ox, r.oy, x1, r.oy);
+    var dx = r.gx + (r.cols >> 1);
+    wallSeg(c, r, r.ox, y1, dx - 0.5, y1); wallSeg(c, r, dx + 0.5, y1, x1, y1); wallSeg(c, r, x1, y1, x1, r.oy); // front walls under the props (south door gap)
     var idx = r.tabs.map(function (tb, n) { return n; }).sort(function (a, b) { return r.tabs[a].dep - r.tabs[b].dep; });
     idx.forEach(function (n) { shadowOf(c, r.tabs[n]); });
-    idx.forEach(function (n) { drawBlock(c, r.tabs[n], g.tb[n], 1); });
+    var its = idx.map(function (n) { return { d: r.tabs[n].dep, n: n }; });
+    r.strip.forEach(function (m) { its.push({ d: m.dep, m: m }); });
+    its.sort(function (a, b) { return a.d - b.d; });
+    its.forEach(function (it) {
+      if (it.m) { drawProp(c, it.m); return; }
+      var tb = r.tabs[it.n]; drawBlock(c, tb, g.tb[it.n], 1);
+      if (tb.trg) tb.trg.forEach(function (m) { drawBell(c, m, 1); });
+    });
+    r.strip.forEach(function (m) { if (m.ext) extLink(c, m); });
     if (r.plants[0]) plant(c, r.ox + 0.28, y1 - 0.28);
-    if (r.plants[1]) plant(c, x1 - 0.28, r.oy + 0.28);
-    var dx = r.gx + (r.cols >> 1);
-    wallSeg(c, r, r.ox, y1, dx - 0.5, y1); wallSeg(c, r, dx + 0.5, y1, x1, y1); wallSeg(c, r, x1, y1, x1, r.oy); // south door gap
+    if (r.plants[1]) plant(c, r.sc ? r.ox + r.bw - 0.25 : x1 - 0.28, r.oy + 0.28);
     return { c: s.c, bx: bx, by: by, bw: bw, bh: bh };
   }
 
   function pillSprite(r) {
-    var name = phone ? '' : r.s.name, lh = fs + 10, c, s;
+    var name = phone ? '' : r.s.name + (r.mods.length ? ' \u00b7 ' + r.mods.length + ' obj' : ''), lh = fs + 10, c, s;
     s = mk(10, 10); s.x.font = '700 ' + fs + 'px ' + FONT;
     var tw = name ? Math.ceil(s.x.measureText(name).width) : 0, lw = (name ? tw + 32 : lh) + 6, hh = lh + 8;
     s = mk(lw, hh); c = s.x; c.font = '700 ' + fs + 'px ' + FONT; c.textBaseline = 'middle';
@@ -453,6 +622,7 @@ function mountScene(host, D, cb) {
     for (i = 0; i < r.tabs.length; i++) {
       tb = r.tabs[i]; var ty = (tb.x0 + tb.y0) * 0.5 - tb.h * 0.8; bb[1] = Math.min(bb[1], ty);
     }
+    for (i = 0; i < r.mods.length; i++) bb[1] = Math.min(bb[1], (r.mods[i].cx + r.mods[i].cy) * 0.5 - (r.mods[i].z0 + r.mods[i].h) * 0.8 - 0.2);
     bb[1] = Math.min(bb[1], r.oy * 0.5 + r.ox * 0.5 - WALL * 0.8);
     var rx0 = 12, rx1 = phone ? cssW - 12 : cssW - Math.min(360, cssW * 0.44) - 26, ry0 = 58, ry1 = cssH - 12;
     var bw = bb[2] - bb[0], bh = bb[3] - bb[1], z = Math.min((rx1 - rx0) / bw, (ry1 - ry0) / bh) * 0.97;
@@ -483,11 +653,12 @@ function mountScene(host, D, cb) {
     X0 = (cssW - bw * k) / 2 - bb[0] * k; Y0 = padT + ((cssH - padT - padB) - bh * k) / 2 - bb[1] * k;
     cam0.k = k; cam0.X0 = X0; cam0.Y0 = Y0;
     fs = clamp(k * 0.62, 9, 12.5);
+    typeColors();
     buildBase();
     hitList = [];
     rooms.forEach(function (r) {
       palette(r);
-      var g = geom(r); r.g = g; r.tabs.forEach(function (tb, i) { tb.g = g.tb[i]; });
+      var g = geom(r); r.g = g; r.tabs.forEach(function (tb, i) { tb.g = g.tb[i]; }); r.mods.forEach(function (m, i) { m.g = g.mb[i]; });
       r.hmax = 0; r.tabs.forEach(function (tb) { if (tb.h > r.hmax) r.hmax = tb.h; });
       r.s0 = sprite(r, g); r.s1 = null;
       pillSprite(r);
@@ -538,7 +709,7 @@ function mountScene(host, D, cb) {
   function render(now, dt) { // returns true while something is still settling
     var c = ctx, i, j, r, p, el = now - t0, b = false, introEnd = rooms.length * STAGGER + RISE;
     var s = cam.k / cam0.k, tx = cam.X0 - cam0.X0 * s, ty = cam.Y0 - cam0.Y0 * s, ex = dt > 0 ? 1 - Math.exp(-dt * 14) : 1, fx = dt > 0 ? 1 - Math.exp(-dt * 9) : 1;
-    var hr = hoverRoom || kbRoom, hl = listTb || hoverTb, l1 = L1 && !anim && L1.r === focus;
+    var hr = hoverRoom || kbRoom, hl = listTb || hoverTb, hm = listMod || hoverMod, l1 = L1 && !anim && L1.r === focus;
     invS = 1 / s;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
     c.setTransform(dpr * s, 0, 0, dpr * s, dpr * tx, dpr * ty);
@@ -561,6 +732,10 @@ function mountScene(host, D, cb) {
       }
     }
     c.globalAlpha = 1;
+    if (hm && focus === hm.room) {
+      c.fillStyle = 'rgba(255,255,255,.3)'; c.strokeStyle = hm.ty.p.acc; c.lineWidth = 2 * invS;
+      c.beginPath(); c.ellipse(hm.g.cx, hm.g.cy, hm.g.rx, hm.g.ry, 0, 0, TAU); c.fill(); c.stroke();
+    }
     if (hl) { c.fillStyle = 'rgba(255,255,255,.4)'; poly(c, hl.g.sil); c.fill(); c.strokeStyle = hl.room.pal.edge; c.lineWidth = 2 * invS; c.lineJoin = 'round'; c.stroke(); }
     if (showPeople && el > introEnd * 0.8) {
       var pa = clamp((el - introEnd * 0.8) / 0.5, 0, 1);
@@ -574,7 +749,10 @@ function mountScene(host, D, cb) {
         var lf = X - k * 0.4, rt = X + k * 0.4, tp = Y - k * 1.7, bt = Y + k * 0.15, pd = p.x + p.y;
         for (j = 0; j < hitList.length; j++) { // re-paint blocks standing in front of this person
           var tb = hitList[j], q = tb.g;
-          if (tb.dep > pd + 0.05 && q.bb[0] < rt && q.bb[2] > lf && q.bb[1] < bt && q.bb[3] > tp) drawBlock(c, tb, q, invS);
+          if (tb.dep > pd + 0.05 && q.bb[0] < rt && q.bb[2] > lf && q.bb[1] < bt && q.bb[3] > tp) {
+            drawBlock(c, tb, q, invS);
+            if (tb.trg) for (var tq = 0; tq < tb.trg.length; tq++) drawBell(c, tb.trg[tq], invS);
+          }
         }
       }
       c.globalAlpha = 1;
@@ -599,7 +777,7 @@ function mountScene(host, D, cb) {
   /* ---------- camera / zoom ---------- */
   function go(r) {
     if (r === focus && !anim) return;
-    var was = focus; focus = r; hoverTb = null; hoverRoom = null; tip.style.opacity = '0';
+    var was = focus; focus = r; hoverTb = null; hoverRoom = null; hoverMod = null; listMod = null; tip.style.opacity = '0';
     if (r) showPanel(r); else showPanel(null);
     var to = r ? roomFit(r) : cam0;
     L1 = null; rooms.forEach(function (q) { q.s1 = null; });
@@ -646,8 +824,12 @@ function mountScene(host, D, cb) {
   /* ---------- interaction ---------- */
   function hit(x0, y0) {
     var i, tb, r;
-    hoverTb = null; hoverRoom = null;
+    hoverTb = null; hoverRoom = null; hoverMod = null;
     if (anim) return;
+    if (focus) for (i = 0; i < mHit.length; i++) { // props first: bells sit above their table
+      var m = mHit[i], q = m.g.bb;
+      if (m.room === focus && q[0] <= x0 && x0 <= q[2] && q[1] <= y0 && y0 <= q[3]) { hoverMod = m; hoverRoom = focus; return; }
+    }
     for (i = 0; i < hitList.length; i++) {
       tb = hitList[i];
       if (focus && tb.room !== focus) continue;
@@ -656,7 +838,8 @@ function mountScene(host, D, cb) {
     for (i = rAsc.length - 1; i >= 0; i--) { r = rAsc[i]; if (r.e > 0.9 && inPoly(r.g.floor, x0, y0)) { hoverRoom = r; return; } }
   }
   function showTip() {
-    if (hoverTb) tip.textContent = hoverTb.name + ' · ' + fmt(hoverTb.rows) + ' แถว' + (hoverTb.t.desc ? '\n' + hoverTb.t.desc : '');
+    if (hoverMod) tip.textContent = hoverMod.o.t + ' \u00b7 ' + hoverMod.name + (hoverMod.o.desc ? ' \u2014 ' + hoverMod.o.desc : '') + (hoverMod.ext ? '\n\u2197 ' + hoverMod.ext : '');
+    else if (hoverTb) tip.textContent = hoverTb.name + ' · ' + fmt(hoverTb.rows) + ' แถว' + (hoverTb.t.desc ? '\n' + hoverTb.t.desc : '');
     else if (hoverRoom) tip.textContent = hoverRoom.s.name + '\n' + hoverRoom.tabs.length + ' ตาราง · ' + fmt(hoverRoom.total) + ' แถว' + (hoverRoom.s.th && !focus ? '\n' + hoverRoom.s.th : '');
     else { tip.style.opacity = '0'; return; }
     var tw = tip.offsetWidth, th = tip.offsetHeight, tx = mx + 14, ty = my + 16;
@@ -665,19 +848,20 @@ function mountScene(host, D, cb) {
     tip.style.transform = 'translate3d(' + Math.max(4, tx) + 'px,' + Math.max(4, ty) + 'px,0)'; tip.style.opacity = '1';
   }
   function move(ev) {
-    var b = cv.getBoundingClientRect(), s = cam.k / cam0.k, o = hoverRoom, ot = hoverTb;
+    var b = cv.getBoundingClientRect(), s = cam.k / cam0.k, o = hoverRoom, ot = hoverTb, om = hoverMod;
     mx = ev.clientX - b.left; my = ev.clientY - b.top;
     hit((mx - (cam.X0 - cam0.X0 * s)) / s, (my - (cam.Y0 - cam0.Y0 * s)) / s);
     cv.style.cursor = hoverRoom || (focus && !anim) ? 'pointer' : 'default'; showTip();
-    if (o !== hoverRoom || ot !== hoverTb) invalidate();
+    if (o !== hoverRoom || ot !== hoverTb || om !== hoverMod) invalidate();
   }
   cv.addEventListener('pointermove', move);
   cv.addEventListener('pointerdown', move);
-  cv.addEventListener('pointerleave', function () { hoverTb = null; hoverRoom = null; tip.style.opacity = '0'; invalidate(); });
+  cv.addEventListener('pointerleave', function () { hoverTb = null; hoverMod = null; hoverRoom = null; tip.style.opacity = '0'; invalidate(); });
   cv.addEventListener('click', function (ev) {
     if (anim) return;
     move(ev);
     if (!focus) { if (hoverRoom) go(hoverRoom); return; }
+    if (hoverMod && hoverMod.room === focus) { if (cb.onModule) cb.onModule(hoverMod.name); return; }
     if (hoverTb && hoverTb.room === focus) { if (cb.onTable) cb.onTable(hoverTb.name); return; }
     if (hoverRoom && hoverRoom !== focus) go(hoverRoom); else if (!hoverRoom) go(null);
   });
