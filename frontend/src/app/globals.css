@@ -6598,6 +6598,27 @@ html:has(#chr-splash.cs-hold) .page-in > * {
   box-shadow: 0 1px 0 #ebe7f3;
   animation: fm-pop 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
 }
+/* TABLE COLUMNS: drag a ticked chip onto another to reorder */
+.col-drag {
+  display: inline-flex;
+  border-radius: 999px;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s, box-shadow 0.2s;
+}
+.col-drag.is-on {
+  cursor: grab;
+}
+.col-drag.is-drag {
+  opacity: 0.45;
+}
+.col-drag.is-over {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 0 0 2px #2563eb;
+}
+@media (prefers-reduced-motion: reduce) {
+  .col-drag {
+    transition: none;
+  }
+}
 .col-order .co-chip {
   display: inline-flex;
   align-items: center;
