@@ -113,7 +113,7 @@ public sealed class StoreController : AppController
         return Ok(_stocks.GetFormats().Select(f => new { f.FmtId, f.Name, f.IsActive }));
     }
 
-    private static readonly string[] StockTypes = { "MATERIAL", "PRODUCT", "SPAREPART", "COMPONENT", "CONSUMABLE", "WIP", "PIPE" };
+    private static readonly string[] StockTypes = { "MATERIAL", "PRODUCT", "SPAREPART", "COMPONENT", "CONSUMABLE", "WIP", "PIPE", "OUTSOURCE" };
 
     private IActionResult ValidateStock(StockModel s, out StockModel clean)
     {
