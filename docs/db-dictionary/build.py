@@ -6,6 +6,9 @@
 import json, sys, datetime, pathlib, re
 
 HERE = pathlib.Path(__file__).parent
+# --dir <folder>: build another database's page (e.g. oee/) with this template; the folder holds its own
+# meta.json, desc/, guide.json, systems.json (rooms) and page.json (text replacements, extra css)
+DATA = pathlib.Path(sys.argv[sys.argv.index("--dir") + 1]).resolve() if "--dir" in sys.argv else HERE
 
 # key, name, Thai purpose, how it works (short), colour, icon (SVG inner, 24x24 stroke)
 SYSTEMS = [
@@ -38,7 +41,7 @@ def mask(t):
 
 def load_meta(arg):
     if not arg:
-        return json.loads((HERE / "meta.json").read_text(encoding="utf-8"))
+        return json.loads((DATA / "meta.json").read_text(encoding="utf-8"))
     T, syn, mods = {}, [], []
     rows = [[x.strip() for x in l.rstrip("\r\n").split("|")] for l in open(arg, encoding="utf-8") if "|" in l]
     for f in rows:
@@ -55,21 +58,22 @@ def load_meta(arg):
         elif k == "V": mods.append(dict(n=f[1] + "." + f[2], t=f[3]))
     for t in T.values(): t["cols"].sort(key=lambda c: c["i"])
     m = dict(tables=sorted(T.values(), key=lambda t: (t["s"], t["n"])), syn=syn, mods=sorted(mods, key=lambda x: x["n"]))
-    (HERE / "meta.json").write_text(json.dumps(m, ensure_ascii=False, indent=0), encoding="utf-8")
+    (DATA / "meta.json").write_text(json.dumps(m, ensure_ascii=False, indent=0), encoding="utf-8")
     return m
 
 
 def main():
     arg = sys.argv[sys.argv.index("--meta") + 1] if "--meta" in sys.argv else None
     m = load_meta(arg)
+    systems = [tuple(x) for x in json.loads((DATA / "systems.json").read_text(encoding="utf-8"))] if (DATA / "systems.json").exists() else SYSTEMS
     desc = {}
-    for p in sorted((HERE / "desc").glob("*.json")):
+    for p in sorted((DATA / "desc").glob("*.json")):
         desc.update(json.loads(p.read_text(encoding="utf-8")))
-    guide = json.loads((HERE / "guide.json").read_text(encoding="utf-8"))
-    howto_p = HERE / "howto.json"
+    guide = json.loads((DATA / "guide.json").read_text(encoding="utf-8"))
+    howto_p = DATA / "howto.json"
     howto = json.loads(howto_p.read_text(encoding="utf-8")) if howto_p.exists() else {}
     lib, LIM = [], 40_000  # embed script text up to 40 KB, bigger ones are only linked
-    lib_p, sql_dir = HERE / "scripts.json", HERE.parent.parent / "database" / "nexus"
+    lib_p, sql_dir = DATA / "scripts.json", HERE.parent.parent / "database" / "nexus"
     for x in (json.loads(lib_p.read_text(encoding="utf-8")) if lib_p.exists() else []):
         for key, f in (("src", x.get("file")), ("rb", x.get("rollback"))):
             fp = sql_dir / f if f else None
@@ -79,7 +83,7 @@ def main():
         lib.append(x)
     scene_p = HERE / "scene.js"
     scene = scene_p.read_text(encoding="utf-8").replace("</", "<\\/") if scene_p.exists() else ""
-    keys = {s[0] for s in SYSTEMS}
+    keys = {s[0] for s in systems}
     out, missing = [], []
     for t in m["tables"]:
         full = t["s"] + "." + t["n"]
@@ -93,7 +97,7 @@ def main():
                         chk=[[x["n"], x["d"]] for x in t["chk"]], trg=t["trg"]))
     # programmable objects (views / procs / functions / triggers): modules.json from modules.sql (SELECT only)
     TY = {"VIEW": "VIEW", "SQL_STORED_PROCEDURE": "PROC", "SQL_SCALAR_FUNCTION": "FUNC", "SQL_INLINE_TABLE_VALUED_FUNCTION": "FUNC", "SQL_TABLE_VALUED_FUNCTION": "FUNC", "SQL_TRIGGER": "TRIGGER"}
-    mods_p = HERE / "modules.json"
+    mods_p = DATA / "modules.json"
     raw = json.loads(mods_p.read_text(encoding="utf-8")) if mods_p.exists() else []
     tsys = {t["s"] + "." + t["n"]: t["sys"] for t in out}
     mlist = []
@@ -110,11 +114,16 @@ def main():
     for mo in mlist: mo["refs"] = [r for r in mo["refs"] if r in tsys or r in names]
     used = {t["sys"] for t in out}
     data = dict(gen=datetime.date.today().isoformat(),
-                sys=[dict(k=k, name=n, th=th, how=how, c=c, i=i) for k, n, th, how, c, i in SYSTEMS if k in used],
+                sys=[dict(k=k, name=n, th=th, how=how, c=c, i=i) for k, n, th, how, c, i in systems if k in used],
                 t=out, syn=m["syn"], mods=m["mods"], guide=guide, howto=howto, lib=lib, m=mlist)
     js = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html = (HERE / "template.html").read_text(encoding="utf-8").replace("__DATA__", js).replace("__SCENE__", scene)
-    (HERE / "index.html").write_text(html, encoding="utf-8", newline="\n")
+    page_p = DATA / "page.json"
+    if page_p.exists():
+        page = json.loads(page_p.read_text(encoding="utf-8"))
+        for a, b in page.get("replace", []): html = html.replace(a, b)
+        html = html.replace("</head>", "<style>" + page.get("css", "") + "</style>\n</head>", 1)
+    (DATA / "index.html").write_text(html, encoding="utf-8", newline="\n")
     print(f"tables {len(out)} - systems {len(data['sys'])} - no description: {len(missing)} {missing[:8]}")
     print(f"index.html {len(html) // 1024} KB")
 
