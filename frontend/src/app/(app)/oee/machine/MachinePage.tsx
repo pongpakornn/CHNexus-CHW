@@ -125,7 +125,7 @@ function Hero({ lm, d, stale }: { lm: Machine | null; d: MachineRes; stale: bool
           <Ring v={k.a} color="#2563eb" label="A" />
           <Ring v={Math.min(1, k.p)} color="#8b5cf6" label="P" sub={k.p > 1 ? "CT ผิด?" : undefined} />
           <Ring v={k.q} color={SERIES.q} label="Q" />
-          <Ring v={k.oee} color={pc(k.oee) >= 85 ? "#2e7d32" : pc(k.oee) >= 60 ? "#ef6c00" : "#c62828"} label="OEE" size={72} />
+          <Ring v={k.oee} color={pc(k.oee) >= 85 ? "#0ea5e9" : pc(k.oee) >= 60 ? "#f59e0b" : "#ef5b6b"} label="OEE" size={72} />
         </div>
       </div>
     </section>
@@ -151,9 +151,9 @@ const JobCard = memo(function JobCard({ job, operator, past }: { job: Job | null
           <div className="grid grid-cols-2 gap-2"><Kv k="CT (SEC)" v={job.ct} /><Kv k="OPERATOR" v={operator || "-"} /></div>
           <div className="grid grid-cols-3 gap-2">
             <Kv k="TARGET" v={<Count value={job.target} />} /><Kv k="ACTUAL" v={<Count value={job.actual} />} />
-            <Kv k="DIFF" v={<Count value={diff} fmt="signed" />} c={diff >= 0 ? "var(--success)" : "var(--danger)"} />
+            <Kv k="DIFF" v={<Count value={diff} fmt="signed" />} c={diff >= 0 ? "#0ea5e9" : "var(--danger)"} />
           </div>
-          <Bar v={job.target ? job.actual / job.target : 0} color={diff >= 0 ? "var(--success)" : "var(--accent)"} h={8} />
+          <Bar v={job.target ? job.actual / job.target : 0} color={diff >= 0 ? "#0ea5e9" : "var(--accent)"} h={8} />
           <div className="text-xs font-bold text-ink-soft">REMAIN {job.actual >= job.target ? "0:00" : hm((job.target - job.actual) * job.ct)} ชม:นาที</div>
         </div>
       )}

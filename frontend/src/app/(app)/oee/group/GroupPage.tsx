@@ -118,7 +118,7 @@ const MachineCard = memo(function MachineCard({ m, stale }: CardP) {
       <div className="truncate text-xs font-semibold text-ink-soft">{j ? `${j.order} · ${j.partNo}` : "ไม่มีงาน"}</div>
       {j && (
         <div className="grid grid-cols-3 gap-1.5 text-center">
-          {([["TARGET", <Count key="t" value={j.target} />, undefined], ["ACTUAL", <Count key="a" value={j.actual} />, undefined], ["DIFF", <Count key="d" value={diff} fmt="signed" />, diff >= 0 ? "var(--success)" : "var(--danger)"]] as const).map(([k, v, col]) => (
+          {([["TARGET", <Count key="t" value={j.target} />, undefined], ["ACTUAL", <Count key="a" value={j.actual} />, undefined], ["DIFF", <Count key="d" value={diff} fmt="signed" />, diff >= 0 ? "#0ea5e9" : "var(--danger)"]] as const).map(([k, v, col]) => (
             <div key={k} className="rounded-lg bg-surface-2 px-1 py-1"><div className="text-[9px] font-extrabold uppercase text-ink-soft">{k}</div><div className="text-sm font-extrabold tabular-nums" style={col ? { color: col } : undefined}>{v}</div></div>
           ))}
         </div>
@@ -169,7 +169,7 @@ const CompareChart = memo(function CompareChart({ machines }: { machines: Machin
       table={{ head: ["MACHINE", "A", "P", "Q", "OEE"], rows: act.map((m) => [m.name, pct1(m.shift.a), pct1(m.shift.p), pct1(m.shift.q), pct1(m.shift.oee)]) }}
     >
       <div className="hidden lg:block">
-        <Columns fmt={(x) => `${x.toFixed(1)}%`} labels={act.map((m) => m.name)} series={[{ name: "A", color: "#2563eb", values: v((m) => m.shift.a) }, { name: "P", color: "#8b5cf6", values: v((m) => m.shift.p) }, { name: "Q", color: SERIES.q, values: v((m) => m.shift.q) }, { name: "OEE", color: "#2e7d32", values: v((m) => m.shift.oee) }]} empty="ยังไม่มีเครื่องที่เดินในกะนี้" />
+        <Columns fmt={(x) => `${x.toFixed(1)}%`} labels={act.map((m) => m.name)} series={[{ name: "A", color: "#2563eb", values: v((m) => m.shift.a) }, { name: "P", color: "#8b5cf6", values: v((m) => m.shift.p) }, { name: "Q", color: SERIES.q, values: v((m) => m.shift.q) }, { name: "OEE", color: "#0e9aa7", values: v((m) => m.shift.oee) }]} empty="ยังไม่มีเครื่องที่เดินในกะนี้" />
       </div>
       <div className="lg:hidden">
         <RankList percent max={8} items={act.map((m) => ({ key: m.key, label: m.name, value: Number(pc(m.shift.oee).toFixed(1)), text: pct1(m.shift.oee), color: toneColor(m.shift.oee) }))} empty="ยังไม่มีเครื่องที่เดินในกะนี้" />

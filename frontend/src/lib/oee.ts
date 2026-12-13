@@ -44,7 +44,7 @@ export type DrillRes = { rows: DrillRow[] };
 export type StopInfo = { name: string; color: string; ink: string; look?: "hatch" | "dash" };
 const S = (name: string, color: string, ink = "#fff", look?: StopInfo["look"]): StopInfo => ({ name, color, ink, look });
 export const STOP: Record<number, StopInfo> = {
-  0: S("RUN", "#2e7d32"), 1: S("BREAK DOWN", "#c62828"), 2: S("SET UP", "#ef6c00"), 3: S("QUALITY", "#6750a4"), 4: S("PM", "#2563eb"),
+  0: S("RUN", "#38bdf8"), 1: S("BREAK DOWN", "#c62828"), 2: S("SET UP", "#ef6c00"), 3: S("QUALITY", "#6750a4"), 4: S("PM", "#2563eb"),
   5: S("MATERIAL", "#d4a017", "#1a1c1e"), 6: S("TOOLING", "#0e7490"), 7: S("METHOD", "#8b5cf6"),
   15: S("PLAN DOWNTIME", "#94a3b8", "#fff", "hatch"), 16: S("NO INPUT", "#cbd5e1", "#1a1c1e"), 17: S("BREAK TIME", "#94a3b8", "#fff", "hatch"), 18: S("POWER OFF", "#475569", "#fff", "hatch"),
 };
@@ -79,7 +79,7 @@ export const hhmm = (iso: string | null | undefined) => (iso ? iso.replace("T", 
 export const hhmmss = (iso: string | null | undefined) => (iso ? iso.replace("T", " ").slice(11, 19) : "-");
 export type Tone = "success" | "warning" | "danger";
 export const toneOf = (oee: number | null | undefined): Tone => { const v = pc(oee); return v >= 85 ? "success" : v >= 60 ? "warning" : "danger"; };
-export const TONE_COLOR: Record<Tone, string> = { success: "var(--success)", warning: "var(--warning)", danger: "var(--danger)" };
+export const TONE_COLOR: Record<Tone, string> = { success: "#0ea5e9", warning: "#f59e0b", danger: "#ef5b6b" };
 export const TONE_MARK: Record<Tone, string> = { success: "✓", warning: "!", danger: "✕" }; // not color alone
 
 // ---------- shift helpers (DAY 08-20 = 1, NIGHT 20-08 = 2)

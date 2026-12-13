@@ -389,7 +389,7 @@ function OkView({ d, days, byDay, open }: VP) {
       <div className="grid items-start gap-4 lg:grid-cols-12">
         <Reveal i={0} className="oee-up lg:col-span-8">
           <Panel icon={IC} title="OK BY DAY" subtitle="กดแท่งเพื่อดูรายการของวันนั้น" table={tbl(["DAY", "OK PCS"], days.map((x, i) => [x, vals[i]]).filter((r) => (r[1] as number) > 0))}>
-            <Columns showValues labels={days.map(dd)} series={[{ name: "OK", color: "#2e7d32", values: vals }]} onPick={(i) => vals[i] > 0 && open("ok", "", `OK - ${days[i]}`, days[i], days[i])} empty="ไม่มียอดของดีในช่วงนี้" />
+            <Columns showValues labels={days.map(dd)} series={[{ name: "OK", color: "#38bdf8", values: vals }]} onPick={(i) => vals[i] > 0 && open("ok", "", `OK - ${days[i]}`, days[i], days[i])} empty="ไม่มียอดของดีในช่วงนี้" />
           </Panel>
         </Reveal>
         <Reveal i={1} className="oee-up lg:col-span-4">

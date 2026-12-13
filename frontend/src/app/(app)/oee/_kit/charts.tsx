@@ -62,8 +62,8 @@ export function Count({ value: raw, fmt = "n", delay = 0, className = "" }: { va
 }
 
 const TONE: Record<KpiTone, { value: string; soft: string; text: string; badge: [string, string]; line: string }> = {
-  success: { value: "#16a34a", text: "#14532d", soft: "#e8f8ee", badge: ["#4ade80", "#16a34a"], line: "#22c55e" },
-  deep: { value: "#166534", text: "#14532d", soft: "#e3f1e7", badge: ["#22c55e", "#14532d"], line: "#166534" },
+  success: { value: "#0284c7", text: "#0c4a6e", soft: "#e0f2fe", badge: ["#7dd3fc", "#0ea5e9"], line: "#38bdf8" },
+  deep: { value: "#1d4ed8", text: "#1e3a8a", soft: "#e0e7ff", badge: ["#93c5fd", "#2563eb"], line: "#3b82f6" },
   yellow: { value: "#ca8a04", text: "#713f12", soft: "#fef9db", badge: ["#fde047", "#eab308"], line: "#eab308" },
   danger: { value: "#dc2626", text: "#991b1b", soft: "#fdecec", badge: ["#fb7185", "#dc2626"], line: "#ef4444" },
   warning: { value: "#ea580c", text: "#9a3412", soft: "#fff3e6", badge: ["#fdba74", "#f97316"], line: "#f97316" },
@@ -119,7 +119,7 @@ export function KpiTile({ label, value = 0, fmt = "n", text, total, totalLabel =
 }
 
 // ---------- palette: meaning colors only (good / warn / bad) + house blue / violet for neutral series
-export const GOOD = "#2e7d32", WARN = "#d97706", BAD = "#c62828";
+export const GOOD = "#0ea5e9", WARN = "#f59e0b", BAD = "#ef5b6b"; // soft sky / amber / rose (นนท์ 2026-12-13: no dark green)
 export const SERIES = { oee: "#1d4ed8", a: "#2563eb", p: "#8b5cf6", q: "#0e9aa7", plan: "#c7d2fe" } as const;
 /** OEE / A / P tone: >= 85 good, 60-85 warn, < 60 bad */
 export const toneColor = (frac: number | null | undefined) => { const v = (frac ?? 0) * 100; return v >= 85 ? GOOD : v >= 60 ? WARN : BAD; };

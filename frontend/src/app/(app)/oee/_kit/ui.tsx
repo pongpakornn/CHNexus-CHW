@@ -49,7 +49,7 @@ export function StaleBanner({ syncAt }: { syncAt?: string }) {
 /** "อัพเดท N วินาทีที่แล้ว" with a status dot (own 1 s tick: the page itself does not re-render) */
 export function LagBadge({ lagSec, at }: { lagSec: number | undefined; at: number }) {
   const s = Math.round(useAgo(lagSec, at));
-  const c = s < 5 ? "var(--success)" : s <= 30 ? "var(--warning)" : "var(--danger)";
+  const c = s < 5 ? "#0ea5e9" : s <= 30 ? "var(--warning)" : "var(--danger)";
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-soft">
       <span className="size-2 rounded-full" style={{ background: c }} aria-hidden />
@@ -108,7 +108,7 @@ export function Ring({ v, color, size = 64, label, sub, hint }: { v: number; col
   );
 }
 
-/** A / P / Q / OEE as a bold 2 x 2 (meaning colors: >= 85 green, 60-85 amber, < 60 red) */
+/** A / P / Q / OEE as a bold 2 x 2 (meaning colors: >= 85 sky, 60-85 amber, < 60 rose) */
 export function RingGrid({ a, p, q, oee, hints, size = 112 }: { a: number; p: number; q: number; oee: number; hints?: { a?: string; p?: string; q?: string }; size?: number }) {
   return (
     <div className="grid grid-cols-2 place-items-center gap-x-4 gap-y-5 py-1">
