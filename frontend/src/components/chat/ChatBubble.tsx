@@ -5,6 +5,7 @@ import { DotsMenu, type DotsItem } from "@/components/menus/DotsMenu";
 import { Icon } from "@/components/icons";
 import { wofHref, wofTokenOf } from "@/lib/pcwof";
 import { LOCKS_TOKEN, LOCKS_URL, minTokenOf, openMinSign } from "@/lib/minSign";
+import { OEE_TOKEN, oeeParts } from "@/lib/oeeNotice";
 
 // 💬 กล่องข้อความของแชท (แบบ IG)
 //   ⋯ ทุกข้อความ = กดอีโมจิตอบ · ข้อความของฉันเพิ่ม แก้ไข / ลบ · แก้ไขในกล่องเดิม (Enter = บันทึก, Esc = ยกเลิก)
@@ -52,6 +53,7 @@ export function ChatBubble({
   // ✍ เอกสาร MIN REPORT ที่ส่งมาในแชท ([[MINREPORT:id]]) = ปุ่มเปิดเอกสาร / ลงลายเซ็น
   const minDoc = text ? minTokenOf(text) : null;
   const wofDoc = text ? wofTokenOf(text) : null; // [[WOF:id]] = WORK ORDER FOLLOW sign request
+  const oee = text && OEE_TOKEN.test(text) ? oeeParts(text) : null; // [[OEE:...]] = OEE alert / release from SYSTEM: a button per machine
 
   async function save() {
     if (editing === null || !onEdit) return;
@@ -169,6 +171,17 @@ export function ChatBubble({
                       🔓 เปิดหน้าปลดล็อก (USER MANAGEMENT)
                     </a>
                   </>
+                ) : oee ? (
+                  oee.map((p, i) => (
+                    <span key={i} className="block">
+                      {p.text && <span className="block">{p.text}</span>}
+                      {p.href && (
+                        <a href={p.href} className="mr-chat-doc mt-1 mb-1.5 block text-center">
+                          {p.label}
+                        </a>
+                      )}
+                    </span>
+                  ))
                 ) : wofDoc ? (
                   <>
                     {wofDoc.text}

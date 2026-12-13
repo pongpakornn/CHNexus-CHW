@@ -17,7 +17,7 @@ type Row = { label: string; sub?: string; count: number; href: string };
 type Item = { key: string; tone: Tone; title: string; count: number; detail: string; rows: Row[] };
 type Data = { total: number; items: Item[]; time: string };
 
-const ICON: Record<string, IconName> = { MIN: "triangle", MINREPORT: "document", MINSIGN: "pencil", WOFSIGN: "pencil", PR: "docCheck", DEDUCT: "sync", SUPPORT: "chat", CHAT: "chat" };
+const ICON: Record<string, IconName> = { MIN: "triangle", MINREPORT: "document", MINSIGN: "pencil", WOFSIGN: "pencil", PR: "docCheck", DEDUCT: "sync", SUPPORT: "chat", CHAT: "chat", OEE: "trendUp" };
 const POLL_MS = 30000;
 
 export function NotificationBell() {

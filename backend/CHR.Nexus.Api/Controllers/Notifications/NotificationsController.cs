@@ -120,6 +120,25 @@ public sealed class NotificationsController : AppController
                 });
         }
 
+        // ⚙️ OEE (Admin only): machines in BREAK DOWN / unplanned STOP >= 30 min, SYNC stale, latest release (ShowDays) · from OeeAlertService's last snapshot, no query
+        if (Me.UserLevel == 1 || Me.IsMasterAdmin)
+        {
+            var a = OeeAlertService.LatestAt > DateTime.Now.AddMinutes(-3) ? OeeAlertService.Latest : null;
+            var rows = OeeAlertRules.Detect(a).Select(e => new { label = e.Name, sub = e.Line, count = 1, href = $"/oee/machine?m={Uri.EscapeDataString(e.MachineKey)}" }).ToList();
+            if (OeeSyncService.LastOkUtc is { } ok && OeeAlertRules.IsStale((int)(DateTime.UtcNow - ok).TotalSeconds))
+                rows.Insert(0, new { label = "OEE SYNC ค้าง", sub = $"ข้อมูลล่าสุด {DateTime.SpecifyKind(ok, DateTimeKind.Utc).ToLocalTime():HH:mm}", count = 1, href = "/oee/dashboard" });
+            bool alert = rows.Count > 0;
+            if (DateTime.Today <= OeeRelease.Date.AddDays(OeeRelease.ShowDays))
+                rows.Add(new { label = $"🆕 OEE อัพเดท {OeeRelease.Version}", sub = OeeRelease.Lines[0], count = 1, href = "/oee/dashboard" });
+            if (rows.Count > 0)
+                items.Add(new
+                {
+                    key = "OEE", tone = alert ? "danger" : "accent", title = alert ? "OEE แจ้งเตือนเครื่องจักร" : "OEE อัพเดทใหม่", count = rows.Count,
+                    detail = alert ? "BREAK DOWN · หยุดนาน ≥ 30 นาที · SYNC" : "กดเพื่อเปิด OEE DASHBOARD",
+                    rows = rows.Take(10)
+                });
+        }
+
         // 💬 แชทแจ้ง Admin: Admin = เรื่องที่ผู้ใช้ส่งมายังไม่ได้อ่าน · ผู้ใช้ = Admin ตอบแล้วยังไม่ได้อ่าน
         if (global::Nexus.Helpers.DbSchema.HasSupport)
         {

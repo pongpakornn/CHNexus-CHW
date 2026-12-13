@@ -488,7 +488,14 @@ public sealed class OeeAnalyticsService
 
     private static DateTime DbNow(SqlConnection c) => c.ExecuteScalar<DateTime>("SELECT GETDATE()");
 
-    public object Live() => Cached("live", "", 1, () =>
+    public object Live() => LiveSnap().Json;
+
+    /// <summary>same 1 s live build as the screens (no extra FIS / DB load): open stops per machine + sync lag, for alerts and the bell</summary>
+    public OeeLiveAlerts LiveAlerts() => LiveSnap().Alerts;
+
+    private sealed record Snap(object Json, OeeLiveAlerts Alerts);
+
+    private Snap LiveSnap() => Cached("live", "", 1, () =>
     {
         var dim = LoadDim();
         using var c = Conn();
@@ -499,14 +506,18 @@ public sealed class OeeAnalyticsService
         var last = LastStates(c);
         var (syncAt, lag) = Sync(c);
         var items = dim.Machines.Select(m => LiveItem(m, dim, w, last, now, false, true)).ToList();
-        return new
+        var stops = dim.Machines.Zip(items)
+            .Where(x => x.Second.Open is { Code: not 0 })
+            .Select(x => new OeeOpenStop(x.First.Key, x.First.Name, x.Second.Open.Code, dim.Stops.GetValueOrDefault(x.Second.Open.Code).Name ?? $"CODE {x.Second.Open.Code}", x.Second.Open.S))
+            .ToList();
+        return new Snap(new
         {
             now = Iso(now), syncAt = Iso(syncAt), lagSec = lag,
             shift = new { date = Day(d), shift = sh, from = Iso(from), to = Iso(to) },
             groups = Groups.Select(g => new { id = g.Key, name = g.Value }),
             reasons = Reasons(dim, items.Select(x => x.Why)),
             machines = items.Select(x => x.Item).ToList()
-        };
+        }, new OeeLiveAlerts(now, lag, stops));
     });
 
     public object Group(int group, DateTime? date, int? shift) => Cached("group", $"{group}|{date:yyyyMMdd}|{shift}", 1, () =>
