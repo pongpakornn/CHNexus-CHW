@@ -17,7 +17,7 @@ type Row = { label: string; sub?: string; count: number; href: string };
 type Item = { key: string; tone: Tone; title: string; count: number; detail: string; rows: Row[] };
 type Data = { total: number; items: Item[]; time: string };
 
-const ICON: Record<string, IconName> = { MIN: "triangle", MINREPORT: "document", MINSIGN: "pencil", WOFSIGN: "pencil", PR: "docCheck", DEDUCT: "sync", SUPPORT: "chat", CHAT: "chat" };
+const ICON: Record<string, IconName> = { MIN: "triangle", MINREPORT: "document", MINSIGN: "pencil", WOFSIGN: "pencil", PR: "docCheck", DEDUCT: "sync", SUPPORT: "chat", CHAT: "chat", OEE: "trendUp" };
 const POLL_MS = 30000;
 
 export function NotificationBell() {
@@ -70,7 +70,7 @@ export function NotificationBell() {
     router.push(href);
   };
   const total = data?.items.reduce((s, i) => s + i.count, 0) ?? 0;
-  const msgs = (data?.items ?? []).filter((n) => n.key === "CHAT" || n.key === "SUPPORT").flatMap((n) => n.rows.map((r) => ({ ...r, key: n.key + r.href })));
+  const msgs = (data?.items ?? []).filter((n) => n.key === "CHAT" || n.key === "SUPPORT").flatMap((n) => n.rows.map((r, i) => ({ ...r, key: `${n.key}${r.href}#${i}` })));
 
   return (
     <div ref={box} className="relative">
@@ -143,7 +143,7 @@ export function NotificationBell() {
               detail: (
                 <SlideDetail side="right">
                   {n.rows.map((r) => (
-                    <SlideRow key={r.label} title={r.label} sub={r.sub} value={r.count.toLocaleString()} onClick={() => go(r.href)} />
+                    <SlideRow key={r.label} title={r.label} sub={r.sub} value={r.count ? r.count.toLocaleString() : undefined} onClick={() => go(r.href)} />
                   ))}
                 </SlideDetail>
               ),

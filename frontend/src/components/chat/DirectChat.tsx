@@ -281,6 +281,7 @@ export function DirectChat({ me, initialWith }: { me: string; initialWith: strin
                     fileUrl={m.attach ? `/api/chat/files/${m.messageId}` : undefined}
                     reactions={m.reactions}
                     me={me}
+                    from={m.from}
                     onEdit={mine ? (t) => editMsg(m.messageId, t) : undefined}
                     onDelete={mine ? () => deleteMsg(m.messageId) : undefined}
                     onReact={(e) => react(m.messageId, e)}

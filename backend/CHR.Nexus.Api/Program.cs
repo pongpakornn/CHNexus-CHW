@@ -93,6 +93,7 @@ builder.Services.AddHostedService<LiveWatcher>(); // ⚡ เฝ้าคลั�
 builder.Services.AddHostedService<RemarkAutoClear>(); // 🚦 ไฟหายแดง -> ลบ REMARK ให้เอง (ทุกคลัง)
 builder.Services.AddHostedService<MinWatchService>(); // 📋 MIN REPORT: บันทึกช่วงที่สินค้าค้างใต้ MIN (คลังที่เปิดใน SETUP)
 builder.Services.AddHostedService<OeeSyncService>(); // OEE: MySQL FiSMaC -> CHR-OEE (idle until OeeSource/OeeDest are set)
+builder.Services.AddHostedService<OeeAlertService>(); // 🔔 OEE -> Admin chat / Toast / bell: release notice + BREAK DOWN / long STOP / SYNC stale (needs CHR-OEE OEE.Notices)
 builder.Services.AddResponseCaching();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? new[] { "http://localhost:3000" })
