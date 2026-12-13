@@ -1,18 +1,18 @@
 "use client";
 
 import { memo, useMemo } from "react";
-import { Reveal } from "@/app/(app)/cims/stock-intel/IntelCharts";
+import { Reveal } from "@/components/motion/Reveal";
 import { Panel } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { hhmm, nf, stateColor, type Machine, type MState } from "@/lib/oee";
 import { Since } from "../_kit/clock";
-import { Count, SERIES, useFlash } from "../_kit/charts";
-import { ReasonBadges, ReasonChips, Ring, Section, useLiveData, useServerNow } from "../_kit/ui";
+import { AreaChart, Columns, Count } from "../_kit/charts";
+import { ReasonBadges, ReasonChips, RingGrid, Section, useLiveData, useServerNow } from "../_kit/ui";
 
 const IC = "/images/dashboard/chart.png";
 const hourOf = (end: string) => String((Number(end.replace("T", " ").slice(11, 13)) + 23) % 24).padStart(2, "0");
 
 /** time-weighted shift values over the machines in scope (IDLE left out) */
-function weigh(ms: Machine[]) {
+export function weigh(ms: Machine[]) {
   const a = ms.filter((m) => m.state !== "IDLE");
   const run = a.reduce((x, m) => x + m.shift.runSec, 0), plan = a.reduce((x, m) => x + m.shift.plannedSec, 0), pcs = a.reduce((x, m) => x + m.shift.pcs, 0);
   const A = plan ? run / plan : 0;
@@ -29,9 +29,9 @@ export const LiveNow = memo(function LiveNow({ group, machine }: { group: string
     <Section id="oee-live" title="LIVE NOW" hint="กะปัจจุบัน · อัพเดทเองทุกครั้งที่ข้อมูลเปลี่ยน">
       <ReasonChips ms={ms} />
       <div className="grid items-start gap-4 lg:grid-cols-12">
-        <Reveal i={0} className="lg:col-span-8"><Production ms={ms} /></Reveal>
-        <Reveal i={1} className="lg:col-span-4"><LiveOee ms={ms} /></Reveal>
-        <Reveal i={0} className="lg:col-span-12"><States ms={ms} /></Reveal>
+        <Reveal i={0} className="oee-up lg:col-span-8"><Production ms={ms} /></Reveal>
+        <Reveal i={1} className="oee-up lg:col-span-4"><LiveOee ms={ms} /></Reveal>
+        <Reveal i={0} className="oee-up lg:col-span-12"><States ms={ms} /></Reveal>
       </div>
     </Section>
   );
@@ -45,37 +45,22 @@ const Production = memo(function Production({ ms }: { ms: Machine[] }) {
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([end, v]) => ({ end, ...v }));
   }, [ms]);
   const cur = srv ? rows.findIndex((r) => Date.parse(r.end) > srv) : -1;
-  const top = Math.max(1, ...rows.map((r) => Math.max(r.plan, r.actual))) * 1.1;
-  const tPlan = rows.reduce((a, r) => a + r.plan, 0), tAct = rows.reduce((a, r) => a + (cur >= 0 && rows.indexOf(r) > cur ? 0 : r.actual), 0);
+  const labels = rows.map((r) => hourOf(r.end));
+  const plan = rows.map((r) => r.plan);
+  const actual = rows.map((r, i) => (cur >= 0 && i > cur ? 0 : r.actual));
+  const tPlan = plan.reduce((a, x) => a + x, 0), tAct = actual.reduce((a, x) => a + x, 0);
   return (
-    <Panel icon={IC} title="LIVE PRODUCTION" subtitle={`ชิ้นต่อชั่วโมงของกะปัจจุบัน · แผน ${nf(tPlan)} · ทำได้ ${nf(tAct)} ชิ้น`} table={{ head: ["HOUR", "PLAN", "ACTUAL"], rows: rows.map((r) => [hourOf(r.end), r.plan, r.actual]) }}>
-      {!rows.length ? (
-        <div className="grid min-h-40 place-items-center text-sm font-semibold text-ink-soft">ยังไม่มีข้อมูลการผลิตของกะนี้</div>
-      ) : (
-        <div className="grid gap-2">
-          <div className="flex flex-wrap gap-x-3 text-[11px] font-bold text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-[3px] bg-[#c7d2fe]" />PLAN</span><span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-[3px] bg-[#2563eb]" />ACTUAL</span></div>
-          <div role="img" aria-label={`ผลิตรายชั่วโมง แผน ${nf(tPlan)} ทำได้ ${nf(tAct)}`} className="relative flex h-52 items-stretch gap-1.5">
-            <div aria-hidden className="pointer-events-none absolute inset-0 grid grid-rows-4">{[0, 1, 2, 3].map((g) => <span key={g} className="border-t border-dashed border-line/70" />)}</div>
-            {rows.map((r, i0) => <HourCol key={r.end} r={r} i0={i0} on={i0 === cur} future={cur >= 0 && i0 > cur} top={top} />)}
-          </div>
-          <div className="flex gap-1.5 text-center text-[10px] font-bold tabular-nums text-ink-soft" aria-hidden>
-            {rows.map((r, i) => <span key={r.end} className={`min-w-0 flex-1 ${i === cur ? "font-extrabold text-[#2563eb]" : ""}`}>{hourOf(r.end)}</span>)}
-          </div>
-        </div>
-      )}
+    <Panel icon={IC} title="LIVE PRODUCTION" subtitle={`ชิ้นต่อชั่วโมงของกะปัจจุบัน · แผน ${nf(tPlan)} · ทำได้ ${nf(tAct)} ชิ้น · ยอดชิ้นเข้าทุกต้นชั่วโมงจาก FIS`} table={{ head: ["HOUR", "PLAN", "ACTUAL"], rows: rows.map((r, i) => [labels[i], r.plan, actual[i]]) }}>
+      <Columns labels={labels} active={cur >= 0 ? cur : null} height={240} showValues empty="ยังไม่มีข้อมูลการผลิตของกะนี้" series={[{ name: "PLAN", color: "#64748b", values: plan, ghost: true }, { name: "ACTUAL", color: "#2563eb", values: actual }]} />
     </Panel>
   );
 });
 
 const LiveOee = memo(function LiveOee({ ms }: { ms: Machine[] }) {
   const w = useMemo(() => weigh(ms), [ms]);
-  const oeeC = w.OEE * 100 >= 85 ? "#2e7d32" : w.OEE * 100 >= 60 ? "#ef6c00" : "#c62828";
   return (
-    <Panel icon={IC} title="LIVE OEE (SHIFT)" subtitle="ถ่วงน้ำหนักตามเวลา · ตัดเครื่องที่ไม่มีงาน" bodyClass="grid grid-cols-2 place-items-center gap-4 p-4">
-      <Ring v={w.A} color="#2563eb" label="A" size={84} />
-      <Ring v={Math.min(1, w.P)} color="#8b5cf6" label="P" size={84} sub={w.P > 1 ? "CT ผิด?" : undefined} />
-      <Ring v={w.Q} color={SERIES.q} label="Q" size={84} />
-      <Ring v={w.OEE} color={oeeC} label="OEE" size={84} />
+    <Panel icon={IC} title="LIVE OEE (SHIFT)" subtitle="ถ่วงน้ำหนักตามเวลา · ตัดเครื่องที่ไม่มีงาน">
+      <RingGrid a={w.A} p={w.P} q={w.Q} oee={w.OEE} />
     </Panel>
   );
 });
@@ -127,13 +112,17 @@ const States = memo(function States({ ms }: { ms: Machine[] }) {
   );
 });
 
-/** one hour column: re-renders only when its own plan / actual / highlight changes, and flashes indigo when its value changes */
-const HourCol = memo(function HourCol({ r, i0, on, future, top }: { r: { end: string; plan: number; actual: number }; i0: number; on: boolean; future: boolean; top: number }) {
-  const fl = useFlash<HTMLDivElement>(r.actual);
+/** single-day range: the hourly attainment of today (actual / plan, %) from the live feed instead of a 1-point trend */
+export const HourlyAttain = memo(function HourlyAttain({ group, machine }: { group: string; machine: string }) {
+  const { machines } = useLiveData();
+  const srv = useServerNow();
+  const ms = useMemo(() => machines.filter((m) => (!group || String(m.group) === group) && (!machine || m.key === machine)), [machines, group, machine]);
+  const rows = useMemo(() => {
+    const m = new Map<string, { plan: number; actual: number }>();
+    ms.forEach((x) => x.hourly.forEach((h) => { const c = m.get(h.end) ?? { plan: 0, actual: 0 }; c.plan += h.plan; c.actual += h.actual; m.set(h.end, c); }));
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([end, v]) => ({ end, ...v })).filter((r) => !srv || Date.parse(r.end) <= srv); // completed hours only: FIS lands an hour's pcs at its end, the open hour would read 0%
+  }, [ms, srv]);
   return (
-    <div ref={fl} title={`${hourOf(r.end)}:00 · PLAN ${nf(r.plan)} · ACTUAL ${nf(r.actual)}`} className={`relative flex min-w-0 flex-1 flex-col justify-end rounded-lg transition-colors duration-500 ${on ? "bg-[#eef3fd]" : ""}`}>
-      <span className="oee-h absolute inset-x-[18%] bottom-0 block" style={{ height: `${(r.plan / top) * 100}%` }}><span className="si-col block size-full rounded-t-md bg-[#c7d2fe]" style={{ "--d": `${i0 * 50}ms` } as React.CSSProperties} /></span>
-      <span className="oee-h absolute inset-x-[30%] bottom-0 block" style={{ height: `${((future ? 0 : r.actual) / top) * 100}%` }}><span className="si-col block size-full rounded-t-md bg-gradient-to-t from-[#1d4ed8] to-[#4f8dff] shadow-[0_6px_14px_-6px_rgba(37,99,235,.7)]" style={{ "--d": `${i0 * 50 + 120}ms` } as React.CSSProperties} /></span>
-    </div>
+    <AreaChart labels={rows.map((r) => hourOf(r.end))} fmt={(v) => `${v.toFixed(0)}%`} series={[{ name: "ACTUAL / PLAN %", color: "#2563eb", values: rows.map((r) => (r.plan ? Math.round((r.actual / r.plan) * 1000) / 10 : 0)) }]} empty="ยังไม่มีข้อมูลรายชั่วโมงของวันนี้" />
   );
 });

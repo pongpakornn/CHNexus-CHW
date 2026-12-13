@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { memo, useMemo, useState } from "react";
-import { Columns, Reveal } from "@/app/(app)/cims/stock-intel/IntelCharts";
+import { Reveal } from "@/components/motion/Reveal";
 import { Panel } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
 import { hhmm, pc, pct1, reasonKey, stateColor, type GroupRes, type Machine } from "@/lib/oee";
 import { Since } from "../_kit/clock";
-import { Count, RankList, SERIES, toneColor, useFlash } from "../_kit/charts";
+import { Columns, Count, RankList, SERIES, toneColor, useFlash } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
 import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, OeeCount, OeeValue, PageSkeleton, ReasonBadges, ReasonChips, StaleGate, StateChip, StopLegend, Tabs, Timeline, useLiveData } from "../_kit/ui";
 
@@ -84,11 +84,11 @@ function Inner() {
           <div className={`grid gap-4 transition-opacity duration-300 ${res.busy ? "opacity-60" : ""}`}>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {shown.map((m, i) => (
-                <Reveal key={m.key} i={Math.min(i, 8) * 0.571} className="h-full"><MachineCard m={m} stale={stale} /></Reveal>
+                <Reveal key={m.key} i={Math.min(i, 8) * 0.571} className="oee-up h-full"><MachineCard m={m} stale={stale} /></Reveal>
               ))}
             </div>
-            <Reveal i={0}><TimelineRows machines={machines} from={from} to={to} /></Reveal>
-            <Reveal i={1}><CompareChart machines={machines} /></Reveal>
+            <Reveal i={0} className="oee-up"><TimelineRows machines={machines} from={from} to={to} /></Reveal>
+            <Reveal i={1} className="oee-up"><CompareChart machines={machines} /></Reveal>
           </div>
         )}
       </PageBody>
@@ -169,7 +169,7 @@ const CompareChart = memo(function CompareChart({ machines }: { machines: Machin
       table={{ head: ["MACHINE", "A", "P", "Q", "OEE"], rows: act.map((m) => [m.name, pct1(m.shift.a), pct1(m.shift.p), pct1(m.shift.q), pct1(m.shift.oee)]) }}
     >
       <div className="hidden lg:block">
-        <Columns labels={act.map((m) => m.name)} series={[{ name: "A", color: "#2563eb", values: v((m) => m.shift.a) }, { name: "P", color: "#8b5cf6", values: v((m) => m.shift.p) }, { name: "Q", color: SERIES.q, values: v((m) => m.shift.q) }, { name: "OEE", color: "#2e7d32", values: v((m) => m.shift.oee) }]} empty="ยังไม่มีเครื่องที่เดินในกะนี้" />
+        <Columns fmt={(x) => `${x.toFixed(1)}%`} labels={act.map((m) => m.name)} series={[{ name: "A", color: "#2563eb", values: v((m) => m.shift.a) }, { name: "P", color: "#8b5cf6", values: v((m) => m.shift.p) }, { name: "Q", color: SERIES.q, values: v((m) => m.shift.q) }, { name: "OEE", color: "#2e7d32", values: v((m) => m.shift.oee) }]} empty="ยังไม่มีเครื่องที่เดินในกะนี้" />
       </div>
       <div className="lg:hidden">
         <RankList percent max={8} items={act.map((m) => ({ key: m.key, label: m.name, value: Number(pc(m.shift.oee).toFixed(1)), text: pct1(m.shift.oee), color: toneColor(m.shift.oee) }))} empty="ยังไม่มีเครื่องที่เดินในกะนี้" />

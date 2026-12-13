@@ -10,7 +10,7 @@ namespace Nexus.Services;
 //   OUR efficiency, never FiSMaC's AVA / PFM / QUA / OEE columns (they are not even read):
 //     A = RUN sec / planned sec (known time - PLAN DOWNTIME 15 - BREAK TIME 17 - POWER OFF 18) · P = pcs x CT / RUN (cap 1.5, ctWarn when > 1)
 //     Q = (pcs - NG) / pcs · OEE = A x P x Q · group / plant = sums of seconds and pieces, never an average of %.
-//   time = status_data rows clipped to the window (the open state after the last TIME_END is unknown -> not counted)
+//   time = status_data rows clipped to the window; live views (current shift) also count the OPEN state after the last TIME_END up to now (OpenSegment)
 //   pcs  = hourly counts: actual_hr_data (1 row / machine / shift, mutable at the source) overridden by sys_sci ACT_n (latest values, slot end = ACTT_n)
 //   job of an hour = JOB_ORDER of the status row that covers most of that hour; CT = jb_data.CT / 100 -> shift_oee_all_data.CYCLE_TIME -> last CT of the machine
 //   status_data has only PK INDEX_NO and rows arrive in time order: a window = 2 index seeks for the INDEX_NO bounds (2-day margin) then a range read
@@ -25,14 +25,30 @@ public static class OeeMath
     public sealed record Kpi(double? A, double? P, double? Q, double? Oee, bool CtWarn);
 
     /// <summary>idealSec null = no cycle time known for the pieces -> P / OEE unknown. All values are fractions (0.85 = 85 %).</summary>
-    public static Kpi Calc(long runSec, long plannedSec, double? idealSec, long pcs, long ng)
+    /// <summary>perfRunSec = RUN seconds the pieces cover (live: up to the latest real pcs timestamp), default runSec</summary>
+    public static Kpi Calc(long runSec, long plannedSec, double? idealSec, long pcs, long ng, long? perfRunSec = null)
     {
+        long pr = perfRunSec ?? runSec;
         double? a = plannedSec > 0 ? Math.Min(1.0, (double)runSec / plannedSec) : null;
-        double? p = runSec <= 0 ? null : pcs == 0 ? 0 : idealSec is { } i ? Math.Min(i / runSec, PerfCap) : null;
+        double? p = pr <= 0 ? null : pcs == 0 ? 0 : idealSec is { } i ? Math.Min(i / pr, PerfCap) : null;
         double? q = pcs > 0 ? Math.Max(0, (double)(pcs - ng) / pcs) : null;
         double? oee = a is null ? null : a == 0 ? 0 : p is null ? null : a * p * (q ?? 1);
-        return new(R(a), R(p), R(q), R(oee), runSec > 0 && idealSec > runSec);
+        return new(R(a), R(p), R(q), R(oee), pr > 0 && idealSec > pr);
     }
+
+    /// <summary>the state still open after the last completed status row (FiSMaC writes a row only when the state ends):
+    /// [max(lastEnd, from), now) coded RUN -> 0, STOP -> WhyCode (the stop, or 16 NO INPUT after a RUN row) · IDLE / outside the window / no code -> null</summary>
+    public static (DateTime S, DateTime E, int Code)? OpenSegment(string state, DateTime? lastEnd, int? lastCode, DateTime from, DateTime to, DateTime now)
+    {
+        if (state == "IDLE" || now <= from || now >= to) return null;
+        var s = lastEnd is { } le && le > from ? le : from;
+        int? code = state == "RUN" ? 0 : WhyCode(state, lastCode);
+        return code is { } c && now > s ? (s, now, c) : null;
+    }
+
+    /// <summary>RUN seconds of rows inside [from, until) · until null = no pieces reported yet -> 0</summary>
+    public static long RunUntil(IEnumerable<(DateTime S, DateTime E, int Code)> rows, DateTime from, DateTime? until) =>
+        until is { } u ? rows.Where(r => r.Code == 0).Sum(r => Overlap(r.S, r.E, from, u)) : 0;
 
     private static double? R(double? v) => v is { } x ? Math.Round(x, 4) : null;
 
@@ -238,6 +254,7 @@ public sealed class OeeAnalyticsService
         public List<NgRow> Ng;
         public Dictionary<FKey, Acc> Facts = new();
         public HashSet<(string, DateTime)> ActiveDays = new();   // (machine, production day) that ran or made pieces
+        public Dictionary<string, DateTime> PcsAt = new();        // machine -> latest real pcs timestamp in the window (hour end FIS last wrote)
     }
 
     private static readonly string HrValues = string.Join(",", Enumerable.Range(1, 13).Select(k => $"({k},T{k},TP{k})"));
@@ -262,8 +279,8 @@ public sealed class OeeAnalyticsService
 
         // hourly pieces: actual_hr_data (latest row per machine x shift; T13 of a shift = T1 of the next -> MAX of both), then sys_sci live slots
         var hrSynced = new Dictionary<(string, DateTime), DateTime?>();
-        foreach (var r in c.Query<(int Ip, int Id, DateTime D, int Sh, DateTime? Synced, int K, int? A, int? P)>($@"
-            SELECT h.PDT_IP, h.PDT_ID, h.PDT_DATE, h.PDT_SHIFT, h.SyncedAt, v.K, v.A, v.P
+        foreach (var r in c.Query<(int Ip, int Id, DateTime D, int Sh, DateTime? Synced, DateTime? E, int K, int? A, int? P)>($@"
+            SELECT h.PDT_IP, h.PDT_ID, h.PDT_DATE, h.PDT_SHIFT, h.SyncedAt, h.TIME_END, v.K, v.A, v.P
             FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY PDT_IP, PDT_ID, PDT_DATE, PDT_SHIFT ORDER BY INDEX_NO DESC) rn
                   FROM dbo.actual_hr_data WHERE PDT_DATE >= @d0 AND PDT_DATE <= @d1) h
             CROSS APPLY (VALUES {HrValues}) v(K, A, P) WHERE h.rn = 1
@@ -271,6 +288,7 @@ public sealed class OeeAnalyticsService
         {
             var start = OeeMath.ShiftWindow(r.D, r.Sh).From.AddHours(r.K - 1);
             var key = (MKey(r.Ip, r.Id), start);
+            if (r.E is { } he && he > from) PcsAt(w, key.Item1, he < to ? he : to);   // TIME_END = hour end of the last write
             if (start < from || start >= to || !dim.ByKey.ContainsKey(key.Item1)) continue;
             var (plan, act) = OeeMath.MergeSlot(w.Slots.TryGetValue(key, out var o) ? (o.Plan, o.Act) : null, r.P ?? 0, r.A ?? 0);
             w.Slots[key] = (plan, act, null);
@@ -285,6 +303,7 @@ public sealed class OeeAnalyticsService
             var start = end.AddHours(-1);
             var key = (MKey((r.Ix - 1) / 12 + 1, (r.Ix - 1) % 12 + 1), start);
             if (start < from || start >= to || !dim.ByKey.ContainsKey(key.Item1)) continue;
+            PcsAt(w, key.Item1, end);   // ACTT_n is written at every hour end, also for 0 pieces
             if (hrSynced.TryGetValue(key, out var hs) && hs != null && (r.Synced == null || r.Synced < hs)) continue;   // actual_hr_data row is newer
             w.Slots[key] = (r.P ?? 0, r.A ?? 0, null);
         }
@@ -295,6 +314,8 @@ public sealed class OeeAnalyticsService
         BuildFacts(dim, w);
         return w;
     });
+
+    private static void PcsAt(Win w, string m, DateTime t) { if (!w.PcsAt.TryGetValue(m, out var o) || t > o) w.PcsAt[m] = t; }
 
     private static Acc Fact(Win w, string m, DateTime day, string job)
     {
@@ -346,9 +367,9 @@ public sealed class OeeAnalyticsService
         return best;
     }
 
-    private static object Kpi(Acc a)
+    private static object Kpi(Acc a, long? perfRunSec = null)
     {
-        var k = OeeMath.Calc(a.Run, a.Planned, a.IdealSec, a.Pcs, a.Ng);
+        var k = OeeMath.Calc(a.Run, a.Planned, a.IdealSec, a.Pcs, a.Ng, perfRunSec);
         return new { a = k.A, p = k.P, q = k.Q, oee = k.Oee, ctWarn = k.CtWarn, runSec = a.Run, plannedSec = a.Planned, totalSec = a.Total, lossSec = a.Loss, pcs = a.Pcs, ok = Math.Max(0, a.Pcs - a.Ng), ng = a.Ng };
     }
 
@@ -374,7 +395,10 @@ public sealed class OeeAnalyticsService
     }
 
     // track = true only from Live() (current shift): Group / past shifts read Moves but never write it (no flapping)
-    private (object Item, int? Why) LiveItem(Mach m, Dim dim, Win w, Dictionary<string, Last> last, DateTime now, bool timeline, bool track)
+    private static void AddOpen(Acc a, St o) { if (o != null) a.Sec[o.Code] = a.Sec.GetValueOrDefault(o.Code) + (long)(o.E - o.S).TotalSeconds; }
+
+    // Open = the running state since the last completed row (null = none) · PerfRun = RUN sec the pcs cover (null = past window, all RUN)
+    private (object Item, int? Why, St Open, long? PerfRun) LiveItem(Mach m, Dim dim, Win w, Dictionary<string, Last> last, DateTime now, bool timeline, bool track)
     {
         var acc = Acc.Sum(w.Facts.Where(f => f.Key.M == m.Key).Select(f => f.Value));
         var ls = last.GetValueOrDefault(m.Key);
@@ -395,7 +419,16 @@ public sealed class OeeAnalyticsService
             && ((now - ls.E).TotalMinutes <= 60 || (now - mv.At).TotalMinutes <= 65);
         string state = moved ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 ? "IDLE" : stopEnded ? "RUN" : "STOP";
 
+        // live seconds: the open state counts up to now (state is decided above from completed rows only, so IDLE stays IDLE)
         var rows = w.States.GetValueOrDefault(m.Key) ?? new();
+        var open = OeeMath.OpenSegment(state, ls?.E, ls?.Code, w.From, w.To, now) is { } os
+            ? new St { Ip = m.Ip, Id = m.Id, S = os.S, E = os.E, Code = os.Code, Job = ls?.Job ?? "" } : null;
+        if (open != null) { rows = rows.Append(open).ToList(); acc = Acc.Sum(new[] { acc }); AddOpen(acc, open); }   // copies: w.States / facts are cached
+        // P stays honest: FiSMaC reports pieces only at hour end, so P = pcs x CT / RUN up to the latest real pcs timestamp (pcsAt),
+        //   not up to now - else P would sink every second until the hour's pieces land. No pcs yet this shift -> latest pcs time of any machine, else P unknown.
+        DateTime? pcsAt = w.PcsAt.TryGetValue(m.Key, out var pa) ? pa : w.PcsAt.Count > 0 ? w.PcsAt.Values.Max() : null;
+        if (pcsAt > now) pcsAt = now;
+        long? perfRun = now < w.To ? OeeMath.RunUntil(rows.Select(r => (r.S, r.E, r.Code)), w.From, pcsAt) : null;
         var cur = dim.Current.GetValueOrDefault(m.Key);
         string order = !string.IsNullOrEmpty(ls?.Job) ? ls.Job : cur?.Job.Order;
         var info = cur != null && string.Equals(cur.Job.Order, order, StringComparison.OrdinalIgnoreCase) ? cur.Job : string.IsNullOrEmpty(order) ? null : dim.Jobs.GetValueOrDefault(order);
@@ -405,7 +438,7 @@ public sealed class OeeAnalyticsService
             target = info?.Target, actual = info?.Actual, start = Iso(info?.Start)
         };
         string op = cur?.Op ?? rows.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.U))?.U?.Trim();
-        var k = Kpi(acc);
+        var k = Kpi(acc, perfRun);
         int? why = OeeMath.WhyCode(state, ls?.Code);
         return (new
         {
@@ -415,9 +448,10 @@ public sealed class OeeAnalyticsService
             noJob = string.IsNullOrEmpty(order),
             job, @operator = op,
             shift = k,
+            pcsAt = Iso(pcsAt),   // pieces are known up to here (FIS writes hour counts at hour end; no in-hour counter exists)
             hourly = Hourly(w, m.Key),
             timeline = timeline ? Timeline(rows, w.From, w.To) : null
-        }, why);
+        }, why, open, perfRun);
     }
 
     private static object Stop(Dim dim, int code) =>
@@ -518,18 +552,20 @@ public sealed class OeeAnalyticsService
                     pcs = ja.Pcs, ngShift = ja.Ng   // pieces / NG of this job inside the shift
                 };
             }).ToList();
-            object live = null;
+            object live = null; long? perfRun = null;
             if (DateTime.Now >= from && DateTime.Now < to)
             {
                 using var c = Conn();
-                live = LiveItem(m, dim, w, LastStates(c), DbNow(c), false, false).Item;
+                var li = LiveItem(m, dim, w, LastStates(c), DbNow(c), false, false);
+                live = li.Item; perfRun = li.PerfRun;
+                if (li.Open != null) { rows = rows.Append(li.Open).ToList(); AddOpen(acc, li.Open); }   // acc is a fresh Sum, rows a copy
             }
             return new
             {
                 machine = new { key = m.Key, name = m.Name, group = m.Group, groupName = Groups[m.Group] },
                 live,   // current shift only: same item as api/oee/live (state, reason, noJob, job...), null for past shifts
                 date = Day(d0), shift = s0, from = Iso(from), to = Iso(to),
-                kpi = Kpi(acc),
+                kpi = Kpi(acc, perfRun),
                 states = acc.Sec.Where(x => x.Value > 0).OrderByDescending(x => x.Value).Select(x => new { code = x.Key, name = dim.Stops.GetValueOrDefault(x.Key).Name, color = dim.Stops.GetValueOrDefault(x.Key).Color, sec = x.Value }),
                 timeline = Timeline(rows, from, to),
                 hourly = Hourly(w, key),

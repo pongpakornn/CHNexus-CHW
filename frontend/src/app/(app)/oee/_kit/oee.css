@@ -32,7 +32,7 @@
 .oee-h { transition: height 0.7s var(--ease-drop); }
 @media (prefers-reduced-motion: reduce) { .oee-wipe { clip-path: none; transition: none; } .oee-h { transition: none; } }
 /* LIVE UPDATE: the element whose value just changed gets an indigo tint + ring that fades out (pseudo-element opacity only) */
-.oee-flash { position: relative; animation: oee-ink 1.6s var(--ease-drop) 1 both; }
+.oee-flash { animation: oee-ink 1.6s var(--ease-drop) 1 both; }
 .oee-flash::after {
   content: ""; position: absolute; inset: -3px -6px; border-radius: 10px; pointer-events: none; z-index: 1;
   background: rgb(99 102 241 / 0.14); box-shadow: 0 0 0 1.5px rgb(99 102 241 / 0.6), 0 0 16px rgb(99 102 241 / 0.38);
@@ -42,3 +42,8 @@
 @keyframes oee-flash { 0% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes oee-ink { 0% { color: #4f46e5; } 60% { color: #4f46e5; } 100% { color: inherit; } }
 @media (prefers-reduced-motion: reduce) { .oee-flash { animation: none; } .oee-flash::after { animation: oee-flash 1.6s linear 1 both; box-shadow: none; } }
+
+.oee-flash:where(:not(.absolute, .fixed)) { position: relative; }
+
+/* layering: a card being hovered / focused paints above its neighbours so tooltips and popups are never covered by a later card's own stacking context */
+.oee-up:is(:hover, :focus-within) { position: relative; z-index: 20; }

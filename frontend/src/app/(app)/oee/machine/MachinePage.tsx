@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { memo, useMemo } from "react";
-import { Columns, Donut, Reveal } from "@/app/(app)/cims/stock-intel/IntelCharts";
+import { Reveal } from "@/components/motion/Reveal";
 import { Panel, TH, type PanelTable } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { DateField } from "@/components/forms/DateField";
@@ -10,7 +10,7 @@ import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
 import { currentShift, hhmm, hm, hms, nf, pc, reasonLabel, shiftWindow, stateColor, stopOf, type Job, type Machine, type MachineRes } from "@/lib/oee";
 import { Since } from "../_kit/clock";
-import { BAD, Count, RankList, SERIES } from "../_kit/charts";
+import { BAD, Columns, Count, Donut, FlashNum, RankList, SERIES } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
 import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, PageSkeleton, ReasonBadges, Ring, StateChip, StaleGate, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
 
@@ -65,7 +65,7 @@ function Inner() {
     <>
       <PageBody>
         <PageHeader icon="/icons/64engine_motorFF.png" title="OEE • MACHINE RESULT" subtitle={<span className="flex flex-wrap items-center gap-x-3">{lm?.name ?? d?.machine.name ?? "เลือกเครื่อง"}<LagBadgeLive /></span>} />
-        <Card clip={false} bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
+        <Card clip={false} className="relative z-30" bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
           <div className="w-56">
             <ComboBox value={m} onChange={(v) => setQ({ m: v || null })} ariaLabel="MACHINE" placeholder="MACHINE" options={options} />
           </div>
@@ -84,13 +84,13 @@ function Inner() {
         ) : (
           <div className={`grid gap-4 transition-opacity duration-300 ${det.busy ? "opacity-60" : ""}`}>
             <div className="grid items-start gap-4 lg:grid-cols-12">
-              <Reveal i={0} className="lg:col-span-12"><Hero lm={isCur ? lm : null} d={d} stale={stale} /></Reveal>
-              <Reveal i={1} className="lg:col-span-5"><JobCard job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} /></Reveal>
-              <Reveal i={1} className="lg:col-span-7"><HourlyPanel hourly={hourly} isCur={isCur} /></Reveal>
-              <Reveal i={0} className="lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} from={win.from} to={win.to} showNow={isCur} /></Reveal>
-              <Reveal i={0} className="lg:col-span-5"><StatePanel d={d} /></Reveal>
-              <Reveal i={1} className="lg:col-span-7"><NgPanel ng={d.ng ?? []} /></Reveal>
-              <Reveal i={0} className="lg:col-span-12"><JobsPanel jobs={d.jobs ?? []} /></Reveal>
+              <Reveal i={0} className="oee-up lg:col-span-12"><Hero lm={isCur ? lm : null} d={d} stale={stale} /></Reveal>
+              <Reveal i={1} className="oee-up lg:col-span-5"><JobCard job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} /></Reveal>
+              <Reveal i={1} className="oee-up lg:col-span-7"><HourlyPanel hourly={hourly} isCur={isCur} /></Reveal>
+              <Reveal i={0} className="oee-up lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} from={win.from} to={win.to} showNow={isCur} /></Reveal>
+              <Reveal i={0} className="oee-up lg:col-span-5"><StatePanel d={d} /></Reveal>
+              <Reveal i={1} className="oee-up lg:col-span-7"><NgPanel ng={d.ng ?? []} /></Reveal>
+              <Reveal i={0} className="oee-up lg:col-span-12"><JobsPanel jobs={d.jobs ?? []} /></Reveal>
             </div>
           </div>
         )}
@@ -168,7 +168,7 @@ const HourlyPanel = memo(function HourlyPanel({ hourly, isCur }: { hourly: Machi
   const actual = hourly.map((h, i) => (curIdx !== null && i > curIdx ? 0 : h.actual));
   return (
     <Panel icon={IC} title="HOURLY PLAN VS ACTUAL" subtitle="ชั่วโมงปัจจุบันถูกไฮไลต์ · ชั่วโมงที่ยังไม่ถึงแสดงเฉพาะแผน" table={tbl(["HOUR", "PLAN", "ACTUAL"], hourly.map((h, i) => [labels[i], h.plan, actual[i]]))}>
-      <Columns labels={labels} active={curIdx} series={[{ name: "PLAN", color: "#c7d2fe", values: hourly.map((h) => h.plan) }, { name: "ACTUAL", color: "#2563eb", values: actual }]} empty="ยังไม่มีข้อมูลรายชั่วโมง" />
+      <Columns labels={labels} active={curIdx} showValues height={240} series={[{ name: "PLAN", color: "#64748b", values: hourly.map((h) => h.plan), ghost: true }, { name: "ACTUAL", color: "#2563eb", values: actual }]} empty="ยังไม่มีข้อมูลรายชั่วโมง" />
     </Panel>
   );
 });
@@ -187,7 +187,7 @@ const StatePanel = memo(function StatePanel({ d }: { d: MachineRes }) {
   const st = d.states ?? [];
   return (
     <Panel icon={IC} title="TIME BY STATE" subtitle={`เวลาตามสถานะ · แผนการเดิน ${hm(d.kpi.plannedSec)} ชม:นาที`} table={tbl(["STATE", "TIME"], st.map((s) => [s.name || stopOf(s.code).name, hms(s.sec)]))}>
-      <Donut title="SEC" slices={st.map((s) => ({ key: String(s.code), label: s.name || stopOf(s.code).name, value: s.sec, color: stopOf(s.code).color }))} />
+      <Donut title="TIME" fmt={hm} slices={st.map((s) => ({ key: String(s.code), label: s.name || stopOf(s.code).name, value: s.sec, color: stopOf(s.code).color }))} />
     </Panel>
   );
 });
@@ -214,7 +214,7 @@ const JobsPanel = memo(function JobsPanel({ jobs }: { jobs: MachineRes["jobs"] }
                 {jobs.map((j, i) => (
                   <tr key={`${j.order}-${i}`} className="border-b border-line/50 hover:bg-[#e8f0ff]">
                     <td className="px-3 py-2 font-bold">{j.order}</td><td className="px-3 py-2">{j.partNo}<div className="text-[11px] text-ink-soft">{j.partName}</div></td>
-                    <td className="px-3 py-2 text-right">{j.ct}</td><td className="px-3 py-2 text-right">{nf(j.target)}</td><td className="px-3 py-2 text-right">{nf(j.actual)}</td><td className="px-3 py-2 text-right">{nf(j.ng)}</td>
+                    <td className="px-3 py-2 text-right">{j.ct}</td><td className="px-3 py-2 text-right"><FlashNum value={j.target} /></td><td className="px-3 py-2 text-right"><FlashNum value={j.actual} /></td><td className="px-3 py-2 text-right"><FlashNum value={j.ng} /></td>
                     <td className="px-3 py-2">{hhmm(j.start)}</td><td className="px-3 py-2">{j.end ? hhmm(j.end) : "กำลังผลิต"}</td>
                   </tr>
                 ))}

@@ -86,21 +86,36 @@ export const OeeCount = ({ v, className = "" }: { v: number | null | undefined; 
 export const Bar = ({ v, color, h = 6 }: { v: number; color: string; h?: number }) => <Meter v={v} color={color} h={h} />;
 
 
-/** small ring (0..1) */
-export function Ring({ v, color, size = 64, label, sub }: { v: number; color: string; size?: number; label: string; sub?: string }) {
+/** ring (0..1): centre value never wraps, font scales with the ring; arc sweeps in with the card and tweens on live data */
+export function Ring({ v, color, size = 64, label, sub, hint }: { v: number; color: string; size?: number; label: string; sub?: string; hint?: string }) {
   const f = Math.max(0, Math.min(1, v));
   const fl = useFlash<HTMLDivElement>(Math.round(f * 1000));
   return (
     <div ref={fl} className="grid justify-items-center gap-1 rounded-xl" role="img" aria-label={`${label} ${pct1(v)}`}>
       <div className="relative" style={{ width: size, height: size }}>
         <svg viewBox="0 0 40 40" className="size-full -rotate-90">
-          <circle cx={20} cy={20} r={16} fill="none" stroke="#eef1f8" strokeWidth={5} />
-          <circle cx={20} cy={20} r={16} fill="none" stroke={color} strokeWidth={5} strokeLinecap="round" pathLength={100} className="si-arc" style={{ "--len": Math.max(0.01, f * 100) } as CSSProperties} />
+          <circle cx={20} cy={20} r={16} fill="none" stroke={`color-mix(in srgb, ${color} 12%, #eef1f8)`} strokeWidth={4.5} />
+          <circle cx={20} cy={20} r={16} fill="none" stroke={color} strokeWidth={4.5} strokeLinecap="round" pathLength={100} className="si-arc" style={{ "--len": Math.max(0.01, f * 100) } as CSSProperties} />
         </svg>
-        <span className="absolute inset-0 grid place-items-center text-[11px] font-extrabold tabular-nums text-ink"><Count value={f * 100} />%</span>
+        <span className="absolute inset-0 grid place-items-center whitespace-nowrap font-extrabold tabular-nums text-ink" style={{ fontSize: Math.max(11, Math.round(size * 0.21)) }}>
+          <span className="flex items-baseline"><Count value={f * 100} /><span className="ml-px text-[0.7em]">%</span></span>
+        </span>
       </div>
-      <span className="text-[10px] font-extrabold uppercase tracking-wide text-ink-soft">{label}</span>
+      <span className="text-[11px] font-extrabold uppercase tracking-wide text-ink">{label}</span>
       {sub && <span className="-mt-1 text-[10px] font-bold text-warning">{sub}</span>}
+      {hint && <span className="-mt-1 max-w-[9rem] text-center text-[10.5px] font-semibold leading-tight text-ink-soft">{hint}</span>}
+    </div>
+  );
+}
+
+/** A / P / Q / OEE as a bold 2 x 2 (meaning colors: >= 85 green, 60-85 amber, < 60 red) */
+export function RingGrid({ a, p, q, oee, hints, size = 112 }: { a: number; p: number; q: number; oee: number; hints?: { a?: string; p?: string; q?: string }; size?: number }) {
+  return (
+    <div className="grid grid-cols-2 place-items-center gap-x-4 gap-y-5 py-1">
+      <Ring v={a} color={toneColor(a)} label="AVAILABILITY" size={size} hint={hints?.a} />
+      <Ring v={Math.min(1, p)} color={toneColor(p)} label="PERFORMANCE" size={size} sub={p > 1 ? "CT ผิด?" : undefined} hint={hints?.p} />
+      <Ring v={q} color={toneColor(q)} label="QUALITY" size={size} hint={hints?.q} />
+      <Ring v={oee} color={toneColor(oee)} label="OEE" size={size} hint={`เป้าหมาย ${TARGET}%`} />
     </div>
   );
 }

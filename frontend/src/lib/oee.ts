@@ -10,7 +10,7 @@ export type Shift = { a: number; p: number; q: number; oee: number; runSec: numb
 export type MState = "RUN" | "STOP" | "IDLE";
 export type Machine = {
   key: string; name: string; group: number; state: MState; lastCode: number /* PREVIOUS completed state, not the current one */; lastName: string; lastColor?: string; since: string;
-  job: Job | null; operator: string | null; reason?: { code: number; name: string; color?: string } | null; noJob?: boolean; shift: Shift; hourly: Hourly[]; timeline?: { from: string; to: string; code: number }[];
+  job: Job | null; operator: string | null; reason?: { code: number; name: string; color?: string } | null; noJob?: boolean; pcsAt?: string | null; shift: Shift; hourly: Hourly[]; timeline?: { from: string; to: string; code: number }[];
 };
 export type LiveRes = { now: string; syncAt: string; lagSec: number; groups: { id: number; name: string }[]; machines: Machine[]; reasons?: ReasonCount[] };
 export type ReasonCount = { code: number; name: string; color?: string; count: number };
