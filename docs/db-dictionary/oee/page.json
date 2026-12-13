@@ -1,0 +1,53 @@
+{
+ "replace": [
+  [
+   "<meta name=\"claude:search\" content=\"A browsable data dictionary of the CHR-Nexus SQL Server database. Pick a system card, open a table to see its columns, keys, relations and copy-ready safe SQL scripts. Looks like a modern product catalogue with scroll motion, cards per system and a search box over every table and column.\"",
+   "<meta name=\"claude:search\" content=\"A browsable data dictionary of the CHR-OEE SQL Server database, a read-only mirror of a factory OEE machine-monitoring system. Click a room in the isometric database office to zoom in and read what that data group holds, then open a table to see every column with its meaning. Dark theme with a search box over every table and column.\""
+  ],
+  [
+   "เขียนเฉพาะฐาน CHR-Nexus เท่านั้น ERP .10 / StorePC / EDP_SYSTEM อ่านอย่างเดียว",
+   "ต้นทาง FIS (MySQL) อ่านอย่างเดียว ไม่เคยเขียนกลับ · ฐานนี้เขียนโดย OeeSyncService เท่านั้น ห้ามแก้ข้อมูลเอง (รอบ sync ถัดไปจะทับ)"
+  ],
+  [
+   "['RELATIONS (FK)', nFk]",
+   "['ROWS', nRows]"
+  ],
+  [
+   "ห้อง = ระบบ · โต๊ะ / ตู้ = ตาราง (ยิ่งสูงยิ่งมีข้อมูลเยอะ) · คนเดินถือข้อมูล = ความสัมพันธ์ (FK) ระหว่างระบบ",
+   "ห้อง = กลุ่มข้อมูล · โต๊ะ / ตู้ = ตาราง (ยิ่งสูงยิ่งมีข้อมูลเยอะ) · ข้อมูลไหลจากกล่องนับหน้าเครื่อง → FiSMaC (MySQL) → CHR-OEE ทุกไม่กี่วินาที"
+  ],
+  [
+   "พจนานุกรมฐานข้อมูล CHR-Nexus สำหรับเรียนรู้และส่งต่อระบบ เลือกการ์ดระบบ เปิดตารางเพื่อดูทุกคอลัมน์ ความสัมพันธ์ และสคริปต์ที่คัดลอกไปใช้ได้อย่างปลอดภัย",
+   "สำเนาข้อมูลเครื่องจักร OEE จาก FIS (MySQL บน OEE server) มาเก็บใน SQL Server .56 ทั้ง 26 ตาราง ย้อนหลัง 2 ปี แบบอ่านอย่างเดียวจากต้นทาง กดห้องเพื่อดูว่าแต่ละกลุ่มเก็บอะไร แล้วกดตารางเพื่อดูทุกคอลัมน์และความหมาย"
+  ],
+  [
+   "<title>CHR-Nexus Database</title>",
+   "<title>CHR-OEE Database</title>"
+  ],
+  [
+   "CHR-NEXUS DATABASE",
+   "CHR-OEE DATABASE"
+  ],
+  [
+   "DATA DICTIONARY · SQL SERVER",
+   "DATA DICTIONARY · SQL SERVER · MIRROR ของ G'TEK FiSMaC"
+  ],
+  [
+   "ฐานข้อมูล <b>CHR-Nexus</b> ทั้งระบบ ในหน้าเดียว",
+   "ฐานข้อมูล <b>CHR-OEE</b> ทั้งระบบ ในหน้าเดียว"
+  ],
+  [
+   "placeholder=\"ค้นหาตารางหรือคอลัมน์ เช่น Parts, PartB, WoSeq\"",
+   "placeholder=\"ค้นหาตารางหรือคอลัมน์ เช่น status_data, STOP_CODE, OEE\""
+  ],
+  [
+   "<a href=\"#scripts\">SCRIPTS</a><a href=\"#howto\">QUERY</a><a href=\"#guide\">GUIDE</a>",
+   ""
+  ],
+  [
+   "CHR-Nexus",
+   "CHR-OEE"
+  ]
+ ],
+ "css": "#scripts,#howto,#guide{display:none!important}.dbs-acts{display:none!important}"
+}
