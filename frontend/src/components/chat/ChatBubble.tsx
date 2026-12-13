@@ -5,7 +5,7 @@ import { DotsMenu, type DotsItem } from "@/components/menus/DotsMenu";
 import { Icon } from "@/components/icons";
 import { wofHref, wofTokenOf } from "@/lib/pcwof";
 import { LOCKS_TOKEN, LOCKS_URL, minTokenOf, openMinSign } from "@/lib/minSign";
-import { OEE_TOKEN, oeeParts } from "@/lib/oeeNotice";
+import { OEE_SENDER, OEE_TOKEN, oeeParts } from "@/lib/oeeNotice";
 
 // 💬 กล่องข้อความของแชท (แบบ IG)
 //   ⋯ ทุกข้อความ = กดอีโมจิตอบ · ข้อความของฉันเพิ่ม แก้ไข / ลบ · แก้ไขในกล่องเดิม (Enter = บันทึก, Esc = ยกเลิก)
@@ -28,6 +28,7 @@ export function ChatBubble({
   fileUrl,
   reactions,
   me,
+  from,
   onEdit,
   onDelete,
   onReact,
@@ -42,6 +43,7 @@ export function ChatBubble({
   fileUrl?: string;
   reactions?: Reaction[];
   me?: string;
+  from?: string; // sender UserID: OEE buttons only on cards from SYSTEM
   onEdit?: (text: string) => Promise<void>;
   onDelete?: () => Promise<void>;
   onReact?: (emoji: string) => Promise<void>;
@@ -53,7 +55,7 @@ export function ChatBubble({
   // ✍ เอกสาร MIN REPORT ที่ส่งมาในแชท ([[MINREPORT:id]]) = ปุ่มเปิดเอกสาร / ลงลายเซ็น
   const minDoc = text ? minTokenOf(text) : null;
   const wofDoc = text ? wofTokenOf(text) : null; // [[WOF:id]] = WORK ORDER FOLLOW sign request
-  const oee = text && OEE_TOKEN.test(text) ? oeeParts(text) : null; // [[OEE:...]] = OEE alert / release from SYSTEM: a button per machine
+  const oee = text && from === OEE_SENDER && OEE_TOKEN.test(text) ? oeeParts(text) : null; // [[OEE:...]] = OEE alert / release from SYSTEM: a button per machine
 
   async function save() {
     if (editing === null || !onEdit) return;

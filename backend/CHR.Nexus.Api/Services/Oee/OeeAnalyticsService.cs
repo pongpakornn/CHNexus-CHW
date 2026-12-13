@@ -508,7 +508,9 @@ public sealed class OeeAnalyticsService
         var items = dim.Machines.Select(m => LiveItem(m, dim, w, last, now, false, true)).ToList();
         var stops = dim.Machines.Zip(items)
             .Where(x => x.Second.Open is { Code: not 0 })
-            .Select(x => new OeeOpenStop(x.First.Key, x.First.Name, x.Second.Open.Code, dim.Stops.GetValueOrDefault(x.Second.Open.Code).Name ?? $"CODE {x.Second.Open.Code}", x.Second.Open.S))
+            .Select(x => new OeeOpenStop(x.First.Key, x.First.Name, x.Second.Open.Code, dim.Stops.GetValueOrDefault(x.Second.Open.Code).Name ?? $"CODE {x.Second.Open.Code}",
+                OeeAlertRules.RealStart(x.Second.Open.S, last.GetValueOrDefault(x.First.Key)?.E),
+                Moves.TryGetValue(x.First.Key, out var mv) && mv.At > DateTime.MinValue))
             .ToList();
         return new Snap(new
         {

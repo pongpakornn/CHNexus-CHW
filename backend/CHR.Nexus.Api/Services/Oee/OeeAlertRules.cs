@@ -2,8 +2,9 @@ using System.Globalization;
 
 namespace Nexus.Services;
 
-/// <summary>state still open on a machine (not RUN): Code = stop code shown as the reason on the live card, Start = when it began</summary>
-public sealed record OeeOpenStop(string Key, string Name, int Code, string Reason, DateTime Start);
+/// <summary>state still open on a machine (not RUN): Code = stop code shown as the reason on the live card, Start = when it really began (not cut at shift start),
+/// Seen = this process saw the machine's pieces move (its RUN / STOP guess is trustworthy before the warm-up)</summary>
+public sealed record OeeOpenStop(string Key, string Name, int Code, string Reason, DateTime Start, bool Seen = true);
 public sealed record OeeLiveAlerts(DateTime Now, int? LagSec, List<OeeOpenStop> Stops);
 public sealed record OeeEvent(string Kind, string MachineKey, string Name, DateTime Start, string Line);
 
@@ -12,7 +13,7 @@ public sealed record OeeEvent(string Kind, string MachineKey, string Name, DateT
 //   SYNC = OEE sync has no good tick for > 5 min (then SYNCOK once it is back) · nothing is raised from stale data
 public static class OeeAlertRules
 {
-    public const int StopMinutes = 30, StaleSec = 300, MaxPerMessage = 12;
+    public const int StopMinutes = 30, StaleSec = 300, MaxPerMessage = 12, WarmMinutes = 65;
     public const string Breakdown = "BREAKDOWN", Stop = "STOP", Sync = "SYNC", SyncOk = "SYNCOK", Release = "RELEASE";
 
     private static string Hm(DateTime t) => t.ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -26,11 +27,18 @@ public static class OeeAlertRules
 
     public static bool IsStale(int? lagSec) => lagSec > StaleSec;
 
-    public static List<OeeEvent> Detect(OeeLiveAlerts a)
+    /// <summary>the stop began at the last completed row's end even when that was in an earlier shift -> one key per stop, not per shift</summary>
+    public static DateTime RealStart(DateTime openStart, DateTime? lastEnd) => lastEnd is { } le && le < openStart ? le : openStart;
+
+    /// <summary>after a restart the pcs-movement memory is empty: a running machine whose last row is an old stop looks STOP for up to 65 min
+    /// -> alert only when the process is warm or this machine's movement was seen</summary>
+    public static bool IsWarm(TimeSpan uptime) => uptime.TotalMinutes >= WarmMinutes;
+
+    public static List<OeeEvent> Detect(OeeLiveAlerts a, bool warm = true)
     {
         var list = new List<OeeEvent>();
         if (a == null || IsStale(a.LagSec)) return list;   // stale mirror = states are guesses, the SYNC alert covers it
-        foreach (var s in a.Stops)
+        foreach (var s in a.Stops.Where(s => warm || s.Seen))
         {
             int min = (int)Math.Max(0, (a.Now - s.Start).TotalMinutes);
             if (s.Code == 1)

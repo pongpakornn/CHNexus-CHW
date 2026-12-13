@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OEE_TOKEN, oeeHref, oeeParts, oeeToast } from "./oeeNotice";
+import { OEE_SENDER, OEE_TOKEN, oeeHref, oeeParts, oeeToast } from "./oeeNotice";
 
 describe("oee chat tokens", () => {
   it("one button per machine, text before it", () => {
@@ -19,5 +19,9 @@ describe("oee chat tokens", () => {
     expect(oeeToast("a\n[[OEE:m:1-2]]\nb\n[[OEE:dash]]")).toEqual({ text: "a\nb", href: "/oee/machine?m=1-2" });
     expect(oeeToast("hello")).toBeNull();
     expect(OEE_TOKEN.test("X[ [OEE:m:9-9]]")).toBe(false); // escaped machine names never become buttons
+  });
+
+  it("only the SYSTEM sender makes OEE cards", () => {
+    expect(OEE_SENDER).toBe("SYSTEM"); // ChatBubble / ChatFeed gate on m.from === OEE_SENDER
   });
 });

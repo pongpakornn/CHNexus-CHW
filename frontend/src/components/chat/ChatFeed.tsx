@@ -8,7 +8,7 @@ import { chatView, openChat, openSupport, refreshNotifications, topicOf } from "
 import { useToast } from "@/components/notifications/Toasts";
 import { WOF_TOKEN } from "@/lib/pcwof";
 import { LOCKS_TOKEN, minTokenOf, openMinSign } from "@/lib/minSign";
-import { oeeToast } from "@/lib/oeeNotice";
+import { OEE_SENDER, oeeToast } from "@/lib/oeeNotice";
 import { useRouter } from "next/navigation";
 
 // 🔔 ข้อความใหม่ = Toast "ใครส่งอะไรมา" + กระดิ่งอัพเดททันที (ทำงานเบื้องหลังตลอดเวลาที่ Login)
@@ -57,7 +57,7 @@ export function ChatFeed() {
           // ✍ เอกสาร MIN REPORT ในแชท: คำขอลงลายเซ็น = MinSignHost แจ้งเอง (ไม่เด้งซ้ำ) · อื่น ๆ = กดแล้วเปิดเอกสาร
           if (WOF_TOKEN.test(m.body)) return; // WORK ORDER FOLLOW sign request: PcwofSignHost alerts it
           // ⚙️ OEE alert / release (SYSTEM -> Admin): click = open the machine / dashboard
-          const oee = m.kind === "dm" ? oeeToast(m.body) : null;
+          const oee = m.kind === "dm" && m.from === OEE_SENDER ? oeeToast(m.body) : null;
           if (oee) {
             toast.show(oee.text.startsWith("🆕") ? "🆕 OEE อัพเดทใหม่" : "⚙️ OEE แจ้งเตือน", (oee.text.length > 240 ? oee.text.slice(0, 240) + "…" : oee.text) + "\nกดเพื่อเปิดดู", "warn", { onClick: () => router.push(oee.href), ms: 12000 });
             return;

@@ -71,6 +71,28 @@ public class OeeAlertRulesTests
     }
 
     [Fact]
+    public void Stop_crossing_a_shift_keeps_one_key()
+    {
+        var realStart = new DateTime(2026, 12, 13, 19, 10, 0);                        // stopped in the DAY shift
+        var dayOpen = OeeAlertRules.RealStart(realStart, realStart);                   // DAY: open segment starts at the row end
+        var nightOpen = OeeAlertRules.RealStart(new DateTime(2026, 12, 13, 20, 0, 0), realStart);   // NIGHT: OpenSegment is cut at 20:00
+        Assert.Equal(realStart, nightOpen);
+        Assert.Equal(OeeAlertRules.KeyOf("STOP", "1-2", dayOpen), OeeAlertRules.KeyOf("STOP", "1-2", nightOpen));
+        Assert.Equal(new DateTime(2026, 12, 13, 20, 0, 0), OeeAlertRules.RealStart(new DateTime(2026, 12, 13, 20, 0, 0), null));   // nothing known: open start
+    }
+
+    [Fact]
+    public void Warm_up_blocks_unseen_machines_only()
+    {
+        var unseen = new OeeOpenStop("1-1", "A", 1, "BD", Now.AddMinutes(-90), Seen: false);
+        var seen = new OeeOpenStop("1-2", "B", 1, "BD", Now.AddMinutes(-5), Seen: true);
+        Assert.Equal(new[] { "1-2" }, OeeAlertRules.Detect(A(1, unseen, seen), warm: false).Select(e => e.MachineKey));
+        Assert.Equal(2, OeeAlertRules.Detect(A(1, unseen, seen), warm: true).Count);
+        Assert.False(OeeAlertRules.IsWarm(TimeSpan.FromMinutes(64)));
+        Assert.True(OeeAlertRules.IsWarm(TimeSpan.FromMinutes(65)));
+    }
+
+    [Fact]
     public void Body_has_a_button_per_machine_and_caps_long_batches()
     {
         var ev = Enumerable.Range(1, 15).Select(i => new OeeEvent("STOP", $"1-{i}", $"M{i}", Now, $"line {i}")).ToList();

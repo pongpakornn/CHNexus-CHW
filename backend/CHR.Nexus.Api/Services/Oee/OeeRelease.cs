@@ -7,7 +7,7 @@ public static class OeeRelease
     public const string Version = "2026-12-13.2";
     public static readonly DateTime Date = new(2026, 12, 13);   // bell shows the release row for ShowDays after this date
 
-    public const int ShowDays = 3;
+    public const int ShowDays = 1;
 
     public static readonly string[] Lines =
     {
