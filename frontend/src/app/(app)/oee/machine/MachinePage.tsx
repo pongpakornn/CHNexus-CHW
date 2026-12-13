@@ -9,8 +9,9 @@ import { DateField } from "@/components/forms/DateField";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
 import { currentShift, hhmm, hm, hms, nf, pc, reasonLabel, shiftWindow, stateColor, stopOf, type Fis, type Job, type Machine, type MachineRes } from "@/lib/oee";
+import { MonthChart, type MonthPoint } from "@/components/charts/Charts";
 import { Since } from "../_kit/clock";
-import { BAD, Columns, Count, Donut, FlashNum, RankList, SERIES } from "../_kit/charts";
+import { BAD, Count, Donut, FlashNum, RankList, SERIES } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
 import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, PageSkeleton, ReasonBadges, Ring, StateChip, StaleGate, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
 
@@ -88,11 +89,11 @@ function Inner() {
           <div className={`grid gap-4 transition-opacity duration-300 ${det.busy ? "opacity-60" : ""}`}>
             <div className="grid items-start gap-4 lg:grid-cols-12">
               <Reveal i={0} className="oee-up lg:col-span-12"><Hero lm={isCur ? lm : null} d={d} stale={stale} /></Reveal>
-              {isCur && lm && <Reveal i={1} className="oee-up lg:col-span-12"><StopPanel lm={lm} /></Reveal>}
               <Reveal i={1} className="oee-up lg:col-span-12"><OutputPanel d={d} isCur={isCur} fis={isCur ? lm?.fis ?? null : null} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} hourly={hourly} from={win.from} to={win.to} showNow={isCur} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-5"><JobCard wo={d.wo ?? null} job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} shiftPcs={d.jobs?.find((j) => j.order === d.wo?.order)?.pcs ?? null} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-7"><HourlyPanel hourly={hourly} breaks={d.breaks ?? []} isCur={isCur} /></Reveal>
+              {isCur && lm && <Reveal i={1} className="oee-up lg:col-span-12"><StopPanel lm={lm} /></Reveal>}
               <Reveal i={0} className="oee-up lg:col-span-5"><StatePanel d={d} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-7"><NgPanel ng={d.ng ?? []} /></Reveal>
               <Reveal i={0} className="oee-up lg:col-span-12"><JobsPanel jobs={d.jobs ?? []} /></Reveal>
@@ -263,13 +264,22 @@ function BreakNow({ breaks }: { breaks: NonNullable<MachineRes["breaks"]> }) {
 const HourlyPanel = memo(function HourlyPanel({ hourly, breaks, isCur }: { hourly: MachineRes["hourly"]; breaks: NonNullable<MachineRes["breaks"]>; isCur: boolean }) {
   const srv = useServerNow();
   const curIdx = isCur && srv ? Math.max(0, hourly.findIndex((h) => Date.parse(h.end) > srv)) : null;
-  const labels = hourly.map((h) => hourLabel(h.end));
-  const actual = hourly.map((h, i) => (curIdx !== null && i > curIdx ? 0 : h.actual));
+  // same chart as FORECAST / ORDER (MonthChart): R.PLAN = line, ACTUAL = bars · hours not reached yet stay empty
+  const points: MonthPoint[] = useMemo(
+    () => hourly.map((h, i) => ({ label: `${hourLabel(h.end)}:00`, order: curIdx !== null && i > curIdx ? 0 : h.actual, delivery: 0, forecast: curIdx !== null && i > curIdx ? 0 : h.plan })),
+    [hourly, curIdx],
+  );
   return (
-    <Panel icon={IC} title="HOURLY PLAN VS ACTUAL" subtitle="ชั่วโมงปัจจุบันถูกไฮไลต์ · ชั่วโมงที่ยังไม่ถึงแสดงเฉพาะแผน · ยอดเข้าตอนจบชั่วโมง" table={tbl(["HOUR", "PLAN", "ACTUAL", "BREAK (MIN)"], hourly.map((h, i) => [labels[i], h.plan, actual[i], h.brk || "-"]))}>
-      <Columns labels={labels} active={curIdx} showValues height={240} series={[{ name: "PLAN", color: "#64748b", values: hourly.map((h) => h.plan), ghost: true }, { name: "ACTUAL", color: "#2563eb", values: actual }]} empty="ยังไม่มีข้อมูลรายชั่วโมง" />
+    <section className="flex flex-col overflow-hidden rounded-2xl border border-line/60 bg-surface shadow-sm">
+      <MonthChart
+        data={points}
+        year={isCur && curIdx !== null ? `ตอนนี้ ${points[curIdx]?.label ?? ""}` : ""}
+        header={{ icon: IC, title: "HOURLY PLAN VS ACTUAL", subtitle: isCur ? "เส้น = R.PLAN · แท่ง = ACTUAL · ชั่วโมงปัจจุบันขยับสด (FiSMaC)" : "เส้น = R.PLAN · แท่ง = ACTUAL" }}
+        names={{ forecast: "R.PLAN", order: "ACTUAL", month: "HOUR", compare: "ACTUAL vs R.PLAN" }}
+        hide={["delivery"]}
+      />
       {breaks.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-bold">
+        <div className="flex flex-wrap items-center gap-1.5 px-4 pb-4 text-xs font-bold">
           <span className="font-extrabold uppercase text-ink-soft">☕ BREAK</span>
           {breaks.map((b) => {
             const now = isCur && srv != null && Date.parse(b.from) <= srv && srv < Date.parse(b.to);
@@ -281,7 +291,7 @@ const HourlyPanel = memo(function HourlyPanel({ hourly, breaks, isCur }: { hourl
           })}
         </div>
       )}
-    </Panel>
+    </section>
   );
 });
 
