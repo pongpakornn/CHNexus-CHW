@@ -22,6 +22,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Search boxes: word-split AND over every visible text column + suggestions ranked prefix-first (`Services/Products/PartSuggest`).
 
 ## Data rules
+- BOM routing (script 167): each Bom.Steps row has a user-picked StepKind (WITHDRAW → PARTB → STORE → PARTA, then SUBCON / ASSY / QI / SHIPPING / DELIVERY) + DistanceM; Kanban per step stays the source of where the work goes (show its zone → point flow). Process flows = snake layout (`master/bom/BomFlow.tsx`), click a node = detail card; phone = vertical steps.
 - Write only CHR-Nexus. ERP .10 / StorePC = SELECT only (EDP lives in CHR-Nexus now); other don't-touch systems: SELECT + copy into CHR-Nexus. Every DB script also runs on นนท์'s local DESKTOP-TJ7525D\SQLEXPRESS / CHR-NEXUS (user-secret ConnectionStrings:Local; full re-sync any time: `bash tools/LocalDbSync/run.sh build` then `swap`; old local kept as CHR-NEXUS_old_<date>, never dropped). Every data change นนท์ asks for = a Thai-explained reusable script + an entry in docs/db-dictionary/scripts.json (SCRIPT LIBRARY). Nexus.Permissions shared with CIMS: never script permission rows; register SystemIDs in code.
 - Shared stocks (`Stocks.SharePartsFrom`, e.g. STORE-COAT/ZINC use SUB/FG parts) are hidden from the Master Data sidebar; separate stocks show.
 - WOF: several W/O per plan-month (`WoSeq`), each with own cells + approvals; AUTO fills W/O #1 only; Stock (ST) = STORE-FG daily scan IN, manual cells (`IsManual`) never overwritten.
@@ -155,4 +156,5 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
+- A PLAN-*.md is deleted in the release that finishes it (นนท์ does not want them piling up).
 - Copy list = `git diff --name-only <last released>..HEAD` (backend + frontend + database), never a hand-picked list: a missed `.csproj` (new NuGet package, e.g. MySqlConnector) breaks deploy-pm2 on .56 with CS0246. When a release adds a package, build a copy of the .56 backend folder (no bin/obj/publish) before handing over, then delete that copy (it holds appsettings).

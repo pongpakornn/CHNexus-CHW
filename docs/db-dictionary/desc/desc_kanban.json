@@ -338,7 +338,17 @@
    "MotherCoil": "คอยล์แม่ (ฟอร์ม BOM ตัดออกแล้ว)",
    "CoilNo": "เลขคอยล์ (ฟอร์ม BOM ตัดออกแล้ว)",
    "ZoneID": "สคริปต์ 139 ไม่ใช้แล้ว (เปลี่ยนเป็น KanbanID)",
-   "StationID": "สคริปต์ 139 ไม่ใช้แล้ว"
+   "StationID": "สคริปต์ 139 ไม่ใช้แล้ว",
+   "StepKind": "ชนิดขั้นตอนใน process flow: WITHDRAW/PARTB/STORE/PARTA/SUBCON/ASSY/QI/SHIPPING/DELIVERY (สคริปต์ 167)",
+   "DistanceM": "ระยะทางจากขั้นก่อนหน้า (เมตร) รวมเป็นระยะทางทั้งเส้นทาง",
+   "CycleSec": "cycle time ของขั้น (วินาที)",
+   "DieNo": "เลขไดส์ / แม่พิมพ์ที่ใช้",
+   "WiNo": "เลขเอกสาร Work Instruction",
+   "BoxQty": "จำนวนชิ้นต่อกล่องของขั้นนี้",
+   "StockID": "STORE ของขั้นนี้ (Nexus.Stocks)",
+   "Supplier": "ชื่อผู้รับจ้าง (ขั้น SUBCON)",
+   "LeadDays": "lead time ของขั้น (วัน)",
+   "OwnerUser": "ผู้รับผิดชอบขั้น (Nexus.Users.UserID)"
   },
   "notes": "คอลัมน์ ZoneID/StationID/MotherCoil/CoilNo ยังอยู่แต่ routing ปัจจุบันไม่ใช้ · flow อยู่ใน Kanban Management"
  },

@@ -14,6 +14,7 @@ import { Field } from "@/app/(app)/mfg/planning/PlanUi";
 import { api } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { Panel, Thumb } from "./ui";
+import { BomFlow, FALLBACK_KINDS, KIND_GROUP, type FlowNode } from "./BomFlow";
 
 type Line = { k: number; detail: string };
 type Flow = { zone: string; point: string }[];
@@ -40,6 +41,18 @@ type Step = {
   machineType: string;
   kanbanId: string;
   kanbanFlow: Flow | null;
+  // BOM structure (all optional strings: numbers are typed as text)
+  stepKind: string;
+  distanceM: string;
+  cycleSec: string;
+  dieNo: string;
+  wiNo: string;
+  boxQty: string;
+  stockId: string;
+  supplier: string;
+  leadDays: string;
+  ownerUser: string;
+  ownerName: string;
 };
 type Item = { partId: number; code: string; name: string | null; packSize: number | null; unit: string | null };
 const KINDS = ["MAT", "COMPONENT", "WIP", "FG"] as const;
@@ -88,9 +101,25 @@ type Routing = {
     kanbanName?: string | null;
     kanbanPerBox?: number | null;
     kanbanFlow?: Flow | null;
+    stepKind?: string | null;
+    distanceM?: number | null;
+    cycleSec?: number | null;
+    dieNo?: string | null;
+    wiNo?: string | null;
+    boxQty?: number | null;
+    stockId?: number | null;
+    stockCode?: string | null;
+    stockName?: string | null;
+    supplier?: string | null;
+    leadDays?: number | null;
+    ownerUser?: string | number | null;
+    ownerName?: string | null;
     lines: { id: number; seqNo: number; detail: string }[];
   }[];
   options: {
+    stepKinds?: { code: string; name: string }[];
+    stocks?: { id: number; code: string; name: string | null }[];
+    users?: { id: string | number; name: string }[];
     kanbanTypes: { code: string; name: string }[];
     machines: { code: string; name: string; type?: string | null; setupMin?: number | null; zone?: string | null }[];
     machineTypes?: string[];
@@ -151,7 +180,19 @@ export function RoutingPage({ id }: { id: number }) {
     machineType: "",
     kanbanId: "",
     kanbanFlow: null,
+    stepKind: "",
+    distanceM: "",
+    cycleSec: "",
+    dieNo: "",
+    wiNo: "",
+    boxQty: "",
+    stockId: "",
+    supplier: "",
+    leadDays: "",
+    ownerUser: "",
+    ownerName: "",
   });
+  const ns = (v: number | null | undefined) => (v != null ? String(v) : "");
 
   useEffect(() => {
     api<Routing>(`/master/bom/${id}/routing`)
@@ -183,6 +224,17 @@ export function RoutingPage({ id }: { id: number }) {
             machineType: s.machineType ?? "",
             kanbanId: s.kanbanId ? String(s.kanbanId) : "",
             kanbanFlow: s.kanbanFlow ?? (s.kanbanId ? [] : null),
+            stepKind: s.stepKind ?? "",
+            distanceM: ns(s.distanceM),
+            cycleSec: ns(s.cycleSec),
+            dieNo: s.dieNo ?? "",
+            wiNo: s.wiNo ?? "",
+            boxQty: ns(s.boxQty),
+            stockId: ns(s.stockId),
+            supplier: s.supplier ?? "",
+            leadDays: ns(s.leadDays),
+            ownerUser: s.ownerUser != null ? String(s.ownerUser) : "",
+            ownerName: s.ownerName ?? "",
           })),
         );
       })
@@ -252,8 +304,15 @@ export function RoutingPage({ id }: { id: number }) {
     router.push("/master/bom");
   };
 
+  const okNum = (v: string) => v === "" || /^(\d+\.?\d*|\.\d+)$/.test(v);
+  const num = (v: string) => (v !== "" && okNum(v) ? Number(v) : null);
+  const numErr = (v: string) => (okNum(v) ? null : "ตัวเลขไม่ถูกต้อง");
   const save = async () => {
     if (busy) return;
+    if (steps.some((s) => !okNum(s.distanceM) || !okNum(s.cycleSec))) {
+      toast.show("ERROR", "ตัวเลขไม่ถูกต้อง กรุณาตรวจสอบ ระยะ / CYCLE TIME ในแต่ละขั้นตอน", "error");
+      return;
+    }
     setBusy(true);
     try {
       const keepNull = !data?.head.perBox && perBox === String(data?.head.packing ?? data?.head.packSize ?? "");
@@ -273,6 +332,16 @@ export function RoutingPage({ id }: { id: number }) {
             kanbanId: s.kanbanId ? Number(s.kanbanId) : null,
             zoneId: null,
             stationId: null,
+            stepKind: s.stepKind || null,
+            distanceM: num(s.distanceM),
+            cycleSec: num(s.cycleSec),
+            dieNo: s.dieNo.trim() || null,
+            wiNo: s.wiNo.trim() || null,
+            boxQty: num(s.boxQty),
+            stockId: num(s.stockId),
+            supplier: s.supplier.trim() || null,
+            leadDays: num(s.leadDays),
+            ownerUser: s.ownerUser || null,
             kanbanType: s.kanbanType,
             machine: s.machine.trim(),
             material: s.material.trim(),
@@ -311,6 +380,57 @@ export function RoutingPage({ id }: { id: number }) {
     if (isPI(s.kanbanType) && !s.machine) return "ยังไม่เลือกเครื่องจักร";
     return "";
   };
+
+  const kinds = data?.options.stepKinds?.length ? data.options.stepKinds : FALLBACK_KINDS;
+  const kindName = (c: string) => kinds.find((k) => k.code === c)?.name ?? FALLBACK_KINDS.find((k) => k.code === c)?.name ?? c;
+  const userName = (u: string, name?: string | null) => data?.options.users?.find((x) => String(x.id) === u)?.name ?? (name || u);
+  const stockCode = (sid: string) => data?.options.stocks?.find((x) => String(x.id) === sid)?.code ?? "";
+  const defaultSteps = () =>
+    mutate(() =>
+      [["WITHDRAW", "WITHDRAWAL"], ["PARTB", "PRODUCTION"], ["STORE", ""], ["PARTA", "PRODUCTION"]].map(([k, t]) => ({ ...blank(), open: false, stepKind: k, kanbanType: t })),
+    );
+  // STEP TYPE decides the machine picker; STORE / SUBCON / DELIVERY hide empty machine / material / PART B (filled legacy values stay visible)
+  const MACH_KINDS = ["PARTB", "PARTA", "ASSY", "QI", "SHIPPING"];
+  const noMach = (s: Step) => ["STORE", "SUBCON", "DELIVERY"].includes(s.stepKind);
+  const pickKind = (k: number, kind: string, cur: string) =>
+    edit(k, {
+      stepKind: kind,
+      // drop what the new kind does not show (distance / owner / remark stay)
+      ...(MACH_KINDS.includes(kind) ? {} : { cycleSec: "", wiNo: "", boxQty: "" }),
+      ...(kind === "PARTB" || kind === "PARTA" ? {} : { dieNo: "" }),
+      ...(kind === "STORE" ? {} : { stockId: "" }),
+      ...(kind === "SUBCON" ? {} : { supplier: "", leadDays: "" }),
+      ...(!cur ? { kanbanType: kind === "WITHDRAW" ? "WITHDRAWAL" : kind === "PARTB" || kind === "PARTA" ? "PRODUCTION" : "" } : {}) });
+  const nodes: FlowNode[] = steps.map((s, i) => {
+    const kb = data?.options.kanbans?.find((x) => String(x.id) === s.kanbanId);
+    const sc = stockCode(s.stockId);
+    const facts: [string, string][] = [
+      ["MACHINE", s.machine],
+      ["CT SEC", s.cycleSec],
+      ["DIE NO", s.dieNo],
+      ["WI NO", s.wiNo],
+      ["PCS / BOX", s.boxQty],
+      ["STOCK", sc],
+      ["SUPPLIER", s.supplier ? (s.leadDays ? `${s.supplier} (${s.leadDays} วัน)` : s.supplier) : ""],
+      ["OWNER", s.ownerUser ? userName(s.ownerUser, s.ownerName) : ""],
+      ["DISTANCE TO NEXT", s.distanceM && i < steps.length - 1 ? `${Number(s.distanceM).toLocaleString("en-US")} M` : ""],
+      ["REMARK", s.remark],
+    ];
+    const k = s.stepKind;
+    const sub = (k === "STORE" ? sc : k === "SUBCON" ? s.supplier : k === "WITHDRAW" ? s.itemLabel.split(" · ")[0] || s.machine : s.machine) || s.process || summary(s);
+    return {
+      key: s.k,
+      seq: i + 1,
+      kind: k,
+      kindName: k ? kindName(k) : s.kanbanType ? typeName(s.kanbanType) : "",
+      sub,
+      distanceM: Number(s.distanceM) || 0,
+      facts: facts.filter(([, v]) => v),
+      lines: s.lines.map((l) => l.detail.trim()).filter(Boolean),
+      kanban: kb ? { code: kb.code, name: kb.name ?? "" } : s.kanbanId ? { code: kanbanOpts.code(s.kanbanId), name: "" } : null,
+      flow: s.kanbanId ? s.kanbanFlow : null,
+    };
+  });
 
   const h = data?.head;
   const ro = !canEdit;
@@ -392,9 +512,22 @@ export function RoutingPage({ id }: { id: number }) {
           </Reveal>
 
           <Reveal i={1}>
+            <BomFlow nodes={nodes} />
+          </Reveal>
+
+          <Reveal i={2}>
             <Panel title={`ROUTING STEPS • ${steps.length}`} actions={!ro && steps.length < 100 && <button type="button" className="rounded-lg bg-white/15 px-3 py-1 text-[11px] font-extrabold transition-colors hover:bg-white/25" onClick={() => mutate((o) => [...o, blank()])}>+ ADD STEP</button>}>
               <div className="grid gap-3 p-3 md:p-4">
-                {steps.length === 0 && <p className="py-6 text-center text-ink-soft">ยังไม่มีขั้นตอน{ro ? "" : " กด + ADD STEP เพื่อเริ่ม"}</p>}
+                {steps.length === 0 && (
+                  <div className="grid justify-items-center gap-2 py-6 text-center text-ink-soft">
+                    <p>ยังไม่มีขั้นตอน{ro ? "" : " กด + ADD STEP เพื่อเริ่ม"}</p>
+                    {!ro && (
+                      <button type="button" className="btn-ghost w-fit" onClick={defaultSteps}>
+                        + DEFAULT STEPS
+                      </button>
+                    )}
+                  </div>
+                )}
                 <ol className="relative grid gap-3">
                   {steps.length > 1 && <span aria-hidden className="absolute bottom-6 left-[17px] top-6 w-0.5 bg-line" />}
                   {steps.map((s, i) => {
@@ -412,6 +545,11 @@ export function RoutingPage({ id }: { id: number }) {
                               <svg viewBox="0 0 24 24" className={`size-4 shrink-0 text-ink-soft transition-transform duration-200 motion-reduce:transition-none ${s.open ? "rotate-90" : ""}`} fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden>
                                 <path d="M9 6l6 6-6 6" />
                               </svg>
+                              {s.stepKind && (
+                                <span className={`bf-${KIND_GROUP[s.stepKind] ?? "none"} rounded-md px-2 py-0.5 text-[11px] font-extrabold`} style={{ color: "var(--kc)", background: "color-mix(in srgb, var(--kc) 14%, transparent)" }}>
+                                  {i + 1} · {kindName(s.stepKind)}
+                                </span>
+                              )}
                               <span className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold uppercase ${TYPE_TONE[s.kanbanType] ?? "bg-surface-2 text-ink-soft"}`}>{s.kanbanType ? typeName(s.kanbanType) : "NO TYPE"}</span>
                               {kcode && <span className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] font-bold">{kcode}</span>}
                               {s.process && <span className="truncate font-bold">{s.process}</span>}
@@ -438,6 +576,9 @@ export function RoutingPage({ id }: { id: number }) {
                               <div className="grid grid-cols-1 gap-3 border-t border-line px-3 py-3 sm:grid-cols-2">
                                 {/* A · WHAT */}
                                 <GroupBar>WHAT</GroupBar>
+                                <Field label={`STEP TYPE · STEP ${i + 1}`}>
+                                  <Seg label="STEP TYPE" value={s.stepKind} ro={ro} opts={kinds.map((t) => ({ v: t.code, l: t.name }))} onPick={(v) => pickKind(s.k, v, s.kanbanType)} />
+                                </Field>
                                 <Field label="KANBAN TYPE">
                                   <Seg
                                     label="KANBAN TYPE"
@@ -514,6 +655,11 @@ export function RoutingPage({ id }: { id: number }) {
                                     )}
                                   </>
                                 )}
+                                {isPW(s.kanbanType) && MACH_KINDS.includes(s.stepKind) && (
+                                  <Field label="MACHINE">
+                                    <ComboBox ariaLabel="MACHINE" value={s.machine} onChange={(v) => edit(s.k, { machine: v })} options={machOptsOf("")} disabled={ro} free={(t) => t.trim() || null} placeholder="" mono />
+                                  </Field>
+                                )}
                                 {isPI(s.kanbanType) && (
                                   <>
                                     <Field label="MACHINE TYPE">{ro ? <input className="field" readOnly value={s.machineType || "-"} /> : <Select ariaLabel="MACHINE TYPE" value={s.machineType} onChange={(v) => edit(s.k, { machineType: v })} options={typeOptsM} />}</Field>
@@ -527,15 +673,19 @@ export function RoutingPage({ id }: { id: number }) {
                                 )}
                                 {!isPW(s.kanbanType) && !isPI(s.kanbanType) && (
                                   <>
-                                    <Field label="MACHINE">
-                                      <ComboBox ariaLabel="MACHINE" value={s.machine} onChange={(v) => edit(s.k, { machine: v })} options={machOptsOf("")} disabled={ro} free={(t) => t.trim() || null} placeholder="" mono />
-                                    </Field>
-                                    <Field label="MATERIAL">
+                                    {(!noMach(s) || !!s.machine) && (
+                                      <Field label="MACHINE">
+                                        <ComboBox ariaLabel="MACHINE" value={s.machine} onChange={(v) => edit(s.k, { machine: v })} options={machOptsOf("")} disabled={ro} free={(t) => t.trim() || null} placeholder="" mono />
+                                      </Field>
+                                    )}
+                                    {(!noMach(s) || !!s.material) && <Field label="MATERIAL">
                                       <input className="field" readOnly={ro} value={s.material} maxLength={100} onChange={(e) => edit(s.k, { material: e.target.value })} />
-                                    </Field>
-                                    <Field label="PART B">
-                                      <input className="field" readOnly={ro} value={s.partB} maxLength={100} onChange={(e) => edit(s.k, { partB: e.target.value })} />
-                                    </Field>
+                                    </Field>}
+                                    {(!noMach(s) || !!s.partB) && (
+                                      <Field label="PART B">
+                                        <input className="field" readOnly={ro} value={s.partB} maxLength={100} onChange={(e) => edit(s.k, { partB: e.target.value })} />
+                                      </Field>
+                                    )}
                                   </>
                                 )}
                                 <Field label="PROCESS">
@@ -544,6 +694,51 @@ export function RoutingPage({ id }: { id: number }) {
                                 <Field label="OUTPUT">
                                   <Seg label="OUTPUT" value={s.output} ro={ro} opts={[{ v: "WIP", l: "WIP" }, { v: "FG", l: "FG" }] as const} onPick={(v) => edit(s.k, { output: v })} />
                                 </Field>
+
+                                {/* B2 · BY STEP TYPE */}
+                                {s.stepKind === "STORE" && (
+                                  <Field label="STOCK">
+                                    <ComboBox ariaLabel="STOCK" value={s.stockId} onChange={(v) => edit(s.k, { stockId: v })} options={(data.options.stocks ?? []).map((x) => ({ value: String(x.id), label: x.code, sub: x.name ?? undefined }))} disabled={ro} placeholder="" mono />
+                                  </Field>
+                                )}
+                                {s.stepKind === "SUBCON" && (
+                                  <>
+                                    <Field label="SUPPLIER">
+                                      <input className="field" readOnly={ro} value={s.supplier} maxLength={100} onChange={(e) => edit(s.k, { supplier: e.target.value })} />
+                                    </Field>
+                                    <Field label="LEAD TIME (DAYS)">
+                                      <input className="field w-32 font-mono" inputMode="numeric" readOnly={ro} value={s.leadDays} onChange={(e) => edit(s.k, { leadDays: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
+                                    </Field>
+                                  </>
+                                )}
+                                {["PARTB", "PARTA", "ASSY", "QI", "SHIPPING"].includes(s.stepKind) && (
+                                  <>
+                                    <Field label="CYCLE TIME (SEC)" error={numErr(s.cycleSec)}>
+                                      <input className="field w-32 font-mono" inputMode="decimal" readOnly={ro} value={s.cycleSec} onChange={(e) => edit(s.k, { cycleSec: e.target.value.replace(/[^\d.]/g, "").slice(0, 8) })} />
+                                    </Field>
+                                    {(s.stepKind === "PARTB" || s.stepKind === "PARTA") && (
+                                      <Field label="DIE NO">
+                                        <input className="field font-mono" readOnly={ro} value={s.dieNo} maxLength={50} onChange={(e) => edit(s.k, { dieNo: e.target.value })} />
+                                      </Field>
+                                    )}
+                                    <Field label="WI NO">
+                                      <input className="field font-mono" readOnly={ro} value={s.wiNo} maxLength={50} onChange={(e) => edit(s.k, { wiNo: e.target.value })} />
+                                    </Field>
+                                    <Field label="PCS / BOX">
+                                      <input className="field w-32 font-mono" inputMode="numeric" readOnly={ro} value={s.boxQty} onChange={(e) => edit(s.k, { boxQty: e.target.value.replace(/\D/g, "").slice(0, 6) })} />
+                                    </Field>
+                                  </>
+                                )}
+                                {s.stepKind && data.options.users && (
+                                  <Field label="OWNER">
+                                    <ComboBox ariaLabel="OWNER" value={s.ownerUser} onChange={(v) => edit(s.k, { ownerUser: v, ownerName: "" })} options={data.options.users.map((u) => ({ value: String(u.id), label: u.name }))} disabled={ro} placeholder="" />
+                                  </Field>
+                                )}
+                                {i < steps.length - 1 && (
+                                <Field label="ระยะไปขั้นถัดไป (M)" error={numErr(s.distanceM)}>
+                                  <input className="field w-32 font-mono" inputMode="decimal" readOnly={ro} value={s.distanceM} onChange={(e) => edit(s.k, { distanceM: e.target.value.replace(/[^\d.]/g, "").slice(0, 8) })} />
+                                </Field>
+                                )}
 
                                 {/* C · MORE (folded; opens by itself when it has content) */}
                                 <button type="button" className="col-span-full flex items-center gap-2 text-left text-[11px] font-extrabold uppercase tracking-wide text-ink-soft transition-colors hover:text-accent sm:col-span-2" aria-expanded={s.more} onClick={() => edit(s.k, { more: !s.more }, false)}>
