@@ -88,6 +88,16 @@ public class OeeMathTests
     }
 
     [Fact]
+    public void Why_not_producing_names_the_stop_or_no_input()
+    {
+        Assert.Null(OeeMath.WhyCode("RUN", 1));
+        Assert.Equal(1, OeeMath.WhyCode("STOP", 1));      // M/C BREAK DOWN just recorded
+        Assert.Equal(15, OeeMath.WhyCode("IDLE", 15));    // PLAN DOWNTIME
+        Assert.Equal(16, OeeMath.WhyCode("STOP", 0));     // a RUN row closed, the stop is not recorded yet -> NO INPUT
+        Assert.Null(OeeMath.WhyCode("IDLE", null));       // nothing known
+    }
+
+    [Fact]
     public void T13_and_next_shift_T1_collide_and_keep_the_larger_count()
     {
         Assert.Equal((158, 60), OeeMath.MergeSlot(null, 158, 60));

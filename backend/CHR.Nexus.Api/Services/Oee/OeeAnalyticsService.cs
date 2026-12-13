@@ -73,6 +73,10 @@ public static class OeeMath
     public static string Reason(string lossName, long lossSec, double ngFrac) =>
         (lossSec > 0 ? $"เสียเวลา {lossName} {lossSec / 3600.0:0.0} ชม." : "ไม่มีเวลาสูญเสีย") + $" · NG {ngFrac * 100:0.0}%";
 
+    /// <summary>why a machine is not producing: RUN -> null · last completed row a stop -> that stop code ·
+    /// last completed row RUN (the current stop is not recorded by FiSMaC yet) -> 16 NO INPUT · nothing known -> null</summary>
+    public static int? WhyCode(string state, int? lastCode) => state == "RUN" || lastCode is null ? null : lastCode == 0 ? 16 : lastCode;
+
     /// <summary>two hourly counts for the same machine x hour (actual_hr_data T13 = next shift's T1): keep the larger values, never the last one read</summary>
     public static (int Plan, int Act) MergeSlot((int Plan, int Act)? old, int plan, int act) =>
         old is { } o ? (Math.Max(o.Plan, plan), Math.Max(o.Act, act)) : (plan, act);
@@ -370,7 +374,7 @@ public sealed class OeeAnalyticsService
     }
 
     // track = true only from Live() (current shift): Group / past shifts read Moves but never write it (no flapping)
-    private object LiveItem(Mach m, Dim dim, Win w, Dictionary<string, Last> last, DateTime now, bool timeline, bool track)
+    private (object Item, int? Why) LiveItem(Mach m, Dim dim, Win w, Dictionary<string, Last> last, DateTime now, bool timeline, bool track)
     {
         var acc = Acc.Sum(w.Facts.Where(f => f.Key.M == m.Key).Select(f => f.Value));
         var ls = last.GetValueOrDefault(m.Key);
@@ -402,16 +406,26 @@ public sealed class OeeAnalyticsService
         };
         string op = cur?.Op ?? rows.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.U))?.U?.Trim();
         var k = Kpi(acc);
-        return new
+        int? why = OeeMath.WhyCode(state, ls?.Code);
+        return (new
         {
             key = m.Key, name = m.Name, group = m.Group, state,
             lastCode = ls?.Code, lastName = stop.Name, lastColor = stop.Color, since = Iso(ls?.E),
+            reason = why is { } wc ? Stop(dim, wc) : null,   // WHY it is not producing (null while RUN)
+            noJob = string.IsNullOrEmpty(order),
             job, @operator = op,
             shift = k,
             hourly = Hourly(w, m.Key),
             timeline = timeline ? Timeline(rows, w.From, w.To) : null
-        };
+        }, why);
     }
+
+    private static object Stop(Dim dim, int code) =>
+        new { code, name = dim.Stops.GetValueOrDefault(code).Name ?? $"CODE {code}", color = dim.Stops.GetValueOrDefault(code).Color };
+
+    // "BREAK DOWN 2 · PLAN DOWNTIME 9": machines per reason, most first
+    private static List<object> Reasons(Dim dim, IEnumerable<int?> whys) => whys.Where(x => x != null).GroupBy(x => x.Value)
+        .OrderByDescending(g => g.Count()).Select(g => (object)new { code = g.Key, name = dim.Stops.GetValueOrDefault(g.Key).Name ?? $"CODE {g.Key}", color = dim.Stops.GetValueOrDefault(g.Key).Color, count = g.Count() }).ToList();
 
     private static List<object> Hourly(Win w, string m)
     {
@@ -450,12 +464,14 @@ public sealed class OeeAnalyticsService
         var w = LoadWin(dim, from, to);
         var last = LastStates(c);
         var (syncAt, lag) = Sync(c);
+        var items = dim.Machines.Select(m => LiveItem(m, dim, w, last, now, false, true)).ToList();
         return new
         {
             now = Iso(now), syncAt = Iso(syncAt), lagSec = lag,
             shift = new { date = Day(d), shift = sh, from = Iso(from), to = Iso(to) },
             groups = Groups.Select(g => new { id = g.Key, name = g.Value }),
-            machines = dim.Machines.Select(m => LiveItem(m, dim, w, last, now, false, true)).ToList()
+            reasons = Reasons(dim, items.Select(x => x.Why)),
+            machines = items.Select(x => x.Item).ToList()
         };
     });
 
@@ -468,10 +484,12 @@ public sealed class OeeAnalyticsService
         var (from, to) = OeeMath.ShiftWindow(d, sh);
         var w = LoadWin(dim, from, to);
         var last = LastStates(c);
+        var items = dim.Machines.Where(m => group == 0 || m.Group == group).Select(m => LiveItem(m, dim, w, last, now, true, false)).ToList();
         return new
         {
-            group, name = Groups[group], date = Day(d), shift = sh, from = Iso(from), to = Iso(to), now = Iso(now),
-            machines = dim.Machines.Where(m => m.Group == group).Select(m => LiveItem(m, dim, w, last, now, true, false)).ToList()
+            group, name = group == 0 ? "ALL" : Groups[group], date = Day(d), shift = sh, from = Iso(from), to = Iso(to), now = Iso(now),
+            reasons = Reasons(dim, items.Select(x => x.Why)),
+            machines = items.Select(x => x.Item).ToList()
         };
     });
 
@@ -500,9 +518,16 @@ public sealed class OeeAnalyticsService
                     pcs = ja.Pcs, ngShift = ja.Ng   // pieces / NG of this job inside the shift
                 };
             }).ToList();
+            object live = null;
+            if (DateTime.Now >= from && DateTime.Now < to)
+            {
+                using var c = Conn();
+                live = LiveItem(m, dim, w, LastStates(c), DbNow(c), false, false).Item;
+            }
             return new
             {
                 machine = new { key = m.Key, name = m.Name, group = m.Group, groupName = Groups[m.Group] },
+                live,   // current shift only: same item as api/oee/live (state, reason, noJob, job...), null for past shifts
                 date = Day(d0), shift = s0, from = Iso(from), to = Iso(to),
                 kpi = Kpi(acc),
                 states = acc.Sec.Where(x => x.Value > 0).OrderByDescending(x => x.Value).Select(x => new { code = x.Key, name = dim.Stops.GetValueOrDefault(x.Key).Name, color = dim.Stops.GetValueOrDefault(x.Key).Color, sec = x.Value }),
@@ -512,6 +537,101 @@ public sealed class OeeAnalyticsService
                 ng = ngRows.GroupBy(n => n.Code ?? "").Select(g => new { code = g.Key, name = dim.NgNames.GetValueOrDefault(g.Key) ?? g.Key, qty = g.Sum(n => n.Qty) }).OrderByDescending(x => x.qty)
             };
         });
+    }
+
+    // ---------- Excel export (ClosedXML, same pattern as StockIntelService.Export) ----------
+    /// <summary>SUMMARY · MACHINES · LOSS · JOBS · NG (by code + up to 5000 rows) · HOURLY (range <= 7 days). rows = data rows written (for the activity log)</summary>
+    public (byte[] Bytes, int Rows) Export(DateTime fromDay, DateTime toDay, int? group, string machine)
+    {
+        var (from, to) = DayWindow(fromDay, toDay);
+        var dim = LoadDim();
+        var w = LoadWin(dim, from, to);
+        bool Keep(string m) => dim.ByKey.TryGetValue(m, out var mm) && (group == null || mm.Group == group) && (machine == null || m == machine);
+        var facts = w.Facts.Where(f => Keep(f.Key.M) && w.ActiveDays.Contains((f.Key.M, f.Key.Day))).ToList();
+        var ngRows = w.Ng.Where(n => Keep(n.M) && w.ActiveDays.Contains((n.M, OeeMath.ProdDay(n.T)))).OrderBy(n => n.T).ToList();
+        var all = Acc.Sum(facts.Select(f => f.Value));
+        string MName(string k) => dim.ByKey.GetValueOrDefault(k)?.Name ?? k;
+        string SName(int code) => dim.Stops.GetValueOrDefault(code).Name ?? $"CODE {code}";
+        double H(long sec) => Math.Round(sec / 3600.0, 2);
+        (string Name, double Hours) TopLoss(Acc a) => a.Sec.Where(x => x.Key != 0 && !OeeMath.IsExcluded(x.Key) && x.Value > 0).OrderByDescending(x => x.Value)
+            .Select(x => (SName(x.Key), H(x.Value))).FirstOrDefault();
+        int n = 0;
+
+        using var wb = new ClosedXML.Excel.XLWorkbook();
+        void Sheet(string name, string[] head, IEnumerable<object[]> rows, int[] pct, int startRow = 1, ClosedXML.Excel.IXLWorksheet ws = null)
+        {
+            ws ??= wb.AddWorksheet(name);
+            for (int i = 0; i < head.Length; i++) ws.Cell(startRow, i + 1).Value = head[i];
+            ws.Row(startRow).Style.Font.Bold = true;
+            int r0 = startRow + 1;
+            foreach (var v in rows)
+            {
+                for (int i = 0; i < v.Length; i++)
+                {
+                    var cell = ws.Cell(r0, i + 1);
+                    if (v[i] is string s) cell.SetValue(s.Length > 0 && "=+-@\t\r".Contains(s[0]) ? "'" + s : s);   // no formula injection from names
+                    else if (v[i] is DateTime dt) { cell.Value = dt; cell.Style.DateFormat.Format = "yyyy-mm-dd hh:mm"; }
+                    else if (v[i] != null) cell.Value = ClosedXML.Excel.XLCellValue.FromObject(v[i]);
+                    if (pct.Contains(i) && v[i] != null) cell.Style.NumberFormat.Format = "0.0%";
+                }
+                r0++; n++;
+            }
+            if (startRow == 1) ws.SheetView.FreezeRows(1);
+            ws.Columns().AdjustToContents(1, Math.Min(r0, 300));
+        }
+
+        var k0 = OeeMath.Calc(all.Run, all.Planned, all.IdealSec, all.Pcs, all.Ng);
+        string scope = machine != null ? MName(machine) : group != null ? Groups[group.Value] : "ALL";
+        Sheet("SUMMARY", new[] { "ITEM", "VALUE" }, new List<object[]>
+        {
+            new object[] { "PERIOD", $"{Day(fromDay)} - {Day(toDay)} (08:00 - 08:00)" }, new object[] { "SCOPE", scope },
+            new object[] { "A (AVAILABILITY)", k0.A }, new object[] { "P (PERFORMANCE)", k0.P }, new object[] { "Q (QUALITY)", k0.Q }, new object[] { "OEE", k0.Oee },
+            new object[] { "PCS", all.Pcs }, new object[] { "OK", Math.Max(0, all.Pcs - all.Ng) }, new object[] { "NG", all.Ng }, new object[] { "NG %", OeeMath.NgFrac(all.Pcs, all.Ng) },
+            new object[] { "RUN (H)", H(all.Run) }, new object[] { "PLANNED (H)", H(all.Planned) }, new object[] { "LOSS (H)", H(all.Loss) },
+            new object[] { "MACHINES", facts.Select(f => f.Key.M).Distinct().Count() }, new object[] { "GENERATED AT", DateTime.Now }
+        }, Array.Empty<int>());
+        var sum = wb.Worksheet("SUMMARY");
+        foreach (int r in new[] { 4, 5, 6, 7, 11 }) sum.Cell(r, 2).Style.NumberFormat.Format = "0.0%";
+
+        Sheet("MACHINES", new[] { "GROUP", "MACHINE", "A", "P", "Q", "OEE", "PCS", "OK", "NG", "NG %", "RUN (H)", "LOSS (H)", "TOP LOSS", "TOP LOSS (H)" },
+            facts.GroupBy(f => f.Key.M).Select(g => (m: dim.ByKey[g.Key], a: Acc.Sum(g.Select(x => x.Value)))).OrderBy(x => x.m.Group).ThenBy(x => x.m.Id).Select(x =>
+            {
+                var k = OeeMath.Calc(x.a.Run, x.a.Planned, x.a.IdealSec, x.a.Pcs, x.a.Ng); var t = TopLoss(x.a);
+                return new object[] { Groups[x.m.Group], x.m.Name, k.A, k.P, k.Q, k.Oee, x.a.Pcs, Math.Max(0, x.a.Pcs - x.a.Ng), x.a.Ng, OeeMath.NgFrac(x.a.Pcs, x.a.Ng), H(x.a.Run), H(x.a.Loss), t.Name, t.Name == null ? null : (object)t.Hours };
+            }), new[] { 2, 3, 4, 5, 9 });
+
+        long lossTotal = all.Sec.Where(x => x.Key != 0 && !OeeMath.IsExcluded(x.Key)).Sum(x => x.Value);
+        Sheet("LOSS", new[] { "CODE", "LOSS", "HOURS", "SHARE" },
+            all.Sec.Where(x => x.Key != 0 && !OeeMath.IsExcluded(x.Key) && x.Value > 0).OrderByDescending(x => x.Value)
+                .Select(x => new object[] { x.Key, SName(x.Key), H(x.Value), lossTotal > 0 ? Math.Round((double)x.Value / lossTotal, 4) : 0 }), new[] { 3 });
+
+        Sheet("JOBS", new[] { "W/O", "PART NO", "PART NAME", "MACHINE", "PCS", "OK", "NG", "NG %" },
+            facts.Where(f => f.Key.Job != "").GroupBy(f => (f.Key.Job, f.Key.M)).Select(g => (job: g.Key.Job, m: g.Key.M, a: Acc.Sum(g.Select(x => x.Value))))
+                .OrderByDescending(x => x.a.Pcs).Select(x =>
+                {
+                    var j = dim.Jobs.GetValueOrDefault(x.job);
+                    return new object[] { x.job, j?.PartNo, j?.PartName, MName(x.m), x.a.Pcs, Math.Max(0, x.a.Pcs - x.a.Ng), x.a.Ng, OeeMath.NgFrac(x.a.Pcs, x.a.Ng) };
+                }), new[] { 7 });
+
+        var byCode = ngRows.GroupBy(r => r.Code ?? "").Select(g => new object[] { g.Key, dim.NgNames.GetValueOrDefault(g.Key) ?? g.Key, g.Sum(r => r.Qty) })
+            .OrderByDescending(r => (int)r[2]).ToList();
+        Sheet("NG", new[] { "NG CODE", "NG NAME", "QTY" }, byCode, Array.Empty<int>());
+        var ngWs = wb.Worksheet("NG");
+        int detailAt = byCode.Count + 4;
+        ngWs.Cell(detailAt - 1, 1).Value = ngRows.Count > 5000 ? $"DETAIL (first 5000 of {ngRows.Count})" : "DETAIL";
+        ngWs.Cell(detailAt - 1, 1).Style.Font.Bold = true;
+        Sheet("NG", new[] { "TIME", "MACHINE", "W/O", "PART NO", "NG CODE", "NG NAME", "QTY" },
+            ngRows.Take(5000).Select(r => new object[] { r.T, MName(r.M), r.Job, string.IsNullOrEmpty(r.Job) ? null : dim.Jobs.GetValueOrDefault(r.Job)?.PartNo, r.Code, dim.NgNames.GetValueOrDefault(r.Code ?? "") ?? r.Code, r.Qty }),
+            Array.Empty<int>(), detailAt, ngWs);
+
+        if ((toDay - fromDay).TotalDays + 1 <= 7)
+            Sheet("HOURLY", new[] { "MACHINE", "HOUR START", "HOUR END", "W/O", "PLAN", "PCS" },
+                w.Slots.Where(x => Keep(x.Key.M) && (x.Value.Act > 0 || x.Value.Plan > 0)).OrderBy(x => dim.ByKey[x.Key.M].Group).ThenBy(x => dim.ByKey[x.Key.M].Id).ThenBy(x => x.Key.Start)
+                    .Select(x => new object[] { MName(x.Key.M), x.Key.Start, x.Key.Start.AddHours(1), x.Value.Job, x.Value.Plan, x.Value.Act }), Array.Empty<int>());
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return (ms.ToArray(), n);
     }
 
     private sealed record ImproveRow(string level, string key, string name, double score, double? oee, object topLoss, double ngPct, string reason);

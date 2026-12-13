@@ -98,6 +98,25 @@ public sealed class OeeController : AppController
         catch (Exception ex) { return Fail(ex, "โหลด DASHBOARD OEE ไม่สำเร็จ"); }
     }
 
+    // GET api/oee/export?from=&to=&group=&machine= : .xlsx report (SUMMARY, MACHINES, LOSS, JOBS, NG, HOURLY when <= 7 days) · same rights / validation as dashboard
+    [HttpGet("export")]
+    public IActionResult Export([FromQuery] string from, [FromQuery] string to, [FromQuery] int? group, [FromQuery] string machine)
+    {
+        if (Guard(out var svc) is { } g) return g;
+        if (string.IsNullOrWhiteSpace(from)) from = DateTime.Today.ToString("yyyy-MM-dd");
+        if (Range(from, to, out var f, out var t) is { } bad) return bad;
+        if (group != null && !OeeAnalyticsService.Groups.ContainsKey(group.Value)) return Fail("กลุ่มเครื่องไม่ถูกต้อง");
+        machine = string.IsNullOrWhiteSpace(machine) ? null : machine.Trim();
+        if (machine != null && !MachineKey.IsMatch(machine)) return Fail("รหัสเครื่องไม่ถูกต้อง");
+        try
+        {
+            var (bytes, rows) = svc.Export(f, t, group, machine);
+            LogService.WriteLog(Uid, "OEE_EXPORT", $"{f:yyyy-MM-dd} - {t:yyyy-MM-dd} | Group: {(group?.ToString() ?? "ALL")} | Machine: {machine ?? "ALL"} | Rows: {rows}", "OEE");
+            return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"OEE_{f:yyyy-MM-dd}_{t:yyyy-MM-dd}.xlsx");
+        }
+        catch (Exception ex) { return Fail(ex, "Export Excel OEE ไม่สำเร็จ"); }
+    }
+
     [HttpGet("drill")]
     public IActionResult Drill([FromQuery] string kind, [FromQuery] string key, [FromQuery] string from, [FromQuery] string to)
     {
