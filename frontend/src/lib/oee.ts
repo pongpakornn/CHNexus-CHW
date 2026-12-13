@@ -11,7 +11,13 @@ export type Shift = { a: number; p: number; q: number; oee: number; runSec: numb
 export type MState = "RUN" | "STOP" | "IDLE";
 export type Machine = {
   key: string; name: string; group: number; state: MState; lastCode: number /* PREVIOUS completed state, not the current one */; lastName: string; lastColor?: string; since: string;
+  src?: "FISMAC" | "MYSQL" /* FISMAC = state / since / reason live from FiSMaC :7008, since = current state start */; fis?: Fis | null;
   job: Job | null; operator: string | null; reason?: { code: number; name: string; color?: string } | null; noJob?: boolean; pcsAt?: string | null; shift: Shift; hourly: Hourly[]; timeline?: { from: string; to: string; code: number }[];
+};
+/** FiSMaC live screen values (port 7008 feed, current shift only) */
+export type Fis = {
+  code: number; mainStop: string | null; subStop: string | null; technician: string | null; repairStart: string | null;
+  totalStopSec: number; stopCount: number; todayPlan: number; realtimePlan: number; planCount: number; shiftActual: number; cavity: number; jobActual: number; target: number;
 };
 export type LiveRes = { now: string; syncAt: string; lagSec: number; groups: { id: number; name: string }[]; machines: Machine[]; reasons?: ReasonCount[] };
 export type ReasonCount = { code: number; name: string; color?: string; count: number };
@@ -25,7 +31,7 @@ export type MachineRes = {
   hourly: Hourly[];
   breaks?: { from: string; to: string }[]; // break schedule of this shift
   // W/O running at the end of the shift / now: FiSMaC first, missing fields from the ERP W/O (target, part name) and our first status row (start)
-  wo?: { order: string; partNo: string | null; partName: string | null; erpCode: string | null; start: string | null; startBy: "FISMAC" | "OEE" | null; end: string | null; target: number | null; targetBy: "FISMAC" | "ERP" | null; ng: number | null; planEnd: string | null; erpStatus: string | null; erpClosed: string | null } | null;
+  wo?: { order: string; partNo: string | null; partName: string | null; erpCode: string | null; start: string | null; startBy: "FISMAC" | "OEE" | null; end: string | null; target: number | null; targetBy: "FISMAC" | "ERP" | null; actual?: number | null; ng: number | null; planEnd: string | null; erpStatus: string | null; erpClosed: string | null } | null;
   jobs: { order: string; partNo: string; partName: string; ct: number; target: number; actual: number; ng: number; start: string; end: string | null; pcs?: number; ngShift?: number }[];
   ng: { code: number; name: string; qty: number }[];
 };
@@ -119,21 +125,23 @@ export function stable<T>(prev: T, next: T): T {
 
 // ---------- why a machine is not producing (badge text + stop-code color)
 export type Badge = { label: string; color: string; ink: string };
-export const reasonKey = (m: Pick<Machine, "state" | "reason" | "noJob">) => (m.state === "RUN" ? "" : m.reason ? String(m.reason.code) : m.noJob ? "nojob" : "unknown");
-export function reasonBadges(m: Pick<Machine, "state" | "reason" | "noJob">): Badge[] {
+type RM = Pick<Machine, "state" | "reason" | "noJob"> & { fis?: Fis | null };
+export const reasonKey = (m: RM) => (m.state === "RUN" ? "" : m.reason ? String(m.reason.code) : m.noJob ? "nojob" : "unknown");
+export function reasonBadges(m: RM): Badge[] {
   if (m.state === "RUN") return [];
   const out: Badge[] = [];
   if (m.reason) {
     const s = stopOf(m.reason.code);
-    out.push({ label: m.reason.code === 16 ? "NO INPUT · รอระบุสาเหตุ" : m.reason.name || s.name, color: s.color, ink: s.ink });
+    out.push({ label: m.reason.code === 16 && !m.fis?.subStop ? "NO INPUT · รอระบุสาเหตุ" : m.reason.name || s.name, color: s.color, ink: s.ink });
+    if (m.fis?.subStop) out.push({ label: m.fis.subStop, color: "#334155", ink: "#fff" });   // FiSMaC Sub Stop Detail (live)
   }
   if (m.noJob) out.push({ label: "ไม่มีงาน (NO W/O)", color: "#64748b", ink: "#fff" });
   if (!out.length) out.push({ label: "ไม่ทราบสาเหตุ", color: "#94a3b8", ink: "#fff" });
   return out;
 }
-export const reasonLabel = (m: Pick<Machine, "state" | "reason" | "noJob">) => reasonBadges(m)[0]?.label ?? "";
+export const reasonLabel = (m: RM) => reasonBadges(m)[0]?.label ?? "";
 /** non-RUN machines counted by primary reason (chips) */
-export function countReasons(ms: Pick<Machine, "state" | "reason" | "noJob">[]) {
+export function countReasons(ms: RM[]) {
   const map = new Map<string, Badge & { key: string; count: number }>();
   for (const m of ms) {
     const k = reasonKey(m);

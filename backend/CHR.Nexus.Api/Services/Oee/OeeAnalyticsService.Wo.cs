@@ -40,28 +40,31 @@ public sealed partial class OeeAnalyticsService
         return new FirstSeen { At = c.ExecuteScalar<DateTime?>("SELECT MIN(TIME_START) FROM dbo.status_data WHERE PDT_IP = @ip AND PDT_ID = @id AND JOB_ORDER = @order", new { ip = m.Ip, id = m.Id, order }) };
     });
 
-    private object WoDetail(Dim dim, Mach m, string order)
+    private object WoDetail(Dim dim, Mach m, string order, FeedMachine fm = null)
     {
         if (string.IsNullOrEmpty(order)) return null;
+        if (fm != null && !string.Equals(fm.Job, order, StringComparison.OrdinalIgnoreCase)) fm = null;   // live values only for the W/O FiSMaC runs now
         var cur = dim.Current.GetValueOrDefault(m.Key);
         var info = cur != null && string.Equals(cur.Job.Order, order, StringComparison.OrdinalIgnoreCase) ? cur.Job : dim.Jobs.GetValueOrDefault(order);
         var erp = ErpWorkOrder(order);
-        string partName = info?.PartName ?? erp.Title;
-        string partNo = info?.PartNo;
+        string partName = fm?.PartName ?? info?.PartName ?? erp.Title;
+        string partNo = fm?.PartNo ?? info?.PartNo;
         if (string.IsNullOrEmpty(partNo) && !string.IsNullOrEmpty(partName))
         {
             var hits = dim.Parts.Where(p => string.Equals(p.Value?.Trim(), partName.Trim(), StringComparison.OrdinalIgnoreCase)).Select(p => p.Key).ToList();
             if (hits.Count == 1) partNo = hits[0];   // FiSMaC part code (part_map) whose name is the W/O title
         }
-        DateTime? start = info?.Start; string startBy = start != null ? "FISMAC" : null;
+        DateTime? start = fm?.JobStart ?? info?.Start; string startBy = start != null ? "FISMAC" : null;
         if (start == null && (start = JobFirstSeen(m, order).At) != null) startBy = "OEE";
-        int? target = info?.Target > 0 ? info.Target : erp.Qty > 0 ? (int)Math.Round(erp.Qty.Value) : null;
+        int? fisTarget = fm?.Target > 0 ? fm.Target : info?.Target > 0 ? info.Target : null;
+        int? target = fisTarget ?? (erp.Qty > 0 ? (int)Math.Round(erp.Qty.Value) : null);
         return new
         {
             order, partNo, partName, erpCode = erp.PdCode,
             start = Iso(start), startBy,   // FISMAC = job start FiSMaC saved · OEE = first time our data sees this W/O on the machine
             end = Iso(info?.End),          // job closed in FiSMaC (jb_data); null = still running
-            target, targetBy = info?.Target > 0 ? "FISMAC" : target != null ? "ERP" : null,
+            target, targetBy = fisTarget != null ? "FISMAC" : target != null ? "ERP" : null,
+            actual = fm?.JobActual,   // FiSMaC live job ACTUAL (feed), null = unknown
             ng = info?.Ng,
             planEnd = Iso(erp.PlanEnd), erpStatus = erp.Status, erpClosed = Iso(erp.Closed)
         };
