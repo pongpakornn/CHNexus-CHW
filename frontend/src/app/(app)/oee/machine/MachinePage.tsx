@@ -143,7 +143,8 @@ const Kv = ({ k, v, c }: { k: string; v: React.ReactNode; c?: string }) => (
 );
 
 const JobCard = memo(function JobCard({ job, operator, past }: { job: Job | null; operator: string | null; past: boolean }) {
-  const diff = job ? job.actual - job.target : 0;
+  const known = job?.target != null && job.actual != null;
+  const diff = known ? job.actual! - job.target! : 0;
   return (
     <Panel icon={IC} title="CURRENT JOB" subtitle={job ? `W/O ${job.order}` : undefined}>
       {!job ? (
@@ -153,11 +154,20 @@ const JobCard = memo(function JobCard({ job, operator, past }: { job: Job | null
           <div><div className="text-sm font-extrabold text-ink">{job.partNo}</div><div className="text-xs font-semibold text-ink-soft">{job.partName}</div></div>
           <div className="grid grid-cols-2 gap-2"><Kv k="CT (SEC)" v={job.ct} /><Kv k="OPERATOR" v={operator || "-"} /></div>
           <div className="grid grid-cols-3 gap-2">
-            <Kv k="TARGET" v={<Count value={job.target} />} /><Kv k="ACTUAL" v={<Count value={job.actual} />} />
-            <Kv k="DIFF" v={<Count value={diff} fmt="signed" />} c={diff >= 0 ? "#0ea5e9" : "var(--danger)"} />
+            <Kv k="TARGET" v={job.target != null ? <Count value={job.target} /> : "-"} /><Kv k="ACTUAL" v={job.actual != null ? <Count value={job.actual} /> : "-"} />
+            <Kv k="DIFF" v={known ? <Count value={diff} fmt="signed" /> : "-"} c={known ? (diff >= 0 ? "#0ea5e9" : "var(--danger)") : undefined} />
           </div>
-          <Bar v={job.target ? job.actual / job.target : 0} color={diff >= 0 ? "#0ea5e9" : "var(--accent)"} h={8} />
-          <div className="text-xs font-bold text-ink-soft">REMAIN {job.actual >= job.target ? "0:00" : hm((job.target - job.actual) * job.ct)} ชม:นาที</div>
+          {known ? (
+            <>
+              <Bar v={job.target ? job.actual! / job.target : 0} color={diff >= 0 ? "#0ea5e9" : "var(--accent)"} h={8} />
+              <div className="text-xs font-bold text-ink-soft">REMAIN {job.actual! >= job.target! ? "0:00" : hm((job.target! - job.actual!) * job.ct)} ชม:นาที</div>
+            </>
+          ) : (
+            <div className="text-xs font-semibold text-ink-soft">
+              FiSMaC ไม่ได้บันทึก TARGET / ACTUAL ของงานนี้ลงฐานข้อมูล (ดูยอดสะสมทั้งงานได้ที่หน้าจอ FiSMaC)
+              {job.counted != null && <> · ระบบนับได้ <b className="text-ink">{nf(job.counted)}</b> ชิ้น{job.countedFrom ? ` ตั้งแต่ ${job.countedFrom.slice(0, 10)}` : ""} (ข้อมูลย้อนหลังสูงสุด 62 วัน)</>}
+            </div>
+          )}
         </div>
       )}
     </Panel>

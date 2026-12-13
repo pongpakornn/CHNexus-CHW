@@ -260,7 +260,10 @@ public sealed partial class OeeAnalyticsService
     private static readonly string HrValues = string.Join(",", Enumerable.Range(1, 13).Select(k => $"({k},T{k},TP{k})"));
     private static readonly string SciValues = string.Join(",", Enumerable.Range(1, 24).Select(n => $"({n},ACT_{n},ACTT_{n},PLAN_{n})"));
 
-    private Win LoadWin(Dim dim, DateTime from, DateTime to) => Cached("win", $"{from:yyyyMMddHH}|{to:yyyyMMddHH}", to <= DateTime.Now ? 60 : 1, () =>
+    private Win LoadWin(Dim dim, DateTime from, DateTime to) => Cached("win", $"{from:yyyyMMddHH}|{to:yyyyMMddHH}", to <= DateTime.Now ? 60 : 1, () => BuildWin(dim, from, to));
+
+    // uncached: the background W/O totals use it directly so they never hold the "win" gate the 1 s live screens wait on
+    private Win BuildWin(Dim dim, DateTime from, DateTime to)
     {
         using var c = Conn();
         var w = new Win { From = from, To = to };
@@ -313,7 +316,7 @@ public sealed partial class OeeAnalyticsService
 
         BuildFacts(dim, w);
         return w;
-    });
+    }
 
     private static void PcsAt(Win w, string m, DateTime t) { if (!w.PcsAt.TryGetValue(m, out var o) || t > o) w.PcsAt[m] = t; }
 
@@ -432,10 +435,25 @@ public sealed partial class OeeAnalyticsService
         var cur = dim.Current.GetValueOrDefault(m.Key);
         string order = !string.IsNullOrEmpty(ls?.Job) ? ls.Job : cur?.Job.Order;
         var info = cur != null && string.Equals(cur.Job.Order, order, StringComparison.OrdinalIgnoreCase) ? cur.Job : string.IsNullOrEmpty(order) ? null : dim.Jobs.GetValueOrDefault(order);
+        // FiSMaC keeps the running W/O's target / actual in its own memory (read from the line boxes .154 / .155), MySQL only has them when the
+        //   hourly snapshot is alive or the job is closed. No figure -> target / actual stay unknown (null) and we add "counted": pieces of that W/O
+        //   we can see (hourly pcs, last 62 days) - shown apart, never as ACTUAL, because FiSMaC counts from the real job start (can be months back).
+        long? ourPcs = null; DateTime? ourFirst = null;
+        if (!string.IsNullOrEmpty(order) && info?.Actual == null)
+        {
+            var hist = JobHist(dim, w.From);   // null while the first background build runs
+            if (hist != null)
+            {
+                var h = hist.GetValueOrDefault(order);
+                ourPcs = h.Pcs + w.Facts.Where(f => string.Equals(f.Key.Job, order, StringComparison.OrdinalIgnoreCase)).Sum(f => f.Value.Pcs);
+                ourFirst = h.Pcs > 0 ? h.First : OeeMath.ProdDay(w.From);
+            }
+        }
         object job = string.IsNullOrEmpty(order) ? null : new
         {
             order, partNo = info?.PartNo, partName = info?.PartName, ct = CtOf(dim, order, m.Key),
-            target = info?.Target, actual = info?.Actual, start = Iso(info?.Start)
+            target = info?.Target > 0 ? info.Target : null, actual = info?.Actual, start = Iso(info?.Start),
+            counted = ourPcs, countedFrom = Iso(ourFirst)   // only when FiSMaC's figure is missing: pieces we counted for this W/O since countedFrom
         };
         string op = cur?.Op ?? rows.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.U))?.U?.Trim();
         var k = Kpi(acc, perfRun);
@@ -448,10 +466,35 @@ public sealed partial class OeeAnalyticsService
             noJob = string.IsNullOrEmpty(order),
             job, @operator = op,
             shift = k,
-            pcsAt = Iso(pcsAt),   // pieces are known up to here (FIS writes hour counts at hour end; no in-hour counter exists)
+            pcsAt = Iso(pcsAt),   // pieces are known up to here (FIS hour counts)
             hourly = Hourly(w, m.Key),
             timeline = timeline ? Timeline(rows, w.From, w.To) : null
         }, why, open, perfRun);
+    }
+
+    // pieces / NG / first production day per W/O over the 62 days before the current shift. A 62-day window takes ~10 s (and loads the DB), so it is built once per shift in the
+    //   background (stale-while-revalidate) and the 1 s live screens never wait for it: previous shift totals / null until the build ends.
+    private static Tuple<string, DateTime, Dictionary<string, (long Pcs, long Ng, DateTime First)>> _jobHist;
+    private static int _jobHistBusy;
+    private Dictionary<string, (long Pcs, long Ng, DateTime First)> JobHist(Dim dim, DateTime until)
+    {
+        string key = until.ToString("yyyyMMddHH", CultureInfo.InvariantCulture);
+        var h = Volatile.Read(ref _jobHist);
+        bool fresh = h != null && h.Item1 == key;   // completed window: rebuild only when the shift changes (twice a day) or after a restart
+        if (!fresh && Interlocked.CompareExchange(ref _jobHistBusy, 1, 0) == 0)
+            Task.Run(() =>
+            {
+                try
+                {
+                    var d = BuildWin(dim, until.Date.AddDays(-62).AddHours(8), until).Facts.Where(f => f.Key.Job != "")
+                        .GroupBy(f => f.Key.Job, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(g => g.Key, g => (g.Sum(x => x.Value.Pcs), g.Sum(x => x.Value.Ng), g.Min(x => x.Key.Day)), StringComparer.OrdinalIgnoreCase);
+                    Volatile.Write(ref _jobHist, Tuple.Create(key, DateTime.Now, d));
+                }
+                catch { /* next live call retries; the job card just shows no count */ }
+                finally { Volatile.Write(ref _jobHistBusy, 0); }
+            });
+        return h?.Item3;
     }
 
     private static object Stop(Dim dim, int code) =>

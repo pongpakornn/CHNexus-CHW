@@ -5,7 +5,8 @@ export const PCT = 100;
 export const TARGET = 85; // OEE target line (percent)
 
 export type Hourly = { end: string; plan: number; actual: number };
-export type Job = { order: string; partNo: string; partName: string; ct: number; target: number; actual: number; start: string };
+// target / actual null = FiSMaC keeps them only in its own memory (not in MySQL) · counted = pieces of the W/O we counted since countedFrom (only then)
+export type Job = { order: string; partNo: string; partName: string; ct: number; target: number | null; actual: number | null; start: string | null; counted?: number | null; countedFrom?: string | null };
 export type Shift = { a: number; p: number; q: number; oee: number; runSec: number; plannedSec: number; pcs: number; ng: number };
 export type MState = "RUN" | "STOP" | "IDLE";
 export type Machine = {
