@@ -53,6 +53,7 @@ public sealed class OeeSyncService : BackgroundService
     {
         if (_src == null || string.IsNullOrWhiteSpace(_dst)) { _log.LogInformation("OeeSync disabled: ConnectionStrings:OeeSource / OeeDest not set"); return; }
         await Task.Yield();   // do not block host startup
+        LastOkUtc = DateTime.UtcNow;   // lag counts from start: a fresh process is not "stale" before its first tick, a failing one goes stale after it
         DateTime lastDim = DateTime.MinValue, lastCold = DateTime.MinValue, lastTail = DateTime.MinValue;
         bool ready = false;
         while (!ct.IsCancellationRequested)

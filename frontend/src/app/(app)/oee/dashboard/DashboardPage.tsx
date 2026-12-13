@@ -11,11 +11,12 @@ import { DateRange } from "@/components/forms/DateRange";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { LiveReveal } from "@/components/motion/Reveal";
 import { useAuth } from "@/lib/auth";
-import { daysAgo, today } from "@/lib/format";
+import { today } from "@/lib/format";
 import { EASE } from "@/lib/motion";
 import { hm, nf, pc, pct1, stopOf, TARGET, toneOf, type DashRes, type Improve } from "@/lib/oee";
 import { useOee } from "../_kit/useOee";
 import { Denied, ErrorCard, FilterChip, LagBadgeLive, LiveProvider, OeeValue, PageSkeleton, StaleGate, Tabs, TargetBars, useLiveData } from "../_kit/ui";
+import { LiveNow } from "./LiveNow";
 import { DrillHost, type DrillApi, type DrillTarget } from "./DrillDrawer";
 
 type View = "overview" | "improve" | "ng" | "ok";
@@ -42,7 +43,7 @@ export default function DashboardPage() {
   const reduce = useReducedMotion();
   const drill = useRef<DrillApi>(null);
 
-  const from = sp.get("from") || daysAgo(6);
+  const from = sp.get("from") || today(); // default = today (นนท์ 2026-12-13)
   const to = sp.get("to") || today();
   const group = sp.get("group") ?? "";
   const machine = sp.get("machine") ?? "";
@@ -101,7 +102,7 @@ export default function DashboardPage() {
             <div className={`grid gap-4 transition-opacity duration-300 ${dash.busy ? "opacity-60" : ""}`}>
               <Tabs value={view} onChange={(v) => setQ({ view: v === "overview" ? null : v })} options={VIEWS} label="VIEW" />
               <motion.div key={view} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE }} className="grid gap-4">
-                {view === "overview" && <Overview d={d} days={days} byDay={byDay} open={open} go={go} />}
+                {view === "overview" && <Overview d={d} days={days} byDay={byDay} open={open} go={go} group={group} machine={machine} />}
                 {view === "improve" && <ImproveView d={d} open={open} />}
                 {view === "ng" && <NgView d={d} days={days} byDay={byDay} open={open} />}
                 {view === "ok" && <OkView d={d} days={days} byDay={byDay} open={open} />}
@@ -141,7 +142,7 @@ type VP = { d: DashRes; days: string[]; byDay: ByDay; open: Open };
 
 const kpiGrid = (n: number) => `grid grid-cols-2 gap-3 md:grid-cols-3 ${n === 5 ? "xl:grid-cols-5" : "xl:grid-cols-6"}`;
 
-function Overview({ d, days, byDay, open, go }: VP & { go: (v: View, id: string) => void }) {
+function Overview({ d, days, byDay, open, go, group, machine }: VP & { go: (v: View, id: string) => void; group: string; machine: string }) {
   const k = d.kpi;
   const tone: KpiTone = TONE_KPI[toneOf(k.oee)];
   const trend = (f: (x: DashRes["trend"][number]) => number) => byDay(d.trend, f);
@@ -151,6 +152,7 @@ function Overview({ d, days, byDay, open, go }: VP & { go: (v: View, id: string)
   const lossSlices = loss.map((l) => ({ key: String(l.code), label: l.name || stopOf(l.code).name, value: l.sec, color: stopOf(l.code).color }));
   return (
     <>
+      <LiveNow group={group} machine={machine} />
       <div className={kpiGrid(6)}>
         <KpiCard i={0} label="OEE" value={0} text={pct1(k.oee)} tone={tone} icon={IC} spark={oeeS} hint={`เป้าหมาย ${TARGET}%`} onClick={() => go("overview", "oee-trend")} />
         <KpiCard i={1} label="AVAILABILITY" value={0} text={pct1(k.a)} tone="info" icon={IC} spark={aS} onClick={() => go("overview", "oee-trend")} />

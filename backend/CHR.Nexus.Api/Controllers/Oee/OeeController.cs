@@ -79,7 +79,7 @@ public sealed class OeeController : AppController
     public IActionResult Group(int group, [FromQuery] string date, [FromQuery] string shift)
     {
         if (Guard(out var svc) is { } g) return g;
-        if (!OeeAnalyticsService.Groups.ContainsKey(group)) return Fail("กลุ่มเครื่องไม่ถูกต้อง");
+        if (group != 0 && !OeeAnalyticsService.Groups.ContainsKey(group)) return Fail("กลุ่มเครื่องไม่ถูกต้อง");   // 0 = ALL machines
         if (Shift(date, shift, out var d, out var sh) is { } bad) return bad;
         try { return Ok(svc.Group(group, d, sh)); }
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูลกลุ่มเครื่องไม่สำเร็จ"); }

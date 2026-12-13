@@ -40,14 +40,15 @@ function Inner() {
   const sp = useSearchParams();
   const live = useLiveData();
   const gq = Number(sp.get("g"));
-  const g = sp.get("g") && live.groups.some((x) => x.id === gq) ? gq : live.groups[0]?.id ?? null;
+  // 0 = ALL machines (default view: every machine of the plant on one screen)
+  const g = live.groups.length === 0 ? null : sp.get("g") && live.groups.some((x) => x.id === gq) ? gq : 0;
   const setG = (v: number) => router.replace(`${path}?g=${v}`, { scroll: false });
 
   const res = useOee<GroupRes>(g !== null ? `/oee/group/${g}` : null, { shift: "current" });
   const d = res.data;
   const stale = live.stale || !!res.error;
-  const machines = useMemo(() => [...(d?.machines ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [d]);
-  const tabs = live.groups.map((x) => ({ v: x.id, l: `${x.name} (${live.machines.filter((m) => m.group === x.id).length})` }));
+  const machines = useMemo(() => [...(d?.machines ?? [])].sort((a, b) => a.group - b.group || a.name.localeCompare(b.name)), [d]);
+  const tabs = [{ v: 0, l: `ALL (${live.machines.length})` }, ...live.groups.map((x) => ({ v: x.id, l: `${x.name} (${live.machines.filter((m) => m.group === x.id).length})` }))];
   const w = useMemo(() => weigh(machines), [machines]);
 
   if (!authLoading && ((me && !me.can.oee) || res.denied)) return <Denied />;

@@ -19,3 +19,8 @@
   .oee-drawer, .oee-scrim, .oee-bar { transition: none; }
   .oee-ring-pulse { animation: none; }
 }
+/* soft one-shot glow on the current hour when its value changes */
+.oee-glow { opacity: 0; animation: oee-glow 0.9s var(--ease-drop) 1 both; }
+@keyframes oee-glow { from { opacity: 0.18; } to { opacity: 0; } }
+.oee-arc { transition: stroke-dashoffset 0.45s var(--ease-drop); }
+@media (prefers-reduced-motion: reduce) { .oee-glow { animation: none; } .oee-arc { transition: none; } }

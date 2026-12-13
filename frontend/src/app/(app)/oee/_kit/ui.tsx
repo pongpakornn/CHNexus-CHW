@@ -89,7 +89,7 @@ export function Ring({ v, color, size = 64, label, sub }: { v: number; color: st
       <div className="relative" style={{ width: size, height: size }}>
         <svg viewBox="0 0 40 40" className="size-full -rotate-90">
           <circle cx={20} cy={20} r={16} fill="none" stroke="#eef1f8" strokeWidth={5} />
-          <circle cx={20} cy={20} r={16} fill="none" stroke={color} strokeWidth={5} strokeLinecap="round" pathLength={100} strokeDasharray="100" strokeDashoffset={100 - f * 100} style={{ transition: "stroke-dashoffset .45s var(--ease-drop)" }} />
+          <circle cx={20} cy={20} r={16} fill="none" stroke={color} strokeWidth={5} strokeLinecap="round" pathLength={100} strokeDasharray="100" strokeDashoffset={100 - f * 100} className="oee-arc" />
         </svg>
         <span className="absolute inset-0 grid place-items-center text-[11px] font-extrabold tabular-nums text-ink">{(f * 100).toFixed(0)}%</span>
       </div>
