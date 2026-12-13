@@ -147,6 +147,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Popups inside animated cards: the card (Reveal/transform = own stacking context) gets `:hover/:focus-within { z-index }`, filter bars sit above all cards; hovered chart column `hover:z-20` so its tooltip is not under the next bar.
 - Meaning colors: soft sky (good) / amber / rose - นนท์ dislikes dark green.
 - Test motion in a FRONTED browser tab: background tabs freeze CSS/rAF animations (looks like a stuck fade).
+- Feeding another system (e.g. OEE -> PP Capacity): export a file in that system's EXISTING import-template layout so its own IMPORT preview / rights / log do the write - never write across systems directly; add DETAIL + MAP sheets, leave a cell blank (not 0) when the source has no data so hand-entered values survive.
 - System alerts to Admins = chat DM from "SYSTEM" with a [[TOKEN]] card button + toast (ChatFeed, only when from SYSTEM) + bell row; claim a dedupe row (unique key = kind|machine|REAL event start) before sending, delete the claim if nobody received it; release / health alerts only from the production process; skip machine alerts until the process has warmed up (in-memory state empty after restart = false alarms).
 
 ## Release
