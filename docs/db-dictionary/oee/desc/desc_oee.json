@@ -5,7 +5,7 @@
   "used": "หน้าจอ Data Record ของ FiSMaC · ใช้คำนวณ Downtime / MTTR / Pareto สาเหตุหยุด",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -55,7 +55,7 @@
   "used": "จอ Monitor ของ FiSMaC · ดูว่าเครื่องไหนหยุดอยู่ตอนนี้",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -105,7 +105,7 @@
   "used": "รายงานรายวันของ FiSMaC",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -155,7 +155,7 @@
   "used": "ตั้งค่าใน FiSMaC",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -205,7 +205,7 @@
   "used": "ภายใน FiSMaC",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -255,7 +255,7 @@
   "used": "กราฟยอดรายชั่วโมง / Hour-by-hour board",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -305,7 +305,7 @@
   "used": "รายงาน Job ของ FiSMaC",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -355,7 +355,7 @@
   "used": "รายงาน Lot",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -405,7 +405,7 @@
   "used": "ขั้นตอน Hold ที่หน้าเครื่อง",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -455,7 +455,7 @@
   "used": "รายงาน OEE รายกะ · แหล่งข้อมูลหลักของหน้า OEE ที่จะทำใน CHR-Nexus",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -505,7 +505,7 @@
   "used": "วิเคราะห์ OEE ต่อสินค้าหรือพนักงาน",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -555,7 +555,7 @@
   "used": "Pareto ของเสีย",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -605,7 +605,7 @@
   "used": "รายงานคุณภาพ",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -655,7 +655,7 @@
   "used": "รายงานคุณภาพ",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -705,7 +705,7 @@
   "used": "ดูว่าใครคุมเครื่องไหนกะไหน",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -755,7 +755,7 @@
   "used": "ผลงานรายบุคคล",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -805,7 +805,7 @@
   "used": "แปล STOP_CODE ทุกตาราง",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -855,7 +855,7 @@
   "used": "แปล NG_CODE",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -905,7 +905,7 @@
   "used": "เลือก Job ที่หน้าเครื่อง",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -955,7 +955,7 @@
   "used": "แปล STOP_USER / พนักงาน",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -1005,7 +1005,7 @@
   "used": "เลือก Part ที่หน้าเครื่อง",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -1055,7 +1055,7 @@
   "used": "แปล PROCESS",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -1105,7 +1105,7 @@
   "used": "ภายใน FiSMaC",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -1155,7 +1155,7 @@
   "used": "จอ realtime ของ FiSMaC · ใช้รู้ว่าเครื่องไหนเปิดใช้",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -1205,7 +1205,7 @@
   "used": "ภายใน FiSMaC",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -1255,7 +1255,7 @@
   "used": "ภายใน FiSMaC",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
@@ -1305,7 +1305,7 @@
   "used": "OeeSyncService (CHR.Nexus.Api) อัปเดตทุกรอบ",
   "cols": {
    "INDEX_NO": "เลขรันของ FIS (ไม่ซ้ำ) ใช้เป็น watermark: poller ดึงเฉพาะแถวที่ INDEX_NO มากกว่าค่าล่าสุดใน SyncState",
-   "PDT_IP": "เลขกล่อง / IP ลำดับของกล่องนับบนสาย RS485",
+   "PDT_IP": "ลำดับตัวแปลง RS485→LAN ที่เครื่องนี้ต่ออยู่ (= sys_tcp.Index): 1 = .154 (โซน Press), 2 = .155 (Pipe Rb), 3 = .156",
    "PDT_ID": "รหัสเครื่องจักร (ตรงกับ sys_sci)",
    "PDT_NAME": "ชื่อเครื่องจักร เช่น Press 1, Pipe Rb",
    "TIME_START": "เวลาเริ่มช่วงนี้",
