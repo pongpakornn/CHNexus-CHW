@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, memo, useContext, useMemo, useState } from "react";
+import { createContext, memo, useContext, useMemo, useState, type CSSProperties } from "react";
 import { Card, Empty, PageBody } from "@/components/layout/Page";
-import { hhmmss, hms, pct1, stateColor, STATE_TH, stopBg, stopOf, TARGET, TONE_COLOR, TONE_MARK, toneOf, type LiveRes, type Machine, type MState } from "@/lib/oee";
+import { hhmmss, hms, pc, pct1, stateColor, STATE_TH, stopBg, stopOf, TARGET, TONE_COLOR, TONE_MARK, toneOf, countReasons, reasonBadges, type LiveRes, type Machine, type MState } from "@/lib/oee";
 import { ClockCtx, useAgo } from "./clock";
+import { Count, Meter, toneColor, useFlash } from "./charts";
 import { useOee, useOnline } from "./useOee";
 import "./oee.css";
 
@@ -71,27 +72,32 @@ export function StateChip({ state, stale }: { state: MState; stale?: boolean }) 
 /** metric value with tone mark (not color alone) */
 export const OeeValue = ({ v, className = "" }: { v: number | null | undefined; className?: string }) => {
   const t = toneOf(v);
-  return <span className={`tabular-nums ${className}`} style={{ color: TONE_COLOR[t] }}><span aria-hidden className="mr-0.5 text-[0.7em]">{TONE_MARK[t]}</span>{pct1(v)}</span>;
+  const fl = useFlash<HTMLSpanElement>(v == null ? null : Math.round(v * 1000));
+  return <span ref={fl} className={`inline-block rounded tabular-nums ${className}`} style={{ color: TONE_COLOR[t] }}><span aria-hidden className="mr-0.5 text-[0.7em]">{TONE_MARK[t]}</span>{pct1(v)}</span>;
 };
 
-/** thin bar: scaleX only */
-export const Bar = ({ v, color, h = 6 }: { v: number; color: string; h?: number }) => (
-  <span className="relative block overflow-hidden rounded-full bg-[#eef1f8]" style={{ height: h }}>
-    <span className="oee-bar absolute inset-0 block rounded-full" style={{ background: color, transform: `scaleX(${Math.max(0, Math.min(1, v))})` }} />
-  </span>
-);
+/** OEE value that counts up / tweens (cards, hero); tables use the static OeeValue */
+export const OeeCount = ({ v, className = "" }: { v: number | null | undefined; className?: string }) => {
+  const t = toneOf(v);
+  return <span className={`tabular-nums ${className}`} style={{ color: TONE_COLOR[t] }}><span aria-hidden className="mr-0.5 text-[0.7em]">{TONE_MARK[t]}</span><Count value={pc(v)} fmt="pct" /></span>;
+};
+
+/** thin bar: grows from the left on entrance, follows new data after */
+export const Bar = ({ v, color, h = 6 }: { v: number; color: string; h?: number }) => <Meter v={v} color={color} h={h} />;
+
 
 /** small ring (0..1) */
 export function Ring({ v, color, size = 64, label, sub }: { v: number; color: string; size?: number; label: string; sub?: string }) {
   const f = Math.max(0, Math.min(1, v));
+  const fl = useFlash<HTMLDivElement>(Math.round(f * 1000));
   return (
-    <div className="grid justify-items-center gap-1" role="img" aria-label={`${label} ${pct1(v)}`}>
+    <div ref={fl} className="grid justify-items-center gap-1 rounded-xl" role="img" aria-label={`${label} ${pct1(v)}`}>
       <div className="relative" style={{ width: size, height: size }}>
         <svg viewBox="0 0 40 40" className="size-full -rotate-90">
           <circle cx={20} cy={20} r={16} fill="none" stroke="#eef1f8" strokeWidth={5} />
-          <circle cx={20} cy={20} r={16} fill="none" stroke={color} strokeWidth={5} strokeLinecap="round" pathLength={100} strokeDasharray="100" strokeDashoffset={100 - f * 100} className="oee-arc" />
+          <circle cx={20} cy={20} r={16} fill="none" stroke={color} strokeWidth={5} strokeLinecap="round" pathLength={100} className="si-arc" style={{ "--len": Math.max(0.01, f * 100) } as CSSProperties} />
         </svg>
-        <span className="absolute inset-0 grid place-items-center text-[11px] font-extrabold tabular-nums text-ink">{(f * 100).toFixed(0)}%</span>
+        <span className="absolute inset-0 grid place-items-center text-[11px] font-extrabold tabular-nums text-ink"><Count value={f * 100} />%</span>
       </div>
       <span className="text-[10px] font-extrabold uppercase tracking-wide text-ink-soft">{label}</span>
       {sub && <span className="-mt-1 text-[10px] font-bold text-warning">{sub}</span>}
@@ -162,10 +168,7 @@ export function TargetBars({ rows, onPick, empty = "ไม่มีข้อม�
               {r.sub && <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold text-ink-soft">{r.sub}</span>}
               <span className="ml-auto shrink-0 text-xs font-extrabold tabular-nums" style={{ color: TONE_COLOR[t] }}><span aria-hidden>{TONE_MARK[t]} </span>{r.v.toFixed(1)}%</span>
             </span>
-            <span className="relative block h-2 rounded-full bg-[#eef1f8]">
-              <span className="oee-bar absolute inset-0 block rounded-full" style={{ background: TONE_COLOR[t], transform: `scaleX(${Math.max(0.01, Math.min(1, r.v / 100))})` }} />
-              <span className="absolute -inset-y-0.5 w-[3px] rounded bg-[#1f2350]" style={{ left: `${TARGET}%` }} title={`TARGET ${TARGET}%`} />
-            </span>
+            <Meter v={r.v / 100} color={toneColor(r.v / 100)} target={TARGET / 100} />
           </>
         );
         return (
@@ -212,7 +215,7 @@ export const Timeline = memo(function Timeline({ segs, from, to, height = 28, sh
           ))}
         </div>
       )}
-      <div role="img" aria-label={`ไทม์ไลน์สถานะเครื่อง: ${sum || "ไม่มีข้อมูล"}`} className="relative w-full overflow-hidden rounded-lg bg-[#f3f4fa]" style={{ height }}>
+      <div role="img" aria-label={`ไทม์ไลน์สถานะเครื่อง: ${sum || "ไม่มีข้อมูล"}`} className="oee-wipe relative w-full overflow-hidden rounded-lg bg-[#f3f4fa]" style={{ height }}>
         {items.map((s, i) => (
           <span
             key={i}
@@ -285,4 +288,37 @@ export function StaleGate({ error }: { error?: boolean }) {
   const { stale } = useContext(CoreCtx);
   const m = useContext(MetaCtx);
   return stale || error ? <StaleBanner syncAt={m.syncAt ?? undefined} /> : null;
+}
+
+/** why the machine is not producing, in the stop-code color (RUN = nothing) */
+export function ReasonBadges({ m, className = "" }: { m: Pick<Machine, "state" | "reason" | "noJob">; className?: string }) {
+  const bs = reasonBadges(m);
+  if (!bs.length) return null;
+  return (
+    <span className={`flex flex-wrap items-center gap-1 ${className}`}>
+      {bs.map((b) => (
+        <span key={b.label} className="rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide shadow-sm" style={{ background: b.color, color: b.ink }}>{b.label}</span>
+      ))}
+    </span>
+  );
+}
+
+/** "BREAK DOWN 2 · PLAN DOWNTIME 9" chips; with onPick they filter (aria-pressed) */
+export function ReasonChips({ ms, active, onPick }: { ms: Pick<Machine, "state" | "reason" | "noJob">[]; active?: string | null; onPick?: (k: string | null) => void }) {
+  const cs = useMemo(() => countReasons(ms), [ms]);
+  if (!cs.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="สาเหตุที่เครื่องไม่เดิน">
+      <span className="text-[11px] font-extrabold uppercase text-ink-soft">REASONS</span>
+      {cs.map((c) => {
+        const on = active === c.key;
+        return (
+          <button key={c.key} type="button" disabled={!onPick} aria-pressed={onPick ? on : undefined} onClick={() => onPick?.(on ? null : c.key)} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-extrabold transition-[background-color,translate,opacity] duration-200 enabled:hover:-translate-y-px enabled:active:scale-95 focus-visible:outline-2 focus-visible:outline-accent ${on ? "border-transparent text-white" : "border-line/60 bg-surface text-ink"} ${onPick && active && !on ? "opacity-50" : ""}`} style={on ? { background: c.color, color: c.ink } : undefined}>
+            <span className="size-2.5 rounded-full" style={{ background: c.color }} aria-hidden />
+            {c.label} <b className="tabular-nums">{c.count}</b>
+          </button>
+        );
+      })}
+    </div>
+  );
 }

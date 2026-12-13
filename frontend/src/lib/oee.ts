@@ -10,11 +10,13 @@ export type Shift = { a: number; p: number; q: number; oee: number; runSec: numb
 export type MState = "RUN" | "STOP" | "IDLE";
 export type Machine = {
   key: string; name: string; group: number; state: MState; lastCode: number /* PREVIOUS completed state, not the current one */; lastName: string; lastColor?: string; since: string;
-  job: Job | null; operator: string | null; shift: Shift; hourly: Hourly[]; timeline?: { from: string; to: string; code: number }[];
+  job: Job | null; operator: string | null; reason?: { code: number; name: string; color?: string } | null; noJob?: boolean; shift: Shift; hourly: Hourly[]; timeline?: { from: string; to: string; code: number }[];
 };
-export type LiveRes = { now: string; syncAt: string; lagSec: number; groups: { id: number; name: string }[]; machines: Machine[] };
-export type GroupRes = { group: number; from: string; to: string; machines: Machine[] };
+export type LiveRes = { now: string; syncAt: string; lagSec: number; groups: { id: number; name: string }[]; machines: Machine[]; reasons?: ReasonCount[] };
+export type ReasonCount = { code: number; name: string; color?: string; count: number };
+export type GroupRes = { reasons?: ReasonCount[]; group: number; from: string; to: string; machines: Machine[] };
 export type MachineRes = {
+  live?: Machine | null;
   machine: Partial<Machine> & { key: string; name: string };
   kpi: { a: number; p: number; q: number; oee: number; runSec: number; plannedSec: number; totalSec: number; pcs: number; ok: number; ng: number };
   states: { code: number; name: string; color: string; sec: number }[];
@@ -109,4 +111,33 @@ export function stable<T>(prev: T, next: T): T {
     return (ks.length === Object.keys(a).length && ks.every((k) => out[k] === a[k]) ? prev : out) as T;
   }
   return next;
+}
+
+// ---------- why a machine is not producing (badge text + stop-code color)
+export type Badge = { label: string; color: string; ink: string };
+export const reasonKey = (m: Pick<Machine, "state" | "reason" | "noJob">) => (m.state === "RUN" ? "" : m.reason ? String(m.reason.code) : m.noJob ? "nojob" : "unknown");
+export function reasonBadges(m: Pick<Machine, "state" | "reason" | "noJob">): Badge[] {
+  if (m.state === "RUN") return [];
+  const out: Badge[] = [];
+  if (m.reason) {
+    const s = stopOf(m.reason.code);
+    out.push({ label: m.reason.code === 16 ? "NO INPUT · รอระบุสาเหตุ" : m.reason.name || s.name, color: s.color, ink: s.ink });
+  }
+  if (m.noJob) out.push({ label: "ไม่มีงาน (NO W/O)", color: "#64748b", ink: "#fff" });
+  if (!out.length) out.push({ label: "ไม่ทราบสาเหตุ", color: "#94a3b8", ink: "#fff" });
+  return out;
+}
+export const reasonLabel = (m: Pick<Machine, "state" | "reason" | "noJob">) => reasonBadges(m)[0]?.label ?? "";
+/** non-RUN machines counted by primary reason (chips) */
+export function countReasons(ms: Pick<Machine, "state" | "reason" | "noJob">[]) {
+  const map = new Map<string, Badge & { key: string; count: number }>();
+  for (const m of ms) {
+    const k = reasonKey(m);
+    if (!k) continue;
+    const b = reasonBadges(m)[0];
+    const c = map.get(k) ?? { ...b, key: k, count: 0 };
+    c.count++;
+    map.set(k, c);
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count);
 }

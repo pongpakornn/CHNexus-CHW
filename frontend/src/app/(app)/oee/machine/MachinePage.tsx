@@ -2,16 +2,17 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { memo, useMemo } from "react";
-import { BarList, Columns, Donut, Reveal } from "@/app/(app)/cims/stock-intel/IntelCharts";
+import { Columns, Donut, Reveal } from "@/app/(app)/cims/stock-intel/IntelCharts";
 import { Panel, TH, type PanelTable } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { DateField } from "@/components/forms/DateField";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
-import { currentShift, hhmm, hm, hms, nf, pc, shiftWindow, stateColor, stopOf, type Job, type Machine, type MachineRes } from "@/lib/oee";
+import { currentShift, hhmm, hm, hms, nf, pc, reasonLabel, shiftWindow, stateColor, stopOf, type Job, type Machine, type MachineRes } from "@/lib/oee";
 import { Since } from "../_kit/clock";
+import { BAD, Count, RankList, SERIES } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
-import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, PageSkeleton, Ring, StateChip, StaleGate, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
+import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, PageSkeleton, ReasonBadges, Ring, StateChip, StaleGate, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
 
 const IC = "/images/dashboard/chart.png";
 const SHIFTS = [{ v: "1", l: "DAY 08-20" }, { v: "2", l: "NIGHT 20-08" }];
@@ -51,9 +52,9 @@ function Inner() {
 
   const det = useOee<MachineRes>(m ? `/oee/machine/${encodeURIComponent(m)}` : null, { date, shift }, { live: isCur });
   const d = det.data;
-  const lm = live.machines.find((x) => x.key === m) ?? null;
+  const lm = live.machines.find((x) => x.key === m) ?? (isCur ? det.data?.live ?? null : null);
   const stale = isCur && (live.stale || !!det.error);
-  const options = useMemo(() => [...live.machines].sort((a, b) => a.group - b.group || a.name.localeCompare(b.name)).map((x) => ({ value: x.key, label: x.name, sub: live.groups.find((g) => g.id === x.group)?.name ?? String(x.group) })), [live]);
+  const options = useMemo(() => [...live.machines].sort((a, b) => a.group - b.group || a.name.localeCompare(b.name)).map((x) => ({ value: x.key, label: x.name, sub: `${live.groups.find((g) => g.id === x.group)?.name ?? String(x.group)}${x.state === "RUN" ? "" : ` · ${reasonLabel(x)}`}` })), [live]);
 
   if (!authLoading && ((me && !me.can.oee) || det.denied)) return <Denied />;
 
@@ -109,7 +110,7 @@ function Hero({ lm, d, stale }: { lm: Machine | null; d: MachineRes; stale: bool
         <div className="flex min-w-0 items-center gap-4">
           <span key={lm?.state ?? "x"} className="oee-ring-pulse grid size-14 shrink-0 place-items-center rounded-full text-xl font-extrabold text-white" style={{ background: color, ["--pc" as string]: `${color}80` }} aria-hidden>{lm ? (lm.state === "RUN" ? "▶" : lm.state === "STOP" ? "■" : "–") : "–"}</span>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-xl font-extrabold text-primary">{name}</h3>{lm && <StateChip state={lm.state} stale={stale} />}</div>
+            <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-xl font-extrabold text-primary">{name}</h3>{lm && <StateChip state={lm.state} stale={stale} />}{lm && <ReasonBadges m={lm} />}</div>
             {lm ? (
               <>
                 <div className="text-3xl font-extrabold leading-tight text-ink sm:text-4xl"><Since since={lm.since} /></div>
@@ -123,7 +124,7 @@ function Hero({ lm, d, stale }: { lm: Machine | null; d: MachineRes; stale: bool
         <div className="ml-auto flex flex-wrap items-start gap-4">
           <Ring v={k.a} color="#2563eb" label="A" />
           <Ring v={Math.min(1, k.p)} color="#8b5cf6" label="P" sub={k.p > 1 ? "CT ผิด?" : undefined} />
-          <Ring v={k.q} color="#ec4899" label="Q" />
+          <Ring v={k.q} color={SERIES.q} label="Q" />
           <Ring v={k.oee} color={pc(k.oee) >= 85 ? "#2e7d32" : pc(k.oee) >= 60 ? "#ef6c00" : "#c62828"} label="OEE" size={72} />
         </div>
       </div>
@@ -149,8 +150,8 @@ const JobCard = memo(function JobCard({ job, operator, past }: { job: Job | null
           <div><div className="text-sm font-extrabold text-ink">{job.partNo}</div><div className="text-xs font-semibold text-ink-soft">{job.partName}</div></div>
           <div className="grid grid-cols-2 gap-2"><Kv k="CT (SEC)" v={job.ct} /><Kv k="OPERATOR" v={operator || "-"} /></div>
           <div className="grid grid-cols-3 gap-2">
-            <Kv k="TARGET" v={nf(job.target)} /><Kv k="ACTUAL" v={nf(job.actual)} />
-            <Kv k="DIFF" v={`${diff > 0 ? "+" : ""}${nf(diff)}`} c={diff >= 0 ? "var(--success)" : "var(--danger)"} />
+            <Kv k="TARGET" v={<Count value={job.target} />} /><Kv k="ACTUAL" v={<Count value={job.actual} />} />
+            <Kv k="DIFF" v={<Count value={diff} fmt="signed" />} c={diff >= 0 ? "var(--success)" : "var(--danger)"} />
           </div>
           <Bar v={job.target ? job.actual / job.target : 0} color={diff >= 0 ? "var(--success)" : "var(--accent)"} h={8} />
           <div className="text-xs font-bold text-ink-soft">REMAIN {job.actual >= job.target ? "0:00" : hm((job.target - job.actual) * job.ct)} ชม:นาที</div>
@@ -194,7 +195,7 @@ const StatePanel = memo(function StatePanel({ d }: { d: MachineRes }) {
 const NgPanel = memo(function NgPanel({ ng }: { ng: MachineRes["ng"] }) {
   return (
     <Panel icon={IC} title="NG IN THIS SHIFT" subtitle="ของเสียแยกสาเหตุ" table={tbl(["REASON", "PCS"], ng.map((x) => [x.name, x.qty]))}>
-      <BarList max={6} items={[...ng].sort((a, b) => b.qty - a.qty).map((x, i) => ({ key: String(x.code), label: x.name, value: x.qty, color: ["#c62828", "#ef6c00", "#6750a4", "#0e7490", "#d4a017", "#475569"][i % 6], sub: "NG PCS" }))} empty="ไม่มี NG ในกะนี้" />
+      <RankList max={6} items={[...ng].sort((a, b) => b.qty - a.qty).map((x) => ({ key: String(x.code), label: x.name, value: x.qty, color: BAD }))} empty="ไม่มี NG ในกะนี้" />
     </Panel>
   );
 });
