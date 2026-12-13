@@ -141,5 +141,12 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Long pages: focus reveal (in on scroll down, back on scroll up) + soft top/bottom edge fade; never let motion cost smoothness (no backdrop-blur on big areas, pause off-screen work).
 - DB dictionary artifact (docs/db-dictionary, build.py): rebuild + republish on every DB change; backup script (BACKUP tab) before any data change. Inline generated JS that renders at load must sit after `hl` / helpers (TDZ crash = blank page).
 
+## Live dashboards (OEE, 2026-12-13)
+- "Realtime" for นนท์ = numbers move while the screen is open: count the OPEN segment (last completed row end -> now) in time KPIs; rates that need counts (P) use time only up to the last real count, so they never sink while waiting for data.
+- Changed value = indigo flash (`.oee-flash`, ::after opacity) + tween from old value; never re-render or re-animate unchanged parts. Guard animated numbers against null (framer `animate(mv, null)` crashes the page).
+- Popups inside animated cards: the card (Reveal/transform = own stacking context) gets `:hover/:focus-within { z-index }`, filter bars sit above all cards; hovered chart column `hover:z-20` so its tooltip is not under the next bar.
+- Meaning colors: soft sky (good) / amber / rose - นนท์ dislikes dark green.
+- Test motion in a FRONTED browser tab: background tabs freeze CSS/rAF animations (looks like a stuck fade).
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
