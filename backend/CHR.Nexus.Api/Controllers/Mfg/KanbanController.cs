@@ -48,13 +48,17 @@ public sealed class KanbanController : AppController
 
     // KANBAN BOARD (S8): cards of one day by zone / point · ?date=yyyy-MM-dd (default today, past days are read-only: no assign buttons) · สั่งผลิต itself = POST cards/{id}/dispatch (MFG_KANBAN_ASSIGN, WorkstationController)
     [HttpGet("board")]
-    public IActionResult Board([FromQuery] string date, [FromQuery] string type = null)
+    public IActionResult Board([FromQuery] string date, [FromQuery] string type = null, [FromQuery] string from = null, [FromQuery] int days = 1)
     {
         if (Guard(MView || Me?.CanViewKanbanBoard == true) is { } g) return g;
         if (!DbSchema.HasStationFloor) return Fail("ฐานข้อมูลยังไม่มีตารางหน้างาน กรุณารันสคริปต์ database/nexus/120_Station_Login_Box_Count.sql ก่อน");
         DateTime day = DateTime.Today;
         if (!string.IsNullOrWhiteSpace(date) && !DateTime.TryParseExact(date.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) return Fail("วันที่ไม่ถูกต้อง (yyyy-MM-dd)");
-        try { return Ok(_svc.Board(day, Me?.CanAssignKanban == true, Regex.IsMatch(type ?? "", "^[A-Za-z_]{1,20}$") ? type.ToUpperInvariant() : null)); }
+        // WEEK view: ?from=yyyy-MM-dd&days=1..7 = the whole range in one read (same right, read-only)
+        if (days < 1 || days > 7) return Fail("จำนวนวัน (days) ต้องอยู่ระหว่าง 1-7");
+        if (!string.IsNullOrWhiteSpace(from) && !DateTime.TryParseExact(from.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) return Fail("วันที่ไม่ถูกต้อง (yyyy-MM-dd)");
+        if (day.Year < 2000 || day.Year > 2100) return Fail("วันที่ไม่ถูกต้อง (yyyy-MM-dd)");
+        try { return Ok(_svc.Board(day, Me?.CanAssignKanban == true, Regex.IsMatch(type ?? "", "^[A-Za-z_]{1,20}$") ? type.ToUpperInvariant() : null, days)); }
         catch (Exception ex) { return Fail(ex, "โหลด KANBAN BOARD ไม่สำเร็จ"); }
     }
 
