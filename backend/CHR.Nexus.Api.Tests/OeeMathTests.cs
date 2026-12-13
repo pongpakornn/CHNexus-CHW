@@ -88,10 +88,47 @@ public class OeeMathTests
     }
 
     [Fact]
+    public void Why_not_producing_names_the_stop_or_no_input()
+    {
+        Assert.Null(OeeMath.WhyCode("RUN", 1));
+        Assert.Equal(1, OeeMath.WhyCode("STOP", 1));      // M/C BREAK DOWN just recorded
+        Assert.Equal(15, OeeMath.WhyCode("IDLE", 15));    // PLAN DOWNTIME
+        Assert.Equal(16, OeeMath.WhyCode("STOP", 0));     // a RUN row closed, the stop is not recorded yet -> NO INPUT
+        Assert.Null(OeeMath.WhyCode("IDLE", null));       // nothing known
+    }
+
+    [Fact]
     public void T13_and_next_shift_T1_collide_and_keep_the_larger_count()
     {
         Assert.Equal((158, 60), OeeMath.MergeSlot(null, 158, 60));
         Assert.Equal((158, 60), OeeMath.MergeSlot((158, 60), 0, 0));   // T13 of the day row read after T1 of the night row
         Assert.Equal((158, 60), OeeMath.MergeSlot((0, 0), 158, 60));
+    }
+    [Fact]
+    public void Open_state_counts_up_to_now_in_the_current_shift()
+    {
+        var f = new DateTime(2026, 12, 13, 20, 0, 0); var t = f.AddHours(12); var now = f.AddHours(2).AddMinutes(41);
+        var lastEnd = f.AddHours(2).AddMinutes(39).AddSeconds(11);   // Press 2 Zone M: NO INPUT row closed 22:39:11, running since
+        Assert.Equal((lastEnd, now, 0), OeeMath.OpenSegment("RUN", lastEnd, 16, f, t, now));
+        Assert.Equal((lastEnd, now, 1), OeeMath.OpenSegment("STOP", lastEnd, 1, f, t, now));     // stop still open
+        Assert.Equal((lastEnd, now, 16), OeeMath.OpenSegment("STOP", lastEnd, 0, f, t, now));    // after a RUN row -> NO INPUT
+        Assert.Equal((f, now, 0), OeeMath.OpenSegment("RUN", f.AddHours(-3), 16, f, t, now));    // last row in the previous shift -> from shift start
+        Assert.Null(OeeMath.OpenSegment("IDLE", lastEnd, 15, f, t, now));
+        Assert.Null(OeeMath.OpenSegment("RUN", lastEnd, 0, f, t, t.AddHours(1)));                // past shift: rows are complete
+        Assert.Null(OeeMath.OpenSegment("STOP", null, null, f, t, now));                         // nothing known
+    }
+
+    [Fact]
+    public void Performance_uses_run_time_up_to_the_latest_pcs_only()
+    {
+        var f = new DateTime(2026, 12, 13, 20, 0, 0); var pcsAt = f.AddHours(2);
+        var rows = new[] { (f, f.AddHours(1), 0), (f.AddHours(1), f.AddHours(1.5), 1), (f.AddHours(1.5), f.AddHours(2.5), 0) };
+        Assert.Equal(5400, OeeMath.RunUntil(rows, f, pcsAt));     // 1 h + 0.5 h RUN before 22:00, the 0.5 h after waits for its pieces
+        Assert.Equal(0, OeeMath.RunUntil(rows, f, null));
+        // A grows with the open RUN (2 h of 2.5 h) while P stays 141 pcs x 20 s / 1.5 h
+        var k = OeeMath.Calc(7200, 9000, 141 * 20, 141, 0, 5400);
+        Assert.Equal(0.8, k.A);
+        Assert.Equal(0.5222, k.P);
+        Assert.Null(OeeMath.Calc(600, 600, 0, 0, 0, 0).P);         // first hour, no pieces reported yet -> unknown, not 0
     }
 }

@@ -19,3 +19,31 @@
   .oee-drawer, .oee-scrim, .oee-bar { transition: none; }
   .oee-ring-pulse { animation: none; }
 }
+/* soft one-shot glow on the current hour when its value changes */
+.oee-glow { opacity: 0; animation: oee-glow 0.9s var(--ease-drop) 1 both; }
+@keyframes oee-glow { from { opacity: 0.18; } to { opacity: 0; } }
+.oee-arc { transition: stroke-dashoffset 0.45s var(--ease-drop); }
+@media (prefers-reduced-motion: reduce) { .oee-glow { animation: none; } .oee-arc { transition: none; } }
+/* strip that wipes in left -> right when its card scrolls into view (clip-path only) */
+.oee-wipe { clip-path: inset(0 100% 0 0 round 8px); transition: clip-path 1.2s var(--ease-drop) var(--d, 0ms); }
+[data-in] .oee-wipe { clip-path: inset(0 0 0 0 round 8px); }
+[data-done] .oee-wipe { transition-delay: 0ms; }
+/* column box whose height follows live data (inner .si-col grows from 0 on entrance) */
+.oee-h { transition: height 0.7s var(--ease-drop); }
+@media (prefers-reduced-motion: reduce) { .oee-wipe { clip-path: none; transition: none; } .oee-h { transition: none; } }
+/* LIVE UPDATE: the element whose value just changed gets an indigo tint + ring that fades out (pseudo-element opacity only) */
+.oee-flash { animation: oee-ink 1.6s var(--ease-drop) 1 both; }
+.oee-flash::after {
+  content: ""; position: absolute; inset: -3px -6px; border-radius: 10px; pointer-events: none; z-index: 1;
+  background: rgb(99 102 241 / 0.14); box-shadow: 0 0 0 1.5px rgb(99 102 241 / 0.6), 0 0 16px rgb(99 102 241 / 0.38);
+  animation: oee-flash 1.6s var(--ease-drop) 1 both;
+}
+.oee-flash-fill { position: relative; }
+@keyframes oee-flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes oee-ink { 0% { color: #4f46e5; } 60% { color: #4f46e5; } 100% { color: inherit; } }
+@media (prefers-reduced-motion: reduce) { .oee-flash { animation: none; } .oee-flash::after { animation: oee-flash 1.6s linear 1 both; box-shadow: none; } }
+
+.oee-flash:where(:not(.absolute, .fixed)) { position: relative; }
+
+/* layering: a card being hovered / focused paints above its neighbours so tooltips and popups are never covered by a later card's own stacking context */
+.oee-up:is(:hover, :focus-within) { position: relative; z-index: 20; }
