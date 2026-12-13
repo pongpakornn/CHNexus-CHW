@@ -1,0 +1,110 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using CHR.Nexus.Api.Web;
+using Microsoft.AspNetCore.Mvc;
+using Nexus.Services;
+
+namespace CHR.Nexus.Api.Controllers;
+
+// OEE - Real Time (PLAN-oee-realtime.md slice 2, read-only) - right: CanViewOee (OeeView), enforced on every action · data: CHR-OEE (ConnectionStrings:OeeDest), SELECT only
+//   GET api/oee/live                                         : every machine now (state, job, current-shift A/P/Q/OEE, hourly) · cached 1 s
+//   GET api/oee/machine/{key}?date=yyyy-MM-dd&shift=1|2      : one machine, one shift (default = current)
+//   GET api/oee/group/{group}?date=&shift=                   : machines of a group (1 PRESS 1 · 2 PRESS 2 / PIPE · 3 ASSY) + timelines, default current shift
+//   GET api/oee/dashboard?from=&to=&group=&machine=          : production days (08:00 .. 08:00), max 93 days · cached 5 s (past ranges 60 s)
+//   GET api/oee/drill?kind=ng|ok|loss&key=&from=&to=         : detail rows, max 500
+[Route("api/oee")]
+public sealed class OeeController : AppController
+{
+    private static readonly Regex MachineKey = new(@"^\d{1,2}-\d{1,2}$", RegexOptions.Compiled);
+
+    private IActionResult Guard(out OeeAnalyticsService svc)
+    {
+        svc = null;
+        if (Me?.CanViewOee != true) return Deny();
+        var cs = HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetConnectionString("OeeDest");
+        if (string.IsNullOrWhiteSpace(cs)) return Fail("ยังไม่ได้ตั้งค่าฐานข้อมูล OEE (ConnectionStrings:OeeDest) กรุณาติดต่อ Admin");
+        svc = new OeeAnalyticsService(cs);
+        return null;
+    }
+
+    private static bool TryDay(string s, out DateTime d) =>
+        DateTime.TryParseExact(s?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
+
+    // date + shift together, or neither (= current shift)
+    private IActionResult Shift(string date, string shift, out DateTime? day, out int? sh)
+    {
+        day = null; sh = null;
+        bool noDate = string.IsNullOrWhiteSpace(date), noShift = string.IsNullOrWhiteSpace(shift) || shift.Trim().Equals("current", StringComparison.OrdinalIgnoreCase);
+        if (noDate && noShift) return null;
+        if (!TryDay(noDate ? DateTime.Today.ToString("yyyy-MM-dd") : date, out var d)) return Fail("วันที่ไม่ถูกต้อง (yyyy-MM-dd)");
+        if (noShift || shift.Trim() is not ("1" or "2")) return Fail("กะไม่ถูกต้อง (1 = กลางวัน, 2 = กลางคืน)");
+        day = d; sh = shift.Trim() == "1" ? 1 : 2;
+        return null;
+    }
+
+    private IActionResult Range(string from, string to, out DateTime f, out DateTime t)
+    {
+        t = DateTime.Today;
+        if (!TryDay(from, out f)) return Fail("วันที่เริ่มไม่ถูกต้อง (yyyy-MM-dd)");
+        if (!string.IsNullOrWhiteSpace(to) && !TryDay(to, out t)) return Fail("วันที่สิ้นสุดไม่ถูกต้อง (yyyy-MM-dd)");
+        if (string.IsNullOrWhiteSpace(to)) t = f;
+        if (t < f) return Fail("วันที่สิ้นสุดต้องไม่น้อยกว่าวันที่เริ่ม");
+        if ((t - f).TotalDays + 1 > OeeAnalyticsService.MaxDays) return Fail($"เลือกช่วงวันที่ได้ไม่เกิน {OeeAnalyticsService.MaxDays} วัน");
+        return null;
+    }
+
+    [HttpGet("live")]
+    public IActionResult Live()
+    {
+        if (Guard(out var svc) is { } g) return g;
+        try { return Ok(svc.Live()); }
+        catch (Exception ex) { return Fail(ex, "โหลดสถานะเครื่องจักร OEE ไม่สำเร็จ"); }
+    }
+
+    [HttpGet("machine/{key}")]
+    public IActionResult Machine(string key, [FromQuery] string date, [FromQuery] string shift)
+    {
+        if (Guard(out var svc) is { } g) return g;
+        if (string.IsNullOrWhiteSpace(key) || !MachineKey.IsMatch(key)) return Fail("รหัสเครื่องไม่ถูกต้อง");
+        if (Shift(date, shift, out var d, out var sh) is { } bad) return bad;
+        try { return svc.Machine(key, d, sh) is { } r ? Ok(r) : NotFound(new { message = $"ไม่พบเครื่อง {key}" }); }
+        catch (Exception ex) { return Fail(ex, "โหลดข้อมูลเครื่องไม่สำเร็จ"); }
+    }
+
+    [HttpGet("group/{group:int}")]
+    public IActionResult Group(int group, [FromQuery] string date, [FromQuery] string shift)
+    {
+        if (Guard(out var svc) is { } g) return g;
+        if (!OeeAnalyticsService.Groups.ContainsKey(group)) return Fail("กลุ่มเครื่องไม่ถูกต้อง");
+        if (Shift(date, shift, out var d, out var sh) is { } bad) return bad;
+        try { return Ok(svc.Group(group, d, sh)); }
+        catch (Exception ex) { return Fail(ex, "โหลดข้อมูลกลุ่มเครื่องไม่สำเร็จ"); }
+    }
+
+    [HttpGet("dashboard")]
+    public IActionResult Dashboard([FromQuery] string from, [FromQuery] string to, [FromQuery] int? group, [FromQuery] string machine)
+    {
+        if (Guard(out var svc) is { } g) return g;
+        if (string.IsNullOrWhiteSpace(from)) from = DateTime.Today.ToString("yyyy-MM-dd");
+        if (Range(from, to, out var f, out var t) is { } bad) return bad;
+        if (group != null && !OeeAnalyticsService.Groups.ContainsKey(group.Value)) return Fail("กลุ่มเครื่องไม่ถูกต้อง");
+        machine = string.IsNullOrWhiteSpace(machine) ? null : machine.Trim();
+        if (machine != null && !MachineKey.IsMatch(machine)) return Fail("รหัสเครื่องไม่ถูกต้อง");
+        try { return Ok(svc.Dashboard(f, t, group, machine)); }
+        catch (Exception ex) { return Fail(ex, "โหลด DASHBOARD OEE ไม่สำเร็จ"); }
+    }
+
+    [HttpGet("drill")]
+    public IActionResult Drill([FromQuery] string kind, [FromQuery] string key, [FromQuery] string from, [FromQuery] string to)
+    {
+        if (Guard(out var svc) is { } g) return g;
+        kind = kind?.Trim().ToLowerInvariant();
+        if (kind is not ("ng" or "ok" or "loss")) return Fail("ประเภทไม่ถูกต้อง (ng / ok / loss)");
+        key = string.IsNullOrWhiteSpace(key) ? null : key.Trim();
+        if (key?.Length > 50) return Fail("KEY ไม่ถูกต้อง");   // key is part of the cache key: keep it bounded
+        if (string.IsNullOrWhiteSpace(from)) from = DateTime.Today.ToString("yyyy-MM-dd");
+        if (Range(from, to, out var f, out var t) is { } bad) return bad;
+        try { return Ok(svc.Drill(kind, key, f, t)); }
+        catch (Exception ex) { return Fail(ex, "โหลดรายละเอียดไม่สำเร็จ"); }
+    }
+}

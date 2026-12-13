@@ -1,0 +1,81 @@
+using Nexus.Services;
+using Xunit;
+
+namespace CHR.Nexus.Api.Tests;
+
+// PLAN-oee-realtime slice 2: our own A / P / Q / OEE (never FiSMaC's), window clipping, shifts, colours, Thai decode, improve ranking
+public class OeeMathTests
+{
+    [Fact]
+    public void Calc_multiplies_a_p_q()
+    {
+        // run 6 h of 8 h planned · 900 pcs x 20 s = 5 h ideal · 45 NG
+        var k = OeeMath.Calc(6 * 3600, 8 * 3600, 900 * 20, 900, 45);
+        Assert.Equal(0.75, k.A);
+        Assert.Equal(0.8333, k.P);
+        Assert.Equal(0.95, k.Q);
+        Assert.Equal(0.5938, k.Oee);
+        Assert.False(k.CtWarn);
+    }
+
+    [Fact]
+    public void Calc_caps_performance_and_flags_a_wrong_ct()
+    {
+        var k = OeeMath.Calc(3600, 3600, 3 * 3600, 100, 0);
+        Assert.Equal(OeeMath.PerfCap, k.P);
+        Assert.True(k.CtWarn);
+    }
+
+    [Fact]
+    public void Calc_handles_no_data_no_run_and_unknown_ct()
+    {
+        var none = OeeMath.Calc(0, 0, 0, 0, 0);
+        Assert.Null(none.A); Assert.Null(none.P); Assert.Null(none.Q); Assert.Null(none.Oee);
+        Assert.Equal(0, OeeMath.Calc(0, 3600, 0, 0, 0).Oee);            // planned but never ran = 0 %, not unknown
+        Assert.Equal(0, OeeMath.Calc(3600, 3600, 0, 0, 0).P);           // ran, made nothing
+        Assert.Null(OeeMath.Calc(3600, 3600, null, 50, 0).Oee);         // pieces without any CT
+    }
+
+    [Fact]
+    public void Overlap_clips_rows_to_the_window()
+    {
+        var f = new DateTime(2026, 12, 13, 8, 0, 0); var t = f.AddHours(12);
+        Assert.Equal(600, OeeMath.Overlap(f.AddMinutes(-30), f.AddMinutes(10), f, t));
+        Assert.Equal(0, OeeMath.Overlap(t, t.AddHours(1), f, t));
+        Assert.Equal(0, OeeMath.Overlap(f.AddHours(2), f.AddHours(1), f, t));   // negative rows exist in status_data
+    }
+
+    [Fact]
+    public void Night_shift_crosses_midnight()
+    {
+        var d = new DateTime(2026, 12, 13);
+        Assert.Equal((d.AddHours(20), d.AddHours(32)), OeeMath.ShiftWindow(d, 2));
+        Assert.Equal((d.AddDays(-1), 2), OeeMath.ShiftOf(d.AddHours(3)));
+        Assert.Equal((d, 1), OeeMath.ShiftOf(d.AddHours(8)));
+        Assert.Equal((d, 2), OeeMath.ShiftOf(d.AddHours(20)));
+        Assert.Equal(d.AddDays(-1), OeeMath.ProdDay(d.AddHours(7)));
+    }
+
+    [Fact]
+    public void Bgr_colour_becomes_rgb_hex()
+    {
+        Assert.Equal("#FF0000", OeeMath.BgrHex(255));          // M/C BREAK DOWN
+        Assert.Equal("#00FF80", OeeMath.BgrHex(8453888));      // Run
+        Assert.Equal("#FFFF00", OeeMath.BgrHex(65535));        // SET UP
+    }
+
+    [Fact]
+    public void Thai_mojibake_is_decoded_and_unicode_passes()
+    {
+        Assert.Equal("ทดสอบ", OeeMath.FixThai("·´ÊÍº"));
+        Assert.Equal("ทดสอบ", OeeMath.FixThai("ทดสอบ"));
+        Assert.Equal("RUN", OeeMath.FixThai(" RUN "));
+    }
+
+    [Fact]
+    public void Improve_ranks_big_machines_with_bad_oee_first()
+    {
+        Assert.True(OeeMath.LostHours(10 * 3600, 0.5) > OeeMath.LostHours(2 * 3600, 0.1));
+        Assert.Equal("เสียเวลา SET UP 3.2 ชม. · NG 4.1%", OeeMath.Reason("SET UP", 11520, 4.1));
+    }
+}
