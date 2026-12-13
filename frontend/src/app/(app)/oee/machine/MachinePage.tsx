@@ -90,9 +90,9 @@ function Inner() {
               <Reveal i={0} className="oee-up lg:col-span-12"><Hero lm={isCur ? lm : null} d={d} stale={stale} /></Reveal>
               {isCur && lm && <Reveal i={1} className="oee-up lg:col-span-12"><StopPanel lm={lm} /></Reveal>}
               <Reveal i={1} className="oee-up lg:col-span-12"><OutputPanel d={d} isCur={isCur} fis={isCur ? lm?.fis ?? null : null} /></Reveal>
+              <Reveal i={1} className="oee-up lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} hourly={hourly} from={win.from} to={win.to} showNow={isCur} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-5"><JobCard wo={d.wo ?? null} job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} shiftPcs={d.jobs?.find((j) => j.order === d.wo?.order)?.pcs ?? null} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-7"><HourlyPanel hourly={hourly} breaks={d.breaks ?? []} isCur={isCur} /></Reveal>
-              <Reveal i={0} className="oee-up lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} from={win.from} to={win.to} showNow={isCur} /></Reveal>
               <Reveal i={0} className="oee-up lg:col-span-5"><StatePanel d={d} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-7"><NgPanel ng={d.ng ?? []} /></Reveal>
               <Reveal i={0} className="oee-up lg:col-span-12"><JobsPanel jobs={d.jobs ?? []} /></Reveal>
@@ -285,10 +285,27 @@ const HourlyPanel = memo(function HourlyPanel({ hourly, breaks, isCur }: { hourl
   );
 });
 
-const TimelinePanel = memo(function TimelinePanel({ segs, from, to, showNow }: { segs: MachineRes["timeline"]; from: number; to: number; showNow: boolean }) {
+// HOURLY + TIMELINE: same strip as the bottom of the FiSMaC Machine Result screen - R.PLAN / ACTUAL per hour (running hour counts up live) over the state timeline
+const TimelinePanel = memo(function TimelinePanel({ segs, hourly, from, to, showNow }: { segs: MachineRes["timeline"]; hourly: MachineRes["hourly"]; from: number; to: number; showNow: boolean }) {
+  const srv = useServerNow();
   const rows = segs.map((s) => [hhmm(s.from), hhmm(s.to), stopOf(s.code).name, hms((Date.parse(s.to) - Date.parse(s.from)) / 1000)]);
   return (
-    <Panel icon={IC} title="SHIFT TIMELINE" subtitle="สถานะเครื่องตลอดกะ (ไฮไลต์ตามสาเหตุ) · เส้นดำ = ตอนนี้" bodyClass="grid gap-3 p-4" table={tbl(["FROM", "TO", "STATE", "TIME"], rows)}>
+    <Panel icon={IC} title="HOURLY · SHIFT TIMELINE" subtitle={`R.PLAN / ACTUAL รายชั่วโมงแบบ FiSMaC${showNow ? " · ชั่วโมงปัจจุบันขยับสด" : ""} · แถบล่าง = สถานะเครื่องตลอดกะ · เส้นดำ = ตอนนี้`} bodyClass="grid gap-3 p-4" table={tbl(["FROM", "TO", "STATE", "TIME"], rows)}>
+      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 xl:grid-cols-12">
+        {hourly.map((h) => {
+          const end = Date.parse(h.end), start = end - 3600000;
+          const live = showNow && srv != null && srv >= start && srv < end;
+          const future = showNow && srv != null && srv < start;
+          const c = future ? "var(--ink-soft)" : live ? "#d97706" : h.actual >= h.plan ? SERIES.q : "var(--danger)";
+          return (
+            <div key={h.end} className={`rounded-xl px-2 py-1.5 text-center ${live ? "bg-amber-50 ring-2 ring-amber-400" : "bg-surface-2"} ${future ? "opacity-50" : ""}`}>
+              <div className="text-[10px] font-extrabold tabular-nums text-ink-soft">{hourLabel(h.end)}:00-{h.end.slice(11, 13)}:00{live && <span className="ml-1 text-amber-600">● LIVE</span>}</div>
+              <div className="text-[10px] font-bold text-ink-soft">R.PLAN <b className="text-sm tabular-nums text-[#0284c7]">{nf(h.plan)}</b></div>
+              <div className="text-[10px] font-bold text-ink-soft">ACTUAL <b className="text-base tabular-nums" style={{ color: c }}>{nf(h.actual)}</b></div>
+            </div>
+          );
+        })}
+      </div>
       <Timeline segs={segs} from={from} to={to} showNow={showNow} />
       <StopLegend codes={segs.map((s) => s.code)} />
     </Panel>
