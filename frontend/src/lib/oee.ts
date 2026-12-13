@@ -24,7 +24,9 @@ export type MachineRes = {
   timeline: { from: string; to: string; code: number }[];
   hourly: Hourly[];
   breaks?: { from: string; to: string }[]; // break schedule of this shift
-  jobs: { order: string; partNo: string; partName: string; ct: number; target: number; actual: number; ng: number; start: string; end: string | null }[];
+  // W/O running at the end of the shift / now: FiSMaC first, missing fields from the ERP W/O (target, part name) and our first status row (start)
+  wo?: { order: string; partNo: string | null; partName: string | null; erpCode: string | null; start: string | null; startBy: "FISMAC" | "OEE" | null; end: string | null; target: number | null; targetBy: "FISMAC" | "ERP" | null; ng: number | null; planEnd: string | null; erpStatus: string | null; erpClosed: string | null } | null;
+  jobs: { order: string; partNo: string; partName: string; ct: number; target: number; actual: number; ng: number; start: string; end: string | null; pcs?: number; ngShift?: number }[];
   ng: { code: number; name: string; qty: number }[];
 };
 export type Improve = { level: "group" | "machine" | "job"; key: string; name: string; score: number; oee: number; topLoss: { code: number; name: string; sec: number } | null; ngPct: number; reason: string };

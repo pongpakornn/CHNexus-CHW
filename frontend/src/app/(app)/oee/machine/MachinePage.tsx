@@ -88,7 +88,8 @@ function Inner() {
           <div className={`grid gap-4 transition-opacity duration-300 ${det.busy ? "opacity-60" : ""}`}>
             <div className="grid items-start gap-4 lg:grid-cols-12">
               <Reveal i={0} className="oee-up lg:col-span-12"><Hero lm={isCur ? lm : null} d={d} stale={stale} /></Reveal>
-              <Reveal i={1} className="oee-up lg:col-span-5"><JobCard job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} /></Reveal>
+              <Reveal i={1} className="oee-up lg:col-span-12"><OutputPanel d={d} isCur={isCur} /></Reveal>
+              <Reveal i={1} className="oee-up lg:col-span-5"><JobCard wo={d.wo ?? null} job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} shiftPcs={d.jobs?.find((j) => j.order === d.wo?.order)?.pcs ?? null} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-7"><HourlyPanel hourly={hourly} breaks={d.breaks ?? []} isCur={isCur} /></Reveal>
               <Reveal i={0} className="oee-up lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} from={win.from} to={win.to} showNow={isCur} /></Reveal>
               <Reveal i={0} className="oee-up lg:col-span-5"><StatePanel d={d} /></Reveal>
@@ -142,34 +143,79 @@ const Kv = ({ k, v, c }: { k: string; v: React.ReactNode; c?: string }) => (
   </div>
 );
 
-const JobCard = memo(function JobCard({ job, operator, past }: { job: Job | null; operator: string | null; past: boolean }) {
-  const known = job?.target != null && job.actual != null;
-  const diff = known ? job.actual! - job.target! : 0;
+const dmy = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : "-");
+const tms = (iso: string | null | undefined) => (iso ? iso.slice(11, 19) : "-");
+const Tag = ({ t }: { t: string | null | undefined }) => (t ? <span className="ml-1 rounded bg-surface px-1 py-px text-[9px] font-extrabold text-ink-soft">{t}</span> : null);
+
+// WORK ORDER: what is being made now (FiSMaC screen "Job Order" block). wo = details (FiSMaC / ERP / OEE), job = live figures (current shift only)
+const JobCard = memo(function JobCard({ wo, job, operator, past, shiftPcs }: { wo: MachineRes["wo"]; job: Job | null; operator: string | null; past: boolean; shiftPcs: number | null }) {
+  const target = job?.target ?? wo?.target ?? null;
+  const actual = job?.actual ?? null;
+  const known = target != null && actual != null;
+  const diff = known ? actual - target : 0;
+  const ct = job?.ct;
   return (
-    <Panel icon={IC} title="CURRENT JOB" subtitle={job ? `W/O ${job.order}` : undefined}>
-      {!job ? (
-        <div className="grid min-h-32 place-items-center text-sm font-semibold text-ink-soft">{past ? "ดูงานของกะนี้ได้ที่ตารางงานด้านล่าง" : "ไม่มีงานที่กำลังผลิต"}</div>
+    <Panel icon={IC} title="WORK ORDER" subtitle={wo ? wo.order : undefined}>
+      {!wo ? (
+        <div className="grid min-h-32 place-items-center text-sm font-semibold text-ink-soft">{past ? "ไม่มีงานในกะนี้" : "ไม่มีงานที่กำลังผลิต"}</div>
       ) : (
-        <div className="grid gap-3">
-          <div><div className="text-sm font-extrabold text-ink">{job.partNo}</div><div className="text-xs font-semibold text-ink-soft">{job.partName}</div></div>
-          <div className="grid grid-cols-2 gap-2"><Kv k="CT (SEC)" v={job.ct} /><Kv k="OPERATOR" v={operator || "-"} /></div>
-          <div className="grid grid-cols-3 gap-2">
-            <Kv k="TARGET" v={job.target != null ? <Count value={job.target} /> : "-"} /><Kv k="ACTUAL" v={job.actual != null ? <Count value={job.actual} /> : "-"} />
-            <Kv k="DIFF" v={known ? <Count value={diff} fmt="signed" /> : "-"} c={known ? (diff >= 0 ? "#0ea5e9" : "var(--danger)") : undefined} />
+        <div className="grid gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Kv k="WORK ORDER" v={<span className="text-sm">{wo.order}</span>} />
+            <Kv k="PART NO." v={<span className="text-sm">{wo.partNo || wo.erpCode || "-"}</span>} />
           </div>
-          {known ? (
+          <Kv k="PART NAME" v={<span className="text-sm">{wo.partName || "-"}</span>} />
+          <div className="grid grid-cols-3 gap-2">
+            <Kv k="START DATE" v={<span className="text-sm">{dmy(wo.start)}</span>} />
+            <Kv k="START TIME" v={<span className="text-sm">{tms(wo.start)}</span>} />
+            <Kv k="END" v={<span className="text-sm">{wo.end ? `${dmy(wo.end)} ${tms(wo.end).slice(0, 5)}` : past ? "-" : "กำลังผลิต"}</span>} c={wo.end ? undefined : "#0ea5e9"} />
+          </div>
+          <div className="grid grid-cols-2 gap-2"><Kv k="CYCLE TIME (SEC)" v={ct ?? "-"} /><Kv k="OPERATOR" v={operator || "-"} /></div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Kv k="TARGET" v={target != null ? <><Count value={target} /><Tag t={job?.target != null ? null : wo.targetBy} /></> : "-"} />
+            <Kv k="ACTUAL" v={actual != null ? <Count value={actual} /> : "-"} />
+            <Kv k="DIFF" v={known ? <Count value={diff} fmt="signed" /> : "-"} c={known ? (diff >= 0 ? "#0ea5e9" : "var(--danger)") : undefined} />
+            <Kv k="FG NG" v={wo.ng != null ? <Count value={wo.ng} /> : "-"} c={wo.ng ? "var(--danger)" : undefined} />
+          </div>
+          {known && ct ? (
             <>
-              <Bar v={job.target ? job.actual! / job.target : 0} color={diff >= 0 ? "#0ea5e9" : "var(--accent)"} h={8} />
-              <div className="text-xs font-bold text-ink-soft">REMAIN {job.actual! >= job.target! ? "0:00" : hm((job.target! - job.actual!) * job.ct)} ชม:นาที</div>
+              <Bar v={target ? actual / target : 0} color={diff >= 0 ? "#0ea5e9" : "var(--accent)"} h={8} />
+              <div className="text-xs font-bold text-ink-soft">REMAIN {actual >= target ? "0:00" : hm((target - actual) * ct)} ชม:นาที</div>
             </>
-          ) : (
-            <div className="text-xs font-semibold text-ink-soft">
-              FiSMaC ไม่ได้บันทึก TARGET / ACTUAL ของงานนี้ลงฐานข้อมูล (ดูยอดสะสมทั้งงานได้ที่หน้าจอ FiSMaC)
-              {job.counted != null && <> · ระบบนับได้ <b className="text-ink">{nf(job.counted)}</b> ชิ้น{job.countedFrom ? ` ตั้งแต่ ${job.countedFrom.slice(0, 10)}` : ""} (ข้อมูลย้อนหลังสูงสุด 62 วัน)</>}
-            </div>
-          )}
+          ) : null}
+          <div className="text-[11px] font-semibold leading-relaxed text-ink-soft">
+            {wo.startBy === "OEE" && "START = เวลาแรกที่ระบบเห็นงานนี้บนเครื่อง (FiSMaC ไม่ได้บันทึกเวลาเริ่มจริง) · "}
+            {wo.targetBy === "ERP" && job?.target == null && "TARGET = จำนวนสั่งผลิตของ Work Order ใน ERP · "}
+            {actual == null && <>ACTUAL สะสมทั้งงาน FiSMaC ไม่ได้บันทึกลงฐานข้อมูล{job?.counted != null && <> · ระบบนับได้ <b className="text-ink">{nf(job.counted)}</b> ชิ้น{job.countedFrom ? ` ตั้งแต่ ${dmy(job.countedFrom)}` : ""}</>}{shiftPcs != null && <> · กะนี้ <b className="text-ink">{nf(shiftPcs)}</b> ชิ้น</>}</>}
+          </div>
         </div>
       )}
+    </Panel>
+  );
+});
+
+// SHIFT OUTPUT: plan vs real output of the shift + how long / how often the machine stopped (FiSMaC "Total Stop", "Realtime Plan")
+const OutputPanel = memo(function OutputPanel({ d, isCur }: { d: MachineRes; isCur: boolean }) {
+  const srv = useServerNow();
+  const hourly = d.hourly ?? [];
+  const plan = hourly.reduce((a, h) => a + (h.plan || 0), 0);
+  const planNow = isCur && srv ? hourly.filter((h) => Date.parse(h.end) - 3600000 < srv).reduce((a, h) => a + (h.plan || 0), 0) : plan;
+  const diff = d.kpi.pcs - planNow;
+  const stops = (d.timeline ?? []).filter((s) => s.code !== 0);
+  const stopSec = stops.reduce((a, s) => a + (Date.parse(s.to) - Date.parse(s.from)) / 1000, 0);
+  const tiles: [string, React.ReactNode, string?][] = [
+    ["PLAN ทั้งกะ", <Count key="p" value={plan} />],
+    [isCur ? "PLAN ถึงตอนนี้" : "PLAN", <Count key="pn" value={planNow} />],
+    ["ACTUAL", <Count key="a" value={d.kpi.pcs} />, "#2563eb"],
+    ["DIFF", <Count key="d" value={diff} fmt="signed" />, diff >= 0 ? "#0ea5e9" : "var(--danger)"],
+    ["OK", <Count key="o" value={d.kpi.ok} />, SERIES.q],
+    ["FG NG", <Count key="n" value={d.kpi.ng} />, d.kpi.ng ? "var(--danger)" : undefined],
+    ["STOP TIME", hms(stopSec), "var(--danger)"],
+    ["STOP (ครั้ง)", <Count key="s" value={stops.length} />],
+  ];
+  return (
+    <Panel icon={IC} title="SHIFT OUTPUT" subtitle={`ยอดผลิตจริงของกะ ${isCur ? "(ถึงตอนนี้)" : ""} · DIFF = ACTUAL - PLAN${isCur ? " ถึงชั่วโมงปัจจุบัน" : ""}`}>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">{tiles.map(([k, v, c]) => <Kv key={k} k={k} v={v} c={c} />)}</div>
     </Panel>
   );
 });
@@ -246,7 +292,7 @@ const JobsPanel = memo(function JobsPanel({ jobs }: { jobs: MachineRes["jobs"] }
         <>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[640px] border-collapse text-sm tabular-nums">
-              <thead><tr>{["W/O", "PART", "CT", "TARGET", "ACTUAL", "NG", "START", "END"].map((h, i) => <th key={h} className={`${TH} ${i > 1 && i < 6 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
+              <thead><tr>{["WORK ORDER", "PART", "CT", "TARGET", "ACTUAL", "NG", "START", "END"].map((h, i) => <th key={h} className={`${TH} ${i > 1 && i < 6 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
               <tbody>
                 {jobs.map((j, i) => (
                   <tr key={`${j.order}-${i}`} className="border-b border-line/50 hover:bg-[#e8f0ff]">

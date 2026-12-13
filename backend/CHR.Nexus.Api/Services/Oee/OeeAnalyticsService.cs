@@ -650,6 +650,7 @@ public sealed partial class OeeAnalyticsService
                 timeline = Timeline(rows, from, to),
                 hourly = Hourly(w, key, brk),
                 breaks = brk.Select(b => new { from = Iso(b.S), to = Iso(b.E) }),   // break schedule of this shift (FiSMaC bk_data)
+                wo = WoDetail(dim, m, rows.LastOrDefault(r => !string.IsNullOrEmpty(r.Job))?.Job ?? (live != null ? dim.Current.GetValueOrDefault(key)?.Job.Order : null)),   // W/O running at the end of the shift / now
                 jobs,
                 ng = ngRows.GroupBy(n => n.Code ?? "").Select(g => new { code = g.Key, name = dim.NgNames.GetValueOrDefault(g.Key) ?? g.Key, qty = g.Sum(n => n.Qty) }).OrderByDescending(x => x.qty)
             };
