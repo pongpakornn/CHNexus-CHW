@@ -5,7 +5,7 @@ import { memo, useEffect, useId, useMemo, useRef, useState, type RefObject } fro
 import { Spark, type KpiTone } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { Reveal, useSeen } from "@/components/motion/Reveal";
 import { EASE } from "@/lib/motion";
-import { hm, nf } from "@/lib/oee";
+import { hm, lampOf, nf } from "@/lib/oee";
 
 // number formats (module-level so a Count effect does not restart on every render)
 export const FMT = {
@@ -121,8 +121,10 @@ export function KpiTile({ label, value = 0, fmt = "n", text, total, totalLabel =
 // ---------- palette: meaning colors only (good / warn / bad) + house blue / violet for neutral series
 export const GOOD = "#0ea5e9", WARN = "#f59e0b", BAD = "#ef5b6b"; // soft sky / amber / rose (นนท์ 2026-12-13: no dark green)
 export const SERIES = { oee: "#1d4ed8", a: "#2563eb", p: "#8b5cf6", q: "#0e9aa7", plan: "#c7d2fe" } as const;
-/** OEE / A / P tone: >= 85 good, 60-85 warn, < 60 bad */
-export const toneColor = (frac: number | null | undefined) => { const v = (frac ?? 0) * 100; return v >= 85 ? GOOD : v >= 60 ? WARN : BAD; };
+/** OEE / A / P / Q lamp (PLAN STATUS traffic light, thresholds 92 / 70): green / yellow / red fill */
+export const toneColor = (frac: number | null | undefined) => lampOf(frac).fill;
+/** same lamp as a text-safe ink (yellow -> dark amber) */
+export const toneInk = (frac: number | null | undefined) => lampOf(frac).ink;
 /** NG share (fraction): <= 1% good, 1-3% warn, > 3% bad */
 export const ngColor = (frac: number | null | undefined) => { const v = (frac ?? 0) * 100; return v <= 1 ? GOOD : v <= 3 ? WARN : BAD; };
 
@@ -141,7 +143,7 @@ export function Meter({ v, color, h = 10, target, delay = 0 }: { v: number; colo
   return (
     <span ref={fl} className="relative block rounded-full" style={{ height: h, background: `color-mix(in srgb, ${color} 10%, #eef1f8)` }}>
       <span className="si-w absolute inset-y-0 left-0 block" style={{ width: `${v > 0 ? Math.max(1.5, w) : 0}%` }}>
-        <span className="si-bar block size-full rounded-full" style={{ "--d": `${delay}ms`, background: `linear-gradient(90deg, color-mix(in srgb, ${color} 55%, white), ${color})`, boxShadow: "inset 0 1px 0 rgb(255 255 255 / .45)" } as React.CSSProperties} />
+        <span className="si-bar block size-full rounded-full" style={{ "--d": `${delay}ms`, background: `linear-gradient(90deg, color-mix(in srgb, ${color} 55%, white), ${color})`, boxShadow: "inset 0 0 0 1px rgb(0 0 0 / .07), inset 0 1px 0 rgb(255 255 255 / .45)" } as React.CSSProperties} />
       </span>
       {v > 1 && <span className="absolute inset-y-0 right-0 w-[7%] rounded-r-full" style={{ backgroundImage: "repeating-linear-gradient(135deg, rgb(255 255 255 / .75) 0 2px, transparent 2px 5px)" }} title="เกิน 100%" aria-hidden />}
       {target !== undefined && <span className="absolute inset-y-0 w-[2px] bg-[#1f2350]/70" style={{ left: `${target * 100}%` }} aria-hidden />}
@@ -199,7 +201,7 @@ export const niceMax = (v: number) => {
   const n = v / p;
   return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
 };
-const TIP = "pointer-events-none z-30 rounded-xl border border-line/60 bg-surface px-3 py-2 text-xs font-bold text-ink shadow-[0_12px_30px_-12px_rgb(40_45_110/.35)]";
+const TIP = "pointer-events-none z-30 rounded-2xl border border-line/60 bg-surface px-3 py-2 text-xs font-bold text-ink shadow-[0_12px_30px_-12px_rgb(40_45_110/.35)]";
 const Dot = ({ c }: { c: string }) => <span className="inline-block size-2.5 rounded-[3px]" style={{ background: c }} />;
 export const ChartLegend = ({ items }: { items: { label: string; color: string; ghost?: boolean }[] }) => (
   <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-ink-soft">
@@ -240,8 +242,8 @@ const ColGroup = memo(function ColGroup({ i, n, label, vals, series, max, on, va
         s.ghost ? (
           <span key={k} className="oee-h pointer-events-none absolute inset-x-[6%] bottom-0 block rounded-t-md border-2 border-dashed border-b-0" style={{ height: `${(v / max) * 100}%`, borderColor: s.color }} />
         ) : (
-          <span key={k} className="oee-h relative z-[1] block w-full max-w-8 self-end" style={{ height: `${(v / max) * 100}%` }}>
-            <span className="si-col block size-full rounded-t-lg" style={{ "--d": `${i * 45 + k * 80}ms`, background: `linear-gradient(0deg, color-mix(in srgb, ${s.colors?.[i] ?? s.color} 55%, white), ${s.colors?.[i] ?? s.color})`, boxShadow: "inset 0 1px 0 rgb(255 255 255 / .45)" } as React.CSSProperties} />
+          <span key={k} className="oee-h relative z-[1] block w-full max-w-9 self-end" style={{ height: `${(v / max) * 100}%` }}>
+            <span className="si-col block size-full rounded-t-xl" style={{ "--d": `${i * 45 + k * 80}ms`, background: `linear-gradient(0deg, color-mix(in srgb, ${s.colors?.[i] ?? s.color} 45%, white), ${s.colors?.[i] ?? s.color})`, boxShadow: "inset 0 0 0 1px rgb(0 0 0 / .07), inset 0 1px 0 rgb(255 255 255 / .5)" } as React.CSSProperties} />
             {values && v > 0 && <span className="si-fade absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-extrabold tabular-nums text-ink" style={{ "--d": `${i * 45 + 500}ms` } as React.CSSProperties}>{fmt(v)}</span>}
           </span>
         ),
@@ -281,13 +283,13 @@ export const Columns = memo(function Columns({ labels, series, height = 220, onP
 
 // ---------- AREA / LINE (smooth path tweens to new data, wipes in left -> right, crosshair + tooltip)
 const smooth = (pts: [number, number][]) => pts.map(([x, y], i) => (i ? `C${((pts[i - 1][0] + x) / 2).toFixed(1)},${pts[i - 1][1].toFixed(1)} ${((pts[i - 1][0] + x) / 2).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}` : `M${x.toFixed(1)},${y.toFixed(1)}`)).join(" ");
-export const AreaChart = memo(function AreaChart({ labels, series, height = 240, empty = "ไม่มีข้อมูล", fmt = FMT.n, fmtLabel = (s: string) => s }: { labels: string[]; series: { name: string; color: string; values: number[] }[]; height?: number; empty?: string; fmt?: (v: number) => string; fmtLabel?: (s: string) => string }) {
+export const AreaChart = memo(function AreaChart({ labels, series, height = 240, empty = "ไม่มีข้อมูล", fmt = FMT.n, fmtLabel = (s: string) => s, target }: { labels: string[]; series: { name: string; color: string; values: number[] }[]; height?: number; empty?: string; fmt?: (v: number) => string; fmtLabel?: (s: string) => string; target?: number }) {
   const [hi, setHi] = useState<number | null>(null);
   const gid = useId().replace(/:/g, "");
   const reduce = useReducedMotion();
   const n = labels.length;
   const all = series.flatMap((s) => s.values);
-  const max = niceMax(Math.max(0, ...all) * 1.08);
+  const max = niceMax(Math.max(0, target ?? 0, ...all) * 1.08);
   const fl = useFlash<HTMLDivElement>(all.join("|"));
   if (!n || all.every((v) => !v)) return <NoChart text={empty} />;
   const W = 600, H = 200;
@@ -305,17 +307,22 @@ export const AreaChart = memo(function AreaChart({ labels, series, height = 240,
         <YAxis max={max} fmt={fmt} />
         <div ref={fl} className="relative min-w-0 flex-1 rounded-lg" onPointerMove={move} onPointerLeave={() => setHi(null)}>
           <Grid />
+          {target !== undefined && target <= max && (
+            <>
+              <span className="pointer-events-none absolute inset-x-0 border-t-2 border-dashed border-[#1f2350]/35" style={{ top: `${(Y(target) / H) * 100}%` }} aria-hidden />
+              <span className="pointer-events-none absolute right-1 -translate-y-full rounded bg-surface/80 px-1 text-[9.5px] font-extrabold text-[#1f2350]/70" style={{ top: `${(Y(target) / H) * 100}%` }} aria-hidden>TARGET {fmt(target)}</span>
+            </>
+          )}
           <div className="oee-wipe absolute inset-0">
             <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="size-full overflow-visible" role="img" aria-label={series.map((s) => s.name).join(", ")}>
-              <defs>{series.map((s, k) => <linearGradient key={s.name} id={`a${gid}${k}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={s.color} stopOpacity=".28" /><stop offset="1" stopColor={s.color} stopOpacity="0" /></linearGradient>)}</defs>
+              <defs>{series.map((s, k) => <linearGradient key={s.name} id={`a${gid}${k}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={s.color} stopOpacity=".32" /><stop offset="1" stopColor={s.color} stopOpacity="0" /></linearGradient>)}</defs>
               {series.map((s, k) => {
                 const pts = s.values.map((v, i) => [X(i), Y(v)] as [number, number]);
                 const line = n === 1 ? `M0,${pts[0][1]} L${W},${pts[0][1]}` : smooth(pts);
-                const dim = hi !== null && false;
                 return (
-                  <g key={s.name} opacity={dim ? 0.4 : 1}>
-                    <motion.path initial={false} animate={{ d: `${line} L${W},${H} L0,${H} Z` }} transition={reduce ? { duration: 0 } : { duration: 0.6, ease: EASE }} fill={`url(#a${gid}${k})`} />
-                    <motion.path initial={false} animate={{ d: line }} transition={reduce ? { duration: 0 } : { duration: 0.6, ease: EASE }} fill="none" stroke={s.color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                  <g key={s.name}>
+                    {(k === 0 || series.length === 1) && <motion.path initial={false} animate={{ d: `${line} L${W},${H} L0,${H} Z` }} transition={reduce ? { duration: 0 } : { duration: 0.6, ease: EASE }} fill={`url(#a${gid}${k})`} />}
+                    <motion.path initial={false} animate={{ d: line }} transition={reduce ? { duration: 0 } : { duration: 0.6, ease: EASE }} fill="none" stroke={s.color} strokeWidth={k === 0 || series.length === 1 ? 3 : 2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
                   </g>
                 );
               })}
@@ -354,10 +361,10 @@ export const Donut = memo(function Donut({ slices, title, fmt = FMT.n, onPick, e
     <div className="my-auto flex w-full flex-wrap items-center justify-center gap-x-8 gap-y-4" onPointerLeave={() => setHov(null)}>
       <div ref={fl} className="relative size-44 shrink-0 rounded-full sm:size-48">
         <svg viewBox="0 0 120 120" className="size-full overflow-visible" role="img" aria-label={`${title} ${fmt(total)}`}>
-          <circle cx={60} cy={60} r={46} fill="none" stroke="#eef1f8" strokeWidth={16} />
+          <circle cx={60} cy={60} r={46} fill="none" stroke="#eef1f8" strokeWidth={12} />
           <g transform="rotate(-90 60 60)">
             {arcs.map(({ s, len, start }, i) => (
-              <circle key={s.key} cx={60} cy={60} r={46} pathLength={100} fill="none" stroke={s.color} strokeWidth={hov === s.key ? 20 : 16} className={`si-arc ${onPick ? "cursor-pointer" : ""}`} style={{ "--len": Math.max(0.2, len - (live.length > 1 ? 0.6 : 0)), "--off": -start, "--d": `${i * 70}ms`, opacity: hov && hov !== s.key ? 0.4 : 1 } as React.CSSProperties} onPointerEnter={() => setHov(s.key)} onClick={() => onPick?.(s.key)} />
+              <circle key={s.key} cx={60} cy={60} r={46} pathLength={100} fill="none" stroke={s.color} strokeWidth={hov === s.key ? 16 : 12} className={`si-arc ${onPick ? "cursor-pointer" : ""}`} style={{ "--len": Math.max(0.2, len - (live.length > 1 ? 0.6 : 0)), "--off": -start, "--d": `${i * 70}ms`, opacity: hov && hov !== s.key ? 0.4 : 1 } as React.CSSProperties} onPointerEnter={() => setHov(s.key)} onClick={() => onPick?.(s.key)} />
             ))}
           </g>
         </svg>
