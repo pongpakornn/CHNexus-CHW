@@ -90,6 +90,7 @@ public sealed record MeDto(
             ["chemRecordAdd"] = s.CanAddChemRecord,
             ["chemRecordEdit"] = s.CanEditChemRecord,
             ["chemSetup"] = s.CanViewChemSetup,
+            ["oee"] = s.CanViewOee,
             ["layout"] = s.CanViewLayout,
             ["layoutAdd"] = s.CanAddLayout,
             ["layoutEdit"] = s.CanEditLayout,

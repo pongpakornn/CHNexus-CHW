@@ -24,6 +24,7 @@ export const GROUPS: Grp[] = [
   { key: "EDP", title: "EDP PLANNING", sub: "Dashboard · Plan Submission · EDP Planning · Plan Setting", color: "#7c3aed", icon: "/icons/ForecastOrder.png", ids: ["EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting"] },
   { key: "PP", title: "PRODUCTION PLAN", sub: "Dashboard · Capacity (M/C Actual)", color: "#0d9488", icon: "/icons/DashboardChart.png", ids: ["PpDashboard", "PpCapacity"] },
   { key: "CHEM", title: "CHEMICAL CONTROL", sub: "Inspection Record · Control Chart · Parameter Setup (ลงลายเซ็นตาม SIGN FLOW)", color: "#2563eb", icon: "/icons/DashboardChart.png", ids: ["ChemRecord", "ChemSetup"] },
+  { key: "OEE", title: "OEE", sub: "Overall Equipment Effectiveness · Dashboard", color: "#1d4ed8", icon: "/icons/DashboardChart.png", ids: ["OeeView"] },
   { key: "PC", title: "PC DIGITAL WORKSPACE", sub: "Work Order Follow · Dashboard · Setup Flow (อนุมัติ) · MIFC", color: "#4f46e5", icon: "/icons/ForecastOrder.png", ids: ["PC_WOF", "PC_MIFC"] },
   { key: "LG", title: "DELIVERY & LOGISTICS", sub: "Delivery Schedule", color: "#0369a1", icon: "/icons/ForecastOrder.png", ids: ["LG_DELIVERY"] },
   { key: "MFG", title: "MANUFACTURING", sub: "Production Planning · หน้างาน · สร้างเครื่องหน้างาน · หัวหน้า Control · Kanban · Kanban Board · สะสมยอด / รับยอด · Production Dashboard", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_DASHBOARD", "MFG_PLANNING", "MFG_WORKSTATION", "MFG_STATION", "MFG_KANBAN_ASSIGN", "MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC"] },
