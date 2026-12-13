@@ -148,6 +148,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Meaning colors: soft sky (good) / amber / rose - นนท์ dislikes dark green.
 - Test motion in a FRONTED browser tab: background tabs freeze CSS/rAF animations (looks like a stuck fade).
 - Feeding another system (e.g. OEE -> PP Capacity): export a file in that system's EXISTING import-template layout so its own IMPORT preview / rights / log do the write - never write across systems directly; add DETAIL + MAP sheets, leave a cell blank (not 0) when the source has no data so hand-entered values survive.
+- FiSMaC (OEE source) writes a status row only when a state ENDS and keeps the running job target/actual/start + the current stop/sub-reason in memory only (not MySQL, not INI): show "-" + what we can count, fill gaps read-only from ERP W/O (PD20WOI1 FWOQTY/FJOBTITLE), never fake a RUN/0. Break schedule = bk_data (minutes after midnight).
 - System alerts to Admins = chat DM from "SYSTEM" with a [[TOKEN]] card button + toast (ChatFeed, only when from SYSTEM) + bell row; claim a dedupe row (unique key = kind|machine|REAL event start) before sending, delete the claim if nobody received it; release / health alerts only from the production process; skip machine alerts until the process has warmed up (in-memory state empty after restart = false alarms).
 
 ## Release
