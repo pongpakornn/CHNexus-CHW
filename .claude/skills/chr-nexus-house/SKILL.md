@@ -152,3 +152,4 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
+- Copy list = `git diff --name-only <last released>..HEAD` (backend + frontend + database), never a hand-picked list: a missed `.csproj` (new NuGet package, e.g. MySqlConnector) breaks deploy-pm2 on .56 with CS0246. When a release adds a package, build a copy of the .56 backend folder (no bin/obj/publish) before handing over, then delete that copy (it holds appsettings).
