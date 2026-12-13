@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using CHR.Nexus.Api.Web;
 using Microsoft.AspNetCore.Mvc;
+using Nexus.Helpers;
 using Nexus.Services;
 
 namespace CHR.Nexus.Api.Controllers;
@@ -115,6 +116,27 @@ public sealed class OeeController : AppController
             return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"OEE_{f:yyyy-MM-dd}_{t:yyyy-MM-dd}.xlsx");
         }
         catch (Exception ex) { return Fail(ex, "Export Excel OEE ไม่สำเร็จ"); }
+    }
+
+    // GET api/oee/pp-actual?month=yyyy-MM : .xlsx in the PRODUCTION PLAN › CAPACITY ACTUAL import layout (WORKING HOUR / STROKE / MAN per day from OEE)
+    //   read-only here; writing into Production Plan stays the Capacity IMPORT ACTUAL screen (its own CanEditPpCapacity check + preview)
+    [HttpGet("pp-actual")]
+    public IActionResult PpActual([FromQuery] string month)
+    {
+        if (Guard(out var svc) is { } g) return g;
+        if (!DbSchema.HasProductionPlan) return Fail("ฐานข้อมูลยังไม่มีตาราง Production Plan");
+        if (!DateTime.TryParseExact(month ?? "", "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var m)) m = DateTime.Today;
+        m = new DateTime(m.Year, m.Month, 1);
+        try
+        {
+            var pp = new ProductionPlanService();
+            var mcs = new[] { "PRESS1", "PRESS2" }.SelectMany(d => pp.Machines(d, true, m)).ToList();
+            var (bytes, mapped, cells) = svc.PpActual(m, mcs, pp.Workdays(m).ToHashSet(), DateTime.Now);
+            LogService.WriteLog(Uid, "OEE_PP_ACTUAL_EXPORT", $"{m:yyyy-MM} | Machines: {mapped} | Cells: {cells}", "OEE");
+            return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"ACTUAL_OEE_{m:yyyy-MM}.xlsx");
+        }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        catch (Exception ex) { return Fail(ex, "Export ACTUAL สำหรับ CAPACITY ไม่สำเร็จ"); }
     }
 
     [HttpGet("drill")]
