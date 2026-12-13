@@ -8,7 +8,7 @@ import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { DateField } from "@/components/forms/DateField";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
-import { currentShift, hhmm, hm, hms, nf, pc, reasonLabel, shiftWindow, stateColor, stopOf, type Job, type Machine, type MachineRes } from "@/lib/oee";
+import { currentShift, hhmm, hm, hms, nf, pc, reasonLabel, shiftWindow, stateColor, stopOf, type Fis, type Job, type Machine, type MachineRes } from "@/lib/oee";
 import { Since } from "../_kit/clock";
 import { BAD, Columns, Count, Donut, FlashNum, RankList, SERIES } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
@@ -88,7 +88,8 @@ function Inner() {
           <div className={`grid gap-4 transition-opacity duration-300 ${det.busy ? "opacity-60" : ""}`}>
             <div className="grid items-start gap-4 lg:grid-cols-12">
               <Reveal i={0} className="oee-up lg:col-span-12"><Hero lm={isCur ? lm : null} d={d} stale={stale} /></Reveal>
-              <Reveal i={1} className="oee-up lg:col-span-12"><OutputPanel d={d} isCur={isCur} /></Reveal>
+              {isCur && lm && <Reveal i={1} className="oee-up lg:col-span-12"><StopPanel lm={lm} /></Reveal>}
+              <Reveal i={1} className="oee-up lg:col-span-12"><OutputPanel d={d} isCur={isCur} fis={isCur ? lm?.fis ?? null : null} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-5"><JobCard wo={d.wo ?? null} job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} shiftPcs={d.jobs?.find((j) => j.order === d.wo?.order)?.pcs ?? null} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-7"><HourlyPanel hourly={hourly} breaks={d.breaks ?? []} isCur={isCur} /></Reveal>
               <Reveal i={0} className="oee-up lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} from={win.from} to={win.to} showNow={isCur} /></Reveal>
@@ -118,7 +119,9 @@ function Hero({ lm, d, stale }: { lm: Machine | null; d: MachineRes; stale: bool
             {lm ? (
               <>
                 <div className="text-3xl font-extrabold leading-tight text-ink sm:text-4xl"><Since since={lm.since} /></div>
-                <div className="text-xs font-semibold text-ink-soft">ตั้งแต่ {hhmm(lm.since)} · สถานะก่อนหน้า: {lm.lastName || stopOf(lm.lastCode).name}</div>
+                <div className="text-xs font-semibold text-ink-soft">
+                  {lm.src === "FISMAC" ? <>สถานะนี้เริ่ม {hhmm(lm.since)} · สดจาก FiSMaC</> : <>ตั้งแต่ {hhmm(lm.since)} · สถานะก่อนหน้า: {lm.lastName || stopOf(lm.lastCode).name}</>}
+                </div>
               </>
             ) : (
               <div className="text-xs font-semibold text-ink-soft">สรุปผลการผลิตของกะที่เลือก</div>
@@ -150,7 +153,7 @@ const Tag = ({ t }: { t: string | null | undefined }) => (t ? <span className="m
 // WORK ORDER: what is being made now (FiSMaC screen "Job Order" block). wo = details (FiSMaC / ERP / OEE), job = live figures (current shift only)
 const JobCard = memo(function JobCard({ wo, job, operator, past, shiftPcs }: { wo: MachineRes["wo"]; job: Job | null; operator: string | null; past: boolean; shiftPcs: number | null }) {
   const target = job?.target ?? wo?.target ?? null;
-  const actual = job?.actual ?? null;
+  const actual = job?.actual ?? wo?.actual ?? null;
   const known = target != null && actual != null;
   const diff = known ? actual - target : 0;
   const ct = job?.ct;
@@ -194,15 +197,40 @@ const JobCard = memo(function JobCard({ wo, job, operator, past, shiftPcs }: { w
   );
 });
 
+// CURRENT STOP: FiSMaC "Working Status" block live (port 7008 feed) - current stop timer, main / sub stop, technician, repair time
+const StopPanel = memo(function StopPanel({ lm }: { lm: Machine }) {
+  const f = lm.fis;
+  const stopped = lm.state !== "RUN";
+  const c = stopped ? stopOf(f?.code ?? lm.reason?.code ?? 16) : null;
+  const box = (k: string, v: React.ReactNode, color?: string) => <Kv key={k} k={k} v={v} c={color} />;
+  return (
+    <Panel icon={IC} title="CURRENT STOP" subtitle={f ? "สดจาก FiSMaC (อัพเดททุก 2 วินาที)" : "FiSMaC LIVE ไม่ตอบ · แสดงจากฐานข้อมูล (ไม่มีสาเหตุย่อย / ช่าง)"}>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+        {box("CURRENT STOP", stopped ? <Since since={lm.since} /> : "-", stopped ? "var(--danger)" : undefined)}
+        <div className="rounded-xl px-3 py-2" style={c ? { background: c.color, color: c.ink } : { background: "var(--surface-2)" }}>
+          <div className="text-[10px] font-extrabold uppercase tracking-wide opacity-80">MAIN STOP</div>
+          <div className="truncate text-base font-extrabold">{stopped ? f?.mainStop || lm.reason?.name || c?.name || "-" : "RUN"}</div>
+        </div>
+        {box("SUB STOP DETAIL", <span className="text-sm">{(stopped && f?.subStop) || "-"}</span>)}
+        {box("TECHNICAL", <span className="text-sm">{(stopped && f?.technician) || "-"}</span>)}
+        {box("REPAIR TIME", stopped && f?.repairStart ? <Since since={f.repairStart} /> : "-", f?.repairStart && stopped ? "#f59e0b" : undefined)}
+        {box("TOTAL STOP", f ? <>{hms(f.totalStopSec)} <span className="text-xs text-ink-soft">/ {nf(f.stopCount)} ครั้ง</span></> : "-")}
+      </div>
+    </Panel>
+  );
+});
+
 // SHIFT OUTPUT: plan vs real output of the shift + how long / how often the machine stopped (FiSMaC "Total Stop", "Realtime Plan")
-const OutputPanel = memo(function OutputPanel({ d, isCur }: { d: MachineRes; isCur: boolean }) {
+const OutputPanel = memo(function OutputPanel({ d, isCur, fis }: { d: MachineRes; isCur: boolean; fis: Fis | null }) {
   const srv = useServerNow();
   const hourly = d.hourly ?? [];
   const plan = hourly.reduce((a, h) => a + (h.plan || 0), 0);
   const planNow = isCur && srv ? hourly.filter((h) => Date.parse(h.end) - 3600000 < srv).reduce((a, h) => a + (h.plan || 0), 0) : plan;
   const diff = d.kpi.pcs - planNow;
   const stops = (d.timeline ?? []).filter((s) => s.code !== 0);
-  const stopSec = stops.reduce((a, s) => a + (Date.parse(s.to) - Date.parse(s.from)) / 1000, 0);
+  // live: FiSMaC's own Total Stop (time / Q'ty); past shifts: from our timeline
+  const stopSec = fis ? fis.totalStopSec : stops.reduce((a, s) => a + (Date.parse(s.to) - Date.parse(s.from)) / 1000, 0);
+  const stopQty = fis ? fis.stopCount : stops.length;
   const tiles: [string, React.ReactNode, string?][] = [
     ["PLAN ทั้งกะ", <Count key="p" value={plan} />],
     [isCur ? "PLAN ถึงตอนนี้" : "PLAN", <Count key="pn" value={planNow} />],
@@ -211,11 +239,12 @@ const OutputPanel = memo(function OutputPanel({ d, isCur }: { d: MachineRes; isC
     ["OK", <Count key="o" value={d.kpi.ok} />, SERIES.q],
     ["FG NG", <Count key="n" value={d.kpi.ng} />, d.kpi.ng ? "var(--danger)" : undefined],
     ["STOP TIME", hms(stopSec), "var(--danger)"],
-    ["STOP (ครั้ง)", <Count key="s" value={stops.length} />],
+    ["STOP (ครั้ง)", <Count key="s" value={stopQty} />],
+    ...(fis ? ([["TODAY'S PLAN", <Count key="tp" value={fis.todayPlan} />], ["REALTIME PLAN", <Count key="rp" value={fis.realtimePlan} />, "#0ea5e9"]] as [string, React.ReactNode, string?][]) : []),
   ];
   return (
     <Panel icon={IC} title="SHIFT OUTPUT" subtitle={`ยอดผลิตจริงของกะ ${isCur ? "(ถึงตอนนี้)" : ""} · DIFF = ACTUAL - PLAN${isCur ? " ถึงชั่วโมงปัจจุบัน" : ""}`}>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">{tiles.map(([k, v, c]) => <Kv key={k} k={k} v={v} c={c} />)}</div>
+      <div className={`grid grid-cols-2 gap-2 sm:grid-cols-4 ${fis ? "xl:grid-cols-10" : "xl:grid-cols-8"}`}>{tiles.map(([k, v, c]) => <Kv key={k} k={k} v={v} c={c} />)}</div>
     </Panel>
   );
 });

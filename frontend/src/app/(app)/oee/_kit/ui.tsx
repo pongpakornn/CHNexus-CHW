@@ -306,7 +306,7 @@ export function StaleGate({ error }: { error?: boolean }) {
 }
 
 /** why the machine is not producing, in the stop-code color (RUN = nothing) */
-export function ReasonBadges({ m, className = "" }: { m: Pick<Machine, "state" | "reason" | "noJob">; className?: string }) {
+export function ReasonBadges({ m, className = "" }: { m: Pick<Machine, "state" | "reason" | "noJob" | "fis">; className?: string }) {
   const bs = reasonBadges(m);
   if (!bs.length) return null;
   return (
@@ -319,7 +319,7 @@ export function ReasonBadges({ m, className = "" }: { m: Pick<Machine, "state" |
 }
 
 /** "BREAK DOWN 2 · PLAN DOWNTIME 9" chips; with onPick they filter (aria-pressed) */
-export function ReasonChips({ ms, active, onPick }: { ms: Pick<Machine, "state" | "reason" | "noJob">[]; active?: string | null; onPick?: (k: string | null) => void }) {
+export function ReasonChips({ ms, active, onPick }: { ms: Pick<Machine, "state" | "reason" | "noJob" | "fis">[]; active?: string | null; onPick?: (k: string | null) => void }) {
   const cs = useMemo(() => countReasons(ms), [ms]);
   if (!cs.length) return null;
   return (

@@ -118,6 +118,28 @@ public sealed class OeeController : AppController
         catch (Exception ex) { return Fail(ex, "Export Excel OEE ไม่สำเร็จ"); }
     }
 
+    // GET api/oee/status-export?from=yyyy-MM-ddTHH:mm&to=...&group=&machine= : FiSMaC "Machine Status - Data" layout (.xlsx), max 31 days
+    [HttpGet("status-export")]
+    public IActionResult StatusExport([FromQuery] string from, [FromQuery] string to, [FromQuery] int? group, [FromQuery] string machine)
+    {
+        if (Guard(out var svc) is { } g) return g;
+        string[] fmt = { "yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm" };
+        if (!DateTime.TryParseExact(from ?? "", fmt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var f)
+            || !DateTime.TryParseExact(to ?? "", fmt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)) return Fail("วันที่ / เวลาไม่ถูกต้อง");
+        if (t <= f) return Fail("เวลาสิ้นสุดต้องมากกว่าเวลาเริ่ม");
+        if ((t - f).TotalDays > 31) return Fail("เลือกช่วงได้ไม่เกิน 31 วัน");
+        if (group != null && !OeeAnalyticsService.Groups.ContainsKey(group.Value)) return Fail("กลุ่มเครื่องไม่ถูกต้อง");
+        machine = string.IsNullOrWhiteSpace(machine) ? null : machine.Trim();
+        if (machine != null && !MachineKey.IsMatch(machine)) return Fail("รหัสเครื่องไม่ถูกต้อง");
+        try
+        {
+            var (bytes, rows) = svc.StatusExport(f, t, group, machine);
+            LogService.WriteLog(Uid, "OEE_STATUS_EXPORT", $"{f:yyyy-MM-dd HH:mm} - {t:yyyy-MM-dd HH:mm} | Group: {(group?.ToString() ?? "ALL")} | Machine: {machine ?? "ALL"} | Rows: {rows}", "OEE");
+            return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"OEE_STATUS_{f:yyyyMMdd_HHmm}_{t:yyyyMMdd_HHmm}.xlsx");
+        }
+        catch (Exception ex) { return Fail(ex, "Export STATUS DATA ไม่สำเร็จ"); }
+    }
+
     // GET api/oee/pp-actual?month=yyyy-MM : .xlsx in the PRODUCTION PLAN › CAPACITY ACTUAL import layout (WORKING HOUR / STROKE / MAN per day from OEE)
     //   read-only here; writing into Production Plan stays the Capacity IMPORT ACTUAL screen (its own CanEditPpCapacity check + preview)
     [HttpGet("pp-actual")]

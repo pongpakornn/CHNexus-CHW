@@ -21,6 +21,7 @@ import { useOee } from "../_kit/useOee";
 import { Denied, ErrorCard, FilterChip, LagBadgeLive, LiveProvider, OeeValue, RingGrid, PageSkeleton, StaleGate, Tabs, TargetBars, useLiveData } from "../_kit/ui";
 import { HourlyAttain, LiveNow } from "./LiveNow";
 import { DrillHost, type DrillApi, type DrillTarget } from "./DrillDrawer";
+import { StatusExport } from "./StatusExport";
 
 type View = "overview" | "improve" | "ng" | "ok";
 const VIEWS: { v: View; l: string }[] = [{ v: "overview", l: "OVERVIEW" }, { v: "improve", l: "IMPROVE" }, { v: "ng", l: "NG (ของเสีย)" }, { v: "ok", l: "OK (ของดี)" }];
@@ -46,6 +47,7 @@ export default function DashboardPage() {
   const drill = useRef<DrillApi>(null);
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
 
   const from = sp.get("from") || today(); // default = today (นนท์ 2026-12-13)
   const to = sp.get("to") || today();
@@ -114,15 +116,17 @@ export default function DashboardPage() {
             subtitle={<span className="flex flex-wrap items-center gap-x-3">ช่วง {from} ถึง {to}<LagBadgeLive /></span>}
             actions={
               <ActionMenu
-                caption={["EXCEL", "REPORT · CAPACITY ACTUAL"]}
+                caption={["EXCEL", "REPORT · STATUS DATA · CAPACITY ACTUAL"]}
                 actions={[
                   { key: "report", title: exporting ? "EXPORTING…" : "EXPORT OEE REPORT", detail: `รายงาน OEE ช่วง ${from} ถึง ${to} (SUMMARY · MACHINES · LOSS · JOBS · NG)`, color: "#0284c7", icon: "export" as const, busy: exporting, onClick: doExport },
+                  { key: "status", title: "EXPORT STATUS DATA", detail: "ทุกสถานะเครื่องแบบ FiSMaC Machine Status › Data · เลือกวันที่ + เวลาเริ่ม / สิ้นสุด", color: "#0f766e", icon: "export" as const, busy: exporting, onClick: () => setStatusOpen(true) },
                   { key: "pp", title: `ACTUAL → CAPACITY (${ppMonth})`, detail: "ไฟล์พร้อม IMPORT ACTUAL หน้า PRODUCTION PLAN › CAPACITY · WORKING HOUR / STROKE / MAN รายวันจาก OEE (PRESS 1 / PRESS 2)", color: "#7c3aed", icon: "template" as const, busy: exporting, onClick: doPpActual },
                 ]}
               />
             }
           />
           <FilterBar from={from} to={to} group={group} machine={machine} setQ={setQ} />
+          <StatusExport open={statusOpen} onClose={() => setStatusOpen(false)} group={group} machine={machine} scope={machine ? d?.byMachine?.find((x) => x.key === machine)?.name ?? machine : group ? `GROUP ${group}` : "ทุกเครื่อง"} />
 
           <StaleGate error={!!dash.error && !!d} />
           {dash.error && !d && <ErrorCard message={dash.error} onRetry={dash.retry} busy={dash.busy} />}

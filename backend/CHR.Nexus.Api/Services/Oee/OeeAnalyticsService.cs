@@ -438,25 +438,38 @@ public sealed partial class OeeAnalyticsService
         bool stopEnded = ls != null && ls.Code != 0 && ls.E >= w.From && ls.E <= now
             && ((now - ls.E).TotalMinutes <= 60 || (now - mv.At).TotalMinutes <= 65);
         string state = moved ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 ? "IDLE" : stopEnded ? "RUN" : "STOP";
+        // FiSMaC live feed (:7008, current shift only): the REAL current state / reason / since replace the guess above
+        var fm = now >= w.From && now < w.To ? FeedOf(m) : null;
+        if (fm != null)
+            state = fm.Code == 0 ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 && fm.ShiftActual == 0 && OeeMath.IsExcluded(fm.Code) ? "IDLE" : "STOP";
 
         // live seconds: the open state counts up to now (state is decided above from completed rows only, so IDLE stays IDLE)
         var rows = w.States.GetValueOrDefault(m.Key) ?? new();
-        var open = OeeMath.OpenSegment(state, ls?.E, ls?.Code, w.From, w.To, now) is { } os
+        var open = fm != null ? FeedOpen(m, fm, state, ls?.E, w, now)
+            : OeeMath.OpenSegment(state, ls?.E, ls?.Code, w.From, w.To, now) is { } os
             ? new St { Ip = m.Ip, Id = m.Id, S = os.S, E = os.E, Code = os.Code, Job = ls?.Job ?? "" } : null;
-        if (open != null) { rows = rows.Append(open).ToList(); acc = Acc.Sum(new[] { acc }); AddOpen(acc, open); }   // copies: w.States / facts are cached
+        if (open != null || fm != null) acc = Acc.Sum(new[] { acc });   // copies: w.States / facts are cached
+        if (open != null) { rows = rows.Append(open).ToList(); AddOpen(acc, open); }
         // P stays honest: FiSMaC reports pieces only at hour end, so P = pcs x CT / RUN up to the latest real pcs timestamp (pcsAt),
         //   not up to now - else P would sink every second until the hour's pieces land. No pcs yet this shift -> latest pcs time of any machine, else P unknown.
         DateTime? pcsAt = w.PcsAt.TryGetValue(m.Key, out var pa) ? pa : w.PcsAt.Count > 0 ? w.PcsAt.Values.Max() : null;
         if (pcsAt > now) pcsAt = now;
+        if (fm != null)
+        {
+            // FiSMaC counts the shift live: pieces not yet in MySQL (the running hour) join at the job's CT, P runs up to now
+            long extra = fm.ShiftActual - acc.Pcs;
+            if (extra > 0) { acc.Pcs += extra; if (fm.PlanCt is { } fct) acc.Ideal += extra * fct; else acc.PcsNoCt += extra; }
+            pcsAt = now;
+        }
         long? perfRun = now < w.To ? OeeMath.RunUntil(rows.Select(r => (r.S, r.E, r.Code)), w.From, pcsAt) : null;
         var cur = dim.Current.GetValueOrDefault(m.Key);
-        string order = !string.IsNullOrEmpty(ls?.Job) ? ls.Job : cur?.Job.Order;
+        string order = !string.IsNullOrEmpty(fm?.Job) ? fm.Job : !string.IsNullOrEmpty(ls?.Job) ? ls.Job : cur?.Job.Order;
         var info = cur != null && string.Equals(cur.Job.Order, order, StringComparison.OrdinalIgnoreCase) ? cur.Job : string.IsNullOrEmpty(order) ? null : dim.Jobs.GetValueOrDefault(order);
         // FiSMaC keeps the running W/O's target / actual in its own memory (read from the line boxes .154 / .155), MySQL only has them when the
         //   hourly snapshot is alive or the job is closed. No figure -> target / actual stay unknown (null) and we add "counted": pieces of that W/O
         //   we can see (hourly pcs, last 62 days) - shown apart, never as ACTUAL, because FiSMaC counts from the real job start (can be months back).
         long? ourPcs = null; DateTime? ourFirst = null;
-        if (!string.IsNullOrEmpty(order) && info?.Actual == null)
+        if (!string.IsNullOrEmpty(order) && info?.Actual == null && fm == null)
         {
             var hist = JobHist(dim, w.From);   // null while the first background build runs
             if (hist != null)
@@ -466,25 +479,37 @@ public sealed partial class OeeAnalyticsService
                 ourFirst = h.Pcs > 0 ? h.First : OeeMath.ProdDay(w.From);
             }
         }
-        object job = string.IsNullOrEmpty(order) ? null : new
+        object job = string.IsNullOrEmpty(order) ? null : fm != null ? new
+        {
+            order, partNo = fm.PartNo ?? info?.PartNo, partName = fm.PartName ?? info?.PartName, ct = fm.PlanCt ?? CtOf(dim, order, m.Key),
+            target = fm.Target > 0 ? fm.Target : info?.Target > 0 ? info.Target : null, actual = (int?)fm.JobActual, start = Iso(fm.JobStart ?? info?.Start),
+            counted = (long?)null, countedFrom = (string)null
+        } : new
         {
             order, partNo = info?.PartNo, partName = info?.PartName, ct = CtOf(dim, order, m.Key),
             target = info?.Target > 0 ? info.Target : null, actual = info?.Actual, start = Iso(info?.Start),
             counted = ourPcs, countedFrom = Iso(ourFirst)   // only when FiSMaC's figure is missing: pieces we counted for this W/O since countedFrom
         };
-        string op = cur?.Op ?? rows.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.U))?.U?.Trim();
+        string op = fm != null ? fm.Operator : cur?.Op ?? rows.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.U))?.U?.Trim();
         var k = Kpi(acc, perfRun);
-        int? why = OeeMath.WhyCode(state, ls?.Code);
+        int? why = OeeMath.WhyCode(state, fm?.Code ?? ls?.Code);
         return (new
         {
             key = m.Key, name = m.Name, group = m.Group, state,
-            lastCode = ls?.Code, lastName = stop.Name, lastColor = stop.Color, since = Iso(ls?.E),
+            lastCode = ls?.Code, lastName = stop.Name, lastColor = stop.Color, since = Iso(fm != null ? fm.Since ?? ls?.E : ls?.E),
+            src = fm != null ? "FISMAC" : "MYSQL",   // FISMAC = state / since / reason are FiSMaC's live values (since = current state start)
+            fis = fm == null ? null : new
+            {
+                code = fm.Code, mainStop = fm.MainStop, subStop = fm.SubStop, technician = fm.Technician, repairStart = Iso(fm.Technician != null ? fm.RepairStart : null),
+                totalStopSec = fm.TotalStopSec, stopCount = fm.StopCount, todayPlan = fm.TodayPlan, realtimePlan = fm.RealtimePlan, planCount = fm.PlanCount,
+                shiftActual = fm.ShiftActual, cavity = fm.Cavity, jobActual = fm.JobActual, target = fm.Target
+            },
             reason = why is { } wc ? Stop(dim, wc) : null,   // WHY it is not producing (null while RUN)
             noJob = string.IsNullOrEmpty(order),
             job, @operator = op,
             shift = k,
             pcsAt = Iso(pcsAt),   // pieces are known up to here (FIS hour counts)
-            hourly = Hourly(w, m.Key, BreaksOf(dim, m.Key, w.From, w.To)),
+            hourly = Hourly(w, m.Key, BreaksOf(dim, m.Key, w.From, w.To), fm, now),
             timeline = timeline ? Timeline(rows, w.From, w.To) : null
         }, why, open, perfRun);
     }
@@ -514,6 +539,20 @@ public sealed partial class OeeAnalyticsService
         return h?.Item3;
     }
 
+    // live feed record of a machine (by FiSMaC name), null = feed off / stale / machine not in it
+    private static FeedMachine FeedOf(Mach m) =>
+        OeeLiveFeed.Fresh() is { } f ? f.Machines.FirstOrDefault(x => string.Equals(x.Name, m.Name?.Trim(), StringComparison.OrdinalIgnoreCase)) : null;
+
+    // running state from the feed: from its real start (never before the last MySQL row nor the shift start) to now
+    private static St FeedOpen(Mach m, FeedMachine fm, string state, DateTime? lastEnd, Win w, DateTime now)
+    {
+        if (state == "IDLE") return null;
+        var s = fm.Since ?? lastEnd ?? w.From;
+        if (lastEnd > s) s = lastEnd.Value;
+        if (s < w.From) s = w.From;
+        return now > s ? new St { Ip = m.Ip, Id = m.Id, S = s, E = now, Code = fm.Code, Job = fm.Job ?? "" } : null;
+    }
+
     private static object Stop(Dim dim, int code) =>
         new { code, name = dim.Stops.GetValueOrDefault(code).Name ?? $"CODE {code}", color = dim.Stops.GetValueOrDefault(code).Color };
 
@@ -525,13 +564,15 @@ public sealed partial class OeeAnalyticsService
         OeeMath.Breaks(dim.Breaks.GetValueOrDefault(m) ?? new(), from, to);
 
     // brk = break minutes inside the hour (FiSMaC plans 0 pcs then, so an empty bar there is a break, not a loss)
-    private static List<object> Hourly(Win w, string m, List<(DateTime S, DateTime E)> brk)
+    private static List<object> Hourly(Win w, string m, List<(DateTime S, DateTime E)> brk, FeedMachine fm = null, DateTime? now = null)
     {
         var list = new List<object>();
         for (var s = w.From; s < w.To; s = s.AddHours(1))
         {
             var v = w.Slots.GetValueOrDefault((m, s));
             DateTime h0 = s, h1 = s.AddHours(1);
+            // live: FiSMaC's own hour counters (the running hour counts up) for hours already started
+            if (fm != null && h0 <= now && fm.Hourly.FirstOrDefault(x => x.EndHour == h1.Hour) is { } fs) v = (Math.Max(v.Plan, fs.Plan), Math.Max(v.Act, fs.Act), v.Job);
             int bm = (int)Math.Round(brk.Sum(b => Math.Max(0, ((b.E < h1 ? b.E : h1) - (b.S > h0 ? b.S : h0)).TotalMinutes)));
             list.Add(new { end = Iso(h1), plan = v.Plan, actual = v.Act, brk = bm });
         }
@@ -633,12 +674,17 @@ public sealed partial class OeeAnalyticsService
                 };
             }).ToList();
             object live = null; long? perfRun = null;
+            FeedMachine fm = null; DateTime? nowDb = null;
             if (DateTime.Now >= from && DateTime.Now < to)
             {
                 using var c = Conn();
-                var li = LiveItem(m, dim, w, LastStates(c), DbNow(c), false, false);
+                nowDb = DbNow(c);
+                var li = LiveItem(m, dim, w, LastStates(c), nowDb.Value, false, false);
                 live = li.Item; perfRun = li.PerfRun;
                 if (li.Open != null) { rows = rows.Append(li.Open).ToList(); AddOpen(acc, li.Open); }   // acc is a fresh Sum, rows a copy
+                fm = FeedOf(m);
+                // same live pieces as LiveItem: FiSMaC's shift count includes the running hour that MySQL has not got yet
+                if (fm != null && fm.ShiftActual - acc.Pcs is > 0 and var extra) { acc.Pcs += extra; if (fm.PlanCt is { } fct) acc.Ideal += extra * fct; else acc.PcsNoCt += extra; }
             }
             return new
             {
@@ -648,9 +694,9 @@ public sealed partial class OeeAnalyticsService
                 kpi = Kpi(acc, perfRun),
                 states = acc.Sec.Where(x => x.Value > 0).OrderByDescending(x => x.Value).Select(x => new { code = x.Key, name = dim.Stops.GetValueOrDefault(x.Key).Name, color = dim.Stops.GetValueOrDefault(x.Key).Color, sec = x.Value }),
                 timeline = Timeline(rows, from, to),
-                hourly = Hourly(w, key, brk),
+                hourly = Hourly(w, key, brk, fm, nowDb),
                 breaks = brk.Select(b => new { from = Iso(b.S), to = Iso(b.E) }),   // break schedule of this shift (FiSMaC bk_data)
-                wo = WoDetail(dim, m, rows.LastOrDefault(r => !string.IsNullOrEmpty(r.Job))?.Job ?? (live != null ? dim.Current.GetValueOrDefault(key)?.Job.Order : null)),   // W/O running at the end of the shift / now
+                wo = WoDetail(dim, m, !string.IsNullOrEmpty(fm?.Job) ? fm.Job : rows.LastOrDefault(r => !string.IsNullOrEmpty(r.Job))?.Job ?? (live != null ? dim.Current.GetValueOrDefault(key)?.Job.Order : null), fm),   // W/O running at the end of the shift / now
                 jobs,
                 ng = ngRows.GroupBy(n => n.Code ?? "").Select(g => new { code = g.Key, name = dim.NgNames.GetValueOrDefault(g.Key) ?? g.Key, qty = g.Sum(n => n.Qty) }).OrderByDescending(x => x.qty)
             };
