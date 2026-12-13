@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Reveal } from "@/components/motion/Reveal";
 import { Panel } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
@@ -12,7 +12,7 @@ import { hhmm, hms, lampOf, pc, pct1, reasonKey, stateColor, type GroupRes, type
 import { Since } from "../_kit/clock";
 import { Columns, Count, RankList, SERIES, toneColor, useFlash } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
-import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, OeeCount, OeeValue, PageSkeleton, ReasonBadges, ReasonChips, StaleGate, StateChip, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
+import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, OeeCount, OeeValue, PageSkeleton, ReasonBadges, ReasonChips, Ring, StaleGate, StateChip, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
 
 const IC = "/images/dashboard/chart.png";
 
@@ -63,7 +63,12 @@ function Inner() {
   return (
     <>
       <PageBody>
-        <PageHeader icon="/icons/Capacity.png" title="OEE • GROUP MONITOR" subtitle={<span className="flex flex-wrap items-center gap-x-3">{d ? `กะ ${hhmm(d.from)} – ${hhmm(d.to)}` : "กำลังโหลด…"}<LagBadgeLive /></span>} />
+        <PageHeader
+          icon="/icons/Capacity.png"
+          title="OEE • GROUP MONITOR"
+          subtitle={<span className="flex flex-wrap items-center gap-x-3">{d ? `กะ ${hhmm(d.from)} – ${hhmm(d.to)} · Real-time Overall Equipment Effectiveness` : "กำลังโหลด…"}<LagBadgeLive /></span>}
+          actions={<LiveClock srv={srv} stale={stale} />}
+        />
         <Card clip={false} bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
           {tabs.length > 0 && g !== null && <Tabs value={g} onChange={setG} options={tabs} label="GROUP" />}
           {d && machines.length > 0 && (
@@ -85,13 +90,14 @@ function Inner() {
           <Card bodyClass="p-8"><Empty>ยังไม่มีเครื่องในกลุ่มนี้</Empty></Card>
         ) : (
           <div className={`grid gap-4 transition-opacity duration-300 ${res.busy ? "opacity-60" : ""}`}>
-            <Reveal i={0} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            <Reveal i={0} className="oee-up"><GroupHero w={w} /></Reveal>
+            <Reveal i={1} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {shown.map((m) => (
                 <motion.div key={m.key} layout="position" initial={false} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }} className={m.state === "IDLE" && !m.job ? "self-start" : "h-full"}><MachineCard m={m} stale={stale} now={nowMin} /></motion.div>
               ))}
             </Reveal>
-            <Reveal i={1} className="oee-up"><TimelineRows machines={machines} from={from} to={to} /></Reveal>
-            <Reveal i={2} className="oee-up"><CompareChart machines={machines} /></Reveal>
+            <Reveal i={2} className="oee-up"><TimelineRows machines={machines} from={from} to={to} /></Reveal>
+            <Reveal i={3} className="oee-up"><CompareChart machines={machines} /></Reveal>
           </div>
         )}
       </PageBody>
@@ -99,9 +105,60 @@ function Inner() {
   );
 }
 
+/** LIVE + server clock; ticks every second from the last server time (only this chip re-renders) */
+function LiveClock({ srv, stale }: { srv: number | null; stale: boolean }) {
+  const [ms, setMs] = useState<number | null>(null);
+  const off = useRef<number | null>(null);
+  useEffect(() => { off.current = srv ? srv - Date.now() : null; }, [srv]);
+  useEffect(() => {
+    const t = setInterval(() => { if (!document.hidden) setMs(off.current === null ? null : Date.now() + off.current); }, 1000);
+    return () => clearInterval(t);
+  }, []);
+  const t = ms !== null ? new Date(ms) : null;
+  const z = (n: number) => String(n).padStart(2, "0");
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full border border-line/70 bg-surface px-3.5 py-1.5 text-sm font-extrabold shadow-sm">
+      <span className={`size-2.5 rounded-full ${stale ? "bg-[#f59e0b]" : "bg-[#00c853]"}`} aria-hidden />
+      <span className={stale ? "text-[#b45309]" : "text-[#0b7a01]"}>{stale ? "DELAY" : "LIVE"}</span>
+      <span className="tabular-nums text-ink">{t ? `${z(t.getHours())}:${z(t.getMinutes())}:${z(t.getSeconds())}` : "--:--:--"}</span>
+    </span>
+  );
+}
+
+const ICONS = {
+  A: <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />,
+  P: <path d="M12 14l4-4M3.5 17a9 9 0 1 1 17 0" />,
+  Q: <path d="M8 12.5l2.5 2.5L16 9.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />,
+};
+
+/** group OEE ring + A / P / Q tiles + factory picture (same numbers as the summary chips) */
+const GroupHero = memo(function GroupHero({ w }: { w: ReturnType<typeof weigh> }) {
+  const tiles = [["A", "AVAILABILITY", w.A, "#2563eb"], ["P", "PERFORMANCE", Math.min(1, w.P), "#8b5cf6"], ["Q", "QUALITY", w.Q, "#0b9e01"]] as const;
+  return (
+    <section className="relative grid items-center gap-4 overflow-hidden rounded-2xl border border-[#e2e4f0] bg-surface p-4 shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] sm:grid-cols-[auto_1fr] lg:grid-cols-[auto_1fr_minmax(0,300px)]">
+      <div className="justify-self-center px-2"><Ring v={w.OEE} color={lampOf(w.OEE).fill} size={128} label="GROUP OEE" /></div>
+      <div className="grid grid-cols-1 divide-line/60 sm:grid-cols-3 sm:divide-x">
+        {tiles.map(([k, label, v, col]) => (
+          <div key={k} className="flex items-center gap-3 px-4 py-2">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full text-white shadow-md" style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${col} 70%, white), ${col})` }}>
+              <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>{ICONS[k]}</svg>
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold uppercase tracking-wide text-ink-soft">{label}</div>
+              <div className="text-3xl font-extrabold leading-tight tabular-nums text-ink"><Count value={pc(v)} fmt="pct" /></div>
+            </div>
+          </div>
+        ))}
+      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/images/oee/factory.webp" alt="" width={720} height={260} className="hidden w-full max-w-[300px] justify-self-end object-contain opacity-90 lg:block" />
+    </section>
+  );
+});
+
 type CardP = { m: Machine; stale: boolean; now: number };
 const eq = ({ m: a, stale: sa, now: na }: CardP, { m: b, stale: sb, now: nb }: CardP) =>
-  sa === sb && na === nb && (a === b || (a.key === b.key && a.state === b.state && a.lastCode === b.lastCode && a.since === b.since && a.operator === b.operator && a.noJob === b.noJob && a.reason?.code === b.reason?.code &&
+  sa === sb && na === nb && (a === b || (a.key === b.key && a.state === b.state && a.lastCode === b.lastCode && a.since === b.since && a.operator === b.operator && a.noJob === b.noJob && a.reason?.code === b.reason?.code && a.offline === b.offline &&
     JSON.stringify(a.shift) === JSON.stringify(b.shift) && JSON.stringify(a.job) === JSON.stringify(b.job) && JSON.stringify(a.hourly) === JSON.stringify(b.hourly) && JSON.stringify(a.fis) === JSON.stringify(b.fis)));
 
 const HOUR = 3600000;
@@ -109,31 +166,52 @@ const RANK = { RUN: 0, STOP: 1, IDLE: 2 } as const;
 /** RUN first, then STOP, then IDLE; with a W/O before none; more shift pieces first; then name */
 const byActivity = (a: Machine, b: Machine) => RANK[a.state] - RANK[b.state] || Number(!a.job) - Number(!b.job) || b.shift.pcs - a.shift.pcs || a.name.localeCompare(b.name);
 
-/** tiny hourly PLAN (outline) vs ACTUAL (solid) bars; current hour has a tinted column */
-const MiniHourly = memo(function MiniHourly({ hourly, now }: { hourly: Machine["hourly"]; now: number }) {
+/** tiny FORECAST / ORDER style chart: ACTUAL = blue gradient bars, R.PLAN = navy line + dots; hover shows the hour */
+const MiniHourly = memo(function MiniHourly({ hourly, now, id }: { hourly: Machine["hourly"]; now: number; id: string }) {
+  const [tip, setTip] = useState<number | null>(null);
   const n = hourly.length;
   if (!n) return null;
+  const W = 12, H = 44, T = 4;
   const max = Math.max(1, ...hourly.map((h) => Math.max(h.plan, h.actual)));
-  const W = 10, G = 2, H = 48;
+  const y = (v: number) => H - (v / max) * (H - T);
+  const pts = hourly.map((h, i) => ({ x: i * W + W / 2, y: y(h.plan), end: Date.parse(h.end) }));
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
+  const h = tip !== null ? hourly[tip] : null;
+  const lbl = (end: string) => end.replace("T", " ").slice(11, 13);
   return (
-    <svg viewBox={`0 0 ${n * (W + G) - G} ${H}`} preserveAspectRatio="none" className="h-12 w-full" role="img" aria-label="HOURLY PLAN / ACTUAL">
-      {hourly.map((h, i) => {
-        const end = Date.parse(h.end), reached = end - HOUR <= now, cur = reached && now < end;
-        const x = i * (W + G), ph = (h.plan / max) * (H - 2), ah = (h.actual / max) * (H - 2);
-        return (
-          <g key={h.end}>
-            {cur && <rect x={x - 1} y={0} width={W + 2} height={H} rx={2} fill="#2563eb" opacity={0.12} />}
-            {reached && ah > 0 && <rect x={x} y={H - ah} width={W} height={ah} rx={1} fill={h.actual >= h.plan ? "#0ea5e9" : "#ef5b6b"} />}
-            {h.plan > 0 && <rect x={x + 0.5} y={H - ph} width={W - 1} height={ph} rx={1} fill="none" stroke="#64748b" strokeWidth={1} strokeDasharray={reached ? undefined : "2 2"} vectorEffect="non-scaling-stroke" opacity={0.7} />}
-          </g>
-        );
-      })}
-    </svg>
+    <div className="relative h-12 min-w-0 max-w-[9rem] flex-1" onMouseLeave={() => setTip(null)}>
+      <svg viewBox={`0 0 ${n * W} ${H}`} preserveAspectRatio="none" className="size-full overflow-visible" role="img" aria-label="HOURLY R.PLAN / ACTUAL">
+        <defs>
+          <linearGradient id={`mh-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4f8dff" /><stop offset="1" stopColor="#1b3fae" /></linearGradient>
+        </defs>
+        {hourly.map((hh, i) => {
+          const reached = pts[i].end - HOUR <= now, cur = reached && now < pts[i].end;
+          const bh = reached ? H - y(hh.actual) : 0;
+          return (
+            <g key={hh.end}>
+              {(cur || tip === i) && <rect x={i * W} y={0} width={W} height={H} rx={2} fill="#2563eb" opacity={tip === i ? 0.14 : 0.08} />}
+              {bh > 0 && <rect x={i * W + 2.5} y={H - bh} width={W - 5} height={bh} rx={2} fill={`url(#mh-${id})`} />}
+              <rect x={i * W} y={0} width={W} height={H} fill="transparent" onMouseEnter={() => setTip(i)} />
+            </g>
+          );
+        })}
+        <path d={line} fill="none" stroke="#0a1f5c" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" pointerEvents="none" />
+      </svg>
+      {pts.map((p, i) => (
+        <span key={i} className="pointer-events-none absolute size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-[#0a1f5c]" style={{ left: `${(p.x / (n * W)) * 100}%`, top: `${(p.y / H) * 100}%`, opacity: p.end - HOUR <= now ? 1 : 0.35 }} aria-hidden />
+      ))}
+      {h && tip !== null && (
+        <span className="pointer-events-none absolute bottom-full z-20 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#0a1f5c] px-2 py-1 text-[10px] font-bold leading-tight text-[#f3f7ff] shadow-lg" style={{ left: `${((tip + 0.5) / n) * 100}%` }}>
+          <b className="block text-[#9cc4ff]">{lbl(h.end) === "00" ? "23" : String(Number(lbl(h.end)) - 1).padStart(2, "0")}:00 – {lbl(h.end)}:00</b>
+          R.PLAN {h.plan.toLocaleString("en-US")} · ACTUAL <b className={h.actual >= h.plan ? "text-[#3fe3ae]" : "text-[#ff8aa0]"}>{pts[tip].end - HOUR <= now ? h.actual.toLocaleString("en-US") : "-"}</b>
+        </span>
+      )}
+    </div>
   );
 });
 
-const Cell = ({ k, children, col }: { k: string; children: ReactNode; col?: string }) => (
-  <div className="rounded-lg bg-surface-2 px-1 py-1"><div className="text-[9px] font-extrabold uppercase text-ink-soft">{k}</div><div className="text-sm font-extrabold tabular-nums" style={col ? { color: col } : undefined}>{children}</div></div>
+const Num = ({ k, children, col }: { k: string; children: ReactNode; col?: string }) => (
+  <div className="min-w-0 text-center"><div className="text-[9px] font-extrabold uppercase tracking-wide text-ink-soft">{k}</div><div className="truncate text-[15px] font-extrabold leading-tight tabular-nums text-ink" style={col ? { color: col } : undefined}>{children}</div></div>
 );
 
 const MachineCard = memo(function MachineCard({ m, stale, now }: CardP) {
@@ -163,44 +241,44 @@ const MachineCard = memo(function MachineCard({ m, stale, now }: CardP) {
   const ng = m.shift.ng;
   const stopSec = m.fis?.totalStopSec;
   return (
-    <Link ref={fl} href={href} aria-label={`${m.name} ${m.state}`} className={`group relative flex h-full min-h-[11rem] flex-col gap-2 overflow-hidden rounded-2xl border border-[#e2e4f0] bg-surface p-4 pl-5 shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] transition-[box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:shadow-[0_22px_44px_-22px_rgb(37_99_235/0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${idle ? "opacity-60" : ""}`}>
+    <Link ref={fl} href={href} aria-label={`${m.name} ${m.state}`} className={`group relative flex h-full flex-col gap-3 overflow-hidden rounded-2xl border border-[#e2e4f0] bg-gradient-to-b from-[#f7f9ff] to-surface p-4 pl-5 shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] transition-[box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:shadow-[0_22px_44px_-22px_rgb(37_99_235/0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${idle ? "opacity-75" : ""}`}>
       <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: c }} aria-hidden />
-      <div className="flex items-center gap-2">
-        <b className="min-w-0 flex-1 truncate text-sm font-extrabold text-ink">{m.name}</b>
-        {disc}
-        <StateChip state={m.state} stale={stale} />
-      </div>
-      <div className="min-w-0 text-xs font-semibold text-ink-soft">
-        {j ? (<>
-          <div className="truncate"><b className="font-extrabold text-ink">W/O</b> {j.order}</div>
-          <div className="truncate">{j.partNo}{j.partName ? ` · ${j.partName}` : ""}</div>
-        </>) : "ไม่มีงาน"}
-      </div>
-      {j && (
-        <div className="grid grid-cols-3 gap-1.5 text-center">
-          <Cell k="TARGET">{j.target != null ? <Count value={j.target} /> : "-"}</Cell>
-          <Cell k="ACTUAL">{j.actual != null ? <Count value={j.actual} /> : "-"}</Cell>
-          <Cell k="DIFF" col={known ? tone(diff) : undefined}>{known ? <Count value={diff} fmt="signed" /> : "-"}</Cell>
+      <div className="flex items-start gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/oee/press.webp" alt="" width={200} height={205} loading="lazy" className={`size-16 shrink-0 object-contain drop-shadow-md ${idle ? "grayscale-[60%]" : ""}`} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <b className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-ink">{m.name}</b>
+            {disc}
+            <StateChip state={m.state} stale={stale} />
+          </div>
+          <div className="truncate text-xs font-semibold text-ink-soft">{j ? <><b className="font-extrabold text-ink">W/O</b> {j.order}</> : "ไม่มีงาน"}</div>
+          {j && <div className="truncate text-[11px] text-ink-soft">{j.partNo}{j.partName ? ` · ${j.partName}` : ""}</div>}
+          <div className="mt-1.5 flex items-end justify-between gap-3">
+            <div className="flex shrink-0 items-baseline gap-1 whitespace-nowrap leading-none"><span className="text-2xl font-extrabold" style={{ color: lamp.ink }}><OeeCount v={m.shift.oee} /></span><span className="text-xs font-extrabold text-ink-soft">OEE</span></div>
+            <MiniHourly hourly={m.hourly} now={now} id={m.key} />
+          </div>
         </div>
-      )}
-      <div className="grid grid-cols-3 gap-1.5 text-center">
-        <Cell k="SHIFT PLAN"><Count value={plan} /></Cell>
-        <Cell k="SHIFT ACTUAL"><Count value={m.shift.pcs} /></Cell>
-        <Cell k="SHIFT DIFF" col={tone(m.shift.pcs - plan)}><Count value={m.shift.pcs - plan} fmt="signed" /></Cell>
       </div>
-      <div className="grid grid-cols-3 gap-1.5 text-center">
-        <Cell k="OK / FG"><Count value={m.shift.pcs - ng} /></Cell>
-        <Cell k="NG" col={ng > 0 ? "var(--danger)" : undefined}><Count value={ng} /></Cell>
-        <Cell k="STOP TIME">{stopSec != null ? hms(stopSec) : "-"}</Cell>
+      <div className="grid grid-cols-3 gap-x-2 gap-y-2.5 rounded-xl bg-surface-2/70 px-2 py-2.5">
+        {j ? (<>
+          <Num k="TARGET">{j.target != null ? <Count value={j.target} /> : "-"}</Num>
+          <Num k="ACTUAL">{j.actual != null ? <Count value={j.actual} /> : "-"}</Num>
+          <Num k="DIFF" col={known ? tone(diff) : undefined}>{known ? <Count value={diff} fmt="signed" /> : "-"}</Num>
+        </>) : null}
+        <Num k="SHIFT PLAN"><Count value={plan} /></Num>
+        <Num k="SHIFT ACTUAL"><Count value={m.shift.pcs} /></Num>
+        <Num k="SHIFT DIFF" col={tone(m.shift.pcs - plan)}><Count value={m.shift.pcs - plan} fmt="signed" /></Num>
+        <Num k="OK / FG"><Count value={m.shift.pcs - ng} /></Num>
+        <Num k="NG" col={ng > 0 ? "var(--danger)" : undefined}><Count value={ng} /></Num>
+        <Num k="STOP TIME">{stopSec != null ? hms(stopSec) : "-"}</Num>
       </div>
-      <MiniHourly hourly={m.hourly} now={now} />
-      <ReasonBadges m={m} />
-      {m.state === "STOP" && (
-        <div className="text-xs font-extrabold" style={{ color: c }}>หยุด <Since since={m.since} /></div>
-      )}
       <div className="mt-auto flex items-end gap-3">
-        <div className="text-2xl font-extrabold leading-none" style={{ color: lamp.ink }}><OeeCount v={m.shift.oee} /></div>
-        <div className="grid flex-1 gap-1 text-[9px] font-extrabold text-ink-soft">
+        <div className="grid min-w-0 flex-1 gap-1">
+          <ReasonBadges m={m} />
+          {m.state === "STOP" && <div className="text-xs font-extrabold" style={{ color: c }}>หยุด <Since since={m.since} /></div>}
+        </div>
+        <div className="grid w-[45%] shrink-0 gap-1 text-[9px] font-extrabold text-ink-soft">
           {([["A", m.shift.a, "#2563eb"], ["P", Math.min(1, m.shift.p), "#8b5cf6"], ["Q", m.shift.q, SERIES.q]] as const).map(([k, v, col]) => (
             <span key={k} className="grid grid-cols-[10px_1fr] items-center gap-1">{k}<Bar v={v} color={col} h={6} /></span>
           ))}
