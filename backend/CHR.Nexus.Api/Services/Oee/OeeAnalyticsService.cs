@@ -66,8 +66,16 @@ public static class OeeMath
     /// <summary>improve ranking: OEE-weighted lost hours = planned x (1 - OEE) -> big machines with bad OEE first</summary>
     public static double LostHours(long plannedSec, double? oee) => Math.Round(plannedSec * (1 - (oee ?? 0)) / 3600.0, 2);
 
-    public static string Reason(string lossName, long lossSec, double ngPct) =>
-        (lossSec > 0 ? $"เสียเวลา {lossName} {lossSec / 3600.0:0.0} ชม." : "ไม่มีเวลาสูญเสีย") + $" · NG {ngPct:0.0}%";
+    /// <summary>NG share as a fraction 0..1 like A / P / Q (FiSMaC can log more NG than counted pieces -> clamp 1)</summary>
+    public static double NgFrac(long pcs, long ng) => pcs > 0 ? Math.Round(Math.Min(1.0, (double)ng / pcs), 4) : 0;
+
+    /// <summary>ngFrac = 0..1, shown as percent</summary>
+    public static string Reason(string lossName, long lossSec, double ngFrac) =>
+        (lossSec > 0 ? $"เสียเวลา {lossName} {lossSec / 3600.0:0.0} ชม." : "ไม่มีเวลาสูญเสีย") + $" · NG {ngFrac * 100:0.0}%";
+
+    /// <summary>two hourly counts for the same machine x hour (actual_hr_data T13 = next shift's T1): keep the larger values, never the last one read</summary>
+    public static (int Plan, int Act) MergeSlot((int Plan, int Act)? old, int plan, int act) =>
+        old is { } o ? (Math.Max(o.Plan, plan), Math.Max(o.Act, act)) : (plan, act);
 }
 
 public sealed class OeeAnalyticsService
@@ -98,7 +106,9 @@ public sealed class OeeAnalyticsService
             if (Fresh(out v)) return v;
             v = build();
             Cache[key] = (DateTime.Now, v);
-            if (Cache.Count > 60) foreach (var k in Cache.Keys.Where(k => k != key && !k.StartsWith("dim|")).ToList()) Cache.TryRemove(k, out _);   // a 93-day window holds ~100k rows: keep few
+            if (Cache.Count > 60)   // a 93-day window holds ~100k rows: keep few, drop the oldest (never the hot live / dim entries)
+                foreach (var k in Cache.Where(e => e.Key != key && !e.Key.StartsWith("dim|") && !e.Key.StartsWith("live|")).OrderBy(e => e.Value.At).Take(Cache.Count - 50).Select(e => e.Key).ToList())
+                    Cache.TryRemove(k, out _);
             return v;
         }
         finally { gate.Release(); }
@@ -237,7 +247,7 @@ public sealed class OeeAnalyticsService
         foreach (var r in c.Query<St>(@"
             DECLARE @lo int = ISNULL((SELECT TOP 1 INDEX_NO FROM dbo.status_data WHERE TIME_START < @f2 ORDER BY INDEX_NO DESC), 0);
             DECLARE @hi int = ISNULL((SELECT TOP 1 INDEX_NO FROM dbo.status_data WHERE INDEX_NO > @lo AND TIME_START > @t2 ORDER BY INDEX_NO), 2147483647);
-            SELECT PDT_IP Ip, PDT_ID Id, TIME_START S, TIME_END E, STOP_CODE Code, LTRIM(RTRIM(ISNULL(JOB_ORDER, ''))) Job, STOP_USER U
+            SELECT PDT_IP Ip, PDT_ID Id, TIME_START S, ISNULL(TIME_END, TIME_START) E, STOP_CODE Code, LTRIM(RTRIM(ISNULL(JOB_ORDER, ''))) Job, STOP_USER U
             FROM dbo.status_data WHERE INDEX_NO > @lo AND INDEX_NO < @hi AND TIME_START < @to AND TIME_END > @from
             ORDER BY PDT_IP, PDT_ID, TIME_START", p, commandTimeout: 60))
         {
@@ -246,23 +256,33 @@ public sealed class OeeAnalyticsService
             (w.States.TryGetValue(k, out var l) ? l : w.States[k] = new()).Add(r);
         }
 
-        // hourly pieces: actual_hr_data (latest row per machine x shift), then sys_sci live slots override
-        foreach (var r in c.Query<(int Ip, int Id, DateTime D, int Sh, int K, int? A, int? P)>($@"
-            SELECT h.PDT_IP, h.PDT_ID, h.PDT_DATE, h.PDT_SHIFT, v.K, v.A, v.P
+        // hourly pieces: actual_hr_data (latest row per machine x shift; T13 of a shift = T1 of the next -> MAX of both), then sys_sci live slots
+        var hrSynced = new Dictionary<(string, DateTime), DateTime?>();
+        foreach (var r in c.Query<(int Ip, int Id, DateTime D, int Sh, DateTime? Synced, int K, int? A, int? P)>($@"
+            SELECT h.PDT_IP, h.PDT_ID, h.PDT_DATE, h.PDT_SHIFT, h.SyncedAt, v.K, v.A, v.P
             FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY PDT_IP, PDT_ID, PDT_DATE, PDT_SHIFT ORDER BY INDEX_NO DESC) rn
                   FROM dbo.actual_hr_data WHERE PDT_DATE >= @d0 AND PDT_DATE <= @d1) h
-            CROSS APPLY (VALUES {HrValues}) v(K, A, P) WHERE h.rn = 1", p))
+            CROSS APPLY (VALUES {HrValues}) v(K, A, P) WHERE h.rn = 1
+            ORDER BY h.PDT_IP, h.PDT_ID, h.PDT_DATE, h.PDT_SHIFT, v.K", p))
         {
             var start = OeeMath.ShiftWindow(r.D, r.Sh).From.AddHours(r.K - 1);
-            if (start >= from && start < to && dim.ByKey.ContainsKey(MKey(r.Ip, r.Id))) w.Slots[(MKey(r.Ip, r.Id), start)] = (r.P ?? 0, r.A ?? 0, null);
+            var key = (MKey(r.Ip, r.Id), start);
+            if (start < from || start >= to || !dim.ByKey.ContainsKey(key.Item1)) continue;
+            var (plan, act) = OeeMath.MergeSlot(w.Slots.TryGetValue(key, out var o) ? (o.Plan, o.Act) : null, r.P ?? 0, r.A ?? 0);
+            w.Slots[key] = (plan, act, null);
+            if (r.Synced > hrSynced.GetValueOrDefault(key)) hrSynced[key] = r.Synced;
         }
-        foreach (var r in c.Query<(int Ix, int N, int? A, DateTime? T, int? P)>($@"
-            SELECT s.[Index], v.N, v.A, v.T, v.P FROM dbo.sys_sci s CROSS APPLY (VALUES {SciValues}) v(N, A, T, P) WHERE s.Enable = 1", p))
+        // sys_sci ACT_n = latest count of the hour ending ACTT_n: used only for the last 24 h and when it was synced after the actual_hr_data row
+        var dayAgo = DateTime.Now.AddHours(-24);
+        foreach (var r in c.Query<(int Ix, DateTime? Synced, int N, int? A, DateTime? T, int? P)>($@"
+            SELECT s.[Index], s.SyncedAt, v.N, v.A, v.T, v.P FROM dbo.sys_sci s CROSS APPLY (VALUES {SciValues}) v(N, A, T, P) WHERE s.Enable = 1", p))
         {
-            if (r.T is not { } end) continue;
+            if (r.T is not { } end || end < dayAgo) continue;
             var start = end.AddHours(-1);
-            var k = MKey((r.Ix - 1) / 12 + 1, (r.Ix - 1) % 12 + 1);
-            if (start >= from && start < to && dim.ByKey.ContainsKey(k)) w.Slots[(k, start)] = (r.P ?? 0, r.A ?? 0, null);
+            var key = (MKey((r.Ix - 1) / 12 + 1, (r.Ix - 1) % 12 + 1), start);
+            if (start < from || start >= to || !dim.ByKey.ContainsKey(key.Item1)) continue;
+            if (hrSynced.TryGetValue(key, out var hs) && hs != null && (r.Synced == null || r.Synced < hs)) continue;   // actual_hr_data row is newer
+            w.Slots[key] = (r.P ?? 0, r.A ?? 0, null);
         }
 
         w.Ng = c.Query<NgRow>(@"SELECT PDT_IP Ip, PDT_ID Id, TIME_START T, LTRIM(RTRIM(ISNULL(JOB_ORDER, ''))) Job, LTRIM(RTRIM(NG_CODE)) Code, ISNULL(NG_QTY, 0) Qty
@@ -328,7 +348,7 @@ public sealed class OeeAnalyticsService
         return new { a = k.A, p = k.P, q = k.Q, oee = k.Oee, ctWarn = k.CtWarn, runSec = a.Run, plannedSec = a.Planned, totalSec = a.Total, lossSec = a.Loss, pcs = a.Pcs, ok = Math.Max(0, a.Pcs - a.Ng), ng = a.Ng };
     }
 
-    private static double NgPct(Acc a) => a.Pcs > 0 ? Math.Round(Math.Min(100.0, 100.0 * a.Ng / a.Pcs), 2) : 0;   // FiSMaC can log more NG than counted pieces
+    private static double NgPct(Acc a) => OeeMath.NgFrac(a.Pcs, a.Ng);   // fraction 0..1 (name kept: it is the "ngPct" JSON field)
 
     // ---------- live / group / machine ----------
     private static readonly ConcurrentDictionary<string, (string Shift, long Pcs, DateTime At)> Moves = new();
@@ -338,29 +358,38 @@ public sealed class OeeAnalyticsService
     private Dictionary<string, Last> LastStates(SqlConnection c) => c.Query<Last>(@"
         SELECT PDT_IP Ip, PDT_ID Id, TIME_END E, STOP_CODE Code, LTRIM(RTRIM(ISNULL(JOB_ORDER, ''))) Job
         FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY PDT_IP, PDT_ID ORDER BY TIME_END DESC, INDEX_NO DESC) rn
-              FROM dbo.status_data WHERE INDEX_NO > (SELECT MAX(INDEX_NO) FROM dbo.status_data) - 20000) x
+              FROM dbo.status_data WHERE INDEX_NO > (SELECT MAX(INDEX_NO) FROM dbo.status_data) - 20000 AND TIME_END IS NOT NULL) x
         WHERE rn = 1").ToDictionary(r => MKey(r.Ip, r.Id));
 
     private static (DateTime? At, int? Lag) Sync(SqlConnection c)
     {
-        // last poll of the sync in this process; fallback (sync not running here) = last data change written to CHR-OEE
-        var utc = CHR.Nexus.Api.Web.OeeSyncService.LastTickUtc ?? c.ExecuteScalar<DateTime?>("SELECT MAX(LastSyncAt) FROM dbo.SyncState");
+        // last error-free sync tick in this process; fallback (sync not running here) = last data change written to CHR-OEE
+        var utc = CHR.Nexus.Api.Web.OeeSyncService.LastOkUtc ?? c.ExecuteScalar<DateTime?>("SELECT MAX(LastSyncAt) FROM dbo.SyncState");
         if (utc is not { } u) return (null, null);
         return (DateTime.SpecifyKind(u, DateTimeKind.Utc).ToLocalTime(), (int)Math.Max(0, (DateTime.UtcNow - u).TotalSeconds));
     }
 
-    private object LiveItem(Mach m, Dim dim, Win w, Dictionary<string, Last> last, DateTime now, bool timeline)
+    // track = true only from Live() (current shift): Group / past shifts read Moves but never write it (no flapping)
+    private object LiveItem(Mach m, Dim dim, Win w, Dictionary<string, Last> last, DateTime now, bool timeline, bool track)
     {
         var acc = Acc.Sum(w.Facts.Where(f => f.Key.M == m.Key).Select(f => f.Value));
         var ls = last.GetValueOrDefault(m.Key);
         var stop = ls != null && dim.Stops.TryGetValue(ls.Code, out var st) ? st : default;
 
-        // RUN = pieces moved in the last 2 min (counter compared between builds) or the last state was RUN and ended < 60 s ago
+        // status_data holds COMPLETED states only, so lastCode / lastName / lastColor = the PREVIOUS state (frontend labels it so); since = its TIME_END.
+        // current state: RUN = pieces moved in the last 2 min (counter compared between Live builds), else IDLE = nothing planned / made this shift,
+        //   else RUN when the last completed row was a stop that ended inside this shift (a stop just closed -> machine runs), else STOP (a RUN row closed).
+        //   data 2026-12-06..13: after a stop row 59 % RUN / 41 % another stop; after a RUN row 98.6 % a stop -> pieces moving overrides the guess
         string shiftKey = $"{w.From:yyyyMMddHH}";
-        var mv = Moves.AddOrUpdate(m.Key, _ => (shiftKey, acc.Pcs, DateTime.MinValue),
-            (_, o) => o.Shift != shiftKey ? (shiftKey, acc.Pcs, DateTime.MinValue) : acc.Pcs > o.Pcs ? (shiftKey, acc.Pcs, now) : o);
-        bool run = (now - mv.At).TotalSeconds < 120 || ls?.Code == 0 && (now - ls.E).TotalSeconds < 60;
-        string state = run ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 ? "IDLE" : "STOP";
+        var mv = track
+            ? Moves.AddOrUpdate(m.Key, _ => (shiftKey, acc.Pcs, DateTime.MinValue),
+                (_, o) => o.Shift != shiftKey ? (shiftKey, acc.Pcs, DateTime.MinValue) : acc.Pcs > o.Pcs ? (shiftKey, acc.Pcs, now) : o)
+            : Moves.TryGetValue(m.Key, out var seen) && seen.Shift == shiftKey ? seen : (Shift: shiftKey, Pcs: 0L, At: DateTime.MinValue);
+        bool moved = (now - mv.At).TotalSeconds < 120;
+        // pieces only land hourly, so "a stop just closed" stays RUN for 60 min, longer only while the hourly count keeps growing (else a dead machine shows RUN all shift)
+        bool stopEnded = ls != null && ls.Code != 0 && ls.E >= w.From && ls.E <= now
+            && ((now - ls.E).TotalMinutes <= 60 || (now - mv.At).TotalMinutes <= 65);
+        string state = moved ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 ? "IDLE" : stopEnded ? "RUN" : "STOP";
 
         var rows = w.States.GetValueOrDefault(m.Key) ?? new();
         var cur = dim.Current.GetValueOrDefault(m.Key);
@@ -426,7 +455,7 @@ public sealed class OeeAnalyticsService
             now = Iso(now), syncAt = Iso(syncAt), lagSec = lag,
             shift = new { date = Day(d), shift = sh, from = Iso(from), to = Iso(to) },
             groups = Groups.Select(g => new { id = g.Key, name = g.Value }),
-            machines = dim.Machines.Select(m => LiveItem(m, dim, w, last, now, false)).ToList()
+            machines = dim.Machines.Select(m => LiveItem(m, dim, w, last, now, false, true)).ToList()
         };
     });
 
@@ -442,7 +471,7 @@ public sealed class OeeAnalyticsService
         return new
         {
             group, name = Groups[group], date = Day(d), shift = sh, from = Iso(from), to = Iso(to), now = Iso(now),
-            machines = dim.Machines.Where(m => m.Group == group).Select(m => LiveItem(m, dim, w, last, now, true)).ToList()
+            machines = dim.Machines.Where(m => m.Group == group).Select(m => LiveItem(m, dim, w, last, now, true, false)).ToList()
         };
     });
 
@@ -595,16 +624,21 @@ public sealed class OeeAnalyticsService
                         time = Iso(x.r.S), machine = MName(kv.Key), job = x.r.Job, partNo = Part(x.r.Job), code = x.r.Code.ToString(CultureInfo.InvariantCulture),
                         name = dim.Stops.GetValueOrDefault(x.r.Code).Name, qty = (int?)null, sec = (long?)x.sec
                     }))),
-                _ => w.Slots.Where(s => s.Value.Act > 0 && Hit(s.Key.M, s.Value.Job, Part(s.Value.Job))).Select(s =>
+                _ => DrillOk()
+            };
+            IEnumerable<(DateTime t, object row)> DrillOk()
+            {
+                var ngByHour = w.Ng.ToLookup(n => (n.M, new DateTime(n.T.Year, n.T.Month, n.T.Day, n.T.Hour, 0, 0)), n => n.Qty);
+                return w.Slots.Where(s => s.Value.Act > 0 && Hit(s.Key.M, s.Value.Job, Part(s.Value.Job))).Select(s =>
                 {
-                    int ng = w.Ng.Where(n => n.M == s.Key.M && n.T >= s.Key.Start && n.T < s.Key.Start.AddHours(1)).Sum(n => n.Qty);
+                    int ng = ngByHour[(s.Key.M, s.Key.Start)].Sum();
                     return (s.Key.Start, (object)new
                     {
                         time = Iso(s.Key.Start.AddHours(1)), machine = MName(s.Key.M), job = s.Value.Job, partNo = Part(s.Value.Job), code = (string)null,
                         name = (string)null, qty = (int?)Math.Max(0, s.Value.Act - ng), sec = (long?)null
                     });
-                })
-            };
+                });
+            }
             return new { rows = rows.OrderByDescending(x => x.t).Take(MaxDrill).Select(x => x.row).ToList() };
         });
     }

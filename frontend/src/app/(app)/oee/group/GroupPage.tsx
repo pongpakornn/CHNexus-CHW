@@ -8,9 +8,9 @@ import { Panel } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
 import { hhmm, nf, pc, pct1, stateColor, stopOf, toneOf, TONE_COLOR, type GroupRes, type Machine } from "@/lib/oee";
-import { ClockCtx, Since } from "../_kit/clock";
-import { useOee, useOnline } from "../_kit/useOee";
-import { Bar, Denied, ErrorCard, isStale, LagBadgeLive, LiveProvider, OeeValue, PageSkeleton, StaleGate, StateChip, StopLegend, Tabs, Timeline, useLiveData } from "../_kit/ui";
+import { Since } from "../_kit/clock";
+import { useOee } from "../_kit/useOee";
+import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, OeeValue, PageSkeleton, StaleGate, StateChip, StopLegend, Tabs, Timeline, useLiveData } from "../_kit/ui";
 
 const IC = "/images/dashboard/chart.png";
 
@@ -38,29 +38,27 @@ function Inner() {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
-  const { data: live, at, error: liveErr } = useLiveData();
-  const online = useOnline();
-  const g = sp.get("g") || live?.groups[0]?.id || "";
-  const setG = (v: string) => router.replace(`${path}?g=${encodeURIComponent(v)}`, { scroll: false });
+  const live = useLiveData();
+  const gq = Number(sp.get("g"));
+  const g = sp.get("g") && live.groups.some((x) => x.id === gq) ? gq : live.groups[0]?.id ?? null;
+  const setG = (v: number) => router.replace(`${path}?g=${v}`, { scroll: false });
 
-  const res = useOee<GroupRes>(g ? `/oee/group/${encodeURIComponent(g)}` : null, { shift: "current" });
+  const res = useOee<GroupRes>(g !== null ? `/oee/group/${g}` : null, { shift: "current" });
   const d = res.data;
-  const stale = isStale(live?.lagSec, !!res.error || !!liveErr, online);
-  const clock = useMemo(() => ({ skew: live ? Date.parse(live.now) - at : 0, frozenAt: stale && live ? Date.parse(live.syncAt) : null }), [live, at, stale]);
+  const stale = live.stale || !!res.error;
   const machines = useMemo(() => [...(d?.machines ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [d]);
-  const tabs = (live?.groups ?? []).map((x) => ({ v: x.id, l: `${x.name} (${live?.machines.filter((m) => m.group === x.id).length ?? 0})` }));
+  const tabs = live.groups.map((x) => ({ v: x.id, l: `${x.name} (${live.machines.filter((m) => m.group === x.id).length})` }));
   const w = useMemo(() => weigh(machines), [machines]);
 
   if (!authLoading && ((me && !me.can.oee) || res.denied)) return <Denied />;
   const from = d ? Date.parse(d.from) : 0, to = d ? Date.parse(d.to) : 0;
-  const nowMs = live ? Date.parse(live.now) : null;
 
   return (
-    <ClockCtx.Provider value={clock}>
+    <>
       <PageBody>
         <PageHeader icon="/icons/Capacity.png" title="OEE • GROUP MONITOR" subtitle={<span className="flex flex-wrap items-center gap-x-3">{d ? `กะ ${hhmm(d.from)} – ${hhmm(d.to)}` : "กำลังโหลด…"}<LagBadgeLive /></span>} />
         <Card clip={false} bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
-          {tabs.length > 0 && <Tabs value={g} onChange={setG} options={tabs} label="GROUP" />}
+          {tabs.length > 0 && g !== null && <Tabs value={g} onChange={setG} options={tabs} label="GROUP" />}
           {d && machines.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold" aria-label="GROUP SUMMARY">
               {([["A", w.A], ["P", w.P], ["Q", w.Q], ["OEE", w.OEE]] as const).map(([k, v]) => (
@@ -84,12 +82,12 @@ function Inner() {
                 <Reveal key={m.key} i={Math.min(i, 8) * 0.571} className="h-full"><MachineCard m={m} stale={stale} /></Reveal>
               ))}
             </div>
-            <Reveal i={0}><TimelineRows machines={machines} from={from} to={to} nowMs={nowMs} /></Reveal>
+            <Reveal i={0}><TimelineRows machines={machines} from={from} to={to} /></Reveal>
             <Reveal i={1}><CompareChart machines={machines} /></Reveal>
           </div>
         )}
       </PageBody>
-    </ClockCtx.Provider>
+    </>
   );
 }
 
@@ -109,7 +107,7 @@ const MachineCard = memo(function MachineCard({ m, stale }: CardP) {
       <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: c }} aria-hidden />
       <div className="flex items-center gap-2">
         <b className="min-w-0 flex-1 truncate text-sm font-extrabold text-ink">{m.name}</b>
-        <StateChip state={m.state} code={m.lastCode} stale={stale} />
+        <StateChip state={m.state} stale={stale} />
       </div>
       <div className="truncate text-xs font-semibold text-ink-soft">{j ? `${j.order} · ${j.partNo}` : "ไม่มีงาน"}</div>
       {j && (
@@ -120,7 +118,7 @@ const MachineCard = memo(function MachineCard({ m, stale }: CardP) {
         </div>
       )}
       {m.state === "STOP" && (
-        <div className="text-xs font-extrabold" style={{ color: c }}>หยุด <Since since={m.since} /> <span className="font-semibold text-ink-soft">· {m.lastName || stopOf(m.lastCode).name}</span></div>
+        <div className="text-xs font-extrabold" style={{ color: c }}>หยุด <Since since={m.since} /> <span className="font-semibold text-ink-soft">· สถานะก่อนหน้า: {m.lastName || stopOf(m.lastCode).name}</span></div>
       )}
       <div className="mt-auto flex items-end gap-3">
         <div className="text-2xl font-extrabold leading-none"><OeeValue v={m.shift.oee} /></div>
@@ -134,7 +132,7 @@ const MachineCard = memo(function MachineCard({ m, stale }: CardP) {
   );
 }, eq);
 
-const TimelineRows = memo(function TimelineRows({ machines, from, to, nowMs }: { machines: Machine[]; from: number; to: number; nowMs: number | null }) {
+const TimelineRows = memo(function TimelineRows({ machines, from, to }: { machines: Machine[]; from: number; to: number }) {
   const codes = machines.flatMap((m) => (m.timeline ?? []).map((s) => s.code));
   return (
     <Panel icon={IC} title="SHIFT TIMELINE" subtitle="สถานะของทุกเครื่องตลอดกะ · เส้นดำ = ตอนนี้" bodyClass="grid gap-2 p-4">
@@ -145,7 +143,7 @@ const TimelineRows = memo(function TimelineRows({ machines, from, to, nowMs }: {
       {machines.map((m) => (
         <div key={m.key} className="grid gap-x-3 gap-y-0.5 sm:grid-cols-[96px_1fr] sm:items-center">
           <span className="truncate text-xs font-extrabold text-ink">{m.name}</span>
-          <Timeline segs={m.timeline ?? []} from={from} to={to} nowMs={nowMs} axis={false} height={20} />
+          <Timeline segs={m.timeline ?? []} from={from} to={to} showNow axis={false} height={20} />
         </div>
       ))}
       <StopLegend codes={codes} />

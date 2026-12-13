@@ -25,7 +25,7 @@ public sealed class OeeSyncService : BackgroundService
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1), TailEvery = TimeSpan.FromSeconds(5), ColdEvery = TimeSpan.FromSeconds(60), DimEvery = TimeSpan.FromMinutes(5);
 
     // health for the API (no secrets in text)
-    public static DateTime? LastTickUtc, LastChangeUtc;
+    public static DateTime? LastTickUtc, LastChangeUtc, LastOkUtc;   // LastOkUtc = last tick with no error at all
     public static string LastError;
 
     private readonly ILogger<OeeSyncService> _log;
@@ -92,6 +92,7 @@ public sealed class OeeSyncService : BackgroundService
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { _tickErr = Describe("cycle", ex); Warn("cycle", ex); }   // e.g. dest down: retry next tick
             LastError = _tickErr; LastTickUtc = DateTime.UtcNow;
+            if (_tickErr == null) LastOkUtc = LastTickUtc;
             if (wrote > 0) { LastChangeUtc = LastTickUtc; LiveBus.Publish("oee"); }
             try { await Task.Delay((int)Math.Max(0, (Tick - (DateTime.UtcNow - t0)).TotalMilliseconds), ct); } catch (OperationCanceledException) { break; }
         }
@@ -245,12 +246,6 @@ public sealed class OeeSyncService : BackgroundService
         await using var cmd = new SqlCommand(sql, c, tx);
         foreach (var (k, v) in p) cmd.Parameters.AddWithValue(k, v);
         await cmd.ExecuteNonQueryAsync(ct);
-    }
-    private static async Task<object> Scalar(SqlConnection c, string sql, CancellationToken ct, params (string, object)[] p)
-    {
-        await using var cmd = new SqlCommand(sql, c);
-        foreach (var (k, v) in p) cmd.Parameters.AddWithValue(k, v);
-        return await cmd.ExecuteScalarAsync(ct);
     }
 
     // pass-through reader that counts rows and tracks the max INDEX_NO (so we know the new watermark without a second query)

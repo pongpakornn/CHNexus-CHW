@@ -2,8 +2,8 @@
 
 import { createContext, memo, useContext, useMemo, useState } from "react";
 import { Card, Empty, PageBody } from "@/components/layout/Page";
-import { hhmmss, hms, pct1, stateColor, STATE_TH, stopBg, stopOf, TARGET, TONE_COLOR, TONE_MARK, toneOf, type LiveRes, type MState } from "@/lib/oee";
-import { useAgo } from "./clock";
+import { hhmmss, hms, pct1, stateColor, STATE_TH, stopBg, stopOf, TARGET, TONE_COLOR, TONE_MARK, toneOf, type LiveRes, type Machine, type MState } from "@/lib/oee";
+import { ClockCtx, useAgo } from "./clock";
 import { useOee, useOnline } from "./useOee";
 import "./oee.css";
 
@@ -57,9 +57,9 @@ export function LagBadge({ lagSec, at }: { lagSec: number | undefined; at: numbe
   );
 }
 
-export function StateChip({ state, code, stale }: { state: MState; code: number; stale?: boolean }) {
-  const c = stateColor({ state, lastCode: code });
-  const ink = state === "STOP" ? stopOf(code).ink : state === "RUN" ? "#fff" : "#fff";
+export function StateChip({ state, stale }: { state: MState; stale?: boolean }) {
+  const c = stateColor({ state });
+  const ink = "#fff";
   return (
     <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold" style={{ background: c, color: ink }}>
       {STATE_TH[state]}
@@ -119,7 +119,7 @@ export function Section({ id, title, hint, children }: { id?: string; title: str
 }
 
 /** accessible tab list (arrow keys move), segmented pill look */
-export function Tabs<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { v: T; l: string }[]; label: string }) {
+export function Tabs<T extends string | number>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { v: T; l: string }[]; label: string }) {
   const i = options.findIndex((o) => o.v === value);
   const move = (e: React.KeyboardEvent, d: number) => {
     e.preventDefault();
@@ -183,7 +183,9 @@ export function TargetBars({ rows, onPick, empty = "ไม่มีข้อม�
 }
 
 /** state timeline strip (segments by stop color, hour ticks, now marker, hover / tap tooltip) */
-export const Timeline = memo(function Timeline({ segs, from, to, height = 28, nowMs, axis = true }: { segs: { from: string; to: string; code: number }[]; from: number; to: number; height?: number; nowMs?: number | null; axis?: boolean }) {
+export const Timeline = memo(function Timeline({ segs, from, to, height = 28, showNow, axis = true }: { segs: { from: string; to: string; code: number }[]; from: number; to: number; height?: number; showNow?: boolean; axis?: boolean }) {
+  const srv = useServerNow();
+  const nowMs = showNow ? srv : null;
   const [tip, setTip] = useState<{ l: number; t: string } | null>(null);
   const span = to - from;
   const items = useMemo(
@@ -240,22 +242,47 @@ export function StopLegend({ codes }: { codes: number[] }) {
 }
 
 // ---------- live status (sync lag + groups + machine list): its own provider, so a new answer never re-renders the page around it
-export const LiveCtx = createContext<{ data: LiveRes | null; at: number; error: string | null }>({ data: null, at: 0, error: null });
+// CoreCtx = groups / machines / stale (identity changes only when they really change); MetaCtx = clock + lag (changes every answer, read by tiny components only)
+type Core = { groups: LiveRes["groups"]; machines: Machine[]; stale: boolean };
+type Meta = { now: string | null; syncAt: string | null; lagSec: number | undefined; at: number };
+const CoreCtx = createContext<Core>({ groups: [], machines: [], stale: false });
+const MetaCtx = createContext<Meta>({ now: null, syncAt: null, lagSec: undefined, at: 0 });
+export const isStale = (lagSec: number | undefined, error: boolean, online: boolean) => error || !online || (lagSec ?? 0) > 30;
 export function LiveProvider({ children }: { children: React.ReactNode }) {
   const l = useOee<LiveRes>("/oee/live", {}, { stamp: true });
-  const v = useMemo(() => ({ data: l.data, at: l.at, error: l.error }), [l.data, l.at, l.error]);
-  return <LiveCtx.Provider value={v}>{children}</LiveCtx.Provider>;
+  const online = useOnline();
+  const d = l.data;
+  const stale = isStale(d?.lagSec, !!l.error, online);
+  const groups = d?.groups, machines = d?.machines;
+  const core = useMemo<Core>(() => ({ groups: groups ?? [], machines: machines ?? [], stale }), [groups, machines, stale]);
+  const meta = useMemo<Meta>(() => ({ now: d?.now ?? null, syncAt: d?.syncAt ?? null, lagSec: d?.lagSec, at: l.at }), [d?.now, d?.syncAt, d?.lagSec, l.at]);
+  return (
+    <CoreCtx.Provider value={core}>
+      <MetaCtx.Provider value={meta}>
+        <ClockBridge stale={stale}>{children}</ClockBridge>
+      </MetaCtx.Provider>
+    </CoreCtx.Provider>
+  );
 }
-export const useLiveData = () => useContext(LiveCtx);
-export const isStale = (lagSec: number | undefined, error: boolean, online: boolean) => error || !online || (lagSec ?? 0) > 30;
+/** server-clock skew (rounded to 2 s so the context value stays the same between answers) + freeze while stale */
+function ClockBridge({ stale, children }: { stale: boolean; children: React.ReactNode }) {
+  const m = useContext(MetaCtx);
+  const skew = m.now && m.at ? Math.round((Date.parse(m.now) - m.at) / 2000) * 2000 : 0;
+  const frozenAt = stale && m.syncAt ? Date.parse(m.syncAt) : null;
+  const v = useMemo(() => ({ skew, frozenAt }), [skew, frozenAt]);
+  return <ClockCtx.Provider value={v}>{children}</ClockCtx.Provider>;
+}
+export const useLiveData = () => useContext(CoreCtx);
+/** server "now" in ms (re-renders only the component that calls it) */
+export const useServerNow = () => { const m = useContext(MetaCtx); return m.now ? Date.parse(m.now) : null; };
 
 export function LagBadgeLive() {
-  const { data, at } = useLiveData();
-  return <LagBadge lagSec={data?.lagSec} at={at} />;
+  const m = useContext(MetaCtx);
+  return <LagBadge lagSec={m.lagSec} at={m.at} />;
 }
 /** amber banner while the sync lags (> 30 s), the connection is down or the page's own fetch failed */
 export function StaleGate({ error }: { error?: boolean }) {
-  const { data, error: e } = useLiveData();
-  const online = useOnline();
-  return isStale(data?.lagSec, !!error || !!e, online) ? <StaleBanner syncAt={data?.syncAt} /> : null;
+  const { stale } = useContext(CoreCtx);
+  const m = useContext(MetaCtx);
+  return stale || error ? <StaleBanner syncAt={m.syncAt ?? undefined} /> : null;
 }

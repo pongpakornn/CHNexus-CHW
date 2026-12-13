@@ -76,6 +76,22 @@ public class OeeMathTests
     public void Improve_ranks_big_machines_with_bad_oee_first()
     {
         Assert.True(OeeMath.LostHours(10 * 3600, 0.5) > OeeMath.LostHours(2 * 3600, 0.1));
-        Assert.Equal("เสียเวลา SET UP 3.2 ชม. · NG 4.1%", OeeMath.Reason("SET UP", 11520, 4.1));
+        Assert.Equal("เสียเวลา SET UP 3.2 ชม. · NG 4.1%", OeeMath.Reason("SET UP", 11520, 0.041));
+    }
+
+    [Fact]
+    public void Ng_share_is_a_fraction_clamped_to_one()
+    {
+        Assert.Equal(0.05, OeeMath.NgFrac(100, 5));
+        Assert.Equal(1.0, OeeMath.NgFrac(12, 28));   // FiSMaC logged more NG than pieces
+        Assert.Equal(0, OeeMath.NgFrac(0, 3));
+    }
+
+    [Fact]
+    public void T13_and_next_shift_T1_collide_and_keep_the_larger_count()
+    {
+        Assert.Equal((158, 60), OeeMath.MergeSlot(null, 158, 60));
+        Assert.Equal((158, 60), OeeMath.MergeSlot((158, 60), 0, 0));   // T13 of the day row read after T1 of the night row
+        Assert.Equal((158, 60), OeeMath.MergeSlot((0, 0), 158, 60));
     }
 }

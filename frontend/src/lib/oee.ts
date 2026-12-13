@@ -9,11 +9,11 @@ export type Job = { order: string; partNo: string; partName: string; ct: number;
 export type Shift = { a: number; p: number; q: number; oee: number; runSec: number; plannedSec: number; pcs: number; ng: number };
 export type MState = "RUN" | "STOP" | "IDLE";
 export type Machine = {
-  key: string; name: string; group: string; state: MState; lastCode: number; lastName: string; lastColor?: string; since: string;
+  key: string; name: string; group: number; state: MState; lastCode: number /* PREVIOUS completed state, not the current one */; lastName: string; lastColor?: string; since: string;
   job: Job | null; operator: string | null; shift: Shift; hourly: Hourly[]; timeline?: { from: string; to: string; code: number }[];
 };
-export type LiveRes = { now: string; syncAt: string; lagSec: number; groups: { id: string; name: string }[]; machines: Machine[] };
-export type GroupRes = { group: string; from: string; to: string; machines: Machine[] };
+export type LiveRes = { now: string; syncAt: string; lagSec: number; groups: { id: number; name: string }[]; machines: Machine[] };
+export type GroupRes = { group: number; from: string; to: string; machines: Machine[] };
 export type MachineRes = {
   machine: Partial<Machine> & { key: string; name: string };
   kpi: { a: number; p: number; q: number; oee: number; runSec: number; plannedSec: number; totalSec: number; pcs: number; ok: number; ng: number };
@@ -27,8 +27,8 @@ export type Improve = { level: "group" | "machine" | "job"; key: string; name: s
 export type DashRes = {
   kpi: { a: number; p: number; q: number; oee: number; pcs: number; ok: number; ng: number; ngPct: number; runSec: number; plannedSec: number; lossSec: number; machines: number };
   trend: { day: string; a: number; p: number; q: number; oee: number; pcs: number; ok: number; ng: number }[];
-  byGroup: { group: string; name: string; a: number; p: number; q: number; oee: number; pcs: number; ng: number }[];
-  byMachine: { key: string; name: string; group: string; a: number; p: number; q: number; oee: number; pcs: number; ng: number; runSec: number; lossSec: number }[];
+  byGroup: { group: number; name: string; a: number; p: number; q: number; oee: number; pcs: number; ng: number }[];
+  byMachine: { key: string; name: string; group: number; a: number; p: number; q: number; oee: number; pcs: number; ng: number; runSec: number; lossSec: number }[];
   loss: { code: number; name: string; color?: string; sec: number }[];
   byJob: { order: string; partNo: string; partName: string; machine: string; pcs: number; ok: number; ng: number; ngPct: number }[];
   ng: { byCode: { code: number; name: string; qty: number }[]; byMachine: { key: string; name: string; qty: number }[]; byJob: { order: string; partNo: string; qty: number }[]; trend: { day: string; qty: number }[] };
@@ -54,7 +54,7 @@ export const stopBg = (code: number): CSSProperties => {
   return { backgroundColor: s.color };
 };
 export const STATE_TH: Record<MState, string> = { RUN: "เดินเครื่อง", STOP: "หยุด", IDLE: "ไม่มีงาน" };
-export const stateColor = (m: Pick<Machine, "state" | "lastCode">) => (m.state === "RUN" ? STOP[0].color : m.state === "STOP" ? stopOf(m.lastCode).color : "#94a3b8");
+export const stateColor = (m: Pick<Machine, "state">) => (m.state === "RUN" ? STOP[0].color : m.state === "STOP" ? "#c62828" : "#94a3b8");
 
 // ---------- formatting
 const ok = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);

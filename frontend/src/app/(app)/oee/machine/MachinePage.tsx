@@ -9,9 +9,9 @@ import { DateField } from "@/components/forms/DateField";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
 import { currentShift, hhmm, hm, hms, nf, pc, shiftWindow, stateColor, stopOf, type Job, type Machine, type MachineRes } from "@/lib/oee";
-import { ClockCtx, Since } from "../_kit/clock";
-import { useOee, useOnline } from "../_kit/useOee";
-import { Bar, Denied, ErrorCard, isStale, LagBadgeLive, LiveProvider, PageSkeleton, Ring, StateChip, StaleGate, StopLegend, Tabs, Timeline, useLiveData } from "../_kit/ui";
+import { Since } from "../_kit/clock";
+import { useOee } from "../_kit/useOee";
+import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, PageSkeleton, Ring, StateChip, StaleGate, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
 
 const IC = "/images/dashboard/chart.png";
 const SHIFTS = [{ v: "1", l: "DAY 08-20" }, { v: "2", l: "NIGHT 20-08" }];
@@ -32,8 +32,7 @@ function Inner() {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
-  const { data: live, at, error: liveErr } = useLiveData();
-  const online = useOnline();
+  const live = useLiveData();
 
   const cur = currentShift();
   const m = sp.get("m") ?? "";
@@ -51,20 +50,17 @@ function Inner() {
 
   const det = useOee<MachineRes>(m ? `/oee/machine/${encodeURIComponent(m)}` : null, { date, shift }, { live: isCur });
   const d = det.data;
-  const lm = live?.machines.find((x) => x.key === m) ?? null;
-  const stale = isCur && isStale(live?.lagSec, !!det.error || !!liveErr, online);
-  const clock = useMemo(() => ({ skew: live ? Date.parse(live.now) - at : 0, frozenAt: stale && live ? Date.parse(live.syncAt) : null }), [live, at, stale]);
-  const options = useMemo(() => [...(live?.machines ?? [])].sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name)).map((x) => ({ value: x.key, label: x.name, sub: live?.groups.find((g) => g.id === x.group)?.name ?? x.group })), [live]);
+  const lm = live.machines.find((x) => x.key === m) ?? null;
+  const stale = isCur && (live.stale || !!det.error);
+  const options = useMemo(() => [...live.machines].sort((a, b) => a.group - b.group || a.name.localeCompare(b.name)).map((x) => ({ value: x.key, label: x.name, sub: live.groups.find((g) => g.id === x.group)?.name ?? String(x.group) })), [live]);
 
   if (!authLoading && ((me && !me.can.oee) || det.denied)) return <Denied />;
 
   const win = shiftWindow(date, shift);
-  const nowMs = isCur && live ? Date.parse(live.now) : null;
   const hourly = d?.hourly ?? [];
-  const curIdx = nowMs ? Math.max(0, hourly.findIndex((h) => Date.parse(h.end) > nowMs)) : null;
 
   return (
-    <ClockCtx.Provider value={clock}>
+    <>
       <PageBody>
         <PageHeader icon="/icons/64engine_motorFF.png" title="OEE • MACHINE RESULT" subtitle={<span className="flex flex-wrap items-center gap-x-3">{lm?.name ?? d?.machine.name ?? "เลือกเครื่อง"}<LagBadgeLive /></span>} />
         <Card clip={false} bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
@@ -88,8 +84,8 @@ function Inner() {
             <div className="grid items-start gap-4 lg:grid-cols-12">
               <Reveal i={0} className="lg:col-span-12"><Hero lm={isCur ? lm : null} d={d} stale={stale} /></Reveal>
               <Reveal i={1} className="lg:col-span-5"><JobCard job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} /></Reveal>
-              <Reveal i={1} className="lg:col-span-7"><HourlyPanel hourly={hourly} curIdx={curIdx} /></Reveal>
-              <Reveal i={0} className="lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} from={win.from} to={win.to} nowMs={nowMs} /></Reveal>
+              <Reveal i={1} className="lg:col-span-7"><HourlyPanel hourly={hourly} isCur={isCur} /></Reveal>
+              <Reveal i={0} className="lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} from={win.from} to={win.to} showNow={isCur} /></Reveal>
               <Reveal i={0} className="lg:col-span-5"><StatePanel d={d} /></Reveal>
               <Reveal i={1} className="lg:col-span-7"><NgPanel ng={d.ng ?? []} /></Reveal>
               <Reveal i={0} className="lg:col-span-12"><JobsPanel jobs={d.jobs ?? []} /></Reveal>
@@ -97,7 +93,7 @@ function Inner() {
           </div>
         )}
       </PageBody>
-    </ClockCtx.Provider>
+    </>
   );
 }
 
@@ -110,13 +106,13 @@ function Hero({ lm, d, stale }: { lm: Machine | null; d: MachineRes; stale: bool
       <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: color }} aria-hidden />
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
         <div className="flex min-w-0 items-center gap-4">
-          <span key={lm?.lastCode ?? "x"} className="oee-ring-pulse grid size-14 shrink-0 place-items-center rounded-full text-xl font-extrabold text-white" style={{ background: color, ["--pc" as string]: `${color}80` }} aria-hidden>{lm ? (lm.state === "RUN" ? "▶" : lm.state === "STOP" ? "■" : "–") : "–"}</span>
+          <span key={lm?.state ?? "x"} className="oee-ring-pulse grid size-14 shrink-0 place-items-center rounded-full text-xl font-extrabold text-white" style={{ background: color, ["--pc" as string]: `${color}80` }} aria-hidden>{lm ? (lm.state === "RUN" ? "▶" : lm.state === "STOP" ? "■" : "–") : "–"}</span>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-xl font-extrabold text-primary">{name}</h3>{lm && <StateChip state={lm.state} code={lm.lastCode} stale={stale} />}</div>
+            <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-xl font-extrabold text-primary">{name}</h3>{lm && <StateChip state={lm.state} stale={stale} />}</div>
             {lm ? (
               <>
                 <div className="text-3xl font-extrabold leading-tight text-ink sm:text-4xl"><Since since={lm.since} /></div>
-                <div className="text-xs font-semibold text-ink-soft">ตั้งแต่ {hhmm(lm.since)} · {lm.lastName || stopOf(lm.lastCode).name}</div>
+                <div className="text-xs font-semibold text-ink-soft">ตั้งแต่ {hhmm(lm.since)} · สถานะก่อนหน้า: {lm.lastName || stopOf(lm.lastCode).name}</div>
               </>
             ) : (
               <div className="text-xs font-semibold text-ink-soft">สรุปผลการผลิตของกะที่เลือก</div>
@@ -163,7 +159,9 @@ const JobCard = memo(function JobCard({ job, operator, past }: { job: Job | null
   );
 });
 
-const HourlyPanel = memo(function HourlyPanel({ hourly, curIdx }: { hourly: MachineRes["hourly"]; curIdx: number | null }) {
+const HourlyPanel = memo(function HourlyPanel({ hourly, isCur }: { hourly: MachineRes["hourly"]; isCur: boolean }) {
+  const srv = useServerNow();
+  const curIdx = isCur && srv ? Math.max(0, hourly.findIndex((h) => Date.parse(h.end) > srv)) : null;
   const labels = hourly.map((h) => hourLabel(h.end));
   const actual = hourly.map((h, i) => (curIdx !== null && i > curIdx ? 0 : h.actual));
   return (
@@ -173,11 +171,11 @@ const HourlyPanel = memo(function HourlyPanel({ hourly, curIdx }: { hourly: Mach
   );
 });
 
-const TimelinePanel = memo(function TimelinePanel({ segs, from, to, nowMs }: { segs: MachineRes["timeline"]; from: number; to: number; nowMs: number | null }) {
+const TimelinePanel = memo(function TimelinePanel({ segs, from, to, showNow }: { segs: MachineRes["timeline"]; from: number; to: number; showNow: boolean }) {
   const rows = segs.map((s) => [hhmm(s.from), hhmm(s.to), stopOf(s.code).name, hms((Date.parse(s.to) - Date.parse(s.from)) / 1000)]);
   return (
     <Panel icon={IC} title="SHIFT TIMELINE" subtitle="สถานะเครื่องตลอดกะ (ไฮไลต์ตามสาเหตุ) · เส้นดำ = ตอนนี้" bodyClass="grid gap-3 p-4" table={tbl(["FROM", "TO", "STATE", "TIME"], rows)}>
-      <Timeline segs={segs} from={from} to={to} nowMs={nowMs} />
+      <Timeline segs={segs} from={from} to={to} showNow={showNow} />
       <StopLegend codes={segs.map((s) => s.code)} />
     </Panel>
   );

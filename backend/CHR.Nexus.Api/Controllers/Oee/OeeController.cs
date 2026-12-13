@@ -27,8 +27,12 @@ public sealed class OeeController : AppController
         return null;
     }
 
+    private static readonly Regex DrillKey = new(@"^[A-Za-z0-9._ -]{1,50}$", RegexOptions.Compiled);
+
+    // bounded dates: a far-past date would make the INDEX_NO seek fall back to a full status_data scan
     private static bool TryDay(string s, out DateTime d) =>
-        DateTime.TryParseExact(s?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
+        DateTime.TryParseExact(s?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d)
+        && d >= DateTime.Today.AddDays(-400) && d <= DateTime.Today.AddDays(1);
 
     // date + shift together, or neither (= current shift)
     private IActionResult Shift(string date, string shift, out DateTime? day, out int? sh)
@@ -101,7 +105,7 @@ public sealed class OeeController : AppController
         kind = kind?.Trim().ToLowerInvariant();
         if (kind is not ("ng" or "ok" or "loss")) return Fail("ประเภทไม่ถูกต้อง (ng / ok / loss)");
         key = string.IsNullOrWhiteSpace(key) ? null : key.Trim();
-        if (key?.Length > 50) return Fail("KEY ไม่ถูกต้อง");   // key is part of the cache key: keep it bounded
+        if (key != null && !DrillKey.IsMatch(key)) return Fail("KEY ไม่ถูกต้อง");   // key is part of the cache key: keep it bounded
         if (string.IsNullOrWhiteSpace(from)) from = DateTime.Today.ToString("yyyy-MM-dd");
         if (Range(from, to, out var f, out var t) is { } bad) return bad;
         try { return Ok(svc.Drill(kind, key, f, t)); }

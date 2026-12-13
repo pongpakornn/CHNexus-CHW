@@ -116,20 +116,20 @@ export default function DashboardPage() {
 }
 
 function FilterBar({ from, to, group, machine, setQ }: { from: string; to: string; group: string; machine: string; setQ: (p: Record<string, string | null>) => void }) {
-  const { data } = useLiveData();
-  const machines = (data?.machines ?? []).filter((m) => !group || m.group === group);
+  const data = useLiveData();
+  const machines = data.machines.filter((m) => !group || String(m.group) === group);
   return (
     <Card clip={false} bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
       <DateRange from={from} to={to} onChange={(f, t) => setQ({ from: f, to: t })} />
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="GROUP">
         <span className="text-[11px] font-extrabold uppercase text-ink-soft">GROUP</span>
         <FilterChip on={!group} onClick={() => setQ({ group: null, machine: null })}>ALL</FilterChip>
-        {(data?.groups ?? []).map((g) => (
-          <FilterChip key={g.id} on={group === g.id} onClick={() => setQ({ group: g.id, machine: null })}>{g.name}</FilterChip>
+        {data.groups.map((g) => (
+          <FilterChip key={g.id} on={group === String(g.id)} onClick={() => setQ({ group: String(g.id), machine: null })}>{g.name}</FilterChip>
         ))}
       </div>
       <div className="w-52">
-        <ComboBox value={machine} onChange={(v) => setQ({ machine: v || null })} ariaLabel="MACHINE" placeholder="MACHINE" options={[{ value: "", label: "ALL MACHINES" }, ...machines.map((m) => ({ value: m.key, label: m.name, sub: m.group }))]} />
+        <ComboBox value={machine} onChange={(v) => setQ({ machine: v || null })} ariaLabel="MACHINE" placeholder="MACHINE" options={[{ value: "", label: "ALL MACHINES" }, ...machines.map((m) => ({ value: m.key, label: m.name, sub: String(m.group) }))]} />
       </div>
     </Card>
   );
@@ -182,7 +182,7 @@ function Overview({ d, days, byDay, open, go }: VP & { go: (v: View, id: string)
         </Reveal>
         <Reveal i={1} className="lg:col-span-8">
           <Panel icon={IC} title="OEE BY MACHINE VS TARGET" subtitle={`แย่สุดก่อน · เส้นตั้ง = เป้าหมาย ${TARGET}% · กดไปหน้า MACHINE RESULT`} table={tbl(["MACHINE", "OEE %", "A %", "P %", "Q %"], worst.map((m) => [m.name, pc(m.oee).toFixed(1), pc(m.a).toFixed(1), pc(m.p).toFixed(1), pc(m.q).toFixed(1)]))}>
-            <LinkRows rows={worst.map((m) => ({ key: m.key, label: m.name, sub: m.group, v: pc(m.oee) }))} />
+            <LinkRows rows={worst.map((m) => ({ key: m.key, label: m.name, sub: String(m.group), v: pc(m.oee) }))} />
           </Panel>
         </Reveal>
       </div>
@@ -218,7 +218,7 @@ function ImproveView({ d, open }: Pick<VP, "d" | "open">) {
       </Reveal>
       <Reveal i={0} className="lg:col-span-5">
         <Panel icon={IC} title="OEE BY GROUP" subtitle="เทียบเป้าหมาย" table={tbl(["GROUP", "OEE %"], (d.byGroup ?? []).map((g) => [g.name, pc(g.oee).toFixed(1)]))}>
-          <PairBars rows={(d.byGroup ?? []).map((g) => ({ key: g.group, label: g.name, a: pc(g.oee), b: TARGET }))} aLabel="OEE %" bLabel="TARGET %" aColor={MAIN} bColor="#94a3b8" empty="ไม่มีข้อมูลกลุ่ม" />
+          <PairBars rows={(d.byGroup ?? []).map((g) => ({ key: String(g.group), label: g.name, a: pc(g.oee), b: TARGET }))} aLabel="OEE %" bLabel="TARGET %" aColor={MAIN} bColor="#94a3b8" empty="ไม่มีข้อมูลกลุ่ม" />
         </Panel>
       </Reveal>
       <Reveal i={1} className="lg:col-span-7">
