@@ -89,7 +89,7 @@ function Inner() {
             <div className="grid items-start gap-4 lg:grid-cols-12">
               <Reveal i={0} className="oee-up lg:col-span-12"><Hero lm={isCur ? lm : null} d={d} stale={stale} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-5"><JobCard job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} /></Reveal>
-              <Reveal i={1} className="oee-up lg:col-span-7"><HourlyPanel hourly={hourly} isCur={isCur} /></Reveal>
+              <Reveal i={1} className="oee-up lg:col-span-7"><HourlyPanel hourly={hourly} breaks={d.breaks ?? []} isCur={isCur} /></Reveal>
               <Reveal i={0} className="oee-up lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} from={win.from} to={win.to} showNow={isCur} /></Reveal>
               <Reveal i={0} className="oee-up lg:col-span-5"><StatePanel d={d} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-7"><NgPanel ng={d.ng ?? []} /></Reveal>
@@ -113,7 +113,7 @@ function Hero({ lm, d, stale }: { lm: Machine | null; d: MachineRes; stale: bool
         <div className="flex min-w-0 items-center gap-4">
           <span key={lm?.state ?? "x"} className="oee-ring-pulse grid size-14 shrink-0 place-items-center rounded-full text-xl font-extrabold text-white" style={{ background: color, ["--pc" as string]: `${color}80` }} aria-hidden>{lm ? (lm.state === "RUN" ? "▶" : lm.state === "STOP" ? "■" : "–") : "–"}</span>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-xl font-extrabold text-primary">{name}</h3>{lm && <StateChip state={lm.state} stale={stale} />}{lm && <ReasonBadges m={lm} />}</div>
+            <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-xl font-extrabold text-primary">{name}</h3>{lm && <StateChip state={lm.state} stale={stale} />}{lm && <ReasonBadges m={lm} />}{lm && <BreakNow breaks={d.breaks ?? []} />}</div>
             {lm ? (
               <>
                 <div className="text-3xl font-extrabold leading-tight text-ink sm:text-4xl"><Since since={lm.since} /></div>
@@ -174,14 +174,38 @@ const JobCard = memo(function JobCard({ job, operator, past }: { job: Job | null
   );
 });
 
-const HourlyPanel = memo(function HourlyPanel({ hourly, isCur }: { hourly: MachineRes["hourly"]; isCur: boolean }) {
+const BRK = "#a78bfa";
+const brkMin = (b: { from: string; to: string }) => Math.round((Date.parse(b.to) - Date.parse(b.from)) / 60000);
+
+// "☕ พักเบรก ถึง 01:00" while the server clock is inside a scheduled break
+function BreakNow({ breaks }: { breaks: NonNullable<MachineRes["breaks"]> }) {
+  const srv = useServerNow();
+  const b = srv ? breaks.find((x) => Date.parse(x.from) <= srv && srv < Date.parse(x.to)) : undefined;
+  if (!b) return null;
+  return <span className="rounded-full px-2.5 py-0.5 text-xs font-extrabold text-white" style={{ background: BRK }}>☕ พักเบรก ถึง {hhmm(b.to)}</span>;
+}
+
+const HourlyPanel = memo(function HourlyPanel({ hourly, breaks, isCur }: { hourly: MachineRes["hourly"]; breaks: NonNullable<MachineRes["breaks"]>; isCur: boolean }) {
   const srv = useServerNow();
   const curIdx = isCur && srv ? Math.max(0, hourly.findIndex((h) => Date.parse(h.end) > srv)) : null;
   const labels = hourly.map((h) => hourLabel(h.end));
   const actual = hourly.map((h, i) => (curIdx !== null && i > curIdx ? 0 : h.actual));
   return (
-    <Panel icon={IC} title="HOURLY PLAN VS ACTUAL" subtitle="ชั่วโมงปัจจุบันถูกไฮไลต์ · ชั่วโมงที่ยังไม่ถึงแสดงเฉพาะแผน" table={tbl(["HOUR", "PLAN", "ACTUAL"], hourly.map((h, i) => [labels[i], h.plan, actual[i]]))}>
+    <Panel icon={IC} title="HOURLY PLAN VS ACTUAL" subtitle="ชั่วโมงปัจจุบันถูกไฮไลต์ · ชั่วโมงที่ยังไม่ถึงแสดงเฉพาะแผน · ยอดเข้าตอนจบชั่วโมง" table={tbl(["HOUR", "PLAN", "ACTUAL", "BREAK (MIN)"], hourly.map((h, i) => [labels[i], h.plan, actual[i], h.brk || "-"]))}>
       <Columns labels={labels} active={curIdx} showValues height={240} series={[{ name: "PLAN", color: "#64748b", values: hourly.map((h) => h.plan), ghost: true }, { name: "ACTUAL", color: "#2563eb", values: actual }]} empty="ยังไม่มีข้อมูลรายชั่วโมง" />
+      {breaks.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-bold">
+          <span className="font-extrabold uppercase text-ink-soft">☕ BREAK</span>
+          {breaks.map((b) => {
+            const now = isCur && srv != null && Date.parse(b.from) <= srv && srv < Date.parse(b.to);
+            return (
+              <span key={b.from} className="rounded-full border px-2 py-0.5 tabular-nums" style={now ? { background: BRK, borderColor: BRK, color: "#fff" } : { borderColor: `${BRK}80`, color: "#6d28d9" }}>
+                {hhmm(b.from)}–{hhmm(b.to)} · {brkMin(b)} นาที{now ? " · กำลังพัก" : ""}
+              </span>
+            );
+          })}
+        </div>
+      )}
     </Panel>
   );
 });

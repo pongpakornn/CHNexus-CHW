@@ -132,3 +132,22 @@ public class OeeMathTests
         Assert.Null(OeeMath.Calc(600, 600, 0, 0, 0, 0).P);         // first hour, no pieces reported yet -> unknown, not 0
     }
 }
+
+// break schedule (bk_data minutes after midnight) laid over a shift window
+public class OeeBreaksTests
+{
+    [Fact]
+    public void Night_shift_gets_breaks_of_both_days_clipped()
+    {
+        var sched = new[] { (0, 60), (300, 315), (480, 490), (720, 780), (1020, 1035), (3857, 12313) };   // last = junk row
+        var b = OeeMath.Breaks(sched, new DateTime(2026, 12, 13, 20, 0, 0), new DateTime(2026, 12, 14, 8, 0, 0));
+        Assert.Equal(new[] { (new DateTime(2026, 12, 14, 0, 0, 0), new DateTime(2026, 12, 14, 1, 0, 0)), (new DateTime(2026, 12, 14, 5, 0, 0), new DateTime(2026, 12, 14, 5, 15, 0)) }, b);
+    }
+
+    [Fact]
+    public void Break_crossing_window_edge_is_clipped()
+    {
+        var b = OeeMath.Breaks(new[] { (480, 490) }, new DateTime(2026, 12, 14, 8, 5, 0), new DateTime(2026, 12, 14, 20, 0, 0));
+        Assert.Equal(new[] { (new DateTime(2026, 12, 14, 8, 5, 0), new DateTime(2026, 12, 14, 8, 10, 0)) }, b);
+    }
+}

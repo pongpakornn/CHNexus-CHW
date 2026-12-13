@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 export const PCT = 100;
 export const TARGET = 85; // OEE target line (percent)
 
-export type Hourly = { end: string; plan: number; actual: number };
+export type Hourly = { end: string; plan: number; actual: number; brk?: number }; // brk = break minutes in the hour (FiSMaC bk_data)
 // target / actual null = FiSMaC keeps them only in its own memory (not in MySQL) · counted = pieces of the W/O we counted since countedFrom (only then)
 export type Job = { order: string; partNo: string; partName: string; ct: number; target: number | null; actual: number | null; start: string | null; counted?: number | null; countedFrom?: string | null };
 export type Shift = { a: number; p: number; q: number; oee: number; runSec: number; plannedSec: number; pcs: number; ng: number };
@@ -23,6 +23,7 @@ export type MachineRes = {
   states: { code: number; name: string; color: string; sec: number }[];
   timeline: { from: string; to: string; code: number }[];
   hourly: Hourly[];
+  breaks?: { from: string; to: string }[]; // break schedule of this shift
   jobs: { order: string; partNo: string; partName: string; ct: number; target: number; actual: number; ng: number; start: string; end: string | null }[];
   ng: { code: number; name: string; qty: number }[];
 };

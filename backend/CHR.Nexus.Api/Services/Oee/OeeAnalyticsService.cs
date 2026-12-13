@@ -20,6 +20,20 @@ public static class OeeMath
     static OeeMath() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     public const double PerfCap = 1.5;
+
+    /// <summary>FiSMaC break schedule (bk_data: minutes after midnight, same every day) laid over [from, to): real periods, clipped, in time order</summary>
+    public static List<(DateTime S, DateTime E)> Breaks(IEnumerable<(int S, int E)> mins, DateTime from, DateTime to)
+    {
+        var list = new List<(DateTime S, DateTime E)>();
+        foreach (var (a, b) in mins.Where(x => x.S >= 0 && x.E > x.S && x.E <= 1440))   // bk_data also holds junk rows (e.g. 3857-12313)
+            for (var day = from.Date; day < to; day = day.AddDays(1))
+            {
+                DateTime s = day.AddMinutes(a), e = day.AddMinutes(b);
+                if (s < from) s = from; if (e > to) e = to;
+                if (e > s) list.Add((s, e));
+            }
+        return list.OrderBy(x => x.S).ToList();
+    }
     public static bool IsExcluded(int code) => code is 15 or 17 or 18;
 
     public sealed record Kpi(double? A, double? P, double? Q, double? Oee, bool CtWarn);
@@ -148,6 +162,7 @@ public sealed partial class OeeAnalyticsService
         public Dictionary<string, JobInfo> Jobs;
         public Dictionary<string, Cur> Current;     // latest hourly snapshot per machine (shift_oee_all_data), last 2 days only
         public Dictionary<string, double> LastCt;   // machine -> last known CT (sec)
+        public Dictionary<string, List<(int S, int E)>> Breaks;   // machine -> break schedule from bk_data (minutes after midnight)
     }
 
     private sealed class JbRow { public string Ord { get; set; } public int Ip { get; set; } public int Id { get; set; } public string Part { get; set; } public DateTime? S { get; set; } public DateTime? E { get; set; } public int? Target { get; set; } public int? Actual { get; set; } public int? Ng { get; set; } public int? Ct { get; set; } }
@@ -165,6 +180,8 @@ public sealed partial class OeeAnalyticsService
             .Where(x => Groups.ContainsKey(x.ip))
             .Select(x => new Mach(MKey(x.ip, x.r.No), x.ip, x.r.No, OeeMath.FixThai(x.r.Name), x.ip)).ToList();
         d.ByKey = d.Machines.ToDictionary(m => m.Key);
+        d.Breaks = c.Query<(int Ip, int Id, int S, int E)>("SELECT PDT_IP, PDT_ID, START_BREAK, STOP_BREAK FROM dbo.bk_data WHERE BK_ON = 1 AND STOP_BREAK > START_BREAK")
+            .GroupBy(r => MKey(r.Ip, r.Id)).ToDictionary(g => g.Key, g => g.Select(r => (r.S, r.E)).ToList());
         d.Stops = c.Query<(int Code, string Name, int Color)>("SELECT CODE, DESC_FULL, ISNULL(COLOR_ON, 0) FROM dbo.stop_map")
             .ToDictionary(r => r.Code, r => (OeeMath.FixThai(r.Name)?.ToUpperInvariant(), OeeMath.BgrHex(r.Color)));
         d.NgNames = c.Query<(string Code, string Name)>("SELECT LTRIM(RTRIM(CODE)), [DESC] FROM dbo.ng_map WHERE CODE IS NOT NULL")
@@ -467,7 +484,7 @@ public sealed partial class OeeAnalyticsService
             job, @operator = op,
             shift = k,
             pcsAt = Iso(pcsAt),   // pieces are known up to here (FIS hour counts)
-            hourly = Hourly(w, m.Key),
+            hourly = Hourly(w, m.Key, BreaksOf(dim, m.Key, w.From, w.To)),
             timeline = timeline ? Timeline(rows, w.From, w.To) : null
         }, why, open, perfRun);
     }
@@ -504,13 +521,19 @@ public sealed partial class OeeAnalyticsService
     private static List<object> Reasons(Dim dim, IEnumerable<int?> whys) => whys.Where(x => x != null).GroupBy(x => x.Value)
         .OrderByDescending(g => g.Count()).Select(g => (object)new { code = g.Key, name = dim.Stops.GetValueOrDefault(g.Key).Name ?? $"CODE {g.Key}", color = dim.Stops.GetValueOrDefault(g.Key).Color, count = g.Count() }).ToList();
 
-    private static List<object> Hourly(Win w, string m)
+    private static List<(DateTime S, DateTime E)> BreaksOf(Dim dim, string m, DateTime from, DateTime to) =>
+        OeeMath.Breaks(dim.Breaks.GetValueOrDefault(m) ?? new(), from, to);
+
+    // brk = break minutes inside the hour (FiSMaC plans 0 pcs then, so an empty bar there is a break, not a loss)
+    private static List<object> Hourly(Win w, string m, List<(DateTime S, DateTime E)> brk)
     {
         var list = new List<object>();
         for (var s = w.From; s < w.To; s = s.AddHours(1))
         {
             var v = w.Slots.GetValueOrDefault((m, s));
-            list.Add(new { end = Iso(s.AddHours(1)), plan = v.Plan, actual = v.Act });
+            DateTime h0 = s, h1 = s.AddHours(1);
+            int bm = (int)Math.Round(brk.Sum(b => Math.Max(0, ((b.E < h1 ? b.E : h1) - (b.S > h0 ? b.S : h0)).TotalMinutes)));
+            list.Add(new { end = Iso(h1), plan = v.Plan, actual = v.Act, brk = bm });
         }
         return list;
     }
@@ -597,6 +620,7 @@ public sealed partial class OeeAnalyticsService
             var acc = Acc.Sum(facts.Select(f => f.Value));
             var rows = w.States.GetValueOrDefault(key) ?? new();
             var ngRows = w.Ng.Where(n => n.M == key).ToList();
+            var brk = BreaksOf(dim, key, from, to);
             var jobs = rows.Select(r => r.Job).Where(j => !string.IsNullOrEmpty(j)).Distinct(StringComparer.OrdinalIgnoreCase).Select(j =>
             {
                 var info = dim.Jobs.GetValueOrDefault(j);
@@ -624,7 +648,8 @@ public sealed partial class OeeAnalyticsService
                 kpi = Kpi(acc, perfRun),
                 states = acc.Sec.Where(x => x.Value > 0).OrderByDescending(x => x.Value).Select(x => new { code = x.Key, name = dim.Stops.GetValueOrDefault(x.Key).Name, color = dim.Stops.GetValueOrDefault(x.Key).Color, sec = x.Value }),
                 timeline = Timeline(rows, from, to),
-                hourly = Hourly(w, key),
+                hourly = Hourly(w, key, brk),
+                breaks = brk.Select(b => new { from = Iso(b.S), to = Iso(b.E) }),   // break schedule of this shift (FiSMaC bk_data)
                 jobs,
                 ng = ngRows.GroupBy(n => n.Code ?? "").Select(g => new { code = g.Key, name = dim.NgNames.GetValueOrDefault(g.Key) ?? g.Key, qty = g.Sum(n => n.Qty) }).OrderByDescending(x => x.qty)
             };
