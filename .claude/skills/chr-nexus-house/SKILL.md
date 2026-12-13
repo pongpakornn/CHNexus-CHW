@@ -22,6 +22,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Search boxes: word-split AND over every visible text column + suggestions ranked prefix-first (`Services/Products/PartSuggest`).
 
 ## Data rules
+- Kanban boards group by Production Plan department (PP_DEPTS order, `boardGroups.ts`, OTHER last); WEEK = Mon–Sun in ONE range read (`?from=&days=`), read-only chips, click a day = DAY view. Setup Board cells sort by est. finish → planned start → id; fields without a real source (EFF, plan down time, box type) are left out, never faked.
 - BOM routing (script 167): each Bom.Steps row has a user-picked StepKind (WITHDRAW → PARTB → STORE → PARTA, then SUBCON / ASSY / QI / SHIPPING / DELIVERY) + DistanceM; Kanban per step stays the source of where the work goes (show its zone → point flow). Process flows = snake layout (`master/bom/BomFlow.tsx`), click a node = detail card; phone = vertical steps.
 - Write only CHR-Nexus. ERP .10 / StorePC = SELECT only (EDP lives in CHR-Nexus now); other don't-touch systems: SELECT + copy into CHR-Nexus. Every DB script also runs on นนท์'s local DESKTOP-TJ7525D\SQLEXPRESS / CHR-NEXUS (user-secret ConnectionStrings:Local; full re-sync any time: `bash tools/LocalDbSync/run.sh build` then `swap`; old local kept as CHR-NEXUS_old_<date>, never dropped). Every data change นนท์ asks for = a Thai-explained reusable script + an entry in docs/db-dictionary/scripts.json (SCRIPT LIBRARY). Nexus.Permissions shared with CIMS: never script permission rows; register SystemIDs in code.
 - Shared stocks (`Stocks.SharePartsFrom`, e.g. STORE-COAT/ZINC use SUB/FG parts) are hidden from the Master Data sidebar; separate stocks show.
@@ -32,6 +33,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Status changes (send / sign / reject) re-check status under `UPDLOCK, HOLDLOCK` inside the transaction.
 
 ## Pitfalls seen
+- Dapper `IN @ids` = one SQL parameter per id (limit 2100): lists that can grow (week ranges, bulk) go through `.Chunk(1000).SelectMany(...)`.
 - Stock writes from Store pages (ADJUST OUT etc.) go through ScanService.UpdateStockOut, never their own SQL: one ScanTransactions row, STORE-FG mirrored only by StorePcWrite, Kanban OnFgOut fires too. PCS cuts = loose pieces only (Quantity - BoxQuantity*Pack) or boxes and pieces drift. STORE-FG list hides by StorePC IS_SHOW_MST -> no HIDE on FG.
 - EDP.PlanHeaders.SHIFT is 'DAY' / 'NIGHT' (not D/N); ACT pcs only on IS_DONE=1 cards.
 - Scripts with filtered indexes need `SET QUOTED_IDENTIFIER ON` (sqlcmd default is OFF); with XACT_ABORT ON a failed dry-run aborts the outer tran — check nothing was left.
