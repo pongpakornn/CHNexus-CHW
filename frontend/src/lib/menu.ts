@@ -15,7 +15,7 @@ export type MenuItem = {
   stockType?: string; // เมนูย่อยเป็นรายชื่อคลังประเภทนี้ (โหลดจาก /master/menu)
 };
 
-export type SystemKey = "root" | "cims" | "edp" | "pp" | "chem" | "pc" | "wof" | "mifc" | "mfg" | "lg";
+export type SystemKey = "root" | "cims" | "edp" | "pp" | "chem" | "oee" | "pc" | "wof" | "mifc" | "mfg" | "lg";
 
 // การ์ดหน้าเลือกระบบ: name = ชื่อบนการ์ด · sub = คำอธิบายสั้น · art = ภาพประกอบการ์ด · color = สีแถบ/เงาการ์ด · desc = tooltip
 export type SystemDef = { key: string; label: string; name: string; sub: string; art: string; title: string; desc: string; icon: string; color: string; menu: MenuItem[]; soon?: boolean };
@@ -235,6 +235,20 @@ export const CHEM: SystemDef = {
   ],
 };
 
+// ⚙️ OEE: Overall Equipment Effectiveness (Availability × Performance × Quality) · data = CHR-OEE (mirror of G'TEK FiSMaC)
+export const OEE: SystemDef = {
+  key: "oee",
+  label: "OEE",
+  name: "OEE",
+  sub: "Overall Equipment Effectiveness",
+  art: "/images/systems/oee.webp",
+  title: "OEE • OVERALL EQUIPMENT EFFECTIVENESS",
+  desc: "ประสิทธิภาพโดยรวมของเครื่องจักร: Availability · Performance · Quality",
+  icon: "/icons/DashboardChart.png",
+  color: "#1d4ed8",
+  menu: [{ href: "/oee/dashboard", label: "Dashboard", title: "OEE • DASHBOARD", icon: "/icons/Dashboard.png", can: "oee" }],
+};
+
 // การ์ดหน้าเลือกระบบ (ลำดับที่แสดง)
 // 🗂 PC DIGITAL WORKSPACE: ตาราง WORK ORDER FOLLOW รายเดือนต่อลูกค้า (แผน / สั่งผลิต / ผลิตได้ / ส่งของ) · ลงลายเซ็น PREPARE · CHECK · APPROVE
 export const PC_PERM = "PC_WOF"; // key ใน Me.can (ต้องตรงกับ backend Auth/MeDto.cs)
@@ -324,7 +338,7 @@ export const MFG: SystemDef = {
   ],
 };
 
-export const SYSTEMS: SystemDef[] = [CIMS, EDP, PP, CHEM, PC, LG, MFG, MASTER, ADMIN];
+export const SYSTEMS: SystemDef[] = [CIMS, EDP, PP, CHEM, OEE, PC, LG, MFG, MASTER, ADMIN];
 
 // Sidebar นอกระบบ CIMS: เลือกระบบ · MASTER DATA (เมนูย่อย) · USER MANAGEMENT
 // USER MANAGEMENT ใต้ MASTER DATA (เห็นเฉพาะผู้มีสิทธิ์ userMgmt) + เข้าได้จาก SELECT SYSTEM เหมือนเดิม
@@ -333,13 +347,14 @@ export const CIMS_MENU: MenuItem[] = [SYSTEMS_ITEM, ...CIMS.menu];
 export const EDP_MENU: MenuItem[] = [SYSTEMS_ITEM, ...EDP.menu];
 export const PP_MENU: MenuItem[] = [SYSTEMS_ITEM, ...PP.menu];
 export const CHEM_MENU: MenuItem[] = [SYSTEMS_ITEM, ...CHEM.menu];
+export const OEE_MENU: MenuItem[] = [SYSTEMS_ITEM, ...OEE.menu];
 export const PC_MENU: MenuItem[] = [SYSTEMS_ITEM, PC.menu[1]];
 export const LG_MENU: MenuItem[] = [SYSTEMS_ITEM, LG.menu[1]];
 export const WOF_MENU: MenuItem[] = [SYSTEMS_ITEM, ...WOF_ITEMS];
 export const MIFC_MENU: MenuItem[] = [SYSTEMS_ITEM, ...MIFC_ITEMS];
 export const MFG_MENU: MenuItem[] = [SYSTEMS_ITEM, ...MFG.menu];
 // Sidebar ของแต่ละระบบ
-export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "pp" ? PP_MENU : sys === "chem" ? CHEM_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : ROOT_MENU);
+export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "pp" ? PP_MENU : sys === "chem" ? CHEM_MENU : sys === "oee" ? OEE_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : ROOT_MENU);
 
 // เห็นเมนูไหนบ้างตามสิทธิ์ (กลุ่มที่ไม่มีเมนูย่อยเหลือ = ซ่อนทั้งกลุ่ม)
 export function allowed(items: MenuItem[], can: Record<string, boolean>): MenuItem[] {
@@ -355,12 +370,12 @@ export const systemsFor = (can: Record<string, boolean>) => SYSTEMS.filter((s) =
 
 // ระบบของหน้าปัจจุบัน: /cims = CIMS · /master = คงระบบที่มา (ไม่ระบุ) · /admin และอื่น ๆ = ROOT
 export const systemOf = (path: string): SystemKey | null =>
-  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "pp" : path.startsWith("/chem") ? "chem" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path.startsWith("/master") ? null : "root";
+  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "pp" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "oee" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path.startsWith("/master") ? null : "root";
 
 // หน้า (รวมเมนูย่อย) ที่ตรงกับ URL ปัจจุบัน - เมนูที่มี ?type= ต้องตรง query ด้วย
 export function findItem(path: string, search: string): MenuItem | undefined {
   const flat = (m: MenuItem): MenuItem[] => [...(m.children ?? []).flatMap(flat), m]; // เมนูย่อยก่อน = ตรงที่สุด
-  const all = [...CIMS_MENU, ...EDP_MENU, ...PP_MENU, ...CHEM_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
+  const all = [...CIMS_MENU, ...EDP_MENU, ...PP_MENU, ...CHEM_MENU, ...OEE_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
   const type = new URLSearchParams(search).get("type");
   // ตรงที่สุดก่อน: path ตรงเป๊ะ > path ยาวกว่า (เช่น /master/workdays/company ไม่ไปไฮไลต์ /master/workdays)
   let best: MenuItem | undefined;

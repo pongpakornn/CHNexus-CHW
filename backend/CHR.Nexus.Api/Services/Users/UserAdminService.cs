@@ -111,6 +111,7 @@ namespace Nexus.Services
             ("PpSetup",        "Master Data › Production Plan STD", "VIEW = open  •  ADD = add machine / product  •  EDIT = edit STD / Plan SPH / product  •  DEL = delete"),
             ("ChemRecord",     "Chemical Control › Inspection Record", "VIEW = dashboard / control chart / export  •  ADD = record readings / corrective action / submit  •  EDIT = edit or delete others' readings / actions"),
             ("ChemSetup",      "Chemical Control › Parameter Setup", "VIEW = open  •  ADD = new parameter  •  EDIT = spec / control limits / check times  •  DEL = delete"),
+            ("OeeView",        "OEE › Dashboard", "VIEW = open the system"),
             ("PC_WOF",      "PC Digital Workspace › Work Order Follow", "VIEW = open / dashboard  •  ADD = REGISTER PLAN  •  APPROVE = SETUP FLOW (editing = plan owner / editors · signing = users in SETUP FLOW)"),
             ("PC_MIFC",     "PC Digital Workspace › MIFC", "VIEW = open charts / tools / guide  •  ADD = new chart  •  EDIT = edit / save chart, manage tools  •  DEL = delete chart / tool"),
             ("LG_DELIVERY", "Delivery & Logistics › Delivery Schedule", "VIEW = open / export  •  ADD = IMPORT DELIVERY SCHEDULE"),
@@ -636,6 +637,7 @@ namespace Nexus.Services
             ("DELIVERY & LOGISTICS", new[] { "LG_DELIVERY" }),
             ("MANUFACTURING", new[] { "MFG_DASHBOARD", "MFG_PLANNING", "MFG_WORKSTATION", "MFG_STATION", "MFG_PROBLEMS", "MFG_KANBAN_ASSIGN", "MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC" }),
             ("CHEMICAL CONTROL", new[] { "ChemRecord", "ChemSetup" }),
+            ("OEE", new[] { "OeeView" }),
             ("USER MANAGEMENT", new[] { "UserManagement", "ActivityLog" }),
         };
         private static string GroupOf(string sysId) =>
