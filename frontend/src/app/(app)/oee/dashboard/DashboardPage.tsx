@@ -1,0 +1,392 @@
+"use client";
+
+import { motion, useReducedMotion } from "framer-motion";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { memo, useMemo, useRef, useState } from "react";
+import { AreaChart, BarList, Columns, Donut, Gauge, Legend, Lollipop, PairBars, Rings, Reveal, Treemap, pal } from "@/app/(app)/cims/stock-intel/IntelCharts";
+import { KpiCard, Panel, TH, type KpiTone, type PanelTable } from "@/app/(app)/cims/stock-intel/IntelPanel";
+import { ComboBox } from "@/components/dropdowns/ComboBox";
+import { DateRange } from "@/components/forms/DateRange";
+import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
+import { LiveReveal } from "@/components/motion/Reveal";
+import { useAuth } from "@/lib/auth";
+import { daysAgo, today } from "@/lib/format";
+import { EASE } from "@/lib/motion";
+import { hm, nf, pc, pct1, stopOf, TARGET, toneOf, type DashRes, type Improve } from "@/lib/oee";
+import { useOee } from "../_kit/useOee";
+import { Denied, ErrorCard, FilterChip, LagBadgeLive, LiveProvider, OeeValue, PageSkeleton, StaleGate, Tabs, TargetBars, useLiveData } from "../_kit/ui";
+import { DrillHost, type DrillApi, type DrillTarget } from "./DrillDrawer";
+
+type View = "overview" | "improve" | "ng" | "ok";
+const VIEWS: { v: View; l: string }[] = [{ v: "overview", l: "OVERVIEW" }, { v: "improve", l: "IMPROVE" }, { v: "ng", l: "NG (ของเสีย)" }, { v: "ok", l: "OK (ของดี)" }];
+const TONE_KPI = { success: "success", warning: "warning", danger: "danger" } as const;
+const IC = "/images/dashboard/chart.png";
+const MAIN = "#2563eb";
+const dd = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dayList = (from: string, to: string) => {
+  const out: string[] = [];
+  for (let d = new Date(`${from}T00:00:00`), e = new Date(`${to}T00:00:00`); d <= e && out.length < 400; d.setDate(d.getDate() + 1)) out.push(ymd(d));
+  return out;
+};
+const tbl = (head: string[], rows: PanelTable["rows"]): PanelTable => ({ head, rows });
+const LEVELS: { v: Improve["level"]; l: string }[] = [{ v: "machine", l: "MACHINE" }, { v: "group", l: "GROUP" }, { v: "job", l: "JOB" }];
+
+// 📊 OEE › DASHBOARD: OVERVIEW · IMPROVE · NG · OK (read-only analytics over /api/oee/dashboard, drill drawer on every mark)
+export default function DashboardPage() {
+  const { me, loading: authLoading } = useAuth();
+  const router = useRouter();
+  const path = usePathname();
+  const sp = useSearchParams();
+  const reduce = useReducedMotion();
+  const drill = useRef<DrillApi>(null);
+
+  const from = sp.get("from") || daysAgo(6);
+  const to = sp.get("to") || today();
+  const group = sp.get("group") ?? "";
+  const machine = sp.get("machine") ?? "";
+  const view = (VIEWS.find((x) => x.v === sp.get("view"))?.v ?? "overview") as View;
+  const setQ = (patch: Record<string, string | null>) => {
+    const n = new URLSearchParams(sp.toString());
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) n.set(k, v);
+      else n.delete(k);
+    }
+    router.replace(`${path}?${n}`, { scroll: false });
+  };
+
+  const dash = useOee<DashRes>("/oee/dashboard", { from, to, group, machine });
+  const d = dash.data;
+
+  const open = (kind: DrillTarget["kind"], key: string, title: string, f = from, t = to) => drill.current?.open({ kind, key, title, from: f, to: t });
+  const go = (v: View, id: string) => {
+    setQ({ view: v === "overview" ? null : v });
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })));
+  };
+
+  const days = useMemo(() => dayList(from, to), [from, to]);
+  const byDay = <T extends { day: string }>(arr: T[] | undefined, f: (x: T) => number) => {
+    const m = new Map((arr ?? []).map((x) => [x.day.slice(0, 10), f(x)]));
+    return days.map((x) => m.get(x) ?? 0);
+  };
+
+  if (!authLoading && ((me && !me.can.oee) || dash.denied)) return <Denied />;
+
+  const empty = !!d && !d.kpi?.pcs && !(d.byMachine ?? []).length && !(d.trend ?? []).length;
+  const clear = () => setQ({ from: null, to: null, group: null, machine: null });
+
+  return (
+    <LiveProvider>
+      <LiveReveal>
+        <PageBody>
+          <PageHeader
+            icon="/icons/DashboardChart.png"
+            title="OEE • DASHBOARD"
+            subtitle={<span className="flex flex-wrap items-center gap-x-3">ช่วง {from} ถึง {to}<LagBadgeLive /></span>}
+          />
+          <FilterBar from={from} to={to} group={group} machine={machine} setQ={setQ} />
+
+          <StaleGate error={!!dash.error && !!d} />
+          {dash.error && !d && <ErrorCard message={dash.error} onRetry={dash.retry} busy={dash.busy} />}
+
+          {!d ? (
+            !dash.error && <PageSkeleton />
+          ) : empty ? (
+            <Card bodyClass="grid justify-items-center gap-3 p-8">
+              <Empty>ไม่พบข้อมูลในช่วงที่เลือก</Empty>
+              <button type="button" onClick={clear} className="rounded-xl border border-line/60 bg-surface px-4 py-2 text-xs font-extrabold uppercase tracking-wide text-primary transition hover:-translate-y-0.5 active:scale-95">ล้างตัวกรอง</button>
+            </Card>
+          ) : (
+            <div className={`grid gap-4 transition-opacity duration-300 ${dash.busy ? "opacity-60" : ""}`}>
+              <Tabs value={view} onChange={(v) => setQ({ view: v === "overview" ? null : v })} options={VIEWS} label="VIEW" />
+              <motion.div key={view} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE }} className="grid gap-4">
+                {view === "overview" && <Overview d={d} days={days} byDay={byDay} open={open} go={go} />}
+                {view === "improve" && <ImproveView d={d} open={open} />}
+                {view === "ng" && <NgView d={d} days={days} byDay={byDay} open={open} />}
+                {view === "ok" && <OkView d={d} days={days} byDay={byDay} open={open} />}
+              </motion.div>
+            </div>
+          )}
+          <DrillHost ref={drill} />
+        </PageBody>
+      </LiveReveal>
+    </LiveProvider>
+  );
+}
+
+function FilterBar({ from, to, group, machine, setQ }: { from: string; to: string; group: string; machine: string; setQ: (p: Record<string, string | null>) => void }) {
+  const data = useLiveData();
+  const machines = data.machines.filter((m) => !group || String(m.group) === group);
+  return (
+    <Card clip={false} bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
+      <DateRange from={from} to={to} onChange={(f, t) => setQ({ from: f, to: t })} />
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="GROUP">
+        <span className="text-[11px] font-extrabold uppercase text-ink-soft">GROUP</span>
+        <FilterChip on={!group} onClick={() => setQ({ group: null, machine: null })}>ALL</FilterChip>
+        {data.groups.map((g) => (
+          <FilterChip key={g.id} on={group === String(g.id)} onClick={() => setQ({ group: String(g.id), machine: null })}>{g.name}</FilterChip>
+        ))}
+      </div>
+      <div className="w-52">
+        <ComboBox value={machine} onChange={(v) => setQ({ machine: v || null })} ariaLabel="MACHINE" placeholder="MACHINE" options={[{ value: "", label: "ALL MACHINES" }, ...machines.map((m) => ({ value: m.key, label: m.name, sub: String(m.group) }))]} />
+      </div>
+    </Card>
+  );
+}
+
+type Open = (kind: DrillTarget["kind"], key: string, title: string, f?: string, t?: string) => void;
+type ByDay = <T extends { day: string }>(arr: T[] | undefined, f: (x: T) => number) => number[];
+type VP = { d: DashRes; days: string[]; byDay: ByDay; open: Open };
+
+const kpiGrid = (n: number) => `grid grid-cols-2 gap-3 md:grid-cols-3 ${n === 5 ? "xl:grid-cols-5" : "xl:grid-cols-6"}`;
+
+function Overview({ d, days, byDay, open, go }: VP & { go: (v: View, id: string) => void }) {
+  const k = d.kpi;
+  const tone: KpiTone = TONE_KPI[toneOf(k.oee)];
+  const trend = (f: (x: DashRes["trend"][number]) => number) => byDay(d.trend, f);
+  const oeeS = trend((x) => pc(x.oee)), aS = trend((x) => pc(x.a)), pS = trend((x) => pc(x.p)), qS = trend((x) => pc(x.q));
+  const loss = [...(d.loss ?? [])].filter((l) => l.sec > 0).sort((a, b) => b.sec - a.sec);
+  const worst = [...(d.byMachine ?? [])].sort((a, b) => a.oee - b.oee);
+  const lossSlices = loss.map((l) => ({ key: String(l.code), label: l.name || stopOf(l.code).name, value: l.sec, color: stopOf(l.code).color }));
+  return (
+    <>
+      <div className={kpiGrid(6)}>
+        <KpiCard i={0} label="OEE" value={0} text={pct1(k.oee)} tone={tone} icon={IC} spark={oeeS} hint={`เป้าหมาย ${TARGET}%`} onClick={() => go("overview", "oee-trend")} />
+        <KpiCard i={1} label="AVAILABILITY" value={0} text={pct1(k.a)} tone="info" icon={IC} spark={aS} onClick={() => go("overview", "oee-trend")} />
+        <KpiCard i={2} label="PERFORMANCE" value={0} text={pct1(k.p)} tone="accent" icon={IC} spark={pS} hint={k.p > 1 ? "CT ผิด? (Performance เกิน 100%)" : undefined} onClick={() => go("overview", "oee-trend")} />
+        <KpiCard i={3} label="QUALITY" value={0} text={pct1(k.q)} tone="pink" icon={IC} spark={qS} onClick={() => go("ng", "oee-ng")} />
+        <KpiCard i={4} label="OK / NG PCS" value={k.ok} total={k.pcs} totalLabel="PCS" tone="success" icon={IC} hint={`NG ${nf(k.ng)} · ${pct1(k.ngPct)}`} onClick={() => go("ng", "oee-ng")} />
+        <KpiCard i={5} label="LOSS TIME" value={0} text={hm(k.lossSec)} tone="danger" icon={IC} hint="เวลาสูญเสียรวม (ชม:นาที)" onClick={() => go("overview", "oee-loss")} />
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-12">
+        <Reveal i={0} className="lg:col-span-5">
+          <Panel icon={IC} title="A · P · Q" subtitle="Availability × Performance × Quality = OEE" bodyClass="grid gap-4 p-4">
+            <Rings rings={[{ key: "a", label: "AVAILABILITY", value: pc(k.a), total: 100, color: "#2563eb", hint: `RUN ${hm(k.runSec)} / PLAN ${hm(k.plannedSec)}` }, { key: "p", label: "PERFORMANCE", value: Math.min(100, pc(k.p)), total: 100, color: "#8b5cf6", hint: k.p > 1 ? `${pct1(k.p)} · CT ผิด?` : undefined }, { key: "q", label: "QUALITY", value: pc(k.q), total: 100, color: "#ec4899", hint: `NG ${nf(k.ng)} / ${nf(k.pcs)} PCS` }]} />
+            <Gauge value={k.oee} label="OEE" caption={`เป้าหมาย ${TARGET}%`} />
+          </Panel>
+        </Reveal>
+        <Reveal i={1} className="lg:col-span-7">
+          <div id="oee-trend" className="scroll-mt-16 h-full">
+            <Panel icon={IC} title="OEE TREND" subtitle="รายวัน · OEE / A / P / Q (%)" table={tbl(["DAY", "OEE", "A", "P", "Q"], days.map((x, i) => [x, oeeS[i].toFixed(1), aS[i].toFixed(1), pS[i].toFixed(1), qS[i].toFixed(1)]).filter((r) => Number(r[1]) + Number(r[2]) > 0))}>
+              <AreaChart labels={days} fmtLabel={dd} series={[{ name: "OEE", color: MAIN, values: oeeS }, { name: "A", color: "#0ea5e9", values: aS }, { name: "P", color: "#8b5cf6", values: pS }, { name: "Q", color: "#ec4899", values: qS }]} empty="ยังไม่มีข้อมูลในช่วงนี้" />
+            </Panel>
+          </div>
+        </Reveal>
+        <Reveal i={0} className="lg:col-span-4">
+          <div id="oee-loss" className="scroll-mt-16 h-full">
+            <Panel icon={IC} title="LOSS TIME BY CAUSE" subtitle="วินาทีที่สูญเสียแยกสาเหตุ · กดดูรายการ" table={tbl(["CAUSE", "TIME"], loss.map((l) => [l.name || stopOf(l.code).name, hm(l.sec)]))}>
+              <Donut title="LOSS (SEC)" slices={lossSlices} onPick={(c) => open("loss", c, `LOSS - ${lossSlices.find((s) => s.key === c)?.label ?? c}`)} />
+            </Panel>
+          </div>
+        </Reveal>
+        <Reveal i={1} className="lg:col-span-8">
+          <Panel icon={IC} title="OEE BY MACHINE VS TARGET" subtitle={`แย่สุดก่อน · เส้นตั้ง = เป้าหมาย ${TARGET}% · กดไปหน้า MACHINE RESULT`} table={tbl(["MACHINE", "OEE %", "A %", "P %", "Q %"], worst.map((m) => [m.name, pc(m.oee).toFixed(1), pc(m.a).toFixed(1), pc(m.p).toFixed(1), pc(m.q).toFixed(1)]))}>
+            <LinkRows rows={worst.map((m) => ({ key: m.key, label: m.name, sub: String(m.group), v: pc(m.oee) }))} />
+          </Panel>
+        </Reveal>
+      </div>
+    </>
+  );
+}
+
+/** TargetBars whose rows open /oee/machine?m= */
+function LinkRows({ rows }: { rows: { key: string; label: string; sub?: string; v: number }[] }) {
+  const router = useRouter();
+  return <TargetBars rows={rows} onPick={(k) => router.push(`/oee/machine?m=${encodeURIComponent(k)}`)} empty="ยังไม่มีข้อมูลเครื่องจักรในช่วงนี้" />;
+}
+
+function ImproveView({ d, open }: Pick<VP, "d" | "open">) {
+  const [lvl, setLvl] = useLevel();
+  const list = (d.improve ?? []).filter((x) => x.level === lvl);
+  const loss = [...(d.loss ?? [])].filter((l) => l.sec > 0).sort((a, b) => b.sec - a.sec);
+  const tot = loss.reduce((a, l) => a + l.sec, 0);
+  const cums = loss.reduce<number[]>((a, l) => [...a, (a.at(-1) ?? 0) + l.sec], []);
+  const pareto = loss.map((l, i) => ({ key: String(l.code), label: l.name || stopOf(l.code).name, sub: `สะสม ${tot ? ((cums[i] / tot) * 100).toFixed(0) : 0}% · ${hm(l.sec)}`, value: l.sec, color: stopOf(l.code).color }));
+  const machines = [...(d.byMachine ?? [])].sort((a, b) => a.oee - b.oee);
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-12">
+      <Reveal i={0} className="lg:col-span-7">
+        <Panel icon={IC} title="WHAT TO IMPROVE" subtitle="เรียงจากควรปรับปรุงที่สุด · พร้อมเหตุผล" actions={<Tabs value={lvl} onChange={setLvl} options={LEVELS} label="LEVEL" />}>
+          <ImproveList items={list} />
+        </Panel>
+      </Reveal>
+      <Reveal i={1} className="lg:col-span-5">
+        <Panel icon={IC} title="LOSS PARETO" subtitle="สาเหตุเรียงตามเวลาสูญเสีย · กดดูรายการ" table={tbl(["CAUSE", "SEC", "CUM %"], loss.map((l, i) => [l.name || stopOf(l.code).name, l.sec, `${tot ? ((cums[i] / tot) * 100).toFixed(0) : 0}%`]))}>
+          <Lollipop max={6} unit="SEC" items={pareto} onPick={(c) => open("loss", c, `LOSS - ${pareto.find((p) => p.key === c)?.label ?? c}`)} empty="ไม่มีเวลาสูญเสียในช่วงนี้" />
+        </Panel>
+      </Reveal>
+      <Reveal i={0} className="lg:col-span-5">
+        <Panel icon={IC} title="OEE BY GROUP" subtitle="เทียบเป้าหมาย" table={tbl(["GROUP", "OEE %"], (d.byGroup ?? []).map((g) => [g.name, pc(g.oee).toFixed(1)]))}>
+          <PairBars rows={(d.byGroup ?? []).map((g) => ({ key: String(g.group), label: g.name, a: pc(g.oee), b: TARGET }))} aLabel="OEE %" bLabel="TARGET %" aColor={MAIN} bColor="#94a3b8" empty="ไม่มีข้อมูลกลุ่ม" />
+        </Panel>
+      </Reveal>
+      <Reveal i={1} className="lg:col-span-7">
+        <Panel icon={IC} title="ALL MACHINES" subtitle="OEE ต่ำสุดก่อน · กดแถวเพื่อดูผลเครื่อง" bodyClass="p-0">
+          <MachineTable rows={machines} />
+        </Panel>
+      </Reveal>
+    </div>
+  );
+}
+const useLevel = () => useState<Improve["level"]>("machine");
+
+const ImproveList = memo(function ImproveList({ items }: { items: Improve[] }) {
+  if (!items.length) return <div className="grid min-h-32 place-items-center text-sm font-semibold text-ink-soft">ไม่มีรายการที่ต้องปรับปรุง</div>;
+  return (
+    <ol className="grid max-h-[420px] gap-2 overflow-y-auto pr-1 [scrollbar-width:thin]">
+      {items.map((x, i) => {
+        const s = x.topLoss ? stopOf(x.topLoss.code) : null;
+        const body = (
+          <>
+            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[#1f2350] text-[11px] font-extrabold text-white">{i + 1}</span>
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="flex flex-wrap items-center gap-2">
+                <b className="truncate text-sm text-ink">{x.name}</b>
+                <OeeValue v={x.oee} className="text-xs font-extrabold" />
+                {s && x.topLoss && <span className="rounded-full px-2 py-0.5 text-[10px] font-extrabold" style={{ background: s.color, color: s.ink }}>{x.topLoss.name || s.name} · {hm(x.topLoss.sec)}</span>}
+                {x.ngPct > 0 && <span className="text-[11px] font-bold text-ink-soft">NG {pct1(x.ngPct)}</span>}
+              </span>
+              <span className="text-xs font-semibold text-ink-soft">{x.reason}</span>
+            </span>
+          </>
+        );
+        return (
+          <li key={`${x.level}-${x.key}`}>
+            {x.level === "machine" ? (
+              <Link href={`/oee/machine?m=${encodeURIComponent(x.key)}`} className="flex items-start gap-3 rounded-xl border border-line/60 p-3 transition hover:bg-[#f3f6fd] focus-visible:outline-2 focus-visible:outline-accent">{body}</Link>
+            ) : (
+              <div className="flex items-start gap-3 rounded-xl border border-line/60 p-3">{body}</div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+});
+
+function MachineTable({ rows }: { rows: DashRes["byMachine"] }) {
+  if (!rows.length) return <div className="grid min-h-32 place-items-center text-sm font-semibold text-ink-soft">ไม่มีข้อมูล</div>;
+  return (
+    <>
+      <div className="hidden max-h-[420px] overflow-auto md:block">
+        <table className="w-full min-w-[520px] border-collapse text-sm tabular-nums">
+          <thead><tr>{["MACHINE", "OEE", "A", "P", "Q", "PCS", "NG %", "LOSS"].map((h, i) => <th key={h} className={`${TH} ${i ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((m) => (
+              <tr key={m.key} className="border-b border-line/50 transition-colors hover:bg-[#e8f0ff]">
+                <td className="px-3 py-2 font-bold"><Link href={`/oee/machine?m=${encodeURIComponent(m.key)}`} className="underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-accent">{m.name}</Link></td>
+                <td className="px-3 py-2 text-right font-extrabold"><OeeValue v={m.oee} /></td>
+                <td className="px-3 py-2 text-right">{pct1(m.a)}</td><td className="px-3 py-2 text-right">{pct1(m.p)}</td><td className="px-3 py-2 text-right">{pct1(m.q)}</td>
+                <td className="px-3 py-2 text-right">{nf(m.pcs)}</td><td className="px-3 py-2 text-right">{m.pcs ? pct1(m.ng / m.pcs) : "-"}</td><td className="px-3 py-2 text-right">{hm(m.lossSec)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="grid gap-2 p-3 md:hidden">
+        {rows.map((m) => (
+          <li key={m.key}>
+            <Link href={`/oee/machine?m=${encodeURIComponent(m.key)}`} className="grid gap-1 rounded-xl border border-line/60 p-3 text-xs font-semibold">
+              <span className="flex items-center justify-between"><b className="text-sm text-ink">{m.name}</b><OeeValue v={m.oee} className="font-extrabold" /></span>
+              <span className="text-ink-soft">A {pct1(m.a)} · P {pct1(m.p)} · Q {pct1(m.q)}</span>
+              <span className="text-ink-soft">PCS {nf(m.pcs)} · NG {nf(m.ng)} · LOSS {hm(m.lossSec)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function NgView({ d, days, byDay, open }: VP) {
+  const k = d.kpi, ng = d.ng;
+  const byCode = [...(ng?.byCode ?? [])].sort((a, b) => b.qty - a.qty);
+  const byMachine = [...(ng?.byMachine ?? [])].sort((a, b) => b.qty - a.qty);
+  const byJob = [...(ng?.byJob ?? [])].sort((a, b) => b.qty - a.qty);
+  const vals = byDay(ng?.trend, (x) => x.qty);
+  const tone: KpiTone = k.ngPct > 0.05 ? "danger" : k.ngPct > 0.02 ? "warning" : "success";
+  return (
+    <>
+      <div className={kpiGrid(5)} id="oee-ng">
+        <KpiCard i={0} label="NG PCS" value={k.ng} tone="danger" icon={IC} total={k.pcs} totalLabel="PCS" />
+        <KpiCard i={1} label="NG %" value={0} text={pct1(k.ngPct)} tone={tone} icon={IC} spark={byDay(d.trend, (x) => (x.pcs ? (x.ng / x.pcs) * 100 : 0))} />
+        <KpiCard i={2} label="TOP REASON" value={0} text={byCode[0]?.name ?? "-"} tone="pink" icon={IC} hint={byCode[0] ? `${nf(byCode[0].qty)} PCS` : undefined} onClick={byCode[0] ? () => open("ng", String(byCode[0].code), `NG - ${byCode[0].name}`) : undefined} />
+        <KpiCard i={3} label="TOP MACHINE" value={0} text={byMachine[0]?.name ?? "-"} tone="warning" icon={IC} hint={byMachine[0] ? `${nf(byMachine[0].qty)} PCS` : undefined} onClick={byMachine[0] ? () => open("ng", byMachine[0].key, `NG - ${byMachine[0].name}`) : undefined} />
+        <KpiCard i={4} label="TOP JOB" value={0} text={byJob[0]?.order ?? "-"} tone="accent" icon={IC} hint={byJob[0] ? `${byJob[0].partNo} · ${nf(byJob[0].qty)} PCS` : undefined} onClick={byJob[0] ? () => open("ng", byJob[0].order, `NG - W/O ${byJob[0].order}`) : undefined} />
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-12">
+        <Reveal i={0} className="lg:col-span-8">
+          <Panel icon={IC} title="NG BY DAY" subtitle="กดแท่งเพื่อดูรายการของวันนั้น" table={tbl(["DAY", "NG PCS"], days.map((x, i) => [x, vals[i]]).filter((r) => (r[1] as number) > 0))}>
+            <Columns labels={days.map(dd)} series={[{ name: "NG", color: "#c62828", values: vals }]} onPick={(i) => vals[i] > 0 && open("ng", "", `NG - ${days[i]}`, days[i], days[i])} empty="ไม่มี NG ในช่วงนี้" />
+          </Panel>
+        </Reveal>
+        <Reveal i={1} className="lg:col-span-4">
+          <Panel icon={IC} title="NG BY REASON" subtitle="สาเหตุของเสีย · กดดูรายการ" table={tbl(["REASON", "PCS"], byCode.map((x) => [x.name, x.qty]))}>
+            <Donut title="NG PCS" slices={byCode.map((x, i) => ({ key: String(x.code), label: x.name, value: x.qty, color: pal(i) }))} onPick={(c) => open("ng", c, `NG - ${byCode.find((x) => String(x.code) === c)?.name ?? c}`)} />
+          </Panel>
+        </Reveal>
+        <Reveal i={0} className="lg:col-span-6">
+          <Panel icon={IC} title="NG BY MACHINE" subtitle="กดดูรายการ" table={tbl(["MACHINE", "PCS"], byMachine.map((x) => [x.name, x.qty]))}>
+            <BarList max={6} items={byMachine.map((x, i) => ({ key: x.key, label: x.name, value: x.qty, color: pal(i), sub: "NG PCS" }))} onPick={(k2) => open("ng", k2, `NG - ${byMachine.find((x) => x.key === k2)?.name ?? k2}`)} empty="ไม่มี NG ในช่วงนี้" />
+          </Panel>
+        </Reveal>
+        <Reveal i={1} className="lg:col-span-6">
+          <Panel icon={IC} title="NG BY JOB (W/O)" subtitle="กดดูรายการ" table={tbl(["W/O", "PART", "PCS"], byJob.map((x) => [x.order, x.partNo, x.qty]))}>
+            <BarList max={6} items={byJob.map((x, i) => ({ key: x.order, label: `${x.order} · ${x.partNo}`, value: x.qty, color: pal(i + 3), sub: "NG PCS" }))} onPick={(k2) => open("ng", k2, `NG - W/O ${k2}`)} empty="ไม่มี NG ในช่วงนี้" />
+          </Panel>
+        </Reveal>
+      </div>
+    </>
+  );
+}
+
+function OkView({ d, days, byDay, open }: VP) {
+  const k = d.kpi, ok = d.ok;
+  const vals = byDay(ok?.trend, (x) => x.qty);
+  const mach = [...(ok?.byMachine ?? [])].sort((a, b) => b.qty - a.qty);
+  const top = mach.slice(0, 6);
+  const rest = mach.slice(6).reduce((a, x) => a + x.qty, 0);
+  const slices = [...top.map((x, i) => ({ key: x.key, label: x.name, value: x.qty, color: pal(i) })), ...(rest > 0 ? [{ key: "_OTHERS", label: `OTHERS (${mach.length - 6})`, value: rest, color: "#94a3b8" }] : [])];
+  const byJob = [...(ok?.byJob ?? [])].sort((a, b) => b.qty - a.qty);
+  const byPart = [...(ok?.byPart ?? [])].sort((a, b) => b.qty - a.qty);
+  return (
+    <>
+      <div className={kpiGrid(5)}>
+        <KpiCard i={0} label="OK PCS" value={k.ok} tone="success" icon={IC} total={k.pcs} totalLabel="PCS" spark={byDay(d.trend, (x) => x.ok)} />
+        <KpiCard i={1} label="QUALITY" value={0} text={pct1(k.q)} tone="info" icon={IC} />
+        <KpiCard i={2} label="TOP MACHINE" value={0} text={mach[0]?.name ?? "-"} tone="accent" icon={IC} hint={mach[0] ? `${nf(mach[0].qty)} PCS` : undefined} onClick={mach[0] ? () => open("ok", mach[0].key, `OK - ${mach[0].name}`) : undefined} />
+        <KpiCard i={3} label="TOP JOB" value={0} text={byJob[0]?.order ?? "-"} tone="pink" icon={IC} hint={byJob[0] ? `${byJob[0].partNo} · ${nf(byJob[0].qty)} PCS` : undefined} onClick={byJob[0] ? () => open("ok", byJob[0].order, `OK - W/O ${byJob[0].order}`) : undefined} />
+        <KpiCard i={4} label="TOP PART" value={0} text={byPart[0]?.partNo ?? "-"} tone="warning" icon={IC} hint={byPart[0]?.partName} />
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-12">
+        <Reveal i={0} className="lg:col-span-8">
+          <Panel icon={IC} title="OK BY DAY" subtitle="กดแท่งเพื่อดูรายการของวันนั้น" table={tbl(["DAY", "OK PCS"], days.map((x, i) => [x, vals[i]]).filter((r) => (r[1] as number) > 0))}>
+            <Columns labels={days.map(dd)} series={[{ name: "OK", color: "#2e7d32", values: vals }]} onPick={(i) => vals[i] > 0 && open("ok", "", `OK - ${days[i]}`, days[i], days[i])} empty="ไม่มียอดของดีในช่วงนี้" />
+          </Panel>
+        </Reveal>
+        <Reveal i={1} className="lg:col-span-4">
+          <Panel icon={IC} title="OK BY MACHINE" subtitle="6 อันดับแรก + อื่น ๆ" table={tbl(["MACHINE", "PCS"], mach.map((x) => [x.name, x.qty]))}>
+            <Donut title="OK PCS" slices={slices} onPick={(c) => c !== "_OTHERS" && open("ok", c, `OK - ${mach.find((x) => x.key === c)?.name ?? c}`)} />
+          </Panel>
+        </Reveal>
+        <Reveal i={0} className="lg:col-span-6">
+          <Panel icon={IC} title="OK BY JOB (W/O)" subtitle="กดดูรายการ" table={tbl(["W/O", "PART", "PCS"], byJob.map((x) => [x.order, x.partNo, x.qty]))}>
+            <BarList max={6} items={byJob.map((x, i) => ({ key: x.order, label: `${x.order} · ${x.partNo}`, value: x.qty, color: pal(i), sub: "OK PCS" }))} onPick={(k2) => open("ok", k2, `OK - W/O ${k2}`)} empty="ยังไม่มียอดของดี" />
+          </Panel>
+        </Reveal>
+        <Reveal i={1} className="lg:col-span-6">
+          <Panel icon={IC} title="OK BY PART" subtitle="สัดส่วนผลผลิตแยกชิ้นงาน" table={tbl(["PART", "NAME", "PCS"], byPart.map((x) => [x.partNo, x.partName, x.qty]))}>
+            <BarList max={6} items={byPart.map((x, i) => ({ key: x.partNo, label: x.partNo, value: x.qty, color: pal(i + 2), sub: x.partName }))} empty="ยังไม่มียอดของดี" />
+          </Panel>
+        </Reveal>
+        <Reveal i={0} className="lg:col-span-12">
+          <Panel icon={IC} title="OUTPUT SHARE BY PART" subtitle="ขนาด = สัดส่วนจำนวนของดี">
+            <Treemap height={280} riskLabel="" items={byPart.slice(0, 16).map((x, i) => ({ key: x.partNo, label: x.partNo, value: x.qty, risk: 0, color: pal(i) }))} />
+          </Panel>
+        </Reveal>
+      </div>
+      <Legend items={[{ label: "OK = ผลิตได้ − NG", color: "#2e7d32" }]} />
+    </>
+  );
+}

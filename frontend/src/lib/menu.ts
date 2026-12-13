@@ -238,15 +238,19 @@ export const CHEM: SystemDef = {
 // ⚙️ OEE: Overall Equipment Effectiveness (Availability × Performance × Quality) · data = CHR-OEE (mirror of G'TEK FiSMaC)
 export const OEE: SystemDef = {
   key: "oee",
-  label: "OEE",
-  name: "OEE",
+  label: "OEE - Real Time",
+  name: "OEE - Real Time",
   sub: "Overall Equipment Effectiveness",
   art: "/images/systems/oee.webp",
-  title: "OEE • OVERALL EQUIPMENT EFFECTIVENESS",
+  title: "OEE • REAL TIME",
   desc: "ประสิทธิภาพโดยรวมของเครื่องจักร: Availability · Performance · Quality",
   icon: "/icons/DashboardChart.png",
   color: "#1d4ed8",
-  menu: [{ href: "/oee/dashboard", label: "Dashboard", title: "OEE • DASHBOARD", icon: "/icons/Dashboard.png", can: "oee" }],
+  menu: [
+    { href: "/oee/dashboard", label: "Dashboard", title: "OEE • DASHBOARD", icon: "/icons/DashboardChart.png", can: "oee" },
+    { href: "/oee/machine", label: "Machine Result", title: "OEE • MACHINE RESULT", icon: "/icons/64engine_motorFF.png", can: "oee" },
+    { href: "/oee/group", label: "Group Monitor", title: "OEE • GROUP MONITOR", icon: "/icons/Capacity.png", can: "oee" },
+  ],
 };
 
 // การ์ดหน้าเลือกระบบ (ลำดับที่แสดง)

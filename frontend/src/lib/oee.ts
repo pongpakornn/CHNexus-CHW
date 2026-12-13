@@ -1,0 +1,112 @@
+// OEE - Real Time: types + helpers for api/oee/* (contract: PLAN-oee-realtime.md "API contract")
+import type { CSSProperties } from "react";
+// Backend sends A / P / Q / OEE as fractions (0..1, P up to 1.5). If it ever sends percent, change PCT to 1.
+export const PCT = 100;
+export const TARGET = 85; // OEE target line (percent)
+
+export type Hourly = { end: string; plan: number; actual: number };
+export type Job = { order: string; partNo: string; partName: string; ct: number; target: number; actual: number; start: string };
+export type Shift = { a: number; p: number; q: number; oee: number; runSec: number; plannedSec: number; pcs: number; ng: number };
+export type MState = "RUN" | "STOP" | "IDLE";
+export type Machine = {
+  key: string; name: string; group: number; state: MState; lastCode: number /* PREVIOUS completed state, not the current one */; lastName: string; lastColor?: string; since: string;
+  job: Job | null; operator: string | null; shift: Shift; hourly: Hourly[]; timeline?: { from: string; to: string; code: number }[];
+};
+export type LiveRes = { now: string; syncAt: string; lagSec: number; groups: { id: number; name: string }[]; machines: Machine[] };
+export type GroupRes = { group: number; from: string; to: string; machines: Machine[] };
+export type MachineRes = {
+  machine: Partial<Machine> & { key: string; name: string };
+  kpi: { a: number; p: number; q: number; oee: number; runSec: number; plannedSec: number; totalSec: number; pcs: number; ok: number; ng: number };
+  states: { code: number; name: string; color: string; sec: number }[];
+  timeline: { from: string; to: string; code: number }[];
+  hourly: Hourly[];
+  jobs: { order: string; partNo: string; partName: string; ct: number; target: number; actual: number; ng: number; start: string; end: string | null }[];
+  ng: { code: number; name: string; qty: number }[];
+};
+export type Improve = { level: "group" | "machine" | "job"; key: string; name: string; score: number; oee: number; topLoss: { code: number; name: string; sec: number } | null; ngPct: number; reason: string };
+export type DashRes = {
+  kpi: { a: number; p: number; q: number; oee: number; pcs: number; ok: number; ng: number; ngPct: number; runSec: number; plannedSec: number; lossSec: number; machines: number };
+  trend: { day: string; a: number; p: number; q: number; oee: number; pcs: number; ok: number; ng: number }[];
+  byGroup: { group: number; name: string; a: number; p: number; q: number; oee: number; pcs: number; ng: number }[];
+  byMachine: { key: string; name: string; group: number; a: number; p: number; q: number; oee: number; pcs: number; ng: number; runSec: number; lossSec: number }[];
+  loss: { code: number; name: string; color?: string; sec: number }[];
+  byJob: { order: string; partNo: string; partName: string; machine: string; pcs: number; ok: number; ng: number; ngPct: number }[];
+  ng: { byCode: { code: number; name: string; qty: number }[]; byMachine: { key: string; name: string; qty: number }[]; byJob: { order: string; partNo: string; qty: number }[]; trend: { day: string; qty: number }[] };
+  ok: { byMachine: { key: string; name: string; qty: number }[]; byJob: { order: string; partNo: string; qty: number }[]; byPart: { partNo: string; partName: string; qty: number }[]; trend: { day: string; qty: number }[] };
+  improve: Improve[];
+};
+export type DrillRow = { time: string; machine: string; job: string; partNo: string; code: number; name: string; qty: number; sec: number };
+export type DrillRes = { rows: DrillRow[] };
+
+// ---------- stop codes (one map; API COLOR_ON is ignored on purpose)
+export type StopInfo = { name: string; color: string; ink: string; look?: "hatch" | "dash" };
+const S = (name: string, color: string, ink = "#fff", look?: StopInfo["look"]): StopInfo => ({ name, color, ink, look });
+export const STOP: Record<number, StopInfo> = {
+  0: S("RUN", "#2e7d32"), 1: S("BREAK DOWN", "#c62828"), 2: S("SET UP", "#ef6c00"), 3: S("QUALITY", "#6750a4"), 4: S("PM", "#2563eb"),
+  5: S("MATERIAL", "#d4a017", "#1a1c1e"), 6: S("TOOLING", "#0e7490"), 7: S("METHOD", "#8b5cf6"),
+  15: S("PLAN DOWNTIME", "#94a3b8", "#fff", "hatch"), 16: S("NO INPUT", "#cbd5e1", "#1a1c1e"), 17: S("BREAK TIME", "#94a3b8", "#fff", "hatch"), 18: S("POWER OFF", "#475569", "#fff", "hatch"),
+};
+export const stopOf = (code: number): StopInfo => STOP[code] ?? S(`CODE ${code}`, "#a1a1aa", "#fff", "dash");
+export const stopBg = (code: number): CSSProperties => {
+  const s = stopOf(code);
+  if (s.look === "hatch") return { backgroundColor: s.color, backgroundImage: "repeating-linear-gradient(135deg, rgb(255 255 255 / .45) 0 3px, transparent 3px 7px)" };
+  if (s.look === "dash") return { backgroundColor: s.color, backgroundImage: "repeating-linear-gradient(90deg, rgb(255 255 255 / .5) 0 4px, transparent 4px 8px)" };
+  return { backgroundColor: s.color };
+};
+export const STATE_TH: Record<MState, string> = { RUN: "เดินเครื่อง", STOP: "หยุด", IDLE: "ไม่มีงาน" };
+export const stateColor = (m: Pick<Machine, "state">) => (m.state === "RUN" ? STOP[0].color : m.state === "STOP" ? "#c62828" : "#94a3b8");
+
+// ---------- formatting
+const ok = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
+export const pc = (v: number | null | undefined) => (ok(v) ? v * PCT : 0); // fraction -> percent number
+export const pct1 = (v: number | null | undefined) => (ok(v) ? `${(v * PCT).toFixed(1)}%` : "-");
+export const nf = (v: number | null | undefined) => (ok(v) ? v.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "-");
+const z = (n: number) => String(n).padStart(2, "0");
+export const hms = (sec: number | null | undefined) => {
+  if (!ok(sec)) return "-";
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 3600)}:${z(Math.floor((s % 3600) / 60))}:${z(s % 60)}`;
+};
+export const hm = (sec: number | null | undefined) => {
+  if (!ok(sec)) return "-";
+  const s = Math.max(0, Math.round(sec / 60));
+  return `${Math.floor(s / 60)}:${z(s % 60)}`;
+};
+/** "2026-12-13T08:05:10" -> "08:05" / "08:05:10" (string slice: no time-zone shift) */
+export const hhmm = (iso: string | null | undefined) => (iso ? iso.replace("T", " ").slice(11, 16) : "-");
+export const hhmmss = (iso: string | null | undefined) => (iso ? iso.replace("T", " ").slice(11, 19) : "-");
+export type Tone = "success" | "warning" | "danger";
+export const toneOf = (oee: number | null | undefined): Tone => { const v = pc(oee); return v >= 85 ? "success" : v >= 60 ? "warning" : "danger"; };
+export const TONE_COLOR: Record<Tone, string> = { success: "var(--success)", warning: "var(--warning)", danger: "var(--danger)" };
+export const TONE_MARK: Record<Tone, string> = { success: "✓", warning: "!", danger: "✕" }; // not color alone
+
+// ---------- shift helpers (DAY 08-20 = 1, NIGHT 20-08 = 2)
+const ymd = (d: Date) => `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+export function currentShift(now = new Date()): { date: string; shift: 1 | 2 } {
+  const h = now.getHours();
+  if (h >= 8 && h < 20) return { date: ymd(now), shift: 1 };
+  const d = new Date(now);
+  if (h < 8) d.setDate(d.getDate() - 1);
+  return { date: ymd(d), shift: 2 };
+}
+export const shiftWindow = (date: string, shift: 1 | 2) => {
+  const from = new Date(`${date}T${shift === 1 ? "08" : "20"}:00:00`).getTime();
+  return { from, to: from + 12 * 3600_000 };
+};
+
+/** structural sharing: returns prev (same reference) for every subtree whose content did not change, so memo rows skip render */
+export function stable<T>(prev: T, next: T): T {
+  if (prev === next) return prev;
+  if (Array.isArray(prev) && Array.isArray(next)) {
+    const out = next.map((n, i) => (i < prev.length ? stable(prev[i], n) : n));
+    return (out.length === prev.length && out.every((v, i) => v === prev[i]) ? prev : out) as T;
+  }
+  if (prev && next && typeof prev === "object" && typeof next === "object") {
+    const a = prev as Record<string, unknown>, b = next as Record<string, unknown>;
+    const ks = Object.keys(b);
+    const out: Record<string, unknown> = {};
+    for (const k of ks) out[k] = k in a ? stable(a[k], b[k]) : b[k];
+    return (ks.length === Object.keys(a).length && ks.every((k) => out[k] === a[k]) ? prev : out) as T;
+  }
+  return next;
+}
