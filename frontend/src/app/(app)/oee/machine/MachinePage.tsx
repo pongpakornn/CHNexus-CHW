@@ -35,7 +35,8 @@ function Inner() {
   const live = useLiveData();
 
   const cur = currentShift();
-  const m = sp.get("m") ?? "";
+  // no machine in the URL: open on a running one (else the first non-idle) instead of an empty page
+  const m = sp.get("m") || (live.machines.find((x) => x.state === "RUN") ?? live.machines.find((x) => x.state !== "IDLE") ?? live.machines[0])?.key || "";
   const date = sp.get("date") || cur.date;
   const shift = (sp.get("shift") === "2" ? 2 : sp.get("shift") === "1" ? 1 : cur.shift) as 1 | 2;
   const isCur = date === cur.date && shift === cur.shift;
