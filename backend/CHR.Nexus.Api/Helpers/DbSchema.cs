@@ -333,6 +333,9 @@ namespace Nexus.Helpers
         // script 140: Bom.Steps.KanbanID (each routing step picks a manual Kanban)
         private static bool _bomStepKanban;
         public static bool HasBomStepKanban => _bomStepKanban || (_bomStepKanban = ColumnIn("Bom.Steps", "KanbanID") == true);
+        // script 167: Bom.Steps step type + process data (StepKind ...)
+        private static bool _bomStepKind;
+        public static bool HasBomStepKind => _bomStepKind || (_bomStepKind = ColumnIn("Bom.Steps", "StepKind") == true);
         // script 139: Master.Workstations.NextZoneID
         private static bool _nextZone;
         public static bool HasNextZone => _nextZone || (_nextZone = ColumnIn("Master.Workstations", "NextZoneID") == true);

@@ -2492,5 +2492,19 @@
    "Nexus.*_Bak*",
    "Nexus.Bak_*"
   ]
+ },
+ {
+  "no": 167,
+  "file": "167_Bom_Step_Kinds.sql",
+  "rollback": "167_Bom_Step_Kinds_rollback.sql",
+  "date": "2026-12-14",
+  "kind": "ADD",
+  "sys": "BOM",
+  "title": "BOM ชนิดขั้นตอน + ข้อมูลกระบวนการ",
+  "what": "เพิ่ม 10 คอลัมน์ใน Bom.Steps (StepKind, DistanceM, CycleSec, DieNo, WiNo, BoxQty, StockID, Supplier, LeadDays, OwnerUser) ให้หน้า BOM วาด process flow เบิกเหล็กถึงส่งลูกค้า ไม่แตะ Kanban",
+  "how": "รันซ้ำได้ ไม่แก้แถวเดิม dry-run ครอบ BEGIN TRAN...ROLLBACK มี rollback",
+  "tables": [
+   "Bom.Steps"
+  ]
  }
 ]
