@@ -20,6 +20,20 @@ public static class OeeMath
     static OeeMath() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     public const double PerfCap = 1.5;
+
+    /// <summary>FiSMaC break schedule (bk_data: minutes after midnight, same every day) laid over [from, to): real periods, clipped, in time order</summary>
+    public static List<(DateTime S, DateTime E)> Breaks(IEnumerable<(int S, int E)> mins, DateTime from, DateTime to)
+    {
+        var list = new List<(DateTime S, DateTime E)>();
+        foreach (var (a, b) in mins.Where(x => x.S >= 0 && x.E > x.S && x.E <= 1440))   // bk_data also holds junk rows (e.g. 3857-12313)
+            for (var day = from.Date; day < to; day = day.AddDays(1))
+            {
+                DateTime s = day.AddMinutes(a), e = day.AddMinutes(b);
+                if (s < from) s = from; if (e > to) e = to;
+                if (e > s) list.Add((s, e));
+            }
+        return list.OrderBy(x => x.S).ToList();
+    }
     public static bool IsExcluded(int code) => code is 15 or 17 or 18;
 
     public sealed record Kpi(double? A, double? P, double? Q, double? Oee, bool CtWarn);
@@ -148,6 +162,7 @@ public sealed partial class OeeAnalyticsService
         public Dictionary<string, JobInfo> Jobs;
         public Dictionary<string, Cur> Current;     // latest hourly snapshot per machine (shift_oee_all_data), last 2 days only
         public Dictionary<string, double> LastCt;   // machine -> last known CT (sec)
+        public Dictionary<string, List<(int S, int E)>> Breaks;   // machine -> break schedule from bk_data (minutes after midnight)
     }
 
     private sealed class JbRow { public string Ord { get; set; } public int Ip { get; set; } public int Id { get; set; } public string Part { get; set; } public DateTime? S { get; set; } public DateTime? E { get; set; } public int? Target { get; set; } public int? Actual { get; set; } public int? Ng { get; set; } public int? Ct { get; set; } }
@@ -165,6 +180,8 @@ public sealed partial class OeeAnalyticsService
             .Where(x => Groups.ContainsKey(x.ip))
             .Select(x => new Mach(MKey(x.ip, x.r.No), x.ip, x.r.No, OeeMath.FixThai(x.r.Name), x.ip)).ToList();
         d.ByKey = d.Machines.ToDictionary(m => m.Key);
+        d.Breaks = c.Query<(int Ip, int Id, int S, int E)>("SELECT PDT_IP, PDT_ID, START_BREAK, STOP_BREAK FROM dbo.bk_data WHERE BK_ON = 1 AND STOP_BREAK > START_BREAK")
+            .GroupBy(r => MKey(r.Ip, r.Id)).ToDictionary(g => g.Key, g => g.Select(r => (r.S, r.E)).ToList());
         d.Stops = c.Query<(int Code, string Name, int Color)>("SELECT CODE, DESC_FULL, ISNULL(COLOR_ON, 0) FROM dbo.stop_map")
             .ToDictionary(r => r.Code, r => (OeeMath.FixThai(r.Name)?.ToUpperInvariant(), OeeMath.BgrHex(r.Color)));
         d.NgNames = c.Query<(string Code, string Name)>("SELECT LTRIM(RTRIM(CODE)), [DESC] FROM dbo.ng_map WHERE CODE IS NOT NULL")
@@ -260,7 +277,10 @@ public sealed partial class OeeAnalyticsService
     private static readonly string HrValues = string.Join(",", Enumerable.Range(1, 13).Select(k => $"({k},T{k},TP{k})"));
     private static readonly string SciValues = string.Join(",", Enumerable.Range(1, 24).Select(n => $"({n},ACT_{n},ACTT_{n},PLAN_{n})"));
 
-    private Win LoadWin(Dim dim, DateTime from, DateTime to) => Cached("win", $"{from:yyyyMMddHH}|{to:yyyyMMddHH}", to <= DateTime.Now ? 60 : 1, () =>
+    private Win LoadWin(Dim dim, DateTime from, DateTime to) => Cached("win", $"{from:yyyyMMddHH}|{to:yyyyMMddHH}", to <= DateTime.Now ? 60 : 1, () => BuildWin(dim, from, to));
+
+    // uncached: the background W/O totals use it directly so they never hold the "win" gate the 1 s live screens wait on
+    private Win BuildWin(Dim dim, DateTime from, DateTime to)
     {
         using var c = Conn();
         var w = new Win { From = from, To = to };
@@ -313,7 +333,7 @@ public sealed partial class OeeAnalyticsService
 
         BuildFacts(dim, w);
         return w;
-    });
+    }
 
     private static void PcsAt(Win w, string m, DateTime t) { if (!w.PcsAt.TryGetValue(m, out var o) || t > o) w.PcsAt[m] = t; }
 
@@ -432,10 +452,25 @@ public sealed partial class OeeAnalyticsService
         var cur = dim.Current.GetValueOrDefault(m.Key);
         string order = !string.IsNullOrEmpty(ls?.Job) ? ls.Job : cur?.Job.Order;
         var info = cur != null && string.Equals(cur.Job.Order, order, StringComparison.OrdinalIgnoreCase) ? cur.Job : string.IsNullOrEmpty(order) ? null : dim.Jobs.GetValueOrDefault(order);
+        // FiSMaC keeps the running W/O's target / actual in its own memory (read from the line boxes .154 / .155), MySQL only has them when the
+        //   hourly snapshot is alive or the job is closed. No figure -> target / actual stay unknown (null) and we add "counted": pieces of that W/O
+        //   we can see (hourly pcs, last 62 days) - shown apart, never as ACTUAL, because FiSMaC counts from the real job start (can be months back).
+        long? ourPcs = null; DateTime? ourFirst = null;
+        if (!string.IsNullOrEmpty(order) && info?.Actual == null)
+        {
+            var hist = JobHist(dim, w.From);   // null while the first background build runs
+            if (hist != null)
+            {
+                var h = hist.GetValueOrDefault(order);
+                ourPcs = h.Pcs + w.Facts.Where(f => string.Equals(f.Key.Job, order, StringComparison.OrdinalIgnoreCase)).Sum(f => f.Value.Pcs);
+                ourFirst = h.Pcs > 0 ? h.First : OeeMath.ProdDay(w.From);
+            }
+        }
         object job = string.IsNullOrEmpty(order) ? null : new
         {
             order, partNo = info?.PartNo, partName = info?.PartName, ct = CtOf(dim, order, m.Key),
-            target = info?.Target, actual = info?.Actual, start = Iso(info?.Start)
+            target = info?.Target > 0 ? info.Target : null, actual = info?.Actual, start = Iso(info?.Start),
+            counted = ourPcs, countedFrom = Iso(ourFirst)   // only when FiSMaC's figure is missing: pieces we counted for this W/O since countedFrom
         };
         string op = cur?.Op ?? rows.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.U))?.U?.Trim();
         var k = Kpi(acc, perfRun);
@@ -448,10 +483,35 @@ public sealed partial class OeeAnalyticsService
             noJob = string.IsNullOrEmpty(order),
             job, @operator = op,
             shift = k,
-            pcsAt = Iso(pcsAt),   // pieces are known up to here (FIS writes hour counts at hour end; no in-hour counter exists)
-            hourly = Hourly(w, m.Key),
+            pcsAt = Iso(pcsAt),   // pieces are known up to here (FIS hour counts)
+            hourly = Hourly(w, m.Key, BreaksOf(dim, m.Key, w.From, w.To)),
             timeline = timeline ? Timeline(rows, w.From, w.To) : null
         }, why, open, perfRun);
+    }
+
+    // pieces / NG / first production day per W/O over the 62 days before the current shift. A 62-day window takes ~10 s (and loads the DB), so it is built once per shift in the
+    //   background (stale-while-revalidate) and the 1 s live screens never wait for it: previous shift totals / null until the build ends.
+    private static Tuple<string, DateTime, Dictionary<string, (long Pcs, long Ng, DateTime First)>> _jobHist;
+    private static int _jobHistBusy;
+    private Dictionary<string, (long Pcs, long Ng, DateTime First)> JobHist(Dim dim, DateTime until)
+    {
+        string key = until.ToString("yyyyMMddHH", CultureInfo.InvariantCulture);
+        var h = Volatile.Read(ref _jobHist);
+        bool fresh = h != null && h.Item1 == key;   // completed window: rebuild only when the shift changes (twice a day) or after a restart
+        if (!fresh && Interlocked.CompareExchange(ref _jobHistBusy, 1, 0) == 0)
+            Task.Run(() =>
+            {
+                try
+                {
+                    var d = BuildWin(dim, until.Date.AddDays(-62).AddHours(8), until).Facts.Where(f => f.Key.Job != "")
+                        .GroupBy(f => f.Key.Job, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(g => g.Key, g => (g.Sum(x => x.Value.Pcs), g.Sum(x => x.Value.Ng), g.Min(x => x.Key.Day)), StringComparer.OrdinalIgnoreCase);
+                    Volatile.Write(ref _jobHist, Tuple.Create(key, DateTime.Now, d));
+                }
+                catch { /* next live call retries; the job card just shows no count */ }
+                finally { Volatile.Write(ref _jobHistBusy, 0); }
+            });
+        return h?.Item3;
     }
 
     private static object Stop(Dim dim, int code) =>
@@ -461,13 +521,19 @@ public sealed partial class OeeAnalyticsService
     private static List<object> Reasons(Dim dim, IEnumerable<int?> whys) => whys.Where(x => x != null).GroupBy(x => x.Value)
         .OrderByDescending(g => g.Count()).Select(g => (object)new { code = g.Key, name = dim.Stops.GetValueOrDefault(g.Key).Name ?? $"CODE {g.Key}", color = dim.Stops.GetValueOrDefault(g.Key).Color, count = g.Count() }).ToList();
 
-    private static List<object> Hourly(Win w, string m)
+    private static List<(DateTime S, DateTime E)> BreaksOf(Dim dim, string m, DateTime from, DateTime to) =>
+        OeeMath.Breaks(dim.Breaks.GetValueOrDefault(m) ?? new(), from, to);
+
+    // brk = break minutes inside the hour (FiSMaC plans 0 pcs then, so an empty bar there is a break, not a loss)
+    private static List<object> Hourly(Win w, string m, List<(DateTime S, DateTime E)> brk)
     {
         var list = new List<object>();
         for (var s = w.From; s < w.To; s = s.AddHours(1))
         {
             var v = w.Slots.GetValueOrDefault((m, s));
-            list.Add(new { end = Iso(s.AddHours(1)), plan = v.Plan, actual = v.Act });
+            DateTime h0 = s, h1 = s.AddHours(1);
+            int bm = (int)Math.Round(brk.Sum(b => Math.Max(0, ((b.E < h1 ? b.E : h1) - (b.S > h0 ? b.S : h0)).TotalMinutes)));
+            list.Add(new { end = Iso(h1), plan = v.Plan, actual = v.Act, brk = bm });
         }
         return list;
     }
@@ -554,6 +620,7 @@ public sealed partial class OeeAnalyticsService
             var acc = Acc.Sum(facts.Select(f => f.Value));
             var rows = w.States.GetValueOrDefault(key) ?? new();
             var ngRows = w.Ng.Where(n => n.M == key).ToList();
+            var brk = BreaksOf(dim, key, from, to);
             var jobs = rows.Select(r => r.Job).Where(j => !string.IsNullOrEmpty(j)).Distinct(StringComparer.OrdinalIgnoreCase).Select(j =>
             {
                 var info = dim.Jobs.GetValueOrDefault(j);
@@ -581,7 +648,9 @@ public sealed partial class OeeAnalyticsService
                 kpi = Kpi(acc, perfRun),
                 states = acc.Sec.Where(x => x.Value > 0).OrderByDescending(x => x.Value).Select(x => new { code = x.Key, name = dim.Stops.GetValueOrDefault(x.Key).Name, color = dim.Stops.GetValueOrDefault(x.Key).Color, sec = x.Value }),
                 timeline = Timeline(rows, from, to),
-                hourly = Hourly(w, key),
+                hourly = Hourly(w, key, brk),
+                breaks = brk.Select(b => new { from = Iso(b.S), to = Iso(b.E) }),   // break schedule of this shift (FiSMaC bk_data)
+                wo = WoDetail(dim, m, rows.LastOrDefault(r => !string.IsNullOrEmpty(r.Job))?.Job ?? (live != null ? dim.Current.GetValueOrDefault(key)?.Job.Order : null)),   // W/O running at the end of the shift / now
                 jobs,
                 ng = ngRows.GroupBy(n => n.Code ?? "").Select(g => new { code = g.Key, name = dim.NgNames.GetValueOrDefault(g.Key) ?? g.Key, qty = g.Sum(n => n.Qty) }).OrderByDescending(x => x.qty)
             };

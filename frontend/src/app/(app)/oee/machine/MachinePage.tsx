@@ -88,8 +88,9 @@ function Inner() {
           <div className={`grid gap-4 transition-opacity duration-300 ${det.busy ? "opacity-60" : ""}`}>
             <div className="grid items-start gap-4 lg:grid-cols-12">
               <Reveal i={0} className="oee-up lg:col-span-12"><Hero lm={isCur ? lm : null} d={d} stale={stale} /></Reveal>
-              <Reveal i={1} className="oee-up lg:col-span-5"><JobCard job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} /></Reveal>
-              <Reveal i={1} className="oee-up lg:col-span-7"><HourlyPanel hourly={hourly} isCur={isCur} /></Reveal>
+              <Reveal i={1} className="oee-up lg:col-span-12"><OutputPanel d={d} isCur={isCur} /></Reveal>
+              <Reveal i={1} className="oee-up lg:col-span-5"><JobCard wo={d.wo ?? null} job={isCur ? lm?.job ?? null : null} operator={isCur ? lm?.operator ?? null : null} past={!isCur} shiftPcs={d.jobs?.find((j) => j.order === d.wo?.order)?.pcs ?? null} /></Reveal>
+              <Reveal i={1} className="oee-up lg:col-span-7"><HourlyPanel hourly={hourly} breaks={d.breaks ?? []} isCur={isCur} /></Reveal>
               <Reveal i={0} className="oee-up lg:col-span-12"><TimelinePanel segs={d.timeline ?? []} from={win.from} to={win.to} showNow={isCur} /></Reveal>
               <Reveal i={0} className="oee-up lg:col-span-5"><StatePanel d={d} /></Reveal>
               <Reveal i={1} className="oee-up lg:col-span-7"><NgPanel ng={d.ng ?? []} /></Reveal>
@@ -113,7 +114,7 @@ function Hero({ lm, d, stale }: { lm: Machine | null; d: MachineRes; stale: bool
         <div className="flex min-w-0 items-center gap-4">
           <span key={lm?.state ?? "x"} className="oee-ring-pulse grid size-14 shrink-0 place-items-center rounded-full text-xl font-extrabold text-white" style={{ background: color, ["--pc" as string]: `${color}80` }} aria-hidden>{lm ? (lm.state === "RUN" ? "▶" : lm.state === "STOP" ? "■" : "–") : "–"}</span>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-xl font-extrabold text-primary">{name}</h3>{lm && <StateChip state={lm.state} stale={stale} />}{lm && <ReasonBadges m={lm} />}</div>
+            <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-xl font-extrabold text-primary">{name}</h3>{lm && <StateChip state={lm.state} stale={stale} />}{lm && <ReasonBadges m={lm} />}{lm && <BreakNow breaks={d.breaks ?? []} />}</div>
             {lm ? (
               <>
                 <div className="text-3xl font-extrabold leading-tight text-ink sm:text-4xl"><Since since={lm.since} /></div>
@@ -142,36 +143,115 @@ const Kv = ({ k, v, c }: { k: string; v: React.ReactNode; c?: string }) => (
   </div>
 );
 
-const JobCard = memo(function JobCard({ job, operator, past }: { job: Job | null; operator: string | null; past: boolean }) {
-  const diff = job ? job.actual - job.target : 0;
+const dmy = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : "-");
+const tms = (iso: string | null | undefined) => (iso ? iso.slice(11, 19) : "-");
+const Tag = ({ t }: { t: string | null | undefined }) => (t ? <span className="ml-1 rounded bg-surface px-1 py-px text-[9px] font-extrabold text-ink-soft">{t}</span> : null);
+
+// WORK ORDER: what is being made now (FiSMaC screen "Job Order" block). wo = details (FiSMaC / ERP / OEE), job = live figures (current shift only)
+const JobCard = memo(function JobCard({ wo, job, operator, past, shiftPcs }: { wo: MachineRes["wo"]; job: Job | null; operator: string | null; past: boolean; shiftPcs: number | null }) {
+  const target = job?.target ?? wo?.target ?? null;
+  const actual = job?.actual ?? null;
+  const known = target != null && actual != null;
+  const diff = known ? actual - target : 0;
+  const ct = job?.ct;
   return (
-    <Panel icon={IC} title="CURRENT JOB" subtitle={job ? `W/O ${job.order}` : undefined}>
-      {!job ? (
-        <div className="grid min-h-32 place-items-center text-sm font-semibold text-ink-soft">{past ? "ดูงานของกะนี้ได้ที่ตารางงานด้านล่าง" : "ไม่มีงานที่กำลังผลิต"}</div>
+    <Panel icon={IC} title="WORK ORDER" subtitle={wo ? wo.order : undefined}>
+      {!wo ? (
+        <div className="grid min-h-32 place-items-center text-sm font-semibold text-ink-soft">{past ? "ไม่มีงานในกะนี้" : "ไม่มีงานที่กำลังผลิต"}</div>
       ) : (
-        <div className="grid gap-3">
-          <div><div className="text-sm font-extrabold text-ink">{job.partNo}</div><div className="text-xs font-semibold text-ink-soft">{job.partName}</div></div>
-          <div className="grid grid-cols-2 gap-2"><Kv k="CT (SEC)" v={job.ct} /><Kv k="OPERATOR" v={operator || "-"} /></div>
-          <div className="grid grid-cols-3 gap-2">
-            <Kv k="TARGET" v={<Count value={job.target} />} /><Kv k="ACTUAL" v={<Count value={job.actual} />} />
-            <Kv k="DIFF" v={<Count value={diff} fmt="signed" />} c={diff >= 0 ? "#0ea5e9" : "var(--danger)"} />
+        <div className="grid gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Kv k="WORK ORDER" v={<span className="text-sm">{wo.order}</span>} />
+            <Kv k="PART NO." v={<span className="text-sm">{wo.partNo || wo.erpCode || "-"}</span>} />
           </div>
-          <Bar v={job.target ? job.actual / job.target : 0} color={diff >= 0 ? "#0ea5e9" : "var(--accent)"} h={8} />
-          <div className="text-xs font-bold text-ink-soft">REMAIN {job.actual >= job.target ? "0:00" : hm((job.target - job.actual) * job.ct)} ชม:นาที</div>
+          <Kv k="PART NAME" v={<span className="text-sm">{wo.partName || "-"}</span>} />
+          <div className="grid grid-cols-3 gap-2">
+            <Kv k="START DATE" v={<span className="text-sm">{dmy(wo.start)}</span>} />
+            <Kv k="START TIME" v={<span className="text-sm">{tms(wo.start)}</span>} />
+            <Kv k="END" v={<span className="text-sm">{wo.end ? `${dmy(wo.end)} ${tms(wo.end).slice(0, 5)}` : past ? "-" : "กำลังผลิต"}</span>} c={wo.end ? undefined : "#0ea5e9"} />
+          </div>
+          <div className="grid grid-cols-2 gap-2"><Kv k="CYCLE TIME (SEC)" v={ct ?? "-"} /><Kv k="OPERATOR" v={operator || "-"} /></div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Kv k="TARGET" v={target != null ? <><Count value={target} /><Tag t={job?.target != null ? null : wo.targetBy} /></> : "-"} />
+            <Kv k="ACTUAL" v={actual != null ? <Count value={actual} /> : "-"} />
+            <Kv k="DIFF" v={known ? <Count value={diff} fmt="signed" /> : "-"} c={known ? (diff >= 0 ? "#0ea5e9" : "var(--danger)") : undefined} />
+            <Kv k="FG NG" v={wo.ng != null ? <Count value={wo.ng} /> : "-"} c={wo.ng ? "var(--danger)" : undefined} />
+          </div>
+          {known && ct ? (
+            <>
+              <Bar v={target ? actual / target : 0} color={diff >= 0 ? "#0ea5e9" : "var(--accent)"} h={8} />
+              <div className="text-xs font-bold text-ink-soft">REMAIN {actual >= target ? "0:00" : hm((target - actual) * ct)} ชม:นาที</div>
+            </>
+          ) : null}
+          <div className="text-[11px] font-semibold leading-relaxed text-ink-soft">
+            {wo.startBy === "OEE" && "START = เวลาแรกที่ระบบเห็นงานนี้บนเครื่อง (FiSMaC ไม่ได้บันทึกเวลาเริ่มจริง) · "}
+            {wo.targetBy === "ERP" && job?.target == null && "TARGET = จำนวนสั่งผลิตของ Work Order ใน ERP · "}
+            {actual == null && <>ACTUAL สะสมทั้งงาน FiSMaC ไม่ได้บันทึกลงฐานข้อมูล{job?.counted != null && <> · ระบบนับได้ <b className="text-ink">{nf(job.counted)}</b> ชิ้น{job.countedFrom ? ` ตั้งแต่ ${dmy(job.countedFrom)}` : ""}</>}{shiftPcs != null && <> · กะนี้ <b className="text-ink">{nf(shiftPcs)}</b> ชิ้น</>}</>}
+          </div>
         </div>
       )}
     </Panel>
   );
 });
 
-const HourlyPanel = memo(function HourlyPanel({ hourly, isCur }: { hourly: MachineRes["hourly"]; isCur: boolean }) {
+// SHIFT OUTPUT: plan vs real output of the shift + how long / how often the machine stopped (FiSMaC "Total Stop", "Realtime Plan")
+const OutputPanel = memo(function OutputPanel({ d, isCur }: { d: MachineRes; isCur: boolean }) {
+  const srv = useServerNow();
+  const hourly = d.hourly ?? [];
+  const plan = hourly.reduce((a, h) => a + (h.plan || 0), 0);
+  const planNow = isCur && srv ? hourly.filter((h) => Date.parse(h.end) - 3600000 < srv).reduce((a, h) => a + (h.plan || 0), 0) : plan;
+  const diff = d.kpi.pcs - planNow;
+  const stops = (d.timeline ?? []).filter((s) => s.code !== 0);
+  const stopSec = stops.reduce((a, s) => a + (Date.parse(s.to) - Date.parse(s.from)) / 1000, 0);
+  const tiles: [string, React.ReactNode, string?][] = [
+    ["PLAN ทั้งกะ", <Count key="p" value={plan} />],
+    [isCur ? "PLAN ถึงตอนนี้" : "PLAN", <Count key="pn" value={planNow} />],
+    ["ACTUAL", <Count key="a" value={d.kpi.pcs} />, "#2563eb"],
+    ["DIFF", <Count key="d" value={diff} fmt="signed" />, diff >= 0 ? "#0ea5e9" : "var(--danger)"],
+    ["OK", <Count key="o" value={d.kpi.ok} />, SERIES.q],
+    ["FG NG", <Count key="n" value={d.kpi.ng} />, d.kpi.ng ? "var(--danger)" : undefined],
+    ["STOP TIME", hms(stopSec), "var(--danger)"],
+    ["STOP (ครั้ง)", <Count key="s" value={stops.length} />],
+  ];
+  return (
+    <Panel icon={IC} title="SHIFT OUTPUT" subtitle={`ยอดผลิตจริงของกะ ${isCur ? "(ถึงตอนนี้)" : ""} · DIFF = ACTUAL - PLAN${isCur ? " ถึงชั่วโมงปัจจุบัน" : ""}`}>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">{tiles.map(([k, v, c]) => <Kv key={k} k={k} v={v} c={c} />)}</div>
+    </Panel>
+  );
+});
+
+const BRK = "#a78bfa";
+const brkMin = (b: { from: string; to: string }) => Math.round((Date.parse(b.to) - Date.parse(b.from)) / 60000);
+
+// "☕ พักเบรก ถึง 01:00" while the server clock is inside a scheduled break
+function BreakNow({ breaks }: { breaks: NonNullable<MachineRes["breaks"]> }) {
+  const srv = useServerNow();
+  const b = srv ? breaks.find((x) => Date.parse(x.from) <= srv && srv < Date.parse(x.to)) : undefined;
+  if (!b) return null;
+  return <span className="rounded-full px-2.5 py-0.5 text-xs font-extrabold text-white" style={{ background: BRK }}>☕ พักเบรก ถึง {hhmm(b.to)}</span>;
+}
+
+const HourlyPanel = memo(function HourlyPanel({ hourly, breaks, isCur }: { hourly: MachineRes["hourly"]; breaks: NonNullable<MachineRes["breaks"]>; isCur: boolean }) {
   const srv = useServerNow();
   const curIdx = isCur && srv ? Math.max(0, hourly.findIndex((h) => Date.parse(h.end) > srv)) : null;
   const labels = hourly.map((h) => hourLabel(h.end));
   const actual = hourly.map((h, i) => (curIdx !== null && i > curIdx ? 0 : h.actual));
   return (
-    <Panel icon={IC} title="HOURLY PLAN VS ACTUAL" subtitle="ชั่วโมงปัจจุบันถูกไฮไลต์ · ชั่วโมงที่ยังไม่ถึงแสดงเฉพาะแผน" table={tbl(["HOUR", "PLAN", "ACTUAL"], hourly.map((h, i) => [labels[i], h.plan, actual[i]]))}>
+    <Panel icon={IC} title="HOURLY PLAN VS ACTUAL" subtitle="ชั่วโมงปัจจุบันถูกไฮไลต์ · ชั่วโมงที่ยังไม่ถึงแสดงเฉพาะแผน · ยอดเข้าตอนจบชั่วโมง" table={tbl(["HOUR", "PLAN", "ACTUAL", "BREAK (MIN)"], hourly.map((h, i) => [labels[i], h.plan, actual[i], h.brk || "-"]))}>
       <Columns labels={labels} active={curIdx} showValues height={240} series={[{ name: "PLAN", color: "#64748b", values: hourly.map((h) => h.plan), ghost: true }, { name: "ACTUAL", color: "#2563eb", values: actual }]} empty="ยังไม่มีข้อมูลรายชั่วโมง" />
+      {breaks.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-bold">
+          <span className="font-extrabold uppercase text-ink-soft">☕ BREAK</span>
+          {breaks.map((b) => {
+            const now = isCur && srv != null && Date.parse(b.from) <= srv && srv < Date.parse(b.to);
+            return (
+              <span key={b.from} className="rounded-full border px-2 py-0.5 tabular-nums" style={now ? { background: BRK, borderColor: BRK, color: "#fff" } : { borderColor: `${BRK}80`, color: "#6d28d9" }}>
+                {hhmm(b.from)}–{hhmm(b.to)} · {brkMin(b)} นาที{now ? " · กำลังพัก" : ""}
+              </span>
+            );
+          })}
+        </div>
+      )}
     </Panel>
   );
 });
@@ -212,7 +292,7 @@ const JobsPanel = memo(function JobsPanel({ jobs }: { jobs: MachineRes["jobs"] }
         <>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[640px] border-collapse text-sm tabular-nums">
-              <thead><tr>{["W/O", "PART", "CT", "TARGET", "ACTUAL", "NG", "START", "END"].map((h, i) => <th key={h} className={`${TH} ${i > 1 && i < 6 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
+              <thead><tr>{["WORK ORDER", "PART", "CT", "TARGET", "ACTUAL", "NG", "START", "END"].map((h, i) => <th key={h} className={`${TH} ${i > 1 && i < 6 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
               <tbody>
                 {jobs.map((j, i) => (
                   <tr key={`${j.order}-${i}`} className="border-b border-line/50 hover:bg-[#e8f0ff]">

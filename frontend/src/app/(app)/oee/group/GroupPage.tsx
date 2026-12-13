@@ -107,7 +107,8 @@ const MachineCard = memo(function MachineCard({ m, stale }: CardP) {
   const c = stateColor(m);
   const idle = m.state === "IDLE";
   const j = m.job;
-  const diff = j ? j.actual - j.target : 0;
+  const known = j?.target != null && j.actual != null;
+  const diff = known ? j.actual! - j.target! : 0;
   return (
     <Link ref={fl} href={`/oee/machine?m=${encodeURIComponent(m.key)}`} aria-label={`${m.name} ${m.state}`} className={`group relative flex h-full min-h-[11rem] flex-col gap-2 overflow-hidden rounded-2xl border border-[#e2e4f0] bg-surface p-4 pl-5 shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] transition-[box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:shadow-[0_22px_44px_-22px_rgb(37_99_235/0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${idle ? "opacity-60" : ""}`}>
       <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: c }} aria-hidden />
@@ -118,7 +119,7 @@ const MachineCard = memo(function MachineCard({ m, stale }: CardP) {
       <div className="truncate text-xs font-semibold text-ink-soft">{j ? `${j.order} · ${j.partNo}` : "ไม่มีงาน"}</div>
       {j && (
         <div className="grid grid-cols-3 gap-1.5 text-center">
-          {([["TARGET", <Count key="t" value={j.target} />, undefined], ["ACTUAL", <Count key="a" value={j.actual} />, undefined], ["DIFF", <Count key="d" value={diff} fmt="signed" />, diff >= 0 ? "#0ea5e9" : "var(--danger)"]] as const).map(([k, v, col]) => (
+          {([["TARGET", j.target != null ? <Count key="t" value={j.target} /> : "-", undefined], ["ACTUAL", j.actual != null ? <Count key="a" value={j.actual} /> : "-", undefined], ["DIFF", known ? <Count key="d" value={diff} fmt="signed" /> : "-", known ? (diff >= 0 ? "#0ea5e9" : "var(--danger)") : undefined]] as const).map(([k, v, col]) => (
             <div key={k} className="rounded-lg bg-surface-2 px-1 py-1"><div className="text-[9px] font-extrabold uppercase text-ink-soft">{k}</div><div className="text-sm font-extrabold tabular-nums" style={col ? { color: col } : undefined}>{v}</div></div>
           ))}
         </div>
