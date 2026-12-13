@@ -12,6 +12,8 @@ description: ดึงข้อมูลจากระบบ vendor เก่�
 > ทุกขั้นตอนบนต้นทางเป็น **SELECT อย่างเดียว** ห้าม INSERT/UPDATE/DELETE/เปลี่ยน config บนระบบเดิม (มันมักไม่มี MA = พังแล้วไม่มีคนซ่อม).
 > รหัสที่กู้มาได้ = **ความลับ** เก็บใน secret vault (dotnet user-secrets / env) เท่านั้น **ห้าม** hardcode / commit / พิมพ์ลงไฟล์นี้.
 > Copy-don't-write-back: ต่อยอดบน "สำเนา" ในฐานเรา ไม่เขียนกลับต้นทาง.
+>
+> **ไม่ใช่สำหรับ (ห้ามเด็ดขาด):** เจาะ/เข้าระบบของคนอื่นหรือของ vendor ที่บริษัทไม่ได้เป็นเจ้าของ, brute-force / เดารหัส, เขียน exploit โจมตี, ปิด-ลบ-แก้ log เพื่อกลบร่องรอย (anti-forensics), หลบการตรวจจับ. งานนี้คือ **กู้ข้อมูลของบริษัทเราเองที่เข้าไม่ได้เพราะ vendor หาย/ลืมรหัส** ไม่ใช่การโจมตี. ถ้าไม่แน่ใจว่าเป็นระบบที่เรามีสิทธิ์ → หยุดแล้วถามเจ้าของก่อน.
 
 ## ภาพรวม pipeline
 ```
@@ -32,9 +34,18 @@ description: ดึงข้อมูลจากระบบ vendor เก่�
 - **datadir จริง** อ่านจาก `my.ini` (`datadir=...`) — มักอยู่ `C:\ProgramData\...` ไม่ใช่ `Program Files\...\data`.
 - InnoDB vs MyISAM: ถ้า **InnoDB** (data รวมใน `ibdata1`) → อ่านไฟล์ `.MYD` ตรงๆ ไม่ได้ **ต้องต่อผ่าน DB server (ต้อง login)**. MyISAM ถึงจะอ่าน `.MYD` ได้.
 - ดูว่า data ไหลจริง: `ibdata1`/ไฟล์ data ถูกเขียนล่าสุดเมื่อไหร่ (modified time) = ระบบยัง active.
+- **map สาย data-flow ทั้งเส้น** ไม่ใช่แค่ DB: ของจริงมักเป็น `อุปกรณ์หน้างาน → ตัวแปลง/คอนเวอร์เตอร์ → โปรแกรม vendor → DB`. รู้ทั้งเส้นช่วยเลือกจุด tap ที่ปลอดภัยสุด (เกือบทุกครั้ง = DB ปลายทาง). เช่น OEE: `กล่องนับ (Interfacecom) → RS485 → ตัวแปลง LAN (Hi-Link :1470) → FiSMaC → MySQL`. คอลัมน์อย่าง `PDT_IP` ในตารางอาจเป็น **ลำดับตัวแปลง** ไม่ใช่เลขอุปกรณ์จริง — ยืนยันความหมายก่อนตีความ.
+- เครื่องมือตั้งค่าอุปกรณ์ของ vendor (เช่น "I-Service TCP") ต่อตัวแปลงตัวเดียวกับโปรแกรมหลัก และมักรับได้ **ทีละ connection** → เปิดตอนไลน์ทำงานจะไปแย่ง/ทำข้อมูลหาย. ดูอย่างเดียว อย่ากด Change/Reset/Update Firmware ระหว่างผลิต.
 
 ## Phase 2 — กู้ connection/รหัส เมื่อ config ถูกล็อก/หาย
-ถ้าหน้า Admin ล็อกด้วยรหัส vendor (ไม่รู้) และหา config ไม่เจอ ใช้ **process memory dump**:
+**ลองที่เบา-เสี่ยงน้อยก่อน memory dump** (ทั้งหมดอ่านอย่างเดียว บนเครื่องที่เราดูแล):
+- ไฟล์ config ข้างโปรแกรม: `*.ini` / `*.config` / `appsettings*.json` / `*.udl` / `web.config` (`<connectionStrings>`).
+- **ODBC DSN** ใน registry: `HKLM\SOFTWARE\ODBC\ODBC.INI\<dsn>` (+ `WOW6432Node` สำหรับ 32-bit) → ได้ Server/Database/User (รหัสมักไม่อยู่ที่นี่).
+- ค่าที่โปรแกรมเก่าซ่อนใน registry: `HKCU\Software\<vendor>`, `HKEY_USERS\...\Software\VB and VBA Program Settings` (โปรแกรม VB6 เก่า).
+- `.udl` เปิดด้วย Notepad = connection string ตรงๆ. Service account/คำสั่งรัน: `Get-CimInstance Win32_Service | ? Name -match ...`.
+> ยืนยันก่อนว่า **ชื่อ DB ที่ได้ = ตัวที่ active จริง** (บางทีมีหลายรุ่น `*_v12/_v13/_v20` — ดูตัวที่ไฟล์ถูกเขียนล่าสุด / ตรงกับเวอร์ชันที่ติดตั้ง).
+
+ถ้า config ถูกล็อก/เข้ารหัส และหา plaintext ไม่เจอ ใช้ **process memory dump**:
 1. Task Manager → คลิกขวาโปรเซสที่รันอยู่ → **Create dump file** (ได้ `.DMP` ~ร้อย MB).
 2. โปรแกรมถือ connection string สดไว้ใน RAM — ดึงออก (string มักเป็น **UTF-16LE**):
    ```python
@@ -85,6 +96,13 @@ Pattern (ดูตัวอย่างจริง `backend/CHR.Nexus.Api/Servi
 - ต่อ source **SELECT อย่างเดียว**, try/catch ต่อตาราง (ตารางเสียไม่ล้มตัวอื่น), single-writer.
 - **รันที่ไหน:** poller คือโค้ดใน API — sync เฉพาะตอน API รันอยู่. จะ realtime 24 ชม. ต้อง deploy API ตัวที่รันถาวร (pm2/IIS) + set secret บนเครื่องนั้น.
 
+## Phase 6 — ให้มันเดินเองได้จริง + ของไม่หาย
+- **Catch-up ชั่วคราว:** poller sync เฉพาะตอน API รัน. ถ้ายังไม่ deploy ถาวร ให้ dึงที่ค้างด้วยการรัน API สั้นๆ (`dotnet run`) จนทัน แล้วปิด. incremental watermark ทำให้รันซ้ำได้ ไม่ซ้ำไม่หาย.
+- **Realtime 24 ชม.:** ย้าย poller ไป API ตัวที่รันถาวร (pm2/IIS) + set secret บนเครื่องนั้น. **อย่าให้ 2 เครื่อง sync พร้อมกัน** (เขียน row เดียวกันชนกัน error) — ปิดตัวบนโน้ตบุ๊ก (ลบ secret ออก) เมื่อตัวถาวรรันแล้ว.
+- **Backup ปลายทาง:** ฐาน mirror ต้องเข้า backup job เหมือนฐานอื่น (เช็ก `msdb.dbo.backupset`). ตั้ง recovery model = **SIMPLE** ถ้าไม่ได้ทำ log backup (ไม่งั้นไฟล์ log โตไม่หยุด — การเปลี่ยน recovery model/shrink = เปลี่ยนค่าฐาน → ขออนุญาตก่อน).
+- **ต้นทางมี backup ไหม:** vendor DB (เช่น MySQL) มักไม่มี backup job. ข้อมูลไม่หายเพราะ mirror ของเรา backup ทุกคืน แต่ **ค่าตั้งของ vendor** (ชื่อเครื่อง/รหัส/ผู้ใช้) อยู่ในฐานต้นทางด้วย — ถ้าเครื่องต้นทางพัง อาจต้องให้ vendor กู้. การ mirror ตลอดเวลาคือ backup ข้อมูลที่ดีสุดที่เราทำได้เองโดยไม่แตะต้นทาง.
+- **ขนาด/การโต:** log ปีละไม่กี่ร้อย MB ถือว่าเล็ก. อย่าลบแถวในต้นทางเพื่อลดขนาด (InnoDB ลบแล้วไฟล์ไม่หด + เป็นระบบ vendor ห้ามแตะ). ดูแค่ดิสก์ต้นทางปีละครั้งพอ.
+
 ## Safety checklist (ทุกครั้ง)
 - [ ] ต้นทาง SELECT เท่านั้น — ไม่มีคำสั่งเขียน/เปลี่ยน config
 - [ ] ฐานเราเป็น **DB แยก** ไม่ปนระบบหลัก
@@ -101,3 +119,6 @@ Python: `pymysql` (source MySQL), `pyodbc` + `ODBC Driver 17 for SQL Server` (de
 3. **Timezone**: MySQL `timestamp` อ่านออกมาเป็นเวลา local ของเครื่องต้นทาง — เก็บตามนั้น (ตรงกับที่ระบบเดิมโชว์) อย่าแปลงมั่ว.
 4. **ภาษาไทย**: ต่อ MySQL ด้วย `charset=utf8mb4` (MySQL แปลง column charset→connection ให้) — เช็กว่าอ่านไทยออกก่อน backfill.
 5. **MySQL เก่า (5.5)**: เช็ก driver version ที่ยังรองรับ (MySqlConnector/ODBC) — ของใหม่บางตัวตัด 5.5 ทิ้ง.
+6. **ชื่อ DB หลายรุ่น**: default ในโปรแกรม (`db_fis_mac_v02`) มักไม่ใช่ตัว live จริง (`db_fis_oee_v20_std_...`). ยืนยันด้วยไฟล์ที่เขียนล่าสุด/เวอร์ชันที่ติดตั้ง อย่าเชื่อ default.
+7. **คอลัมน์ที่ชื่อชวนเข้าใจผิด**: เช่น `PDT_IP` = ลำดับตัวแปลง ไม่ใช่ IP; `*_temp` อาจเป็นประวัติจริง. เปิดดูค่าจริง + ขนาดก่อนตีความ/เลือกโหมด sync.
+8. **log file โตไม่หยุด** (ปลายทาง SQL Server): backfill ทีเดียวเยอะทำ log บวม — ตั้ง recovery SIMPLE หลัง backfill (ขออนุญาตก่อนเพราะเปลี่ยนค่าฐาน).
