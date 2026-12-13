@@ -34,6 +34,7 @@ const dayList = (from: string, to: string) => {
   for (let d = new Date(`${from}T00:00:00`), e = new Date(`${to}T00:00:00`); d <= e && out.length < 400; d.setDate(d.getDate() + 1)) out.push(ymd(d));
   return out;
 };
+const yesterday = () => { const d = new Date(`${today()}T00:00:00`); d.setDate(d.getDate() - 1); return ymd(d); };
 const tbl = (head: string[], rows: PanelTable["rows"]): PanelTable => ({ head, rows });
 const LEVELS: { v: Improve["level"]; l: string }[] = [{ v: "machine", l: "MACHINE" }, { v: "group", l: "GROUP" }, { v: "job", l: "JOB" }];
 
@@ -49,7 +50,7 @@ export default function DashboardPage() {
   const [exporting, setExporting] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
 
-  const from = sp.get("from") || today(); // default = today (นนท์ 2026-12-13)
+  const from = sp.get("from") || yesterday(); // default = yesterday -> today (นนท์ 2026-12-14)
   const to = sp.get("to") || today();
   const group = sp.get("group") ?? "";
   const machine = sp.get("machine") ?? "";
@@ -162,6 +163,7 @@ function FilterBar({ from, to, group, machine, setQ }: { from: string; to: strin
   return (
     <Card clip={false} className="relative z-30" bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
       <DateRange from={from} to={to} onChange={(f, t) => setQ({ from: f, to: t })} />
+      <FilterChip on={from === yesterday() && to === today()} onClick={() => setQ({ from: yesterday(), to: today() })}>YESTERDAY + TODAY</FilterChip>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="GROUP">
         <span className="text-[11px] font-extrabold uppercase text-ink-soft">GROUP</span>
         <FilterChip on={!group} onClick={() => setQ({ group: null, machine: null })}>ALL</FilterChip>
@@ -189,6 +191,9 @@ function Overview({ d, days, byDay, open, go, group, machine }: VP & { go: (v: V
   const tone: KpiTone = TONE_KPI[toneOf(k.oee)];
   const trend = (f: (x: DashRes["trend"][number]) => number) => byDay(d.trend, f);
   const oeeS = trend((x) => pc(x.oee)), aS = trend((x) => pc(x.a)), pS = trend((x) => pc(x.p)), qS = trend((x) => pc(x.q));
+  // days with data only: today's production day (08:00 -> 08:00) may not have started yet, a 0 there is not a real drop
+  const has = days.map((_, i) => i).filter((i) => oeeS[i] + aS[i] > 0);
+  const on = (v: number[]) => has.map((i) => v[i]);
   const loss = [...(d.loss ?? [])].filter((l) => l.sec > 0).sort((a, b) => b.sec - a.sec);
   const worst = [...(d.byMachine ?? [])].sort((a, b) => a.oee - b.oee);
   const lossSlices = loss.map((l) => ({ key: String(l.code), label: l.name || stopOf(l.code).name, value: l.sec, color: stopOf(l.code).color }));
@@ -196,10 +201,10 @@ function Overview({ d, days, byDay, open, go, group, machine }: VP & { go: (v: V
     <>
       <LiveNow group={group} machine={machine} />
       <div className={kpiGrid(6)}>
-        <KpiTile i={0} label="OEE" value={pc(k.oee)} fmt="pct" tone={tone} icon={IC} spark={oeeS} hint={`เป้าหมาย ${TARGET}%`} onClick={() => go("overview", "oee-trend")} />
-        <KpiTile i={1} label="AVAILABILITY" value={pc(k.a)} fmt="pct" tone="info" icon={IC} spark={aS} onClick={() => go("overview", "oee-trend")} />
-        <KpiTile i={2} label="PERFORMANCE" value={pc(k.p)} fmt="pct" tone="accent" icon={IC} spark={pS} hint={k.p > 1 ? "CT ผิด? (Performance เกิน 100%)" : undefined} onClick={() => go("overview", "oee-trend")} />
-        <KpiTile i={3} label="QUALITY" value={pc(k.q)} fmt="pct" tone="primary" icon={IC} spark={qS} onClick={() => go("ng", "oee-ng")} />
+        <KpiTile i={0} label="OEE" value={pc(k.oee)} fmt="pct" tone={tone} icon={IC} spark={on(oeeS)} hint={`เป้าหมาย ${TARGET}%`} onClick={() => go("overview", "oee-trend")} />
+        <KpiTile i={1} label="AVAILABILITY" value={pc(k.a)} fmt="pct" tone="info" icon={IC} spark={on(aS)} onClick={() => go("overview", "oee-trend")} />
+        <KpiTile i={2} label="PERFORMANCE" value={pc(k.p)} fmt="pct" tone="accent" icon={IC} spark={on(pS)} hint={k.p > 1 ? "CT ผิด? (Performance เกิน 100%)" : undefined} onClick={() => go("overview", "oee-trend")} />
+        <KpiTile i={3} label="QUALITY" value={pc(k.q)} fmt="pct" tone="primary" icon={IC} spark={on(qS)} onClick={() => go("ng", "oee-ng")} />
         <KpiTile i={4} label="OK / NG PCS" value={k.ok} total={k.pcs} tone="success" icon={IC} hint={`NG ${nf(k.ng)} · ${pct1(k.ngPct)}`} onClick={() => go("ng", "oee-ng")} />
         <KpiTile i={5} label="LOSS TIME" value={k.lossSec} fmt="hm" tone="danger" icon={IC} hint="เวลาสูญเสียรวม (ชม:นาที)" onClick={() => go("overview", "oee-loss")} />
       </div>
@@ -212,10 +217,10 @@ function Overview({ d, days, byDay, open, go, group, machine }: VP & { go: (v: V
         <Reveal i={1} className="oee-up lg:col-span-7">
           <div id="oee-trend" className="scroll-mt-16 h-full">
             <Panel icon={IC} title={single ? (isToday ? "HOURLY TREND (TODAY)" : "OEE OF THE DAY") : "OEE TREND"} subtitle={single ? (isToday ? "ทำได้เทียบแผนรายชั่วโมง (%)" : "OEE / A / P / Q ของวันที่เลือก (%)") : "รายวัน · OEE / A / P / Q (%)"} table={tbl(["DAY", "OEE", "A", "P", "Q"], days.map((x, i) => [x, oeeS[i].toFixed(1), aS[i].toFixed(1), pS[i].toFixed(1), qS[i].toFixed(1)]).filter((r) => Number(r[1]) + Number(r[2]) > 0))}>
-              {single ? (
-                isToday ? <HourlyAttain group={group} machine={machine} /> : <Columns labels={["OEE", "A", "P", "Q"]} height={220} showValues fmt={(v) => `${v.toFixed(1)}%`} series={[{ name: "%", color: SERIES.oee, values: [pc(k.oee), pc(k.a), pc(Math.min(k.p, 1)), pc(k.q)], colors: [toneColor(k.oee), toneColor(k.a), toneColor(k.p), toneColor(k.q)] }]} />
+              {single || has.length < 2 ? (
+                single && isToday ? <HourlyAttain group={group} machine={machine} /> : <Columns labels={["OEE", "A", "P", "Q"]} height={220} showValues fmt={(v) => `${v.toFixed(1)}%`} series={[{ name: "%", color: SERIES.oee, values: [pc(k.oee), pc(k.a), pc(Math.min(k.p, 1)), pc(k.q)], colors: [toneColor(k.oee), toneColor(k.a), toneColor(k.p), toneColor(k.q)] }]} />
               ) : (
-                <AreaChart labels={days} fmtLabel={dd} fmt={(v) => `${v.toFixed(0)}%`} series={[{ name: "OEE", color: SERIES.oee, values: oeeS }, { name: "A", color: SERIES.a, values: aS }, { name: "P", color: SERIES.p, values: pS }, { name: "Q", color: SERIES.q, values: qS }]} empty="ยังไม่มีข้อมูลในช่วงนี้" />
+                <AreaChart labels={has.map((i) => days[i])} fmtLabel={dd} fmt={(v) => `${v.toFixed(0)}%`} target={TARGET} series={[{ name: "OEE", color: SERIES.oee, values: on(oeeS) }, { name: "A", color: SERIES.a, values: on(aS) }, { name: "P", color: SERIES.p, values: on(pS) }, { name: "Q", color: SERIES.q, values: on(qS) }]} empty="ยังไม่มีข้อมูลในช่วงนี้" />
               )}
             </Panel>
           </div>
@@ -365,7 +370,7 @@ function NgView({ d, days, byDay, open }: VP) {
       <div className="grid items-start gap-4 lg:grid-cols-12">
         <Reveal i={0} className="oee-up lg:col-span-8">
           <Panel icon={IC} title="NG BY DAY" subtitle="กดแท่งเพื่อดูรายการของวันนั้น" table={tbl(["DAY", "NG PCS"], days.map((x, i) => [x, vals[i]]).filter((r) => (r[1] as number) > 0))}>
-            <Columns showValues labels={days.map(dd)} series={[{ name: "NG", color: "#c62828", values: vals }]} onPick={(i) => vals[i] > 0 && open("ng", "", `NG - ${days[i]}`, days[i], days[i])} empty="ไม่มี NG ในช่วงนี้" />
+            <Columns showValues labels={days.map(dd)} series={[{ name: "NG", color: BAD, values: vals }]} onPick={(i) => vals[i] > 0 && open("ng", "", `NG - ${days[i]}`, days[i], days[i])} empty="ไม่มี NG ในช่วงนี้" />
           </Panel>
         </Reveal>
         <Reveal i={1} className="oee-up lg:col-span-4">

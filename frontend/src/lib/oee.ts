@@ -11,13 +11,13 @@ export type Shift = { a: number; p: number; q: number; oee: number; runSec: numb
 export type MState = "RUN" | "STOP" | "IDLE";
 export type Machine = {
   key: string; name: string; group: number; state: MState; lastCode: number /* PREVIOUS completed state, not the current one */; lastName: string; lastColor?: string; since: string;
-  src?: "FISMAC" | "MYSQL" /* FISMAC = state / since / reason live from FiSMaC :7008, since = current state start */; fis?: Fis | null;
+  src?: "FISMAC" | "MYSQL" /* FISMAC = state / since / reason live from FiSMaC :7008, since = current state start */; fis?: Fis | null; offline?: boolean /* FiSMaC "Disconnect" */;
   job: Job | null; operator: string | null; reason?: { code: number; name: string; color?: string } | null; noJob?: boolean; pcsAt?: string | null; shift: Shift; hourly: Hourly[]; timeline?: { from: string; to: string; code: number }[];
 };
 /** FiSMaC live screen values (port 7008 feed, current shift only) */
 export type Fis = {
   code: number; mainStop: string | null; subStop: string | null; technician: string | null; repairStart: string | null;
-  totalStopSec: number; stopCount: number; todayPlan: number; realtimePlan: number; planCount: number; shiftActual: number; cavity: number; jobActual: number; target: number;
+  totalStopSec: number; stopCount: number; todayPlan: number; realtimePlan: number; planCount: number; shiftActual: number; cavity: number; jobActual: number; target: number; offline?: boolean;
 };
 export type LiveRes = { now: string; syncAt: string; lagSec: number; groups: { id: number; name: string }[]; machines: Machine[]; reasons?: ReasonCount[] };
 export type ReasonCount = { code: number; name: string; color?: string; count: number };
@@ -53,10 +53,11 @@ export type DrillRes = { rows: DrillRow[] };
 // ---------- stop codes (one map; API COLOR_ON is ignored on purpose)
 export type StopInfo = { name: string; color: string; ink: string; look?: "hatch" | "dash" };
 const S = (name: string, color: string, ink = "#fff", look?: StopInfo["look"]): StopInfo => ({ name, color, ink, look });
+// same colors as FiSMaC (stop_map COLOR_ON) so our status bar reads like the FiSMaC screen (นนท์ 2026-12-14)
 export const STOP: Record<number, StopInfo> = {
-  0: S("RUN", "#38bdf8"), 1: S("BREAK DOWN", "#c62828"), 2: S("SET UP", "#ef6c00"), 3: S("QUALITY", "#6750a4"), 4: S("PM", "#2563eb"),
-  5: S("MATERIAL", "#d4a017", "#1a1c1e"), 6: S("TOOLING", "#0e7490"), 7: S("METHOD", "#8b5cf6"),
-  15: S("PLAN DOWNTIME", "#94a3b8", "#fff", "hatch"), 16: S("NO INPUT", "#cbd5e1", "#1a1c1e"), 17: S("BREAK TIME", "#94a3b8", "#fff", "hatch"), 18: S("POWER OFF", "#475569", "#fff", "hatch"),
+  0: S("RUN", "#00e676", "#06301a"), 1: S("BREAK DOWN", "#ff0000"), 2: S("SET UP", "#ffff00", "#1a1c1e"), 3: S("QUALITY", "#0000ff"), 4: S("PM", "#0080c0"),
+  5: S("MATERIAL", "#ff8040", "#1a1c1e"), 6: S("TOOLING", "#ff80ff", "#1a1c1e"), 7: S("METHOD", "#00ffff", "#06303a"),
+  15: S("PLAN DOWNTIME", "#8000ff"), 16: S("NO INPUT", "#408080"), 17: S("BREAK TIME", "#bfbfbf", "#1a1c1e", "hatch"), 18: S("POWER OFF", "#e5e7eb", "#1a1c1e", "dash"),
 };
 export const stopOf = (code: number): StopInfo => STOP[code] ?? S(`CODE ${code}`, "#a1a1aa", "#fff", "dash");
 export const stopBg = (code: number): CSSProperties => {
@@ -88,9 +89,12 @@ export const hm = (sec: number | null | undefined) => {
 export const hhmm = (iso: string | null | undefined) => (iso ? iso.replace("T", " ").slice(11, 16) : "-");
 export const hhmmss = (iso: string | null | undefined) => (iso ? iso.replace("T", " ").slice(11, 19) : "-");
 export type Tone = "success" | "warning" | "danger";
-export const toneOf = (oee: number | null | undefined): Tone => { const v = pc(oee); return v >= 85 ? "success" : v >= 60 ? "warning" : "danger"; };
-export const TONE_COLOR: Record<Tone, string> = { success: "#0ea5e9", warning: "#f59e0b", danger: "#ef5b6b" };
-export const TONE_MARK: Record<Tone, string> = { success: "✓", warning: "!", danger: "✕" }; // not color alone
+export const toneOf = (oee: number | null | undefined): Tone => { const v = pc(oee); return v >= 92 ? "success" : v >= 70 ? "warning" : "danger"; };
+/** traffic-light colors of MANUFACTURING › PLAN STATUS (Product Efficiency 92-100 / 70-91 / 0-69 %) · fill = lamp, ink = readable text on white */
+export const LAMP = { success: { fill: "#0b9e01", ink: "#0b7a01" }, warning: { fill: "#fffb05", ink: "#a16207" }, danger: { fill: "#ff0310", ink: "#d1000c" } } as const;
+export const lampOf = (oee: number | null | undefined) => LAMP[toneOf(oee)];
+export const TONE_COLOR: Record<Tone, string> = { success: "#0b7a01", warning: "#a16207", danger: "#d1000c" }; // text ink of the PLAN STATUS lamps (LAMP)
+export const TONE_MARK: Record<Tone, string> = { success: "▲", warning: "◆", danger: "▼" }; // shape as well as color (✕ read like "times")
 
 // ---------- shift helpers (DAY 08-20 = 1, NIGHT 20-08 = 2)
 const ymd = (d: Date) => `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;

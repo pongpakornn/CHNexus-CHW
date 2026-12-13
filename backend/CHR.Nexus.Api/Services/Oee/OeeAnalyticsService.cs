@@ -441,7 +441,7 @@ public sealed partial class OeeAnalyticsService
         // FiSMaC live feed (:7008, current shift only): the REAL current state / reason / since replace the guess above
         var fm = now >= w.From && now < w.To ? FeedOf(m) : null;
         if (fm != null)
-            state = fm.Code == 0 ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 && fm.ShiftActual == 0 && OeeMath.IsExcluded(fm.Code) ? "IDLE" : "STOP";
+            state = fm.Offline ? (acc.Planned == 0 && acc.Pcs == 0 ? "IDLE" : "STOP") : fm.Code == 0 ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 && fm.ShiftActual == 0 && OeeMath.IsExcluded(fm.Code) ? "IDLE" : "STOP";
 
         // live seconds: the open state counts up to now (state is decided above from completed rows only, so IDLE stays IDLE)
         var rows = w.States.GetValueOrDefault(m.Key) ?? new();
@@ -497,12 +497,13 @@ public sealed partial class OeeAnalyticsService
         {
             key = m.Key, name = m.Name, group = m.Group, state,
             lastCode = ls?.Code, lastName = stop.Name, lastColor = stop.Color, since = Iso(fm != null ? fm.Since ?? ls?.E : ls?.E),
+            offline = FeedAny(m)?.Offline == true,   // FiSMaC "Disconnect" (box not connected / silent)
             src = fm != null ? "FISMAC" : "MYSQL",   // FISMAC = state / since / reason are FiSMaC's live values (since = current state start)
             fis = fm == null ? null : new
             {
                 code = fm.Code, mainStop = fm.MainStop, subStop = fm.SubStop, technician = fm.Technician, repairStart = Iso(fm.Technician != null ? fm.RepairStart : null),
                 totalStopSec = fm.TotalStopSec, stopCount = fm.StopCount, todayPlan = fm.TodayPlan, realtimePlan = fm.RealtimePlan, planCount = fm.PlanCount,
-                shiftActual = fm.ShiftActual, cavity = fm.Cavity, jobActual = fm.JobActual, target = fm.Target
+                shiftActual = fm.ShiftActual, cavity = fm.Cavity, jobActual = fm.JobActual, target = fm.Target, offline = fm.Offline
             },
             reason = why is { } wc ? Stop(dim, wc) : null,   // WHY it is not producing (null while RUN)
             noJob = string.IsNullOrEmpty(order),
@@ -540,8 +541,10 @@ public sealed partial class OeeAnalyticsService
     }
 
     // live feed record of a machine (by FiSMaC name), null = feed off / stale / machine not in it
-    private static FeedMachine FeedOf(Mach m) =>
+    private static FeedMachine FeedAny(Mach m) =>
         OeeLiveFeed.Fresh() is { } f ? f.Machines.FirstOrDefault(x => string.Equals(x.Name, m.Name?.Trim(), StringComparison.OrdinalIgnoreCase)) : null;
+    private static FeedMachine FeedOf(Mach m) =>
+        OeeLiveFeed.Fresh() is { } f ? f.Machines.FirstOrDefault(x => x.Enabled && string.Equals(x.Name, m.Name?.Trim(), StringComparison.OrdinalIgnoreCase)) : null;   // disabled box = no live data
 
     // running state from the feed: from its real start (never before the last MySQL row nor the shift start) to now
     private static St FeedOpen(Mach m, FeedMachine fm, string state, DateTime? lastEnd, Win w, DateTime now)

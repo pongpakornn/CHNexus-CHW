@@ -17,7 +17,8 @@ public sealed record FeedMachine(
     int SciNo, string Name, DateTime? Since, int Code, int SubCode, string MainStop, string SubStop,
     string Job, DateTime? JobStart, DateTime? RepairStart, string Technician, string Operator, string PartNo, string PartName,
     int PlanCount, long JobActual, int RealtimePlan, double? PlanCt, int TodayPlan, int Target, int Cavity, int ShiftActual,
-    int TotalStopSec, int StopCount, IReadOnlyList<FeedSlot> Hourly);
+    int TotalStopSec, int StopCount, IReadOnlyList<FeedSlot> Hourly,
+    bool Enabled = true, bool Offline = false);   // Enabled = field 2 (False = box not connected: no data at all) · Offline = not connected or silent > 2 min (FiSMaC "Disconnect")
 
 public sealed record FeedSnap(DateTime? ServerTime, IReadOnlyList<FeedMachine> Machines);
 
@@ -37,6 +38,7 @@ public static class OeeFeedParser
         var f = text.Split('\x1e');
         if (f.Length < 2 || !int.TryParse(f[0], out int n) || n < 0 || 2 + n * Stride > f.Length) throw new FormatException("bad machine count");
         var list = new List<FeedMachine>(n);
+        var server = Time(f[1]);
         for (int r = 0; r < n; r++)
         {
             int b = 2 + r * Stride;
@@ -52,9 +54,10 @@ public static class OeeFeedParser
                 Int(F(0)), F(1).Trim(), Time(F(5)), Int(F(7)), Int(F(8)), Clean(F(9)), Clean(F(10)),
                 F(12).Trim(), Time(F(13)), Time(F(15)), Clean(F(16)), Clean(F(17)), F(18).Trim(), Clean(F(19)),
                 Int(F(20)), Long(F(21)), Int(F(25)), Int(F(29)) is > 0 and var ct ? ct / 100.0 : null, Int(F(30)), Int(F(31)), Int(F(33)), Int(F(34)),
-                Int(F(38)), Int(F(43)), slots));
+                Int(F(38)), Int(F(43)), slots,
+                F(2) == "True", F(2) != "True" || (server is { } sv && (Time(F(4)) is not { } up || (sv - up).TotalSeconds > 120))));
         }
-        return new FeedSnap(Time(f[1]), list);
+        return new FeedSnap(server, list);
     }
 
     // "HHmmssMMddyyyy"; FiSMaC's empty date is 1899-12-30
@@ -76,7 +79,7 @@ public static class OeeFeedParser
     }
 }
 
-/// <summary>Polls FiSMaC :7008 every 2 s (Production API only, or Oee:FeedForce=true for a dev test). Latest = last good snapshot.</summary>
+/// <summary>Polls FiSMaC :7008 every 1.5 s (Production API only, or Oee:FeedForce=true for a dev test). Latest = last good snapshot.</summary>
 public sealed class OeeLiveFeed : BackgroundService
 {
     private static readonly byte[] Request = Encoding.ASCII.GetBytes("\u0001000200\u0011000000\u0012000000\u0013000000\u0014\u0002\u0003\u0004");
@@ -122,8 +125,8 @@ public sealed class OeeLiveFeed : BackgroundService
             {
                 if (fails++ == 0) _log.LogWarning("OeeLiveFeed failed: {msg}", e.Message);
             }
-            // healthy 2 s (like the .159 client's 1.5 s); after 3 failures back off to 30 s so FiSMaC is never hammered
-            try { await Task.Delay(fails >= 3 ? 30000 : 2000, ct); } catch (OperationCanceledException) { }
+            // healthy 1.5 s = the .159 client's own pace; after 3 failures back off to 30 s so FiSMaC is never hammered
+            try { await Task.Delay(fails >= 3 ? 30000 : 1500, ct); } catch (OperationCanceledException) { }
         }
     }
 
@@ -160,7 +163,7 @@ public sealed class OeeLiveFeed : BackgroundService
     private static int Signature(FeedSnap s)
     {
         var h = new HashCode();
-        foreach (var m in s.Machines) { h.Add(m.Code); h.Add(m.SubCode); h.Add(m.Since); h.Add(m.Job); h.Add(m.JobActual); h.Add(m.ShiftActual); h.Add(m.Technician); h.Add(m.StopCount); }
+        foreach (var m in s.Machines) { h.Add(m.Offline); h.Add(m.Code); h.Add(m.SubCode); h.Add(m.Since); h.Add(m.Job); h.Add(m.JobActual); h.Add(m.ShiftActual); h.Add(m.Technician); h.Add(m.StopCount); }
         return h.ToHashCode();
     }
 }

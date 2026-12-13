@@ -56,6 +56,19 @@ public class OeeFeedParserTests
     }
 
     [Fact]
+    public void Disabled_and_silent_boxes_are_flagged()
+    {
+        var off = Rec("Pipe Rb 112y", "0", "", ""); off[2] = "False";
+        var silent = Rec("Press 1 Prg 200-19", "15", "PLAN DOWNTIME", "-"); silent[4] = "01100012142026";   // 9 min before server time 01:19:45
+        var live = Rec("Press 2 Zone M", "0", "Run", "-"); live[4] = "01194012142026";
+        var s = OeeFeedParser.Parse(Snap(off, silent, live));
+        Assert.False(s.Machines[0].Enabled);
+        Assert.True(s.Machines[0].Offline);
+        Assert.True(s.Machines[1].Offline);
+        Assert.False(s.Machines[2].Offline);
+    }
+
+    [Fact]
     public void Misaligned_layout_is_rejected()
     {
         var bad = Rec("X", "0", "Run", "-"); bad[2] = "17";

@@ -123,6 +123,6 @@ export const HourlyAttain = memo(function HourlyAttain({ group, machine }: { gro
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([end, v]) => ({ end, ...v })).filter((r) => !srv || Date.parse(r.end) <= srv); // completed hours only: FIS lands an hour's pcs at its end, the open hour would read 0%
   }, [ms, srv]);
   return (
-    <AreaChart labels={rows.map((r) => hourOf(r.end))} fmt={(v) => `${v.toFixed(0)}%`} series={[{ name: "ACTUAL / PLAN %", color: "#2563eb", values: rows.map((r) => (r.plan ? Math.round((r.actual / r.plan) * 1000) / 10 : 0)) }]} empty="ยังไม่มีข้อมูลรายชั่วโมงของวันนี้" />
+    <AreaChart labels={rows.map((r) => hourOf(r.end))} fmt={(v) => `${v.toFixed(0)}%`} target={100} series={[{ name: "ACTUAL / PLAN %", color: "#2563eb", values: rows.map((r) => (r.plan ? Math.round((r.actual / r.plan) * 1000) / 10 : 0)) }]} empty="ยังไม่มีข้อมูลรายชั่วโมงของวันนี้" />
   );
 });
