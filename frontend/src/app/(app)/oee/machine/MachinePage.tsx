@@ -20,6 +20,9 @@ const tbl = (head: string[], rows: PanelTable["rows"]): PanelTable => ({ head, r
 const hourLabel = (end: string) => String((Number(end.replace("T", " ").slice(11, 13)) + 23) % 24).padStart(2, "0");
 
 // 🏭 OEE › MACHINE RESULT: one machine, one shift (live while the shift is current, history otherwise)
+// status light in the MACHINE picker (live): green = running, red = stopped, white = no job (shared ComboBox takes text only, so a colour emoji)
+const LIGHT: Record<string, string> = { RUN: "🟢", STOP: "🔴", IDLE: "⚪" };
+
 export default function MachinePage() {
   return (
     <LiveProvider>
@@ -54,7 +57,7 @@ function Inner() {
   const d = det.data;
   const lm = live.machines.find((x) => x.key === m) ?? (isCur ? det.data?.live ?? null : null);
   const stale = isCur && (live.stale || !!det.error);
-  const options = useMemo(() => [...live.machines].sort((a, b) => a.group - b.group || a.name.localeCompare(b.name)).map((x) => ({ value: x.key, label: x.name, sub: `${live.groups.find((g) => g.id === x.group)?.name ?? String(x.group)}${x.state === "RUN" ? "" : ` · ${reasonLabel(x)}`}` })), [live]);
+  const options = useMemo(() => [...live.machines].sort((a, b) => a.group - b.group || a.name.localeCompare(b.name)).map((x) => ({ value: x.key, label: `${LIGHT[x.state] ?? LIGHT.IDLE} ${x.name}`, sub: `${live.groups.find((g) => g.id === x.group)?.name ?? String(x.group)} · ${x.state === "RUN" ? "เดินเครื่อง" : reasonLabel(x)}` })), [live]);
 
   if (!authLoading && ((me && !me.can.oee) || det.denied)) return <Denied />;
 

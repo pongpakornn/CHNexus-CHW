@@ -7,6 +7,7 @@ import { memo, useMemo, useRef, useState } from "react";
 import { Panel, TH, type KpiTone, type PanelTable } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { DateRange } from "@/components/forms/DateRange";
+import { ActionMenu } from "@/components/menus/ActionMenu";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { LiveReveal, Reveal } from "@/components/motion/Reveal";
 import { download } from "@/lib/api";
@@ -89,6 +90,18 @@ export default function DashboardPage() {
       setExporting(false);
     }
   };
+  const ppMonth = (to || from).slice(0, 7);
+  const doPpActual = async () => {
+    setExporting(true);
+    try {
+      await download("/oee/pp-actual", { month: ppMonth });
+      toast.show("EXCEL", `สร้างไฟล์ ACTUAL ${ppMonth} สำหรับ CAPACITY แล้ว · นำไป IMPORT ACTUAL ที่หน้า PRODUCTION PLAN › CAPACITY`, "ok");
+    } catch (e) {
+      toast.show("ERROR", (e as Error).message || "Export ACTUAL ไม่สำเร็จ", "error");
+    } finally {
+      setExporting(false);
+    }
+  };
   const clear = () => setQ({ from: null, to: null, group: null, machine: null });
 
   return (
@@ -100,10 +113,13 @@ export default function DashboardPage() {
             title="OEE • DASHBOARD"
             subtitle={<span className="flex flex-wrap items-center gap-x-3">ช่วง {from} ถึง {to}<LagBadgeLive /></span>}
             actions={
-              <button type="button" disabled={exporting || !d} onClick={doExport} className="inline-flex items-center gap-2 rounded-xl border border-line/60 bg-surface px-4 py-2 text-xs font-extrabold uppercase tracking-wide text-primary shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:scale-95 disabled:opacity-50">
-                <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 16h12" /></svg>
-                {exporting ? "EXPORTING…" : "EXPORT EXCEL"}
-              </button>
+              <ActionMenu
+                caption={["EXCEL", "REPORT · CAPACITY ACTUAL"]}
+                actions={[
+                  { key: "report", title: exporting ? "EXPORTING…" : "EXPORT OEE REPORT", detail: `รายงาน OEE ช่วง ${from} ถึง ${to} (SUMMARY · MACHINES · LOSS · JOBS · NG)`, color: "#0284c7", icon: "export" as const, busy: exporting, onClick: doExport },
+                  { key: "pp", title: `ACTUAL → CAPACITY (${ppMonth})`, detail: "ไฟล์พร้อม IMPORT ACTUAL หน้า PRODUCTION PLAN › CAPACITY · WORKING HOUR / STROKE / MAN รายวันจาก OEE (PRESS 1 / PRESS 2)", color: "#7c3aed", icon: "template" as const, busy: exporting, onClick: doPpActual },
+                ]}
+              />
             }
           />
           <FilterBar from={from} to={to} group={group} machine={machine} setQ={setQ} />

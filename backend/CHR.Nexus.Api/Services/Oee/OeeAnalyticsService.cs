@@ -98,7 +98,7 @@ public static class OeeMath
         old is { } o ? (Math.Max(o.Plan, plan), Math.Max(o.Act, act)) : (plan, act);
 }
 
-public sealed class OeeAnalyticsService
+public sealed partial class OeeAnalyticsService
 {
     public static readonly IReadOnlyDictionary<int, string> Groups = new Dictionary<int, string> { [1] = "PRESS 1", [2] = "PRESS 2 / PIPE", [3] = "ASSY" };
     public const int MaxDays = 93, MaxDrill = 500;
