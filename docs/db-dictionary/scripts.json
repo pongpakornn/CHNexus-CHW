@@ -2508,6 +2508,22 @@
   ]
  },
  {
+  "no": 168,
+  "file": "168_Mcs_Foundation.sql",
+  "rollback": "168_Mcs_Foundation_rollback.sql",
+  "date": "2026-12-15",
+  "kind": "ADD",
+  "sys": "MCS",
+  "title": "MCS ทะเบียนวัสดุ + FG ที่ใช้วัสดุ + ค่าคงที่",
+  "what": "เพิ่ม schema MCS (Material & Costing System) 3 ตาราง: MCS.Materials (วัสดุ 7 กลุ่ม CPN/COIL/PIPE/SUS/SUBCON/FSUP/GSUP), MCS.MaterialUses (FG ใช้วัสดุเท่าไร: qty/FG, blank kg, ความยาวท่อ, lifetime), MCS.Settings (Stock days 20, วันทำงาน 25, buffer 3 วัน, ปัดหลอด 50, VAT 1.05, ค่าธรรมเนียม 1.03, อัตราแลกเปลี่ยน) ยังไม่มีข้อมูลวัสดุ นำเข้าผ่านหน้า MCS (IMPORT Excel สองขั้น)",
+  "how": "รันซ้ำได้ ไม่แก้แถวเดิม (Settings เติมเฉพาะ key ที่ยังไม่มี) dry-run ครอบ BEGIN TRAN...ROLLBACK มี rollback (DROP 3 ตาราง ข้อมูลที่นำเข้าจะหาย) ยอด STOCK อ่านจากคลังของ CHR-Nexus ไม่เก็บในตาราง",
+  "tables": [
+   "MCS.Materials",
+   "MCS.MaterialUses",
+   "MCS.Settings"
+  ]
+ },
+ {
   "no": 170,
   "file": "170_Oee_Alert_Settings.sql",
   "rollback": "170_Oee_Alert_Settings_rollback.sql",

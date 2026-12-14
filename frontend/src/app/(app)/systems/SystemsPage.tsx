@@ -20,15 +20,14 @@ const SOON: { key: string; name: string; sub: string; art: string; color: string
   // นนท์ 2026-12-01: New Model -> NPI + new icon · DMS / MCS added (all ON PLAN)
   { key: "newmodel", name: "NPI", sub: "New Product Introduction Management System", art: "/images/systems/npi.webp", color: "#7c3aed" },
   { key: "dms", name: "DMS", sub: "Die Management System", art: "/images/systems/dms.webp", color: "#2563eb" },
-  { key: "mcs", name: "MCS", sub: "Material & Costing System", art: "/images/systems/mcs.webp", color: "#0369a1" },
 ];
 
 // Launcher groups (key = live system in lib/menu.ts SYSTEMS, or a SOON card) · group hidden when the user has none of it
 //   department groups = Capacity Workload units (Master.ProductionZones, script 82)
 const GROUPS: { key: string; title: string; th: string; items: string[] }[] = [
   // นนท์ 2026-11-30: DELIVERY & LOGISTICS -> core · Chemical Control joins PC in the department group · New Model (ON PLAN) next to CIMS
-  { key: "core", title: "CORE PRODUCTION SYSTEMS", th: "ระบบหลักสำหรับการผลิต", items: ["cims", "pp", "edp", "mfg", "oee", "dms", "logistics"] }, // 2026-12-13: OEE live, no ON PLAN // นนท์ 2026-12-01 order
-  { key: "tps", title: "DEPARTMENT SYSTEMS", th: "ระบบเฉพาะหน่วยงาน", items: ["pc-workspace", "mcs", "newmodel", "chem"] },
+  { key: "core", title: "CORE PRODUCTION SYSTEMS", th: "ระบบหลักสำหรับการผลิต", items: ["cims", "pp", "edp", "mfg", "oee", "mcs", "dms", "logistics"] }, // 2026-12-13: OEE live, no ON PLAN // นนท์ 2026-12-01 order
+  { key: "tps", title: "DEPARTMENT SYSTEMS", th: "ระบบเฉพาะหน่วยงาน", items: ["pc-workspace", "newmodel", "chem"] },
   { key: "master", title: "MASTER DATA", th: "ข้อมูลส่วนกลาง", items: ["master"] },
   { key: "admin", title: "ADMINISTRATION", th: "การจัดการผู้ใช้งานและระบบ", items: ["admin"] },
 ];
