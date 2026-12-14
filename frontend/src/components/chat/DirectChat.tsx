@@ -13,6 +13,7 @@ import { DotsMenu, TypingDots } from "@/components/menus/DotsMenu";
 import { Icon } from "@/components/icons";
 import { useToast } from "@/components/notifications/Toasts";
 import { useDialogs } from "@/components/modals/Dialogs";
+import { OEE_SENDER } from "@/lib/oeeNotice";
 
 // 💬 แชทระหว่างผู้ใช้ (หนึ่งต่อหนึ่ง): ซ้าย = ห้องแชทของฉัน / เลือกคนใหม่ · ขวา = ข้อความ
 //   API ใช้ UserID ของผู้ที่ Login เสมอ = เห็นเฉพาะแชทของตัวเอง
@@ -31,6 +32,12 @@ const HUES = ["#2563eb", "#8b5cf6", "#06b6d4", "#f59e0b", "#14b8a6", "#ec4899", 
 const hue = (id: string) => HUES[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
 
 function Avatar({ id, name, online, size = 36 }: { id: string; name: string; online?: boolean; size?: number }) {
+  // OEE alerts: the OEE art instead of a letter
+  if (id === OEE_SENDER)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src="/images/systems/oee.webp" alt="OEE" width={size} height={size} className="shrink-0 rounded-full bg-white object-cover ring-1 ring-line/70" style={{ width: size, height: size }} />
+    );
   return (
     <span className="relative inline-grid shrink-0 place-items-center rounded-full font-extrabold text-white" style={{ width: size, height: size, background: `linear-gradient(145deg, color-mix(in srgb, ${hue(id)} 60%, white), ${hue(id)})`, fontSize: size * 0.4 }}>
       {initials(name)}

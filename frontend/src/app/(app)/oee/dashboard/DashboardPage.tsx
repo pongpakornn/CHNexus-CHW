@@ -18,6 +18,7 @@ import { EASE } from "@/lib/motion";
 import { hm, nf, pc, pct1, stopOf, TARGET, toneOf, type DashRes, type Improve } from "@/lib/oee";
 import { AreaChart, BAD, Columns, Donut, FlashNum, GOOD, KpiTile, RankList, SERIES, Tree, ramp, toneColor } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
+import { AlertSettingsButton } from "../_kit/AlertSettings";
 import { Denied, ErrorCard, FilterChip, LagBadgeLive, LiveProvider, OeeValue, RingGrid, PageSkeleton, StaleGate, Tabs, TargetBars, useLiveData } from "../_kit/ui";
 import { HourlyAttain, LiveNow } from "./LiveNow";
 import { DrillHost, type DrillApi, type DrillTarget } from "./DrillDrawer";
@@ -116,6 +117,8 @@ export default function DashboardPage() {
             title="OEE • DASHBOARD"
             subtitle={<span className="flex flex-wrap items-center gap-x-3">ช่วง {from} ถึง {to}<LagBadgeLive /></span>}
             actions={
+              <div className="flex flex-wrap items-center gap-2">
+              <AlertSettingsButton />
               <ActionMenu
                 caption={["EXCEL", "REPORT · STATUS DATA · CAPACITY ACTUAL"]}
                 actions={[
@@ -124,6 +127,7 @@ export default function DashboardPage() {
                   { key: "pp", title: `ACTUAL → CAPACITY (${ppMonth})`, detail: "ไฟล์พร้อม IMPORT ACTUAL หน้า PRODUCTION PLAN › CAPACITY · WORKING HOUR / STROKE / MAN รายวันจาก OEE (PRESS 1 / PRESS 2)", color: "#7c3aed", icon: "template" as const, busy: exporting, onClick: doPpActual },
                 ]}
               />
+              </div>
             }
           />
           <FilterBar from={from} to={to} group={group} machine={machine} setQ={setQ} />

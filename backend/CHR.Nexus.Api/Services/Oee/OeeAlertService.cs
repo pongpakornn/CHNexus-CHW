@@ -9,15 +9,15 @@ namespace CHR.Nexus.Api.Web;
 // 🔔 OEE -> Admin alerts (chat card + Toast via ChatFeed + bell), checked every 45 s
 //   reads the SAME 1 s live build the OEE screens use (no extra FIS / CHR-OEE load) · rules = OeeAlertRules (unit-tested)
 //   once only: every alert is CLAIMED first by INSERT into CHR-OEE OEE.Notices (PK NoticeKey) -> two API instances (dev + .56) never double-send
-//   Admin = active Nexus.Users with UserLevel 1 or IsMasterAdmin (not STATION) · sender "SYSTEM" (same as LoginLockAlert) · every send -> SystemLogs OEE_NOTIFY
+//   recipients = OeeAlertRecipients: Admin (UserLevel 1 / IsMasterAdmin) + chosen positions (default every head) that have the OEE right · sender "OEE" · every send -> SystemLogs OEE_NOTIFY
 //   RELEASE + SYNC only from a Production API (SYNC keys come from this process's poller clock, so only one process may own them; and only where the poller runs)
 //   warm-up: right after a restart a machine alerts only once its pieces were seen moving (OeeAlertRules.IsWarm / Seen) - no false BREAK DOWN after deploy
-//   a claim that reached no Admin is deleted again -> the next round retries
+//   a claim that reached nobody is deleted again -> the next round retries
 //   no OeeDest / no OEE.Notices table (script database/oee/02_OEE_Notices.sql) / no chat = does nothing
 public sealed class OeeAlertService : BackgroundService
 {
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(45);
-    public const string Sender = LoginLockAlert.System;
+    public const string Sender = "OEE";   // chat shows "OEE" + the OEE art (no Nexus.Users row; the chat falls back to the id as the name) · older cards were sent as SYSTEM and stay as they are
 
     // latest live snapshot for the bell (read by NotificationsController, no extra query)
     public static OeeLiveAlerts Latest { get; private set; }
@@ -115,27 +115,18 @@ public sealed class OeeAlertService : BackgroundService
         catch (SqlException ex) when (ex.Number is 2627 or 2601) { return null; }   // the other instance inserted first
     }
 
-    internal static List<string> Admins()
-    {
-        using var c = new SqlConnection(GlobalConfig.ConnStr);
-        return c.Query<string>(@"
-            SELECT UserID FROM Nexus.Users
-            WHERE ISNULL(IsLocked, 0) = 0 AND (ISNULL(UserLevel, 3) = 1 OR ISNULL(IsMasterAdmin, 0) = 1)
-              AND LTRIM(RTRIM(ISNULL(Department, ''))) <> @station", new { station = global::Nexus.Models.UserSession.StationDept }).ToList();
-    }
-
-    /// <summary>chat to every Admin; returns how many got it · 0 = the claims are released (deleted) so the next round tries again</summary>
+    /// <summary>chat to every recipient; returns how many got it · 0 = the claims are released (deleted) so the next round tries again</summary>
     private int Send(string body, IReadOnlyList<string> keys, string kind, string detail)
     {
         int n = 0;
         try
         {
             var chat = new ChatService();
-            foreach (var to in Admins())
+            foreach (var to in OeeAlertRecipients.Recipients().Select(u => u.UserId))
                 try { chat.Send(Sender, to, body); n++; }
                 catch (Exception ex) { _log.LogDebug(ex, "OeeAlert chat to {User}", to); }   // one bad row never stops the rest
         }
-        catch (Exception ex) { _log.LogDebug(ex, "OeeAlert admins"); }   // Nexus DB down: nobody got it
+        catch (Exception ex) { _log.LogDebug(ex, "OeeAlert recipients"); }   // Nexus DB down: nobody got it
         try
         {
             using var c = new SqlConnection(_cs);
@@ -145,7 +136,7 @@ public sealed class OeeAlertService : BackgroundService
         catch (Exception ex) { _log.LogDebug(ex, "OeeAlert claim update"); }
         if (n == 0) return 0;
         LiveBus.Publish("chat");   // ChatFeed of online admins pulls now -> Toast + bell refresh
-        try { LogService.WriteLog(Sender, "OEE_NOTIFY", $"{kind} · ส่งถึง Admin {n} คน · {detail}", kind); } catch { /* log best effort */ }
+        try { LogService.WriteLog(Sender, "OEE_NOTIFY", $"{kind} · ส่งถึง {n} คน · {detail}", kind); } catch { /* log best effort */ }
         return n;
     }
 }
