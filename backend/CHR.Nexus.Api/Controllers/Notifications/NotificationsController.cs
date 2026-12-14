@@ -120,8 +120,8 @@ public sealed class NotificationsController : AppController
                 });
         }
 
-        // ⚙️ OEE (Admin only): machines in BREAK DOWN / unplanned STOP >= 30 min, SYNC stale, latest release (ShowDays) · from OeeAlertService's last snapshot, no query
-        if (Me.UserLevel == 1 || Me.IsMasterAdmin)
+        // ⚙️ OEE (alert recipients = Admin + chosen positions with the OEE right): machines in BREAK DOWN / unplanned STOP >= 30 min, SYNC stale, latest release (ShowDays) · from OeeAlertService's last snapshot, no query
+        if (Me.UserLevel == 1 || Me.IsMasterAdmin || (Me.CanViewOee && OeeAlertRecipients.IsRecipient(Me.UserId)))
         {
             var a = OeeAlertService.LatestAt > DateTime.Now.AddMinutes(-3) ? OeeAlertService.Latest : null;
             var rows = OeeAlertRules.Detect(a, OeeAlertService.Warm).Select(e => new { label = e.Name, sub = e.Line, count = 1, href = $"/oee/machine?m={Uri.EscapeDataString(e.MachineKey)}" }).ToList();

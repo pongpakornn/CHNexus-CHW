@@ -13,6 +13,7 @@ namespace CHR.Nexus.Api.Controllers;
 //   GET api/oee/group/{group}?date=&shift=                   : machines of a group (1 PRESS 1 · 2 PRESS 2 / PIPE · 3 ASSY) + timelines, default current shift
 //   GET api/oee/dashboard?from=&to=&group=&machine=          : production days (08:00 .. 08:00), max 93 days · cached 5 s (past ranges 60 s)
 //   GET api/oee/drill?kind=ng|ok|loss&key=&from=&to=         : detail rows, max 500
+//   GET / PUT api/oee/alert-settings                         : who gets the OEE chat alerts (positions + preview) · Admin only, PUT is logged (script 170)
 [Route("api/oee")]
 public sealed class OeeController : AppController
 {
@@ -173,5 +174,52 @@ public sealed class OeeController : AppController
         if (Range(from, to, out var f, out var t) is { } bad) return bad;
         try { return Ok(svc.Drill(kind, key, f, t)); }
         catch (Exception ex) { return Fail(ex, "โหลดรายละเอียดไม่สำเร็จ"); }
+    }
+
+    public sealed record AlertSettingsBody(List<string> Positions);
+
+    private bool IsAdmin => Me != null && (Me.UserLevel == 1 || Me.IsMasterAdmin);
+
+    private object AlertSettingsView()
+    {
+        var users = OeeAlertRecipients.Users();
+        var chosen = OeeAlertRecipients.Chosen();
+        bool On(string p) => chosen == null ? OeeAlertRecipients.IsHeadPosition(p) : chosen.Contains(p, StringComparer.OrdinalIgnoreCase);
+        var positions = users.Where(u => u.Position.Length > 0).GroupBy(u => u.Position, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new { position = g.Key, total = g.Count(), withOee = g.Count(u => u.HasOee), head = OeeAlertRecipients.IsHeadPosition(g.Key), selected = On(g.Key) }).ToList();
+        // saved positions nobody holds any more stay in the list (total 0) so a Save does not drop them silently
+        foreach (var p in chosen ?? new List<string>())
+            if (!positions.Any(x => string.Equals(x.position, p, StringComparison.OrdinalIgnoreCase)))
+                positions.Add(new { position = p, total = 0, withOee = 0, head = OeeAlertRecipients.IsHeadPosition(p), selected = true });
+        positions = positions.OrderByDescending(x => x.head).ThenByDescending(x => x.total).ThenBy(x => x.position).ToList();
+        var who = users.Where(u => OeeAlertRecipients.Receives(u, chosen))
+            .Select(u => new { userId = u.UserId, name = u.Name, position = u.Position, admin = u.Level == 1 || u.IsMaster })
+            .OrderByDescending(x => x.admin).ThenBy(x => x.name).ToList();
+        return new { ready = true, isDefault = chosen == null, positions, who };
+    }
+
+    [HttpGet("alert-settings")]
+    public IActionResult AlertSettings()
+    {
+        if (!IsAdmin) return Deny("ตั้งค่าแจ้งเตือน OEE ได้เฉพาะ Admin");
+        try { return OeeAlertRecipients.TableReady() ? Ok(AlertSettingsView()) : Ok(new { ready = false }); }
+        catch (Exception ex) { return Fail(ex, "โหลดการตั้งค่าแจ้งเตือนไม่สำเร็จ"); }
+    }
+
+    /// <summary>Positions = null -> back to the default (every head position) · each chosen position still needs the OEE right to receive</summary>
+    [HttpPut("alert-settings")]
+    public IActionResult SaveAlertSettings([FromBody] AlertSettingsBody body)
+    {
+        if (!IsAdmin) return Deny("ตั้งค่าแจ้งเตือน OEE ได้เฉพาะ Admin");
+        var list = body?.Positions?.Select(x => (x ?? "").Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (list != null && (list.Count > 100 || list.Any(x => x.Length > 100))) return Fail("ตำแหน่งไม่ถูกต้อง");
+        try
+        {
+            if (!OeeAlertRecipients.TableReady()) return Fail("ยังไม่ได้รันสคริปต์ 170_Oee_Alert_Settings.sql");
+            OeeAlertRecipients.Save(list, Uid);
+            LogService.WriteLog(Uid, "OEE_ALERT_SETTINGS", list == null ? "ตั้งกลับค่าเริ่มต้น (Admin + ทุกตำแหน่งหัวหน้า)" : $"ตำแหน่งที่รับแจ้งเตือน ({list.Count}): {string.Join(", ", list)}", "OEE");
+            return Ok(AlertSettingsView());
+        }
+        catch (Exception ex) { return Fail(ex, "บันทึกการตั้งค่าแจ้งเตือนไม่สำเร็จ"); }
     }
 }

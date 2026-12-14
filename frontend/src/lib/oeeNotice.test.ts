@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OEE_SENDER, OEE_TOKEN, oeeHref, oeeParts, oeeToast } from "./oeeNotice";
+import { OEE_SENDER, OEE_TOKEN, isOeeSender, oeeHref, oeeParts, oeeToast } from "./oeeNotice";
 
 describe("oee chat tokens", () => {
   it("one button per machine, text before it", () => {
@@ -21,7 +21,10 @@ describe("oee chat tokens", () => {
     expect(OEE_TOKEN.test("X[ [OEE:m:9-9]]")).toBe(false); // escaped machine names never become buttons
   });
 
-  it("only the SYSTEM sender makes OEE cards", () => {
-    expect(OEE_SENDER).toBe("SYSTEM"); // ChatBubble / ChatFeed gate on m.from === OEE_SENDER
+  it("only OEE (and the older SYSTEM) senders make OEE cards", () => {
+    expect(OEE_SENDER).toBe("OEE");
+    expect(isOeeSender("OEE")).toBe(true);
+    expect(isOeeSender("SYSTEM")).toBe(true); // history sent before the rename
+    expect(isOeeSender("U001")).toBe(false);
   });
 });

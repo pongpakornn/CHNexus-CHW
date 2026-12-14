@@ -808,5 +808,15 @@
    "Emoji": "อีโมจิที่ใช้ได้: ❤️ 😂 😮 😢 😡 👍"
   },
   "notes": "PK = Kind + MessageID + UserID. ตอนนี้ไม่มีข้อมูล (0 แถว). มี synonym CIMS (Core.ChatReactions)."
+ },
+ "Nexus.OeeAlertSettings": {
+  "sys": "OEE",
+  "desc": "ตั้งค่าผู้รับแจ้งเตือน OEE ทั้งระบบ: ตำแหน่งที่รับแจ้งเตือน (Admin ได้เสมอ ตำแหน่งที่เลือกต้องมีสิทธิ์ OEE ด้วย)",
+  "used": "OEE › DASHBOARD / GROUP › ALERT SETTINGS · OeeAlertRecipients.cs, OeeAlertService.cs",
+  "cols": {
+   "Positions": "JSON array ของตำแหน่ง (Nexus.Users.Position) ที่รับแจ้งเตือน · NULL = ค่าเริ่มต้น (ทุกตำแหน่งที่มี หัวหน้า / ผู้จัดการ / ประธาน)",
+   "UpdatedBy": "UserID ของ Admin ที่บันทึกล่าสุด"
+  },
+  "notes": "มีแถวเดียว Id = 1 (CHECK) ไม่มีแถว = ค่าเริ่มต้น"
  }
 }

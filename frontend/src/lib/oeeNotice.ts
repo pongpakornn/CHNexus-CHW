@@ -1,7 +1,9 @@
-// ⚙️ OEE alerts in chat (sent by SYSTEM to Admins, backend OeeAlertService):
+// ⚙️ OEE alerts in chat (sent by "OEE" to Admins + chosen heads, backend OeeAlertService; cards sent before that came from SYSTEM and still work):
 //   [[OEE:m:<machineKey>]] = open that machine · [[OEE:dash]] = OEE DASHBOARD · [[OEE:release:<version>]] = what changed in the new OEE release
 // only cards from this sender are OEE alerts (anyone can type [[OEE:dash]] in a chat - from them it stays plain text)
-export const OEE_SENDER = "SYSTEM";
+export const OEE_SENDER = "OEE";
+/** OEE_SENDER, or SYSTEM = the older cards (history is never rewritten) */
+export const isOeeSender = (from?: string) => from === OEE_SENDER || from === "SYSTEM";
 export const OEE_TOKEN = /\[\[OEE:(m|dash|release)(?::([^\]\s]+))?\]\]/;
 const OEE_ALL = new RegExp(OEE_TOKEN.source, "g");
 

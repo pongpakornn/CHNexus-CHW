@@ -2506,5 +2506,19 @@
   "tables": [
    "Bom.Steps"
   ]
+ },
+ {
+  "no": 170,
+  "file": "170_Oee_Alert_Settings.sql",
+  "rollback": "170_Oee_Alert_Settings_rollback.sql",
+  "date": "2026-12-15",
+  "kind": "ADD",
+  "sys": "OEE",
+  "title": "OEE ตั้งค่าผู้รับแจ้งเตือน",
+  "what": "เพิ่มตาราง Nexus.OeeAlertSettings (1 แถว) เก็บตำแหน่งที่รับแจ้งเตือน OEE (แชท / Toast / กระดิ่ง) ไม่มีแถว = ค่าเริ่มต้น Admin + หัวหน้าทุกตำแหน่งที่มีสิทธิ์ OEE",
+  "how": "รันซ้ำได้ ไม่แก้แถวเดิม dry-run ครอบ BEGIN TRAN...ROLLBACK มี rollback (ทิ้งตาราง = กลับค่าเริ่มต้น) ตั้งค่าที่ OEE DASHBOARD / GROUP › ALERT SETTINGS",
+  "tables": [
+   "Nexus.OeeAlertSettings"
+  ]
  }
 ]

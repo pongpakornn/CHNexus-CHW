@@ -12,6 +12,7 @@ import { hhmm, hms, lampOf, pc, pct1, reasonKey, stateColor, type GroupRes, type
 import { Since } from "../_kit/clock";
 import { Columns, Count, RankList, SERIES, toneColor, useFlash } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
+import { AlertSettingsButton } from "../_kit/AlertSettings";
 import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, OeeCount, OeeValue, PageSkeleton, ReasonBadges, ReasonChips, Ring, StaleGate, StateChip, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
 
 const IC = "/images/dashboard/chart.png";
@@ -67,7 +68,7 @@ function Inner() {
           icon="/icons/Capacity.png"
           title="OEE • GROUP MONITOR"
           subtitle={<span className="flex flex-wrap items-center gap-x-3">{d ? `กะ ${hhmm(d.from)} – ${hhmm(d.to)} · Real-time Overall Equipment Effectiveness` : "กำลังโหลด…"}<LagBadgeLive /></span>}
-          actions={<LiveClock srv={srv} stale={stale} />}
+          actions={<div className="flex flex-wrap items-center gap-3"><AlertSettingsButton /><LiveClock srv={srv} stale={stale} /></div>}
         />
         <Card clip={false} bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
           {tabs.length > 0 && g !== null && <Tabs value={g} onChange={setG} options={tabs} label="GROUP" />}
