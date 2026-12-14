@@ -28,6 +28,7 @@ SYSTEMS = [
     ("CHEM", "CHEMICAL CONTROL", "ตรวจค่าน้ำยา: ชีต, พารามิเตอร์, ค่าที่อ่าน, การแก้ไข และ Flow ลงนาม", "", "#0d9488", '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3"/><path d="M7.5 15h9"/>'),
     ("MIFC", "MIFC", "แผนผัง Material & Information Flow Chart, ประวัติ และเครื่องมือ", "", "#1d4ed8", '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/>'),
     ("BOM", "BOM / ROUTING", "โครงสร้างสินค้า (BOM) และขั้นตอนการผลิตของแต่ละสินค้า", "", "#9333ea", '<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M12 12H5v5M12 12h7v5"/>'),
+    ("MCS", "MCS MATERIAL & COSTING", "รายงาน MRP / ต้นทุนวัสดุของฝ่ายจัดซื้อ: ทะเบียนวัสดุ 7 กลุ่ม, FG ที่ใช้วัสดุ และค่าคงที่", "MCS.Materials = วัสดุ · MaterialUses = FG ใช้เท่าไร · Settings = ค่าคงที่ · ยอด STOCK อ่านจากคลัง CHR-Nexus", "#0369a1", '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6M4 20h16"/>'),
     ("LG", "LG DELIVERY SCHEDULE", "ไฟล์แผนส่งของลูกค้า LG ที่นำเข้า แยกเป็นรายการและช่องรายวัน", "", "#0369a1", '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>'),
 ]
 
