@@ -3,17 +3,17 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Reveal } from "@/components/motion/Reveal";
 import { Panel } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
 import { hhmm, hms, lampOf, pc, pct1, reasonKey, stateColor, type GroupRes, type Machine } from "@/lib/oee";
 import { Since } from "../_kit/clock";
-import { Columns, Count, RankList, SERIES, toneColor, useFlash } from "../_kit/charts";
+import { Columns, Count, MiniHourly, RankList, SERIES, toneColor, useFlash } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
 import { AlertSettingsButton } from "../_kit/AlertSettings";
-import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, OeeCount, OeeValue, PageSkeleton, ReasonBadges, ReasonChips, Ring, StaleGate, StateChip, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
+import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, Num, OeeCount, OeeValue, PageSkeleton, ReasonBadges, ReasonChips, Ring, StaleGate, StateChip, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
 
 const IC = "/images/dashboard/chart.png";
 
@@ -166,54 +166,6 @@ const HOUR = 3600000;
 const RANK = { RUN: 0, STOP: 1, IDLE: 2 } as const;
 /** RUN first, then STOP, then IDLE; with a W/O before none; more shift pieces first; then name */
 const byActivity = (a: Machine, b: Machine) => RANK[a.state] - RANK[b.state] || Number(!a.job) - Number(!b.job) || b.shift.pcs - a.shift.pcs || a.name.localeCompare(b.name);
-
-/** tiny FORECAST / ORDER style chart: ACTUAL = blue gradient bars, R.PLAN = navy line + dots; hover shows the hour */
-const MiniHourly = memo(function MiniHourly({ hourly, now, id }: { hourly: Machine["hourly"]; now: number; id: string }) {
-  const [tip, setTip] = useState<number | null>(null);
-  const n = hourly.length;
-  if (!n) return null;
-  const W = 12, H = 44, T = 4;
-  const max = Math.max(1, ...hourly.map((h) => Math.max(h.plan, h.actual)));
-  const y = (v: number) => H - (v / max) * (H - T);
-  const pts = hourly.map((h, i) => ({ x: i * W + W / 2, y: y(h.plan), end: Date.parse(h.end) }));
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
-  const h = tip !== null ? hourly[tip] : null;
-  const lbl = (end: string) => end.replace("T", " ").slice(11, 13);
-  return (
-    <div className="relative h-12 min-w-0 max-w-[9rem] flex-1" onMouseLeave={() => setTip(null)}>
-      <svg viewBox={`0 0 ${n * W} ${H}`} preserveAspectRatio="none" className="size-full overflow-visible" role="img" aria-label="HOURLY R.PLAN / ACTUAL">
-        <defs>
-          <linearGradient id={`mh-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4f8dff" /><stop offset="1" stopColor="#1b3fae" /></linearGradient>
-        </defs>
-        {hourly.map((hh, i) => {
-          const reached = pts[i].end - HOUR <= now, cur = reached && now < pts[i].end;
-          const bh = reached ? H - y(hh.actual) : 0;
-          return (
-            <g key={hh.end}>
-              {(cur || tip === i) && <rect x={i * W} y={0} width={W} height={H} rx={2} fill="#2563eb" opacity={tip === i ? 0.14 : 0.08} />}
-              {bh > 0 && <rect x={i * W + 2.5} y={H - bh} width={W - 5} height={bh} rx={2} fill={`url(#mh-${id})`} />}
-              <rect x={i * W} y={0} width={W} height={H} fill="transparent" onMouseEnter={() => setTip(i)} />
-            </g>
-          );
-        })}
-        <path d={line} fill="none" stroke="#0a1f5c" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" pointerEvents="none" />
-      </svg>
-      {pts.map((p, i) => (
-        <span key={i} className="pointer-events-none absolute size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-[#0a1f5c]" style={{ left: `${(p.x / (n * W)) * 100}%`, top: `${(p.y / H) * 100}%`, opacity: p.end - HOUR <= now ? 1 : 0.35 }} aria-hidden />
-      ))}
-      {h && tip !== null && (
-        <span className="pointer-events-none absolute bottom-full z-20 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#0a1f5c] px-2 py-1 text-[10px] font-bold leading-tight text-[#f3f7ff] shadow-lg" style={{ left: `${((tip + 0.5) / n) * 100}%` }}>
-          <b className="block text-[#9cc4ff]">{lbl(h.end) === "00" ? "23" : String(Number(lbl(h.end)) - 1).padStart(2, "0")}:00 – {lbl(h.end)}:00</b>
-          R.PLAN {h.plan.toLocaleString("en-US")} · ACTUAL <b className={h.actual >= h.plan ? "text-[#3fe3ae]" : "text-[#ff8aa0]"}>{pts[tip].end - HOUR <= now ? h.actual.toLocaleString("en-US") : "-"}</b>
-        </span>
-      )}
-    </div>
-  );
-});
-
-const Num = ({ k, children, col }: { k: string; children: ReactNode; col?: string }) => (
-  <div className="min-w-0 text-center"><div className="text-[9px] font-extrabold uppercase tracking-wide text-ink-soft">{k}</div><div className="truncate text-[15px] font-extrabold leading-tight tabular-nums text-ink" style={col ? { color: col } : undefined}>{children}</div></div>
-);
 
 const MachineCard = memo(function MachineCard({ m, stale, now }: CardP) {
   const fl = useFlash<HTMLAnchorElement>(`${m.state}|${m.reason?.code}|${m.job?.order}|${m.shift.pcs}`);

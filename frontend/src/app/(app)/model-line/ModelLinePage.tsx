@@ -1,18 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { LiveBridge, LiveChips, LiveInfo, LiveList, LiveStatus } from "@/app/(app)/oee/model-line/LiveParts";
 import { SearchBox } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { BAYS, MACHINES, type Machine } from "./catalog";
-import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type Progress, type Quality, type SelectInfo, type Status } from "./engine";
+import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, type Progress, type Quality, type SelectInfo, type Status } from "./engine";
 // next.config turbopack rule "*.css" (tailwind loader, as "*.css") also catches *.module.css -> no hashed class map, the
 // rules come out global. So the HUD uses the plain "mln-*" names (all prefixed, no clash). Was s["mln-*"] = undefined.
 import "./ModelLine.module.css";
-import { ZONES, zoneAt, type Zone } from "./zones";
+import { ZONES, zoneAt, zoneById, type Zone } from "./zones";
 
 // 🏭 MODEL LINE INTERACTIVE (PREVIEW): ผังโรงงาน 3D · กดอาคาร = กล้องบินเข้า · กดเครื่องจักร = ข้อมูล + จำลองการทำงาน
 //   ตัววาด 3D (engine.ts) สร้างครั้งเดียว · HUD React อยู่นอก canvas · state ของ React ไม่สร้าง engine ใหม่
-//   ตำแหน่งเครื่องจักร / สถานะ ยังเป็นค่าจำลอง (DESIGN-model-line.md · PLAN-model-line.md)
+//   live (หน้า OEE › MODEL LINE) = สถานะ / OEE จริง ไม่มีการจำลอง ชิ้นส่วน HUD อยู่ที่ oee/model-line/LiveParts.tsx
+//   ไม่มี live: ตำแหน่งเครื่องจักร / สถานะ ยังเป็นค่าจำลอง (DESIGN-model-line.md · PLAN-model-line.md)
 
 const BY_ID = new Map(MACHINES.map((m) => [m.id, m]));
 const CATS = Object.keys(CAT_COLOR)
@@ -49,19 +51,24 @@ const I_X = "M6 6l12 12M18 6 6 18";
 const I_WALL = "M3 21V7l9-4 9 4v14M3 12h18M9 21v-9M15 21v-9";
 const I_LAYERS = "M12 3 2 8l10 5 10-5zM2 16l10 5 10-5M2 12l10 5 10-5";
 
+const LIVE_ROWS = ["CODE", "MODEL", "FACTORY", "SIZE W × D × H"]; // static info kept under the OEE figures
 const hud = "rounded-xl border border-line/60 bg-white/[0.92] shadow-sm";
 const chipCls = "mln-chip shrink-0 h-8 rounded-full border px-3 text-[12px] font-extrabold uppercase tracking-wide";
 
-export default function ModelLinePage() {
+const PHONE = "(max-width: 767px)";
+const TABLET = "(min-width: 768px) and (max-width: 1279px)";
+
+export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const toast = useToast();
-  const phone = useMedia("(max-width: 767px)");
-  const tablet = useMedia("(min-width: 768px) and (max-width: 1279px)");
+  const phone = useMedia(PHONE);
+  const tablet = useMedia(TABLET);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engRef = useRef<Engine | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
   const hoverRef = useRef<string | null>(null);
   const failToast = useRef(false);
+  const liveRef = useRef<[LiveItem[], boolean]>([[], false]); // last live data: a new engine starts from it
   const [tryN, setTryN] = useState(0);
   const [noGl, setNoGl] = useState(false);
   const [sel, setSel] = useState<SelectInfo>(null);
@@ -90,6 +97,14 @@ export default function ModelLinePage() {
       return () => clearTimeout(t);
     }
     engRef.current = eng;
+    if (live) {
+      eng.setLive(...liveRef.current);
+      // the PRODUCTION AUTO card always covers the right side: frame the plant in the free part from the first frame
+      if (!window.matchMedia(PHONE).matches) {
+        eng.setInset(window.matchMedia(TABLET).matches ? 312 : 352, 0);
+        eng.resetView(true);
+      }
+    }
     eng.setWalls(walls); // a new engine (ลองใหม่ / remount) starts with walls on: match the chip
     const off = [
       eng.on("select", (info) => {
@@ -97,7 +112,7 @@ export default function ModelLinePage() {
         if (info) {
           setLastId(info.id);
           const m = BY_ID.get(info.id)!;
-          setSay(`เลือก ${m.name} · ${m.cat} · ${bayOf(m.bay)?.name ?? m.bay} · สถานะ ${statusOf(m.id)}`);
+          setSay(`เลือก ${m.name} · ${m.cat} · ${bayOf(m.bay)?.name ?? m.bay}${live ? "" : ` · สถานะ ${statusOf(m.id)}`}`);
         }
       }),
       eng.on("hover", (id, x, y) => {
@@ -113,7 +128,8 @@ export default function ModelLinePage() {
       }),
       eng.on("bay", (id) => {
         setBay(id);
-        setSay(`เลื่อนกล้องไป ${bayOf(id)?.name ?? id}`);
+        const z = id ? zoneById(id) : undefined;
+        setSay(!id ? "แสดงทุกอาคาร" : z ? `แสดงเฉพาะโซน ${z.name} · ${bayOf(z.factory)?.name ?? z.factory}` : `แสดงเฉพาะ ${bayOf(id)?.name ?? id}`);
       }),
       eng.on("progress", (p) => {
         setProg((o) => (o.loaded === p.loaded && o.busy === p.busy && o.failed === p.failed ? o : p));
@@ -137,10 +153,20 @@ export default function ModelLinePage() {
   // แผงข้อมูลบังขอบจอ -> เลื่อนจุดโฟกัสของกล้องให้เครื่องที่เลือกยังมองเห็น (ไม่ย่อ canvas)
   useEffect(() => {
     const open = sel !== null;
-    engRef.current?.setInset(open && !phone ? (tablet ? 312 : 352) : 0, open && phone ? Math.round(window.innerHeight * 0.4) : 0);
-  }, [sel, phone, tablet]);
+    engRef.current?.setInset((open || live) && !phone ? (tablet ? 312 : 352) : 0, open && phone ? Math.round(window.innerHeight * 0.4) : 0);
+  }, [sel, phone, tablet, live]);
 
-  // ESC: ปิดรายการค้นหา -> ปิดแผงข้อมูล -> ล้างตัวกรองหมวด
+  const onLive = useCallback((items: LiveItem[], stale: boolean) => {
+    liveRef.current = [items, stale];
+    engRef.current?.setLive(items, stale);
+  }, []);
+  const focusTitle = () => requestAnimationFrame(() => headRef.current?.focus({ preventScroll: true }));
+  const pickLive = useCallback((id: string) => {
+    engRef.current?.focusMachine(id, true);
+    focusTitle();
+  }, []);
+
+  // ESC: ปิดรายการค้นหา -> ปิดแผงข้อมูล -> ล้างตัวกรองหมวด -> กลับมาเห็นทุกอาคาร
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -151,11 +177,11 @@ export default function ModelLinePage() {
       } else if (filter.length) {
         setFilter([]);
         engRef.current?.setFilter([]);
-      }
+      } else if (bay) engRef.current?.focusBay(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [searchOpen, sel, filter]);
+  }, [searchOpen, sel, filter, bay]);
 
   const results = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -174,9 +200,7 @@ export default function ModelLinePage() {
   const pickZone = (z: Zone) => {
     setSearchOpen(false);
     setQ("");
-    setBay(null);
     engRef.current?.focusBay(z.id);
-    setSay(`เลื่อนกล้องไปโซน ${z.name} · ${bayOf(z.factory)?.name ?? z.factory}`);
   };
   const toggleWalls = () => {
     engRef.current?.setWalls(!walls);
@@ -187,12 +211,12 @@ export default function ModelLinePage() {
     setSearchOpen(false);
     setQ("");
     engRef.current?.focusMachine(m.id);
-    requestAnimationFrame(() => headRef.current?.focus({ preventScroll: true }));
+    focusTitle();
   };
+  // the engine owns the isolated area: the chips follow its "bay" event
   const goBay = (id: string | null) => {
-    setBay(id);
+    if (!id) setSay("กลับมุมมองเริ่มต้น");
     engRef.current?.focusBay(id);
-    setSay(id ? `เลื่อนกล้องไป ${bayOf(id)?.name ?? id}` : "กลับมุมมองเริ่มต้น");
   };
   const toggleCat = (cat: string) => {
     const next = filter.includes(cat) ? filter.filter((c) => c !== cat) : [...filter, cat];
@@ -226,6 +250,8 @@ export default function ModelLinePage() {
   const open = sel !== null;
   const pm = lastId ? BY_ID.get(lastId) : undefined;
   const hm = hoverId ? BY_ID.get(hoverId) : undefined;
+  const zone = bay ? zoneById(bay) : undefined;
+  const sideCls = cx(hud, "absolute bottom-3 right-3 top-16 overflow-y-auto overflow-x-hidden bg-white", tablet ? "w-[300px]" : "w-[340px]");
   const done = prog.loaded + prog.failed;
 
   /* ---------- pieces ---------- */
@@ -255,6 +281,8 @@ export default function ModelLinePage() {
     </div>
   );
 
+  const playing = !!pm && playOne.includes(pm.id);
+  const none = !!pm && sel?.id === pm.id && sel.motion === false;
   const panelBody = pm && (
     <>
       <div className={cx("flex items-start gap-2.5", phone ? "px-4 pt-1" : "px-4 pt-4")}>
@@ -270,7 +298,8 @@ export default function ModelLinePage() {
         </button>
       </div>
       <div key={pm.id} className={cx("mln-fade", "grid gap-3 px-4 pb-4 pt-3")}>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+        {live && <LiveInfo id={pm.id} />}
+        <dl className={cx("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4", live ? "gap-y-1 border-t border-line/60 pt-3 text-xs" : "gap-y-1.5 text-sm")}>
           {(
             [
               ["CODE", pm.name.endsWith("(ไม่มีรหัส)") ? "—" : pm.id], // no code: name is built from the Blender object name, the raw name stays under the title
@@ -282,7 +311,7 @@ export default function ModelLinePage() {
               ["SIZE W × D × H", `${pm.w.toFixed(2)} × ${pm.d.toFixed(2)} × ${pm.h.toFixed(2)} m`],
               ["TRIANGLES", pm.tris.toLocaleString("en-US")],
             ] as const
-          ).map(([k, v], i) => (
+          ).filter(([k]) => !live || LIVE_ROWS.includes(k)).map(([k, v], i) => (
             <div key={k} className="contents">
               <dt className={cx("mln-row", "text-[11px] font-extrabold uppercase tracking-wide text-ink-soft")} style={{ ["--i" as string]: i }}>
                 {k}
@@ -292,48 +321,50 @@ export default function ModelLinePage() {
               </dd>
             </div>
           ))}
-          <dt className={cx("mln-row", "text-[11px] font-extrabold uppercase tracking-wide text-ink-soft")} style={{ ["--i" as string]: 7 }}>
-            STATUS
-          </dt>
-          <dd className={"mln-row"} style={{ ["--i" as string]: 7 }}>
-            {(() => {
-              const st = statusOf(pm.id);
-              const lk = STATUS_LOOK[st];
-              return (
-                <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-extrabold" style={{ color: lk.fg, background: lk.bg }}>
-                  <i className="size-2 rounded-full" style={{ background: lk.fg }} />
-                  {st}
-                </span>
-              );
-            })()}
-          </dd>
+          {!live && (
+            <>
+              <dt className={cx("mln-row", "text-[11px] font-extrabold uppercase tracking-wide text-ink-soft")} style={{ ["--i" as string]: 7 }}>
+                STATUS
+              </dt>
+              <dd className={"mln-row"} style={{ ["--i" as string]: 7 }}>
+                {(() => {
+                  const st = statusOf(pm.id);
+                  const lk = STATUS_LOOK[st];
+                  return (
+                    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-extrabold" style={{ color: lk.fg, background: lk.bg }}>
+                      <i className="size-2 rounded-full" style={{ background: lk.fg }} />
+                      {st}
+                    </span>
+                  );
+                })()}
+              </dd>
+            </>
+          )}
         </dl>
-        <p className={cx("mln-row", "text-[11px] font-semibold text-ink-soft")} style={{ ["--i" as string]: 8 }}>
-          จำลองสถานะ (ยังไม่เชื่อมข้อมูลจริง)
-        </p>
-        {(() => {
-          const playing = playOne.includes(pm.id);
-          const none = sel?.id === pm.id && sel.motion === false;
-          return (
-            <button
-              type="button"
-              disabled={none}
-              aria-pressed={playing}
-              onClick={() => togglePlayOne(pm.id)}
-              className={cx("mln-row", "btn h-11 w-full", none ? "bg-[#9aa0a6]" : "bg-accent")}
-              style={{ ["--i" as string]: 9 }}
-            >
-              {none ? (
-                "ไม่มีชิ้นส่วนเคลื่อนไหว"
-              ) : (
-                <>
-                  <Icon d={playing ? I_PAUSE : I_PLAY} />
-                  {playing ? "PAUSE" : "PLAY"}
-                </>
-              )}
-            </button>
-          );
-        })()}
+        {!live && (
+          <p className={cx("mln-row", "text-[11px] font-semibold text-ink-soft")} style={{ ["--i" as string]: 8 }}>
+            จำลองสถานะ (ยังไม่เชื่อมข้อมูลจริง)
+          </p>
+        )}
+        {!live && (
+          <button
+            type="button"
+            disabled={none}
+            aria-pressed={playing}
+            onClick={() => togglePlayOne(pm.id)}
+            className={cx("mln-row", "btn h-11 w-full", none ? "bg-[#9aa0a6]" : "bg-accent")}
+            style={{ ["--i" as string]: 9 }}
+          >
+            {none ? (
+              "ไม่มีชิ้นส่วนเคลื่อนไหว"
+            ) : (
+              <>
+                <Icon d={playing ? I_PAUSE : I_PLAY} />
+                {playing ? "PAUSE" : "PLAY"}
+              </>
+            )}
+          </button>
+        )}
         {(() => {
           const same = MACHINES.filter((m) => m.bay === pm.bay && m.id !== pm.id).slice(0, 6);
           if (!same.length) return null;
@@ -395,17 +426,21 @@ export default function ModelLinePage() {
       </div>
 
       {/* TOP-LEFT: title + search + bay chips */}
-      <div className={cx("pointer-events-none absolute z-20 flex flex-col gap-2", phone ? "inset-x-2 top-2" : "left-3 top-3 right-[300px]")}>
+      <div className={cx("pointer-events-none absolute z-20 flex flex-col gap-2", phone ? "inset-x-2 top-2" : live ? (tablet ? "left-3 top-3 right-[324px]" : "left-3 top-3 right-[364px]") : "left-3 top-3 right-[300px]")}>
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
           {!phone && (
             <h1 className={cx(hud, "flex h-10 items-center gap-2 px-3 text-sm font-extrabold uppercase tracking-wide text-ink")}>
-              MODEL LINE INTERACTIVE
-              <span className="rounded-full bg-[#0f766e] px-2 py-0.5 text-[10px] font-extrabold text-white" title="PREVIEW · ข้อมูลตำแหน่งยังเป็นค่าจำลอง">
-                PREVIEW
-              </span>
+              {live ? "OEE • MODEL LINE" : "MODEL LINE INTERACTIVE"}
+              {live ? (
+                <LiveStatus />
+              ) : (
+                <span className="rounded-full bg-[#0f766e] px-2 py-0.5 text-[10px] font-extrabold text-white" title="PREVIEW · ข้อมูลตำแหน่งยังเป็นค่าจำลอง">
+                  PREVIEW
+                </span>
+              )}
             </h1>
           )}
-          <div className={cx("ms relative", searchOpen && q.trim() && "is-open", phone ? "w-full" : "w-[280px]")}>
+          <div className={cx("ms relative", searchOpen && q.trim() && "is-open", phone ? (live ? "min-w-0 flex-1" : "w-full") : "w-[280px]")}>
             <div
               onFocus={() => setSearchOpen(true)}
               onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setSearchOpen(false)}
@@ -443,8 +478,15 @@ export default function ModelLinePage() {
               ))}
             </ul>
           </div>
+          {live && phone && <LiveStatus className="h-9" />}
         </div>
         <div className={cx("mln-scroll", "pointer-events-auto -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1", phone && "pr-12")} role="toolbar" aria-label="เลือกอาคาร">
+          {zone && (
+            <button type="button" onClick={() => goBay(null)} title="กลับมาแสดงทุกอาคาร" aria-label={`ZONE ${zone.name} · แสดงทุกอาคาร`} className={cx(chipCls, "flex items-center gap-1.5 border-accent bg-accent text-white")}>
+              {zone.name}
+              <Icon d={I_X} className="size-3.5" />
+            </button>
+          )}
           {[{ id: null as string | null, name: "ALL" }, ...BAYS.map((b) => ({ id: b.id as string | null, name: b.name }))].map((b) => {
             const on = bay === b.id;
             return (
@@ -466,10 +508,12 @@ export default function ModelLinePage() {
           <Icon d={I_WALL} />
           {!phone && "WALLS"}
         </button>
-        <button type="button" onClick={togglePlayAll} aria-pressed={playAll} title="จำลองการทำงานของเครื่องจักรที่อยู่ใกล้" aria-label={playAll ? "PAUSE OPERATION" : "PLAY OPERATION"} className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", playAll ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone ? "size-10 justify-center" : "h-10 px-3")}>
-          <Icon d={playAll ? I_PAUSE : I_PLAY} />
-          {!phone && (playAll ? "PAUSE" : "PLAY")}
-        </button>
+        {!live && (
+          <button type="button" onClick={togglePlayAll} aria-pressed={playAll} title="จำลองการทำงานของเครื่องจักรที่อยู่ใกล้" aria-label={playAll ? "PAUSE OPERATION" : "PLAY OPERATION"} className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", playAll ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone ? "size-10 justify-center" : "h-10 px-3")}>
+            <Icon d={playAll ? I_PAUSE : I_PLAY} />
+            {!phone && (playAll ? "PAUSE" : "PLAY")}
+          </button>
+        )}
         <div role="radiogroup" aria-label="QUALITY" title={`คุณภาพภาพ (AUTO ปรับเอง) · ตอนนี้ ${qLabel}`} className={cx(hud, "pointer-events-auto flex items-center gap-0.5 p-1", phone && "flex-col")}>
           {(["AUTO", "HIGH", "LOW"] as const).map((v) => (
             <button key={v} type="button" role="radio" aria-checked={quality === v} onClick={() => setQ2(v)} className={cx("mln-chip", "h-7 rounded-lg px-2 text-[11px] font-extrabold uppercase", quality === v ? "bg-accent text-white" : "text-ink-soft hover:bg-surface-2")}>
@@ -481,8 +525,8 @@ export default function ModelLinePage() {
 
       {/* LEGEND: desktop card · tablet button + pop card · phone chip row */}
       {phone ? (
-        <div className={cx("mln-scroll", "absolute inset-x-2 bottom-2 z-10 flex gap-1.5 overflow-x-auto pb-1")} role="toolbar" aria-label="หมวดเครื่องจักร">
-          {CATS.map(({ cat }) => {
+        <div className={cx("mln-scroll", "absolute inset-x-2 bottom-2 z-10 flex gap-1.5 overflow-x-auto pb-1")} role="toolbar" aria-label={live ? "เครื่องจักรในระบบ OEE" : "หมวดเครื่องจักร"}>
+          {live ? <LiveChips onPick={pickLive} cls={chipCls} /> : CATS.map(({ cat }) => {
             const on = filter.includes(cat);
             return (
               <button key={cat} type="button" onClick={() => toggleCat(cat)} aria-pressed={on} className={cx("mln-chip", chipCls, "flex items-center gap-1.5", on ? "border-accent bg-white text-ink" : "border-line bg-white/[0.92] text-ink", filter.length > 0 && !on && "opacity-45")}>
@@ -511,7 +555,7 @@ export default function ModelLinePage() {
       )}
 
       {/* hint (desktop, no panel) */}
-      {!phone && !tablet && !open && <p className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-lg bg-white/[0.85] px-2.5 py-1 text-[11px] font-semibold text-ink-soft">ลากเพื่อหมุน · ล้อเมาส์ซูม · คลิกเพื่อเลือก</p>}
+      {!phone && !tablet && !open && !live && <p className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-lg bg-white/[0.85] px-2.5 py-1 text-[11px] font-semibold text-ink-soft">ลากเพื่อหมุน · ล้อเมาส์ซูม · คลิกเพื่อเลือก</p>}
 
       {/* LOADING line (never blocks) */}
       <div className={cx("mln-load", prog.busy && "is-on", "pointer-events-none absolute left-1/2 z-10 -translate-x-1/2", phone ? "bottom-14" : "bottom-3")} aria-hidden>
@@ -524,6 +568,10 @@ export default function ModelLinePage() {
           </div>
         </div>
       </div>
+
+      {/* live data of OEE › MODEL LINE: feed for the engine + PRODUCTION AUTO card (same spot as the info panel) */}
+      {live && <LiveBridge onLive={onLive} />}
+      {live && !phone && <LiveList open={!open} onPick={pickLive} className={cx(sideCls, "z-20")} />}
 
       {/* INFO PANEL: side panel (desktop / tablet) · bottom sheet (phone) */}
       {pm &&
@@ -539,7 +587,7 @@ export default function ModelLinePage() {
           </section>
         ) : (
           <section
-            className={cx("mln-panel", open && "is-open", hud, "absolute bottom-3 right-3 top-16 z-30 overflow-y-auto bg-white", tablet ? "w-[300px]" : "w-[340px]")}
+            className={cx("mln-panel", open && "is-open", sideCls, "z-30")}
             aria-label="รายละเอียดเครื่องจักร"
             aria-hidden={!open}
             inert={!open}
