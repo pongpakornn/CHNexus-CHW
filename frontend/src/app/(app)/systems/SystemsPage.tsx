@@ -27,7 +27,7 @@ const SOON: { key: string; name: string; sub: string; art: string; color: string
 const GROUPS: { key: string; title: string; th: string; items: string[] }[] = [
   // นนท์ 2026-11-30: DELIVERY & LOGISTICS -> core · Chemical Control joins PC in the department group · New Model (ON PLAN) next to CIMS
   { key: "core", title: "CORE PRODUCTION SYSTEMS", th: "ระบบหลักสำหรับการผลิต", items: ["cims", "pp", "edp", "mfg", "oee", "mcs", "dms", "logistics"] }, // 2026-12-13: OEE live, no ON PLAN // นนท์ 2026-12-01 order
-  { key: "tps", title: "DEPARTMENT SYSTEMS", th: "ระบบเฉพาะหน่วยงาน", items: ["pc-workspace", "newmodel", "chem"] },
+  { key: "tps", title: "DEPARTMENT SYSTEMS", th: "ระบบเฉพาะหน่วยงาน", items: ["pc-workspace", "model-line", "newmodel", "chem"] },
   { key: "master", title: "MASTER DATA", th: "ข้อมูลส่วนกลาง", items: ["master"] },
   { key: "admin", title: "ADMINISTRATION", th: "การจัดการผู้ใช้งานและระบบ", items: ["admin"] },
 ];
