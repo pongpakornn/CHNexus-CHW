@@ -161,6 +161,10 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - OEE colors: stop/status colors = FiSMaC stop_map COLOR_ON (lib/oee STOP); OEE good/medium/bad = MANUFACTURING PLAN STATUS lamps (LAMP, 92/70). Meter bars (si-bar) only fill inside a Reveal ancestor - keep a Reveal around card grids. Trend charts skip days without data (today's 08:00 production day may not have started).
 - System alerts to Admins = chat DM from "SYSTEM" with a [[TOKEN]] card button + toast (ChatFeed, only when from SYSTEM) + bell row; claim a dedupe row (unique key = kind|machine|REAL event start) before sending, delete the claim if nobody received it; release / health alerts only from the production process; skip machine alerts until the process has warmed up (in-memory state empty after restart = false alarms).
 
+## 3D twins (Model Line, 2026-12-15)
+- 3D pages = plain three.js engine file (`model-line/engine.ts`) + React page shell; machines from GLB (Draco decoder in `public/draco`), placements from the source model's own data (placements.json from Blender), built into `catalog.ts` by a script (`scripts/model-line-catalog.mjs`), never hand-placed.
+- Smooth = far machines as one instanced block draw, real GLB only near the camera, render on demand (only while something moves), stop when hidden/idle. Model files are kept in git (นนท์ OK, 2026-12-15). New/preview systems get an "ON PLAN" launcher badge.
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
 - A PLAN-*.md is deleted in the release that finishes it (นนท์ does not want them piling up).
