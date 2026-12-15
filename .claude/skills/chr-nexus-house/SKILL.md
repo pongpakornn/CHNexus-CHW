@@ -22,6 +22,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Search boxes: word-split AND over every visible text column + suggestions ranked prefix-first (`Services/Products/PartSuggest`).
 
 ## Data rules
+- New system with several reports: one SIDEBAR item per report + a real dashboard (charts + action list such as "ต้องสั่ง"), never a landing page of cards (นนท์ rejected it for MCS). Report tables copy pp/capacity/workload WlGrid.
+- ERP background copy: SELECT via ErpReadOnly, filter to our own codes, 90 s timeout, wait from LastAttempt with backoff (never retry every tick), seed from MAX(SyncedAt) so deploys don't resync, manual sync = 202 + status endpoint, failures to BUG LOG.
 - MCS (Material & Costing, PLAN-mcs.md): purchasing Excel MRP reports -> MCS.* tables; FG usage lists come from a two-step Excel import (no BOM source); stock = CHR-Nexus stores only. Rights = SystemIDs McsView/McsEdit/McsAdmin only - never gate on Nexus.Users.Department (users edit it in PROFILE).
 - OEE alerts go out as sender "OEE" to Admin + positions chosen in ALERT SETTINGS (default heads) that hold OeeView; a settings read error must never widen the audience.
 - Kanban boards group by Production Plan department (PP_DEPTS order, `boardGroups.ts`, OTHER last); WEEK = Mon–Sun in ONE range read (`?from=&days=`), read-only chips, click a day = DAY view. Setup Board cells sort by est. finish → planned start → id; fields without a real source (EFF, plan down time, box type) are left out, never faked.
