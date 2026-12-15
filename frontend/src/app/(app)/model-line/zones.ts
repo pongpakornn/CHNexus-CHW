@@ -10,6 +10,7 @@ export const ZONES: Zone[] = [
   { id: "PRESS-1", name: "PRESS 1", factory: "F2", x0: 24.4, x1: 49.6, z0: -52.4, z1: 0.2, guess: true }, // 18 units: PRESS + COIL LINE
   // นนท์ 2026-12-15: the glass-fronted room on the south wall of F2 (shell walls x 30.6..36.8, door + glass at z -53.9)
   { id: "OFFICE-F2", name: "OFFICE", factory: "F2", x0: 30.6, x1: 36.8, z0: -60.3, z1: -53.9 },
+  { id: "TPS-BLDG", name: "TPS BUILDING", factory: "F3", x0: 42.3, x1: 78.9, z0: -60.3, z1: -47.0, guess: true }, // two-storey building (north_block); the friend's README calls it the TPS side, name to confirm
   { id: "PRESS-2", name: "PRESS 2", factory: "F3", x0: 48.3, x1: 72.7, z0: -42.9, z1: -0.7, guess: true }, // 29 units: PRESS + ROBOT
   { id: "WELDING-F4", name: "WELDING", factory: "F4", x0: 74.4, x1: 89.5, z0: -57.3, z1: -24.3, guess: true }, // 20 units: WELDING
   { id: "LEAK-F4", name: "LEAK TEST", factory: "F4", x0: 74.0, x1: 88.7, z0: -48.7, z1: -20.8, guess: true }, // 9 units: LEAK TEST

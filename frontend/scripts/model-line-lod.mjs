@@ -104,60 +104,32 @@ function turnTexts(pos) {
     start = k;
   }
 }
-// plant floor footprint as a 0.5 m grid (upward floor triangles rasterised) -> onFloor(x, z)
-const OUTER_CUT = new Set(["walls", "doors", "fences"]);
-const shellCut = { north: 0 };
-function floorTest(parts) {
-  const C = 0.5;
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+// Outer wall = wall / door triangle lying ON the edge of the plant floor rectangle (นนท์ 2026-12-15: no walls around the plant).
+// Everything else in the friend's shell stays. Rooms that use the outer wall as their own back wall keep that piece:
+const EDGE_ROOMS = [
+  { x0: 30.5, x1: 36.9, south: true, top: 5.1 }, // F2 OFFICE
+  { x0: 130.3, x1: 158, south: false, top: 7.3 }, // F6-F7 two-storey rooms (WC, stairs)
+];
+const OUTER_CUT = new Set(["walls", "doors"]);
+const shellCut = {};
+function floorBox(parts) {
+  const b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
   for (const { pos } of parts)
     for (let k = 0; k < pos.length; k += 3) {
-      x0 = Math.min(x0, pos[k]);
-      x1 = Math.max(x1, pos[k]);
-      z0 = Math.min(z0, pos[k + 2]);
-      z1 = Math.max(z1, pos[k + 2]);
+      b.x0 = Math.min(b.x0, pos[k]);
+      b.x1 = Math.max(b.x1, pos[k]);
+      b.z0 = Math.min(b.z0, pos[k + 2]);
+      b.z1 = Math.max(b.z1, pos[k + 2]);
     }
-  const W = Math.ceil((x1 - x0) / C) + 1;
-  const H = Math.ceil((z1 - z0) / C) + 1;
-  const grid = new Uint8Array(W * H);
-  const side = (ax, az, bx, bz, px, pz) => (bx - ax) * (pz - az) - (bz - az) * (px - ax);
-  for (const { pos, I } of parts)
-    for (let k = 0; k < I.length; k += 3) {
-      const [a, b, c] = [I[k] * 3, I[k + 1] * 3, I[k + 2] * 3];
-      const tx = [pos[a], pos[b], pos[c]];
-      const tz = [pos[a + 2], pos[b + 2], pos[c + 2]];
-      const area = side(tx[0], tz[0], tx[1], tz[1], tx[2], tz[2]);
-      if (Math.abs(area) < 1e-6) continue; // vertical (slab edge)
-      for (let gx = Math.floor((Math.min(...tx) - x0) / C); gx <= Math.ceil((Math.max(...tx) - x0) / C); gx++)
-        for (let gz = Math.floor((Math.min(...tz) - z0) / C); gz <= Math.ceil((Math.max(...tz) - z0) / C); gz++) {
-          const px = x0 + gx * C;
-          const pz = z0 + gz * C;
-          const s0 = side(tx[0], tz[0], tx[1], tz[1], px, pz);
-          const s1 = side(tx[1], tz[1], tx[2], tz[2], px, pz);
-          const s2 = side(tx[2], tz[2], tx[0], tz[0], px, pz);
-          if ((s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0)) if (gx >= 0 && gz >= 0 && gx < W && gz < H) grid[gz * W + gx] = 1;
-        }
-    }
-  return (x, z) => {
-    const gx = Math.round((x - x0) / C);
-    const gz = Math.round((z - z0) / C);
-    return gx >= 0 && gz >= 0 && gx < W && gz < H && grid[gz * W + gx] === 1;
-  };
+  return b;
 }
-// a wall / door / fence triangle is "inner" when there is plant floor 1.5 m away on BOTH sides of it
-// (vertical face: along its normal · horizontal face like a wall top or a small roof: along X and along Z)
-function innerTri(pos, a, b, c, onFloor) {
-  const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
-  const ux = pos[b * 3] - ax, uy = pos[b * 3 + 1] - ay, uz = pos[b * 3 + 2] - az;
-  const vx = pos[c * 3] - ax, vy = pos[c * 3 + 1] - ay, vz = pos[c * 3 + 2] - az;
-  const nx = uy * vz - uz * vy;
-  const nz = ux * vy - uy * vx;
-  const cx = ax + (ux + vx) / 3;
-  const cz = az + (uz + vz) / 3;
-  const h = Math.hypot(nx, nz);
-  const D = 1.5;
-  if (h < 1e-9 || h < Math.abs(uz * vx - ux * vz) * 0.3) return onFloor(cx + D, cz) && onFloor(cx - D, cz) && onFloor(cx, cz + D) && onFloor(cx, cz - D);
-  return onFloor(cx + (nx / h) * D, cz + (nz / h) * D) && onFloor(cx - (nx / h) * D, cz - (nz / h) * D);
+function onOuterEdge(pos, tri, b) {
+  const E = 0.65; // wall thickness + the door steps outside the slab
+  const all = (t) => tri.every((v) => t(pos[v * 3], pos[v * 3 + 2]));
+  const south = all((x, z) => z < b.z0 + E);
+  const north = all((x, z) => z > b.z1 - E);
+  if (!south && !north) return all((x) => x < b.x0 + E) || all((x) => x > b.x1 - E);
+  return !EDGE_ROOMS.some((r) => r.south === south && tri.every((v) => pos[v * 3] >= r.x0 && pos[v * 3] <= r.x1 && pos[v * 3 + 1] <= r.top));
 }
 
 // Some models (PM-800-01/02, PM-500-01 ...) have triangles wound against their own normals: the source materials are
@@ -224,30 +196,13 @@ function bake(src, out, lod, drop = []) {
   };
   const raw = [];
   for (const ni of j.scenes[j.scene ?? 0].nodes) walk(ni, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], j.nodes[ni].name ?? "node");
-  // shell (นนท์ 2026-12-15): only the walls that divide our factories stay. north_block (TPS-side outer wall + rooms) goes,
-  // and wall / door / fence triangles that have no plant floor on one side (outer perimeter) go.
-  const onFloor = !lod ? floorTest(raw.filter((r) => r.g === "floor")) : null;
-  // doors / fences that belonged to the removed north_block (its rooms are gone): drop what lies inside its footprint
-  const nb = raw.filter((r) => r.g === "north_block");
-  const nbBox = nb.length ? nb.reduce((b, r) => { for (let k = 0; k < r.pos.length; k += 3) { b[0] = Math.min(b[0], r.pos[k]); b[1] = Math.max(b[1], r.pos[k]); b[2] = Math.min(b[2], r.pos[k + 2]); b[3] = Math.max(b[3], r.pos[k + 2]); } return b; }, [Infinity, -Infinity, Infinity, -Infinity]) : null;
-  const inNb = (pos, a, b, c) => {
-    if (!nbBox) return false;
-    const x = (pos[a * 3] + pos[b * 3] + pos[c * 3]) / 3;
-    const z = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[c * 3 + 2]) / 3;
-    return x > nbBox[0] && x < nbBox[1] && z > nbBox[2] && z < nbBox[3];
-  };
+  const edge = lod ? null : floorBox(raw.filter((r) => r.g === "floor"));
   for (const r of raw) {
-    if (!lod && r.g === "north_block") {
-      shellCut.north += r.I.length / 3;
-      continue;
-    }
     let I = r.I;
-    if (onFloor && OUTER_CUT.has(r.g)) {
+    if (edge && OUTER_CUT.has(r.g)) {
       const keep = [];
-      for (let k = 0; k < I.length; k += 3) {
-        if (innerTri(r.pos, I[k], I[k + 1], I[k + 2], onFloor) && !(r.g !== "walls" && inNb(r.pos, I[k], I[k + 1], I[k + 2]))) keep.push(I[k], I[k + 1], I[k + 2]);
-        else shellCut[r.g] = (shellCut[r.g] ?? 0) + 1;
-      }
+      for (let k = 0; k < I.length; k += 3) if (!onOuterEdge(r.pos, [I[k], I[k + 1], I[k + 2]], edge)) keep.push(I[k], I[k + 1], I[k + 2]);
+      shellCut[r.g] = (shellCut[r.g] ?? 0) + (I.length - keep.length) / 3;
       I = Uint32Array.from(keep);
       if (!I.length) continue;
     }
@@ -428,7 +383,7 @@ for (const f of files) {
   bytes += fs.statSync(out).size;
 }
 const mb = (n) => (n / 1048576).toFixed(2) + " MB";
-if (Object.keys(shellCut).length > 1 || shellCut.north) console.log("shell triangles removed (outer walls):", JSON.stringify(shellCut));
+if (Object.keys(shellCut).length) console.log("shell triangles removed (outer walls):", JSON.stringify(shellCut));
 console.log(`shell: ${mb(fs.statSync(shellSrc).size)} -> ${mb(fs.statSync(shellOut).size)}, ${trisOf(shellOut).toLocaleString()} tris`);
 console.log(`LOD: ${files.length - missing.length}/${files.length} GLBs, ${full.toLocaleString()} -> ${lod.toLocaleString()} tris (${((lod / full) * 100).toFixed(1)}%), ${mb(bytes)}`);
 if (flippedBy.length) console.log(`re-wound triangles (faces wound against their normals) in ${flippedBy.length} GLBs:\n ` + flippedBy.sort().join("\n "));
