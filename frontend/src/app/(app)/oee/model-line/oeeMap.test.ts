@@ -37,4 +37,12 @@ describe("OEE machine -> 3D model", () => {
     expect(liveItems([m({ state: "RUN", offline: true, shift: { oee: 0.875 } })])[0]).toMatchObject({ state: "OFF", text: "87.5%" });
     expect(liveItems([m({ name: "Press 2 Zone B" })])).toEqual([]);
   });
+
+  it("count: real actual, else the pieces we counted, else unknown (never 0)", () => {
+    const m = (p: object) => ({ key: "1", name: "Press 1 Prg 200-19", state: "RUN", shift: { oee: null }, ...p }) as unknown as Machine;
+    const job = { order: "W1", ct: 6, target: 3400, actual: null, counted: 12 };
+    expect(liveItems([m({ job })])[0]).toMatchObject({ job: "W1", ct: 6, cav: 1, count: 12, target: 3400, fis: false });
+    expect(liveItems([m({ job: { ...job, actual: 2813 }, fis: { cavity: 4 } })])[0]).toMatchObject({ count: 2813, cav: 4, fis: true });
+    expect(liveItems([m({ job: null })])[0]).toMatchObject({ job: "", count: null, target: null });
+  });
 });

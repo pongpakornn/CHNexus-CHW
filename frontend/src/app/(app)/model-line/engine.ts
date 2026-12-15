@@ -7,6 +7,8 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BAYS, MACHINES, PLANT, type Bay } from "./catalog";
+import { lampOf } from "@/lib/oee";
+import { cycleOf, hitsAt, inStroke, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
 import { ZONES, zoneById, type Zone } from "./zones";
 import FIXES from "./fixes.json";
 
@@ -17,7 +19,9 @@ export type Status = "RUN" | "IDLE" | "STOP";
 export type SelectInfo = { id: string; motion: boolean | null } | null; // motion null = model not loaded yet
 export type Progress = { loaded: number; total: number; busy: boolean; failed: number };
 /** live state of one machine (OEE page) · color = state / stop reason · text = OEE % ("-" = no data) · ink = its readable colour */
-export type LiveItem = { id: string; state: "RUN" | "STOP" | "IDLE" | "OFF"; color: string; text: string; ink: string };
+export type LiveItem = { id: string; state: "RUN" | "STOP" | "IDLE" | "OFF"; color: string; text: string; ink: string } & PressData;
+/** production of the running W/O · ct = seconds per piece, cav = pieces per stroke · count = last real figure (null = unknown) · fis = count is live, piece by piece */
+type PressData = { job: string; ct: number; cav: number; count: number | null; target: number | null; fis: boolean };
 type Events = {
   select: (s: SelectInfo) => void;
   hover: (id: string | null, x: number, y: number) => void;
@@ -25,6 +29,7 @@ type Events = {
   progress: (p: Progress) => void;
   quality: (label: string) => void;
   context: (lost: boolean) => void;
+  count: (id: string, n: number) => void; // simulated pieces of one press, at stroke time
 };
 export type Engine = {
   setQuality: (q: Quality) => void;
@@ -32,6 +37,7 @@ export type Engine = {
   focusMachine: (id: string, isolate?: boolean) => void; // isolate = also show only its factory
   setLive: (list: LiveItem[] | null, stale?: boolean) => void; // real states instead of the simulated ones · stale = nothing moves, badges grey
   select: (id: string | null) => void;
+  setSim: (on: boolean) => void; // live page: presses run at their CT and count from the last real figure (never leaves the browser)
   setPlaying: (on: boolean, id?: string) => void; // no id = whole line (near machines) · id = that machine only
   setFilter: (cats: string[]) => void; // [] = all
   setInset: (right: number, bottom: number) => void; // HUD panel covers this many px -> keep the focus point visible
@@ -101,6 +107,8 @@ type Level = keyof typeof Q;
 const STATUS_HEX: Record<Status, number> = { RUN: 0x2ecc71, IDLE: 0xf5a623, STOP: 0xe74c3c };
 const ACCENT = 0x6750a4;
 const LIVE_GREY = "#94a3b8"; // live mode: machine without data / delayed data
+const VIOLET = "#7c3aed"; // everything simulated on the live page
+const nf0 = new Intl.NumberFormat("en-US");
 const FAR = 1e5; // clipping planes out of the way (no isolation)
 const FOV = 35;
 const EL = (48 * Math.PI) / 180; // overview / bay pitch
@@ -174,7 +182,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   // kind 0 = factory (wins collisions, fades out when close) · 1 = zone (shows in overview and inside a factory) · 2 = live machine badge
   // array order = collision priority: factory > badge > zone · on = belongs to the isolated area
   // click on a label = fly there; the press is handed to the canvas so a drag that starts on a label still orbits
-  type Label = { el: HTMLDivElement; id: string; p: THREE.Vector3; kind: 0 | 1 | 2; on: boolean; w: number; h: number; x: number; y: number; a: number; shown: number };
+  type Label = { el: HTMLDivElement; id: string; p: THREE.Vector3; kind: 0 | 1 | 2; on: boolean; w: number; h: number; x: number; y: number; a: number; shown: number; off: number; offT: number };
   const layer = document.createElement("div");
   layer.setAttribute("aria-hidden", "true"); // keyboard / screen reader path = the FACTORY chips + zone search
   layer.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5;contain:strict";
@@ -186,9 +194,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     el.textContent = text;
     el.style.cssText =
       "position:absolute;left:0;top:0;white-space:nowrap;border-radius:999px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;opacity:0;visibility:hidden;will-change:transform,opacity;pointer-events:auto;cursor:pointer;touch-action:none;user-select:none;" +
-      (kind === 0 ? "font-size:12px;padding:3px 10px;background:rgba(26,28,30,.82);color:#fff" : kind === 2 ? "display:flex;align-items:center;gap:5px;font-size:11px;padding:2px 9px;background:#fff;color:#1a1c1e;border:1px solid rgba(26,28,30,.16);box-shadow:0 2px 6px -2px rgba(20,20,40,.35)" : "font-size:10.5px;padding:2px 8px;background:rgba(255,255,255,.9);color:#1a1c1e;border:1px solid rgba(26,28,30,.12)");
+      (kind === 0 ? "font-size:12px;padding:3px 10px;background:rgba(26,28,30,.82);color:#fff" : kind === 2 ? "font-size:11px;padding:2px 9px;background:#fff;color:#1a1c1e;border:1px solid rgba(26,28,30,.16);box-shadow:0 2px 6px -2px rgba(20,20,40,.35)" : "font-size:10.5px;padding:2px 8px;background:rgba(255,255,255,.9);color:#1a1c1e;border:1px solid rgba(26,28,30,.12)");
     layer.appendChild(el);
-    const lb: Label = { el, id, p: new THREE.Vector3(x, kind === 0 ? 0 : 0.5, z), kind, on: true, w: 0, h: 0, x: -1e4, y: -1e4, a: 0, shown: -1 };
+    const lb: Label = { el, id, p: new THREE.Vector3(x, kind === 0 ? 0 : 0.5, z), kind, on: true, w: 0, h: 0, x: -1e4, y: -1e4, a: 0, shown: -1, off: 0, offT: 0 };
     labels.push(lb);
     labelOf.set(el, lb);
   };
@@ -214,11 +222,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   // returns true while a label is still fading (keeps the frame loop alive)
   function placeLabels() {
     if (!measured) return false;
+    layoutBadges();
     let nb = 0;
     let moving = false;
     for (const lb of labels) {
       const d = camera.position.distanceTo(lb.p);
       let t = !lb.on ? 0 : lb.kind === 2 ? (dimmed(idxOf.get(lb.id)!) ? 0 : 1) : lb.kind === 0 ? clamp((d - 45) / 25, 0, 1) : clamp((d - 8) / 10, 0, 1) * clamp((520 - d) / 120, 0, 1);
+      const base = t;
       let x = lb.x;
       let y = lb.y;
       if (t >= 0.05) {
@@ -228,14 +238,29 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
           x = (lv.x * 0.5 + 0.5) * vw;
           y = (-lv.y * 0.5 + 0.5) * vh;
           const x0 = x - lb.w / 2 - 3;
-          const y0 = y - lb.h / 2 - 2;
           const x1 = x + lb.w / 2 + 3;
-          const y1 = y + lb.h / 2 + 2;
-          for (let k = 0; k < nb; k += 4)
-            if (x0 < boxes[k + 2] && x1 > boxes[k] && y0 < boxes[k + 3] && y1 > boxes[k + 1]) {
-              t = 0;
+          let y0 = 0;
+          let y1 = 0;
+          // a machine badge steps down / up to a free spot before it hides (its last spot first: no flip-flop while orbiting)
+          const step = lb.h + 5;
+          for (let n = 0; n < (lb.kind === 2 ? 4 : 1); n++) {
+            const o = n === 0 ? lb.offT : n === 1 ? 0 : n === 2 ? step : -step;
+            y0 = y + o - lb.h / 2 - 2;
+            y1 = y + o + lb.h / 2 + 2;
+            let hit = false;
+            for (let k = 0; k < nb && !hit; k += 4) hit = x0 < boxes[k + 2] && x1 > boxes[k] && y0 < boxes[k + 3] && y1 > boxes[k + 1];
+            t = hit ? 0 : 1;
+            if (!hit) {
+              lb.offT = o;
               break;
             }
+          }
+          if (t) t = base;
+          if (lb.a === 0) lb.off = lb.offT; // hidden: appear at the spot, no slide
+          lb.off += (lb.offT - lb.off) * (reduce ? 1 : 0.2);
+          if (Math.abs(lb.offT - lb.off) < 0.3) lb.off = lb.offT;
+          else moving = true;
+          y += lb.off;
           if (t > 0) {
             boxes[nb++] = x0;
             boxes[nb++] = y0;
@@ -751,6 +776,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     scene.add(group);
     shown.set(i, { group, mover, light, rest: e.pivot.clone(), kind: e.kind, k: 0 });
     sync(i);
+    showBin(i);
   }
   function hide(i: number) {
     const s = shown.get(i);
@@ -758,6 +784,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     scene.remove(s.group);
     shown.delete(i);
     sync(i);
+    showBin(i);
   }
 
   /* ---------- quality ---------- */
@@ -875,7 +902,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     else sync(i);
     writeShadow(i);
     const r = recs.get(i);
-    if (r) writePad(r);
+    if (r) {
+      writePad(r);
+      writeBin(r);
+    }
     if (h && hover === i) onLeave();
   }
   function stepBox(now: number) {
@@ -920,7 +950,25 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
 
   /* ---------- live data (OEE page): beacon, floor pad and badge per machine ---------- */
-  type Rec = { i: number; slot: number; it: LiveItem | null; lb: Label; dot: HTMLElement; val: HTMLElement }; // it null = no data any more
+  type Press = {
+    cyc: Cycle;
+    hits: number; // last counted hit (simulator)
+    count: number | null; // pieces now · disp = number on the badge while it tweens up (from, at)
+    disp: number | null;
+    from: number;
+    at: number; // tween start, -1 = none
+    fill: number; // bin level 0..1
+    dx: number; // side the pieces leave on (world axis) and the bin centre's distance from the machine centre
+    dz: number;
+    out: number;
+    line: HTMLElement;
+    num: HTMLElement;
+    bar: HTMLElement;
+    sim: HTMLElement;
+    two: boolean; // badge shows its count line
+  };
+  // it null = no data any more · seen = real model on screen at the last frame · resize = measure the badge again
+  type Rec = { i: number; slot: number; it: LiveItem | null; lb: Label; dot: HTMLElement; val: HTMLElement; press: Press | null; seen: boolean; resize: boolean };
   const recs = new Map<number, Rec>();
   let liveOn = false;
   let liveStale = false;
@@ -965,6 +1013,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const lb = labels.pop()!;
     labels.splice(BAYS.length, 0, lb); // collision priority: after the factories, before the zones
     lb.p.y = wbox[i].max.y + 0.9;
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:5px;pointer-events:none";
     const dot = document.createElement("i");
     dot.style.cssText = "width:9px;height:9px;border-radius:999px;box-shadow:0 0 0 1px rgba(26,28,30,.18);pointer-events:none";
     const code = document.createElement("span");
@@ -972,10 +1022,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     code.style.pointerEvents = "none";
     const val = document.createElement("b");
     val.style.cssText = "position:relative;font-weight:800;font-variant-numeric:tabular-nums;pointer-events:none";
-    lb.el.append(dot, code, val);
-    const r: Rec = { i, slot: recs.size, it: null, lb, dot, val };
+    row.append(dot, code, val);
+    lb.el.append(row);
+    const r: Rec = { i, slot: recs.size, it: null, lb, dot, val, press: MACHINES[i].cat === "PRESS" ? addPress(i, lb.el, row) : null, seen: false, resize: true };
     recs.set(i, r);
     pads.count = recs.size;
+    for (const m of [bins, fills]) if (m) m.count = recs.size;
+    writeBin(r);
     return r;
   }
   const onFlashEnd = (e: Event) => (e.target as Element).classList.remove("oee-flash");
@@ -1003,20 +1056,20 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     liveStale = stale;
     let dirty = flip;
     const seen = new Set<number>();
-    const resized: Label[] = [];
     for (const it of list ?? []) {
       const i = idxOf.get(it.id);
       if (i === undefined || seen.has(i)) continue;
       seen.add(i);
       const r = recs.get(i) ?? addRec(i);
       const o = r.it;
-      if (!flip && o && o.state === it.state && o.color === it.color && o.text === it.text && o.ink === it.ink) continue;
+      if (!flip && o && (Object.keys(it) as (keyof LiveItem)[]).every((k) => o[k] === it[k])) continue;
       dirty = true;
       r.it = it;
       r.lb.on = mem[i] === 1;
-      if (paintBadge(r, it, o)) resized.push(r.lb);
+      if (paintBadge(r, it, o)) r.resize = true;
       writePad(r);
       paintLight(i);
+      if (r.press) pressData(r, r.press, it, o);
     }
     for (const r of recs.values()) {
       if (!r.it || seen.has(r.i)) continue;
@@ -1024,16 +1077,345 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       r.it = null;
       r.lb.on = false;
       writePad(r);
+      writeBin(r);
       paintLight(r.i);
     }
     if (!dirty) return;
     if (flip) for (const i of shown.keys()) paintLight(i);
-    for (const lb of resized) {
-      lb.w = lb.el.offsetWidth;
-      lb.h = lb.el.offsetHeight;
-      lb.x = -1e4; // place it again with the new width
+    invalidate();
+  }
+
+  /* ---------- presses: stroke, pieces, output bin, count (real, or simulated from the job's CT) ---------- */
+  let simOn = false;
+  const PIECES = 64;
+  const BIN_W = 1; // along the press side · BIN_D away from it
+  const BIN_D = 0.8;
+  const BIN_H = 0.6;
+  const BED = 0.9; // height the pieces leave the press at
+  let bins: THREE.InstancedMesh | null = null;
+  let fills: THREE.InstancedMesh | null = null;
+  let pieces: THREE.InstancedMesh | null = null;
+  const pieceAt = new Float64Array(PIECES).fill(-1); // start time (ms), -1 = free
+  const pieceOf = new Int32Array(PIECES);
+  const pieceSide = new Float32Array(PIECES);
+  let pieceNext = 0;
+  let pieceLive = 0;
+  const plus: { el: HTMLElement; tx: HTMLElement; r: Rec | null; end: number }[] = [];
+  const turnY = new THREE.Matrix4();
+
+  function makePressMeshes() {
+    const wall = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const t = 0.05;
+    const parts = [wall(BIN_W, t, BIN_D, 0, t / 2, 0), wall(BIN_W, BIN_H, t, 0, BIN_H / 2, (BIN_D - t) / 2), wall(BIN_W, BIN_H, t, 0, BIN_H / 2, (t - BIN_D) / 2), wall(t, BIN_H, BIN_D, (BIN_W - t) / 2, BIN_H / 2, 0), wall(t, BIN_H, BIN_D, (t - BIN_W) / 2, BIN_H / 2, 0)];
+    const metal = keep(new THREE.MeshStandardMaterial({ color: 0xd5dbe2, roughness: 0.35, metalness: 0.3 }));
+    bins = new THREE.InstancedMesh(keep(mergeGeometries(parts)!), keep(new THREE.MeshLambertMaterial({ color: 0x4b6b8a })), N);
+    parts.forEach((g) => g.dispose());
+    fills = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(BIN_W - 0.12, 1, BIN_D - 0.12).translate(0, 0.5, 0)), metal, N);
+    pieces = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(0.46, 0.06, 0.3)), metal, PIECES);
+    bins.count = fills.count = 0;
+    for (let k = 0; k < PIECES; k++) pieces.setMatrixAt(k, ZERO);
+    for (const m of [bins, fills, pieces]) {
+      m.frustumCulled = false;
+      scene.add(m);
+    }
+    pieces.visible = false;
+  }
+  // side the parts leave on: away from the coil feeder, else the machine's own +x; the bin must not stand in another machine
+  function outSide(i: number): { dx: number; dz: number; out: number } {
+    let coil = -1;
+    let best = 9;
+    for (let k = 0; k < N; k++) {
+      const d = MACHINES[k].cat === "COIL LINE" ? Math.hypot(wc[k].x - wc[i].x, wc[k].z - wc[i].z) : Infinity;
+      if (d < best) {
+        best = d;
+        coil = k;
+      }
+    }
+    const vx = coil >= 0 ? wc[i].x - wc[coil].x : Math.cos(MACHINES[i].rotY);
+    const vz = coil >= 0 ? wc[i].z - wc[coil].z : -Math.sin(MACHINES[i].rotY);
+    const alongX = Math.abs(vx) > Math.abs(vz);
+    const dx = alongX ? Math.sign(vx) : 0;
+    const dz = alongX ? 0 : Math.sign(vz) || 1;
+    const side = (x: number, z: number) => ({ dx: x, dz: z, out: (x ? wsz[i].x : wsz[i].z) / 2 + 0.15 + BIN_D / 2 });
+    const free = (s: { dx: number; dz: number; out: number }) => {
+      const x = wc[i].x + s.dx * s.out;
+      const z = wc[i].z + s.dz * s.out;
+      const hx = (s.dx ? BIN_D : BIN_W) / 2;
+      const hz = (s.dx ? BIN_W : BIN_D) / 2;
+      return wbox.every((b, k) => k === i || b.max.x < x - hx || b.min.x > x + hx || b.max.z < z - hz || b.min.z > z + hz);
+    };
+    const sides = [side(dx, dz), side(-dx, -dz), side(dz, dx), side(-dz, -dx)];
+    return sides.find(free) ?? sides[0];
+  }
+  function addPress(i: number, el: HTMLElement, row: HTMLElement): Press {
+    if (!bins) makePressMeshes();
+    const div = (css: string) => {
+      const d = document.createElement("div");
+      d.style.cssText = css;
+      return d;
+    };
+    const sim = div(`${simOn ? "" : "display:none;"}background:${VIOLET};color:#fff;font-size:9px;line-height:1.5;padding:0 5px;border-radius:999px`);
+    sim.textContent = "SIM";
+    row.append(sim);
+    const line = div("display:none;pointer-events:none;padding-bottom:2px");
+    const num = div("font-variant-numeric:tabular-nums;font-size:12px;line-height:1.35;letter-spacing:0");
+    const track = div("height:3px;border-radius:999px;background:#e3e1e8;overflow:hidden");
+    const bar = div("height:100%;border-radius:999px;transform-origin:left center;transform:scaleX(0);transition:transform .3s var(--ease-drop)");
+    track.append(bar);
+    line.append(num, track);
+    el.append(line);
+    return { cyc: cycleOf(0, 1, hash01(MACHINES[i].id)), hits: 0, count: null, disp: null, from: 0, at: -1, fill: 0, ...outSide(i), line, num, bar, sim, two: false };
+  }
+  function pressData(r: Rec, p: Press, it: LiveItem, o: LiveItem | null) {
+    const c = cycleOf(it.ct, it.cav, p.cyc.off);
+    const newCycle = c.period !== p.cyc.period || c.cav !== p.cyc.cav;
+    if (newCycle) p.cyc = c;
+    if (simOn) {
+      // real figures keep coming but never touch the simulated count; only another W/O starts it again
+      if (!o || o.job !== it.job) startSim(r, p);
+      else {
+        if (newCycle) p.hits = hitsAt(p.cyc, performance.now() / 1000);
+        paintCount(r, p);
+      }
+      return;
+    }
+    const up = o && o.job === it.job && it.count !== null && o.count !== null ? it.count - o.count : 0;
+    setCount(r, p, it.count, up > 0);
+    if (up > 0 && it.fis && r.seen) output(r, Math.min(up, 6), 130, up);
+  }
+  function startSim(r: Rec, p: Press) {
+    p.hits = hitsAt(p.cyc, performance.now() / 1000);
+    setCount(r, p, r.it?.count ?? 0, false);
+  }
+  function setSim(on: boolean) {
+    if (on === simOn) return;
+    simOn = on;
+    for (const r of recs.values()) {
+      const p = r.press;
+      if (!p) continue;
+      p.sim.style.display = on ? "" : "none";
+      r.resize = true;
+      if (!r.it) continue;
+      if (on) startSim(r, p);
+      else setCount(r, p, r.it.count, false);
     }
     invalidate();
+  }
+  function setCount(r: Rec, p: Press, n: number | null, tween: boolean) {
+    p.count = n;
+    if (simOn && n !== null) emit("count", MACHINES[r.i].id, n);
+    if (tween && !reduce && r.lb.shown > 0 && p.two && p.disp !== null) {
+      p.from = p.disp;
+      p.at = performance.now();
+      invalidate();
+      return;
+    }
+    p.at = -1;
+    p.disp = n;
+    paintCount(r, p);
+  }
+  function paintCount(r: Rec, p: Press) {
+    const target = r.it?.target ?? null;
+    const text = (p.disp === null ? "-" : nf0.format(p.disp)) + (target ? ` / ${nf0.format(target)}` : "");
+    const old = p.num.textContent ?? "";
+    if (text !== old) p.num.textContent = text;
+    if (text.length !== old.length) {
+      // the width is fixed by the number of digits: a new digit is the only reason to measure again
+      p.num.style.minWidth = `${text.replace(/\D/g, "").length + 2}ch`;
+      r.resize = true;
+      invalidate();
+    }
+    const f = target && p.disp ? Math.min(1, p.disp / target) : 0;
+    p.bar.style.transform = `scaleX(${f.toFixed(3)})`;
+    p.bar.style.background = lampOf(f).fill;
+  }
+  const binLevel = (p: Press) => ((p.count ?? 0) % 100) / 100;
+  function showBin(i: number) {
+    const r = recs.get(i);
+    if (!r?.press) return;
+    r.press.fill = binLevel(r.press);
+    writeBin(r);
+  }
+  function writeBin(r: Rec) {
+    if (!bins || !fills) return;
+    const p = r.press;
+    if (!p || !r.it || hid[r.i] || !shown.has(r.i)) {
+      bins.setMatrixAt(r.slot, ZERO);
+      fills.setMatrixAt(r.slot, ZERO);
+    } else {
+      const x = wc[r.i].x + p.dx * p.out;
+      const z = wc[r.i].z + p.dz * p.out;
+      turnY.makeRotationY(p.dx ? Math.PI / 2 : 0);
+      bins.setMatrixAt(r.slot, tmpM.copy(turnY).setPosition(x, 0.02, z));
+      tmpV.set(1, Math.max(0.001, p.fill * (BIN_H - 0.1)), 1);
+      fills.setMatrixAt(r.slot, tmpM.copy(turnY).scale(tmpV).setPosition(x, 0.07, z));
+    }
+    bins.instanceMatrix.needsUpdate = true;
+    fills.instanceMatrix.needsUpdate = true;
+  }
+  // n pieces leave the press (gap ms apart) and "+total" floats up next to the badge
+  function output(r: Rec, n: number, gap: number, total: number) {
+    if (reduce) return;
+    const now = performance.now();
+    for (let k = 0; k < n; k++) {
+      if (pieceAt[pieceNext] < 0) pieceLive++;
+      pieceAt[pieceNext] = now + k * gap;
+      pieceOf[pieceNext] = r.i;
+      pieceSide[pieceNext] = (((k * 2) % 5) - 2) * 0.13;
+      pieceNext = (pieceNext + 1) % PIECES;
+    }
+    if (r.lb.shown > 0 && camera.position.distanceTo(wc[r.i]) < 45) {
+      let f = plus.find((x) => !x.r);
+      if (!f && plus.length < 8) {
+        const el = document.createElement("div");
+        el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;visibility:hidden;will-change:transform";
+        const tx = document.createElement("b");
+        tx.style.cssText = "display:block;font-size:20px;font-weight:800;opacity:0;text-shadow:0 0 3px #fff,0 0 3px #fff;will-change:transform,opacity";
+        el.append(tx);
+        layer.append(el);
+        plus.push((f = { el, tx, r: null, end: 0 }));
+      }
+      if (f) {
+        f.r = r;
+        f.end = now + 1100;
+        f.tx.textContent = `+${nf0.format(total)}`;
+        f.tx.style.color = simOn ? VIOLET : "#0b7a01";
+        f.el.style.visibility = "visible";
+        f.tx.animate([{ transform: "translateY(8px)", opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.65 }, { transform: "translateY(-34px)", opacity: 0 }], { duration: 1100, easing: "ease-out" });
+      }
+    }
+    invalidate();
+  }
+  /** count the hits since the last call (frame or timer): from the clock, so nothing is lost or counted twice */
+  function stepHits(now: number) {
+    if (!simOn) return;
+    for (const r of recs.values()) {
+      const p = r.press;
+      if (!p || !r.it) continue;
+      const n = hitsAt(p.cyc, now / 1000);
+      const add = n - p.hits;
+      if (add <= 0) continue;
+      p.hits = n;
+      setCount(r, p, (p.count ?? 0) + add * p.cyc.cav, false);
+      if (add === 1 && r.seen) output(r, Math.min(p.cyc.cav, 6), 60, p.cyc.cav); // back from a hidden tab: only the number catches up
+    }
+  }
+  // number tween, bin level, flying pieces · true = something still moves on screen
+  function stepPress(now: number, dt: number) {
+    if (!liveOn) return false;
+    stepHits(now);
+    let busy = false;
+    for (const r of recs.values()) {
+      const p = r.press;
+      if (!p) continue;
+      if (p.at >= 0 && p.count !== null) {
+        const q = Math.max(0, (now - p.at) / 700);
+        p.disp = Math.round(p.from + (p.count - p.from) * easeOutExpo(q));
+        if (q >= 1) p.at = -1;
+        else busy = true;
+        paintCount(r, p);
+      }
+      if (!shown.has(r.i)) continue;
+      const d = binLevel(p) - p.fill;
+      if (!d) continue;
+      const jump = reduce || !r.seen || Math.abs(d) < 0.002;
+      p.fill += jump ? d : d * (1 - Math.exp(-Math.min(dt, 50) / 90));
+      if (!jump) busy = true;
+      writeBin(r);
+    }
+    if (pieceLive && pieces) {
+      pieces.visible = true;
+      for (let k = 0; k < PIECES; k++) {
+        if (pieceAt[k] < 0) continue;
+        const i = pieceOf[k];
+        const q = (now - pieceAt[k]) / 1200;
+        const p = recs.get(i)?.press;
+        if (q >= 1 || hid[i] || !p || !shown.has(i)) {
+          pieceAt[k] = -1;
+          pieceLive--;
+          pieces.setMatrixAt(k, ZERO);
+          continue;
+        }
+        busy = true;
+        if (q < 0) {
+          pieces.setMatrixAt(k, ZERO);
+          continue;
+        }
+        // slide out of the press at bed height, then drop into the bin
+        const a = Math.min(1, q / 0.6);
+        const f = Math.max(0, (q - 0.6) / 0.4);
+        const far = p.out - 1.35 + 1.2 * (1 - (1 - a) * (1 - a)) + 0.15 * f;
+        const y = BED - (BED - 0.1 - p.fill * (BIN_H - 0.1)) * f * f;
+        turnY.makeRotationY((p.dx ? Math.PI / 2 : 0) + pieceSide[k] * 2 * f);
+        pieces.setMatrixAt(k, turnY.setPosition(wc[i].x + p.dx * far + p.dz * pieceSide[k], y, wc[i].z + p.dz * far + p.dx * pieceSide[k]));
+      }
+      pieces.instanceMatrix.needsUpdate = true;
+    } else if (pieces) pieces.visible = false;
+    return busy;
+  }
+  // "+n" follows its badge (only the wrapper moves here, the float itself is a compositor animation)
+  function placePlus(now: number) {
+    let busy = false;
+    for (const f of plus) {
+      if (!f.r) continue;
+      if (now >= f.end || f.r.lb.shown <= 0) {
+        f.r = null;
+        f.el.style.visibility = "hidden";
+        continue;
+      }
+      busy = true;
+      f.el.style.transform = `translate3d(${(f.r.lb.x + f.r.lb.w / 2 + 6).toFixed(1)}px,${(f.r.lb.y - 10).toFixed(1)}px,0)`;
+    }
+    return busy;
+  }
+  // count line near, one line in the whole-plant view; all writes first, then one measuring pass
+  function layoutBadges() {
+    let any = false;
+    for (const r of recs.values()) {
+      const p = r.press;
+      if (p) {
+        const two = !!region || camera.position.distanceTo(r.lb.p) < (p.two ? 150 : 135);
+        if (two !== p.two) {
+          p.two = two;
+          p.line.style.display = two ? "" : "none";
+          r.lb.el.style.borderRadius = two ? "11px" : "999px";
+          r.resize = true;
+        }
+      }
+      if (r.resize) any = true;
+    }
+    if (!any) return;
+    for (const r of recs.values()) {
+      if (!r.resize) continue;
+      r.resize = false;
+      r.lb.w = r.lb.el.offsetWidth;
+      r.lb.h = r.lb.el.offsetHeight;
+      r.lb.x = -1e4; // place it again with the new size
+    }
+  }
+  // no frame loop running: one timer to the next thing that happens (stroke of a press on screen, or a simulated hit)
+  let wakeT = 0;
+  function schedWake() {
+    clearTimeout(wakeT);
+    wakeT = 0;
+    if (!liveOn || disposed || offscreen || lost || document.hidden) return;
+    const t = performance.now() / 1000;
+    let d = Infinity;
+    for (const r of recs.values()) {
+      const p = r.press;
+      if (!p || !r.it) continue;
+      if (r.seen && runs(r.i)) d = Math.min(d, untilStroke(p.cyc, t));
+      if (simOn) d = Math.min(d, untilHit(p.cyc, t));
+    }
+    if (d < Infinity) wakeT = window.setTimeout(wake, d * 1000 + 6);
+  }
+  function wake() {
+    wakeT = 0;
+    if (raf || disposed || offscreen || lost || document.hidden) return; // a running loop counts by itself and plans the next wake-up
+    const now = performance.now();
+    stepHits(now);
+    for (const r of recs.values()) if (r.seen && r.press && runs(r.i) && inStroke(r.press.cyc, now / 1000)) invalidate();
+    if (!raf) schedWake();
   }
 
   /* ---------- camera ---------- */
@@ -1205,7 +1587,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     return false;
   }
   // live mode: only machines that really RUN move (data late = we do not know, so nothing moves)
-  const runs = (i: number) => (liveOn ? !reduce && !liveStale && recs.get(i)?.it?.state === "RUN" : playAll || playOne.has(i));
+  const runs = (i: number) => (liveOn ? !reduce && (simOn && recs.get(i)?.press ? !!recs.get(i)?.it : !liveStale && recs.get(i)?.it?.state === "RUN") : playAll || playOne.has(i));
   const frustum = new THREE.Frustum();
   const viewProj = new THREE.Matrix4();
   let wasAnimating = false;
@@ -1217,13 +1599,26 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (liveOn) {
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      for (const r of recs.values()) r.seen = shown.has(r.i) && frustum.intersectsBox(wbox[r.i]);
     }
     const step = reduce ? 1 : Math.min(dt, 50) / 600; // start / stop in 0.6 s: the mover glides back to rest, no snap
     for (const [i, s] of shown) {
       if (!s.mover) continue;
       const run = runs(i);
       if (!run && s.k === 0) continue;
-      if (liveOn && !frustum.intersectsBox(wbox[i])) continue;
+      const r = liveOn ? recs.get(i) : undefined;
+      if (liveOn && !r?.seen) continue;
+      if (r?.press) {
+        // real press: own cycle from the job's CT, waits at the top between strokes (nothing to draw then)
+        const c = r.press.cyc;
+        if (inStroke(c, t)) {
+          s.k = clamp(s.k + (run ? step : -step), 0, 1);
+          busy = true;
+        } else s.k = run ? 1 : 0;
+        s.mover.position.copy(s.rest);
+        s.mover.position.y -= 0.25 * strokeAt(c, t) * s.k * s.k * (3 - 2 * s.k);
+        continue;
+      }
       s.k = clamp(s.k + (run ? step : -step), 0, 1);
       busy = true;
       const k = s.k * s.k * (3 - 2 * s.k);
@@ -1276,9 +1671,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       else active = true;
     }
     if (animate(now, dt)) active = true;
+    if (stepPress(now, dt)) active = true;
     fitClip();
     renderer.render(scene, camera);
     if (placeLabels()) active = true;
+    if (placePlus(now)) active = true;
     if (!farKick) {
       // far LODs + shell after the first frame is on screen, in idle time
       farKick = true;
@@ -1296,6 +1693,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     // controls "change" inside this tick may already have queued one via invalidate(): never queue two
     if (active && !raf) raf = requestAnimationFrame(tick);
+    if (!raf) schedWake();
   }
   function resize() {
     const host = canvas.parentElement ?? canvas;
@@ -1422,10 +1820,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (!b) return resetView();
     setRegion(b.id, 0.9);
     framed = -1;
-    const portrait = vh > vw;
     const w = b.x1 - b.x0;
     const d = b.z1 - b.z0;
-    flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, (portrait ? fitDist(d, w) : fitDist(w, d)) + ((portrait ? w : d) / 2) * Math.cos(EL) * 1.12), portrait ? Math.PI / 2 : Math.PI);
+    // the near edge is closer than the centre: add its half depth so a deep bay fits too
+    const north = fitDist(w, d) + (d / 2) * Math.cos(EL) * 1.12;
+    const side = fitDist(d, w) + (w / 2) * Math.cos(EL) * 1.12;
+    const turn = vh > vw && side < north; // upright screen: turn 90° only when that shows the area larger
+    flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, turn ? side : north), turn ? Math.PI / 2 : Math.PI);
   }
 
   // a machine outside the isolated area: the isolation follows it to its factory (none = whole plant)
@@ -1494,6 +1895,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       if (i !== undefined) goMachine(i, isolate);
     },
     setLive,
+    setSim,
     select(id) {
       setSel(id ? (idxOf.get(id) ?? -1) : -1);
     },
@@ -1579,7 +1981,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       layer.remove();
       proxy.dispose();
       shadow.dispose();
-      pads?.dispose();
+      for (const m of [pads, bins, fills, pieces]) m?.dispose();
+      clearTimeout(wakeT);
       for (const t of trash) t.dispose();
       renderer.dispose(); // no forceContextLoss: the same canvas is reused on remount (StrictMode / ลองใหม่)
       listeners.clear();
