@@ -7,6 +7,10 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BAYS, MACHINES, PLANT, type Bay } from "./catalog";
+import { ZONES, zoneById } from "./zones";
+import FIXES from "./fixes.json";
+
+const DROP: Record<string, string[]> = FIXES.dropNodes;
 
 export type Quality = "AUTO" | "HIGH" | "LOW";
 export type Status = "RUN" | "IDLE" | "STOP";
@@ -22,12 +26,13 @@ type Events = {
 };
 export type Engine = {
   setQuality: (q: Quality) => void;
-  focusBay: (id: string | null) => void;
+  focusBay: (id: string | null) => void; // factory id (BAYS) or zone id (ZONES)
   focusMachine: (id: string) => void;
   select: (id: string | null) => void;
   setPlaying: (on: boolean, id?: string) => void; // no id = whole line (near machines) · id = that machine only
   setFilter: (cats: string[]) => void; // [] = all
   setInset: (right: number, bottom: number) => void; // HUD panel covers this many px -> keep the focus point visible
+  setWalls: (on: boolean) => void; // walls / doors / north block of the building shell
   resetView: () => void;
   on: <K extends keyof Events>(ev: K, fn: Events[K]) => () => void;
   dispose: () => void;
@@ -71,7 +76,7 @@ export const bayOf = (id: string): Bay | undefined => BAYS.find((b) => b.id === 
 type Kind = "press" | "robot" | "cnc" | null;
 type Entry = { st?: THREE.BufferGeometry; mv?: THREE.BufferGeometry; lt?: THREE.BufferGeometry; gl?: THREE.BufferGeometry; pivot: THREE.Vector3; tris: number; kind: Kind; used: number };
 type Shown = { group: THREE.Group; mover?: THREE.Mesh; rest: THREE.Vector3 };
-type Fly = { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; start: number; dur: number };
+type Fly = { t0: THREE.Vector3; t1: THREE.Vector3; a0: number; a1: number; e0: number; e1: number; d0: number; d1: number; start: number; dur: number };
 
 const KIND_OF_CAT: Record<string, Kind> = { PRESS: "press", ROBOT: "robot", MACHINING: "cnc", "DRILL / TAP": "cnc", EDM: "cnc", GRINDER: "cnc", "TUBE BENDER": "cnc" };
 // node name tokens after the model prefix ("KSRP200_Slide_steel" -> Slide, steel); suffix .001 stripped
@@ -93,7 +98,7 @@ type Level = keyof typeof Q;
 const STATUS_HEX: Record<Status, number> = { RUN: 0x2ecc71, IDLE: 0xf5a623, STOP: 0xe74c3c };
 const ACCENT = 0x6750a4;
 const FOV = 35;
-const EL = (52 * Math.PI) / 180;
+const EL = (48 * Math.PI) / 180; // overview / bay pitch
 const easeOutExpo = (p: number) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -153,70 +158,189 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const FW = PW + 260;
   const FD = 300;
   gridTex.repeat.set(FW / 8, FD / 8); // 8 cells per tile = 1 m grid
+  // outdoor ground only: the building shell (floor, lanes, walls...) loads on top of it after first paint
   const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(FW, FD).rotateX(-Math.PI / 2)), keep(new THREE.MeshLambertMaterial({ map: gridTex })));
-  floor.position.set(CX, -0.03, CZ);
+  floor.position.set(CX, -0.25, CZ);
+  floor.matrixAutoUpdate = false;
+  floor.updateMatrix();
   scene.add(floor);
 
-  const box = keep(new THREE.BoxGeometry(1, 1, 1));
-  const slabMat = keep(new THREE.MeshLambertMaterial());
-  type Slab = [x: number, y: number, z: number, w: number, h: number, d: number, c: number];
-  const slabs: Slab[] = [];
-  const outline: number[] = [];
-  const rect = (x0: number, x1: number, z0: number, z1: number) => {
-    const y = 0.04;
-    outline.push(x0, y, z0, x1, y, z0, x1, y, z0, x1, y, z1, x1, y, z1, x0, y, z1, x0, y, z1, x0, y, z0);
+  /* ---------- labels: DOM overlay (crisp text), placed on render, greedy no-overlap, fade by distance ---------- */
+  // kind 0 = factory (wins collisions, fades out when close) · 1 = zone (shows in overview and inside a factory)
+  // click on a label = fly there; the press is handed to the canvas so a drag that starts on a label still orbits
+  type Label = { el: HTMLDivElement; id: string; p: THREE.Vector3; kind: 0 | 1; w: number; h: number; x: number; y: number; a: number; shown: number };
+  const layer = document.createElement("div");
+  layer.setAttribute("aria-hidden", "true"); // keyboard / screen reader path = the FACTORY chips + zone search
+  layer.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5;contain:strict";
+  (canvas.parentElement ?? document.body).insertBefore(layer, canvas.nextSibling);
+  const labels: Label[] = [];
+  const labelOf = new Map<Element, Label>();
+  const addLabel = (id: string, text: string, x: number, z: number, kind: 0 | 1) => {
+    const el = document.createElement("div");
+    el.textContent = text;
+    el.style.cssText =
+      "position:absolute;left:0;top:0;white-space:nowrap;border-radius:999px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;opacity:0;visibility:hidden;will-change:transform,opacity;pointer-events:auto;cursor:pointer;touch-action:none;user-select:none;" +
+      (kind === 0 ? "font-size:12px;padding:3px 10px;background:rgba(26,28,30,.82);color:#fff" : "font-size:10.5px;padding:2px 8px;background:rgba(255,255,255,.9);color:#1a1c1e;border:1px solid rgba(26,28,30,.12)");
+    layer.appendChild(el);
+    const lb: Label = { el, id, p: new THREE.Vector3(x, kind === 0 ? 0 : 0.5, z), kind, w: 0, h: 0, x: -1e4, y: -1e4, a: 0, shown: -1 };
+    labels.push(lb);
+    labelOf.set(el, lb);
   };
-  for (const b of BAYS) {
-    const { z0, z1 } = b;
-    slabs.push([(b.x0 + b.x1) / 2, 0, (z0 + z1) / 2, b.x1 - b.x0, 0.04, z1 - z0, 0xe6e9ee]);
-    rect(b.x0, b.x1, z0, z1);
-    // low kerb on the back (north) wall + bay divider (no roof, readable from above)
-    slabs.push([(b.x0 + b.x1) / 2, 0.15, z1, b.x1 - b.x0, 0.3, 0.2, 0xc9ced6]);
-    slabs.push([b.x0, 0.15, (z0 + z1) / 2, 0.2, 0.3, z1 - z0, 0xc9ced6]);
+  // one label per factory on one line outside the south wall (camera side, z -63); F10 (north block) below its own edge;
+  // sub-bays (F4.1 / F7.1) and OFFICE at their centre
+  for (const b of BAYS) addLabel(b.id, b.name, (b.x0 + b.x1) / 2, b.id.includes(".") || b.id === "OFFICE" ? (b.z0 + b.z1) / 2 : b.z0 < -40 ? -63 : b.z0 - 2, 0);
+  for (const zn of ZONES) addLabel(zn.id, zn.name, (zn.x0 + zn.x1) / 2, (zn.z0 + zn.z1) / 2, 1);
+  // sizes: one read pass after the web font is in (no layout reads inside the write loop), again if fonts change
+  let measured = false;
+  function measureLabels() {
+    if (disposed) return;
+    for (const lb of labels) {
+      lb.w = lb.el.offsetWidth;
+      lb.h = lb.el.offsetHeight;
+    }
+    measured = true;
+    invalidate();
   }
-  const slabMesh = new THREE.InstancedMesh(box, slabMat, slabs.length);
-  {
-    const m = new THREE.Matrix4();
-    const c = new THREE.Color();
-    slabs.forEach((s, i) => {
-      m.makeScale(s[3], s[4], s[5]).setPosition(s[0], s[1], s[2]);
-      slabMesh.setMatrixAt(i, m);
-      slabMesh.setColorAt(i, c.setHex(s[6]));
-    });
+  document.fonts?.ready.then(measureLabels, measureLabels);
+  document.fonts?.addEventListener?.("loadingdone", measureLabels);
+  const boxes = new Float32Array(labels.length * 4);
+  const lv = new THREE.Vector3();
+  // returns true while a label is still fading (keeps the frame loop alive)
+  function placeLabels() {
+    if (!measured) return false;
+    let nb = 0;
+    let moving = false;
+    for (const lb of labels) {
+      const d = camera.position.distanceTo(lb.p);
+      let t = lb.kind === 0 ? clamp((d - 45) / 25, 0, 1) : clamp((d - 8) / 10, 0, 1) * clamp((520 - d) / 120, 0, 1);
+      let x = lb.x;
+      let y = lb.y;
+      if (t >= 0.05) {
+        lv.copy(lb.p).project(camera);
+        if (lv.z > 1 || lv.x < -1.1 || lv.x > 1.1 || lv.y < -1.1 || lv.y > 1.1) t = 0;
+        else {
+          x = (lv.x * 0.5 + 0.5) * vw;
+          y = (-lv.y * 0.5 + 0.5) * vh;
+          const x0 = x - lb.w / 2 - 3;
+          const y0 = y - lb.h / 2 - 2;
+          const x1 = x + lb.w / 2 + 3;
+          const y1 = y + lb.h / 2 + 2;
+          for (let k = 0; k < nb; k += 4)
+            if (x0 < boxes[k + 2] && x1 > boxes[k] && y0 < boxes[k + 3] && y1 > boxes[k + 1]) {
+              t = 0;
+              break;
+            }
+          if (t > 0) {
+            boxes[nb++] = x0;
+            boxes[nb++] = y0;
+            boxes[nb++] = x1;
+            boxes[nb++] = y1;
+          }
+        }
+      } else t = 0;
+      // ease toward the target instead of popping (about 150 ms)
+      lb.a += (t - lb.a) * (reduce ? 1 : 0.25);
+      if (Math.abs(t - lb.a) < 0.02) lb.a = t;
+      else moving = true;
+      const a = Math.round(lb.a * 20) / 20;
+      if (a !== lb.shown) {
+        lb.el.style.opacity = String(a);
+        lb.el.style.visibility = a > 0 ? "visible" : "hidden";
+        lb.shown = a;
+      }
+      if (a > 0 && (Math.abs(x - lb.x) > 0.3 || Math.abs(y - lb.y) > 0.3)) {
+        lb.el.style.transform = `translate3d(${(x - lb.w / 2).toFixed(1)}px,${(y - lb.h / 2).toFixed(1)}px,0)`;
+        lb.x = x;
+        lb.y = y;
+      }
+    }
+    return moving;
   }
-  scene.add(slabMesh);
-  const lineGeo = keep(new THREE.BufferGeometry());
-  lineGeo.setAttribute("position", new THREE.Float32BufferAttribute(outline, 3));
-  scene.add(new THREE.LineSegments(lineGeo, keep(new THREE.LineBasicMaterial({ color: 0x9aa3af }))));
+  let labelDown: Label | null = null;
+  const onLabelDown = (e: PointerEvent) => {
+    const lb = labelOf.get(e.target as Element);
+    if (!lb) return;
+    e.preventDefault();
+    labelDown = lb;
+    // hand the press to the canvas: OrbitControls captures the pointer, so a drag orbits and the release reaches onUp
+    canvas.dispatchEvent(new PointerEvent("pointerdown", e));
+  };
+  layer.addEventListener("pointerdown", onLabelDown);
 
-  const font = getComputedStyle(document.body).fontFamily || "sans-serif";
-  const labels: { sprite: THREE.Sprite; x: number; z: number }[] = [];
-  for (const b of BAYS) {
-    const c = document.createElement("canvas");
-    const g = c.getContext("2d")!;
-    const f = `800 64px ${font}`;
-    g.font = f;
-    const tw = Math.ceil(g.measureText(b.name).width);
-    c.width = tw + 72;
-    c.height = 104;
-    g.font = f;
-    g.fillStyle = "rgba(255,255,255,0.85)";
-    g.beginPath();
-    g.roundRect(2, 2, c.width - 4, 100, 50);
-    g.fill();
-    g.fillStyle = "#1a1c1e";
-    g.textBaseline = "middle";
-    g.fillText(b.name, 36, 54);
-    const tex = keep(new THREE.CanvasTexture(c));
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = keep(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
-    const sprite = new THREE.Sprite(mat);
-    const H = b.x1 - b.x0 < 20 ? 3.2 : 4.6;
-    sprite.scale.set((H * c.width) / c.height, H, 1);
-    sprite.position.set((b.x0 + b.x1) / 2, H / 2 + 0.4, b.z0 - 4); // south edge = camera side
-    sprite.renderOrder = 2;
-    scene.add(sprite);
-    labels.push({ sprite, x: sprite.position.x, z: (b.z0 + b.z1) / 2 });
+  /* ---------- main-thread work queue: loaded models go to the scene in idle slices (<= 4 ms), never during a drag / fly ---------- */
+  const jobs: (() => void)[] = [];
+  let jobT = 0;
+  let dragging = false;
+  function runJobs(dl?: IdleDeadline) {
+    jobT = 0;
+    if (disposed) return;
+    if (!dragging && !fly) {
+      const t0 = performance.now();
+      while (jobs.length && performance.now() - t0 < 4 && (!dl || dl.didTimeout || dl.timeRemaining() > 1)) jobs.shift()!();
+    }
+    if (jobs.length) schedJobs();
+  }
+  function schedJobs() {
+    if (jobT || disposed) return;
+    jobT = window.requestIdleCallback ? window.requestIdleCallback(runJobs, { timeout: 400 }) : window.setTimeout(runJobs, 40);
+  }
+  const later = (job: () => void) => {
+    jobs.push(job);
+    schedJobs();
+  };
+  const inflight = new Set<string>(); // detail GLBs loading or waiting for their bake slice
+
+  /* ---------- building shell (friend's Blender model, baked + Draco): one mesh per part, static ---------- */
+  const shellMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  // painted lanes / floor text sit a hair above the floor: polygon offset instead of z-fighting
+  const paintMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  // floor texts lie on the painted centre lane: their own, stronger offset or the two fight ("mixed" letters)
+  const textMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }));
+  const shellGlass = keep(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.35, depthWrite: false }));
+  const shellGeos: THREE.BufferGeometry[] = [];
+  const shellNode: Record<string, THREE.Mesh[]> = {};
+  let wallsOn = true;
+  let tagsNear = false;
+  function applyShellVis() {
+    // WALLS chip: outer walls, doors and the north block (F2-F4 rooms with their own small roofs) · roof beams stay on (2k tris)
+    for (const n of ["walls", "doors", "north_block"]) for (const m of shellNode[n] ?? []) m.visible = wallsOn;
+    for (const m of shellNode.column_tags ?? []) m.visible = wallsOn && tagsNear && level() !== "LOW";
+  }
+  let shellStarted = false;
+  function loadShell() {
+    if (shellStarted) return;
+    shellStarted = true;
+    loader
+      .loadAsync("/model-line/shell/factory.glb")
+      .then((gltf) =>
+        later(() => {
+          // baked at build time (model-line-lod.mjs): one node per part, world positions, vertex colours, floor texts turned
+          try {
+            if (disposed) return;
+            for (const top of gltf.scene.children) {
+              const list: THREE.Mesh[] = [];
+              const paint = top.name === "floor_lanes" || top.name === "floor_labels";
+              top.traverse((o) => {
+                const src = o as THREE.Mesh;
+                if (!src.isMesh) return;
+                const glass = (src.material as THREE.Material).transparent;
+                const m = new THREE.Mesh(src.geometry, glass ? shellGlass : top.name === "floor_labels" ? textMat : paint ? paintMat : shellMat);
+                m.matrixAutoUpdate = false;
+                m.renderOrder = glass ? 3 : 0;
+                shellGeos.push(src.geometry);
+                list.push(m);
+                scene.add(m);
+              });
+              shellNode[top.name] = list;
+            }
+            applyShellVis();
+          } finally {
+            disposeGltf(gltf.scene); // materials only: shellGeos are kept
+            invalidate();
+          }
+        }),
+      )
+      .catch(() => {}); // shell missing = machines on the plain ground, still usable
   }
 
   /* ---------- proxies (far) + contact shadows ---------- */
@@ -318,14 +442,104 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const cache = new Map<string, Entry>();
   let cacheTris = 0;
   const loading = new Set<number>();
-  const everLoaded = new Set<string>();
   const failed = new Set<string>();
   let queue: number[] = [];
   const shown = new Map<number, Shown>();
   let want = new Set<number>();
   const distOf = new Float32Array(N);
 
-  function buildEntry(root: THREE.Object3D, kind: Kind): Entry {
+  /* ---------- far LOD (public/model-line/lod, ~10% tris): one InstancedMesh per GLB, all loaded after first paint ---------- */
+  // per unit: real detail (near, budget) > far LOD (loaded, not dimmed) > proxy box (not loaded yet / dimmed by the filter)
+  const FILES = [...new Set(MACHINES.map((m) => m.file))];
+  const unitsOf = new Map<string, number[]>();
+  MACHINES.forEach((m, i) => {
+    const l = unitsOf.get(m.file);
+    if (l) l.push(i);
+    else unitsOf.set(m.file, [i]);
+  });
+  const farMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })); // LOD files carry no normals: true flat faces
+  const farMesh = new Map<string, THREE.InstancedMesh>();
+  const farSlot = new Int32Array(N).fill(-1);
+  const farFailed = new Set<string>();
+  const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+  let farQueue: string[] = [];
+  let farStarted = false;
+  let farKick = false;
+  let farLoading = 0;
+  function sync(i: number) {
+    const detail = shown.has(i);
+    const fm = farMesh.get(MACHINES[i].file);
+    const far = !detail && !!fm && !dimmed(i);
+    if (fm) {
+      fm.setMatrixAt(farSlot[i], far ? xf[i] : ZERO);
+      fm.instanceMatrix.needsUpdate = true;
+    }
+    writeProxy(i, detail || far);
+  }
+  function pumpFar() {
+    // detail models first: far LODs only use free slots (max 2 loads in flight in total)
+    while (farStarted && !disposed && loading.size + farLoading < 2 && queue.length === 0 && farQueue.length) {
+      const f = farQueue.shift()!;
+      farLoading++;
+      loader
+        .loadAsync("/model-line/lod/" + encodeURIComponent(f))
+        .then((gltf) =>
+          later(() => {
+            // LOD file = ONE baked primitive (world positions + vertex colours, model-line-lod.mjs): no main-thread bake
+            let g: THREE.BufferGeometry | undefined;
+            try {
+              if (disposed) return;
+              gltf.scene.traverse((o) => {
+                if (!g && (o as THREE.Mesh).isMesh) g = (o as THREE.Mesh).geometry;
+              });
+              if (!g) throw new Error("empty LOD");
+              const units = unitsOf.get(f)!;
+              const m = new THREE.InstancedMesh(g, farMat, units.length);
+              m.matrixAutoUpdate = false;
+              units.forEach((i, k) => {
+                farSlot[i] = k;
+                m.setMatrixAt(k, xf[i]);
+              });
+              m.computeBoundingSphere(); // from every instance, before some are hidden
+              farMesh.set(f, m);
+              for (const i of units) sync(i);
+              scene.add(m);
+            } catch {
+              farFailed.add(f);
+            } finally {
+              disposeGltf(gltf.scene, farMesh.get(f)?.geometry);
+              if (!disposed) {
+                emitProgress();
+                invalidate();
+              }
+            }
+          }),
+        )
+        .catch(() => {
+          farFailed.add(f);
+        })
+        .finally(() => {
+          farLoading--;
+          if (disposed) return;
+          emitProgress();
+          pumpFar();
+          invalidate();
+        });
+    }
+  }
+  function startFar() {
+    if (farStarted || disposed) return;
+    farStarted = true;
+    const tg = controls.target;
+    const d = (f: string) => Math.min(...unitsOf.get(f)!.map((i) => Math.hypot(wc[i].x - tg.x, wc[i].z - tg.z)));
+    farQueue = FILES.map((f) => [f, d(f)] as const)
+      .sort((a, b) => a[1] - b[1])
+      .map((x) => x[0]);
+    loadShell();
+    pumpFar();
+  }
+
+  function buildEntry(root: THREE.Object3D, kind: Kind, drop?: string[]): Entry {
     root.updateMatrixWorld(true);
     const buckets: Record<"st" | "mv" | "lt" | "gl", THREE.BufferGeometry[]> = { st: [], mv: [], lt: [], gl: [] };
     const baseBox = new THREE.Box3();
@@ -334,6 +548,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       if (!mesh.isMesh) return;
       const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
       const src = mesh.geometry;
+      if (drop && tokensOf(mesh.name || mesh.parent?.name || "").some((t) => drop.includes(t))) return; // fixes.json dropNodes
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", src.attributes.position.clone());
       if (src.attributes.normal) g.setAttribute("normal", src.attributes.normal.clone());
@@ -350,6 +565,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         }
       }
       if (!g.attributes.normal) g.computeVertexNormals();
+      else fixWinding(g); // faces wound against their normals (double-sided in Blender) would be culled = "no back"
       // node name sits on the mesh or (multi-primitive) on its parent group
       const toks = tokensOf(mesh.name || mesh.parent?.name || "").concat(tokensOf(mesh.parent?.name || ""));
       const isLight = toks.some((t) => LIGHT.test(t));
@@ -397,53 +613,88 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     return { ...merged, pivot, tris, kind: merged.mv ? kind : null, used: 0 };
   }
+  // re-wind every triangle whose geometric normal points against its vertex normals (same rule as model-line-lod.mjs)
+  function fixWinding(g: THREE.BufferGeometry) {
+    const p = g.attributes.position.array as ArrayLike<number>;
+    const n = g.attributes.normal.array as ArrayLike<number>;
+    const ix = g.index!;
+    for (let k = 0; k < ix.count; k += 3) {
+      const a = ix.getX(k) * 3;
+      const b = ix.getX(k + 1) * 3;
+      const c = ix.getX(k + 2) * 3;
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+      const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      const d = (uy * vz - uz * vy) * (n[a] + n[b] + n[c]) + (uz * vx - ux * vz) * (n[a + 1] + n[b + 1] + n[c + 1]) + (ux * vy - uy * vx) * (n[a + 2] + n[b + 2] + n[c + 2]);
+      if (d < 0) {
+        const t = ix.getX(k + 1);
+        ix.setX(k + 1, ix.getX(k + 2));
+        ix.setX(k + 2, t);
+      }
+    }
+  }
   function disposeEntry(e: Entry) {
     e.st?.dispose();
     e.mv?.dispose();
     e.lt?.dispose();
     e.gl?.dispose();
   }
-  function disposeGltf(root: THREE.Object3D) {
+  function disposeGltf(root: THREE.Object3D, keepGeo?: THREE.BufferGeometry) {
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
-      mesh.geometry.dispose();
+      if (mesh.geometry !== keepGeo && !shellGeos.includes(mesh.geometry)) mesh.geometry.dispose();
       (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => m.dispose());
     });
   }
   function emitProgress() {
-    emit("progress", { loaded: everLoaded.size, total: N, busy: loading.size > 0 || queue.length > 0, failed: failed.size });
+    // counter = far LODs (every GLB once); busy also while near detail models load
+    const farBusy = !farStarted || farLoading > 0 || farQueue.length > 0 || jobs.length > 0;
+    emit("progress", { loaded: farMesh.size, total: FILES.length, busy: farBusy || inflight.size > 0 || queue.length > 0, failed: failed.size + farFailed.size });
   }
   function pump() {
     while (loading.size < 2 && queue.length) {
       const i = queue.shift()!;
       const f = MACHINES[i].file;
-      if (!want.has(i) || cache.has(f) || failed.has(f) || loading.has(i)) continue; // stale: camera moved away
+      if (!want.has(i) || cache.has(f) || failed.has(f) || inflight.has(f)) continue; // stale: camera moved away / same GLB on its way
       loading.add(i);
+      inflight.add(f);
       const kind = KIND_OF_CAT[MACHINES[i].cat] ?? null;
+      const done = () => {
+        inflight.delete(f);
+        if (disposed) return;
+        lodDirty = true;
+        if (sel === i) emitSelect();
+        emitProgress();
+        invalidate();
+      };
       loader
         .loadAsync("/model-line/" + encodeURIComponent(f))
-        .then((gltf) => {
-          if (disposed) return disposeGltf(gltf.scene);
-          const e = buildEntry(gltf.scene, kind);
-          disposeGltf(gltf.scene);
-          cache.set(f, e);
-          cacheTris += e.tris;
-          everLoaded.add(f);
-        })
+        .then((gltf) =>
+          // bake (clone, transform, merge) in an idle work slice, not in the load callback
+          later(() => {
+            try {
+              if (disposed) return;
+              const e = buildEntry(gltf.scene, kind, DROP[f]);
+              cache.set(f, e);
+              cacheTris += e.tris;
+            } catch {
+              failed.add(f);
+            } finally {
+              disposeGltf(gltf.scene);
+              done();
+            }
+          }),
+        )
         .catch(() => {
           failed.add(f);
+          done();
         })
         .finally(() => {
           loading.delete(i);
-          if (disposed) return;
-          lodDirty = true;
-          if (sel === i) emitSelect();
-          emitProgress();
-          pump();
-          invalidate();
+          if (!disposed) pump();
         });
     }
+    pumpFar();
     emitProgress();
   }
   // free GPU/CPU memory of models far behind us (LRU) once the cache is 2x the budget
@@ -480,14 +731,14 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     scene.add(group);
     shown.set(i, { group, mover, rest: e.pivot.clone() });
-    writeProxy(i, true);
+    sync(i);
   }
   function hide(i: number) {
     const s = shown.get(i);
     if (!s) return;
     scene.remove(s.group);
     shown.delete(i);
-    writeProxy(i, false);
+    sync(i);
   }
 
   /* ---------- quality ---------- */
@@ -497,6 +748,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const level = (): Level => (quality === "AUTO" ? autoLevel : quality);
   function applyQuality() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q[level()].dpr));
+    applyShellVis();
     resize();
     lodDirty = true;
     emit("quality", qLabel());
@@ -546,10 +798,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     queue.sort((a, b) => distOf[a] - distOf[b]);
     evict();
     pump();
-    for (const lb of labels) {
-      const d = Math.hypot(cp.x - lb.x, cp.z - lb.z);
-      lb.sprite.material.opacity = clamp((d - 40) / 20, 0, 1);
-      lb.sprite.visible = lb.sprite.material.opacity > 0.01;
+    const tn = cp.distanceTo(tg) < 60; // column tags (47k tris of tiny text) only when close
+    if (tn !== tagsNear) {
+      tagsNear = tn;
+      applyShellVis();
     }
   }
 
@@ -568,14 +820,40 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let vh = 1;
   let insetR = 0;
   let insetB = 0;
-  const hfovTan = () => Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * (vw / vh);
-  const vfovTan = () => Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-  const fitDist = (w: number, d: number) => Math.max(w / 2 / hfovTan(), (d * Math.sin(EL)) / 2 / vfovTan()) * 1.12;
+  const TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+  // visible part of the canvas (the info panel covers the right / bottom edge)
+  const fx = () => Math.max(0.35, (vw - insetR) / vw);
+  const fy = () => Math.max(0.35, (vh - insetB) / vh);
+  // distance that fits a w x d floor rectangle seen from azimuth-aligned pitch el (w across the screen)
+  const fitDist = (w: number, d: number, el = EL) => Math.max(w / 2 / (TAN * (vw / vh) * fx()), (d * Math.sin(el)) / 2 / (TAN * fy())) * 1.12;
+  // distance that fits a sphere of radius r in the visible part, from any angle
+  const fitSphere = (r: number) => {
+    const t = Math.min(TAN * fy(), TAN * (vw / vh) * fx());
+    return r * Math.sqrt(1 + 1 / (t * t)) * 1.5; // ~65% of the visible height: whole machine + its surroundings
+  };
   const azimuth = () => Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
-  function flyTo(target: THREE.Vector3, dist: number, az = azimuth(), dur = 0.9) {
-    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(EL), Math.sin(EL), Math.cos(az) * Math.cos(EL));
-    const p1 = target.clone().addScaledVector(dir, clamp(dist, controls.minDistance, controls.maxDistance));
-    fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1, t1: target.clone(), start: performance.now(), dur: (reduce ? 0.2 : dur) * 1000 };
+  const elevation = () => {
+    const dx = camera.position.x - controls.target.x;
+    const dz = camera.position.z - controls.target.z;
+    return Math.atan2(camera.position.y - controls.target.y, Math.hypot(dx, dz));
+  };
+  // fly in spherical coordinates around the target (distance eased in log space): no swing / dip on the way in
+  function flyTo(target: THREE.Vector3, dist: number, az = azimuth(), dur = 0.9, el = EL) {
+    const a0 = azimuth();
+    let da = az - a0;
+    da = Math.atan2(Math.sin(da), Math.cos(da)); // shortest turn
+    fly = {
+      t0: controls.target.clone(),
+      t1: target.clone(),
+      a0,
+      a1: a0 + da,
+      e0: elevation(),
+      e1: el,
+      d0: camera.position.distanceTo(controls.target),
+      d1: clamp(dist, controls.minDistance, controls.maxDistance),
+      start: performance.now(),
+      dur: (reduce ? 0.2 : dur) * 1000,
+    };
     invalidate();
   }
   const defaultView = () => {
@@ -600,10 +878,65 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function stepFly(now: number) {
     if (!fly) return false;
     const p = easeOutExpo(Math.max(0, (now - fly.start) / fly.dur)); // rAF time can be a hair before performance.now()
-    camera.position.lerpVectors(fly.p0, fly.p1, p);
     controls.target.lerpVectors(fly.t0, fly.t1, p);
+    const d = fly.d0 * Math.pow(fly.d1 / fly.d0, p);
+    const a = fly.a0 + (fly.a1 - fly.a0) * p;
+    const e = fly.e0 + (fly.e1 - fly.e0) * p;
+    camera.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(d).add(controls.target);
     if (p >= 1) fly = null;
     return true;
+  }
+  // panel inset = lens shift (setViewOffset), eased like the panel instead of jumping; orbit stays around the machine
+  let offX = 0;
+  let offY = 0;
+  let offAnim: { x0: number; y0: number; start: number } | null = null;
+  function applyOffset() {
+    if (offX || offY) camera.setViewOffset(vw, vh, offX, offY, vw, vh);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
+  function stepOffset(now: number) {
+    if (!offAnim) return false;
+    const p = easeOutExpo(Math.max(0, (now - offAnim.start) / (reduce ? 1 : 450)));
+    offX = offAnim.x0 + (insetR / 2 - offAnim.x0) * p;
+    offY = offAnim.y0 + (insetB / 2 - offAnim.y0) * p;
+    if (p >= 1) offAnim = null;
+    applyOffset();
+    return true;
+  }
+  // near / far follow the orbit distance: no clipping up close, depth precision far out
+  let nearD = 0;
+  function fitClip() {
+    const d = camera.position.distanceTo(controls.target);
+    if (Math.abs(d - nearD) < nearD * 0.15) return;
+    nearD = d;
+    camera.near = clamp(d * 0.02, 0.05, 4);
+    camera.far = Math.max(900, d * 6);
+    camera.updateProjectionMatrix();
+  }
+  // frame one machine: whole world bbox + margin in the visible part, fixed 40° pitch, keep the user's azimuth
+  const EL_M = (40 * Math.PI) / 180;
+  let framed = -1;
+  function frameMachine(i: number, dur = 0.7) {
+    framed = i;
+    flyTo(wc[i], frameDist(i), azimuth(), dur, EL_M);
+  }
+  const frameDist = (i: number) => clamp(fitSphere(Math.max(1.6, wsz[i].length() / 2)), controls.minDistance, controls.maxDistance);
+  // the visible area changed mid-flight (panel opened): move the END of the running fly and rebase its start so the
+  // pose at the current progress stays exactly where it is -> same timing and speed curve, no restart, no jump
+  function retargetFly(i: number) {
+    if (!fly) return;
+    const p = easeOutExpo(Math.max(0, (performance.now() - fly.start) / fly.dur));
+    if (p > 0.9) return frameMachine(i, 0.35);
+    const k = 1 / (1 - p);
+    const rebase = (now: number, to: number) => (now - to * p) * k; // start value s.t. lerp(start, to, p) = now
+    const lnNow = Math.log(fly.d0) + (Math.log(fly.d1) - Math.log(fly.d0)) * p;
+    const ln1 = Math.log(frameDist(i));
+    fly.d0 = Math.exp(rebase(lnNow, ln1));
+    fly.d1 = Math.exp(ln1);
+    fly.t0.lerp(fly.t1, p); // target now
+    fly.t0.multiplyScalar(k).addScaledVector(wc[i], -p * k);
+    fly.t1.copy(wc[i]);
   }
 
   /* ---------- selection / animation ---------- */
@@ -675,6 +1008,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const dt = now - lastT;
     lastT = now;
     let active = stepFly(now);
+    if (stepOffset(now)) active = true;
     if (controls.update()) active = true;
     controls.target.x = clamp(controls.target.x, PLANT.x0 - 20, PLANT.x1 + 20);
     controls.target.z = clamp(controls.target.z, PLANT.z0 - 30, PLANT.z1 + 10);
@@ -688,7 +1022,15 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       else active = true;
     }
     if (animate(now)) active = true;
+    fitClip();
     renderer.render(scene, camera);
+    if (placeLabels()) active = true;
+    if (!farKick) {
+      // far LODs + shell after the first frame is on screen, in idle time
+      farKick = true;
+      if (window.requestIdleCallback) window.requestIdleCallback(startFar, { timeout: 600 });
+      else setTimeout(startFar, 200);
+    }
     // AUTO: 20 slow frames (> 24 ms) while moving -> drop to LOW
     if (dt < 100 && quality === "AUTO" && autoLevel !== "LOW") {
       slow = dt > 24 ? slow + 1 : Math.max(0, slow - 1);
@@ -707,9 +1049,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     vh = Math.max(1, host.clientHeight);
     renderer.setSize(vw, vh, false);
     camera.aspect = vw / vh;
-    if (insetR || insetB) camera.setViewOffset(vw, vh, insetR / 2, insetB / 2, vw, vh);
-    else camera.clearViewOffset();
-    camera.updateProjectionMatrix();
+    applyOffset();
     const fogFar = Math.max(520, defaultView().dist * 1.6);
     (scene.fog as THREE.Fog).far = fogFar;
     controls.maxDistance = Math.max(460, defaultView().dist * 1.3);
@@ -784,10 +1124,20 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const onUp = (e: PointerEvent) => {
     const d = down;
     down = null;
+    const lb = labelDown;
+    labelDown = null;
     if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 5) return; // a drag = orbit, never select
+    if (lb) {
+      focusBay(lb.id); // factory or zone
+      if (lb.kind === 0) emit("bay", lb.id);
+      return;
+    }
     castFrom(e.clientX, e.clientY);
     const i = pickMachine();
-    if (i >= 0) return setSel(i);
+    if (i >= 0) {
+      setSel(i);
+      return frameMachine(i);
+    }
     const b = pickBay();
     if (b) {
       focusBay(b.id);
@@ -813,17 +1163,28 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     invalidate();
   };
   function focusBay(id: string | null) {
-    const b = id ? bayOf(id) : undefined;
+    // a factory (BAYS) or a zone (zones.ts): frame the rectangle from the default side (north up / portrait turned)
+    const b = id ? (bayOf(id) ?? zoneById(id)) : undefined;
     if (!b) return resetView();
-    flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, fitDist(b.x1 - b.x0, b.z1 - b.z0)));
+    framed = -1;
+    const portrait = vh > vw;
+    const w = b.x1 - b.x0;
+    const d = b.z1 - b.z0;
+    flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, portrait ? fitDist(d, w) : fitDist(w, d)), portrait ? Math.PI / 2 : Math.PI);
   }
 
   const onChange = () => invalidate();
   const onStart = () => {
     fly = null;
+    dragging = true;
+  };
+  const onEnd = () => {
+    dragging = false;
+    schedJobs();
   };
   controls.addEventListener("change", onChange);
   controls.addEventListener("start", onStart);
+  controls.addEventListener("end", onEnd);
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
@@ -869,8 +1230,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const i = idxOf.get(id);
       if (i === undefined) return;
       setSel(i);
-      const c = wc[i];
-      flyTo(new THREE.Vector3(c.x, Math.min(c.y, 2), c.z), Math.max(14, wsz[i].length() * 2.2), azimuth(), 0.6);
+      frameMachine(i);
     },
     select(id) {
       setSel(id ? (idxOf.get(id) ?? -1) : -1);
@@ -887,7 +1247,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     },
     setFilter(cats) {
       filter = new Set(cats);
-      for (let i = 0; i < N; i++) writeColor(i);
+      for (let i = 0; i < N; i++) {
+        writeColor(i);
+        sync(i);
+      }
       if (hover >= 0 && dimmed(hover)) onLeave();
       lodDirty = true;
       invalidate();
@@ -896,9 +1259,17 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       if (right === insetR && bottom === insetB) return;
       insetR = right;
       insetB = bottom;
-      resize();
+      offAnim = { x0: offX, y0: offY, start: performance.now() };
+      // panel opened right after a click: re-aim the running fly for the new visible area
+      if (fly && framed === sel && sel >= 0) retargetFly(sel);
+      invalidate();
     },
     resetView: () => resetView(),
+    setWalls(on) {
+      wallsOn = on;
+      applyShellVis();
+      invalidate();
+    },
     on(ev, fn) {
       let set = listeners.get(ev);
       if (!set) listeners.set(ev, (set = new Set()));
@@ -925,11 +1296,24 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       canvas.removeEventListener("webglcontextrestored", onRestored);
       controls.removeEventListener("change", onChange);
       controls.removeEventListener("start", onStart);
+      controls.removeEventListener("end", onEnd);
+      layer.removeEventListener("pointerdown", onLabelDown);
+      document.fonts?.removeEventListener?.("loadingdone", measureLabels);
+      if (jobT) {
+        if (window.cancelIdleCallback) window.cancelIdleCallback(jobT);
+        else clearTimeout(jobT);
+      }
+      for (const j of jobs.splice(0)) j(); // disposed = true: each job only frees its loaded GLB
       controls.dispose();
       draco.dispose();
       for (const e of cache.values()) disposeEntry(e);
       cache.clear();
-      slabMesh.dispose();
+      for (const g of shellGeos) g.dispose();
+      for (const m of farMesh.values()) {
+        m.geometry.dispose();
+        m.dispose();
+      }
+      layer.remove();
       proxy.dispose();
       shadow.dispose();
       for (const t of trash) t.dispose();

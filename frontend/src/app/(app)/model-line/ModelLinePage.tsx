@@ -5,7 +5,10 @@ import { SearchBox } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { BAYS, MACHINES, type Machine } from "./catalog";
 import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type Progress, type Quality, type SelectInfo, type Status } from "./engine";
-import s from "./ModelLine.module.css";
+// next.config turbopack rule "*.css" (tailwind loader, as "*.css") also catches *.module.css -> no hashed class map, the
+// rules come out global. So the HUD uses the plain "mln-*" names (all prefixed, no clash). Was s["mln-*"] = undefined.
+import "./ModelLine.module.css";
+import { ZONES, zoneAt, type Zone } from "./zones";
 
 // 🏭 MODEL LINE INTERACTIVE (PREVIEW): ผังโรงงาน 3D · กดอาคาร = กล้องบินเข้า · กดเครื่องจักร = ข้อมูล + จำลองการทำงาน
 //   ตัววาด 3D (engine.ts) สร้างครั้งเดียว · HUD React อยู่นอก canvas · state ของ React ไม่สร้าง engine ใหม่
@@ -43,6 +46,7 @@ const I_RESET = "M3 12a9 9 0 1 0 3-6.7M3 4v5h5";
 const I_PLAY = "M7 5l12 7-12 7z";
 const I_PAUSE = "M8 5v14M16 5v14";
 const I_X = "M6 6l12 12M18 6 6 18";
+const I_WALL = "M3 21V7l9-4 9 4v14M3 12h18M9 21v-9M15 21v-9";
 const I_LAYERS = "M12 3 2 8l10 5 10-5zM2 16l10 5 10-5M2 12l10 5 10-5";
 
 const hud = "rounded-xl border border-line/60 bg-white/[0.92] shadow-sm";
@@ -69,7 +73,8 @@ export default function ModelLinePage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [quality, setQuality] = useState<Quality>("AUTO");
   const [qLabel, setQLabel] = useState("AUTO");
-  const [prog, setProg] = useState<Progress>({ loaded: 0, total: MACHINES.length, busy: false, failed: 0 });
+  const [prog, setProg] = useState<Progress>({ loaded: 0, total: new Set(MACHINES.map((m) => m.file)).size, busy: true, failed: 0 });
+  const [walls, setWalls] = useState(true);
   const [playAll, setPlayAll] = useState(false);
   const [playOne, setPlayOne] = useState<string[]>([]);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -85,6 +90,7 @@ export default function ModelLinePage() {
       return () => clearTimeout(t);
     }
     engRef.current = eng;
+    eng.setWalls(walls); // a new engine (ลองใหม่ / remount) starts with walls on: match the chip
     const off = [
       eng.on("select", (info) => {
         setSel(info);
@@ -160,6 +166,23 @@ export default function ModelLinePage() {
     }).slice(0, 8);
   }, [q]);
 
+  const zoneHits = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    return ZONES.filter((z) => words.every((w) => `${z.name} ${z.factory} zone`.toLowerCase().includes(w))).slice(0, 4);
+  }, [q]);
+  const pickZone = (z: Zone) => {
+    setSearchOpen(false);
+    setQ("");
+    setBay(null);
+    engRef.current?.focusBay(z.id);
+    setSay(`เลื่อนกล้องไปโซน ${z.name} · ${bayOf(z.factory)?.name ?? z.factory}`);
+  };
+  const toggleWalls = () => {
+    engRef.current?.setWalls(!walls);
+    setWalls(!walls);
+    setSay(walls ? "ซ่อนผนังอาคาร" : "แสดงผนังอาคาร");
+  };
   const pickMachine = (m: Machine) => {
     setSearchOpen(false);
     setQ("");
@@ -212,7 +235,7 @@ export default function ModelLinePage() {
         const on = filter.includes(cat);
         const dim = filter.length > 0 && !on;
         return (
-          <button key={cat} type="button" onClick={() => toggleCat(cat)} aria-pressed={on} className={cx(s["mln-chip"], "flex h-6 min-w-0 items-center gap-1.5 rounded-md px-1 text-left text-[11px] uppercase text-ink hover:bg-surface-2", on ? "font-extrabold" : "font-semibold", dim && "opacity-45")}>
+          <button key={cat} type="button" onClick={() => toggleCat(cat)} aria-pressed={on} className={cx("mln-chip", "flex h-6 min-w-0 items-center gap-1.5 rounded-md px-1 text-left text-[11px] uppercase text-ink hover:bg-surface-2", on ? "font-extrabold" : "font-semibold", dim && "opacity-45")}>
             <i className="size-3 shrink-0 rounded-sm" style={{ background: CAT_COLOR[cat], boxShadow: on ? `0 0 0 2px #fff, 0 0 0 3.5px ${CAT_COLOR[cat]}` : undefined }} />
             <span className="min-w-0 flex-1 truncate">{cat}</span>
             <span className="tabular-nums text-ink-soft">{n}</span>
@@ -246,32 +269,33 @@ export default function ModelLinePage() {
           <Icon d={I_X} />
         </button>
       </div>
-      <div key={pm.id} className={cx(s["mln-fade"], "grid gap-3 px-4 pb-4 pt-3")}>
+      <div key={pm.id} className={cx("mln-fade", "grid gap-3 px-4 pb-4 pt-3")}>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
           {(
             [
-              ["CODE", pm.id],
+              ["CODE", pm.name.endsWith("(ไม่มีรหัส)") ? "—" : pm.id], // no code: name is built from the Blender object name, the raw name stays under the title
               // placeholder = plain box from the Blender file, the real model is not made yet
-              ["MODEL", pm.placeholder ? `${pm.model} · ยังไม่มีโมเดลจริง` : pm.model],
+              ["MODEL", pm.placeholder ? "— · ยังไม่มีโมเดลจริง" : pm.model],
               ["CATEGORY", pm.cat + (pm.ton ? ` · ${pm.ton} T` : "")],
               ["FACTORY", bayOf(pm.bay)?.name ?? pm.bay],
+              ["ZONE", zoneAt(pm.x, pm.z)?.name ?? "—"],
               ["SIZE W × D × H", `${pm.w.toFixed(2)} × ${pm.d.toFixed(2)} × ${pm.h.toFixed(2)} m`],
               ["TRIANGLES", pm.tris.toLocaleString("en-US")],
             ] as const
           ).map(([k, v], i) => (
             <div key={k} className="contents">
-              <dt className={cx(s["mln-row"], "text-[11px] font-extrabold uppercase tracking-wide text-ink-soft")} style={{ ["--i" as string]: i }}>
+              <dt className={cx("mln-row", "text-[11px] font-extrabold uppercase tracking-wide text-ink-soft")} style={{ ["--i" as string]: i }}>
                 {k}
               </dt>
-              <dd className={cx(s["mln-row"], "break-words font-bold tabular-nums text-ink")} style={{ ["--i" as string]: i }}>
+              <dd className={cx("mln-row", "break-words font-bold tabular-nums text-ink")} style={{ ["--i" as string]: i }}>
                 {v}
               </dd>
             </div>
           ))}
-          <dt className={cx(s["mln-row"], "text-[11px] font-extrabold uppercase tracking-wide text-ink-soft")} style={{ ["--i" as string]: 5 }}>
+          <dt className={cx("mln-row", "text-[11px] font-extrabold uppercase tracking-wide text-ink-soft")} style={{ ["--i" as string]: 7 }}>
             STATUS
           </dt>
-          <dd className={s["mln-row"]} style={{ ["--i" as string]: 5 }}>
+          <dd className={"mln-row"} style={{ ["--i" as string]: 7 }}>
             {(() => {
               const st = statusOf(pm.id);
               const lk = STATUS_LOOK[st];
@@ -284,7 +308,7 @@ export default function ModelLinePage() {
             })()}
           </dd>
         </dl>
-        <p className={cx(s["mln-row"], "text-[11px] font-semibold text-ink-soft")} style={{ ["--i" as string]: 6 }}>
+        <p className={cx("mln-row", "text-[11px] font-semibold text-ink-soft")} style={{ ["--i" as string]: 8 }}>
           จำลองสถานะ (ยังไม่เชื่อมข้อมูลจริง)
         </p>
         {(() => {
@@ -296,8 +320,8 @@ export default function ModelLinePage() {
               disabled={none}
               aria-pressed={playing}
               onClick={() => togglePlayOne(pm.id)}
-              className={cx(s["mln-row"], "btn h-11 w-full", none ? "bg-[#9aa0a6]" : "bg-accent")}
-              style={{ ["--i" as string]: 7 }}
+              className={cx("mln-row", "btn h-11 w-full", none ? "bg-[#9aa0a6]" : "bg-accent")}
+              style={{ ["--i" as string]: 9 }}
             >
               {none ? (
                 "ไม่มีชิ้นส่วนเคลื่อนไหว"
@@ -314,11 +338,11 @@ export default function ModelLinePage() {
           const same = MACHINES.filter((m) => m.bay === pm.bay && m.id !== pm.id).slice(0, 6);
           if (!same.length) return null;
           return (
-            <div className={s["mln-row"]} style={{ ["--i" as string]: 8 }}>
+            <div className={"mln-row"} style={{ ["--i" as string]: 10 }}>
               <p className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">MACHINES IN BAY</p>
               <div className="flex flex-wrap gap-1.5">
                 {same.map((m) => (
-                  <button key={m.id} type="button" onClick={() => engRef.current?.focusMachine(m.id)} className={cx(s["mln-chip"], "flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-bold text-ink hover:bg-surface-2")}>
+                  <button key={m.id} type="button" onClick={() => engRef.current?.focusMachine(m.id)} className={cx("mln-chip", "flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-bold text-ink hover:bg-surface-2")}>
                     <i className="size-2 shrink-0 rounded-sm" style={{ background: CAT_COLOR[m.cat] }} />
                     <span className="truncate">{m.name}</span>
                   </button>
@@ -362,7 +386,7 @@ export default function ModelLinePage() {
       )}
 
       {/* hover tooltip: moved by transform from the engine event, no re-render per move */}
-      <div ref={tipRef} className={cx(s["mln-tip"], hm && s["is-on"], "pointer-events-none absolute left-0 top-0 z-10 whitespace-nowrap rounded-md border border-line/60 bg-white px-2 py-1 text-xs font-bold text-ink shadow-sm will-change-transform")} aria-hidden>
+      <div ref={tipRef} className={cx("mln-tip", hm && "is-on", "pointer-events-none absolute left-0 top-0 z-10 whitespace-nowrap rounded-md border border-line/60 bg-white px-2 py-1 text-xs font-bold text-ink shadow-sm will-change-transform")} aria-hidden>
         {hm && (
           <>
             {hm.name} <span className="font-semibold text-ink-soft">· {hm.cat}</span>
@@ -381,11 +405,11 @@ export default function ModelLinePage() {
               </span>
             </h1>
           )}
-          <div className={cx("ms relative", searchOpen && results.length + (q.trim() ? 1 : 0) > 0 && "is-open", phone ? "w-full" : "w-[280px]")}>
+          <div className={cx("ms relative", searchOpen && q.trim() && "is-open", phone ? "w-full" : "w-[280px]")}>
             <div
               onFocus={() => setSearchOpen(true)}
               onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setSearchOpen(false)}
-              onKeyDown={(e) => e.key === "Enter" && results[0] && pickMachine(results[0])}
+              onKeyDown={(e) => e.key === "Enter" && (results[0] ? pickMachine(results[0]) : zoneHits[0] && pickZone(zoneHits[0]))}
             >
               <SearchBox
                 value={q}
@@ -393,15 +417,24 @@ export default function ModelLinePage() {
                   setQ(v);
                   setSearchOpen(true);
                 }}
-                placeholder="ค้นหาชื่อเครื่องจักร…"
+                placeholder="ค้นหาเครื่องจักร / โซน…"
                 className="shadow-sm"
               />
             </div>
             <ul className="ms-menu is-long" style={{ left: 0, right: "auto", width: "100%" }} role="listbox" aria-label="ผลการค้นหา">
-              {q.trim() && results.length === 0 && <li className="px-3 py-2 text-sm font-semibold text-ink-soft">ไม่พบเครื่องจักรชื่อนี้</li>}
+              {q.trim() && results.length + zoneHits.length === 0 && <li className="px-3 py-2 text-sm font-semibold text-ink-soft">ไม่พบเครื่องจักรหรือโซนชื่อนี้</li>}
+              {zoneHits.map((z, i) => (
+                <li key={z.id}>
+                  <button type="button" className="ms-item" style={{ ["--i" as string]: i }} onMouseDown={(e) => e.preventDefault()} onClick={() => pickZone(z)}>
+                    <span className="shrink-0 rounded bg-ink px-1.5 text-[10px] font-extrabold text-white">ZONE</span>
+                    <span className="min-w-0 flex-1 truncate">{z.name}</span>
+                    <span className="shrink-0 text-[11px] font-semibold opacity-70">{bayOf(z.factory)?.name ?? z.factory}</span>
+                  </button>
+                </li>
+              ))}
               {results.map((m, i) => (
                 <li key={m.id}>
-                  <button type="button" className="ms-item" style={{ ["--i" as string]: i }} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMachine(m)}>
+                  <button type="button" className="ms-item" style={{ ["--i" as string]: i + zoneHits.length }} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMachine(m)}>
                     <span className="ms-dot" style={{ ["--c" as string]: CAT_COLOR[m.cat] }} />
                     <span className="min-w-0 flex-1 truncate">{m.name}</span>
                     <span className="shrink-0 text-[11px] font-semibold opacity-70">{bayOf(m.bay)?.name ?? m.bay}</span>
@@ -411,11 +444,11 @@ export default function ModelLinePage() {
             </ul>
           </div>
         </div>
-        <div className={cx(s["mln-scroll"], "pointer-events-auto -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1", phone && "pr-12")} role="toolbar" aria-label="เลือกอาคาร">
+        <div className={cx("mln-scroll", "pointer-events-auto -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1", phone && "pr-12")} role="toolbar" aria-label="เลือกอาคาร">
           {[{ id: null as string | null, name: "ALL" }, ...BAYS.map((b) => ({ id: b.id as string | null, name: b.name }))].map((b) => {
             const on = bay === b.id;
             return (
-              <button key={b.name} type="button" onClick={() => goBay(b.id)} aria-pressed={on} className={cx(s["mln-chip"], chipCls, on ? "border-accent bg-accent text-white" : "border-line bg-white/[0.92] text-ink hover:bg-surface-2")}>
+              <button key={b.name} type="button" onClick={() => goBay(b.id)} aria-pressed={on} className={cx("mln-chip", chipCls, on ? "border-accent bg-accent text-white" : "border-line bg-white/[0.92] text-ink hover:bg-surface-2")}>
                 {b.name}
               </button>
             );
@@ -429,13 +462,17 @@ export default function ModelLinePage() {
           <Icon d={I_RESET} />
           {!phone && "RESET VIEW"}
         </button>
+        <button type="button" onClick={toggleWalls} aria-pressed={walls} title={walls ? "ซ่อนผนังเพื่อมองเข้าไปในอาคาร" : "แสดงผนังอาคาร"} aria-label="WALLS" className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", walls ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone ? "size-10 justify-center" : "h-10 px-3")}>
+          <Icon d={I_WALL} />
+          {!phone && "WALLS"}
+        </button>
         <button type="button" onClick={togglePlayAll} aria-pressed={playAll} title="จำลองการทำงานของเครื่องจักรที่อยู่ใกล้" aria-label={playAll ? "PAUSE OPERATION" : "PLAY OPERATION"} className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", playAll ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone ? "size-10 justify-center" : "h-10 px-3")}>
           <Icon d={playAll ? I_PAUSE : I_PLAY} />
           {!phone && (playAll ? "PAUSE" : "PLAY")}
         </button>
         <div role="radiogroup" aria-label="QUALITY" title={`คุณภาพภาพ (AUTO ปรับเอง) · ตอนนี้ ${qLabel}`} className={cx(hud, "pointer-events-auto flex items-center gap-0.5 p-1", phone && "flex-col")}>
           {(["AUTO", "HIGH", "LOW"] as const).map((v) => (
-            <button key={v} type="button" role="radio" aria-checked={quality === v} onClick={() => setQ2(v)} className={cx(s["mln-chip"], "h-7 rounded-lg px-2 text-[11px] font-extrabold uppercase", quality === v ? "bg-accent text-white" : "text-ink-soft hover:bg-surface-2")}>
+            <button key={v} type="button" role="radio" aria-checked={quality === v} onClick={() => setQ2(v)} className={cx("mln-chip", "h-7 rounded-lg px-2 text-[11px] font-extrabold uppercase", quality === v ? "bg-accent text-white" : "text-ink-soft hover:bg-surface-2")}>
               {phone ? v[0] : v === "AUTO" && quality === "AUTO" ? qLabel : v}
             </button>
           ))}
@@ -444,11 +481,11 @@ export default function ModelLinePage() {
 
       {/* LEGEND: desktop card · tablet button + pop card · phone chip row */}
       {phone ? (
-        <div className={cx(s["mln-scroll"], "absolute inset-x-2 bottom-2 z-10 flex gap-1.5 overflow-x-auto pb-1")} role="toolbar" aria-label="หมวดเครื่องจักร">
+        <div className={cx("mln-scroll", "absolute inset-x-2 bottom-2 z-10 flex gap-1.5 overflow-x-auto pb-1")} role="toolbar" aria-label="หมวดเครื่องจักร">
           {CATS.map(({ cat }) => {
             const on = filter.includes(cat);
             return (
-              <button key={cat} type="button" onClick={() => toggleCat(cat)} aria-pressed={on} className={cx(s["mln-chip"], chipCls, "flex items-center gap-1.5", on ? "border-accent bg-white text-ink" : "border-line bg-white/[0.92] text-ink", filter.length > 0 && !on && "opacity-45")}>
+              <button key={cat} type="button" onClick={() => toggleCat(cat)} aria-pressed={on} className={cx("mln-chip", chipCls, "flex items-center gap-1.5", on ? "border-accent bg-white text-ink" : "border-line bg-white/[0.92] text-ink", filter.length > 0 && !on && "opacity-45")}>
                 <i className="size-3 rounded-sm" style={{ background: CAT_COLOR[cat] }} />
                 {cat}
               </button>
@@ -457,7 +494,7 @@ export default function ModelLinePage() {
         </div>
       ) : tablet ? (
         <div className="absolute bottom-3 left-3 z-10">
-          <div className={cx(s["mln-pop"], legendOpen && s["is-open"], hud, "absolute bottom-12 left-0 w-[232px] p-2.5")} aria-hidden={!legendOpen} inert={!legendOpen}>
+          <div className={cx("mln-pop", legendOpen && "is-open", hud, "absolute bottom-12 left-0 w-[232px] p-2.5")} aria-hidden={!legendOpen} inert={!legendOpen}>
             {legendHead}
             {legendList}
           </div>
@@ -477,13 +514,13 @@ export default function ModelLinePage() {
       {!phone && !tablet && !open && <p className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-lg bg-white/[0.85] px-2.5 py-1 text-[11px] font-semibold text-ink-soft">ลากเพื่อหมุน · ล้อเมาส์ซูม · คลิกเพื่อเลือก</p>}
 
       {/* LOADING line (never blocks) */}
-      <div className={cx(s["mln-load"], prog.busy && s["is-on"], "pointer-events-none absolute left-1/2 z-10 -translate-x-1/2", phone ? "bottom-14" : "bottom-3")} aria-hidden>
+      <div className={cx("mln-load", prog.busy && "is-on", "pointer-events-none absolute left-1/2 z-10 -translate-x-1/2", phone ? "bottom-14" : "bottom-3")} aria-hidden>
         <div className={cx(hud, "w-[220px] overflow-hidden px-3 pb-1.5 pt-1")}>
           <p className="text-center text-[11px] font-extrabold uppercase tracking-wide tabular-nums text-ink-soft">
             LOADING MODELS {prog.loaded}/{prog.total}
           </p>
           <div className="mt-1 h-0.5 rounded-full bg-line">
-            <div className={cx(s["mln-bar"], "h-full rounded-full bg-accent")} style={{ transform: `scaleX(${done / prog.total})` }} />
+            <div className={cx("mln-bar", "h-full rounded-full bg-accent")} style={{ transform: `scaleX(${done / prog.total})` }} />
           </div>
         </div>
       </div>
@@ -492,17 +529,17 @@ export default function ModelLinePage() {
       {pm &&
         (phone ? (
           <section
-            className={cx(s["mln-sheet"], open && s["is-open"], "absolute inset-x-0 bottom-0 z-30 max-h-[46vh] overflow-y-auto rounded-t-2xl border-t border-line/60 bg-white shadow-[0_-12px_30px_-18px_rgb(20_20_40/0.45)]")}
+            className={cx("mln-sheet", open && "is-open", "absolute inset-x-0 bottom-0 z-30 max-h-[46vh] overflow-y-auto rounded-t-2xl border-t border-line/60 bg-white shadow-[0_-12px_30px_-18px_rgb(20_20_40/0.45)]")}
             aria-label="รายละเอียดเครื่องจักร"
             aria-hidden={!open}
             inert={!open}
           >
             <SheetGrab onClose={close} />
-            <div className={cx(open && s["is-open"])}>{panelBody}</div>
+            <div className={cx(open && "is-open")}>{panelBody}</div>
           </section>
         ) : (
           <section
-            className={cx(s["mln-panel"], open && s["is-open"], hud, "absolute bottom-3 right-3 top-16 z-30 overflow-y-auto bg-white", tablet ? "w-[300px]" : "w-[340px]")}
+            className={cx("mln-panel", open && "is-open", hud, "absolute bottom-3 right-3 top-16 z-30 overflow-y-auto bg-white", tablet ? "w-[300px]" : "w-[340px]")}
             aria-label="รายละเอียดเครื่องจักร"
             aria-hidden={!open}
             inert={!open}

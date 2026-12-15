@@ -16,10 +16,17 @@ const root = path.resolve(here, "..");
 const outDir = path.join(root, "public", "model-line");
 fs.mkdirSync(outDir, { recursive: true });
 const skip = new Set(data.meta.not_placed_on_purpose ?? []);
+// units left out of the page by machine code (their GLB copies stay in public/model-line until someone deletes them by hand)
+const EXCLUDE = new Map([
+  ["PM-1000-01", "not part of the line, per นนท์ 2026-12-15 (stands alone outside the north outer wall, z 9.9)"],
+  ["PM-1200-01", "not part of the line, per นนท์ 2026-12-15 (stands alone outside the north outer wall, z 9.9)"],
+]);
+const excluded = data.units.filter((u) => EXCLUDE.has(u.code));
+data.units = data.units.filter((u) => !EXCLUDE.has(u.code));
 
 // Category by GLB name / machine code (first match wins)
 const CATS = [
-  ["COMPRESSOR", /^(Airman|Atlas|Mitsui|Uzi|ExoAir)|^AC-440/i],
+  ["COMPRESSOR", /^(Airman|Atlas|Mitsui|Uzi|ExoAir)|^AC-440|^ADT-440/i], // ADT-440 = air dryer next to each compressor
   ["AMMONIA", /^Ammonia|AmmoniaBF|^AD-340/i],
   ["FURNACE", /Brazing|Yamaz|^BF-340/i],
   ["PAINT", /PaintBooth/],
@@ -35,7 +42,7 @@ const CATS = [
   ["GRINDER", /^(Okamoto|HouJye|Omind)|^GR-240/i],
   ["INSPECTION", /^(Mitutoyo|ProFace|Tsc)|^CM-240/i],
   ["SAW", /^(Excel|FongHo|SYTech)/i],
-  ["DRILL / TAP", /Drill|Auto|Tap|Tcr|^DL-440/i],
+  ["DRILL / TAP", /Drill|Auto|Tap|Tcr|^DL-440|^TP-\d/i],
   ["HAND TOOL", /^(Makita|Polisher)|^PL-340/i],
   ["STATION", /./],
 ].map(([cat, re]) => ({ cat, re }));
@@ -93,28 +100,67 @@ const glb = new Map();
 for (const u of data.units) {
   if (skip.has(u.glb) || glb.has(u.glb)) continue;
   if (!fs.existsSync(path.join(src, u.glb))) throw new Error("GLB missing: " + u.glb);
-  fs.copyFileSync(path.join(src, u.glb), path.join(outDir, u.glb));
+  const to = path.join(outDir, u.glb);
+  // same size = same file: skip the copy so model-line-lod.mjs (mtime check) does not rebuild every LOD
+  if (!fs.existsSync(to) || fs.statSync(to).size !== fs.statSync(path.join(src, u.glb)).size) fs.copyFileSync(path.join(src, u.glb), to);
   glb.set(u.glb, glbInfo(u.glb));
 }
 // old copies made by this generator for GLBs placements.json leaves out on purpose
 const removed = [...skip].filter((f) => fs.existsSync(path.join(outDir, f)));
 removed.forEach((f) => fs.unlinkSync(path.join(outDir, f)));
 
+// Per-unit fixes on top of the friend's placements.json (that file stays untouched, the next import keeps these).
+//   faceTowards: turn the unit about its footprint centre so its FRONT points at another unit (snapped to 90°).
+//   front = the GLB's local side that is the front ("+z" = local +Z) - decided from the model's own parts.
+const OVERRIDES = {
+  // KSRP200 die spotting press: "Back" panel at local z -1.5; operator console (Screen + buttons), name plates and the
+  // roll-out bed / rails are on local +Z -> front = +z
+  "SC-240-02": { faceTowards: "DI-240-05", front: "+z", note: "face DI-240-05, per นนท์ 2026-12-15" },
+};
+const FRONT = { "+z": 0, "+x": Math.PI / 2, "-z": Math.PI, "-x": -Math.PI / 2 }; // local front direction as a turn about Y
+for (const [code, o] of Object.entries(OVERRIDES)) {
+  const u = data.units.find((x) => x.code === code);
+  const t = data.units.find((x) => x.code === o.faceTowards);
+  if (!u || !t) throw new Error(`override ${code}: unit or target not found`);
+  const g = glb.get(u.glb);
+  const [bx0, , bz0, bx1, , bz1] = g.box;
+  const lc = [((bx0 + bx1) / 2) * u.scale[0], ((bz0 + bz1) / 2) * u.scale[2]]; // footprint centre, local (scaled)
+  const rot = (a, [x, z]) => [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)]; // same as foot()
+  const [ox, oz] = rot(u.rotationY, lc);
+  const cx = u.position[0] + ox;
+  const cz = u.position[2] + oz;
+  let a = Math.atan2(t.position[0] - cx, t.position[2] - cz) - FRONT[o.front ?? "+z"];
+  a = Math.round(a / (Math.PI / 2)) * (Math.PI / 2); // plant layout is orthogonal
+  const [nx, nz] = rot(a, lc);
+  console.log(`override ${code}: rotY ${u.rotationY.toFixed(3)} -> ${a.toFixed(3)} (${o.note})`);
+  u.rotationY = a;
+  u.position = [cx - nx, u.position[1], cz - nz];
+}
+// units without a code: readable name from the Blender object name ("Press_SHIMOMURA_F1" -> "SHIMOMURA PRESS (ไม่มีรหัส)");
+// the raw name stays the id (search, links)
+const KIND = { Press: "PRESS", Feed: "FEEDER", Guide: "STRIP GUIDE", RB: "ROBOT" };
+const pretty = (raw) => {
+  const t = raw.split("_").filter((x) => !/^F\d+$/.test(x));
+  const kind = KIND[t[0]];
+  return `${(kind ? t.slice(1) : t).join(" ").toUpperCase()}${kind ? " " + kind : ""} (ไม่มีรหัส)`;
+};
+
 const items = [];
 for (const u of data.units) {
   if (skip.has(u.glb)) continue;
   const g = glb.get(u.glb);
   const base = u.glb.replace(/\.glb$/i, "").replace(/^PH_/, "");
-  const name = u.code ?? u.name;
+  const id = u.code ?? u.name;
+  const name = u.code ?? pretty(u.name);
   const c = catOf(base);
   const [x0, y0, z0, x1, y1, z1] = g.box;
   const [sx, sy, sz] = u.scale.map(Math.abs);
   items.push({
-    id: name,
+    id,
     file: u.glb,
     name,
     model: u.glb.replace(/\.glb$/i, ""),
-    cat: c === "STATION" ? catOf(name) : c,
+    cat: c === "STATION" ? catOf(id) : c,
     ton: Number(name.match(/^PM-(\d{3,4})-/)?.[1] ?? base.match(/PM_(\d{3})_/)?.[1] ?? 0),
     factory: u.factory,
     bay: u.factory === "Office" ? "OFFICE" : (u.factory ?? "OTHER"),
@@ -166,7 +212,7 @@ const ext = (list, pad) => {
 // Units with no factory (bay OTHER) are scattered outside the buildings: no bay outline.
 const ids = [...new Set(items.map((i) => i.bay))].filter((b) => b !== "OTHER");
 const order = (b) => (b === "OFFICE" ? 1e9 : parseFloat(b.slice(1)));
-const BAYS = ids.sort((a, b) => order(a) - order(b)).map((id) => ({ id, name: id === "OFFICE" ? "OFFICE" : `FACTORY ${id.slice(1)}`, ...ext(items.filter((i) => i.bay === id), 2) }));
+const BAYS = ids.sort((a, b) => order(a) - order(b)).map((id) => ({ id, name: id === "OFFICE" ? "TOOL ROOM / OFFICE AREA" : `FACTORY ${id.slice(1)}`, ...ext(items.filter((i) => i.bay === id), 2) }));
 const PLANT = ext(items, 0);
 // self-check: ids unique, every bbox real, a 90° turn swaps the footprint axes
 if (new Set(items.map((i) => i.id)).size !== items.length) throw new Error("duplicate id");
@@ -191,6 +237,7 @@ fs.writeFileSync(path.join(root, "src", "app", "(app)", "model-line", "catalog.t
 const by = (k) => items.reduce((a, it) => ((a[it[k]] = (a[it[k]] ?? 0) + 1), a), {});
 console.log(items.length, "units ·", glb.size, "GLBs ·", items.filter((i) => i.placeholder).length, "placeholders ·", items.filter((i) => !i.factory || i.factory === "Office").length, "outside/office");
 console.log("bays", by("bay"));
+console.log("excluded by code:", excluded.map((u) => `${u.code} (${u.glb})`).join(", ") || "none");
 console.log("removed from public/model-line:", removed.length ? removed.join(", ") : "none");
 const extra = fs.readdirSync(outDir).filter((f) => f.toLowerCase().endsWith(".glb") && !glb.has(f));
 if (extra.length) console.log("NOT used but kept (not made by this generator?):", extra.join(", "));

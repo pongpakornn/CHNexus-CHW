@@ -1,0 +1,8 @@
+{
+  "_note": "Per-GLB geometry fixes read by engine.ts (detail models) and scripts/model-line-lod.mjs (far LODs). dropNodes: node-name tokens (after the model prefix) left out. Dark = flat black plate that fills the press window on one side only, so that side looked like a closed box while the other side shows slide / die; without it both sides show the window (per นนท์ 2026-12-15).",
+  "dropNodes": {
+    "Press_PM_500_01.glb": ["Dark"],
+    "Press_PM_800_01.glb": ["Dark"],
+    "Press_PM_800_02.glb": ["Dark"]
+  }
+}
