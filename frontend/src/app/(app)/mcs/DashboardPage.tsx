@@ -109,7 +109,7 @@ export default function DashboardPage() {
           <div className="w-28">
             <Select ariaLabel="MONTHS" value={String(months)} onChange={(v) => setMonths(Number(v))} options={Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} MONTHS` }))} />
           </div>
-          {st?.running && <span className="mr-pill" style={{ color: "#0369a1", background: "#e0f2fe" }}>กำลังดึงข้อมูล ERP…</span>}
+          {st?.running && <span className="mcr-pill" style={{ color: "#0369a1", background: "#e0f2fe" }}>กำลังดึงข้อมูล ERP…</span>}
           {admin && <ActionMenu caption={["ERP", "SYNC"]} actions={[{ key: "sync", title: syncing || st?.running ? "SYNCING..." : "SYNC ERP", detail: "ดึง PO / ราคา / ยอดคงเหลือจาก ERP (อ่านอย่างเดียว)", color: "#0284c7", icon: "import", busy: syncing || !!st?.running, disabled: syncing || !!st?.running, onClick: sync }]} />}
         </>
       }
@@ -193,7 +193,7 @@ export default function DashboardPage() {
                   <tbody>
                     {list.map((r) => (
                       <tr key={`${r.family}-${r.id}`} className="cursor-pointer" onClick={() => router.push(`/mcs/report/${r.family.toLowerCase()}?q=${encodeURIComponent(r.code)}`)}>
-                        <td data-l="STATUS"><span className="mr-pill" style={{ color: STATUS_TONE[r.status].c, background: STATUS_TONE[r.status].bg }}>{STATUS_TONE[r.status].l}</span></td>
+                        <td data-l="STATUS"><span className="mcr-pill" style={{ color: STATUS_TONE[r.status].c, background: STATUS_TONE[r.status].bg }}>{STATUS_TONE[r.status].l}</span></td>
                         <td data-l="FAMILY">{r.family}</td>
                         <td data-l="CODE" className="font-mono font-extrabold">{r.code}</td>
                         <td data-l="NAME" className="font-semibold">{r.name}</td>
