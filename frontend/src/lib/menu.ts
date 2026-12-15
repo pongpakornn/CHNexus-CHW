@@ -366,7 +366,22 @@ export const MFG: SystemDef = {
   ],
 };
 
-export const SYSTEMS: SystemDef[] = [CIMS, EDP, PP, CHEM, OEE, MCS, PC, LG, MFG, MASTER, ADMIN];
+// 🏭 MODEL LINE INTERACTIVE (PREVIEW): 3D digital twin of the plant line · no `can` = preview open to everyone (no SystemID yet)
+export const MODEL_LINE: SystemDef = {
+  key: "model-line",
+  label: "MODEL LINE INTERACTIVE",
+  name: "Model Line Interactive",
+  sub: "3D Digital Twin of the Production Line",
+  art: "/images/systems/model-line.webp",
+  title: "MODEL LINE • INTERACTIVE",
+  desc: "โมเดล 3 มิติของไลน์ผลิต: กดอาคารเพื่อซูม · กดเครื่องจักรเพื่อดูข้อมูลและการทำงาน (ตัวอย่าง)",
+  icon: "/icons/64engine_motorFF.png",
+  color: "#0f766e",
+  soon: true,
+  menu: [{ href: "/model-line", label: "Line View", title: "MODEL LINE • INTERACTIVE", icon: "/icons/64engine_motorFF.png" }],
+};
+
+export const SYSTEMS: SystemDef[] = [CIMS, EDP, PP, CHEM, OEE, MCS, PC, LG, MFG, MODEL_LINE, MASTER, ADMIN];
 
 // Sidebar นอกระบบ CIMS: เลือกระบบ · MASTER DATA (เมนูย่อย) · USER MANAGEMENT
 // USER MANAGEMENT ใต้ MASTER DATA (เห็นเฉพาะผู้มีสิทธิ์ userMgmt) + เข้าได้จาก SELECT SYSTEM เหมือนเดิม
@@ -404,7 +419,7 @@ export const systemOf = (path: string): SystemKey | null =>
 // หน้า (รวมเมนูย่อย) ที่ตรงกับ URL ปัจจุบัน - เมนูที่มี ?type= ต้องตรง query ด้วย
 export function findItem(path: string, search: string): MenuItem | undefined {
   const flat = (m: MenuItem): MenuItem[] => [...(m.children ?? []).flatMap(flat), m]; // เมนูย่อยก่อน = ตรงที่สุด
-  const all = [...CIMS_MENU, ...EDP_MENU, ...PP_MENU, ...CHEM_MENU, ...OEE_MENU, ...MCS_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
+  const all = [...CIMS_MENU, ...EDP_MENU, ...PP_MENU, ...CHEM_MENU, ...OEE_MENU, ...MCS_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...MODEL_LINE.menu, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
   const type = new URLSearchParams(search).get("type");
   // ตรงที่สุดก่อน: path ตรงเป๊ะ > path ยาวกว่า (เช่น /master/workdays/company ไม่ไปไฮไลต์ /master/workdays)
   let best: MenuItem | undefined;
