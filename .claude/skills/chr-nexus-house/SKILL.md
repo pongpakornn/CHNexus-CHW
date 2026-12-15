@@ -164,6 +164,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 ## 3D twins (Model Line, 2026-12-15)
 - 3D pages = plain three.js engine file (`model-line/engine.ts`) + React page shell; machines from GLB (Draco decoder in `public/draco`), placements from the source model's own data (placements.json from Blender), built into `catalog.ts` by a script (`scripts/model-line-catalog.mjs`), never hand-placed.
 - Smooth = far machines as one instanced block draw, real GLB only near the camera, render on demand (only while something moves), stop when hidden/idle. Model files are kept in git (นนท์ OK, 2026-12-15). New/preview systems get an "ON PLAN" launcher badge.
+- Ship per-machine GLB + build-time far LOD (meshoptimizer) + Draco building shell, never the friend's all-in-one GLB; heavy geometry work at build time, the browser only uploads in idle 4 ms slices. Hand fixes (rotation, dropped faces) live in an OVERRIDES / fixes.json table so a re-import keeps them.
+- Pitfall: this repo's turbopack `*.css` rule makes `*.module.css` global - use plain prefixed class names.
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
