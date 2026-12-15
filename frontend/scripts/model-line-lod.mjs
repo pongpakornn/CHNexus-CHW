@@ -160,21 +160,45 @@ function innerTri(pos, a, b, c, onFloor) {
   return onFloor(cx + (nx / h) * D, cz + (nz / h) * D) && onFloor(cx - (nx / h) * D, cz - (nz / h) * D);
 }
 
+// Some models (PM-800-01/02, PM-500-01 ...) have triangles wound against their own normals: the source materials are
+// double-sided so Blender hides it, our single-sided materials cull them = "no back". Re-wind every triangle whose
+// geometric normal points against its (averaged) vertex normals. Returns how many were flipped.
+function fixWinding(pos, nor, I) {
+  let n = 0;
+  for (let k = 0; k < I.length; k += 3) {
+    const [a, b, c] = [I[k] * 3, I[k + 1] * 3, I[k + 2] * 3];
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+    const d = fx * (nor[a] + nor[b] + nor[c]) + fy * (nor[a + 1] + nor[b + 1] + nor[c + 1]) + fz * (nor[a + 2] + nor[b + 2] + nor[c + 2]);
+    if (d < 0) {
+      [I[k + 1], I[k + 2]] = [I[k + 2], I[k + 1]];
+      n++;
+    }
+  }
+  return n;
+}
+const stats = { flipped: 0, tris: 0 };
+// per-GLB node drops shared with the engine (see the _note inside)
+const DROP = JSON.parse(fs.readFileSync(path.join(root, "src", "app", "(app)", "model-line", "fixes.json"), "utf8")).dropNodes;
+const flippedBy = [];
+
 // lod = true : whole file -> ONE primitive (POSITION + COLOR_0, welded + simplified, no normals: drawn flat-shaded)
 // lod = false: one node per top node (shell: walls, floor...), each with an opaque and a glass primitive
 //              (POSITION + NORMAL + COLOR_0, untouched triangles)
-function bake(src, out, lod) {
+function bake(src, out, lod, drop = []) {
   const { j, acc } = readGlb(src);
   const groups = new Map(); // group name -> { op: part[], gl: part[] }; part = { pos, nor?, idx, col }
   const walk = (ni, parent, top) => {
     const n = j.nodes[ni];
     const m = mul(parent, trs(n));
     const g = lod ? "lod" : top;
-    if (n.mesh != null)
+    const dropped = drop.some((t) => (n.name ?? "").split("_").slice(1).some((x) => x.replace(/\.\d+$/, "") === t));
+    if (n.mesh != null && !dropped)
       for (const p of j.meshes[n.mesh].primitives) {
         if ((p.mode ?? 4) !== 4) continue;
         const P = acc(p.attributes.POSITION);
-        const N = !lod && p.attributes.NORMAL != null ? acc(p.attributes.NORMAL) : null;
+        const N = p.attributes.NORMAL != null ? acc(p.attributes.NORMAL) : null;
         const I = p.indices != null ? Uint32Array.from(acc(p.indices)) : Uint32Array.from({ length: P.length / 3 }, (_, k) => k);
         const pos = new Float32Array(P.length);
         const nor = N ? new Float32Array(N.length) : null;
@@ -191,8 +215,10 @@ function bake(src, out, lod) {
             nor[k + 2] /= l;
           }
         if (det3(m) < 0) for (let k = 0; k < I.length; k += 3) [I[k + 1], I[k + 2]] = [I[k + 2], I[k + 1]]; // mirrored node: re-wind
+        if (nor) stats.flipped += fixWinding(pos, nor, I);
+        stats.tris += I.length / 3;
         if (!lod && g === "floor_labels") turnTexts(pos);
-        raw.push({ g, pos, nor, I, mat: j.materials?.[p.material] ?? {} });
+        raw.push({ g, pos, nor: lod ? null : nor, I, mat: j.materials?.[p.material] ?? {} });
       }
     for (const c of n.children ?? []) walk(c, m, top);
   };
@@ -201,6 +227,15 @@ function bake(src, out, lod) {
   // shell (นนท์ 2026-12-15): only the walls that divide our factories stay. north_block (TPS-side outer wall + rooms) goes,
   // and wall / door / fence triangles that have no plant floor on one side (outer perimeter) go.
   const onFloor = !lod ? floorTest(raw.filter((r) => r.g === "floor")) : null;
+  // doors / fences that belonged to the removed north_block (its rooms are gone): drop what lies inside its footprint
+  const nb = raw.filter((r) => r.g === "north_block");
+  const nbBox = nb.length ? nb.reduce((b, r) => { for (let k = 0; k < r.pos.length; k += 3) { b[0] = Math.min(b[0], r.pos[k]); b[1] = Math.max(b[1], r.pos[k]); b[2] = Math.min(b[2], r.pos[k + 2]); b[3] = Math.max(b[3], r.pos[k + 2]); } return b; }, [Infinity, -Infinity, Infinity, -Infinity]) : null;
+  const inNb = (pos, a, b, c) => {
+    if (!nbBox) return false;
+    const x = (pos[a * 3] + pos[b * 3] + pos[c * 3]) / 3;
+    const z = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[c * 3 + 2]) / 3;
+    return x > nbBox[0] && x < nbBox[1] && z > nbBox[2] && z < nbBox[3];
+  };
   for (const r of raw) {
     if (!lod && r.g === "north_block") {
       shellCut.north += r.I.length / 3;
@@ -210,7 +245,7 @@ function bake(src, out, lod) {
     if (onFloor && OUTER_CUT.has(r.g)) {
       const keep = [];
       for (let k = 0; k < I.length; k += 3) {
-        if (innerTri(r.pos, I[k], I[k + 1], I[k + 2], onFloor)) keep.push(I[k], I[k + 1], I[k + 2]);
+        if (innerTri(r.pos, I[k], I[k + 1], I[k + 2], onFloor) && !(r.g !== "walls" && inNb(r.pos, I[k], I[k + 1], I[k + 2]))) keep.push(I[k], I[k + 1], I[k + 2]);
         else shellCut[r.g] = (shellCut[r.g] ?? 0) + 1;
       }
       I = Uint32Array.from(keep);
@@ -343,7 +378,9 @@ const build = async (src, out, lod, w) => {
   const a = path.join(tmpDir, `${w}a.glb`);
   const b = path.join(tmpDir, `${w}b.glb`);
   await cli(["optimize", q(src), q(a), ...PLAIN]);
-  bake(a, b, lod);
+  stats.flipped = stats.tris = 0; // bake() is synchronous: no other worker touches stats in between
+  bake(a, b, lod, DROP[path.basename(src)]);
+  if (stats.flipped) flippedBy.push(`${path.basename(src)} ${stats.flipped}/${stats.tris}`);
   await cli(["draco", q(b), q(out)]);
 };
 
@@ -394,5 +431,6 @@ const mb = (n) => (n / 1048576).toFixed(2) + " MB";
 if (Object.keys(shellCut).length > 1 || shellCut.north) console.log("shell triangles removed (outer walls):", JSON.stringify(shellCut));
 console.log(`shell: ${mb(fs.statSync(shellSrc).size)} -> ${mb(fs.statSync(shellOut).size)}, ${trisOf(shellOut).toLocaleString()} tris`);
 console.log(`LOD: ${files.length - missing.length}/${files.length} GLBs, ${full.toLocaleString()} -> ${lod.toLocaleString()} tris (${((lod / full) * 100).toFixed(1)}%), ${mb(bytes)}`);
+if (flippedBy.length) console.log(`re-wound triangles (faces wound against their normals) in ${flippedBy.length} GLBs:\n ` + flippedBy.sort().join("\n "));
 if (fails.length) console.log("FAILED:\n " + fails.join("\n "));
 if (missing.length) process.exitCode = 1;

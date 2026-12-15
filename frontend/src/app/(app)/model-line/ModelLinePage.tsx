@@ -273,7 +273,7 @@ export default function ModelLinePage() {
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
           {(
             [
-              ["CODE", pm.id],
+              ["CODE", pm.name.endsWith("(ไม่มีรหัส)") ? "—" : pm.id], // no code: name is built from the Blender object name, the raw name stays under the title
               // placeholder = plain box from the Blender file, the real model is not made yet
               ["MODEL", pm.placeholder ? "— · ยังไม่มีโมเดลจริง" : pm.model],
               ["CATEGORY", pm.cat + (pm.ton ? ` · ${pm.ton} T` : "")],

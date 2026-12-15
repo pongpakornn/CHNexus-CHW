@@ -8,6 +8,9 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BAYS, MACHINES, PLANT, type Bay } from "./catalog";
 import { ZONES, zoneById } from "./zones";
+import FIXES from "./fixes.json";
+
+const DROP: Record<string, string[]> = FIXES.dropNodes;
 
 export type Quality = "AUTO" | "HIGH" | "LOW";
 export type Status = "RUN" | "IDLE" | "STOP";
@@ -291,6 +294,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const shellMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true }));
   // painted lanes / floor text sit a hair above the floor: polygon offset instead of z-fighting
   const paintMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  // floor texts lie on the painted centre lane: their own, stronger offset or the two fight ("mixed" letters)
+  const textMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }));
   const shellGlass = keep(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.35, depthWrite: false }));
   const shellGeos: THREE.BufferGeometry[] = [];
   const shellNode: Record<string, THREE.Mesh[]> = {};
@@ -319,7 +324,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
                 const src = o as THREE.Mesh;
                 if (!src.isMesh) return;
                 const glass = (src.material as THREE.Material).transparent;
-                const m = new THREE.Mesh(src.geometry, glass ? shellGlass : paint ? paintMat : shellMat);
+                const m = new THREE.Mesh(src.geometry, glass ? shellGlass : top.name === "floor_labels" ? textMat : paint ? paintMat : shellMat);
                 m.matrixAutoUpdate = false;
                 m.renderOrder = glass ? 3 : 0;
                 shellGeos.push(src.geometry);
@@ -534,7 +539,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     pumpFar();
   }
 
-  function buildEntry(root: THREE.Object3D, kind: Kind): Entry {
+  function buildEntry(root: THREE.Object3D, kind: Kind, drop?: string[]): Entry {
     root.updateMatrixWorld(true);
     const buckets: Record<"st" | "mv" | "lt" | "gl", THREE.BufferGeometry[]> = { st: [], mv: [], lt: [], gl: [] };
     const baseBox = new THREE.Box3();
@@ -543,6 +548,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       if (!mesh.isMesh) return;
       const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
       const src = mesh.geometry;
+      if (drop && tokensOf(mesh.name || mesh.parent?.name || "").some((t) => drop.includes(t))) return; // fixes.json dropNodes
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", src.attributes.position.clone());
       if (src.attributes.normal) g.setAttribute("normal", src.attributes.normal.clone());
@@ -559,6 +565,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         }
       }
       if (!g.attributes.normal) g.computeVertexNormals();
+      else fixWinding(g); // faces wound against their normals (double-sided in Blender) would be culled = "no back"
       // node name sits on the mesh or (multi-primitive) on its parent group
       const toks = tokensOf(mesh.name || mesh.parent?.name || "").concat(tokensOf(mesh.parent?.name || ""));
       const isLight = toks.some((t) => LIGHT.test(t));
@@ -606,6 +613,25 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     return { ...merged, pivot, tris, kind: merged.mv ? kind : null, used: 0 };
   }
+  // re-wind every triangle whose geometric normal points against its vertex normals (same rule as model-line-lod.mjs)
+  function fixWinding(g: THREE.BufferGeometry) {
+    const p = g.attributes.position.array as ArrayLike<number>;
+    const n = g.attributes.normal.array as ArrayLike<number>;
+    const ix = g.index!;
+    for (let k = 0; k < ix.count; k += 3) {
+      const a = ix.getX(k) * 3;
+      const b = ix.getX(k + 1) * 3;
+      const c = ix.getX(k + 2) * 3;
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+      const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      const d = (uy * vz - uz * vy) * (n[a] + n[b] + n[c]) + (uz * vx - ux * vz) * (n[a + 1] + n[b + 1] + n[c + 1]) + (ux * vy - uy * vx) * (n[a + 2] + n[b + 2] + n[c + 2]);
+      if (d < 0) {
+        const t = ix.getX(k + 1);
+        ix.setX(k + 1, ix.getX(k + 2));
+        ix.setX(k + 2, t);
+      }
+    }
+  }
   function disposeEntry(e: Entry) {
     e.st?.dispose();
     e.mv?.dispose();
@@ -648,7 +674,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
           later(() => {
             try {
               if (disposed) return;
-              const e = buildEntry(gltf.scene, kind);
+              const e = buildEntry(gltf.scene, kind, DROP[f]);
               cache.set(f, e);
               cacheTris += e.tris;
             } catch {
