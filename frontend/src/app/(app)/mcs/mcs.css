@@ -173,3 +173,7 @@
     transition: none;
   }
 }
+/* 25 rows per page: show the whole page, no inner vertical scroll (horizontal scroll stays) */
+.mcr-scroll.wl-scroll {
+  max-height: none;
+}
