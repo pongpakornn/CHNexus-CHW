@@ -2524,6 +2524,24 @@
   ]
  },
  {
+  "no": 169,
+  "file": "169_Mcs_Erp_Copy.sql",
+  "rollback": "169_Mcs_Erp_Copy_rollback.sql",
+  "date": "2026-12-15",
+  "kind": "ADD",
+  "sys": "MCS",
+  "title": "MCS สำเนาข้อมูล ERP .10 (PO / ราคา / คงเหลือ / รับ-จ่ายรายเดือน)",
+  "what": "เพิ่มตารางสำเนา ERP .10 แบบอ่านอย่างเดียว 4 ตาราง: MCS.ErpPoLines (บรรทัด PO 18 เดือน + ยอดรับแล้ว / ค้างรับ), MCS.ErpPrices (ราคามาตรฐาน + ราคา PO ล่าสุด + สกุลเงิน + Lead time), MCS.ErpBalances (คงเหลือปัจจุบันต่อรหัส), MCS.ErpMoves (รับ / จ่าย / คงเหลือสิ้นเดือน 13 เดือน) และค่าตั้งต้นใหม่ใน MCS.Settings: StockSource_<กลุ่ม> (1 = ERP, 0 = คลัง CHR-Nexus), DensityPipe 0.02466, DensitySus 0.02491, ErpSyncMinutes 60 ตารางว่างตอนสร้าง API เติมเองด้วยการซิงก์เบื้องหลังทุก ErpSyncMinutes นาที หรือปุ่ม SYNC ERP (ADMIN)",
+  "how": "รันซ้ำได้ ไม่แก้แถวเดิม (Settings เติมเฉพาะ key ที่ยังไม่มี) dry-run ครอบ BEGIN TRAN...ROLLBACK มี rollback (DROP 4 ตาราง Erp* + ลบ key ที่สคริปต์นี้เพิ่มและยังไม่มีใครแก้) ERP .10 ไม่ถูกเขียน: API อ่านผ่าน ErpReadOnly (SELECT เท่านั้น) แล้ว upsert เข้า CHR-Nexus ไม่ลบแถว",
+  "tables": [
+   "MCS.ErpPoLines",
+   "MCS.ErpPrices",
+   "MCS.ErpBalances",
+   "MCS.ErpMoves",
+   "MCS.Settings"
+  ]
+ },
+ {
   "no": 170,
   "file": "170_Oee_Alert_Settings.sql",
   "rollback": "170_Oee_Alert_Settings_rollback.sql",

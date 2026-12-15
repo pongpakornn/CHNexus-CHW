@@ -1,3 +1,4 @@
+using System.Globalization;
 namespace Nexus.Services;
 
 // MCS (Material & Costing System, database/nexus/168) - body shapes of the API (camelCase JSON)
@@ -47,6 +48,20 @@ public static class McsRules
         ("stockDays", "StockDays", 0, 365), ("workDays", "WorkDays", 1, 31), ("bufferDays", "BufferDays", 0, 31), ("susRound", "SusRound", 1, 1000),
         ("importVat", "ImportVat", 0.5m, 3m), ("importFee", "ImportFee", 0.5m, 3m), ("usdRate", "UsdRate", 1, 1000)
     };
+
+    // report period: from = yyyy-MM (blank = this month), months 1..12 (blank = 6). Returns Thai error or null.
+    public static string CheckPeriod(string from, int? months, out DateTime start, out int n)
+    {
+        var t = DateTime.Today;
+        start = new DateTime(t.Year, t.Month, 1); n = months ?? 6;
+        if (!string.IsNullOrWhiteSpace(from))
+        {
+            if (!DateTime.TryParseExact(from.Trim(), "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) || d.Year < 2000 || d.Year > 2100)
+                return "เดือนเริ่มต้องเป็นรูปแบบ yyyy-MM";
+            start = d;
+        }
+        return n is < 1 or > 12 ? "จำนวนเดือนต้องอยู่ระหว่าง 1 ถึง 12" : null;
+    }
 
     // all 7 keys required, each within range
     public static string CheckSettings(IReadOnlyDictionary<string, decimal> v)

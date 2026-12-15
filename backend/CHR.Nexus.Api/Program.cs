@@ -95,6 +95,7 @@ builder.Services.AddHostedService<MinWatchService>(); // 📋 MIN REPORT: บั
 builder.Services.AddHostedService<OeeSyncService>(); // OEE: MySQL FiSMaC -> CHR-OEE (idle until OeeSource/OeeDest are set)
 builder.Services.AddHostedService<Nexus.Services.OeeLiveFeed>(); // OEE live: FiSMaC :7008 snapshot every 2 s, read-only (Production + Oee:FeedHello)
 builder.Services.AddHostedService<OeeAlertService>(); // 🔔 OEE -> Admin chat / Toast / bell: release notice + BREAK DOWN / long STOP / SYNC stale (needs CHR-OEE OEE.Notices)
+builder.Services.AddHostedService<Nexus.Services.McsErpSyncService>(); // MCS: ERP .10 read-only copy (PO / price / balance / month moves) every MCS.Settings ErpSyncMinutes
 builder.Services.AddResponseCaching();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? new[] { "http://localhost:3000" })

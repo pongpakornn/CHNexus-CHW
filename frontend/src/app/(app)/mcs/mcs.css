@@ -1,0 +1,134 @@
+/* MCS report grid: Workload look (wl-* from pp.css) + one sticky material column */
+.mr-scroll {
+  --mr-w: 280px;
+}
+.mr-scroll .mr-corner {
+  position: sticky;
+  left: 0;
+  z-index: 8;
+  min-width: var(--mr-w);
+  max-width: var(--mr-w);
+  background: #27272a !important;
+  box-shadow: 4px 0 8px -4px rgb(0 0 0 / 0.35);
+}
+.mr-scroll .mr-mat {
+  left: 0;
+  min-width: var(--mr-w);
+  max-width: var(--mr-w);
+  white-space: normal !important;
+  background: var(--surface);
+  box-shadow: 4px 0 8px -4px rgb(15 23 42 / 0.18);
+  font-weight: 600 !important;
+}
+.mr-scroll tbody tr:hover td.mr-mat {
+  background: #f6f5ff;
+}
+.mr-mat .mr-code {
+  font-family: ui-monospace, monospace;
+  font-weight: 800;
+  color: #1f2350;
+}
+.mr-mat .mr-sub {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+.mr-tog {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  color: #52525b;
+  background: #f4f4f5;
+  transition: transform 0.3s var(--ease-drop), background-color 0.2s;
+}
+.mr-tog:hover {
+  background: #e4e4e7;
+}
+.mr-tog.is-open {
+  transform: rotate(90deg);
+}
+.mr-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+.mr-scroll td.mr-ord {
+  background: #fffbeb;
+  color: #b45309;
+  font-weight: 800;
+}
+.mr-scroll tr.mr-fg td {
+  background: #fafafa;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.mr-scroll tr.mr-fg td.mr-mat {
+  background: #fafafa;
+  padding-left: 40px;
+}
+.mr-scroll .mr-foot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: #f1f5f9;
+  border-top: 2px solid #94a3b8;
+  font-weight: 800;
+}
+.mr-scroll .mr-foot td.mr-mat {
+  z-index: 5;
+  background: var(--wl-head);
+  color: #fff;
+  letter-spacing: 0.1em;
+}
+.mr-scroll .mr-foot small {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.mr-card {
+  border: 1px solid var(--wl-line, #e2e5ee);
+  border-radius: 14px;
+  padding: 12px;
+  background: var(--surface);
+}
+.mr-card table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.mr-card th,
+.mr-card td {
+  padding: 3px 4px;
+  text-align: right;
+  border-bottom: 1px solid #eef0f4;
+}
+.mr-card th:first-child,
+.mr-card td:first-child {
+  text-align: left;
+}
+.mr-card th {
+  font-size: 9.5px;
+  color: var(--ink-soft);
+}
+@media (max-width: 640px) {
+  .mr-scroll {
+    --mr-w: 180px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mr-tog {
+    transition: none;
+  }
+}

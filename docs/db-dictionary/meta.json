@@ -1822,7 +1822,7 @@
 {
 "s": "EDP",
 "n": "PlanCards",
-"rows": 5881,
+"rows": 5977,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2103,7 +2103,7 @@
 {
 "s": "EDP",
 "n": "PlanEditLogs",
-"rows": 192,
+"rows": 193,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2262,7 +2262,7 @@
 {
 "s": "EDP",
 "n": "PlanHeaders",
-"rows": 104,
+"rows": 106,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2568,7 +2568,7 @@
 {
 "s": "EDP",
 "n": "PlanTimeFixLogs",
-"rows": 950,
+"rows": 966,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2739,7 +2739,7 @@
 {
 "s": "EDP",
 "n": "ShiftOperators",
-"rows": 50,
+"rows": 51,
 "created": "2026-11-17",
 "cols": [
 {
@@ -5385,6 +5385,391 @@
 },
 {
 "s": "MCS",
+"n": "ErpBalances",
+"rows": 0,
+"created": "2026-12-15",
+"cols": [
+{
+"i": 1,
+"n": "PdCode",
+"t": "nvarchar(60)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "OnHand",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 3,
+"n": "Unit",
+"t": "nvarchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "SyncedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "MCS",
+"n": "ErpMoves",
+"rows": 0,
+"created": "2026-12-15",
+"cols": [
+{
+"i": 1,
+"n": "PdCode",
+"t": "nvarchar(60)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "MonthRef",
+"t": "date",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 3,
+"n": "RecQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 4,
+"n": "IssueQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 5,
+"n": "EndQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 6,
+"n": "SyncedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "MCS",
+"n": "ErpPoLines",
+"rows": 0,
+"created": "2026-12-15",
+"cols": [
+{
+"i": 1,
+"n": "PoNo",
+"t": "varchar(20)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ItemNo",
+"t": "varchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 3,
+"n": "PdCode",
+"t": "nvarchar(60)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "PoDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "DueDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "SupplierCode",
+"t": "nvarchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Qty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 8,
+"n": "VoidQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 9,
+"n": "ReceivedQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 10,
+"n": "OpenQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 11,
+"n": "UnitPrice",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "Currency",
+"t": "varchar(5)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "ExRate",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "Unit",
+"t": "nvarchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "SyncedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [
+{
+"n": "IX_MCS_ErpPoLines_Pd",
+"u": false,
+"cols": "PdCode,DueDate",
+"flt": ""
+}
+],
+"chk": [],
+"trg": []
+},
+{
+"s": "MCS",
+"n": "ErpPrices",
+"rows": 0,
+"created": "2026-12-15",
+"cols": [
+{
+"i": 1,
+"n": "PdCode",
+"t": "nvarchar(60)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "StdPrice",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "LastPoPrice",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "LastPoCurrency",
+"t": "varchar(5)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "LastPoExRate",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "LastPoDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "LeadDays",
+"t": "decimal(9,1)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "SyncedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "MCS",
 "n": "MaterialUses",
 "rows": 0,
 "created": "2026-12-15",
@@ -5931,7 +6316,7 @@
 {
 "s": "MCS",
 "n": "Settings",
-"rows": 7,
+"rows": 17,
 "created": "2026-12-15",
 "cols": [
 {
@@ -7122,7 +7507,7 @@
 {
 "s": "Mifc",
 "n": "ChartHistories",
-"rows": 33,
+"rows": 34,
 "created": "2026-12-01",
 "cols": [
 {
@@ -8136,7 +8521,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 744,
+"rows": 880,
 "created": "2026-10-24",
 "cols": [
 {
@@ -8986,7 +9371,7 @@
 {
 "s": "Nexus",
 "n": "DeductMisses",
-"rows": 159,
+"rows": 163,
 "created": "2026-10-10",
 "cols": [
 {
@@ -10786,7 +11171,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 965,
+"rows": 979,
 "created": "2026-11-05",
 "cols": [
 {
@@ -10971,7 +11356,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 6196,
+"rows": 6210,
 "created": "2026-11-14",
 "cols": [
 {
@@ -13358,7 +13743,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 17033,
+"rows": 17433,
 "created": "2026-10-01",
 "cols": [
 {
@@ -14873,7 +15258,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 68122,
+"rows": 68703,
 "created": "2026-10-01",
 "cols": [
 {
