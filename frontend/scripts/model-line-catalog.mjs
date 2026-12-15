@@ -16,10 +16,17 @@ const root = path.resolve(here, "..");
 const outDir = path.join(root, "public", "model-line");
 fs.mkdirSync(outDir, { recursive: true });
 const skip = new Set(data.meta.not_placed_on_purpose ?? []);
+// units left out of the page by machine code (their GLB copies stay in public/model-line until someone deletes them by hand)
+const EXCLUDE = new Map([
+  ["PM-1000-01", "not part of the line, per นนท์ 2026-12-15 (stands alone outside the north outer wall, z 9.9)"],
+  ["PM-1200-01", "not part of the line, per นนท์ 2026-12-15 (stands alone outside the north outer wall, z 9.9)"],
+]);
+const excluded = data.units.filter((u) => EXCLUDE.has(u.code));
+data.units = data.units.filter((u) => !EXCLUDE.has(u.code));
 
 // Category by GLB name / machine code (first match wins)
 const CATS = [
-  ["COMPRESSOR", /^(Airman|Atlas|Mitsui|Uzi|ExoAir)|^AC-440/i],
+  ["COMPRESSOR", /^(Airman|Atlas|Mitsui|Uzi|ExoAir)|^AC-440|^ADT-440/i], // ADT-440 = air dryer next to each compressor
   ["AMMONIA", /^Ammonia|AmmoniaBF|^AD-340/i],
   ["FURNACE", /Brazing|Yamaz|^BF-340/i],
   ["PAINT", /PaintBooth/],
@@ -35,7 +42,7 @@ const CATS = [
   ["GRINDER", /^(Okamoto|HouJye|Omind)|^GR-240/i],
   ["INSPECTION", /^(Mitutoyo|ProFace|Tsc)|^CM-240/i],
   ["SAW", /^(Excel|FongHo|SYTech)/i],
-  ["DRILL / TAP", /Drill|Auto|Tap|Tcr|^DL-440/i],
+  ["DRILL / TAP", /Drill|Auto|Tap|Tcr|^DL-440|^TP-\d/i],
   ["HAND TOOL", /^(Makita|Polisher)|^PL-340/i],
   ["STATION", /./],
 ].map(([cat, re]) => ({ cat, re }));
@@ -93,7 +100,9 @@ const glb = new Map();
 for (const u of data.units) {
   if (skip.has(u.glb) || glb.has(u.glb)) continue;
   if (!fs.existsSync(path.join(src, u.glb))) throw new Error("GLB missing: " + u.glb);
-  fs.copyFileSync(path.join(src, u.glb), path.join(outDir, u.glb));
+  const to = path.join(outDir, u.glb);
+  // same size = same file: skip the copy so model-line-lod.mjs (mtime check) does not rebuild every LOD
+  if (!fs.existsSync(to) || fs.statSync(to).size !== fs.statSync(path.join(src, u.glb)).size) fs.copyFileSync(path.join(src, u.glb), to);
   glb.set(u.glb, glbInfo(u.glb));
 }
 // old copies made by this generator for GLBs placements.json leaves out on purpose
@@ -191,6 +200,7 @@ fs.writeFileSync(path.join(root, "src", "app", "(app)", "model-line", "catalog.t
 const by = (k) => items.reduce((a, it) => ((a[it[k]] = (a[it[k]] ?? 0) + 1), a), {});
 console.log(items.length, "units ·", glb.size, "GLBs ·", items.filter((i) => i.placeholder).length, "placeholders ·", items.filter((i) => !i.factory || i.factory === "Office").length, "outside/office");
 console.log("bays", by("bay"));
+console.log("excluded by code:", excluded.map((u) => `${u.code} (${u.glb})`).join(", ") || "none");
 console.log("removed from public/model-line:", removed.length ? removed.join(", ") : "none");
 const extra = fs.readdirSync(outDir).filter((f) => f.toLowerCase().endsWith(".glb") && !glb.has(f));
 if (extra.length) console.log("NOT used but kept (not made by this generator?):", extra.join(", "));
