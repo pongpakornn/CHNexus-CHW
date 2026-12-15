@@ -251,11 +251,10 @@ export default function ModelLinePage() {
           {(
             [
               ["CODE", pm.id],
-              ["MODEL", pm.model],
-              // how the 3D model was chosen (the friend's GLB files do not cover every machine code yet)
-              ["3D MODEL", { CODE: "ตรงรหัสเครื่อง", MODEL: "ตามรุ่นเครื่อง", TYPE: "ใช้แบบเครื่องประเภทเดียวกัน", UNPLACED: "ยังไม่ระบุตำแหน่งในผัง" }[pm.via]],
+              // placeholder = plain box from the Blender file, the real model is not made yet
+              ["MODEL", pm.placeholder ? `${pm.model} · ยังไม่มีโมเดลจริง` : pm.model],
               ["CATEGORY", pm.cat + (pm.ton ? ` · ${pm.ton} T` : "")],
-              ["BAY", bayOf(pm.bay)?.name ?? pm.bay],
+              ["FACTORY", bayOf(pm.bay)?.name ?? pm.bay],
               ["SIZE W × D × H", `${pm.w.toFixed(2)} × ${pm.d.toFixed(2)} × ${pm.h.toFixed(2)} m`],
               ["TRIANGLES", pm.tris.toLocaleString("en-US")],
             ] as const
