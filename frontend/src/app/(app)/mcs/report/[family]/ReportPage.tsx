@@ -17,10 +17,11 @@ import "../../mcs.css";
 const PAGE = 50;
 const STATUSES = ["ALL", "SHORT", "ORDER", "OK", "NODATA"];
 const n1 = (v: number | null | undefined) => (v == null || v === 0 ? "-" : fmt(v, 1));
+const n0 = (v: number | null | undefined) => (v == null || v === 0 ? "-" : fmt(v, 0));
 const hay = (r: McsReportRow) => [r.code, r.name, r.spec, r.unit, r.status, r.note].join(" ").toLowerCase();
 
 const Pill = ({ s }: { s: McsStatus }) => (
-  <span className="mr-pill" style={{ color: STATUS_TONE[s].c, background: STATUS_TONE[s].bg }}>
+  <span className="mcr-pill" style={{ color: STATUS_TONE[s].c, background: STATUS_TONE[s].bg }}>
     {STATUS_TONE[s].l}
   </span>
 );
@@ -30,9 +31,9 @@ function Mat({ r, stockLabel }: { r: McsReportRow; stockLabel: string }) {
   const line3 = `${r.stock == null ? "-" : fmt(r.stock, 1)} (${stockLabel}) · THB ${fmt(r.priceThb)}${r.openPo ? ` · PO ${fmt(r.openPo, 1)}` : ""}`;
   return (
     <>
-      <span className="mr-code">{r.code}</span> <Pill s={r.status} />
-      <span className="mr-sub" title={full}>{full}</span>
-      <span className="mr-sub" title={line3}>{line3}</span>
+      <span className="mcr-code">{r.code}</span> <Pill s={r.status} />
+      <span className="mcr-sub" title={full}>{full}</span>
+      <span className="mcr-sub" title={line3}>{line3}</span>
     </>
   );
 }
@@ -41,8 +42,8 @@ const Row = memo(function Row({ r, open, stockLabel, onToggle }: { r: McsReportR
   return (
     <>
       <tr className="wl-row" data-key={r.id}>
-        <td className="wl-stick mr-mat">
-          <button type="button" className={`mr-tog ${open ? "is-open" : ""}`} aria-expanded={open} aria-label="FG" disabled={!r.fgs.length} onClick={() => onToggle(r.id)}>
+        <td className="wl-stick mcr-mat">
+          <button type="button" className={`mcr-tog ${open ? "is-open" : ""}`} aria-expanded={open} aria-label="FG" disabled={!r.fgs.length} onClick={() => onToggle(r.id)}>
             ▸
           </button>
           <Mat r={r} stockLabel={stockLabel} />
@@ -52,16 +53,16 @@ const Row = memo(function Row({ r, open, stockLabel, onToggle }: { r: McsReportR
             <td className="wl-blk">{n1(c.need)}</td>
             <td>{n1(c.receive)}</td>
             <td className={(c.remain ?? 0) < 0 ? "wl-neg" : ""}>{n1(c.remain)}</td>
-            <td className={(c.order ?? 0) > 0 ? "mr-ord" : ""}>{n1(c.order)}</td>
+            <td className={(c.order ?? 0) > 0 ? "mcr-ord" : ""}>{n1(c.order)}</td>
           </Fragment>
         ))}
       </tr>
       {open &&
         r.fgs.map((g, gi) => (
-          <tr key={`${g.fgCode ?? ""}|${gi}`} className="mr-fg">
-            <td className="wl-stick mr-mat">
-              <span className="mr-code">{g.fgCode ?? "-"}</span>
-              <span className="mr-sub">{g.fgName ?? "-"} · x{fmt(g.factor, 3)}</span>
+          <tr key={`${g.fgCode ?? ""}|${gi}`} className="mcr-fg">
+            <td className="wl-stick mcr-mat">
+              <span className="mcr-code">{g.fgCode ?? "-"}</span>
+              <span className="mcr-sub">{g.fgName ?? "-"} · x{fmt(g.factor, 3)}</span>
             </td>
             {g.qty.map((q, i) => (
               <td key={i} colSpan={4} className="wl-blk" style={{ textAlign: "center" }}>
@@ -76,7 +77,7 @@ const Row = memo(function Row({ r, open, stockLabel, onToggle }: { r: McsReportR
 
 const Card1 = memo(function Card1({ r, months, stockLabel }: { r: McsReportRow; months: string[]; stockLabel: string }) {
   return (
-    <div className="mr-card" data-key={r.id}>
+    <div className="mcr-card" data-key={r.id}>
       <Mat r={r} stockLabel={stockLabel} />
       <table>
         <thead>
@@ -89,7 +90,7 @@ const Card1 = memo(function Card1({ r, months, stockLabel }: { r: McsReportRow; 
               <td>{n1(c.need)}</td>
               <td>{n1(c.receive)}</td>
               <td className={(c.remain ?? 0) < 0 ? "wl-neg" : ""}>{n1(c.remain)}</td>
-              <td className={(c.order ?? 0) > 0 ? "mr-ord" : ""}>{n1(c.order)}</td>
+              <td className={(c.order ?? 0) > 0 ? "mcr-ord" : ""}>{n1(c.order)}</td>
             </tr>
           ))}
         </tbody>
@@ -199,11 +200,11 @@ export default function ReportPage() {
           <Empty>{rows.length ? "ไม่พบรายการที่ค้นหา" : "ยังไม่มีวัสดุในกลุ่มนี้ · นำเข้าที่ MATERIALS & PART LIST"}</Empty>
         ) : (
           <>
-            <div className="pp-scroll wl-scroll mr-scroll hidden sm:block">
+            <div className="pp-scroll wl-scroll mcr-scroll hidden sm:block">
               <table className="wl-table">
                 <thead>
                   <tr className="wl-h1">
-                    <th className="mr-corner" rowSpan={2}>MATERIAL</th>
+                    <th className="mcr-corner" rowSpan={2}>MATERIAL</th>
                     {ms.map((m, i) => (
                       <th key={m} colSpan={4} className={`wl-mon ${i === 0 ? "is-n" : ""}`}>{mLabel(m)}</th>
                     ))}
@@ -225,13 +226,18 @@ export default function ReportPage() {
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="mr-foot">
-                    <td className="wl-stick mr-mat">TOTAL VALUE (THB)</td>
+                  <tr className="mcr-foot">
+                    <td className="wl-stick mcr-mat">
+                      TOTAL VALUE
+                      <small>THB · ตามคอลัมน์ NEED / REC / ORDER</small>
+                    </td>
                     {data!.totals.map((t) => (
-                      <td key={t.month} colSpan={4} className="wl-blk" style={{ textAlign: "center" }}>
-                        <span className="wl-pos">ORDER {fmt(t.orderValue, 0)}</span>
-                        <small>NEED {fmt(t.needValue, 0)} · REC {fmt(t.receiveValue, 0)}</small>
-                      </td>
+                      <Fragment key={t.month}>
+                        <td className="wl-blk" title="มูลค่าที่ต้องใช้">{n0(t.needValue)}</td>
+                        <td title="มูลค่าที่รับเข้า">{n0(t.receiveValue)}</td>
+                        <td />
+                        <td className={(t.orderValue ?? 0) > 0 ? "mcr-ord" : ""} title="มูลค่าที่ต้องสั่ง">{n0(t.orderValue)}</td>
+                      </Fragment>
                     ))}
                   </tr>
                 </tfoot>
@@ -241,7 +247,7 @@ export default function ReportPage() {
               {view.map((r) => (
                 <Card1 key={r.id} r={r} months={ms} stockLabel={stockLabel} />
               ))}
-              <div className="mr-card text-xs font-bold">
+              <div className="mcr-card text-xs font-bold">
                 TOTAL VALUE (THB)
                 {data!.totals.map((t) => (
                   <div key={t.month} className="flex justify-between"><span>{mLabel(t.month)}</span><span>ORDER {fmt(t.orderValue, 0)}</span></div>
