@@ -365,17 +365,21 @@ public sealed class McsService
 
     private static (List<GoodUse> Good, List<(McsParsedUse U, string Why)> Bad) SplitUses(McsParsedMaterial m, Dictionary<string, PartHit> by, HashSet<string> ambiguous)
     {
-        var good = new List<GoodUse>(); var bad = new List<(McsParsedUse, string)>(); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var good = new List<GoodUse>(); var bad = new List<(McsParsedUse, string)>();
         foreach (var u in m.Uses)
         {
             string why = CheckParsedUse(u);
             if (why == null && ambiguous.Contains(u.FgCode)) why = "พบ FG หลายรายการใน Parts (ซ้ำ)";
             if (why == null && !by.ContainsKey(u.FgCode)) why = "ไม่พบ FG ใน Parts";
-            if (why == null && !seen.Add(u.FgCode)) why = "FG ซ้ำในวัสดุเดียวกัน";
+            // the Excel sums every child row, so several rows of one FG (BRACKET NO.1 / NO.2 ...) are added together
+            int i = why == null ? good.FindIndex(g => string.Equals(g.FgCode, u.FgCode, StringComparison.OrdinalIgnoreCase)) : -1;
+            if (i >= 0 && good[i].LifetimeQty != u.LifetimeQty) why = "FG ซ้ำในวัสดุเดียวกัน (อายุใช้งานไม่เท่ากัน)";
             if (why != null) { bad.Add((u, why + " - ไม่นำเข้า")); continue; }
+            if (i >= 0) { var g = good[i]; good[i] = g with { QtyPerFg = Add(g.QtyPerFg, u.QtyPerFg), BlankKg = Add(g.BlankKg, u.BlankKg), LengthMm = Add(g.LengthMm, u.LengthMm) }; continue; }
             var p = by[u.FgCode];
             good.Add(new GoodUse(u.Row, p.PartID, u.FgCode, u.QtyPerFg, u.BlankKg, u.LengthMm, u.LifetimeQty));
         }
         return (good, bad);
+        static decimal? Add(decimal? a, decimal? b) => a == null && b == null ? null : (a ?? 0) + (b ?? 0);
     }
 }
