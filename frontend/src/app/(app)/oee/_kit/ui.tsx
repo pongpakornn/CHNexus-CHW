@@ -82,6 +82,11 @@ export const OeeCount = ({ v, className = "" }: { v: number | null | undefined; 
   return <span className={`tabular-nums ${className}`} style={{ color: TONE_COLOR[t] }}><span aria-hidden className="mr-0.5 text-[0.7em]">{TONE_MARK[t]}</span><Count value={pc(v)} fmt="pct" /></span>;
 };
 
+/** small centred figure: label over value (machine card, model panel) */
+export const Num = ({ k, children, col }: { k: string; children: React.ReactNode; col?: string }) => (
+  <div className="min-w-0 text-center"><div className="text-[9px] font-extrabold uppercase tracking-wide text-ink-soft">{k}</div><div className="truncate text-[15px] font-extrabold leading-tight tabular-nums text-ink" style={col ? { color: col } : undefined}>{children}</div></div>
+);
+
 /** thin bar: grows from the left on entrance, follows new data after */
 export const Bar = ({ v, color, h = 6 }: { v: number; color: string; h?: number }) => <Meter v={v} color={color} h={h} />;
 

@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import type { Machine } from "@/lib/oee";
+import { isAuto, liveItems, modelIdOf } from "./oeeMap";
+
+const id = (name: string) => modelIdOf({ key: name, name });
+
+describe("OEE machine -> 3D model", () => {
+  it("maps Prg / Transfer presses that are in the model, size padded to 3", () => {
+    expect(id("Press 1 Prg 200-19")).toBe("PM-200-19");
+    expect(id("Press 1 Prg 200-31")).toBe("PM-200-31");
+    expect(id("Press 1 Prg 300-02")).toBe("PM-300-02");
+    expect(id("Press 1 Prg 300-04")).toBe("PM-300-04");
+    expect(id("Press 1 Prg 300-07")).toBe("PM-300-07");
+    expect(id("Press 1 Prg 400-02")).toBe("PM-400-02");
+    expect(id("Press 1 Transfer 250-02")).toBe("PM-250-02");
+    expect(id("Press 2 Prg 150-12")).toBe("PM-150-12");
+    expect(id("Press 2 Prg 80-08")).toBe("PM-080-08");
+  });
+
+  it("never guesses the others", () => {
+    expect(id("Press 2 Prg 200-09")).toBeNull(); // not in the 3D model
+    expect(id("Press 2 Zone B")).toBeNull();
+    expect(id("Pipe Rb 053y")).toBeNull();
+    expect(id("Press 1 200-19")).toBeNull(); // no Prg / Transfer
+    expect(id("Press 1 Prg 200-19 / 200-31")).toBeNull(); // two codes
+  });
+
+  it("PRODUCTION AUTO = Prg / Transfer", () => {
+    expect(isAuto("Press 2 Prg 200-09")).toBe(true);
+    expect(isAuto("Press 1 Transfer 250-02")).toBe(true);
+    expect(isAuto("Press 2 Zone B")).toBe(false);
+  });
+
+  it("live item: offline wins, reason colour, no OEE = '-'", () => {
+    const m = (p: object) => ({ key: "1", name: "Press 1 Prg 200-19", state: "STOP", shift: { oee: null }, ...p }) as unknown as Machine;
+    expect(liveItems([m({ reason: { code: 2, name: "SET UP" } })])[0]).toMatchObject({ id: "PM-200-19", state: "STOP", color: "#ffff00", text: "-" });
+    expect(liveItems([m({ state: "RUN", offline: true, shift: { oee: 0.875 } })])[0]).toMatchObject({ state: "OFF", text: "87.5%" });
+    expect(liveItems([m({ name: "Press 2 Zone B" })])).toEqual([]);
+  });
+
+  it("count: real actual, else the pieces we counted, else unknown (never 0)", () => {
+    const m = (p: object) => ({ key: "1", name: "Press 1 Prg 200-19", state: "RUN", shift: { oee: null }, ...p }) as unknown as Machine;
+    const job = { order: "W1", ct: 6, target: 3400, actual: null, counted: 12 };
+    expect(liveItems([m({ job })])[0]).toMatchObject({ job: "W1", ct: 6, cav: 1, count: 12, target: 3400, fis: false });
+    expect(liveItems([m({ job: { ...job, actual: 2813 }, fis: { cavity: 4 } })])[0]).toMatchObject({ count: 2813, cav: 4, fis: true });
+    expect(liveItems([m({ job: null })])[0]).toMatchObject({ job: "", count: null, target: null });
+  });
+});

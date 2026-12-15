@@ -248,6 +248,7 @@ export const OEE: SystemDef = {
   color: "#1d4ed8",
   menu: [
     { href: "/oee/dashboard", label: "Dashboard", title: "OEE • DASHBOARD", icon: "/icons/DashboardChart.png", can: "oee" },
+    { href: "/oee/model-line", label: "Model Line", title: "OEE • MODEL LINE", icon: "/icons/StoreWarehouse.png", can: "oee" },
     { href: "/oee/machine", label: "Machine Result", title: "OEE • MACHINE RESULT", icon: "/icons/64engine_motorFF.png", can: "oee" },
     { href: "/oee/group", label: "Group Monitor", title: "OEE • GROUP MONITOR", icon: "/icons/Capacity.png", can: "oee" },
   ],

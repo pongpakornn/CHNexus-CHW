@@ -5,7 +5,7 @@ import { memo, useEffect, useId, useMemo, useRef, useState, type RefObject } fro
 import { Spark, type KpiTone } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { Reveal, useSeen } from "@/components/motion/Reveal";
 import { EASE } from "@/lib/motion";
-import { hm, lampOf, nf } from "@/lib/oee";
+import { hm, lampOf, nf, type Machine } from "@/lib/oee";
 
 // number formats (module-level so a Count effect does not restart on every render)
 export const FMT = {
@@ -416,6 +416,50 @@ export const Tree = memo(function Tree({ items, height = 260, fmt = FMT.n, empty
           </div>
         </div>
       ))}
+    </div>
+  );
+});
+
+/** tiny FORECAST / ORDER style chart: ACTUAL = blue gradient bars, R.PLAN = navy line + dots; hover shows the hour */
+export const MiniHourly = memo(function MiniHourly({ hourly, now, id, className = "max-w-[9rem]" }: { hourly: Machine["hourly"]; now: number; id: string; className?: string }) {
+  const [tip, setTip] = useState<number | null>(null);
+  const n = hourly.length;
+  if (!n) return null;
+  const W = 12, H = 44, T = 4;
+  const max = Math.max(1, ...hourly.map((h) => Math.max(h.plan, h.actual)));
+  const y = (v: number) => H - (v / max) * (H - T);
+  const pts = hourly.map((h, i) => ({ x: i * W + W / 2, y: y(h.plan), end: Date.parse(h.end) }));
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
+  const h = tip !== null ? hourly[tip] : null;
+  const lbl = (end: string) => end.replace("T", " ").slice(11, 13);
+  return (
+    <div className={`relative h-12 min-w-0 flex-1 ${className}`} onMouseLeave={() => setTip(null)}>
+      <svg viewBox={`0 0 ${n * W} ${H}`} preserveAspectRatio="none" className="size-full overflow-visible" role="img" aria-label="HOURLY R.PLAN / ACTUAL">
+        <defs>
+          <linearGradient id={`mh-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4f8dff" /><stop offset="1" stopColor="#1b3fae" /></linearGradient>
+        </defs>
+        {hourly.map((hh, i) => {
+          const reached = pts[i].end - 3600000 <= now, cur = reached && now < pts[i].end;
+          const bh = reached ? H - y(hh.actual) : 0;
+          return (
+            <g key={hh.end}>
+              {(cur || tip === i) && <rect x={i * W} y={0} width={W} height={H} rx={2} fill="#2563eb" opacity={tip === i ? 0.14 : 0.08} />}
+              {bh > 0 && <rect x={i * W + 2.5} y={H - bh} width={W - 5} height={bh} rx={2} fill={`url(#mh-${id})`} />}
+              <rect x={i * W} y={0} width={W} height={H} fill="transparent" onMouseEnter={() => setTip(i)} />
+            </g>
+          );
+        })}
+        <path d={line} fill="none" stroke="#0a1f5c" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" pointerEvents="none" />
+      </svg>
+      {pts.map((p, i) => (
+        <span key={i} className="pointer-events-none absolute size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-[#0a1f5c]" style={{ left: `${(p.x / (n * W)) * 100}%`, top: `${(p.y / H) * 100}%`, opacity: p.end - 3600000 <= now ? 1 : 0.35 }} aria-hidden />
+      ))}
+      {h && tip !== null && (
+        <span className="pointer-events-none absolute bottom-full z-20 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#0a1f5c] px-2 py-1 text-[10px] font-bold leading-tight text-[#f3f7ff] shadow-lg" style={{ left: `${((tip + 0.5) / n) * 100}%` }}>
+          <b className="block text-[#9cc4ff]">{lbl(h.end) === "00" ? "23" : String(Number(lbl(h.end)) - 1).padStart(2, "0")}:00 – {lbl(h.end)}:00</b>
+          R.PLAN {h.plan.toLocaleString("en-US")} · ACTUAL <b className={h.actual >= h.plan ? "text-[#3fe3ae]" : "text-[#ff8aa0]"}>{pts[tip].end - 3600000 <= now ? h.actual.toLocaleString("en-US") : "-"}</b>
+        </span>
+      )}
     </div>
   );
 });
