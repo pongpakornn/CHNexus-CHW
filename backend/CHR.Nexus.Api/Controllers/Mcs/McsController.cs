@@ -1,11 +1,13 @@
 using CHR.Nexus.Api.Web;
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using Nexus.Services;
 
 namespace CHR.Nexus.Api.Controllers;
 
-// MCS - Material & Costing System, slice 1 (PLAN-mcs.md, database/nexus/168). Rights are server-side (UserSession.CanViewMcs / CanEditMcs / CanAdminMcs = Admin or PURCHASING dept + SystemID row).
+// MCS - Material & Costing System, slice 1 (PLAN-mcs.md, database/nexus/168). Rights are server-side (UserSession.CanViewMcs / CanEditMcs / CanAdminMcs = Admin or the McsView / McsEdit / McsAdmin row in Nexus.Permissions; rights only, never the department).
+//   slice 2: GET report/{family}, dashboard, erp/status (view) · POST erp/sync (admin, background, 202)
 //   view : GET summary / materials / materials/{id} / materials/export / settings
 //   edit : POST materials, PUT materials/{id}, PUT materials/{id}/uses
 //   admin: PUT settings, POST import/preview, POST import/apply (body = shared ImportApplyRequest, id = upload token)
@@ -14,8 +16,9 @@ namespace CHR.Nexus.Api.Controllers;
 public sealed class McsController : AppController
 {
     private readonly UploadCache _uploads;
+    private readonly IMemoryCache _cache;
     private readonly McsService _svc = new();
-    public McsController(UploadCache uploads) => _uploads = uploads;
+    public McsController(UploadCache uploads, IMemoryCache cache) { _uploads = uploads; _cache = cache; }
 
     [HttpGet("summary")]
     public IActionResult Summary()
@@ -117,6 +120,51 @@ public sealed class McsController : AppController
             return Ok(_svc.Settings());
         }
         catch (Exception ex) { return Fail(ex, "บันทึกค่าตั้งต้นไม่สำเร็จ"); }
+    }
+
+    // ---------------------------------------------------------------- slice 2: reports, dashboard, ERP copy (McsReportService / McsErpSync, script 169)
+    // from = yyyy-MM (default this month), months = 1..12 (default 6); family slug case-insensitive (cpn, coil ...), unknown = 404
+    [HttpGet("report/{family}")]
+    public IActionResult Report(string family, [FromQuery] string from, [FromQuery] int? months)
+    {
+        if (Me?.CanViewMcs != true) return Deny();
+        string fam = (family ?? "").Trim().ToUpperInvariant();
+        if (!McsRules.ValidFamily(fam)) return NotFound(new { message = "ไม่พบรายงานนี้" });
+        string err = McsRules.CheckPeriod(from, months, out var start, out int n);
+        if (err != null) return Fail(err);
+        try { return Ok(new McsReportService().Build(fam, start, n)); }
+        catch (Exception ex) { return Fail(ex, "โหลดรายงาน MCS ไม่สำเร็จ"); }
+    }
+
+    [HttpGet("dashboard")]
+    public IActionResult Dashboard([FromQuery] string from, [FromQuery] int? months)
+    {
+        if (Me?.CanViewMcs != true) return Deny();
+        string err = McsRules.CheckPeriod(from, months, out var start, out int n);
+        if (err != null) return Fail(err);
+        try { return Ok(new McsReportService().Dashboard(start, n, _cache)); }
+        catch (Exception ex) { return Fail(ex, "โหลด DASHBOARD MCS ไม่สำเร็จ"); }
+    }
+
+    [HttpPost("erp/sync")]
+    public IActionResult ErpSync()
+    {
+        if (Me?.CanAdminMcs != true) return Deny();
+        try
+        {
+            // runs in the background (never holds the request); the result lands in GET erp/status, the Activity Log and live topic "mcs"
+            if (!McsErpSync.Start(Uid)) return Fail("กำลังซิงก์ ERP อยู่ กรุณารอสักครู่");
+            LogService.WriteLog(Uid, "MCS_ERP_SYNC_START", "Started ERP copy sync (read-only)", "");
+            return StatusCode(202, new { started = true });
+        }
+        catch (Exception ex) { return Fail(ex, "ซิงก์ ERP ไม่สำเร็จ"); }
+    }
+
+    [HttpGet("erp/status")]
+    public IActionResult ErpStatus()
+    {
+        if (Me?.CanViewMcs != true) return Deny();
+        return Ok(new { lastRun = McsErpSync.LastRun, lastAttempt = McsErpSync.LastAttempt, lastError = McsErpSync.LastError, running = McsErpSync.Running });
     }
 
     // multipart: file + family

@@ -266,7 +266,14 @@ export const MCS: SystemDef = {
   color: "#0369a1",
   menu: [
     { href: "/mcs", label: "Dashboard", title: "MCS • DASHBOARD", icon: "/icons/Dashboard.png", can: "mcs" },
-    { href: "/mcs/materials", label: "Materials & Part List", title: "MCS • MATERIALS & PART LIST", icon: "/icons/StoreWarehouse.png", can: "mcs" },
+    { href: "/mcs/report/cpn", label: "Component Part", title: "MCS • COMPONENT PART", icon: "/icons/spareparts.png", can: "mcs" },
+    { href: "/mcs/report/coil", label: "Steel Coil / Sheet", title: "MCS • STEEL COIL / SHEET", icon: "/icons/Capacity.png", can: "mcs" },
+    { href: "/mcs/report/pipe", label: "Steel Pipe", title: "MCS • STEEL PIPE", icon: "/icons/PalletStack.png", can: "mcs" },
+    { href: "/mcs/report/sus", label: "Stainless", title: "MCS • STAINLESS", icon: "/icons/PalletControl.png", can: "mcs" },
+    { href: "/mcs/report/subcon", label: "Subcontract", title: "MCS • SUBCONTRACT", icon: "/icons/Supplier.png", can: "mcs" },
+    { href: "/mcs/report/fsup", label: "Factory Supplies (A3)", title: "MCS • FACTORY SUPPLIES (A3)", icon: "/icons/InventoryRegistration.png", can: "mcs" },
+    { href: "/mcs/report/gsup", label: "General Supplies (A4)", title: "MCS • GENERAL SUPPLIES (A4)", icon: "/icons/StoreWarehouse.png", can: "mcs" },
+    { href: "/mcs/materials", label: "Materials & Part List", title: "MCS • MATERIALS & PART LIST", icon: "/icons/management.png", can: "mcs" },
   ],
 };
 

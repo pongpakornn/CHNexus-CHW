@@ -13,6 +13,8 @@ import { api, download, upload } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
 import { fmt, type McsMaterial, type McsSummary } from "@/lib/mcs";
+import { Seg } from "../../pp/Seg";
+import "../../pp/pp.css";
 import { DetailModal } from "./DetailModal";
 import { SettingsModal } from "./SettingsModal";
 
@@ -136,14 +138,8 @@ export default function MaterialsPage() {
       <input ref={fileRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => e.target.files?.[0] && pick(e.target.files[0])} />
       <Card title={`${fam} • ${(rows?.length ?? 0).toLocaleString()}`}>
         <div className="md-toolbar">
-          <div className="md-seg" role="tablist" style={{ "--n": FAMILIES.indexOf(fam) } as React.CSSProperties}>
-            <span className="md-seg-glider" aria-hidden />
-            {FAMILIES.map((f) => (
-              <button key={f} type="button" role="tab" aria-selected={fam === f} className={fam === f ? "is-on" : ""} onClick={() => f !== fam && goFam(f)}>
-                {f}
-                <b>{(sum?.families.find((x) => x.code === f)?.materials ?? 0).toLocaleString()}</b>
-              </button>
-            ))}
+          <div className="pp-page min-w-0 max-w-full overflow-x-auto pb-1">
+            <Seg id="mcs-fam" value={fam} onChange={(f) => f !== fam && goFam(f)} options={FAMILIES.map((f) => ({ v: f, l: `${f} ${(sum?.families.find((x) => x.code === f)?.materials ?? 0).toLocaleString()}` }))} />
           </div>
           <SearchBox value={key} onChange={(v) => (setKey(v), setPage(0))} placeholder="ค้นหา CODE / NAME / SPEC / SUPPLIER ..." className="md-search ml-auto" />
         </div>

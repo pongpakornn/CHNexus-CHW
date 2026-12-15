@@ -22,6 +22,18 @@ Variants: **New/main** = live linked workbook · **BL** = same sheet pasted as v
 - Price: Excel has no formula price - it pastes from a separate price file ("Price 2024 Component" col EZ, coil from SR43SST col 14, pipe USD x rate). MCS default = last PO price (ERP read-only copy), manual override per material.
 - Views: LIVE / BASELINE / OPEN PO switch; ADMIN freezes BASELINE once per month (overwrite = ADMIN only).
 
+## Slice 2 v2 (นนท์ 2026-12-15, after seeing slice 1) - replaces slices 2-3 order
+นนท์: no landing cards - every report is a SIDEBAR item; DASHBOARD = interactive charts of purchasing cost + a "ต้องสั่ง / ควรเตรียมสั่ง" recommendation list; reports = Workload-style table (pp/capacity/workload WlGrid); users say some data comes from ERP .10 and USD prices -> first goal: numbers that MATCH the users' Excel so they can compare; few typed fields, the rest pulled + computed.
+- Stock source per family = setting `StockSource_<FAM>` ERP | NEXUS (default ERP where CHR-Nexus stores are not live, so numbers match Excel); label the source on screen.
+- ERP .10 read-only copy (script 169): PO lines (open qty, price, currency, due), receipts, prices (std / last PO, USD), balances. SELECT only through ErpReadOnly; background sync + ADMIN "SYNC ERP" button; never write ERP.
+- Sidebar: DASHBOARD · COMPONENT PART · STEEL COIL / SHEET · STEEL PIPE · STAINLESS · SUBCONTRACT · FACTORY SUPPLIES (A3) · GENERAL SUPPLIES (A4) · MATERIALS & PART LIST.
+- API contract (both agents use exactly this, camelCase JSON):
+  - `GET api/mcs/report/{family}?from=yyyy-MM&months=1..12` (McsView) -> `{ family, from, months:["yyyy-MM"], asOf, stockSource:"ERP"|"NEXUS", rows:[{ id, code, name, spec, unit, priceThb, priceUsd, priceSource:"MANUAL"|"PO"|"STD"|null, stock, lot, openPo, status:"SHORT"|"ORDER"|"OK"|"NODATA", orderBy:"yyyy-MM-dd"|null, note, cells:[{ month, need, receive, remain, order, value }], fgs:[{ fgPartId, fgCode, fgName, factor, qty:[number per month] }] }], totals:[{ month, needValue, receiveValue, orderValue }], coverage:[Thai string] }`
+  - `GET api/mcs/dashboard?from=&months=` (McsView) -> `{ asOf, lastSync, kpis:{ materials, short, toOrder, orderValue, openPoValue }, families:[{ family, materials, short, toOrder, needValue, orderValue }], byMonth:[{ month, family, needValue, receiveValue, orderValue }], recommend:[{ family, id, code, name, unit, stock, remain, orderQty, orderValue, orderBy, status, reason }], coverage:[Thai string] }` (recommend sorted by orderBy, max 100)
+  - `POST api/mcs/erp/sync` (McsAdmin, logged) -> `{ syncedAt, poLines, prices, balances }`
+- status: SHORT = remain < 0 within the horizon; ORDER = an order qty is suggested (remain below stock-days cover); OK; NODATA = no FG usage / no forecast. `orderBy` = first month with order > 0 minus lead days (default 1st of that month).
+- Later (slice 3): BASELINE / OPEN PO switch, EXCEL in the users' layout, PRINT A3/A4, typed receipts / counts.
+
 ## 2. Inputs -> source
 | input | source | status |
 |---|---|---|
