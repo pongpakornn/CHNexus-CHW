@@ -67,10 +67,9 @@ export const statusOf = (id: string): Status => {
   return v < 0.8 ? "RUN" : v < 0.93 ? "IDLE" : "STOP";
 };
 export const bayOf = (id: string): Bay | undefined => BAYS.find((b) => b.id === id);
-const bayZ = (b: Bay): [number, number] => [b.z0 ?? PLANT.z0, b.z1 ?? PLANT.z1];
 
 type Kind = "press" | "robot" | "cnc" | null;
-type Entry = { st?: THREE.BufferGeometry; mv?: THREE.BufferGeometry; lt?: THREE.BufferGeometry; gl?: THREE.BufferGeometry; pivot: THREE.Vector3; size: THREE.Vector3; tris: number; kind: Kind; used: number };
+type Entry = { st?: THREE.BufferGeometry; mv?: THREE.BufferGeometry; lt?: THREE.BufferGeometry; gl?: THREE.BufferGeometry; pivot: THREE.Vector3; tris: number; kind: Kind; used: number };
 type Shown = { group: THREE.Group; mover?: THREE.Mesh; rest: THREE.Vector3 };
 type Fly = { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; start: number; dur: number };
 
@@ -130,8 +129,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   scene.add(sun);
 
   /* ---------- floor, bays, labels ---------- */
-  const X1 = Math.max(...BAYS.map((b) => b.x1));
-  const CX = X1 / 2;
+  // plant axes: +X = true west, +Z = true north (Blender export); camera south of the plant looking north = north up
+  const PW = PLANT.x1 - PLANT.x0;
+  const PD = PLANT.z1 - PLANT.z0;
+  const CX = (PLANT.x0 + PLANT.x1) / 2;
   const CZ = (PLANT.z0 + PLANT.z1) / 2;
   const grid = document.createElement("canvas");
   grid.width = grid.height = 512;
@@ -149,7 +150,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   gridTex.colorSpace = THREE.SRGBColorSpace;
   gridTex.wrapS = gridTex.wrapT = THREE.RepeatWrapping;
   gridTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const FW = X1 + 260;
+  const FW = PW + 260;
   const FD = 300;
   gridTex.repeat.set(FW / 8, FD / 8); // 8 cells per tile = 1 m grid
   const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(FW, FD).rotateX(-Math.PI / 2)), keep(new THREE.MeshLambertMaterial({ map: gridTex })));
@@ -166,15 +167,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     outline.push(x0, y, z0, x1, y, z0, x1, y, z0, x1, y, z1, x1, y, z1, x0, y, z1, x0, y, z1, x0, y, z0);
   };
   for (const b of BAYS) {
-    const [z0, z1] = bayZ(b);
-    const outdoor = b.id === "NH3" || b.id === "UT";
-    slabs.push([(b.x0 + b.x1) / 2, 0, (z0 + z1) / 2, b.x1 - b.x0, 0.04, z1 - z0, outdoor ? 0xd6dbd2 : 0xe6e9ee]);
+    const { z0, z1 } = b;
+    slabs.push([(b.x0 + b.x1) / 2, 0, (z0 + z1) / 2, b.x1 - b.x0, 0.04, z1 - z0, 0xe6e9ee]);
     rect(b.x0, b.x1, z0, z1);
-    if (!outdoor) {
-      // low kerb on the back wall + bay divider (no roof, readable from above)
-      slabs.push([(b.x0 + b.x1) / 2, 0.15, z0, b.x1 - b.x0, 0.3, 0.2, 0xc9ced6]);
-      slabs.push([b.x0, 0.15, (z0 + z1) / 2, 0.2, 0.3, z1 - z0, 0xc9ced6]);
-    }
+    // low kerb on the back (north) wall + bay divider (no roof, readable from above)
+    slabs.push([(b.x0 + b.x1) / 2, 0.15, z1, b.x1 - b.x0, 0.3, 0.2, 0xc9ced6]);
+    slabs.push([b.x0, 0.15, (z0 + z1) / 2, 0.2, 0.3, z1 - z0, 0xc9ced6]);
   }
   const slabMesh = new THREE.InstancedMesh(box, slabMat, slabs.length);
   {
@@ -215,17 +213,22 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const sprite = new THREE.Sprite(mat);
     const H = b.x1 - b.x0 < 20 ? 3.2 : 4.6;
     sprite.scale.set((H * c.width) / c.height, H, 1);
-    const [, z1] = bayZ(b);
-    sprite.position.set((b.x0 + b.x1) / 2, H / 2 + 0.4, z1 + 4);
+    sprite.position.set((b.x0 + b.x1) / 2, H / 2 + 0.4, b.z0 - 4); // south edge = camera side
     sprite.renderOrder = 2;
     scene.add(sprite);
-    labels.push({ sprite, x: sprite.position.x, z: (bayZ(b)[0] + z1) / 2 });
+    labels.push({ sprite, x: sprite.position.x, z: (b.z0 + b.z1) / 2 });
   }
 
   /* ---------- proxies (far) + contact shadows ---------- */
   const N = MACHINES.length;
-  const dims = MACHINES.map((m) => new THREE.Vector3(m.w, m.h, m.d)); // replaced by the real bbox once loaded
-  const proxyGeo = keep(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
+  // xf = machine origin transform (position, rotY, scale) · lbox = GLB bbox in its own space (origin != centre) ·
+  // wbox = world AABB (picking, markers, LOD distance, fly-to)
+  const xf = MACHINES.map((m) => new THREE.Matrix4().compose(new THREE.Vector3(m.x, m.y, m.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), m.rotY), new THREE.Vector3(m.sx, m.sy, m.sz)));
+  const lbox = MACHINES.map((m) => new THREE.Box3(new THREE.Vector3(m.b[0], m.b[1], m.b[2]), new THREE.Vector3(m.b[3], m.b[4], m.b[5])));
+  const wbox = lbox.map((b, i) => b.clone().applyMatrix4(xf[i]));
+  const wc = wbox.map((b) => b.getCenter(new THREE.Vector3()));
+  const wsz = wbox.map((b) => b.getSize(new THREE.Vector3()));
+  const proxyGeo = keep(new THREE.BoxGeometry(1, 1, 1));
   const proxyMat = keep(new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05 }));
   const proxy = new THREE.InstancedMesh(proxyGeo, proxyMat, N);
   proxy.frustumCulled = false;
@@ -255,10 +258,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const floorC = new THREE.Color(0xdfe3e8);
   let filter = new Set<string>();
   const dimmed = (i: number) => filter.size > 0 && !filter.has(MACHINES[i].cat);
+  const tmpV = new THREE.Vector3();
   function writeProxy(i: number, hidden: boolean) {
-    const m = MACHINES[i];
+    // oriented box = origin transform x (bbox centre offset, bbox size) - follows rotY / scale exactly
     if (hidden) tmpM.makeScale(0, 0, 0);
-    else tmpM.makeScale(m.w, m.h, m.d).setPosition(m.x, 0, m.z);
+    else tmpM.makeTranslation(lbox[i].getCenter(tmpV)).scale(lbox[i].getSize(tmpV)).premultiply(xf[i]);
     proxy.setMatrixAt(i, tmpM);
     proxy.instanceMatrix.needsUpdate = true;
   }
@@ -269,10 +273,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     proxy.instanceColor!.needsUpdate = true;
   }
   for (let i = 0; i < N; i++) {
-    const m = MACHINES[i];
     writeProxy(i, false);
     writeColor(i);
-    tmpM.makeScale(m.w * 1.3 + 0.8, 1, m.d * 1.3 + 0.8).setPosition(m.x, 0, m.z);
+    tmpM.makeScale(wsz[i].x * 1.3 + 0.8, 1, wsz[i].z * 1.3 + 0.8).setPosition(wc[i].x, 0, wc[i].z);
     shadow.setMatrixAt(i, tmpM);
   }
 
@@ -296,18 +299,16 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   hoverBox.visible = selBox.visible = ring.visible = false;
   scene.add(hoverBox, selBox, ring);
   function placeBox(o: THREE.Object3D, i: number, pad: number) {
-    const m = MACHINES[i];
-    const d = dims[i];
-    o.position.set(m.x, 0, m.z);
+    const d = wsz[i];
+    o.position.set(wc[i].x, wbox[i].min.y, wc[i].z);
     o.scale.set(d.x + pad, d.y + pad / 2, d.z + pad);
   }
   let ringT = -1;
   function placeRing(i: number) {
-    const m = MACHINES[i];
-    ring.position.x = m.x;
-    ring.position.z = m.z;
+    ring.position.x = wc[i].x;
+    ring.position.z = wc[i].z;
     ringT = reduce ? -1 : performance.now();
-    ring.userData.r = Math.hypot(dims[i].x, dims[i].z) / 2 + 0.6;
+    ring.userData.r = Math.hypot(wsz[i].x, wsz[i].z) / 2 + 0.6;
     ring.scale.setScalar(ring.userData.r);
   }
 
@@ -375,7 +376,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       buckets[isLight ? "lt" : isMover ? "mv" : isGlass ? "gl" : "st"].push(g);
     });
     const merged: Partial<Record<"st" | "mv" | "lt" | "gl", THREE.BufferGeometry>> = {};
-    const all = new THREE.Box3();
     let tris = 0;
     for (const k of ["st", "mv", "lt", "gl"] as const) {
       const list = buckets[k];
@@ -383,24 +383,19 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const g = list.length === 1 ? list[0] : mergeGeometries(list, false);
       if (list.length > 1) list.forEach((x) => x.dispose());
       if (!g) continue;
-      g.computeBoundingBox();
-      all.union(g.boundingBox!);
       tris += g.index!.count / 3;
       merged[k] = g;
     }
-    if (all.isEmpty()) all.set(new THREE.Vector3(), new THREE.Vector3());
-    const c = all.getCenter(new THREE.Vector3());
-    const off = new THREE.Vector3(-c.x, -all.min.y, -c.z); // centre on x/z, stand on the floor
-    for (const g of Object.values(merged)) g.translate(off.x, off.y, off.z);
+    // GLB origin = machine origin of the Blender layout: never recentre
     const pivot = new THREE.Vector3();
     if (merged.mv) {
       if (kind === "robot") {
-        const src = baseBox.isEmpty() ? (merged.mv.computeBoundingBox(), merged.mv.boundingBox!) : baseBox.clone().translate(off);
+        const src = baseBox.isEmpty() ? (merged.mv.computeBoundingBox(), merged.mv.boundingBox!) : baseBox;
         pivot.set((src.min.x + src.max.x) / 2, 0, (src.min.z + src.max.z) / 2);
       }
       merged.mv.translate(-pivot.x, 0, -pivot.z);
     }
-    return { ...merged, pivot, size: all.getSize(new THREE.Vector3()), tris, kind: merged.mv ? kind : null, used: 0 };
+    return { ...merged, pivot, tris, kind: merged.mv ? kind : null, used: 0 };
   }
   function disposeEntry(e: Entry) {
     e.st?.dispose();
@@ -435,8 +430,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
           cache.set(f, e);
           cacheTris += e.tris;
           everLoaded.add(f);
-          dims[i].copy(e.size);
-          if (MACHINES[i].rot) dims[i].set(e.size.z, e.size.y, e.size.x); // turned 90°: footprint swaps
         })
         .catch(() => {
           failed.add(f);
@@ -472,8 +465,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (shown.has(i)) return;
     const m = MACHINES[i];
     const group = new THREE.Group();
-    group.position.set(m.x, 0, m.z);
-    group.rotation.y = (m.rot * Math.PI) / 180;
+    // negative scale needs nothing here: three.js flips the face winding for a mirrored matrixWorld
+    group.position.set(m.x, m.y, m.z);
+    group.rotation.y = m.rotY;
+    group.scale.set(m.sx, m.sy, m.sz);
     if (e.st) group.add(new THREE.Mesh(e.st, matStatic));
     if (e.gl) group.add(new THREE.Mesh(e.gl, matGlass));
     if (e.lt) group.add(new THREE.Mesh(e.lt, matLight[statusOfIdx[i]]));
@@ -523,10 +518,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const near = cp.distanceTo(tg) < 180; // a bay view on a narrow phone sits ~150 m back; whole-plant view is farther
     const cand: number[] = [];
     for (let i = 0; i < N; i++) {
-      const m = MACHINES[i];
-      const d = Math.hypot(tg.x - m.x, tg.z - m.z);
+      const d = Math.hypot(tg.x - wc[i].x, tg.z - wc[i].z);
       distOf[i] = d;
-      if (i === sel || (near && d < range && !dimmed(i) && !failed.has(m.file))) cand.push(i);
+      if (i === sel || (near && d < range && !dimmed(i) && !failed.has(MACHINES[i].file))) cand.push(i);
     }
     cand.sort((a, b) => (a === sel ? -1 : b === sel ? 1 : distOf[a] - distOf[b]));
     const next = new Set<number>();
@@ -586,9 +580,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   const defaultView = () => {
     // portrait screen (tablet / phone upright): turn 90° so the long plant runs top -> bottom
+    // landscape: camera south (-Z) looking north = north up, west (+X) on the left
     const portrait = vh > vw;
-    const az = portrait ? Math.PI / 2 : 0;
-    const d = portrait ? fitDist(PLANT.z1 - 6, X1 + 10) : fitDist(X1 + 10, PLANT.z1 - 6);
+    const az = portrait ? Math.PI / 2 : Math.PI;
+    const d = portrait ? fitDist(PD - 6, PW + 10) : fitDist(PW + 10, PD - 6);
     return { target: new THREE.Vector3(CX, 0, CZ), dist: d, az };
   };
   function resetView(instant = false) {
@@ -681,8 +676,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     lastT = now;
     let active = stepFly(now);
     if (controls.update()) active = true;
-    controls.target.x = clamp(controls.target.x, -20, X1 + 20);
-    controls.target.z = clamp(controls.target.z, -10, PLANT.z1 + 30);
+    controls.target.x = clamp(controls.target.x, PLANT.x0 - 20, PLANT.x1 + 20);
+    controls.target.z = clamp(controls.target.z, PLANT.z0 - 30, PLANT.z1 + 10);
     const moveTol = Math.max(0.5, camera.position.distanceTo(controls.target) * 0.02);
     if (lodDirty || camera.position.distanceTo(lastLodPos) > moveTol || controls.target.distanceTo(lastLodTgt) > moveTol) updateLod();
     if (lodDirty) active = true; // more models waiting to be shown
@@ -724,7 +719,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   /* ---------- picking ---------- */
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  const hitBox = new THREE.Box3();
   const hitPt = new THREE.Vector3();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   function castFrom(cx: number, cy: number) {
@@ -738,11 +732,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     let bestD = Infinity;
     for (let i = 0; i < N; i++) {
       if (dimmed(i)) continue;
-      const m = MACHINES[i];
-      const d = dims[i];
-      hitBox.min.set(m.x - d.x / 2, 0, m.z - d.z / 2);
-      hitBox.max.set(m.x + d.x / 2, d.y, m.z + d.z / 2);
-      if (ray.ray.intersectBox(hitBox, hitPt)) {
+      if (ray.ray.intersectBox(wbox[i], hitPt)) {
         const dd = hitPt.distanceToSquared(ray.ray.origin);
         if (dd < bestD) {
           bestD = dd;
@@ -754,10 +744,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   function pickBay(): Bay | undefined {
     if (!ray.ray.intersectPlane(ground, hitPt)) return;
-    return BAYS.find((b) => {
-      const [z0, z1] = bayZ(b);
-      return hitPt.x >= b.x0 && hitPt.x <= b.x1 && hitPt.z >= z0 && hitPt.z <= z1;
-    });
+    // bays overlap (F4.1 inside F4's edge): the smallest one under the pointer wins
+    let best: Bay | undefined;
+    for (const b of BAYS) {
+      if (hitPt.x < b.x0 || hitPt.x > b.x1 || hitPt.z < b.z0 || hitPt.z > b.z1) continue;
+      if (!best || (b.x1 - b.x0) * (b.z1 - b.z0) < (best.x1 - best.x0) * (best.z1 - best.z0)) best = b;
+    }
+    return best;
   }
   let hover = -1;
   let hoverRaf = 0;
@@ -822,8 +815,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function focusBay(id: string | null) {
     const b = id ? bayOf(id) : undefined;
     if (!b) return resetView();
-    const [z0, z1] = bayZ(b);
-    flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (z0 + z1) / 2), Math.max(25, fitDist(b.x1 - b.x0, z1 - z0)));
+    flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, fitDist(b.x1 - b.x0, b.z1 - b.z0)));
   }
 
   const onChange = () => invalidate();
@@ -877,8 +869,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const i = idxOf.get(id);
       if (i === undefined) return;
       setSel(i);
-      const m = MACHINES[i];
-      flyTo(new THREE.Vector3(m.x, Math.min(m.h / 2, 2), m.z), Math.max(14, Math.hypot(m.w, m.d, m.h) * 2.2), azimuth(), 0.6);
+      const c = wc[i];
+      flyTo(new THREE.Vector3(c.x, Math.min(c.y, 2), c.z), Math.max(14, wsz[i].length() * 2.2), azimuth(), 0.6);
     },
     select(id) {
       setSel(id ? (idxOf.get(id) ?? -1) : -1);

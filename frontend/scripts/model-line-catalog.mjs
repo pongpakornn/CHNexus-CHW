@@ -1,245 +1,187 @@
-// Builds src/app/(app)/model-line/catalog.ts: every machine on the plant layout, by machine code.
-//   node scripts/model-line-catalog.mjs "<folder with the friend's .glb>"   (also copies the .glb files to public/model-line/)
-//   Positions = scripts/model-line-layout.tsv (code, model text, x, y in PDF points of "20260129 UPDATE LAY OUT ZONE NEW.pdf",
-//   page rotated 270°, read by eye from the drawing labels). Edit that file to move a machine, then re-run this script.
-//   GLB per machine: same code in the file name -> else model name (MODEL_GLB) -> else a model of the same type (shared mesh).
-//   GLBs that no layout label points to go to a STAGING row south of the plant, sorted by code (position not known yet).
+// Builds src/app/(app)/model-line/catalog.ts: every machine of the plant, placed where the friend's Blender model puts it.
+//   node scripts/model-line-catalog.mjs ["<Phase2 folder or placements.json>"]
+//   Input = placements.json (factory.blend export): units[] { code|null, name, glb, factory, position [x,y,z] m, rotationY rad,
+//   scale [sx,sy,sz], placeholder }. GLB files = the parent folder of Phase2. Used GLBs are copied to public/model-line/.
+//   Axes: +X = true west, +Z = true north, metres. GLB origin = machine origin (never recentred).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const src = process.argv[2];
-if (!src) throw new Error("usage: node scripts/model-line-catalog.mjs <glb folder>");
+const arg = process.argv[2] ?? "C:/Users/pongp/Desktop/WorkMe/อื่นๆ/12. CHR-Nexus Tool/3. Model Line/Phase2";
+const jsonPath = arg.toLowerCase().endsWith(".json") ? arg : path.join(arg, "placements.json");
+const src = path.dirname(path.dirname(jsonPath)); // GLB folder = parent of Phase2
+const data = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const outDir = path.join(root, "public", "model-line");
 fs.mkdirSync(outDir, { recursive: true });
+const skip = new Set(data.meta.not_placed_on_purpose ?? []);
 
-// PDF points -> plant metres. shortcut: scale 0.5 m/pt fitted to machine sizes (drawing says SCALE 350 on A1, printed
-// smaller); x0/y0 = west / north wall. Re-fit if a surveyed distance disagrees.
-const K = 0.5;
-const PX0 = 105;
-const PY0 = 200;
-const mx = (x) => +((x - PX0) * K).toFixed(2);
-const mz = (y) => +((y - PY0) * K).toFixed(2);
-const DEPTH = mz(368); // south wall
-
-// Bays from the FACTORY headers of the same drawing (PDF points)
-const BAYS = [
-  ["TOOL", "TOOL ROOM", "ออกแบบแม่พิมพ์ · เครื่องกล", 105, 163],
-  ["F1", "FACTORY 1", "ประกอบแม่พิมพ์ · เครื่องกล", 163, 213],
-  ["F2", "FACTORY 2", "บำรุงรักษาแม่พิมพ์ · ปั๊ม 1", 213, 263],
-  ["F3", "FACTORY 3", "วิศวกรรม · ปั๊ม 1", 263, 312],
-  ["F4", "FACTORY 4", "ประกอบท่อ", 312, 358],
-  ["NH3", "AMMONIA", "จุดจัดเก็บ AMMONIA · เตาอบ", 358, 394],
-  ["F5", "FACTORY 5", "ประกอบท่อ · ปั๊ม 2 (ZONE A-I)", 394, 438],
-  ["F6", "FACTORY 6", "ปั๊ม 2 (ZONE J-M)", 438, 500],
-  ["F7", "FACTORY 7", "ประกอบ · Q-GATE", 500, 545],
-  ["FG", "STORE FG", "คลังสินค้าสำเร็จรูป", 545, 558],
-  ["F8", "FACTORY 8", "STORE MATERIAL · ชิ้นส่วนท่อ", 558, 620],
-  ["F9", "FACTORY 9", "STORE PIPE · COIL · DIE", 620, 662],
-  ["F10", "FACTORY 10", "STORE FG · ชิ้นส่วนสี", 662, 712],
-].map(([id, name, th, x0, x1]) => ({ id, name, th, x0: mx(x0), x1: mx(x1) }));
-const YARD = { id: "YARD", name: "STAGING", th: "เครื่องที่ยังไม่ระบุตำแหน่งในผัง", x0: 0, x1: mx(712), z0: DEPTH + 6, z1: DEPTH + 30 };
-BAYS.push(YARD);
-
-// Category by file name / label model (first match wins)
+// Category by GLB name / machine code (first match wins)
 const CATS = [
-  ["COMPRESSOR", /^(Airman|Atlas|Mitsui|Uzi|ExoAir)|AIR MAN|ATLAS|MITSUI SEIKI|^AC-440/i],
-  ["AMMONIA", /^Ammonia|AmmoniaBF|AMMONIA|^AD-340/i],
-  ["FURNACE", /Brazing|Yamaz|FURNACE|^BF-340/i],
+  ["COMPRESSOR", /^(Airman|Atlas|Mitsui|Uzi|ExoAir)|^AC-440/i],
+  ["AMMONIA", /^Ammonia|AmmoniaBF|^AD-340/i],
+  ["FURNACE", /Brazing|Yamaz|^BF-340/i],
   ["PAINT", /PaintBooth/],
-  ["COIL LINE", /^(Orii|AmadaLCC|FM40001|StripGuide|KomatsuShear)|ORII|^FM-\d/i],
-  ["ROBOT", /^Robot|RB-340|ROBOT|KAWASAKI EW/i],
-  ["PRESS", /^Press|PM-025|DieSpot|^PM-\d|PRESS BRAKE|^PB-340/i],
-  ["TUBE BENDER", /^(CSM|HanJie|TZM|Excel_NCB|SOCO)|BENDER|^BD-340/i],
-  ["PIPE", /Pipe|CHRRO|TKSaimRoller|CopperCutter|TankBody|RO_340|RM-340|FC-340|NG-340|PIPE|COPPER|^PF-340|^PC-340|^WJ-340/i],
-  ["LEAK TEST", /^LeakTester|^AF-340|^WT-340|Q-GATE/i],
-  ["WELDING", /^(Spot|Weld|PSA)|WA-340|WJ-340|SPOT|WELD|BELLSWING|^SW-340|^DW-340/i],
-  ["EDM", /^Mitsubishi(EA|FA)|EdmSuper|EDM|SUPER DRILL|^ED-240|FA-?\d0S|V65/i],
-  ["MACHINING", /^(Mazak|Okuma|Makino|Grob|Mitsubishi|Toshiba|TurretMill|CncLathe|RamoLathe)|MAZAK|OKUMA|MAKINO|GROB|TOSHIBA|MV\d|RA200|LATHE|TURRET|^NC-240|^LM-|^MI-240|^DI-240/i],
-  ["GRINDER", /^(Okamoto|HouJye|Omind)|OKAMOTO|^GR-240/i],
-  ["INSPECTION", /^(Mitutoyo|ProFace|Tsc)|CMM|^CM-240/i],
-  ["SAW", /^(Excel|FongHo|SYTech)|CUT OFF/i],
-  ["DRILL / TAP", /Drill|Auto|Tap|Tcr|DRILL|^DL-440/i],
-  ["HAND TOOL", /^(Makita|Polisher)|POLISHER|^PL-340/i],
+  ["COIL LINE", /^(Orii|AmadaLCC|FM40001|StripGuide|KomatsuShear|Feed_FM|Guide_FM)|^FM-\d/i],
+  ["ROBOT", /^Robot|^RB[-_]|RB-340/i],
+  ["PRESS", /^Press|PM-025|DieSpot|^PM-\d|^PB-340/i],
+  ["TUBE BENDER", /^(CSM|HanJie|TZM|Excel_NCB|SOCO)|^BD-340/i],
+  ["PIPE", /Pipe|CHRRO|TKSaimRoller|CopperCutter|TankBody|RO_340|RM-340|FC-340|NG-340|^PF-340|^PC-340|^WJ-340/i],
+  ["LEAK TEST", /^LeakTester|^AF-340|^WT-340/i],
+  ["WELDING", /^(Spot|Weld|PSA)|WA-340|WJ-340|^SW-340|^DW-340/i],
+  ["EDM", /^Mitsubishi(EA|FA)|EdmSuper|^ED-240/i],
+  ["MACHINING", /^(Mazak|Okuma|Makino|Grob|Mitsubishi|Toshiba|TurretMill|CncLathe|RamoLathe)|^NC-240|^LM-|^MI-240|^DI-240/i],
+  ["GRINDER", /^(Okamoto|HouJye|Omind)|^GR-240/i],
+  ["INSPECTION", /^(Mitutoyo|ProFace|Tsc)|^CM-240/i],
+  ["SAW", /^(Excel|FongHo|SYTech)/i],
+  ["DRILL / TAP", /Drill|Auto|Tap|Tcr|^DL-440/i],
+  ["HAND TOOL", /^(Makita|Polisher)|^PL-340/i],
   ["STATION", /./],
 ].map(([cat, re]) => ({ cat, re }));
 const catOf = (s) => CATS.find((c) => c.re.test(s)).cat;
 
-// label model text -> GLB file name pattern (used when no GLB carries the machine code)
-const MODEL_GLB = [
-  [/KAWASAKI$|PM-1200/i, /PressKawasaki/],
-  [/^ASAI/i, /PressAsai/],
-  [/PROSPEROUS/i, /PressProsperous/],
-  [/SHINOMURA/i, /Press_SHIMOMURA/],
-  [/REIMEI/i, /Press_REIMEI/],
-  [/^AIDA/i, /Press_AIDA|PressAida/],
-  [/AMINO/i, /PressPm30002/],
-  [/AMADA ORII/i, /AmadaLCC/],
-  [/^ORII/i, /^OriiLCC/],
-  [/MB-46VAII/i, /OkumaMB46VII/],
-  [/MB-46VA/i, /OkumaMB46VAR/],
-  [/OKUMA MDB|^OKUMA$/i, /OkumaMDBAiR/],
-  [/FJV-?250/i, /MazakFJV250/],
-  [/FJV-35/i, /MazakFJV35/],
-  [/FJV-50/i, /MazakFJV50/],
-  [/FJV-60/i, /MazakFJV60/],
-  [/GROB/i, /GrobG550/],
-  [/FA10S/i, /MitsubishiFA10SM/],
-  [/FA-20S/i, /MitsubishiFA20SM/],
-  [/RA200/i, /MitsubishiRA200M/],
-  [/MV2400R/i, /MitsubishiMV2400R/],
-  [/MV1200R/i, /MitsubishiTMV12/],
-  [/V65/i, /MitsubishiEA30E/],
-  [/^EDM$/i, /MitsubishiEA8|MitsubishiEA9/],
-  [/TOSHIBA/i, /ToshibaMPF/],
-  [/OKAMOTO/i, /Okamoto/],
-  [/CMM/i, /MitutoyoCMM/],
-  [/MAKINO/i, /Makino/],
-  [/TURRET/i, /TurretMill/],
-  [/OKUMA LATHE/i, /OkumaL|OkumaCncLathe/],
-  [/RAMO|^LATHE$/i, /RamoLathe|MazakLathe|CncLathe|MazakQT/],
-  [/AIR MAN/i, /^Airman/],
-  [/ATLAS/i, /^AtlasGA/],
-  [/MITSUI SEIKI/i, /^Mitsui/],
-  [/BELLSWING/i, /PSABellswing/],
-  [/KAWASAKI EW|^ROBOT$/i, /^Robot_RB_340|^RobotKawasaki/],
-  [/BENDER/i, /^(CSM|HanJie|TZM|Excel_NCB|SOCO)/],
-  [/PIPE FORMER/i, /PipeEndFormer|CHRPipeFormer/],
-  [/PIPE CUTTER|CUT OFF/i, /PipeCutter|CHRCopperCutter/],
-  [/POLISHER/i, /Polisher|^Makita/],
-  [/BRAZING/i, /ShinyYamazakiBrazing/],
-  [/ANHYDROUS/i, /ShinYamazikiAmmonia/],
-  [/^AMMONIA$/i, /^Ammonia/],
-  [/SPOT/i, /^Spot/],
-  [/^WELD$/i, /^Weld/],
-  [/PRESS BRAKE/i, /Machine_PB_340/],
-  [/YADON|SEIYI|CHIN FONG|^AMADA$/i, /^Press_PM_(150|200|400|080|110)_/],
-  [/^KOMATSU$/i, /^Press_PM_(200|110|080|300|400)_/],
-  [/Q-GATE|^AF$|^WT$/i, /^LeakTester/],
-  [/^ADT$/i, /^PH_ADT/],
-];
-
+// GLB bbox in its own (origin) space, node transforms applied - accessor min/max only, no mesh decode
+const mul = (a, b) => {
+  const o = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+  return o;
+};
+const trs = (n) => {
+  if (n.matrix) return n.matrix;
+  const [x, y, z, w] = n.rotation ?? [0, 0, 0, 1];
+  const [sx, sy, sz] = n.scale ?? [1, 1, 1];
+  const [tx, ty, tz] = n.translation ?? [0, 0, 0];
+  return [
+    (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
+    2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
+    2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
+    tx, ty, tz, 1,
+  ];
+};
+const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const glbInfo = (file) => {
   const b = fs.readFileSync(path.join(src, file));
-  const len = b.readUInt32LE(12);
-  const j = JSON.parse(b.subarray(20, 20 + len).toString());
+  const j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
   const mn = [1e9, 1e9, 1e9];
-  const mxv = [-1e9, -1e9, -1e9];
+  const mx = [-1e9, -1e9, -1e9];
   let tris = 0;
-  for (const m of j.meshes)
-    for (const p of m.primitives) {
-      const a = j.accessors[p.attributes.POSITION];
-      for (let i = 0; i < 3; i++) {
-        mn[i] = Math.min(mn[i], a.min[i]);
-        mxv[i] = Math.max(mxv[i], a.max[i]);
+  const walk = (ni, parent) => {
+    const n = j.nodes[ni];
+    const m = mul(parent, trs(n));
+    if (n.mesh != null)
+      for (const p of j.meshes[n.mesh].primitives) {
+        const a = j.accessors[p.attributes.POSITION];
+        tris += (p.indices != null ? j.accessors[p.indices].count : a.count) / 3;
+        for (let c = 0; c < 8; c++) {
+          const v = [c & 1 ? a.max[0] : a.min[0], c & 2 ? a.max[1] : a.min[1], c & 4 ? a.max[2] : a.min[2]];
+          for (let i = 0; i < 3; i++) {
+            const w = m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2] + m[12 + i];
+            mn[i] = Math.min(mn[i], w);
+            mx[i] = Math.max(mx[i], w);
+          }
+        }
       }
-      tris += (p.indices != null ? j.accessors[p.indices].count : a.count) / 3;
-    }
-  return { w: +(mxv[0] - mn[0]).toFixed(2), d: +(mxv[2] - mn[2]).toFixed(2), h: +(mxv[1] - mn[1]).toFixed(2), cx: +((mxv[0] + mn[0]) / 2).toFixed(2), cz: +((mxv[2] + mn[2]) / 2).toFixed(2), tris: Math.round(tris) };
-};
-// machine code carried by a GLB name: Press_PM_200_08 -> PM-200-08 · AutoKinpexDl44002 -> DL-440-02 · PH_ADT-440-04 -> ADT-440-04
-const codeOf = (base) => {
-  const m = base.match(/([A-Z][A-Za-z]{1,2})[-_]?(\d{3})[-_]?(\d{2,3})(?!\d)/);
-  return m ? `${m[1].toUpperCase()}-${m[2]}-${m[3]}` : null;
+    for (const c of n.children ?? []) walk(c, m);
+  };
+  for (const ni of j.scenes[j.scene ?? 0].nodes) walk(ni, ID);
+  return { box: [...mn, ...mx].map((v) => +v.toFixed(3)), tris: Math.round(tris) };
 };
 
-// GLB catalogue
-const files = fs.readdirSync(src).filter((f) => f.toLowerCase().endsWith(".glb")).sort();
-const GLB = files.map((file) => {
-  fs.copyFileSync(path.join(src, file), path.join(outDir, file));
-  const base = file.replace(/\.glb$/i, "");
-  return { file, base, code: codeOf(base), cat: catOf(base), ...glbInfo(file), used: 0 };
-});
-const byCode = new Map(GLB.filter((g) => g.code).map((g) => [g.code, g]));
-
-// Layout labels (last row of a code wins: later tiles were read at the right scale)
-const rows = new Map();
-for (const line of fs.readFileSync(path.join(here, "model-line-layout.tsv"), "utf8").trim().split(/\r?\n/).slice(1)) {
-  const [code, model, x, y] = line.split("\t");
-  rows.set(code, { code, model, x: +x, y: +y });
+const r3 = (v) => +v.toFixed(3);
+const glb = new Map();
+for (const u of data.units) {
+  if (skip.has(u.glb) || glb.has(u.glb)) continue;
+  if (!fs.existsSync(path.join(src, u.glb))) throw new Error("GLB missing: " + u.glb);
+  fs.copyFileSync(path.join(src, u.glb), path.join(outDir, u.glb));
+  glb.set(u.glb, glbInfo(u.glb));
 }
-
-const pick = (re, cat) => {
-  const list = GLB.filter((g) => re.test(g.base) && (!cat || g.cat === cat));
-  if (!list.length) return null;
-  return list.reduce((a, b) => (b.used < a.used ? b : a)); // spread repeats over the similar models
-};
-const bayAt = (x) => BAYS.find((b) => b.id !== "YARD" && x >= b.x0 && x < b.x1)?.id ?? "F10";
+// old copies made by this generator for GLBs placements.json leaves out on purpose
+const removed = [...skip].filter((f) => fs.existsSync(path.join(outDir, f)));
+removed.forEach((f) => fs.unlinkSync(path.join(outDir, f)));
 
 const items = [];
-for (const r of rows.values()) {
-  const code = r.code.replace(/[a-z]$|\?$/, ""); // NC-240-11a / PM-200-1x -> as written
-  const cat = catOf(`${r.code} ${r.model}`) === "STATION" ? catOf(r.model) : catOf(/^[A-Z]{2}-\d/.test(r.code) ? r.code : r.model);
-  let g = byCode.get(code) ?? null;
-  let via = g ? "CODE" : "";
-  if (!g) {
-    const hit = MODEL_GLB.find(([re]) => re.test(r.model));
-    if (hit) g = pick(hit[1]);
-    if (g) via = "MODEL";
-  }
-  if (!g) {
-    g = pick(/./, cat);
-    via = "TYPE";
-  }
-  if (!g) continue;
-  g.used++;
-  const rot = / V$/.test(r.model) ? 90 : 0; // drawn north-south (brazing furnaces)
-  const x = mx(r.x);
+for (const u of data.units) {
+  if (skip.has(u.glb)) continue;
+  const g = glb.get(u.glb);
+  const base = u.glb.replace(/\.glb$/i, "").replace(/^PH_/, "");
+  const name = u.code ?? u.name;
+  const c = catOf(base);
+  const [x0, y0, z0, x1, y1, z1] = g.box;
+  const [sx, sy, sz] = u.scale.map(Math.abs);
   items.push({
-    id: r.code,
-    file: g.file,
-    name: r.code,
-    model: r.model,
-    via,
-    cat: via === "CODE" ? g.cat : cat === "STATION" ? g.cat : cat,
-    ton: Number(code.match(/^PM-(\d{3,4})-/)?.[1] ?? 0),
-    bay: bayAt(x),
-    x,
-    z: mz(r.y),
-    rot,
-    w: rot ? g.d : g.w,
-    d: rot ? g.w : g.d,
-    h: g.h,
-    cx: g.cx,
-    cz: g.cz,
+    id: name,
+    file: u.glb,
+    name,
+    model: u.glb.replace(/\.glb$/i, ""),
+    cat: c === "STATION" ? catOf(name) : c,
+    ton: Number(name.match(/^PM-(\d{3,4})-/)?.[1] ?? base.match(/PM_(\d{3})_/)?.[1] ?? 0),
+    factory: u.factory,
+    bay: u.factory === "Office" ? "OFFICE" : (u.factory ?? "OTHER"),
+    placeholder: !!u.placeholder,
+    x: r3(u.position[0]),
+    y: r3(u.position[1]),
+    z: r3(u.position[2]),
+    rotY: +u.rotationY.toFixed(5),
+    sx: u.scale[0],
+    sy: u.scale[1],
+    sz: u.scale[2],
+    b: g.box,
+    w: r3((x1 - x0) * sx),
+    d: r3((z1 - z0) * sz),
+    h: r3((y1 - y0) * sy),
     tris: g.tris,
   });
 }
-
-// GLBs no label points to -> staging row(s), sorted by their code / name
-let sx = 2;
-let sz = YARD.z0 + 1;
-let row = 0;
-for (const g of GLB.filter((x) => !x.used).sort((a, b) => (a.code ?? a.base).localeCompare(b.code ?? b.base))) {
-  if (sx + g.w > YARD.x1 - 2) {
-    sx = 2;
-    sz += row + 2;
-    row = 0;
-  }
-  items.push({ id: g.code ?? g.base, file: g.file, name: g.code ?? g.base, model: g.base, via: "UNPLACED", cat: g.cat, ton: Number(g.base.match(/PM_(\d{3})_/)?.[1] ?? 0), bay: "YARD", x: +(sx + g.w / 2).toFixed(2), z: +(sz + g.d / 2).toFixed(2), rot: 0, w: g.w, d: g.d, h: g.h, cx: g.cx, cz: g.cz, tris: g.tris });
-  sx += g.w + 1.2;
-  row = Math.max(row, g.d);
-}
-YARD.z1 = +(sz + row + 2).toFixed(2);
-
-// unique ids (a code read twice on the drawing keeps both, second gets #2)
+items.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+// unique ids: a code used twice (WA-340-14) keeps both, the second gets #2
 const seen = new Map();
 for (const it of items) {
   const n = (seen.get(it.id) ?? 0) + 1;
   seen.set(it.id, n);
   if (n > 1) it.id = `${it.id}#${n}`;
 }
-items.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 
-const out = `// GENERATED by scripts/model-line-catalog.mjs from scripts/model-line-layout.tsv - edit those, not this file.
-//   Machines sorted by machine code. file = the friend's GLB in public/model-line/ (metres, Y up). x/z = plant metres (centre),
-//   rot = degrees about Y, w/d/h = footprint after rot. via = how the GLB was chosen: CODE (same code) · MODEL (model name) ·
-//   TYPE (same machine type, stand-in) · UNPLACED (GLB not on the layout yet -> STAGING row).
-export type Bay = { id: string; name: string; th: string; x0: number; x1: number; z0?: number; z1?: number };
-export type Machine = { id: string; file: string; name: string; model: string; via: "CODE" | "MODEL" | "TYPE" | "UNPLACED"; cat: string; ton: number; bay: string; x: number; z: number; rot: number; w: number; d: number; h: number; cx: number; cz: number; tris: number };
-export const PLANT = { z0: 0, z1: ${DEPTH}, length: ${mx(712)} };
+// world-space footprint (x/z) of a unit = its GLB bbox corners turned by rotY and scaled
+const foot = (it) => {
+  const [x0, , z0, x1, , z1] = it.b;
+  const cs = Math.cos(it.rotY);
+  const sn = Math.sin(it.rotY);
+  const xs = [];
+  const zs = [];
+  for (const lx of [x0, x1])
+    for (const lz of [z0, z1]) {
+      const px = lx * it.sx;
+      const pz = lz * it.sz;
+      xs.push(it.x + px * cs + pz * sn);
+      zs.push(it.z - px * sn + pz * cs);
+    }
+  return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+};
+const ext = (list, pad) => {
+  const f = list.map(foot);
+  return { x0: r3(Math.min(...f.map((v) => v[0])) - pad), x1: r3(Math.max(...f.map((v) => v[1])) + pad), z0: r3(Math.min(...f.map((v) => v[2])) - pad), z1: r3(Math.max(...f.map((v) => v[3])) + pad) };
+};
+// Bays = one per factory (extent of its machines, padded), F1..F10 with F4.1 / F7.1 after their parent, OFFICE last.
+// Units with no factory (bay OTHER) are scattered outside the buildings: no bay outline.
+const ids = [...new Set(items.map((i) => i.bay))].filter((b) => b !== "OTHER");
+const order = (b) => (b === "OFFICE" ? 1e9 : parseFloat(b.slice(1)));
+const BAYS = ids.sort((a, b) => order(a) - order(b)).map((id) => ({ id, name: id === "OFFICE" ? "OFFICE" : `FACTORY ${id.slice(1)}`, ...ext(items.filter((i) => i.bay === id), 2) }));
+const PLANT = ext(items, 0);
+// self-check: ids unique, every bbox real, a 90° turn swaps the footprint axes
+if (new Set(items.map((i) => i.id)).size !== items.length) throw new Error("duplicate id");
+if (items.some((i) => i.b.some((v) => !Number.isFinite(v) || Math.abs(v) > 1e6))) throw new Error("bad bbox");
+const t = foot({ x: 0, z: 0, rotY: Math.PI / 2, sx: 1, sz: 1, b: [0, 0, 0, 2, 1, 1] }).map((v) => Math.round(v * 1e6) / 1e6 + 0);
+if (t.join() !== "0,1,-2,0") throw new Error("foot() rotation wrong: " + t);
+
+const out = `// GENERATED by scripts/model-line-catalog.mjs from the Blender placements.json - edit that, not this file.
+//   Machines sorted by machine code. file = GLB in public/model-line/ (metres, Y up, origin = machine origin, never recentred).
+//   x/y/z = origin position, +X = true west, +Z = true north · rotY = radians about Y · sx/sy/sz = scale ·
+//   b = GLB bbox [x0,y0,z0,x1,y1,z1] in its own space (before rot/scale) · w/d/h = size after scale ·
+//   placeholder = plain box, real model not made yet · bay = factory (OFFICE, OTHER = outside the buildings).
+export type Bay = { id: string; name: string; x0: number; x1: number; z0: number; z1: number };
+export type Machine = { id: string; file: string; name: string; model: string; cat: string; ton: number; factory: string | null; bay: string; placeholder: boolean; x: number; y: number; z: number; rotY: number; sx: number; sy: number; sz: number; b: number[]; w: number; d: number; h: number; tris: number };
+export const PLANT = ${JSON.stringify(PLANT)};
 export const BAYS: Bay[] = ${JSON.stringify(BAYS)};
 export const MACHINES: Machine[] = [
 ${items.map((m) => "  " + JSON.stringify(m)).join(",\n")},
@@ -247,4 +189,8 @@ ${items.map((m) => "  " + JSON.stringify(m)).join(",\n")},
 `;
 fs.writeFileSync(path.join(root, "src", "app", "(app)", "model-line", "catalog.ts"), out);
 const by = (k) => items.reduce((a, it) => ((a[it[k]] = (a[it[k]] ?? 0) + 1), a), {});
-console.log(items.length, "machines · via", by("via"), "\nbays", by("bay"));
+console.log(items.length, "units ·", glb.size, "GLBs ·", items.filter((i) => i.placeholder).length, "placeholders ·", items.filter((i) => !i.factory || i.factory === "Office").length, "outside/office");
+console.log("bays", by("bay"));
+console.log("removed from public/model-line:", removed.length ? removed.join(", ") : "none");
+const extra = fs.readdirSync(outDir).filter((f) => f.toLowerCase().endsWith(".glb") && !glb.has(f));
+if (extra.length) console.log("NOT used but kept (not made by this generator?):", extra.join(", "));
