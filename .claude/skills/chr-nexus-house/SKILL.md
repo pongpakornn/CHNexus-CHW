@@ -166,6 +166,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Smooth = far machines as one instanced block draw, real GLB only near the camera, render on demand (only while something moves), stop when hidden/idle. Model files are kept in git (นนท์ OK, 2026-12-15). New/preview systems get an "ON PLAN" launcher badge.
 - Ship per-machine GLB + build-time far LOD (meshoptimizer) + Draco building shell, never the friend's all-in-one GLB; heavy geometry work at build time, the browser only uploads in idle 4 ms slices. Hand fixes (rotation, dropped faces) live in an OVERRIDES / fixes.json table so a re-import keeps them.
 - Pitfall: this repo's turbopack `*.css` rule makes `*.module.css` global - use plain prefixed class names.
+- Live data on a twin: LIVE shows real values only (machine moves only on RUN); anything invented lives in a separate SIMULATOR mode with a purple SIM tag, computed from the clock in a pure tested file (`model-line/pressSim.ts`), never posted to an API. Selecting a factory hides the others but keeps them running.
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
