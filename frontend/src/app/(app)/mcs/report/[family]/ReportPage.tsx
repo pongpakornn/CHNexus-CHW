@@ -26,14 +26,13 @@ const Pill = ({ s }: { s: McsStatus }) => (
 );
 
 function Mat({ r, stockLabel }: { r: McsReportRow; stockLabel: string }) {
+  const full = [r.name, r.spec && r.spec !== r.name ? r.spec : null, r.unit].filter(Boolean).join(" · ");
+  const line3 = `${r.stock == null ? "-" : fmt(r.stock, 1)} (${stockLabel}) · THB ${fmt(r.priceThb)}${r.openPo ? ` · PO ${fmt(r.openPo, 1)}` : ""}`;
   return (
     <>
       <span className="mr-code">{r.code}</span> <Pill s={r.status} />
-      <span className="mr-sub">{r.name}{r.spec ? ` · ${r.spec}` : ""} · {r.unit}</span>
-      <span className="mr-sub">
-        STOCK {r.stock == null ? "-" : fmt(r.stock, 1)} <b>({stockLabel})</b> · THB {fmt(r.priceThb)}{r.priceUsd != null ? ` · USD ${fmt(r.priceUsd)}` : ""}
-        {r.openPo ? ` · PO ${fmt(r.openPo, 1)}` : ""}
-      </span>
+      <span className="mr-sub" title={full}>{full}</span>
+      <span className="mr-sub" title={line3}>{line3}</span>
     </>
   );
 }
