@@ -14,7 +14,7 @@ import { FAMILY_PAGES, STATUS_TONE, fmt, mLabel, mcsErr, type McsReport, type Mc
 import "../../../pp/pp.css";
 import "../../mcs.css";
 
-const PAGE = 50;
+const PAGE = 25;
 const STATUSES = ["ALL", "SHORT", "ORDER", "OK", "NODATA"];
 const n1 = (v: number | null | undefined) => (v == null || v === 0 ? "-" : fmt(v, 1));
 const n0 = (v: number | null | undefined) => (v == null || v === 0 ? "-" : fmt(v, 0));
