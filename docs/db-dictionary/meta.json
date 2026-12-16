@@ -2,6 +2,450 @@
 "tables": [
 {
 "s": "Bom",
+"n": "Bak_Products_20261216",
+"rows": 1,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "BomID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "PartID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Customer",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Remark",
+"t": "nvarchar(500)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "IsActive",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "PerBox",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "FinalID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Bom",
+"n": "Bak_Steps_20261216",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "StepID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "BomID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "SeqNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "KanbanType",
+"t": "varchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Machine",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Material",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "PartB",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "Process",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "Output",
+"t": "varchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "Condition",
+"t": "nvarchar(1000)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "Remark",
+"t": "nvarchar(500)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "WithdrawKind",
+"t": "varchar(10)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "ItemPartID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "MotherCoil",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "CoilNo",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "Qty",
+"t": "decimal(18,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "QtyMode",
+"t": "varchar(10)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "MachineType",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "ZoneID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "StationID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "KanbanID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "StepKind",
+"t": "varchar(12)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "DistanceM",
+"t": "decimal(9,2)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "CycleSec",
+"t": "decimal(9,2)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "DieNo",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 26,
+"n": "WiNo",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 27,
+"n": "BoxQty",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 28,
+"n": "StockID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 29,
+"n": "Supplier",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 30,
+"n": "LeadDays",
+"t": "decimal(6,1)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 31,
+"n": "OwnerUser",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Bom",
 "n": "Products",
 "rows": 1,
 "created": "2026-12-06",
@@ -2870,6 +3314,1558 @@
 "flt": ""
 }
 ],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_AccClears_20261216",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "ClearID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "KanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Qty",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ClearedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "ClearedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_CardMoves_20261216",
+"rows": 15050,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "MoveID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "CardID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "OrderID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "StepSeq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Result",
+"t": "nvarchar(2)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "PointCode",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "OperatorID",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "StationUserID",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "ReqKey",
+"t": "uniqueidentifier",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "ReasonID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_CardStepPcs_20261216",
+"rows": 751,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "CardID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "StepSeq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "OrderID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "PointCode",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "FgPcs",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "NgPcs",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "CompletedAt",
+"t": "datetime",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_Cards_20261216",
+"rows": 300,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "CardID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "OrderID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Seq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "StepIndex",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Status",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Released",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "AssignedPoint",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "AssignedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "AssignedAt",
+"t": "datetime",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_FlowSteps_20261216",
+"rows": 14,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "KanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "Seq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Zone",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Point",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_Kanbans_20261216",
+"rows": 4,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "KanbanID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "KanbanCode",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "KanbanName",
+"t": "nvarchar(200)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "CustomerCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "PerBox",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "OrderQty",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Zone",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "Note",
+"t": "nvarchar(300)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "PartID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "PartA",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "PartNo",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "FormulaID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "KanbanType",
+"t": "nvarchar(20)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "BomID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "WithdrawKind",
+"t": "varchar(10)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "QtyMode",
+"t": "varchar(10)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "StdQty",
+"t": "decimal(18,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "MachineType",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "MachineCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_OrderSteps_20261216",
+"rows": 21,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "OrderID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "Seq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Zone",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Point",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_Orders_20261216",
+"rows": 3,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "OrderID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "KanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Qty",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "PerBox",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Cards",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "FlowMode",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "PlannedStart",
+"t": "datetime",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_PointState_20261216",
+"rows": 4,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "PointCode",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "Mode",
+"t": "nvarchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ModeSince",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Reason",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "CardID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "OrderID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "StepSeq",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "ReasonID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_Receipts_20261216",
+"rows": 4,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "ReceiptID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "KanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Qty",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Status",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "OrderID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "IsAuto",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "ReceivedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "ReceivedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_Rules_20261216",
+"rows": 2,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "KanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "TargetQty",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "AutoReceive",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_Scans_20261216",
+"rows": 4,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "ScanID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "KanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Qty",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "RefNo",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Source",
+"t": "varchar(10)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "ScanTransactionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_StationAccounts_20261216",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "UserID",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "PointCode",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Zone",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_StationSessions_20261216",
+"rows": 11,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "SessionID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "PointCode",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Zone",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "OperatorUserID",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StationUserID",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "LoginAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "LogoutAt",
+"t": "datetime",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_StationState_20261216",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "OrderID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "StepSeq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Mode",
+"t": "nvarchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ModeSince",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Reason",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
+"n": "Bak_WorkLogs_20261216",
+"rows": 2688,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "LogID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "OrderID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StepSeq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Kind",
+"t": "nvarchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Seconds",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "CardID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Reason",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "PointCode",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "OperatorID",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "StationUserID",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "ReasonID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
 "chk": [],
 "trg": []
 },
@@ -6402,6 +8398,1348 @@
 },
 {
 "s": "Master",
+"n": "Bak_LineSideStores_20261216",
+"rows": 1,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "StoreID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "StoreCode",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StoreName",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Status",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "StoreType",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "NextStoreID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "Bak_Machines_20261216",
+"rows": 1073,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "MachineID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "MachineCode",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "MachineName",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "MachineType",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "MachineZone",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "SetupMin",
+"t": "decimal(9,2)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "ChangeMoldMin",
+"t": "decimal(9,2)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "SpeedSph",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "Status",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "Bak_Molds_20261216",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "MoldID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "MoldCode",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "MoldName",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "OwnerType",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "CustomerCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "MoldZone",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "PartsPerStroke",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "Status",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "Bak_ProductionZones_20261216",
+"rows": 14,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "ZoneCode",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ZoneName",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "StoreID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Status",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "Division",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "SortNo",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "Bak_Workstations_20261216",
+"rows": 68,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "StationID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StationCode",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "StationName",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "MachineCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Operators",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Status",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "StoreID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "FinalID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "NextZoneID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "Bak_ZoneAreas_20261216",
+"rows": 3,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "AreaID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StationID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "X0",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "X1",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Z0",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Z1",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "Bak_ZoneFlowPoints_20261216",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "FlowPointID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "FlowID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Seq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ModelID",
+"t": "nvarchar(80)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "X",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Z",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Label",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "Bak_ZoneFlows_20261216",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "FlowID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "FlowName",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "LineStyle",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Color",
+"t": "nvarchar(7)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "Bak_ZoneMachines_20261216",
+"rows": 171,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "ZoneMachineID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StationID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ModelID",
+"t": "nvarchar(80)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "MachineCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Source",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "Bak_ZoneModels_20261216",
+"rows": 4,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "Revision",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "Bak_ZonePoints_20261216",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "PointID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StationID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "PointName",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "PointType",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "X",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Z",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
 "n": "CompanyBreaks",
 "rows": 2,
 "created": "2026-11-24",
@@ -7053,6 +10391,16 @@
 "cp": false,
 "df": "(getdate())",
 "pk": false
+},
+{
+"i": 14,
+"n": "Y",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
 }
 ],
 "fk": [],
@@ -7065,6 +10413,10 @@
 }
 ],
 "chk": [
+{
+"n": "CK_ModelItems_Y",
+"d": "([Y]>=(0) AND [Y]<=(20))"
+},
 {
 "n": "CK_ModelItems_ModelID",
 "d": "(len([ModelID])>=(1) AND len([ModelID])<=(80))"
@@ -7918,6 +11270,16 @@
 "i": 13,
 "n": "Name",
 "t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "Shape",
+"t": "nvarchar(1000)",
 "nl": true,
 "id": false,
 "cp": false,
@@ -9618,7 +12980,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 2360,
+"rows": 2460,
 "created": "2026-10-24",
 "cols": [
 {
@@ -16355,7 +19717,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 71574,
+"rows": 71584,
 "created": "2026-10-01",
 "cols": [
 {
@@ -17910,6 +21272,58 @@
 "d": "([Status]='OTHER' OR [Status]='REPAIR' OR [Status]='OUT' OR [Status]='IN')"
 }
 ],
+"trg": []
+},
+{
+"s": "ProductionPlan",
+"n": "Bak_ProdOrderKanbans_20261216",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "OrderID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "KanbanOrderID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StepSeq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Kind",
+"t": "varchar(4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
 "trg": []
 },
 {
