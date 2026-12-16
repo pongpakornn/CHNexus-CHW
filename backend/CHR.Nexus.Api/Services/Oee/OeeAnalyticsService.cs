@@ -494,15 +494,16 @@ public sealed partial class OeeAnalyticsService
         //   not up to now - else P would sink every second until the hour's pieces land. No pcs yet this shift -> latest pcs time of any machine, else P unknown.
         DateTime? pcsAt = w.PcsAt.TryGetValue(m.Key, out var pa) ? pa : w.PcsAt.Count > 0 ? w.PcsAt.Values.Max() : null;
         if (pcsAt > now) pcsAt = now;
+        bool blank = OeeFeedParser.Blank(fm);   // FiSMaC restarted while the box was silent: its counts are empty, not 0 -> MySQL tells this shift
         if (fm != null)
         {
             // FiSMaC counts the shift live: pieces not yet in MySQL (the running hour) join at the job's CT, P runs up to now
             long extra = fm.ShiftActual - acc.Pcs;
             if (extra > 0) { acc.Pcs += extra; if (fm.PlanCt is { } fct) acc.Ideal += extra * OeeMath.PieceCt(fct, fm.Cavity); else acc.PcsNoCt += extra; }
-            pcsAt = fm.Offline ? fm.LastUp : now;
+            pcsAt = blank ? pcsAt : fm.Offline ? fm.LastUp : now;
         }
         long? perfRun = now < w.To ? OeeMath.RunUntil(rows.Select(r => (r.S, r.E, r.Code)), w.From, pcsAt) : null;
-        bool oldShift = OeeFeedParser.OldShift(fm, w.From);   // FiSMaC still totals this line from last night (see ForShift): our own rows tell this shift's stops
+        bool oldShift = blank || OeeFeedParser.OldShift(fm, w.From);   // FiSMaC still totals this line from last night (see ForShift): our own rows tell this shift's stops
         var cur = dim.Current.GetValueOrDefault(m.Key);
         string order = !string.IsNullOrEmpty(fm?.Job) ? fm.Job : !string.IsNullOrEmpty(ls?.Job) ? ls.Job : cur?.Job.Order;
         var info = cur != null && string.Equals(cur.Job.Order, order, StringComparison.OrdinalIgnoreCase) ? cur.Job : string.IsNullOrEmpty(order) ? null : dim.Jobs.GetValueOrDefault(order);
@@ -510,7 +511,7 @@ public sealed partial class OeeAnalyticsService
         //   hourly snapshot is alive or the job is closed. No figure -> target / actual stay unknown (null) and we add "counted": pieces of that W/O
         //   we can see (hourly pcs, last 62 days) - shown apart, never as ACTUAL, because FiSMaC counts from the real job start (can be months back).
         long? ourPcs = null; DateTime? ourFirst = null;
-        if (!string.IsNullOrEmpty(order) && info?.Actual == null && fm == null)
+        if (!string.IsNullOrEmpty(order) && info?.Actual == null && (fm == null || blank))
         {
             var hist = JobHist(dim, w.From);   // null while the first background build runs
             if (hist != null)
@@ -520,11 +521,13 @@ public sealed partial class OeeAnalyticsService
                 ourFirst = h.Pcs > 0 ? h.First : OeeMath.ProdDay(w.From);
             }
         }
+        int? jobActual = blank ? info?.Actual : (int?)fm?.JobActual;
         object job = string.IsNullOrEmpty(order) ? null : fm != null ? new
         {
             order, partNo = fm.PartNo ?? info?.PartNo, partName = fm.PartName ?? info?.PartName, ct = fm.PlanCt ?? CtOf(dim, order, m.Key), cavity = Math.Max(1, fm.Cavity),
-            target = fm.Target > 0 ? fm.Target : info?.Target > 0 ? info.Target : null, actual = (int?)fm.JobActual, start = Iso(fm.JobStart ?? info?.Start),
-            counted = (long?)null, countedFrom = (string)null, imageUrl = ProductImageLive(order, fm.PartNo ?? info?.PartNo)
+            target = fm.Target > 0 ? fm.Target : info?.Target > 0 ? info.Target : null, actual = jobActual, start = Iso(fm.JobStart ?? info?.Start),
+            counted = ourPcs, countedFrom = Iso(ourFirst),   // null unless blank
+            imageUrl = ProductImageLive(order, fm.PartNo ?? info?.PartNo)
         } : new
         {
             order, partNo = info?.PartNo, partName = info?.PartName, ct = CtOf(dim, order, m.Key), cavity = CavOf(dim, order, m.Key) ?? 1,
@@ -544,8 +547,8 @@ public sealed partial class OeeAnalyticsService
             fis = fm == null ? null : new
             {
                 code = fm.Code, mainStop = fm.MainStop, subStop = fm.SubStop, technician = fm.Technician, repairStart = Iso(fm.Technician != null ? fm.RepairStart : null),
-                totalStopSec = oldShift ? acc.Loss : fm.TotalStopSec, stopCount = oldShift ? rows.Count(r => r.Code != 0 && !OeeMath.IsExcluded(r.Code)) : fm.StopCount, todayPlan = fm.TodayPlan, realtimePlan = fm.RealtimePlan, planCount = fm.PlanCount,
-                shiftActual = fm.ShiftActual, cavity = fm.Cavity, jobActual = fm.JobActual, target = fm.Target, offline = fm.Offline
+                totalStopSec = oldShift ? acc.Loss : fm.TotalStopSec, stopCount = oldShift ? rows.Count(r => r.Code != 0 && !OeeMath.IsExcluded(r.Code)) : fm.StopCount, todayPlan = fm.TodayPlan, realtimePlan = blank ? w.Slots.Where(x => x.Key.Item1 == m.Key && x.Key.Item2 < now).Sum(x => x.Value.Plan) : fm.RealtimePlan, planCount = fm.PlanCount,
+                shiftActual = blank ? acc.Pcs : fm.ShiftActual, cavity = fm.Cavity, jobActual, target = fm.Target, offline = fm.Offline
             },
             reason = why is { } wc ? Stop(dim, wc) : null,   // WHY it is not producing (null while RUN)
             noJob = string.IsNullOrEmpty(order),

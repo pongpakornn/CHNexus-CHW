@@ -68,6 +68,9 @@ public static class OeeFeedParser
         Machines = next.Machines.Select(m => !m.Enabled && !m.Offline && prev.Machines.FirstOrDefault(p => p.Enabled && p.Name == m.Name) is { } p ? p with { LastUp = m.LastUp } : m).ToList()
     };
 
+    /// <summary>silent since FiSMaC itself was restarted: the record has no counts at all (2026-12-16, line .154)</summary>
+    public static bool Blank(FeedMachine m) => m is { Offline: true, LastUp: null };
+
     public static bool OldShift(FeedMachine m, DateTime from) => m?.ShiftStart < from.AddHours(-1);   // 1 h: never a few minutes of clock / shift setup
 
     /// <summary>offline = POWER OFF whatever the last state was (a silent box must not go on counting RUN) · a box cut off before this shift keeps no shift counts.
