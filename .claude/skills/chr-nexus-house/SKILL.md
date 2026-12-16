@@ -172,6 +172,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 ## OEE live truth (2026-12-16)
 - FiSMaC feed: one missed poll is normal (keep the last record), no answer > 2 min = DISCONNECT with its last counts. Never fill a gap with a guessed RUN. FiSMaC asks each box only every ~20-25 s: show the box's own last-update time.
 - A line that works through the shift change keeps its old shift in FiSMaC (field 42): its SHIFT ACTUAL includes last night, count this shift's hourly slots.
+- P = pcs x CT / pieces per stroke / RUN. CT is per stroke and per job + machine; pieces per stroke = GRAVITY, missing for some jobs -> part -> most frequent hour plan x CT / 3600. Check a formula change against FiSMaC's own PFM (30 days, per machine) before release.
 - Product picture of a W/O: ERP FPDCODE -> `Nexus.Parts` PartA / PartB -> `/api/images/part/{id}` (component `oee/_kit/PartImg`); live builds look it up in the background, never wait for ERP.
 
 ## Release

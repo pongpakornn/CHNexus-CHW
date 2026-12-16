@@ -6,6 +6,23 @@ namespace CHR.Nexus.Api.Tests;
 // PLAN-oee-realtime slice 2: our own A / P / Q / OEE (never FiSMaC's), window clipping, shifts, colours, Thai decode, improve ranking
 public class OeeMathTests
 {
+    // PM-300-07, 2026-12-16 14:00: FiSMaC PFM 58.2 % (2524 pcs, CT 3 s, 2 pcs per stroke, RUN 6517 s)
+    [Theory]
+    [InlineData(2524, 3, 2, 6517, 0.58)]
+    [InlineData(1230, 3, 3, 1369, 0.90)]
+    [InlineData(241, 14, 0, 6748, 0.50)]   // unknown pcs per stroke = 1
+    public void Performance_divides_by_pieces_per_stroke(int pcs, double ct, int cav, int run, double p) =>
+        Assert.Equal(p, OeeMath.Calc(run, run, pcs * OeeMath.PieceCt(ct, cav), pcs, 0).P!.Value, 2);
+
+    // full-hour plans FiSMaC really wrote on 2026-12-16 + one slot holding several hours' plan
+    [Theory]
+    [InlineData(new[] { 1590, 2400, 2400, 2400 }, 3, 2)]
+    [InlineData(new[] { 858, 3600, 3600 }, 3, 3)]
+    [InlineData(new[] { 616, 900, 0 }, 4, 1)]
+    [InlineData(new[] { 166, 211, 2400, 211 }, 17, 1)]
+    [InlineData(new int[0], 3, 1)]
+    public void Pieces_per_stroke_from_the_hour_plan(int[] plans, double ct, int cav) => Assert.Equal(cav, OeeMath.CavityFromPlan(plans, ct));
+
     [Fact]
     public void Calc_multiplies_a_p_q()
     {
