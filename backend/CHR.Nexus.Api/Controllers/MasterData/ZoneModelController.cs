@@ -25,10 +25,10 @@ public sealed class ZoneModelController : AppController
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล MODEL LINE ไม่สำเร็จ"); }
     }
 
-    [HttpPut("{id:int}/model")]
+    [HttpPut("{id:int}/model"), RequestSizeLimit(2_000_000)]
     public IActionResult Save(int id, [FromBody] ZoneModelRequest req)
     {
-        if (Me?.CanEditZone != true) return Deny();
+        if (Me == null || Me.IsStation || !Me.CanEditZone) return Deny();
         if (!DbSchema.HasZoneModel) return Fail("ฐานข้อมูลยังไม่รองรับ MODEL LINE (database/nexus/171_Model_Line_Master.sql)");
         if (ZoneModelRules.Clean(req) is { } e) return Fail(e);
         try

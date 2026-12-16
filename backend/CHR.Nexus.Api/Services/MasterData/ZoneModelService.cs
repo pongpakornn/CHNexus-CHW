@@ -108,7 +108,7 @@ public static class ZoneModelRules
         foreach (var m in r.Machines)
         {
             m.ModelId = Text(m.ModelId); m.MachineCode = Text(m.MachineCode); m.Source = Up(m.Source);
-            if (m.ModelId == null || m.ModelId.Length > MaxModelId) return "รหัสเครื่องในโมเดลไม่ถูกต้อง";
+            if (m.ModelId == null || m.ModelId.Length > MaxModelId || m.MachineCode?.Length > MaxModelId) return "รหัสเครื่องในโมเดลไม่ถูกต้อง";
             if (!Sources.Contains(m.Source)) return $"เครื่อง {m.ModelId}: SOURCE ไม่ถูกต้อง";
             if (!seen.Add(m.ModelId)) return $"เครื่อง {m.ModelId} ซ้ำในรายการ";
         }
