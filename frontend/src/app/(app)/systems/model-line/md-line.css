@@ -1,0 +1,252 @@
+/* 📍 MD LINE - SYSTEM: pins over the 3D plant (the engine writes transform / visibility / z-index of .slp-pin only)
+   .slp-pin origin = the spot on the model · bubble grows upwards from it · .is-far = camera far away: small pin without the sub line */
+.slp-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: clip;
+  pointer-events: none;
+}
+.slp-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+.slp-pin:hover,
+.slp-pin:focus-within {
+  z-index: 9999 !important;
+}
+.slp-drop {
+  flex: none;
+  transform-origin: 50% 100%;
+  animation: slp-drop 0.6s var(--ease-drop) calc(0.12s + var(--i, 0) * 0.06s) both;
+}
+@keyframes slp-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-26px);
+  }
+}
+.slp-bub {
+  display: block;
+  padding-bottom: 28px; /* room of the tail */
+  position: relative;
+  text-align: left;
+  color: #172b6b;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: auto;
+  transform-origin: 50% 100%;
+  transition: transform 0.45s var(--ease-drop);
+}
+.slp-layer.is-moving .slp-bub {
+  pointer-events: none; /* the new spot can lie under a pin */
+  opacity: 0.45;
+}
+.slp-layer.is-moving .is-picked .slp-bub {
+  opacity: 1;
+}
+.slp-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 2px solid #15171a;
+  border-radius: 999px;
+  padding: 5px 20px 5px 7px;
+  background: #fff;
+  transform: translateY(calc(var(--lift, 0) * -1px));
+  transition: transform 0.45s var(--ease-drop);
+}
+.slp-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #fff, color-mix(in srgb, var(--c) 16%, #fff));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 22%, transparent);
+}
+.slp-art img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+.slp-tx {
+  display: grid;
+  min-width: 0;
+  max-width: 230px;
+}
+.slp-tx b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.slp-tx > span {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #5b6488;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slp-plan {
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #92400e;
+  background: #fef3c7;
+  box-shadow: inset 0 0 0 1px #fde68a;
+}
+.slp-tail {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 32px;
+  height: 30px;
+  margin-left: -16px;
+  overflow: visible;
+}
+.slp-tail path {
+  vector-effect: non-scaling-stroke;
+  transform-origin: 16px 30px;
+  transform: scaleY(calc(1 + var(--lift, 0) / var(--tail, 30)));
+  transition: transform 0.45s var(--ease-drop);
+}
+.slp-bub:focus-visible .slp-pill {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.is-picked .slp-pill {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.is-off .slp-pill {
+  background: #f1f3f6;
+}
+.is-off .slp-tx,
+.is-off .slp-art {
+  opacity: 0.5;
+}
+.is-off .slp-art {
+  filter: grayscale(1);
+}
+/* far view: name only */
+.is-far .slp-pill {
+  gap: 6px;
+  padding: 2px 12px 2px 3px;
+}
+.is-far .slp-art {
+  width: 26px;
+  height: 26px;
+}
+.is-far .slp-art img {
+  width: 21px;
+  height: 21px;
+}
+.is-far .slp-tx b {
+  font-size: 12px;
+}
+.is-far .slp-tx > span,
+.is-far .slp-plan {
+  display: none;
+}
+.is-far .slp-bub {
+  padding-bottom: 18px;
+}
+.is-far .slp-tail {
+  --tail: 20;
+  width: 22px;
+  height: 20px;
+  margin-left: -11px;
+}
+/* no room for the name here: picture only, the name shows on hover / focus or closer in */
+.slp-pin[data-mini]:not(:hover, :focus-within) .slp-tx {
+  display: none;
+}
+.slp-pin[data-mini]:not(:hover, :focus-within) .slp-pill {
+  padding-inline: 5px;
+}
+.is-far .slp-pin[data-mini]:not(:hover, :focus-within) .slp-pill {
+  padding-inline: 2px;
+}
+@media (hover: hover) {
+  .slp-bub:hover {
+    transform: scale(1.06);
+  }
+}
+
+/* system cards of the SET SYSTEMS window */
+.slp-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  border: 1px solid #e4ebf8;
+  border-radius: 18px;
+  padding: 10px 12px;
+  text-align: left;
+  background: #fff;
+  animation: slp-card-in 0.45s var(--ease-drop) calc(0.12s + var(--i, 0) * 0.03s) both;
+  transition:
+    border-color 0.2s var(--ease-drop),
+    background-color 0.2s var(--ease-drop);
+}
+.slp-card:hover:not(:disabled) {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 5%, #fff);
+}
+.slp-card:focus-visible {
+  outline: 2px solid var(--c);
+  outline-offset: 2px;
+}
+.slp-card.is-now {
+  border-color: var(--c);
+  box-shadow: inset 0 0 0 1px var(--c);
+}
+.slp-card:disabled {
+  cursor: progress;
+}
+@keyframes slp-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+.slp-bar {
+  animation: slp-bar-in 0.45s var(--ease-drop) both;
+}
+@keyframes slp-bar-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0 round 12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slp-drop,
+  .slp-card,
+  .slp-bar {
+    animation: none;
+  }
+  .slp-bub,
+  .slp-pill,
+  .slp-tail path {
+    transition: none;
+  }
+}

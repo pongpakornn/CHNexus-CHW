@@ -36,6 +36,10 @@ type Events = {
 };
 /** a tap while setPick("point") is on · on a machine / pin: x, z = its own spot */
 export type PickHit = { x: number; z: number; machineId?: string; point?: number };
+/** a tap while setPick("surface") is on: the visible surface under the pointer (ground, roof, machine), y 0..60 */
+export type SurfaceHit = { x: number; y: number; z: number };
+/** an HTML pin of the page (absolute, left / top 0): its origin is kept on x, y, z · pill = its box, raised by --lift (px) when it would cover another one, data-mini (picture only) when that is not enough */
+export type HtmlPin = SurfaceHit & { el: HTMLElement; pill: HTMLElement };
 /** parts with their own on/off button: dividing walls + doors · columns + tags · rooms, offices, canteen · cranes + their rails */
 export type Part = "walls" | "columns" | "buildings" | "cranes";
 export type Engine = {
@@ -54,8 +58,12 @@ export type Engine = {
   setPick: {
     (mode: "area", cb: (b: Box) => void): void; // drag on the floor = a box; the camera only moves with two fingers / right button / wheel
     (mode: "point", cb: (p: PickHit) => void): void; // tap; a drag still moves the camera
+    (mode: "surface", cb: (p: SurfaceHit) => void): void; // tap; a drag still moves the camera
     (mode: null): void;
   };
+  lockAngle: () => void; // for good: drag = pan, no rotation, every fly keeps the same angle, machines are not hovered / selected
+  setPins: (host: HTMLElement, pins: HtmlPin[]) => void; // host gets "is-far" when the camera is far away (small pins)
+  focusSpot: (x: number, z: number) => void; // whole plant shown, camera over that spot
   setMarks: (m: { in: string[]; other: string[]; points: EnginePoint[] } | null) => void; // machines of the zone / of another zone, pins
   setFlows: (flows: EngineFlow[], play?: boolean) => void; // draws itself once along the path · play false = there at once (editing)
   on: <K extends keyof Events>(ev: K, fn: Events[K]) => () => void;
@@ -303,6 +311,81 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       }
     }
     return moving;
+  }
+  // pins of the page: real links / buttons owned by React, only their transform / visibility is written here
+  type PinAt = { el: HTMLElement; pill: HTMLElement; p: THREE.Vector3; x: number; y: number; on: boolean; rank: number; w: number; h: number; gap: number; lift: number; mini: boolean };
+  let pinHost: HTMLElement | null = null;
+  let htmlPins: PinAt[] = [];
+  let pinsFar = false;
+  function setPins(host: HTMLElement, list: HtmlPin[]) {
+    pinHost = host;
+    host.classList.toggle("is-far", pinsFar);
+    htmlPins = list.map((q) => ({ el: q.el, pill: q.pill, p: new THREE.Vector3(q.x, q.y, q.z), x: NaN, y: NaN, on: q.el.style.visibility === "visible", rank: NaN, w: 0, h: 0, gap: 0, lift: parseFloat(q.el.style.getPropertyValue("--lift")) || 0, mini: q.el.hasAttribute("data-mini") })); // a pin already there stays: no blink, keeps its focus
+    measurePins();
+  }
+  // one read pass: new pins, other pin size, web font in (full size: data-mini comes back with the next placePins)
+  function measurePins() {
+    for (const q of htmlPins) if (q.mini) q.el.toggleAttribute("data-mini", (q.mini = false));
+    for (const q of htmlPins) {
+      q.w = q.pill.offsetWidth;
+      q.h = q.pill.offsetHeight;
+      q.gap = ((q.pill.offsetParent as HTMLElement | null)?.offsetHeight ?? q.h) - q.h;
+    }
+    invalidate();
+  }
+  document.fonts?.addEventListener?.("loadingdone", measurePins);
+  function placePins() {
+    if (!pinHost || !htmlPins.length) return;
+    const d = camera.position.distanceTo(controls.target);
+    const far = d > (pinsFar ? 165 : 185);
+    if (far !== pinsFar) {
+      pinHost.classList.toggle("is-far", (pinsFar = far));
+      measurePins();
+    }
+    const dpr = renderer.getPixelRatio();
+    const az = azimuth();
+    let sort = false;
+    for (const q of htmlPins) {
+      lv.copy(q.p).project(camera);
+      // whole device pixels: the text stays sharp
+      const x = Math.round((lv.x * 0.5 + 0.5) * vw * dpr) / dpr;
+      const y = Math.round((-lv.y * 0.5 + 0.5) * vh * dpr) / dpr;
+      const inside = !region || (q.p.x >= region.x0 && q.p.x <= region.x1 && q.p.z >= region.z0 && q.p.z <= region.z1);
+      const on = inside && lv.z < 1 && x > -140 && x < vw + 140 && y > 0 && y < vh + 80;
+      if (on && (x !== q.x || y !== q.y)) {
+        q.el.style.transform = `translate3d(${x}px,${y}px,0)`;
+        q.x = x;
+        q.y = y;
+      }
+      if (on !== q.on) q.el.style.visibility = (q.on = on) ? "visible" : "hidden";
+      const rank = 1000 + Math.round(q.p.x * Math.sin(az) + q.p.z * Math.cos(az)); // nearer pin on top, constant while the angle is
+      if (rank !== q.rank) {
+        q.el.style.zIndex = String((q.rank = rank));
+        sort = true;
+      }
+    }
+    if (sort) htmlPins.sort((a, b) => b.rank - a.rank);
+    // nearest first keeps its place, the ones behind step up over it (longer tail); back down only with room to spare: no flip-flop
+    const placed: number[][] = [];
+    const steps = vw > vh ? 3 : 2; // upright screen: the pins stand above each other, long tails would cross their names
+    for (const q of htmlPins) {
+      if (!q.on) continue;
+      const at = (lift: number, w = q.w) => [q.x - w / 2, q.y - q.gap - q.h - lift, q.x + w / 2, q.y - q.gap - lift];
+      let lift = 0;
+      let mini = true;
+      for (let k = 0; k < steps; k++) {
+        const to = k * (q.h + 4);
+        const m = q.mini || to < q.lift ? 6 : 2;
+        const b = at(to);
+        if (placed.some((o) => b[0] - m < o[2] && b[2] + m > o[0] && b[1] - m < o[3] && b[3] + m > o[1])) continue;
+        lift = to;
+        mini = false;
+        break;
+      }
+      placed.push(at(lift, mini ? q.h : q.w));
+      if (mini !== q.mini) q.el.toggleAttribute("data-mini", (q.mini = mini));
+      if (lift !== q.lift) q.el.style.setProperty("--lift", String((q.lift = lift)));
+    }
   }
   let labelDown: Label | null = null;
   const onLabelDown = (e: PointerEvent) => {
@@ -1537,6 +1620,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let vw = 1;
   let vh = 1;
   let touched = false; // the user (or a fly) moved the camera: a resize must not re-frame it any more
+  let locked = false; // lockAngle
   let insetR = 0;
   let insetB = 0;
   const TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
@@ -1576,25 +1660,38 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     };
     invalidate();
   }
+  const placeCam = (target: THREE.Vector3, dist: number, az: number) => {
+    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(EL), Math.sin(EL), Math.cos(az) * Math.cos(EL));
+    controls.target.copy(target);
+    camera.position.copy(target).addScaledVector(dir, dist);
+    controls.update();
+    invalidate();
+  };
   const defaultView = () => {
     // portrait screen (tablet / phone upright): turn 90° so the long plant runs top -> bottom
     // landscape: camera north (+Z) looking south, so FACTORY 1 is on the left and FACTORY 10 on the right
     const portrait = vh > vw;
     const az = portrait ? Math.PI / 2 : 0;
     const d = portrait ? fitDist(PD - 6, PW + 10) : fitDist(PW + 10, PD - 6);
+    if (locked) {
+      // the pins stand on the whole site (canteen and office too): near edge at the bottom, far edge under the page's toolbar (160 px)
+      const [wide, deep] = portrait ? [PD + 14, PLANT.x1 + 60] : [PLANT.x1 + 60, PD + 14];
+      const t = 0.95 * TAN;
+      const u = Math.max(0.3, 1 - 320 / vh) * TAN;
+      const near = t / (Math.sin(EL) + t * Math.cos(EL)); // depth in front of / behind the target, per metre of distance
+      const far = u / (Math.sin(EL) - u * Math.cos(EL));
+      const front = (deep * near) / (near + far);
+      const dist = Math.max(deep / (near + far), wide / 2 / (t * (vw / vh)) + front * Math.cos(EL));
+      return { target: portrait ? new THREE.Vector3(PLANT.x1 - front, 0, CZ - 5) : new THREE.Vector3(PLANT.x1 - wide / 2, 0, PLANT.z1 - front), dist, az };
+    }
     return { target: new THREE.Vector3(CX, 0, CZ), dist: d, az };
   };
   function resetView(instant = false) {
     setRegion(null, 0.9);
     const v = defaultView();
     controls.maxDistance = Math.max(460, v.dist * 1.3);
-    if (instant) {
-      const dir = new THREE.Vector3(Math.sin(v.az) * Math.cos(EL), Math.sin(EL), Math.cos(v.az) * Math.cos(EL));
-      controls.target.copy(v.target);
-      camera.position.copy(v.target).addScaledVector(dir, v.dist);
-      controls.update();
-      invalidate();
-    } else flyTo(v.target, v.dist, v.az);
+    if (instant) placeCam(v.target, v.dist, v.az);
+    else flyTo(v.target, v.dist, v.az);
   }
   function stepFly(now: number) {
     if (!fly) return false;
@@ -1768,8 +1865,15 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (stepBox(now)) active = true;
     if (stepOffset(now)) active = true;
     if (controls.update()) active = true;
-    controls.target.x = clamp(controls.target.x, PLANT.x0 - 45, PLANT.x1 + 45);
-    controls.target.z = clamp(controls.target.z, PLANT.z0 - 30, PLANT.z1 + 15);
+    const tx = controls.target.x;
+    const tz = controls.target.z;
+    controls.target.x = clamp(tx, PLANT.x0 - 45, PLANT.x1 + 45);
+    controls.target.z = clamp(tz, PLANT.z0 - 30, PLANT.z1 + 15);
+    if (locked) {
+      // the camera stops with its target, or the edge of the site would turn the view
+      camera.position.x += controls.target.x - tx;
+      camera.position.z += controls.target.z - tz;
+    }
     if (holdRegion()) active = true;
     const moveTol = Math.max(0.5, camera.position.distanceTo(controls.target) * 0.02);
     if (lodDirty || camera.position.distanceTo(lastLodPos) > moveTol || controls.target.distanceTo(lastLodTgt) > moveTol) updateLod();
@@ -1787,6 +1891,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     fitClip();
     renderer.render(scene, camera);
     if (placeLabels()) active = true;
+    placePins();
     if (placePlus(now)) active = true;
     if (!farKick) {
       // far LODs + shell after the first frame is on screen, in idle time
@@ -1816,6 +1921,14 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     applyOffset();
     controls.maxDistance = Math.max(460, defaultView().dist * 1.3);
     if (!touched) resetView(true); // page layout still settling after mount
+    else if (locked) {
+      // screen turned (tablet / phone): the fixed angle of the new orientation
+      const az = defaultView().az;
+      if (Math.abs(azimuth() - az) > 0.01 && !(fly && Math.abs(fly.a1 - az) < 0.01)) {
+        fly = null;
+        placeCam(controls.target.clone(), camera.position.distanceTo(controls.target), az);
+      }
+    }
     invalidate();
   }
 
@@ -2038,7 +2151,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
 
   // pick = the page asks for a floor area or a spot
-  let pick: { mode: "area" | "point"; cb: (v: Box & PickHit) => void } | null = null;
+  type AnyHit = Box & PickHit & SurfaceHit;
+  let pick: { mode: "area" | "point" | "surface"; cb: (v: AnyHit) => void } | null = null;
   let drawFrom: { x: number; z: number; id: number } | null = null;
   const fingers = new Set<number>();
   const idleCursor = () => (pick ? "crosshair" : "");
@@ -2075,7 +2189,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   function pickPoint(cx: number, cy: number, lb: Label | null) {
     const k = lb && pinLabels.has(lb.id) ? [...pinLabels.keys()].indexOf(lb.id) : pinAt(cx, cy);
-    const send = (v: PickHit) => pick?.cb(v as Box & PickHit);
+    const send = (v: PickHit) => pick?.cb(v as AnyHit);
     if (k >= 0) return send({ x: marks.points[k].x, z: marks.points[k].z, point: k });
     castFrom(cx, cy);
     const i = pickMachine();
@@ -2083,12 +2197,34 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const p = floorAt(cx, cy);
     if (p) send(p);
   }
-  const setPick = ((mode: "area" | "point" | null, cb?: (v: Box & PickHit) => void) => {
+  const probe = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(undefined, farMat);
+  function surfaceAt(cx: number, cy: number): SurfaceHit | null {
+    castFrom(cx, cy);
+    const open = (p: THREE.Vector3) => !region || (p.x >= box[0] && p.x <= box[1] && p.z >= box[2] && p.z <= box[3]); // the rest is clipped away
+    const site = [...Object.values(shellNode), ...[...areas.values()].flatMap((a) => [a.near, a.far])].flat().filter((m) => m.visible);
+    const hits: { point: THREE.Vector3; distance: number }[] = ray.intersectObjects(site, false).filter((h) => open(h.point));
+    for (let i = 0; i < N; i++) {
+      if (hid[i] || !ray.ray.intersectBox(wbox[i], hitPt)) continue;
+      const near = shown.get(i);
+      const far = farMesh.get(MACHINES[i].file);
+      if (near) hits.push(...ray.intersectObject(near.group));
+      else if (far) {
+        probe.geometry = far.geometry;
+        probe.matrixWorld.copy(xf[i]);
+        hits.push(...ray.intersectObject(probe));
+      } else hits.push({ point: hitPt.clone(), distance: hitPt.distanceTo(ray.ray.origin) }); // still a plain block
+    }
+    const p = hits.length ? hits.reduce((a, b) => (b.distance < a.distance ? b : a)).point : ray.ray.intersectPlane(ground, hitPt);
+    if (!p) return null;
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    return { x: r2(clamp(p.x, OPEN[0], OPEN[1])), y: r2(clamp(p.y, 0, 60)), z: r2(clamp(p.z, OPEN[2], OPEN[3])) };
+  }
+  const setPick = ((mode: "area" | "point" | "surface" | null, cb?: (v: AnyHit) => void) => {
     stopDraw();
     pick = mode && cb ? { mode, cb } : null;
     const area = pick?.mode === "area";
-    controls.mouseButtons.LEFT = area ? null : THREE.MOUSE.ROTATE;
-    controls.touches.ONE = area ? null : THREE.TOUCH.ROTATE;
+    controls.mouseButtons.LEFT = area ? null : locked ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    controls.touches.ONE = area ? null : locked ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
     canvas.style.cursor = idleCursor();
     if (area && hover >= 0) onLeave();
   }) as Engine["setPick"];
@@ -2134,6 +2270,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let hx = 0;
   let hy = 0;
   let down: { x: number; y: number } | null = null;
+  let pinch = false; // a second finger touched during this press
   function doHover() {
     hoverRaf = 0;
     if (disposed) return;
@@ -2152,6 +2289,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     down = { x: e.clientX, y: e.clientY };
     fly = null;
     fingers.add(e.pointerId);
+    pinch = fingers.size > 1;
     if (pick?.mode !== "area") return;
     stopDraw(); // a second finger moves the camera instead
     if (fingers.size > 1 || e.button !== 0) return;
@@ -2164,7 +2302,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       if (p) drawBox(normBox(drawFrom, p));
       return;
     }
-    if (e.buttons || e.pointerType === "touch") return;
+    if (locked || e.buttons || e.pointerType === "touch") return;
     hx = e.clientX;
     hy = e.clientY;
     if (!hoverRaf) hoverRaf = requestAnimationFrame(doHover);
@@ -2181,10 +2319,16 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       stopDraw();
       if (!from || !p) return;
       const b = normBox(from, p);
-      if (b.x1 - b.x0 >= 0.5 && b.z1 - b.z0 >= 0.5) pick.cb(b as Box & PickHit); // smaller = a tap
+      if (b.x1 - b.x0 >= 0.5 && b.z1 - b.z0 >= 0.5) pick.cb(b as AnyHit); // smaller = a tap
       return;
     }
     if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 5) return; // a drag = orbit, never select
+    if (locked && (pinch || e.button !== 0)) return; // a resting finger of a pinch is not a tap
+    if (pick?.mode === "surface") {
+      const p = surfaceAt(e.clientX, e.clientY);
+      if (p) pick.cb(p as AnyHit);
+      return;
+    }
     if (pick) {
       if (e.button === 0) pickPoint(e.clientX, e.clientY, lb);
       return;
@@ -2201,7 +2345,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const pin = pinAt(e.clientX, e.clientY);
     if (pin >= 0) return emit("mark", pin);
     castFrom(e.clientX, e.clientY);
-    const i = pickMachine();
+    const i = locked ? -1 : pickMachine();
     if (i >= 0) {
       setSel(i);
       return frameMachine(i);
@@ -2246,8 +2390,22 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     // the near edge is closer than the centre: add its half depth so a deep bay fits too
     const front = fitDist(w, d) + (d / 2) * Math.cos(EL) * 1.12;
     const side = fitDist(d, w) + (w / 2) * Math.cos(EL) * 1.12;
-    const turn = vh > vw && side < front; // upright screen: turn 90° only when that shows the area larger
+    const turn = vh > vw && (locked || side < front); // upright screen: turn 90° only when that shows the area larger
     flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, turn ? side : front), turn ? Math.PI / 2 : 0);
+  }
+
+  function lockAngle() {
+    locked = true;
+    controls.enableRotate = false;
+    controls.mouseButtons.LEFT = controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+    controls.touches.ONE = THREE.TOUCH.PAN;
+    controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+    if (!touched) resetView(true);
+  }
+  function focusSpot(x: number, z: number) {
+    setRegion(null, 0.9);
+    framed = -1;
+    flyTo(new THREE.Vector3(x, 0, z), 90, locked ? defaultView().az : azimuth());
   }
 
   // a machine outside the isolated area: the isolation follows it to its factory (none = whole plant)
@@ -2354,6 +2512,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     resetView,
     setZones,
     setPick,
+    lockAngle,
+    setPins,
+    focusSpot,
     setMarks,
     setFlows,
     setShow(part, on) {
@@ -2410,6 +2571,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       shadow.dispose();
       for (const m of [pads, bins, fills, pieces]) m?.dispose();
       for (const l of [tints, rims, hulls, spots, pins, ribbonEdge, headEdge, ribbon, heads, drawFill, drawRim]) l.mesh?.dispose();
+      htmlPins = [];
+      document.fonts?.removeEventListener?.("loadingdone", measurePins);
       canvas.style.cursor = "";
       clearTimeout(wakeT);
       for (const t of trash) t.dispose();

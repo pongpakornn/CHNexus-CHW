@@ -6,21 +6,13 @@ import { useEffect } from "react";
 import { PageBody } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
 import { useDialogs } from "@/components/modals/Dialogs";
-import { allowed, stationOnly, systemsFor, WORKSTATION_HREF, type MenuItem } from "@/lib/menu";
+import { stationOnly, systemsFor, WORKSTATION_HREF } from "@/lib/menu";
+import { firstHref, SOON, soonAlert } from "./launch";
 
 // 🧭 เลือกระบบ (หลัง Login): แผงพื้นฟ้าอ่อน = หัวข้อซ้าย + ภาพ Smart Factory Stamping Cell ขวา + การ์ดระบบด้านล่าง
 //   เปิดหน้า: แสงกวาดผ่านแผง · หัวข้อโผล่ทีละคำ · ขีดยืดออก · ภาพเลื่อนเข้าจากขวาแล้วลอยเบา ๆ · การ์ดลอยขึ้นทีละใบ
 //   กดการ์ด = เข้าหน้าแรกของระบบนั้น (Sidebar เปลี่ยนตามระบบ) · ระบบใหม่ = เพิ่มใน lib/menu.ts (SYSTEMS)
-const flat = (items: MenuItem[]): MenuItem[] => items.flatMap((m) => (m.children ? flat(m.children) : [m]));
-
 const TITLE = ["Choose Your", "Workspace"];
-
-// 🚧 ระบบที่กำลังพัฒนา: แสดงการ์ดไว้ก่อน (ทุกคนเห็น) กดแล้วแจ้งว่าอยู่ระหว่างการอัพเดทระบบ · เปิดใช้จริง = ย้ายไปเพิ่มใน lib/menu.ts (SYSTEMS)
-const SOON: { key: string; name: string; sub: string; art: string; color: string }[] = [
-  // นนท์ 2026-12-01: New Model -> NPI + new icon · DMS / MCS added (all ON PLAN)
-  { key: "newmodel", name: "NPI", sub: "New Product Introduction Management System", art: "/images/systems/npi.webp", color: "#7c3aed" },
-  { key: "dms", name: "DMS", sub: "Die Management System", art: "/images/systems/dms.webp", color: "#2563eb" },
-];
 
 // Launcher groups (key = live system in lib/menu.ts SYSTEMS, or a SOON card) · group hidden when the user has none of it
 //   department groups = Capacity Workload units (Master.ProductionZones, script 82)
@@ -34,14 +26,21 @@ const GROUPS: { key: string; title: string; th: string; items: string[] }[] = [
 // live systems not shown on the launcher (ON PLAN, hidden by นนท์ 2026-11-29) · reachable again by adding to GROUPS
 const HIDDEN: string[] = []; // นนท์ 2026-11-30: MANUFACTURING (Kanban) back on the launcher, next to CIMS
 
-export default function SystemsPage() {
+/** station account: sent to its own page (also used by MD LINE - System) */
+export function useStationRedirect() {
   const { me } = useAuth();
-  const can = me?.can ?? {};
   const router = useRouter();
-  const stationUser = !!me && stationOnly(can);
+  const stationUser = !!me && stationOnly(me.can);
   useEffect(() => {
     if (stationUser) router.replace(WORKSTATION_HREF);
   }, [stationUser, router]);
+  return stationUser;
+}
+
+export default function SystemsPage() {
+  const { me } = useAuth();
+  const can = me?.can ?? {};
+  useStationRedirect();
   const all = systemsFor(can);
   // live system not listed in GROUPS (new one in lib/menu.ts) -> shown in the first group so it never disappears
   const known = new Set([...GROUPS.flatMap((g) => g.items), ...HIDDEN]);
@@ -58,7 +57,7 @@ export default function SystemsPage() {
   const sysCard = (s: (typeof all)[number], i: number) => (
     <Link
       key={s.key}
-      href={flat(allowed(s.menu, can))[0].href}
+      href={firstHref(s.menu, can)!}
       title={s.desc}
       className="sys-card"
       style={{ "--i": i, "--c": s.color } as React.CSSProperties}
@@ -89,13 +88,7 @@ export default function SystemsPage() {
       title={`${s.name} · อยู่ระหว่างดำเนินงานตามแผน`}
       className="sys-card is-soon"
       style={{ "--i": i, "--c": s.color } as React.CSSProperties}
-      onClick={() =>
-        dlg.alert({
-          title: `🚧 ${s.name.toUpperCase()}`,
-          message: `ระบบ ${s.name} อยู่ระหว่างดำเนินงานตามแผน
-ยังไม่เปิดให้ใช้งานในตอนนี้ จะแจ้งให้ทราบเมื่อพร้อมใช้งาน`,
-        })
-      }
+      onClick={() => dlg.alert(soonAlert(s.name))}
     >
       <span className="sys-art" aria-hidden>
         {/* eslint-disable-next-line @next/next/no-img-element */}
