@@ -15,7 +15,7 @@ import { I_RESET, Icon, PARTS, PHONE, TABLET, useMedia } from "../../model-line/
 import { useZoneModel } from "../../model-line/useZoneModel";
 import { draftOf, driftOf, editPoint, flowStep, LIMIT, mergeMachines, ownersOf, PLACES, toEngineFlows, toEnginePoints, toEngineZones, toggleMachine, zoneColor, zoneKey, type Box, type Draft, type ModelZone } from "../../model-line/zoneModel";
 import { StepBody, STEPS, type Step, type Tool } from "./steps";
-import { ZoneModal } from "./ZoneForm";
+import { deleteZoneText, ZoneModal } from "./ZoneForm";
 import "../../model-line/ModelLine.module.css"; // mln-* motion (house drop)
 
 // 🏭 MODEL view: the plant + a panel. One zone is edited as a draft; nothing leaves the browser before SAVE.
@@ -66,6 +66,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
   const ready = !!data?.ready;
   const canEdit = ready && !!data?.canEdit;
   const canAdd = ready && !!(data?.canAdd ?? data?.canEdit); // canAdd: new GET field, older API = canEdit
+  const canDelete = ready && !!data?.canDelete;
   const dirty = !!draft && keyOf(draft) !== base.key;
   const owners = useMemo(() => ownersOf(zones, zid ?? -1), [zones, zid]);
   const merged = useMemo(() => (draft ? mergeMachines(draft, owners) : { rows: [], other: [] }), [draft, owners]);
@@ -122,6 +123,20 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
     if ((z?.zoneId ?? null) === zid || !(await leave())) return;
     openZone(z);
     setSheet(true);
+  };
+  const removeZone = async (z: ModelZone) => {
+    if (busy || !(await dlg.confirm({ title: "DELETE ZONE", message: deleteZoneText(z.code, z), ok: "DELETE", danger: true }))) return;
+    setBusy(true);
+    try {
+      const res = await api<{ message: string }>(`/master/zones/${z.zoneId}`, { method: "DELETE" });
+      toast.show("DELETED", res.message, "ok");
+      openZone(null);
+      await reload();
+    } catch (e) {
+      toast.show("ERROR", (e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
   };
   const up = (fn: (d: Draft) => Draft) => !busy && setDraft((d) => d && fn(d)); // while SAVE runs nothing changes the draft
   const stationId = group ? Number(group) : null;
@@ -434,8 +449,13 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
           ZONE VIEW
         </Link>
         {canEdit && (
-          <button type="button" className="mlm-icon" onClick={() => setForm("edit")} aria-label="EDIT ZONE" title="แก้ชื่อ / แผนก / สถานะ">
+          <button type="button" className="mlm-icon" onClick={() => setForm("edit")} aria-label="EDIT ZONE" title="แก้รหัส / ชื่อ / แผนก / สถานะ">
             <Icon d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4" />
+          </button>
+        )}
+        {canDelete && (
+          <button type="button" className="mlm-icon is-danger" disabled={busy} onClick={() => void removeZone(zone)} aria-label="DELETE ZONE" title="ลบ ZONE นี้">
+            <Icon d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />
           </button>
         )}
       </header>

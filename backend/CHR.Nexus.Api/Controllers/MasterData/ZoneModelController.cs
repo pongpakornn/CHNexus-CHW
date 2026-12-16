@@ -20,7 +20,7 @@ public sealed class ZoneModelController : AppController
         try
         {
             bool ready = DbSchema.HasZoneModel;
-            return Ok(new { ready, canEdit = Me.CanEditZone, canAdd = Me.CanAddZone, zones = ready ? _svc.All() : new() });
+            return Ok(new { ready, canEdit = Me.CanEditZone, canAdd = Me.CanAddZone, canDelete = Me.CanDeleteZone, zones = ready ? _svc.All() : new() });
         }
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล MODEL LINE ไม่สำเร็จ"); }
     }

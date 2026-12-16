@@ -153,7 +153,7 @@ public sealed class ZoneService
                               VALUES (@Code, @Name, @Division, (SELECT ISNULL(MAX(SortNo), 0) + 10 FROM Master.ProductionZones), @StoreId, @Status, @uid, @uid)"
                           : @"INSERT INTO Master.ProductionZones (ZoneCode, ZoneName, StoreID, Status, CreatedBy, UpdatedBy) VALUES (@Code, @Name, @StoreId, @Status, @uid, @uid)", p);
         else
-            c.Execute(@"UPDATE Master.ProductionZones SET ZoneName = @Name, " + (div ? "Division = @Division, " : "") + @"StoreID = @StoreId, Status = @Status, UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE ZoneID = @id", p);
+            c.Execute(@"UPDATE Master.ProductionZones SET ZoneCode = @Code, ZoneName = @Name, " + (div ? "Division = @Division, " : "") + @"StoreID = @StoreId, Status = @Status, UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE ZoneID = @id", p);
     }
 
     public void SaveStation(int id, StationRow r, string uid)
@@ -195,6 +195,30 @@ public sealed class ZoneService
         c.Execute("DELETE FROM Master.ProductionZones WHERE ZoneID = @id", new { id }, tx);
         tx.Commit();
         return model;
+    }
+
+    // who keeps the zone CODE as text (no FK): a rename or delete would leave them pointing at nothing
+    private static readonly (string Table, string Col, string Label)[] CodeRefs =
+    {
+        ("Kanban.Kanbans", "Zone", "KANBAN"), ("Kanban.FlowSteps", "Zone", "KANBAN FLOW"), ("Kanban.OrderSteps", "Zone", "KANBAN ORDER"),
+        ("Kanban.StationAccounts", "Zone", "STATION LOGIN"), ("Master.Machines", "MachineZone", "MACHINE"), ("Master.Molds", "MoldZone", "MOLD"),
+    };
+
+    /// <summary>what still uses the zone, "KANBAN FLOW 3 · MACHINE 2" (null = free) · delete also counts the rows linked by ID, rename also the station log-in history</summary>
+    public string UsedBy(int id, string code, bool delete)
+    {
+        using var c = Conn();
+        var byId = new[] { ("Bom.Steps", "ZoneID", "BOM"), ("Master.Workstations", "NextZoneID", "NEXT ZONE") };
+        var refs = CodeRefs.Select(r => (r.Table, r.Col, r.Label, Val: "@code"));
+        refs = delete ? refs.Concat(byId.Select(r => (r.Item1, r.Item2, r.Item3, "@id"))) : refs.Append(("Kanban.StationSessions", "Zone", "ประวัติหน้างาน", "@code"));
+        var used = new List<string>();
+        foreach (var (table, col, label, val) in refs)   // fixed names above, never user text
+        {
+            if (c.ExecuteScalar<int?>("SELECT COL_LENGTH(@table, @col)", new { table, col }) == null) continue;   // table of a later script
+            int n = c.ExecuteScalar<int>($"SELECT COUNT(1) FROM {table} WHERE {col} = {val}", new { code, id });
+            if (n > 0) used.Add($"{label} {n:N0}");
+        }
+        return used.Count == 0 ? null : string.Join(" · ", used);
     }
 
     /// <summary>call inside a transaction: the group is cleared from the Model Line rows, then the station goes</summary>
