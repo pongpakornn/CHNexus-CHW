@@ -1,5 +1,5 @@
 // Builds the far-LOD GLBs + the Draco building shell for the MODEL LINE page (run after model-line-catalog.mjs).
-//   node scripts/model-line-lod.mjs ["<Phase3 folder>"] [--force]
+//   node scripts/model-line-lod.mjs ["<Phase3 folder>"] [--site=<folder with site.glb + extras.glb, e.g. of model-line-split.mjs>] [--force]
 //   public/model-line/*.glb  -> public/model-line/lod/*.glb   (ONE primitive: world positions + vertex colours, welded,
 //   meshoptimizer simplify 5 cm absolute error + prune, no normals (engine draws them flat-shaded), Draco)
 //   <Phase3>/factory_f1_f10_no_roof.glb -> public/model-line/shell/factory.glb (one node per part, vertex colours, Draco)
@@ -16,7 +16,7 @@ import { MeshoptSimplifier } from "meshoptimizer";
 const args = process.argv.slice(2);
 const force = args.includes("--force");
 const phase3 = args.find((a) => !a.startsWith("--")) ?? "C:/Users/pongp/Desktop/WorkMe/อื่นๆ/12. CHR-Nexus Tool/3. Model Line/Phase3";
-const phase5 = path.join(path.dirname(phase3), "Phase5", "data");
+const phase5 = args.find((a) => a.startsWith("--site="))?.slice(7) ?? path.join(path.dirname(phase3), "Phase5", "data");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = path.join(root, "public", "model-line");
 const lodDir = path.join(dir, "lod");
@@ -142,7 +142,10 @@ const SITE_DROP = /fence|lawn_surround|annex_wall/;
 const SITE_ROOF = /roof|carport|deck|canopy_steel|beam_dark|asphalt|highbay|sheet_under|gutter/; // only when the whole part hangs above 2.9 m
 const SITE_WALL = /^web_(wall|light_wall|door_frame|glass)/;
 // block walls the friend drew with the racks of F1 / F7: they belong to the WALLS button (นนท์ 2026-12-16)
-const AREA_WALL = /^F1F2_(breeze|hole)$|^M_F7P_b_(mortar|block_white|slot_dark)$/;
+const AREA_WALL = /^F1F2_(breeze|hole)$|^M_F7P_b_(mortar|block_white|slot_dark)$|^M_F71N_(Brick(Grey|Hole)?|White|Concrete(Dark)?|Board[ABC]|FramePipe|Canvas)$/;
+// F7.1 north store (Phase6): what hangs on its walls or under the roof goes with the walls too, stacks on the floor stay
+const onWall71 = (x, y, z) => y > 6 || (z > -0.15 && y > 2.5) || (y > 3.38 && (x > 187.7 || x < 179.6));
+const STACK71 = /Tote|Text|Card|Ink/;
 // small parts that stand at a machine (LOTO switch, feeder feet): one node "at_<machine id>" each, the engine moves them with their machine
 const ATTACHED = new Set(["loto_points", "feeder_feet"]);
 const plant = [...fs.readFileSync(path.join(root, "src", "app", "(app)", "model-line", "catalog.ts"), "utf8").matchAll(/^ {2}(\{"id":.*\}),?$/gm)].map((m) => JSON.parse(m[1]));
@@ -285,8 +288,16 @@ function bake(src, out, lod, drop = [], err = 0) {
           if (SITE_DROP.test(name) || (low > 2.85 && SITE_ROOF.test(name))) continue;
           if (SITE_WALL.test(name) || top === "site_NorthBlock") node = "site_walls";
         }
-        if (err && top.startsWith("area_") && AREA_WALL.test(j.materials?.[p.material]?.name ?? "")) node = "area_walls";
-        raw.push({ g: node, pos, nor: lod || err ? null : nor, I, mat: j.materials?.[p.material] ?? {} });
+        const matName = j.materials?.[p.material]?.name ?? "";
+        if (err && top.startsWith("area_") && AREA_WALL.test(matName)) node = "area_walls";
+        const piece = { g: node, pos, nor: lod || err ? null : nor, I, mat: j.materials?.[p.material] ?? {} };
+        if (err && node === "area_F7_1_north" && !STACK71.test(matName)) {
+          const [wall, rest] = [[], []];
+          for (let k = 0; k < I.length; k += 3) ([I[k], I[k + 1], I[k + 2]].every((v) => onWall71(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2])) ? wall : rest).push(I[k], I[k + 1], I[k + 2]);
+          if (wall.length) raw.push({ ...piece, g: "area_walls", ...compact(piece, wall) });
+          piece.I = Uint32Array.from(rest);
+        }
+        raw.push(piece);
       }
     for (const c of n.children ?? []) walk(c, m, top);
   };

@@ -15,7 +15,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const outDir = path.join(root, "public", "model-line");
 fs.mkdirSync(outDir, { recursive: true });
-const skip = new Set(data.meta.not_placed_on_purpose ?? []);
+const skip = new Set(data.meta?.not_placed_on_purpose ?? []);
 // units left out of the page by machine code (their GLB copies stay in public/model-line until someone deletes them by hand)
 const EXCLUDE = new Map([
   ["PM-1000-01", "not part of the line, per นนท์ 2026-12-15 (stands alone outside the north outer wall, z 9.9)"],
@@ -217,7 +217,7 @@ const BAYS = ids.sort((a, b) => order(a) - order(b)).map((id) => ({ id, name: id
 const extras = fs.readFileSync(path.join(path.dirname(jsonPath), "extras.glb"));
 const ej = JSON.parse(extras.subarray(20, 20 + extras.readUInt32LE(12)).toString());
 for (const n of ej.nodes) {
-  const b = BAYS.find((x) => x.id === n.name.match(/^area_(F\d+)(_|$)/)?.[1]);
+  const b = BAYS.find((x) => x.id === n.name.match(/^area_(F\d+(_1(?=_))?)(_|$)/)?.[1].replace("_", ".")); // area_F7_1_north = F7.1
   if (!b) continue;
   for (const p of ej.meshes[n.mesh].primitives) {
     const a = ej.accessors[p.attributes.POSITION];

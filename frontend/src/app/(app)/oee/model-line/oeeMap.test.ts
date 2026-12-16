@@ -14,11 +14,12 @@ describe("OEE machine -> 3D model", () => {
     expect(id("Press 1 Prg 400-02")).toBe("PM-400-02");
     expect(id("Press 1 Transfer 250-02")).toBe("PM-250-02");
     expect(id("Press 2 Prg 150-12")).toBe("PM-150-12");
+    expect(id("Press 2 Prg 200-09")).toBe("PM-200-09");
     expect(id("Press 2 Prg 80-08")).toBe("PM-080-08");
   });
 
   it("never guesses the others", () => {
-    expect(id("Press 2 Prg 200-09")).toBeNull(); // not in the 3D model
+    expect(id("Press 2 Prg 200-99")).toBeNull(); // not in the 3D model
     expect(id("Press 2 Zone B")).toBeNull();
     expect(id("Pipe Rb 053y")).toBeNull();
     expect(id("Press 1 200-19")).toBeNull(); // no Prg / Transfer
