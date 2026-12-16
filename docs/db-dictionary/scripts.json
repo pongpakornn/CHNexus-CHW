@@ -2601,5 +2601,79 @@
   "tables": [
    "Master.ModelItems"
   ]
+ },
+ {
+  "no": 175,
+  "file": "175_Zone_Sub_Areas.sql",
+  "rollback": "175_Zone_Sub_Areas_rollback.sql",
+  "date": "2026-12-17",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "MODEL LINE: SUB ZONE (กรอบย่อยมีชื่อใน ZONE)",
+  "what": "เพิ่มคอลัมน์ Name ใน Master.ZoneAreas ให้วาดกรอบย่อยแล้วตั้งชื่อในพื้นที่ของ ZONE ได้ · ว่าง = พื้นที่ของ ZONE เหมือนเดิม ไม่แตะแถวเดิม",
+  "how": "รันซ้ำได้ (มีคอลัมน์แล้วข้าม) · @Commit = 0 = dry-run, 1 = เพิ่มจริง · rollback ลบกรอบ SUB ZONE ทั้งหมดแล้วเอาคอลัมน์ออก",
+  "tables": [
+   "Master.ZoneAreas"
+  ]
+ },
+ {
+  "no": 176,
+  "file": "176_Clear_Zones_Kanban.sql",
+  "rollback": "176_Clear_Zones_Kanban_rollback.sql",
+  "date": "2026-12-16",
+  "kind": "DATA",
+  "sys": "MASTER",
+  "title": "ล้าง ZONE ทั้งหมด + KANBAN + ประวัติ เพื่อตั้งค่าใหม่",
+  "what": "ลบ ZONE, จุดงาน (WORKSTATION), พื้นที่ / เครื่องใน ZONE ของ MODEL LINE, KANBAN, FLOW และประวัติ Kanban ทั้งหมด ตามที่นนท์ขอ แล้วสร้างใหม่เอง · .56 ลบ 14 ZONE, 68 จุดงาน, 4 KANBAN, 300 การ์ด, 15,050 การเคลื่อนการ์ด · Local ลบ 12 ZONE · เครื่องจักร แม่พิมพ์ BOM และจุด FINAL อยู่ครบ (ล้างแค่ ZONE ที่ผูกกับเครื่อง 6 เครื่อง)",
+  "how": "สำรองทุกแถวของ 30 ตารางไว้ที่ <Schema>.Bak_<Table>_20261216 ก่อนลบ · @Commit = 0 = dry-run, 1 = ลบจริง · @DeleteHistory = 1 ลบประวัติด้วย (ครั้งนี้ใช้ 1) · @DeleteFinal = 1 ลบจุด FINAL ด้วย (ครั้งนี้ใช้ 0) · ใช้ซ้ำให้เปลี่ยน @Sfx เป็นวันที่รัน · rollback คืนได้ครบ แต่ต้องรันก่อนสร้าง ZONE / KANBAN รหัสเดิมใหม่",
+  "tables": [
+   "Master.ProductionZones",
+   "Master.Workstations",
+   "Master.ZoneModels",
+   "Master.ZoneAreas",
+   "Master.ZoneMachines",
+   "Master.Machines",
+   "Kanban.Kanbans",
+   "Kanban.FlowSteps",
+   "Kanban.Rules",
+   "Kanban.PointState",
+   "Kanban.Orders",
+   "Kanban.OrderSteps",
+   "Kanban.Cards",
+   "Kanban.CardStepPcs",
+   "Kanban.CardMoves",
+   "Kanban.WorkLogs",
+   "Kanban.StationSessions",
+   "Kanban.Receipts",
+   "Kanban.Scans"
+  ]
+ },
+ {
+  "no": 178,
+  "file": "178_Zone_Area_Shape.sql",
+  "rollback": "178_Zone_Area_Shape_rollback.sql",
+  "date": "2026-12-17",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "MODEL LINE: รูปทรงพื้นที่ (เอียง / โค้ง / หมุน)",
+  "what": "เพิ่มคอลัมน์ Shape ใน Master.ZoneAreas เก็บรูปทรงของกรอบ ZONE / SUB ZONE เป็น JSON [[x,z,bend],...] ให้กรอบเอียง โค้ง หมุนได้ · ว่าง (NULL) = สี่เหลี่ยม X0..Z1 เดิม · add-only ไม่แตะแถวเดิม",
+  "how": "รันซ้ำได้ (มีคอลัมน์แล้วข้าม) · @Commit = 0 = dry-run, 1 = เพิ่มจริง · rollback ลบคอลัมน์ รูปทรงจะหายและกรอบกลับเป็นสี่เหลี่ยม X0..Z1 · สถานะ: รันแล้วบน Local (CHR-NEXUS) เท่านั้น ฐานข้อมูลหลัก (Main) ยังต้องรัน",
+  "tables": [
+   "Master.ZoneAreas"
+  ]
+ },
+ {
+  "no": 179,
+  "file": "179_Model_Item_Height.sql",
+  "rollback": "179_Model_Item_Height_rollback.sql",
+  "date": "2026-12-17",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "MODEL LINE > LAYOUT: ความสูงของของที่วางซ้อน (Y)",
+  "what": "เพิ่มคอลัมน์ Y ใน Master.ModelItems = ความสูงจากพื้นถึงใต้ชิ้นนั้น (เมตร 0 ถึง 20) ให้พาเลท / กล่อง / ถังซ้อนกันได้ · แถวเดิมได้ 0 (อยู่บนพื้นเหมือนเดิม) · add-only",
+  "how": "รันซ้ำได้ (มีคอลัมน์แล้วข้าม) · @Commit = 0 = dry-run, 1 = เพิ่มจริง · rollback ลบคอลัมน์ Y ของที่ซ้อนกันจะกลับลงพื้นที่ X / Z เดิมทั้งหมด · สถานะ: รันแล้วบน Local (CHR-NEXUS) เท่านั้น ฐานข้อมูลหลัก (Main) ยังต้องรัน",
+  "tables": [
+   "Master.ModelItems"
+  ]
  }
 ]

@@ -1,6 +1,6 @@
 import { SYSTEMS, type MenuItem } from "@/lib/menu";
 import { BAYS } from "../../model-line/catalog";
-import { inBox, type ModelZone } from "../../model-line/zoneModel";
+import { inArea, type ModelZone } from "../../model-line/zoneModel";
 import { firstHref, flat, SOON } from "../launch";
 
 // 📍 MD LINE - SYSTEM: pins of the API (/master/system-pins) -> what is drawn (pure, tested in pins.test.ts)
@@ -53,7 +53,7 @@ export const allSystems = (can: Record<string, boolean>) => [...SYSTEMS, ...SOON
 /** name of the area under a spot: zone of the MODEL LINE master, else the smallest factory */
 export function placeOf(x: number, z: number, zones: ModelZone[] = []): string {
   const size = (b: (typeof BAYS)[number]) => (b.x1 - b.x0) * (b.z1 - b.z0);
-  const own = zones.find((q) => q.active && q.areas.some((a) => inBox({ x, z }, a)));
+  const own = zones.find((q) => q.active && q.areas.some((a) => inArea({ x, z }, a)));
   return own?.code ?? BAYS.filter((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1).sort((a, b) => size(a) - size(b))[0]?.name ?? "SITE";
 }
 

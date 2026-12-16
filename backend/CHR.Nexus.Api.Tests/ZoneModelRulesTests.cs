@@ -18,6 +18,48 @@ public class ZoneModelRulesTests
 
     private static string Err(Action<ZoneModelRequest> change) { var r = Req(); change(r); return ZoneModelRules.Clean(r); }
 
+    private static double[][] Slant() => new[] { new[] { 0d, -20, 0 }, new[] { 10d, -18, 0 }, new[] { 10d, -5, 0 }, new[] { 0d, -5, 0 } };
+
+    [Fact]
+    public void Slanted_and_bent_shape_is_valid_and_the_box_is_recomputed()
+    {
+        var r = Req();
+        r.Areas[0].Shape = Slant(); r.Areas[0].Shape[2][2] = -1;   // bend on the right edge
+        r.Areas[0].X0 = 99; r.Areas[0].X1 = 100;                    // client box is ignored
+        Assert.Null(ZoneModelRules.Clean(r));
+        Assert.Equal((0d, -20d, -5d), (r.Areas[0].X0, r.Areas[0].Z0, r.Areas[0].Z1));
+        Assert.InRange(r.Areas[0].X1.Value, 10, 11.01);
+    }
+
+    [Fact]
+    public void Shape_rules_are_enforced()
+    {
+        Assert.Contains("ตัดกัน", Err(r => r.Areas[0].Shape = new[] { new[] { 0d, 0, 0 }, new[] { 10d, 10, 0 }, new[] { 10d, 0, 0 }, new[] { 0d, 10, 0 } }));
+        Assert.NotNull(Err(r => r.Areas[0].Shape = new[] { new[] { 0d, 0, 0 }, new[] { 1d, 0, 0 } }));                   // < 3 corners
+        Assert.NotNull(Err(r => r.Areas[0].Shape = new[] { new[] { 0d, 0 }, new[] { 4d, 0 }, new[] { 4d, 4 } }));         // not 3 numbers
+        Assert.NotNull(Err(r => { r.Areas[0].Shape = Slant(); r.Areas[0].Shape[0][2] = 9; }));                          // bend > half edge
+        Assert.NotNull(Err(r => r.Areas[0].Shape = new[] { new[] { 0d, 0, 0 }, new[] { 0.5, 0, 0 }, new[] { 0d, 0.5, 0 } }));   // 0.125 m2
+        Assert.NotNull(Err(r => r.Areas[0].Shape = new[] { new[] { 0d, 0, 0 }, new[] { 900d, 0, 0 }, new[] { 0d, 4, 0 } }));    // outside the plant
+        Assert.NotNull(Err(r => r.Areas[0].Shape = new[] { new[] { 0d, 0, 0 }, new[] { double.NaN, 0, 0 }, new[] { 0d, 4, 0 } }));
+    }
+
+    [Fact]
+    public void Sub_zone_must_lie_inside_a_slanted_parent()
+    {
+        Assert.Null(Err(r => { r.Areas[0].Shape = Slant(); r.Areas.Add(Sub("A", 1, 4, -15, -6)); }));
+        Assert.NotNull(Err(r => { r.Areas[0].Shape = Slant(); r.Areas.Add(Sub("A", 6, 10, -20, -6)); }));   // corner sticks out over the slanted edge
+    }
+
+    [Fact]
+    public void Shape_json_contract_is_an_array_of_x_z_bend()
+    {
+        var a = JsonSerializer.Deserialize<ZoneModelArea>("{\"x0\":0,\"x1\":1,\"z0\":0,\"z1\":1,\"shape\":[[0,0,0],[4,0,0.5],[4,4,0]]}", new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(3, a.Shape.Length);
+        Assert.Equal(0.5, a.Shape[1][2]);
+        Assert.Contains("\"shape\":[[0,0,0],[4,0,0.5],[4,4,0]]", JsonSerializer.Serialize(a, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        Assert.DoesNotContain("shapeJson", JsonSerializer.Serialize(a, new JsonSerializerOptions(JsonSerializerDefaults.Web)), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Valid_set_is_normalized()
     {
@@ -63,6 +105,32 @@ public class ZoneModelRulesTests
         Assert.NotNull(Err(r => r.Areas[0].X1 = 0));
         Assert.NotNull(Err(r => r.Areas[0].Z0 = 0));
         Assert.Null(Err(r => r.Areas[0] = new() { X0 = -200, X1 = 500, Z0 = -200, Z1 = 500 }));
+    }
+
+    private static ZoneModelArea Sub(string name, double x0 = 1, double x1 = 5, double z0 = -19, double z1 = -6) => new() { Name = name, X0 = x0, X1 = x1, Z0 = z0, Z1 = z1 };
+
+    [Fact]
+    public void Sub_zone_name_is_trimmed_limited_and_unique_any_case()
+    {
+        var r = Req();
+        r.Areas[0].Name = "  ";
+        r.Areas.Add(Sub("  SUB   A "));
+        Assert.Null(ZoneModelRules.Clean(r));
+        Assert.Equal((null, "SUB A"), (r.Areas[0].Name, r.Areas[1].Name));
+        Assert.Null(Err(q => q.Areas.Add(Sub(new string('x', 100)))));
+        Assert.NotNull(Err(q => q.Areas.Add(Sub(new string('x', 101)))));
+        Assert.Contains("sub a", Err(q => q.Areas.AddRange(new[] { Sub("SUB A"), Sub("sub a") })));
+    }
+
+    [Fact]
+    public void Sub_zone_must_be_inside_one_unnamed_area()
+    {
+        Assert.Null(Err(r => r.Areas.Add(Sub("A", -0.05, 10.05, -20.05, -4.95))));   // 5 cm tolerance
+        Assert.NotNull(Err(r => r.Areas.Add(Sub("A", -0.06))));
+        Assert.NotNull(Err(r => r.Areas.Add(Sub("A", z1: -4.9))));
+        Assert.NotNull(Err(r => r.Areas[0].Name = "A"));                              // no unnamed area around it
+        Assert.NotNull(Err(r => r.Areas.AddRange(new[] { Sub("A", 8, 12), Sub("B", 8.5, 11) })));   // a sub zone is not a parent
+        Assert.Null(Err(r => r.Areas.Insert(0, Sub("A"))));                           // order does not matter
     }
 
     [Fact]
@@ -132,7 +200,7 @@ public class ZoneModelRulesTests
     {
         var z = new ZoneModel { ZoneId = 1, Code = "PRESS1", Stations = new(), Areas = new() { new() { ZoneId = 1, X0 = 1, X1 = 2, Z0 = 3, Z1 = 4 } }, Machines = new(), Points = new(), Flows = new() { new() { ZoneId = 1, FlowId = 5, Name = "A", Points = new() } } };
         string j = JsonSerializer.Serialize(z, JsonSerializerOptions.Web);
-        Assert.Contains("\"areas\":[{\"stationId\":null,\"x0\":1,\"x1\":2,\"z0\":3,\"z1\":4}]", j);
+        Assert.Contains("\"areas\":[{\"stationId\":null,\"x0\":1,\"x1\":2,\"z0\":3,\"z1\":4,\"name\":null}]", j);
         Assert.DoesNotContain("flowId", j);
         Assert.Matches("\"color\":\"#[0-9a-f]{6}\"", j);
         Assert.Contains("\"revision\":0", j);

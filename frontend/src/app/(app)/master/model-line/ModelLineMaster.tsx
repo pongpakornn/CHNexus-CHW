@@ -51,6 +51,7 @@ export function ModelLineMaster() {
             active={view === "MODEL"}
             layoutOn={view === "LAYOUT"}
             startZone={zone}
+            onLayout={() => go("LAYOUT")}
             onAddStation={(zoneId) => {
               setStation((s) => ({ zoneId, n: s.n + 1 }));
               go("TABLE");

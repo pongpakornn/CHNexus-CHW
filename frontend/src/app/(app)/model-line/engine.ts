@@ -8,10 +8,15 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BAYS, MACHINES, PLANT, type Bay, type Machine } from "./catalog";
 import { lampOf } from "@/lib/oee";
+import { armGeometry, createPlay, cutPress, makeArm, poseArm, settle, type Actor, type ArmGeo } from "./playLines";
+import { createBoxes } from "./playBoxes";
+import { idle, newJoints, onArm, type Part as RigPart } from "./robotRig";
 import { cycleOf, hitsAt, inStroke, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
-import { ZONES, zoneById } from "./zones";
-import { BASE_ID } from "./plantLayout";
-import { flowParts, type Box, type EngineFlow, type EnginePoint, type EngineZone, normBox, type Piece } from "./zoneModel";
+import { BASE_ID, type Drag } from "./plantLayout";
+import { carry, type Pose } from "./stacking";
+import { bandTris, dragShape, type Handle, innerTris, inset, type ShapeMode, snapDeg, topEdge } from "./handles";
+import { edgeAt, inShape, outline, type Shape, shapeBox, shapeCentre, shapeSize } from "./shape";
+import { EQUIPMENT, flowParts, type Box, type EngineFlow, type EnginePoint, type EngineZone, inArea, normBox, type Piece, subKey, type XZ, zoneParts, zoneUnder } from "./zoneModel";
 import FIXES from "./fixes.json";
 
 const DROP: Record<string, string[]> = FIXES.dropNodes;
@@ -32,9 +37,12 @@ type Events = {
   quality: (label: string) => void;
   context: (lost: boolean) => void;
   count: (id: string, n: number) => void; // simulated pieces of one press, at stroke time
-  zone: (id: string) => void; // label of a setZones zone clicked: with a listener the page decides, without one it is isolated like any zone
+  zone: (id: string, sub?: string) => void; // label of a setZones zone clicked: with a listener the page decides, without one it is isolated like any zone · sub = it was the label of this sub zone (an id for focusBay)
   mark: (i: number) => void; // pin i of setMarks clicked
-  move: (id: string, x: number, z: number) => void; // setEdit: machine dropped, x / z = its centre
+  move: (id: string, x: number, z: number, at?: Pose) => void; // setEdit: machine dropped, x / z = its centre · at = where setSettle let it stand
+  turn: (id: string, rotY: number) => void; // setEdit: machine turned by its knob, degrees
+  shape: (key: string, shape: Shape, done: boolean) => void; // setShapeEdit: the area while it is dragged (once per frame) · done = let go (or taken back)
+  area: (key: string | null) => void; // tap on an area / sub zone of the `always` zone or on its label, no pick tool on · null = beside all of them
 };
 /** a tap while setPick("point") is on · on a machine / pin: x, z = its own spot */
 export type PickHit = { x: number; z: number; machineId?: string; point?: number };
@@ -44,19 +52,24 @@ export type SurfaceHit = { x: number; y: number; z: number };
 export type HtmlPin = SurfaceHit & { el: HTMLElement; pill: HTMLElement };
 /** parts with their own on/off button: dividing walls + doors · columns + tags · rooms, offices, canteen · cranes + their rails */
 export type Part = "walls" | "columns" | "buildings" | "cranes";
+/** names and hover frames of the zones / of their sub zones */
+export type ZonePart = "zones" | "subs";
+/** the one area with handles · key = EngineZone.keys / subs[].key */
+export type ShapeEdit = { key: string; shape: Shape; mode: ShapeMode; color: string };
 export type Engine = {
   setQuality: (q: Quality) => void;
-  focusBay: (id: string | null, isolate?: boolean) => void; // isolate false = only fly there · factory id (BAYS) or zone id (ZONES): fly there and show only that area · null = whole plant
+  focusBay: (id: string | null, isolate?: boolean) => void; // isolate false = only fly there · factory id (BAYS), zone id (setZones) or sub zone id (subKey): fly there and show only that area · null = whole plant
   focusMachine: (id: string, isolate?: boolean) => void; // isolate = also show only its factory
   setLive: (list: LiveItem[] | null, stale?: boolean) => void; // real states instead of the simulated ones · stale = nothing moves, badges grey
   select: (id: string | null) => void;
   setSim: (on: boolean) => void; // live page: presses run at their CT and count from the last real figure (never leaves the browser)
-  setPlaying: (on: boolean, id?: string) => void; // no id = whole line (near machines) · id = that machine only
+  setPlaying: (all: boolean, ids: string[]) => void; // playState.ts: all = everything plays (near machines, conveyor), ids = the machines that do the opposite
+  lineOf: (id: string) => string[]; // every machine of its robot / coil line, itself included
   setFilter: (cats: string[]) => void; // [] = all
   setInset: (right: number, bottom: number) => void; // HUD panel covers this many px -> keep the focus point visible
-  setShow: (part: Part, on: boolean) => void;
+  setShow: (part: Part | ZonePart, on: boolean) => void; // zones / subs: the `always` zone is never hidden
   resetView: (instant?: boolean) => void;
-  setZones: (zones: EngineZone[] | null) => void; // zones of the MODEL LINE master: floor tint + label + focus + isolate · null = zones.ts only
+  setZones: (zones: EngineZone[] | null) => void; // zones of the MODEL LINE master: label (sub zones too) + focus + isolate · frame + tint only under the pointer (touch: on the isolated zone) or with always · null = none
   setPick: {
     (mode: "area", cb: (b: Box) => void): void; // drag on the floor = a box; the camera only moves with two fingers / right button / wheel
     (mode: "point", cb: (p: PickHit) => void): void; // tap; a drag still moves the camera
@@ -65,10 +78,16 @@ export type Engine = {
   };
   lockAngle: () => void; // for good: drag = pan, no rotation, every fly keeps the same angle, machines are not hovered / selected
   setMachines: (list: Machine[]) => void; // layout changed: moves, adds and removes only what differs
-  setEdit: (on: boolean) => void; // layout mode: tap = select (no fly), drag on the SELECTED machine = move it, any other drag = camera
+  setEdit: (on: boolean) => void; // layout mode: tap = select (no fly), the SELECTED machine moves by its body or its gizmo (pad, X / Z arrows, turn knob), any other drag = camera
+  setShapeEdit: (e: ShapeEdit | null) => void; // handles on one area of the `always` zone, see the events shape + area · the same key during a drag keeps what the hand holds
+  setSettle: (fn: ((id: string) => Drag | null) | null) => void; // setEdit: asked once when a machine is taken in the hand: what moves with it and where it may stand
+  spotAt: (cx: number, cy: number) => { x: number; z: number; over?: string } | null; // plant under a point of the screen, over = the item there · null = something else is there (panel, button)
+  setGhost: (group: Machine[] | null, from?: Pose) => void; // pale copies of what is dragged in from the page, hidden until ghostAt · from = pose of the first one
+  ghostAt: (at: Pose | null) => void;
   viewCentre: () => { x: number; z: number }; // floor spot in the middle of the free view
   viewRight: () => { x: number; z: number }; // plant axis that points to the right of the screen now
   setPins: (host: HTMLElement, pins: HtmlPin[]) => void; // host gets "is-far" when the camera is far away (small pins)
+  focusBox: (b: Box) => void; // whole plant shown, camera framed on that box
   focusSpot: (x: number, z: number) => void; // whole plant shown, camera over that spot
   setMarks: (m: { in: string[]; other: string[]; points: EnginePoint[] } | null) => void; // machines of the zone / of another zone, pins
   setFlows: (flows: EngineFlow[], play?: boolean) => void; // draws itself once along the path · play false = there at once (editing)
@@ -113,15 +132,15 @@ export const statusOf = (id: string): Status => {
 export const bayOf = (id: string): Bay | undefined => BAYS.find((b) => b.id === id);
 
 type Kind = "press" | "robot" | "cnc" | null;
-type Entry = { st?: THREE.BufferGeometry; mv?: THREE.BufferGeometry; lt?: THREE.BufferGeometry; gl?: THREE.BufferGeometry; pivot: THREE.Vector3; tris: number; kind: Kind; used: number };
-type Shown = { group: THREE.Group; mover?: THREE.Mesh; light?: THREE.Mesh; rest: THREE.Vector3; kind: Kind; k: number }; // k = 0 at rest .. 1 full stroke
+type Entry = { arm?: ArmGeo; la?: THREE.BufferGeometry; mx?: THREE.BufferGeometry; pin?: THREE.BufferGeometry; st?: THREE.BufferGeometry; mv?: THREE.BufferGeometry; lt?: THREE.BufferGeometry; gl?: THREE.BufferGeometry; pivot: THREE.Vector3; tris: number; kind: Kind; used: number };
+type Shown = { play: Actor; group: THREE.Group; mover?: THREE.Mesh; light?: THREE.Mesh; rest: THREE.Vector3; kind: Kind; k: number }; // k = 0 at rest .. 1 full stroke
 type Fly = { t0: THREE.Vector3; t1: THREE.Vector3; a0: number; a1: number; e0: number; e1: number; d0: number; d1: number; start: number; dur: number };
 
 const KIND_OF_CAT: Record<string, Kind> = { PRESS: "press", ROBOT: "robot", MACHINING: "cnc", "DRILL / TAP": "cnc", EDM: "cnc", GRINDER: "cnc", "TUBE BENDER": "cnc" };
 // node name tokens after the model prefix ("KSRP200_Slide_steel" -> Slide, steel); suffix .001 stripped
 const MOVER: Record<Exclude<Kind, null>, RegExp> = {
   press: /^(Slide(?!Gib).*|Ram.*|DieUp|BalRod|Plunger.*)$/,
-  robot: /^(Arm|Arms|ArmBody|ArmCaps|Wrist|Effector|Forearm|Elbow|Shoulder|Slab(?!Base|Beacon).+|J\d.*)$/,
+  robot: /^(Arm|Arms|ArmBody|ArmCaps|Wrist|Effector|Forearm|Elbow|Shoulder|Slab(?!Base|Beacon).+|Disc.+|J\d.*)$/,
   cnc: /^(Spindle|Head|NewHead|Carriage|Saddle|BendHead)$/,
 };
 const LIGHT = /^(Beacon|Stack(Amber|Green|Red)?|Lamp\d*|RedLamp|SlabBeacon|SignalTower|Tower|IndLed\d*)$/;
@@ -153,8 +172,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const VOID: Machine = { id: "", file: "", name: "", model: "", cat: "", ton: 0, factory: null, bay: "", placeholder: false, x: 0, y: 0, z: 0, rotY: 0, sx: 1, sy: 1, sz: 1, b: [0, 0, 0, 0, 0, 0], w: 0, d: 0, h: 0, tris: 0 };
 const SPARE = 600; // machines / equipment that can be added (plantLayout.ts MAX_ADDED + room for replaced slots)
 
-/** areas = the fixed names of zones.ts (OEE page) · without them only the zones of the MODEL LINE master have a name (นนท์ 2026-12-16) */
-export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = false } = {}): Engine | null {
+export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const phone = window.matchMedia?.("(max-width: 767px)").matches ?? false;
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   let renderer: THREE.WebGLRenderer;
@@ -243,7 +261,6 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   // one label per factory on one line outside the south wall (far side, z -63: clear of the legend); F10 (north block) below its own edge;
   // sub-bays (F4.1 / F7.1) and OFFICE at their centre
   for (const b of BAYS) addLabel(b.id, b.name, (b.x0 + b.x1) / 2, b.id.includes(".") || b.id === "OFFICE" ? (b.z0 + b.z1) / 2 : b.z0 < -40 ? -63 : b.z0 - 2, 0);
-  if (fixedAreas) for (const zn of ZONES) addLabel(zn.id, zn.name, (zn.x0 + zn.x1) / 2, (zn.z0 + zn.z1) / 2, 1);
   // sizes: one read pass after the web font is in (no layout reads inside the write loop), again if fonts change
   let measured = false;
   function measureLabels() {
@@ -282,9 +299,9 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
           const x1 = x + lb.w / 2 + 3;
           let y0 = 0;
           let y1 = 0;
-          // a machine badge steps down / up to a free spot before it hides (its last spot first: no flip-flop while orbiting)
+          // a machine badge / sub zone name steps down / up to a free spot before it hides (its last spot first: no flip-flop while orbiting)
           const step = lb.h + 5;
-          for (let n = 0; n < (lb.kind === 2 ? 4 : 1); n++) {
+          for (let n = 0; n < (lb.kind === 2 || subOf.has(lb.id) ? 4 : 1); n++) {
             const o = n === 0 ? lb.offT : n === 1 ? 0 : n === 2 ? step : -step;
             y0 = y + o - lb.h / 2 - 2;
             y1 = y + o + lb.h / 2 + 2;
@@ -420,6 +437,15 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     canvas.dispatchEvent(new PointerEvent("pointerdown", e));
   };
   layer.addEventListener("pointerdown", onLabelDown);
+  // the pointer on the label of a zone = on the zone (the canvas got its leave just before)
+  layer.addEventListener("pointerover", (e) => {
+    const lb = labelOf.get(e.target as Element);
+    if (e.pointerType === "touch" || !lb || !dbSpots.has(lb.id)) return;
+    touch = false;
+    const sub = subOf.get(lb.id);
+    setHot(sub ? { id: sub.z.id, sub: sub.k } : { id: lb.id, sub: -1 });
+  });
+  layer.addEventListener("pointerout", (e) => e.pointerType !== "touch" && setHot(null));
 
   /* ---------- main-thread work queue: loaded models go to the scene in idle slices (<= 4 ms), never during a drag / fly ---------- */
   const jobs: (() => void)[] = [];
@@ -515,10 +541,12 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   /* ---------- rest of the site: cranes, racks, STM / ED lines, office, canteen, roads (extras.glb + site.glb) ---------- */
   // every area has a light far copy; the 2 cm copy takes over only close to the camera, so the overview stays cheap
   const areaMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide }));
+  const boxMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true })); // boxes of the conveyor: cut like their area
   const areaPaint = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }));
   const areaGlass = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.35, depthWrite: false }));
   type Area = { near: THREE.Mesh[]; far: THREE.Mesh[]; box: THREE.Box3 };
   const areas = new Map<string, Area>();
+  const CONVEYOR_AREA = "area_F9_STM_line";
   const AREA_NEAR = 70; // metres: 10 cm is about 2 pixels there
   let farAreas = false;
   let nearAreas = false;
@@ -528,6 +556,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     void loadAreas("near");
   }
   function applyAreaLod() {
+    if (areas.has(CONVEYOR_AREA)) conveyor.show(invalidate);
     for (const [name, a] of areas) {
       const on = name.startsWith("Crane_") ? cranesOn() : name === "area_walls" ? showPart.walls : showPart.buildings || !BUILDING_AREAS.has(name);
       const near = a.near.length > 0 && level() !== "LOW" && a.box.distanceToPoint(camera.position) < AREA_NEAR + (a.near[0].visible ? 10 : 0); // +10 = no flip-flop on the edge
@@ -688,8 +717,11 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     proxy.setColorAt(i, tmpC);
     proxy.instanceColor!.needsUpdate = true;
   }
+  /** floor an item stands on: only equipment piles up (the box of a machine may start a little off the floor) */
+  const liftOf = (i: number) => (M[i].cat === EQUIPMENT && wbox[i].min.y > 0.05 ? wbox[i].min.y : 0);
   function writeShadow(i: number) {
-    if (hid[i]) tmpM.makeScale(0, 0, 0);
+    if (hid[i] || wsz[i].y < 0.05) tmpM.makeScale(0, 0, 0); // flat on the floor (painted frame): nothing to cast one
+    else if (liftOf(i)) tmpM.makeScale(wsz[i].x * 1.1, 1, wsz[i].z * 1.1).setPosition(wc[i].x, liftOf(i), wc[i].z); // on a pile: not past the edge of the lower one
     else tmpM.makeScale(wsz[i].x * 1.3 + 0.8, 1, wsz[i].z * 1.3 + 0.8).setPosition(wc[i].x, 0, wc[i].z);
     shadow.setMatrixAt(i, tmpM);
     shadow.instanceMatrix.needsUpdate = true;
@@ -704,6 +736,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
 
   /* ---------- shared materials for real models ---------- */
   const matStatic = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }));
+  const matArm = keep(matStatic.clone()); // own material for arms on joints: same look, but the shared one never has to switch its shader
   const matGlass = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
   const matLight: Record<Status, THREE.MeshBasicMaterial> = {
     RUN: keep(new THREE.MeshBasicMaterial({ vertexColors: true, color: STATUS_HEX.RUN })),
@@ -728,8 +761,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   }
   let ringT = -1;
   function placeRing(i: number) {
-    ring.position.x = wc[i].x;
-    ring.position.z = wc[i].z;
+    ring.position.set(wc[i].x, liftOf(i) + 0.08, wc[i].z);
     ringT = reduce ? -1 : performance.now();
     ring.userData.r = Math.hypot(wsz[i].x, wsz[i].z) / 2 + 0.6;
     ring.scale.setScalar(ring.userData.r);
@@ -867,6 +899,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     root.updateMatrixWorld(true);
     const buckets: Record<"st" | "mv" | "lt" | "gl", THREE.BufferGeometry[]> = { st: [], mv: [], lt: [], gl: [] };
     const baseBox = new THREE.Box3();
+    const parts: (RigPart & { to: "st" | "mv" | "lt" | "gl" })[] = [];
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -913,8 +946,31 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
         g.computeBoundingBox();
         baseBox.union(g.boundingBox!);
       }
-      buckets[isLight ? "lt" : isMover ? "mv" : isGlass ? "gl" : "st"].push(g);
+      parts.push({ name: mesh.name || mesh.parent?.name || "", geo: g, to: isLight ? "lt" : isMover ? "mv" : isGlass ? "gl" : "st" });
     });
+    // robot: the same parts once more on joints (drawn only while it works), a lamp on the arm goes with it
+    const more: Pick<Entry, "arm" | "la" | "mx" | "pin"> = {};
+    const join = (list: THREE.BufferGeometry[]) => {
+      const g = list.length > 1 ? mergeGeometries(list, false) : list[0];
+      if (list.length > 1) list.forEach((x) => x.dispose());
+      return g ?? undefined;
+    };
+    if (kind === "robot") {
+      more.arm = armGeometry(parts.filter((p) => p.to === "st" || p.to === "mv")) ?? undefined;
+      if (more.arm) more.la = join(parts.filter((p) => p.to === "lt" && onArm(p.name)).map((p) => p.geo));
+    }
+    // press: upper die, stripes and labels ride on the slide, the pin in the lower die goes down (both only while a robot line plays)
+    const cut = kind === "press" ? cutPress(parts.filter((p) => p.to === "st" || p.to === "mv")) : null;
+    if (cut) {
+      more.mx = join(cut.rider);
+      more.pin = join(cut.pin);
+    }
+    for (const p of parts) {
+      if (more.la && p.to === "lt" && onArm(p.name)) continue;
+      const g = cut?.rest.has(p) ? cut.rest.get(p) : p.geo;
+      if (g !== p.geo) p.geo.dispose();
+      if (g) buckets[p.to].push(g);
+    }
     const merged: Partial<Record<"st" | "mv" | "lt" | "gl", THREE.BufferGeometry>> = {};
     let tris = 0;
     for (const k of ["st", "mv", "lt", "gl"] as const) {
@@ -935,7 +991,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       }
       merged.mv.translate(-pivot.x, 0, -pivot.z);
     }
-    return { ...merged, pivot, tris, kind: merged.mv ? kind : null, used: 0 };
+    return { ...merged, ...more, pivot, tris, kind: merged.mv ? kind : null, used: 0 };
   }
   // re-wind every triangle whose geometric normal points against its vertex normals (same rule as model-line-lod.mjs)
   function fixWinding(g: THREE.BufferGeometry) {
@@ -956,11 +1012,31 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       }
     }
   }
-  function disposeEntry(e: Entry) {
+  /** geometry of an equipment file (bins, boxes, pallet of PLAY), loaded once */
+  const eqGeo = new Map<string, Promise<THREE.BufferGeometry | undefined>>();
+  function equipment(file: string) {
+    let p = eqGeo.get(file);
+    if (!p) {
+      p = loader
+        .loadAsync("/model-line/" + file)
+        .then((gltf) => {
+          const e = buildEntry(gltf.scene, null);
+          disposeGltf(gltf.scene);
+          if (disposed || !e.st) return disposeEntry(e);
+          invalidate();
+          return keep(e.st);
+        })
+        .catch(() => undefined); // missing: PLAY goes on without it
+      eqGeo.set(file, p);
+    }
+    return p;
+  }
+  function disposeEntry(e: Entry): undefined {
     e.st?.dispose();
     e.mv?.dispose();
     e.lt?.dispose();
     e.gl?.dispose();
+    for (const g of [e.arm?.geo, e.la, e.mx, e.pin]) g?.dispose();
   }
   function disposeGltf(root: THREE.Object3D, keepGeo?: THREE.BufferGeometry) {
     root.traverse((o) => {
@@ -1035,6 +1111,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     }
   }
 
+  let warmed = false;
   function show(i: number, e: Entry) {
     e.used = performance.now();
     if (shown.has(i)) return;
@@ -1044,7 +1121,12 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     group.position.set(m.x, m.y, m.z);
     group.rotation.y = m.rotY;
     group.scale.set(m.sx, m.sy, m.sz);
-    if (e.st) group.add(new THREE.Mesh(e.st, matStatic));
+    const play: Actor = { still: [], rest: e.pivot.y };
+    if (e.st) {
+      const st = new THREE.Mesh(e.st, matStatic);
+      group.add(st);
+      play.still.push(st);
+    }
     if (e.gl) group.add(new THREE.Mesh(e.gl, matGlass));
     let light: THREE.Mesh | undefined;
     if (e.lt) group.add((light = new THREE.Mesh(e.lt, lightMat(i))));
@@ -1053,9 +1135,28 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       mover = new THREE.Mesh(e.mv, matStatic);
       mover.position.copy(e.pivot);
       group.add(mover);
+      play.mover = mover;
+      play.still.push(mover);
+    }
+    if (e.la) group.add((play.lamp = new THREE.Mesh(e.la, lightMat(i))));
+    if (e.mx) group.add((play.rider = new THREE.Mesh(e.mx, matStatic)));
+    if (e.pin) {
+      group.add((play.pin = new THREE.Mesh(e.pin, matStatic)));
+      e.pin.computeBoundingBox();
+      play.pin.userData.foot = e.pin.boundingBox!.min.y;
+    }
+    if (e.arm) {
+      play.arm = makeArm(e.arm, matArm);
+      group.add(play.arm.mesh);
+      if (!warmed) {
+        // lines and shaders are ready before PLAY is pressed
+        warmed = true;
+        const arm = play.arm.mesh;
+        later(() => !disposed && lines.warm((o) => void renderer.compileAsync(o, camera, scene), arm));
+      }
     }
     scene.add(group);
-    shown.set(i, { group, mover, light, rest: e.pivot.clone(), kind: e.kind, k: 0 });
+    shown.set(i, { play, group, mover, light, rest: e.pivot.clone(), kind: e.kind, k: 0 });
     sync(i);
     showBin(i);
   }
@@ -1063,6 +1164,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     const s = shown.get(i);
     if (!s) return;
     scene.remove(s.group);
+    s.play.arm?.mesh.skeleton.dispose();
     shown.delete(i);
     sync(i);
     showBin(i);
@@ -1135,7 +1237,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
 
   /* ---------- isolation: one factory / zone on its own ---------- */
   // the box eases like the camera fly; machines switch as its edge passes their centre, the final state is exact by area
-  type Spot = Box & { id: string; factory?: string; ids?: Set<string> }; // ids = its machines (setZones); none = whatever stands in the box
+  type Spot = Box & { id: string; factory?: string; ids?: Set<string>; shape?: Shape }; // ids = its machines (setZones); none = whatever stands in the box / shape (sub zone)
   type Region = { id: string; zone: Spot | null; x0: number; x1: number; z0: number; z1: number }; // x0.. = where the camera target may go
   const OPEN = [-135, 345, -165, 75]; // the whole site (site.glb)
   const box = [...OPEN];
@@ -1145,9 +1247,10 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   let boxDur = 0;
   let region: Region | null = null;
   const dbSpots = new Map<string, Spot>(); // setZones
-  const zoneOf = (id: string): Spot | undefined => dbSpots.get(id) ?? (fixedAreas ? zoneById(id) : undefined);
-  const labelOn = (lb: Label) => (pinLabels.has(lb.id) ? !region || (lb.p.x >= region.x0 && lb.p.x <= region.x1 && lb.p.z >= region.z0 && lb.p.z <= region.z1) : areaLabelOn(lb));
-  const areaLabelOn = (lb: Label) => !region || (region.zone ? lb.id === region.id : lb.kind === 0 ? lb.id === region.id : zoneOf(lb.id)?.factory === region.id);
+  const zoneOf = (id: string): Spot | undefined => dbSpots.get(id);
+  const labelOn = (lb: Label) => (subOf.has(lb.id) ? subLabelOn(lb.id) : pinLabels.has(lb.id) ? !region || (lb.p.x >= region.x0 && lb.p.x <= region.x1 && lb.p.z >= region.z0 && lb.p.z <= region.z1) : areaLabelOn(lb));
+  const areaLabelOn = (lb: Label) => (lb.kind === 0 || showZone.zones || dbZones.some((z) => z.always && z.id === lb.id)) && bayLabelOn(lb);
+  const bayLabelOn = (lb: Label) => !region || (region.zone ? lb.id === region.id : lb.kind === 0 ? lb.id === region.id : zoneOf(lb.id)?.factory === region.id);
   function setRegion(id: string | null, dur: number, again = false) {
     if (id === (region?.id ?? null) && !again) return;
     const bay = id ? bayOf(id) : undefined;
@@ -1155,7 +1258,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     const b = bay ?? zone;
     region = b ? { id: b.id, zone, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 } : null;
     for (let i = 0; i < N; i++) {
-      mem[i] = M[i] !== VOID && (!b || (bay ? M[i].bay === bay.id : zone?.ids ? zone.ids.has(M[i].id) : wc[i].x >= b.x0 && wc[i].x <= b.x1 && wc[i].z >= b.z0 && wc[i].z <= b.z1)) ? 1 : 0; // zones overlap: everything standing in the area
+      mem[i] = M[i] !== VOID && (!b || (bay ? M[i].bay === bay.id : zone?.ids ? zone.ids.has(M[i].id) : inArea(wc[i], { x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, shape: zone?.shape }))) ? 1 : 0; // zones overlap: everything standing in the area
       if (!region || !mem[i]) continue;
       // a machine of the factory can stand a bit outside its walls: the camera may still reach it
       region.x0 = Math.min(region.x0, wc[i].x);
@@ -1173,6 +1276,8 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     for (const lb of labels) if (lb.kind !== 2) lb.on = labelOn(lb);
     for (const r of recs.values()) r.lb.on = !!r.it && mem[r.i] === 1;
     if (sel >= 0 && !mem[sel]) setSel(-1);
+    const sub = region && subOf.get(region.id);
+    if (touch) setHot(sub ? { id: sub.z.id, sub: sub.k } : region?.zone ? { id: region.id, sub: "all" } : null); // no hover there: the isolated zone shows its frame
     drawZones();
     emit("bay", region?.id ?? null);
     invalidate();
@@ -1270,8 +1375,8 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     return m;
   }
   function paintLight(i: number) {
-    const l = shown.get(i)?.light;
-    if (l) l.material = lightMat(i);
+    const s = shown.get(i);
+    for (const l of [s?.light, s?.play.lamp]) if (l) l.material = lightMat(i);
   }
   function writePad(r: Rec) {
     if (!pads) return;
@@ -1892,13 +1997,13 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
 
   /* ---------- selection / animation ---------- */
   let sel = -1;
-  let playAll = false;
+  let playAll = false; // playOne = the machines that do the opposite of it
   const playOne = new Set<number>();
   const idxOf = new Map(MACHINES.map((m, i) => [m.id, i]));
   function emitSelect() {
     if (sel < 0) return emit("select", null);
     const e = cache.get(M[sel].file);
-    emit("select", { id: M[sel].id, motion: e ? !!(e.mv || e.lt) : failed.has(M[sel].file) ? false : null });
+    emit("select", { id: M[sel].id, motion: e ? !!(e.mv || e.lt || e.mx || e.arm) || lines.lineOf(sel).length > 1 : failed.has(M[sel].file) ? false : null });
   }
   function setSel(i: number) {
     if (i === sel) return;
@@ -1915,27 +2020,44 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   }
   function animating() {
     if (!playAll && playOne.size === 0) return false;
-    for (const i of shown.keys()) if (playAll || playOne.has(i)) return true;
+    if (playAll && conveyor.near(camera.position)) return true;
+    for (const i of shown.keys()) if (wants(i)) return true;
     return false;
   }
+  function wants(i: number) {
+    return playAll !== playOne.has(i);
+  }
   // live mode: only machines that really RUN move (data late = we do not know, so nothing moves)
-  const runs = (i: number) => (liveOn ? !reduce && (simOn && recs.get(i)?.press ? !!recs.get(i)?.it : !liveStale && recs.get(i)?.it?.state === "RUN") : playAll || playOne.has(i));
+  const runs = (i: number) => (liveOn ? !reduce && (simOn && recs.get(i)?.press ? !!recs.get(i)?.it : !liveStale && recs.get(i)?.it?.state === "RUN") : wants(i));
   const frustum = new THREE.Frustum();
   const viewProj = new THREE.Matrix4();
   let wasAnimating = false;
+  const lines = createPlay(scene, M, wbox, (i) => shown.get(i)?.play, wants, equipment, matStatic);
+  const conveyor = createBoxes(scene, M, boxMat, equipment);
+  const joints = newJoints();
+  let played = false; // something moved by lines / poseArm since the last live data
   // returns true while something on screen still moves (keeps the frame loop alive)
   function animate(now: number, dt: number) {
     const on = !liveOn && animating();
     const t = now / 1000;
     let busy = on;
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (liveOn) {
-      camera.updateMatrixWorld();
-      frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       for (const r of recs.values()) r.seen = shown.has(r.i) && frustum.intersectsBox(wbox[r.i]);
-    }
+      // real data: what the simulation moved is back at once, no made up parts
+      if (played) {
+        lines.stop();
+        conveyor.stop();
+        for (const s of shown.values()) settle(s.play);
+        played = false;
+      }
+    } else if (on) played = true;
     const step = reduce ? 1 : Math.min(dt, 50) / 600; // start / stop in 0.6 s: the mover glides back to rest, no snap
+    if (!liveOn && conveyor.step(now, step, on && playAll && conveyor.near(camera.position))) busy = true;
+    if ((on || lines.busy()) && lines.step(now, step, !!grab, frustum)) busy = true;
     for (const [i, s] of shown) {
-      if (!s.mover) continue;
+      if (liveOn ? !s.mover : lines.has(i) || (!s.mover && !s.play.rider && !s.play.arm)) continue;
       const run = runs(i);
       if (!run && s.k === 0) continue;
       const r = liveOn ? recs.get(i) : undefined;
@@ -1947,18 +2069,31 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
           s.k = clamp(s.k + (run ? step : -step), 0, 1);
           busy = true;
         } else s.k = run ? 1 : 0;
-        s.mover.position.copy(s.rest);
-        s.mover.position.y -= 0.25 * strokeAt(c, t) * s.k * s.k * (3 - 2 * s.k);
+        s.mover!.position.copy(s.rest);
+        s.mover!.position.y -= 0.25 * strokeAt(c, t) * s.k * s.k * (3 - 2 * s.k);
         continue;
       }
       s.k = clamp(s.k + (run ? step : -step), 0, 1);
       busy = true;
       const k = s.k * s.k * (3 - 2 * s.k);
       const ph = phase[i];
+      if (s.play.arm && !liveOn) {
+        // in no line: a small move of the whole arm
+        if (s.k === 1 && !frustum.intersectsBox(wbox[i])) continue;
+        idle(s.play.arm.rig, t, ph, joints);
+        poseArm(s.play, joints, k * lines.room(i), 0);
+        continue;
+      }
+      if (!s.mover) {
+        const p = (t / 1.5 + ph / (Math.PI * 2)) % 1;
+        s.play.rider!.position.y = p < 0.15 ? 0 : -k * 0.125 * (1 - Math.cos(((p - 0.15) / 0.85) * Math.PI * 2));
+        continue;
+      }
       s.mover.position.copy(s.rest);
       if (s.kind === "press") {
         const p = (t / 1.5 + ph / (Math.PI * 2)) % 1; // 40 SPM, 15% dwell at the top
         s.mover.position.y -= p < 0.15 ? 0 : k * 0.125 * (1 - Math.cos(((p - 0.15) / 0.85) * Math.PI * 2));
+        if (s.play.rider && !liveOn) s.play.rider.position.y = s.mover.position.y - s.rest.y;
       } else if (s.kind === "robot") s.mover.rotation.y = k * THREE.MathUtils.degToRad(35) * Math.sin(t * Math.PI * 0.5 + ph);
       else if (s.kind === "cnc") s.mover.position.x += k * 0.08 * Math.sin(t * Math.PI * 0.8 + ph);
     }
@@ -2004,6 +2139,9 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     if (lodDirty || camera.position.distanceTo(lastLodPos) > moveTol || controls.target.distanceTo(lastLodTgt) > moveTol) updateLod();
     stepScale();
     if (stepFlow(now)) active = true;
+    if (stepHot(dt)) active = true;
+    stepShape();
+    placeTop();
     if (lodDirty) active = true; // more models waiting to be shown
     if (ringT >= 0) {
       const p = (now - ringT) / 300;
@@ -2070,8 +2208,55 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   const pinParts = [new THREE.ConeGeometry(0.4, 1.3, 16).rotateX(Math.PI).translate(0, 0.65, 0), new THREE.SphereGeometry(0.5, 18, 12).translate(0, 1.45, 0)];
   const pinGeo = keep(mergeGeometries(pinParts, false)!);
   pinParts.forEach((g) => g.dispose());
-  const tints = layerOf(flat, overlayMat(0.2, 6), 1);
-  const rims = layerOf(flat, overlayMat(0.9, 7), 2);
+  // areas of the zones (any shape) = one merged mesh per layer, vertex colours, rebuilt only when they change
+  type Sheet = { mesh: THREE.Mesh | null; mat: THREE.MeshBasicMaterial; order: number; y: number };
+  const sheetOf = (opacity: number, offset: number, order: number, y: number): Sheet => {
+    const mat = overlayMat(opacity, offset);
+    mat.vertexColors = true;
+    return { mesh: null, mat, order, y };
+  };
+  const tints = sheetOf(0.2, 6, 1, 0.075);
+  const rims = sheetOf(0.9, 7, 2, 0.085);
+  const editTint = sheetOf(0.28, 8, 3, 0.09); // the area with handles: the only one rebuilt while it is dragged
+  const editRim = sheetOf(1, 9, 4, 0.095);
+  type Tris = { tris: XZ[]; c: string }[];
+  function writeTris(g: THREE.BufferGeometry, list: Tris, y: number) {
+    const [pos, col] = [g.attributes.position as THREE.BufferAttribute, g.attributes.color as THREE.BufferAttribute];
+    let k = 0;
+    for (const { tris, c } of list) {
+      tmpC.set(c);
+      for (const p of tris) {
+        pos.setXYZ(k, p.x, y, p.z);
+        col.setXYZ(k++, tmpC.r, tmpC.g, tmpC.b);
+      }
+    }
+    pos.needsUpdate = col.needsUpdate = true;
+    g.setDrawRange(0, k);
+  }
+  function trisGeo(n: number) {
+    const g = new THREE.BufferGeometry();
+    for (const a of ["position", "color"]) g.setAttribute(a, new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    return g;
+  }
+  function paint(l: Sheet, list: Tris) {
+    const n = list.reduce((v, q) => v + q.tris.length, 0);
+    if (n && (!l.mesh || l.mesh.geometry.attributes.position.count < n)) {
+      const g = trisGeo(Math.ceil(n * 1.5));
+      if (l.mesh) {
+        l.mesh.geometry.dispose();
+        l.mesh.geometry = g;
+      } else {
+        l.mesh = new THREE.Mesh(g, l.mat);
+        l.mesh.frustumCulled = false;
+        l.mesh.renderOrder = l.order;
+        scene.add(l.mesh);
+      }
+    }
+    if (!l.mesh) return;
+    l.mesh.visible = n > 0;
+    if (n) writeTris(l.mesh.geometry, list, l.y);
+    invalidate();
+  }
   const spots = layerOf(flat, overlayMat(0.75, 8), 2);
   const ribbonEdge = layerOf(flat, overlayMat(1, 8), 3); // white edge: the line stays readable on a tint of its own colour
   const headEdge = layerOf(headGeo, overlayMat(1, 8), 3);
@@ -2142,7 +2327,10 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     }
     for (const it of list) {
       let lb = own.get(it.id);
-      if (!lb) own.set(it.id, (lb = addLabel(it.id, "", it.x, it.z, 1)));
+      if (!lb) {
+        own.set(it.id, (lb = addLabel(it.id, "", it.x, it.z, 1)));
+        if (own === subLabels) lb.el.style.cssText += "font-size:9.5px;padding:1px 7px"; // same look as its zone, a little smaller
+      }
       lb.p.set(it.x, it.y, it.z);
       lb.el.style.borderColor = it.color;
       lb.el.style.borderLeftWidth = "6px";
@@ -2157,42 +2345,129 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   }
 
   let dbZones: EngineZone[] = [];
+  // zone under the pointer: frame + tint fade in, out on leave · two slots = the old one fades out while the new one fades in
+  type Hot = { id: string; sub: number | "all" }; // sub = index in subs, -1 = only the zone
+  type Slot = { tint: Sheet; rim: Sheet; hot: Hot | null; op: number };
+  const slotOf = (): Slot => ({ tint: sheetOf(0, 6, 1, 0.075), rim: sheetOf(0, 7, 2, 0.085), hot: null, op: 0 });
+  const slots = [slotOf(), slotOf()];
+  const sameHot = (a: Hot | null, b: Hot | null) => a?.id === b?.id && a?.sub === b?.sub;
+  let hot: Hot | null = null;
+  let touch = window.matchMedia?.("(hover: none)").matches ?? false;
+  const subLabels = new Map<string, Label>();
+  const subOf = new Map<string, { z: EngineZone; k: number }>(); // label id = subKey -> sub zone
+  const showZone: Record<ZonePart, boolean> = { zones: true, subs: true };
+  // the area with handles is drawn from what the hand holds, the page's zones follow a frame later
+  const partsOf = (z: EngineZone) => zoneParts(z).map((a) => (z.always && se && a.key === se.key ? { ...a, shape: se.shape, box: shapeBox(se.shape) } : a));
+  /** k = index in zoneParts: the areas of the zone, then its sub zones */
+  const inView = (z: EngineZone, k: number, b: Box) => {
+    if (!region) return true;
+    if (region.zone) return region.id === z.id || region.id === subKey(z.id, k - z.boxes.length);
+    const x = (b.x0 + b.x1) / 2;
+    const zz = (b.z0 + b.z1) / 2;
+    return x >= region.x0 && x <= region.x1 && zz >= region.z0 && zz <= region.z1;
+  };
+  const subLabelOn = (id: string) => {
+    const { z, k } = subOf.get(id)!;
+    return (z.always || showZone.subs) && inView(z, z.boxes.length + k, z.subs![k].box);
+  };
+  const WHITE = new THREE.Color("#ffffff");
+  const pale = (c: string) => `#${tmpC.set(c).lerp(WHITE, 0.6).getHexString()}`;
+  type Patch = { s: Shape; c: string };
+  const patchesOf = (z: EngineZone, sub: Hot["sub"]): Patch[] =>
+    partsOf(z).flatMap((a, k) => {
+      const i = k - z.boxes.length;
+      if (!inView(z, k, a.box) || (z.always ? !!se && a.key === se.key : !showZone[i < 0 ? "zones" : "subs"])) return [];
+      if (i < 0) return [{ s: a.shape, c: sub === "all" || sub < 0 ? z.color : pale(z.color) }]; // a sub zone stands out from its zone
+      return sub === "all" || sub === i ? [{ s: a.shape, c: z.color }] : [];
+    });
+  function drawPatches(tint: Sheet, rim: Sheet, list: Patch[]) {
+    const lines = list.map(({ s, c }) => ({ o: outline(s), c, s }));
+    paint(tint, lines.map(({ o, c }) => ({ tris: innerTris(o), c })));
+    paint(
+      rim,
+      lines.map(({ o, c, s }) => {
+        const round = o.reduce((n, p, i) => n + Math.hypot(p.x - o[(i + 1) % o.length].x, p.z - o[(i + 1) % o.length].z), 0);
+        return { tris: bandTris(o, inset(o, Math.min(lineW * 0.5, shapeSize(s) / (round || 1)))), c }; // never wider than a narrow area
+      }),
+    );
+  }
+  function drawSlot(s: Slot) {
+    const z = s.hot && dbZones.find((q) => q.id === s.hot!.id);
+    drawPatches(s.tint, s.rim, z && !z.always ? patchesOf(z, s.hot!.sub) : []);
+  }
+  const drawEdit = () => drawPatches(editTint, editRim, se ? [{ s: se.shape, c: se.color }] : []);
   function drawZones() {
-    const tiles: Tile[] = [];
-    for (const z of dbZones) {
-      if (region?.zone && region.id !== z.id) continue;
-      for (const b of z.boxes) {
-        const x = (b.x0 + b.x1) / 2;
-        const zz = (b.z0 + b.z1) / 2;
-        if (!region || region.zone || (x >= region.x0 && x <= region.x1 && zz >= region.z0 && zz <= region.z1)) tiles.push({ b, c: z.color });
-      }
+    drawPatches(tints, rims, dbZones.filter((z) => z.always).flatMap((z) => patchesOf(z, "all")));
+    slots.forEach(drawSlot);
+    drawEdit();
+  }
+  function setHot(h: Hot | null) {
+    if (sameHot(h, hot)) return;
+    hot = h;
+    if (h && !slots.some((s) => sameHot(s.hot, h))) {
+      const s = slots[0].op <= slots[1].op ? slots[0] : slots[1]; // the fainter one is taken over
+      s.hot = h;
+      s.op = 0;
+      s.tint.mat.opacity = s.rim.mat.opacity = 0;
+      drawSlot(s);
     }
-    fillTiles(tints, tiles, 0.075);
-    fillTiles(rims, tiles.flatMap((t) => rimOf(t, Math.min(lineW * 0.5, (t.b.x1 - t.b.x0) / 2, (t.b.z1 - t.b.z0) / 2))), 0.085);
+    invalidate();
+  }
+  function stepHot(dt: number) {
+    let busy = false;
+    for (const s of slots) {
+      if (!s.hot) continue;
+      const on = sameHot(s.hot, hot);
+      if (s.op === (on ? 1 : 0)) {
+        if (on) continue;
+        s.hot = null;
+        drawSlot(s);
+        continue;
+      }
+      s.op = reduce ? (on ? 1 : 0) : clamp(s.op + ((on ? 1 : -1) * Math.min(dt, 34)) / 200, 0, 1); // dt is long after a rest
+      s.tint.mat.opacity = 0.2 * s.op;
+      s.rim.mat.opacity = 0.9 * s.op;
+      busy = true;
+    }
+    return busy;
   }
   function setZones(zones: EngineZone[] | null) {
     dbZones = zones ?? [];
     dbSpots.clear();
+    subOf.clear();
     const names: Parameters<typeof syncLabels>[1] = [];
+    const subNames: typeof names = [];
+    const factoryAt = (x: number, zz: number) => BAYS.filter((q) => x >= q.x0 && x <= q.x1 && zz >= q.z0 && zz <= q.z1).sort((p, q) => (p.x1 - p.x0) * (p.z1 - p.z0) - (q.x1 - q.x0) * (q.z1 - q.z0))[0]?.id;
     for (const z of dbZones) {
-      const all: Box[] = [...z.boxes];
+      const parts = partsOf(z);
+      const all: Box[] = parts.map((a) => a.box);
+      z.subs?.forEach((s, k) => {
+        const id = subKey(z.id, k);
+        const { box: q, shape } = parts[z.boxes.length + k];
+        const [x, zz] = [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2];
+        subOf.set(id, { z, k });
+        dbSpots.set(id, { ...q, id, shape, factory: factoryAt(x, zz) });
+        subNames.push({ id, text: s.name, x, y: 0.5, z: zz, color: z.color });
+      });
       for (const id of z.machineIds) {
         const i = idxOf.get(id);
         if (i !== undefined) all.push({ x0: wbox[i].min.x, x1: wbox[i].max.x, z0: wbox[i].min.z, z1: wbox[i].max.z });
       }
       if (!all.length) continue;
       const b: Box = { x0: Math.min(...all.map((q) => q.x0)), x1: Math.max(...all.map((q) => q.x1)), z0: Math.min(...all.map((q) => q.z0)), z1: Math.max(...all.map((q) => q.z1)) };
-      const at = z.boxes[0] ?? b; // label on its first area: the middle of an L-shaped zone can lie outside it
+      const at = z.boxes.length ? all[0] : b; // label on its first area: the middle of an L-shaped zone can lie outside it
       const x = (at.x0 + at.x1) / 2;
       const zz = (at.z0 + at.z1) / 2;
-      const bay = BAYS.filter((q) => x >= q.x0 && x <= q.x1 && zz >= q.z0 && zz <= q.z1).sort((p, q) => (p.x1 - p.x0) * (p.z1 - p.z0) - (q.x1 - q.x0) * (q.z1 - q.z0))[0];
-      dbSpots.set(z.id, { ...b, id: z.id, factory: bay?.id, ids: new Set(z.machineIds) });
+      dbSpots.set(z.id, { ...b, id: z.id, factory: factoryAt(x, zz), ids: new Set(z.machineIds) });
       names.push({ id: z.id, text: z.name, x, y: 0.5, z: zz, color: z.color });
     }
     syncLabels(zoneLabels, names);
+    syncLabels(subLabels, subNames);
+    const rank = (lb: Label) => (lb.kind === 0 ? 0 : lb.kind === 2 ? 1 : subOf.has(lb.id) ? 3 : 2);
+    labels.sort((a, b) => rank(a) - rank(b)); // collisions: factory > badge > zone > sub zone
     for (const lb of labels) if (lb.kind === 1) lb.on = labelOn(lb);
     if (region?.zone) setRegion(zoneOf(region.id) ? region.id : null, 0.3, true); // isolated zone changed (or gone)
-    else drawZones();
+    else if (!hold) drawZones(); // an area in the hand draws itself
   }
 
   let marks: { in: string[]; other: string[]; points: EnginePoint[] } = { in: [], other: [], points: [] };
@@ -2275,9 +2550,13 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   let drawFrom: { x: number; z: number; id: number } | null = null;
   const fingers = new Set<number>();
   const idleCursor = () => (pick ? "crosshair" : "");
-  function floorAt(cx: number, cy: number) {
+  /** y = height of the level plane the pointer moves on */
+  function floorAt(cx: number, cy: number, y = 0) {
     castFrom(cx, cy);
-    return ray.ray.intersectPlane(ground, hitPt) ? { x: clamp(hitPt.x, OPEN[0], OPEN[1]), z: clamp(hitPt.z, OPEN[2], OPEN[3]) } : null;
+    ground.constant = -y;
+    const hit = ray.ray.intersectPlane(ground, hitPt);
+    ground.constant = 0;
+    return hit ? { x: clamp(hitPt.x, OPEN[0], OPEN[1]), z: clamp(hitPt.z, OPEN[2], OPEN[3]) } : null;
   }
   function drawBox(b: Box | null) {
     const t = b ? [{ b, c: OWN }] : [];
@@ -2359,11 +2638,11 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     ray.setFromCamera(ndc, camera);
   }
   // machine hit = ray vs machine bounding boxes (cheap: no triangle raycast on 2M-tri models)
-  function pickMachine(): number {
+  function pickMachine(skip?: number[]): number {
     let best = -1;
     let bestD = Infinity;
     for (let i = 0; i < N; i++) {
-      if (dimmed(i) || hid[i] || !mem[i]) continue;
+      if (dimmed(i) || hid[i] || !mem[i] || skip?.includes(i)) continue;
       if (ray.ray.intersectBox(wbox[i], hitPt)) {
         const dd = hitPt.distanceToSquared(ray.ray.origin);
         if (dd < bestD) {
@@ -2394,6 +2673,10 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     hoverRaf = 0;
     if (disposed) return;
     castFrom(hx, hy);
+    const p = ray.ray.intersectPlane(ground, hitPt);
+    const only = region?.zone && (subOf.get(region.id)?.z.id ?? region.id);
+    setHot(p && zoneUnder(p, only ? dbZones.filter((z) => z.id === only) : dbZones, showZone));
+    if (locked || hoverTop()) return; // locked: machines are not hovered there
     const i = pickMachine();
     if (i !== hover) {
       hover = i;
@@ -2406,6 +2689,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   }
   const onDown = (e: PointerEvent) => {
     down = { x: e.clientX, y: e.clientY };
+    touch = e.pointerType === "touch";
     fly = null;
     fingers.add(e.pointerId);
     pinch = fingers.size > 1;
@@ -2415,6 +2699,243 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     const p = floorAt(e.clientX, e.clientY);
     if (p) drawFrom = { ...p, id: e.pointerId };
   };
+  /* ---------- handles: gizmo of the selected machine (setEdit) + the area being shaped (setShapeEdit) · always on top, same size on the screen ---------- */
+  const topMat = () => keep(new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide }));
+  const topV = new THREE.Vector3();
+  /** metres of one screen pixel at a spot on the floor (camera matrices up to date) */
+  const pxAt = (x: number, z: number, y = 0.1) => (2 * TAN * Math.max(0.1, -topV.set(x, y, z).applyMatrix4(camera.matrixWorldInverse).z)) / vh;
+  const reach = (kind: string) => (kind === "mouse" ? 17 : 24); // px · a finger gets 48 px
+  function nearest<T extends XZ & { y?: number }>(list: T[], cx: number, cy: number, max: number): T | null {
+    const r = canvas.getBoundingClientRect();
+    let best: T | null = null;
+    for (const h of list) {
+      topV.set(h.x, h.y ?? 0.1, h.z).project(camera);
+      const d = topV.z > 1 ? Infinity : Math.hypot((topV.x * 0.5 + 0.5) * r.width + r.left - cx, (-topV.y * 0.5 + 0.5) * r.height + r.top - cy);
+      if (d < max) [best, max] = [h, d];
+    }
+    return best;
+  }
+  /** resize cursor along the line a -> b as seen on the screen */
+  function lineCursor(a: XZ, b: XZ) {
+    topV.set(a.x, 0, a.z).project(camera);
+    const [x, y] = [topV.x * vw, topV.y * vh];
+    topV.set(b.x, 0, b.z).project(camera);
+    const n = Math.round(Math.atan2(topV.y * vh - y, topV.x * vw - x) / (Math.PI / 4));
+    return ["ew-resize", "nesw-resize", "ns-resize", "nwse-resize"][((n % 4) + 4) % 4];
+  }
+  const circle = (r: number, n = 40): XZ[] => Array.from({ length: n }, (_, i) => ({ x: r * Math.cos((i / n) * 2 * Math.PI), z: r * Math.sin((i / n) * 2 * Math.PI) }));
+  const pts = (list: number[][], turn = 0): XZ[] => list.map(([x, z]) => ({ x: x * Math.cos(turn) - z * Math.sin(turn), z: x * Math.sin(turn) + z * Math.cos(turn) }));
+  /** curved arrow on a turn knob of radius k */
+  const turnIcon = (k: number): XZ[] => {
+    const at = (a: number, r: number) => [r * k * Math.cos(a), r * k * Math.sin(a)];
+    const a = Array.from({ length: 13 }, (_, i) => 0.5 + (i / 12) * 4.4);
+    return [...innerTris(pts([...a.map((t) => at(t, 0.62)), ...[...a].reverse().map((t) => at(t, 0.4))])), ...pts([at(4.9, 0.2), at(4.9, 0.84), at(5.65, 0.52)])];
+  };
+  const geoOf = (list: Tris) => {
+    const g = keep(trisGeo(list.reduce((n, q) => n + q.tris.length, 0)));
+    writeTris(g, list, 0);
+    return g;
+  };
+
+  // gizmo: drawn in units of 1.3 px, scaled with the camera · X / Z = the axes of the plant
+  type Grip = "pad" | "x" | "z" | "turn";
+  const KNOB = 96; // from the middle
+  let gizmo: { root: THREE.Group; knob: THREE.Group; mesh: { k: Grip; m: THREE.Mesh; geo: THREE.BufferGeometry[] }[] } | null = null;
+  let gripHot: Grip | null = null;
+  function makeGizmo() {
+    const root = new THREE.Group();
+    const knob = new THREE.Group();
+    const mesh: NonNullable<typeof gizmo>["mesh"] = [];
+    const mat = topMat();
+    mat.vertexColors = true;
+    const put = (geo: THREE.BufferGeometry, to: THREE.Object3D, order: number) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.renderOrder = order;
+      m.frustumCulled = false;
+      to.add(m);
+      return m;
+    };
+    const add = (k: Grip, geo: THREE.BufferGeometry[], to: THREE.Object3D, order = 41) => {
+      const m = put(geo[0], to, order);
+      mesh.push({ k, m, geo });
+      return m;
+    };
+    const edged = (o: XZ[], c: string): Tris => [{ tris: innerTris(inset(o, -3)), c: "#ffffff" }, { tris: innerTris(o), c }];
+    const both = (f: (c: string) => Tris) => [f("#6750a4"), f("#a855f7")].map(geoOf); // at rest, under the pointer
+    const band = (w: number, c: string) => ({ tris: bandTris(circle(KNOB + w, 72), circle(KNOB - w, 72)), c });
+    put(geoOf([band(3.5, "#ffffff"), band(1.5, "#6750a4")]), root, 40);
+    const arrow = both((c) => edged(pts([[30, -4.5], [47, -4.5], [47, -14], [72, 0], [47, 14], [47, 4.5], [30, 4.5]]), c));
+    for (let q = 0; q < 4; q++) add(q % 2 ? "z" : "x", arrow, root).rotation.y = (q * Math.PI) / 2;
+    const four = [0, 1, 2, 3].flatMap((q) => innerTris(pts([[0, -1.6], [9, -1.6], [9, -5.5], [16, 0], [9, 5.5], [9, 1.6], [0, 1.6]], (q * Math.PI) / 2)));
+    add("pad", both((c) => [...edged(circle(21), c), { tris: four, c: "#ffffff" }]), root);
+    add("turn", both((c) => [...edged(circle(14), c), { tris: turnIcon(14), c: "#ffffff" }]), knob, 42).position.x = KNOB;
+    root.add(knob);
+    scene.add(root);
+    return { root, knob, mesh };
+  }
+  function setGrip(k: Grip | null) {
+    if (k === gripHot) return;
+    gripHot = k;
+    for (const q of gizmo?.mesh ?? []) {
+      q.m.geometry = q.geo[q.k === k ? 1 : 0];
+      q.m.scale.setScalar(q.k === k ? 1.12 : 1);
+    }
+    invalidate();
+  }
+  const knobAt = () => M[sel].rotY + Math.PI / 4; // turns with the machine, off the arrows while it stands straight
+  function gripAt(cx: number, cy: number, kind: string): Grip | null {
+    if (!edit || sel < 0 || !gizmo?.root.visible) return null;
+    const { x, y, z } = gizmo.root.position;
+    const s = gizmo.root.scale.x;
+    const at = (k: Grip, dx: number, dz: number) => ({ k, x: x + dx * s, y, z: z + dz * s });
+    const a = knobAt();
+    return nearest([at("turn", Math.cos(a) * KNOB, -Math.sin(a) * KNOB), at("pad", 0, 0), at("x", 54, 0), at("x", -54, 0), at("z", 0, 54), at("z", 0, -54)], cx, cy, reach(kind) + 3)?.k ?? null;
+  }
+
+  // the area being shaped · hold = its handle is in the hand
+  let se: ShapeEdit | null = null;
+  let hold: { id: number; h: Handle; from: Shape; at: XZ; e: PointerEvent; moved: boolean; dirty: boolean } | null = null;
+  let handleHot: Handle | null = null;
+  let topDirty = false;
+  let topCursor = false;
+  const topCam = new THREE.Matrix4();
+  const disc = keep(new THREE.CircleGeometry(1, 32));
+  const stem = layerOf(flat, topMat(), 43);
+  const discEdge = layerOf(disc, topMat(), 44);
+  const discFace = layerOf(disc, topMat(), 45);
+  const discIcon = layerOf(geoOf([{ tris: turnIcon(1), c: "#ffffff" }]).rotateX(Math.PI / 2), topMat(), 46);
+  const sameHandle = (a: Handle | null, b: Handle | null) => a?.k === b?.k && a?.i === b?.i;
+  function handlesOf(e: ShapeEdit): (Handle & XZ)[] {
+    const { m, n } = topEdge(e.shape);
+    const far = 58 * pxAt(m.x, m.z);
+    return [
+      ...e.shape.map((c, i) => (e.mode === "CURVE" ? { k: "edge" as const, i, ...edgeAt(e.shape, i, 0.5) } : { k: "corner" as const, i, x: c[0], z: c[1] })),
+      { k: "turn", i: 0, x: m.x + n.x * far, z: m.z + n.z * far },
+    ];
+  }
+  function drawHandles() {
+    const list = se ? handlesOf(se) : [];
+    const c = se?.color ?? "";
+    // discs face the camera: round and easy to hit from any angle
+    const put = (l: Layer, hs: typeof list, r: (h: Handle) => number, col: (h: Handle) => string) =>
+      fill(l, hs.length, (k) => {
+        const h = hs[k];
+        tmpM.compose(tmpV.set(h.x, 0.1, h.z), camera.quaternion, tmpS.setScalar(r(h) * pxAt(h.x, h.z) * (sameHandle(h, handleHot) ? 1.25 : 1)));
+        tmpC.set(col(h));
+      });
+    const knobs = list.slice(-1);
+    fill(stem, knobs.length, () => {
+      const { m } = topEdge(se!.shape);
+      const [dx, dz] = [knobs[0].x - m.x, knobs[0].z - m.z];
+      tmpM.makeRotationY(Math.atan2(-dz, dx)).scale(tmpV.set(Math.hypot(dx, dz), 1, 2.5 * pxAt(m.x, m.z))).setPosition(m.x + dx / 2, 0.1, m.z + dz / 2);
+      tmpC.set(c);
+    });
+    put(discEdge, list, (h) => (h.k === "turn" ? 15 : 11), (h) => (h.k === "turn" ? "#ffffff" : c));
+    put(discFace, list, (h) => (h.k === "turn" ? 12.5 : 7.5), (h) => (h.k === "turn" || sameHandle(h, handleHot) ? c : "#ffffff"));
+    put(discIcon, knobs, () => 12.5, () => "#ffffff");
+  }
+  /** before the render: sizes follow the camera · nothing to do while neither is on */
+  function placeTop() {
+    dressGhost();
+    const on = edit && sel >= 0;
+    if (on) gizmo ??= makeGizmo();
+    if (gizmo) gizmo.root.visible = on;
+    if (!on && !se && !topDirty) return;
+    camera.updateMatrixWorld();
+    if (gizmo && on) {
+      const y = liftOf(sel) + 0.1;
+      gizmo.root.position.set(wc[sel].x, y, wc[sel].z);
+      gizmo.root.scale.setScalar(1.3 * pxAt(wc[sel].x, wc[sel].z, y));
+      gizmo.knob.rotation.y = knobAt();
+    }
+    if (!topDirty && (!se || topCam.equals(camera.matrixWorld))) return;
+    topDirty = false;
+    topCam.copy(camera.matrixWorld);
+    drawHandles();
+  }
+  /** at most once per frame while an area is dragged */
+  function stepShape() {
+    if (!se || !hold?.dirty) return;
+    hold.dirty = false;
+    drawEdit();
+    const c = shapeCentre(se.shape);
+    for (const z of dbZones) {
+      if (!z.always) continue;
+      const k = zoneParts(z).findIndex((a) => a.key === se!.key);
+      const lb = k === 0 && z.boxes.length ? zoneLabels.get(z.id) : subLabels.get(subKey(z.id, k - z.boxes.length));
+      if (k >= 0) lb?.p.set(c.x, 0.5, c.z);
+    }
+    topDirty = true;
+    emit("shape", se.key, se.shape, false);
+  }
+  /** a handle / machine is in the hand: the camera rests and loaded models wait */
+  const grabbing = (on: boolean) => {
+    controls.enabled = !on;
+    dragging = on;
+    if (!on) schedJobs();
+  };
+  function endHold(back: boolean) {
+    const g = hold;
+    if (!g) return null;
+    if (back && se) se = { ...se, shape: g.from };
+    hold = null;
+    grabbing(false);
+    topDirty = true;
+    drawZones();
+    invalidate();
+    if (g.moved && se) emit("shape", se.key, se.shape, true);
+    return g;
+  }
+  function setShapeEdit(e: ShapeEdit | null) {
+    const was = se;
+    if (hold && e && e.key === was?.key) se = { ...e, shape: was.shape };
+    else {
+      if (hold) grabbing(false);
+      hold = null;
+      se = e;
+    }
+    if (e?.key !== was?.key) {
+      handleHot = null;
+      drawZones();
+    } else drawEdit();
+    topDirty = true;
+    invalidate();
+  }
+  function shapeGripAt(cx: number, cy: number, kind: string): Handle | null {
+    if (!se || pick) return null;
+    const h = nearest(handlesOf(se), cx, cy, reach(kind));
+    if (h) return { k: h.k, i: h.i };
+    const p = floorAt(cx, cy);
+    return p && inShape(p, se.shape) ? { k: "move", i: 0 } : null;
+  }
+  function setHandleHot(h: Handle | null) {
+    if (sameHandle(h, handleHot)) return;
+    handleHot = h;
+    topDirty = true;
+    invalidate();
+  }
+  /** pointer on a handle: its cursor and highlight, and no machine is hovered under it */
+  function hoverTop(): boolean {
+    const g = gripAt(hx, hy, "mouse");
+    const h = g ? null : shapeGripAt(hx, hy, "mouse");
+    setGrip(g);
+    setHandleHot(h);
+    if (!g && !h) {
+      if (topCursor) canvas.style.cursor = idleCursor();
+      return (topCursor = false);
+    }
+    if (hover >= 0) {
+      hover = -1;
+      hoverBox.visible = false;
+      invalidate();
+    }
+    const c = g ? wc[sel] : shapeCentre(se!.shape);
+    const to = g === "x" ? { x: c.x + 1, z: c.z } : g === "z" ? { x: c.x, z: c.z + 1 } : h?.k === "corner" ? { x: se!.shape[h.i][0], z: se!.shape[h.i][1] } : h?.k === "edge" ? edgeAt(se!.shape, h.i, 0.5) : null;
+    canvas.style.cursor = g === "turn" || h?.k === "turn" ? "grab" : to ? lineCursor(c, to) : "move";
+    emit("hover", null, hx, hy);
+    return (topCursor = true);
+  }
+
   /* ---------- layout ---------- */
   function placeSlot(i: number, m: Machine) {
     M[i] = m;
@@ -2423,14 +2944,15 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     wbox[i].getCenter(wc[i]);
     wbox[i].getSize(wsz[i]);
   }
-  function moveSlot(i: number, m: Machine) {
+  function moveSlot(i: number, m: Machine, fit = true) {
     placeSlot(i, m);
     const g = shown.get(i)?.group;
     g?.position.set(m.x, m.y, m.z);
     if (g) g.rotation.y = m.rotY;
-    farFit(m.file);
+    if (fit) farFit(m.file);
     attFollow(m.id);
     writeShadow(i);
+    lines.touch();
     const r = recs.get(i);
     if (r) {
       r.lb.p.set(wc[i].x, wbox[i].max.y + 0.9, wc[i].z);
@@ -2440,10 +2962,75 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     }
     if (i === sel) {
       placeBox(selBox, i, 0.3);
-      ring.position.x = wc[i].x;
-      ring.position.z = wc[i].z;
+      ring.position.set(wc[i].x, liftOf(i) + 0.08, wc[i].z);
     }
     if (i === hover) placeBox(hoverBox, i, 0.15);
+  }
+  /** a machine and what stands on it, in one go */
+  function moveSlots(list: [number, Machine][]) {
+    for (const [i, m] of list) moveSlot(i, m, false);
+    for (const f of new Set(list.map(([, m]) => m.file))) farFit(f);
+  }
+
+  /* ---------- ghost: what is dragged in from the page ---------- */
+  let ghost: { m: Machine; mesh: THREE.Mesh }[] = [];
+  let ghostFrom: Pose | null = null;
+  const ghostMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.85 }));
+  const ghostBox = keep(new THREE.MeshLambertMaterial({ color: ACCENT, transparent: true, opacity: 0.35 })); // until its model is here
+  function setGhost(group: Machine[] | null, from?: Pose) {
+    for (const g of ghost) scene.remove(g.mesh);
+    ghostFrom = from ?? null;
+    ghost = (group ?? []).map((m) => {
+      const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(proxyGeo, ghostBox);
+      mesh.matrixAutoUpdate = mesh.visible = false;
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      if (!unitsOf.has(m.file)) {
+        // its far model loads first, the item that is dropped then uses it too
+        unitsOf.set(m.file, []);
+        unitsOn.set(m.file, 0);
+        FILES.push(m.file);
+        if (farStarted) farQueue.unshift(m.file);
+      }
+      return { m, mesh };
+    });
+    if (group) pumpFar();
+    invalidate();
+  }
+  function ghostAt(at: Pose | null) {
+    for (const g of ghost) {
+      g.mesh.visible = !!at;
+      if (at && ghostFrom) {
+        const m = carry(g.m, ghostFrom, at, Math.PI / 180);
+        g.mesh.matrix.makeRotationY(m.rotY).scale(tmpV.set(m.sx, m.sy, m.sz)).setPosition(m.x, m.y, m.z);
+        g.mesh.userData.at = g.mesh.matrix.clone();
+      }
+    }
+    dressGhost();
+    invalidate();
+  }
+  function dressGhost() {
+    for (const { m, mesh } of ghost) {
+      const at = mesh.userData.at as THREE.Matrix4 | undefined;
+      if (!mesh.visible || !at) continue;
+      const geo = farMesh.get(m.file)?.geometry;
+      mesh.geometry = geo ?? proxyGeo;
+      mesh.material = geo ? ghostMat : ghostBox;
+      mesh.matrix.copy(at);
+      if (!geo) mesh.matrix.multiply(tmpM.makeScale(m.b[3] - m.b[0], m.b[4] - m.b[1], m.b[5] - m.b[2]).setPosition((m.b[0] + m.b[3]) / 2, (m.b[1] + m.b[4]) / 2, (m.b[2] + m.b[5]) / 2));
+      mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
+  /** plant under the pointer · on an item: the spot that was hit, so the side of a pile counts as the pile */
+  function aim(cx: number, cy: number, skip?: number[]) {
+    const p = floorAt(cx, cy);
+    const i = pickMachine(skip);
+    if (i < 0 || M[i].cat !== EQUIPMENT || !ray.ray.intersectBox(wbox[i], hitPt)) return p;
+    return { x: hitPt.x, z: hitPt.z, over: M[i].id };
+  }
+  function spotAt(cx: number, cy: number) {
+    const el = document.elementFromPoint(cx, cy);
+    return el && (el === canvas || layer.contains(el)) ? aim(cx, cy) : null;
   }
   function addSlot(m: Machine) {
     const i = M.findIndex((q, k) => q === VOID && !recs.has(k)); // a slot with a live badge keeps its badge
@@ -2469,6 +3056,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     if (fm) farBuild(f, fm.geometry);
     else sync(i);
     attFollow(m.id);
+    lines.touch();
     writeColor(i);
     writeShadow(i);
   }
@@ -2493,6 +3081,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     if (fm) farBuild(f, fm.geometry);
     idxOf.delete(id);
     M[i] = VOID;
+    lines.touch();
     attFollow(id);
     wbox[i].makeEmpty();
     writeProxy(i, true);
@@ -2514,7 +3103,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
         dropSlot(i); // another model was uploaded for it
         addSlot(m);
       } else if (i === undefined || !o) addSlot(m);
-      else if (o.x !== m.x || o.z !== m.z || o.rotY !== m.rotY) moveSlot(i, m);
+      else if (o.x !== m.x || o.y !== m.y || o.z !== m.z || o.rotY !== m.rotY) moveSlot(i, m);
       else {
         M[i] = m; // only its name
         continue;
@@ -2531,39 +3120,86 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   }
   // moving by hand: only the selected machine, so turning the camera with a finger never shifts one
   let edit = false;
-  let grab: { id: number; i: number; from: Machine; cx: number; cz: number; dx: number; dz: number; sx: number; sy: number; moved: boolean } | null = null;
+  let grab: { id: number; i: number; grip: Grip | "body"; from: Machine; cx: number; cz: number; dx: number; dz: number; e: PointerEvent; moved: boolean; y: number; drag: Drag | null; all: [number, Machine][]; at?: Pose } | null = null; // all = it and what stands on it, as they were
+  let settleOf: ((id: string) => Drag | null) | null = null;
   function endGrab(back: boolean) {
     const g = grab;
     if (!g) return null;
     grab = null;
-    controls.enabled = true;
+    grabbing(false);
     lodDirty = true;
-    if (back && g.moved) moveSlot(g.i, g.from);
+    if (back && g.moved) moveSlots(g.all);
     invalidate();
     return g;
   }
   // capture phase: runs before OrbitControls takes the press
+  let handing = false;
   const onEditDown = (e: PointerEvent) => {
-    if (!edit || grab || e.button !== 0 || fingers.size || sel < 0) return;
+    if (handing) return;
+    const first = (grab ?? hold)?.e;
+    if (first && first.pointerId !== e.pointerId) {
+      // a second finger: both belong to the camera now, what was dragged goes back
+      endGrab(true);
+      endHold(true);
+      handing = true;
+      canvas.dispatchEvent(new PointerEvent("pointerdown", first));
+      handing = false;
+      return;
+    }
+    if (first || e.button !== 0 || fingers.size) return;
+    const grip = gripAt(e.clientX, e.clientY, e.pointerType);
     castFrom(e.clientX, e.clientY);
-    if (pickMachine() !== sel) return;
-    const p = floorAt(e.clientX, e.clientY);
+    const body = !grip && edit && sel >= 0 && pickMachine() === sel;
+    const h = grip || body ? null : shapeGripAt(e.clientX, e.clientY, e.pointerType);
+    const y = grip || body ? liftOf(sel) : 0;
+    const p = grip || body || h ? floorAt(e.clientX, e.clientY, y) : null;
     if (!p) return;
-    controls.enabled = false;
+    grabbing(true);
     canvas.setPointerCapture?.(e.pointerId);
-    grab = { id: e.pointerId, i: sel, from: M[sel], cx: wc[sel].x, cz: wc[sel].z, dx: wc[sel].x - p.x, dz: wc[sel].z - p.z, sx: e.clientX, sy: e.clientY, moved: false };
+    if (h) {
+      hold = { id: e.pointerId, h, from: se!.shape, at: p, e, moved: false, dirty: false };
+      return setHandleHot(h);
+    }
+    const drag = settleOf?.(M[sel].id) ?? null;
+    const all = [...new Set([sel, ...(drag?.ids ?? []).map((id) => idxOf.get(id) ?? sel)])].map((i): [number, Machine] => [i, M[i]]);
+    grab = { id: e.pointerId, i: sel, grip: grip ?? "body", from: M[sel], cx: wc[sel].x, cz: wc[sel].z, dx: wc[sel].x - p.x, dz: wc[sel].z - p.z, e, moved: false, y, drag, all };
+    setGrip(grip);
   };
+  function moveGrab(p: XZ, free: boolean) {
+    const g = grab!;
+    // about its middle: the GLB origin can be off it
+    const was: Pose = { x: g.cx, y: g.drag?.from.y ?? 0, z: g.cz, rotY: THREE.MathUtils.radToDeg(g.from.rotY) };
+    const to = (q: Pose) => moveSlots(g.all.map(([i, m]) => [i, carry(m, was, q, Math.PI / 180)]));
+    if (g.grip === "turn") {
+      const by = Math.atan2(g.cz - p.z, p.x - g.cx) - Math.atan2(g.dz, -g.dx); // +rotY turns +X to -Z
+      return to({ ...was, rotY: snapDeg(THREE.MathUtils.radToDeg(g.from.rotY + by), free) });
+    }
+    const at = (v: number) => Math.round(v * 10) / 10; // 10 cm steps
+    const want = { ...was, x: g.grip === "z" ? g.cx : at(p.x + g.dx), z: g.grip === "x" ? g.cz : at(p.z + g.dz) };
+    if (!g.drag) return to(want);
+    const up = g.grip === "body" || g.grip === "pad" ? pickMachine(g.all.map(([i]) => i)) : -1; // held over a pile: on it, also when its foot is further away
+    const spot = g.drag.settle({ ...want, over: up >= 0 ? M[up].id : undefined });
+    if (!spot) return; // the pile would be too high: it waits where it last fitted
+    g.at = spot;
+    to(spot);
+  }
   canvas.addEventListener("pointerdown", onEditDown, true);
 
   const onMove = (e: PointerEvent) => {
-    if (grab) {
-      if (grab.id !== e.pointerId || (!grab.moved && Math.hypot(e.clientX - grab.sx, e.clientY - grab.sy) < 5)) return;
-      const p = floorAt(e.clientX, e.clientY);
+    const held = grab ?? hold;
+    if (held) {
+      if (held.id !== e.pointerId || (!held.moved && Math.hypot(e.clientX - held.e.clientX, e.clientY - held.e.clientY) < 5)) return;
+      const p = floorAt(e.clientX, e.clientY, grab?.y);
       if (!p) return;
-      grab.moved = true;
-      const g = grab;
-      const at = (v: number) => Math.round(v * 10) / 10; // 10 cm steps
-      moveSlot(g.i, { ...g.from, x: g.from.x + at(p.x + g.dx) - g.cx, z: g.from.z + at(p.z + g.dz) - g.cz });
+      held.moved = true;
+      if (grab) moveGrab(p, e.shiftKey);
+      else {
+        const n = dragShape(hold!.from, hold!.h, se!.mode, hold!.at, p, e.shiftKey);
+        if (n) {
+          se = { ...se!, shape: n };
+          hold!.dirty = true;
+        }
+      }
       return invalidate();
     }
     if (drawFrom?.id === e.pointerId) {
@@ -2571,7 +3207,8 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       if (p) drawBox(normBox(drawFrom, p));
       return;
     }
-    if (locked || e.buttons || e.pointerType === "touch") return;
+    if (e.buttons || e.pointerType === "touch") return;
+    touch = false;
     hx = e.clientX;
     hy = e.clientY;
     if (!hoverRaf) hoverRaf = requestAnimationFrame(doHover);
@@ -2585,8 +3222,17 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     if (grab) {
       if (grab.id !== e.pointerId) return;
       const g = endGrab(false)!;
-      if (g.moved) emit("move", M[g.i].id, wc[g.i].x, wc[g.i].z);
+      if (e.pointerType !== "mouse") setGrip(null);
+      if (g.moved && g.grip === "turn") {
+        if (M[g.i].rotY !== g.from.rotY) emit("turn", M[g.i].id, THREE.MathUtils.radToDeg(M[g.i].rotY));
+      } else if (g.moved) emit("move", M[g.i].id, wc[g.i].x, wc[g.i].z, g.at);
       return;
+    }
+    if (hold) {
+      if (hold.id !== e.pointerId) return;
+      const g = endHold(false)!;
+      if (e.pointerType !== "mouse") setHandleHot(null);
+      if (g.moved || g.h.k !== "move") return; // a tap inside the area goes on: it can mean a sub zone in it
     }
     if (pick?.mode === "area") {
       const from = drawFrom?.id === e.pointerId ? drawFrom : null;
@@ -2613,17 +3259,30 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       castFrom(e.clientX, e.clientY);
       return setSel(pickMachine());
     }
+    const tapArea = e.button === 0 && !pinch && !!listeners.get("area")?.size;
     if (lb) {
       if (!lb.on) return; // fading out
       const pin = [...pinLabels.keys()].indexOf(lb.id);
       if (pin >= 0) return emit("mark", pin);
-      if (dbSpots.has(lb.id) && listeners.get("zone")?.size) return emit("zone", lb.id);
+      const sub = subOf.get(lb.id);
+      const z = sub?.z ?? dbZones.find((q) => q.id === lb.id);
+      const key = z?.always && tapArea ? (sub ? z.subs![sub.k].key : z.keys?.[0]) : undefined;
+      if (key) return emit("area", key);
+      if (z && listeners.get("zone")?.size) return emit("zone", z.id, sub && lb.id);
       if (lb.kind === 2) goMachine(idxOf.get(lb.id)!);
       else focusBay(lb.id); // factory or zone
       return;
     }
     const pin = pinAt(e.clientX, e.clientY);
     if (pin >= 0) return emit("mark", pin);
+    const own = tapArea ? dbZones.filter((z) => z.always) : [];
+    if (own.length) {
+      const p = floorAt(e.clientX, e.clientY);
+      const hit = p && zoneUnder(p, own);
+      const shaping = !!se;
+      emit("area", hit?.key ?? null);
+      if (hit || shaping) return; // beside the area being shaped: only lets go of it, the camera stays
+    }
     castFrom(e.clientX, e.clientY);
     const i = locked ? -1 : pickMachine();
     if (i >= 0) {
@@ -2636,6 +3295,15 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     } // isolated: a floor click keeps the camera where the user put it (the chip frames it again)
   };
   const onLeave = () => {
+    if (hoverRaf) cancelAnimationFrame(hoverRaf); // its spot is old: it would bring the hover back
+    hoverRaf = 0;
+    if (!touch) setHot(null);
+    if (!grab && !hold) {
+      setGrip(null);
+      setHandleHot(null);
+      if (topCursor) canvas.style.cursor = idleCursor();
+      topCursor = false;
+    }
     if (hover >= 0) {
       hover = -1;
       hoverBox.visible = false;
@@ -2658,13 +3326,21 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     fingers.delete(e.pointerId);
     labelDown = down = null;
     if (grab?.id === e.pointerId) endGrab(true);
+    if (hold?.id === e.pointerId) endHold(true);
     stopDraw();
   };
   function focusBay(id: string | null, isolate = true) {
-    // a factory (BAYS) or a zone (zones.ts): frame the rectangle from the default side (FACTORY 1 left / portrait turned)
+    // a factory (BAYS) or a zone (setZones): frame the rectangle from the default side (FACTORY 1 left / portrait turned)
     const b = id ? (bayOf(id) ?? zoneOf(id)) : undefined;
     if (!b) return resetView();
     setRegion(isolate ? b.id : null, 0.9);
+    frameBox(b);
+  }
+  function focusBox(b: Box) {
+    setRegion(null, 0.9);
+    frameBox(b);
+  }
+  function frameBox(b: Box) {
     framed = -1;
     if (locked) {
       const v = lockView(b);
@@ -2737,8 +3413,8 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   canvas.addEventListener("webglcontextrestored", onRestored);
   const ro = new ResizeObserver(() => resize());
   ro.observe(canvas.parentElement ?? canvas);
-  const io = new IntersectionObserver(([en]) => {
-    offscreen = !en.isIntersecting;
+  const io = new IntersectionObserver((list) => {
+    offscreen = !list[list.length - 1].isIntersecting; // several at once after a fast scroll: the last one is now
     invalidate();
   });
   io.observe(canvas);
@@ -2764,15 +3440,18 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     select(id) {
       setSel(id ? (idxOf.get(id) ?? -1) : -1);
     },
-    setPlaying(on, id) {
-      if (id === undefined) playAll = on;
-      else {
+    setPlaying(all, ids) {
+      playAll = all;
+      playOne.clear();
+      for (const id of ids) {
         const i = idxOf.get(id);
-        if (i === undefined) return;
-        if (on) playOne.add(i);
-        else playOne.delete(i);
+        if (i !== undefined) playOne.add(i);
       }
       invalidate();
+    },
+    lineOf(id) {
+      const i = idxOf.get(id);
+      return i === undefined ? [id] : lines.lineOf(i).map((k) => M[k].id);
     },
     setFilter(cats) {
       filter = new Set(cats);
@@ -2803,17 +3482,34 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       edit = on;
       endGrab(true);
       if (!on) setSel(-1);
+      setGrip(null);
+      invalidate();
     },
+    setShapeEdit,
+    setSettle(fn) {
+      settleOf = fn;
+    },
+    spotAt,
+    setGhost,
+    ghostAt,
     viewCentre: () => ({ x: controls.target.x, z: controls.target.z }),
     viewRight: () => {
       const r = tmpV.setFromMatrixColumn(camera.matrixWorld, 0);
       return Math.abs(r.x) >= Math.abs(r.z) ? { x: Math.sign(r.x), z: 0 } : { x: 0, z: Math.sign(r.z) };
     },
     setPins,
+    focusBox,
     focusSpot,
     setMarks,
     setFlows,
     setShow(part, on) {
+      if (part === "zones" || part === "subs") {
+        if (showZone[part] === on) return;
+        showZone[part] = on;
+        for (const lb of labels) if (lb.kind === 1) lb.on = labelOn(lb);
+        slots.forEach(drawSlot);
+        return invalidate();
+      }
       showPart[part] = on;
       applyShellVis();
       invalidate();
@@ -2856,6 +3552,9 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       for (const j of jobs.splice(0)) j(); // disposed = true: each job only frees its loaded GLB
       controls.dispose();
       draco.dispose();
+      for (const s of shown.values()) s.play.arm?.mesh.skeleton.dispose();
+      lines.dispose();
+      conveyor.dispose();
       for (const e of cache.values()) disposeEntry(e);
       cache.clear();
       for (const g of shellGeos) g.dispose();
@@ -2867,7 +3566,8 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       proxy.dispose();
       shadow.dispose();
       for (const m of [pads, bins, fills, pieces]) m?.dispose();
-      for (const l of [tints, rims, hulls, spots, pins, ribbonEdge, headEdge, ribbon, heads, drawFill, drawRim]) l.mesh?.dispose();
+      for (const l of [tints, rims, editTint, editRim, ...slots.flatMap((s) => [s.tint, s.rim])]) l.mesh?.geometry.dispose();
+      for (const l of [hulls, spots, pins, ribbonEdge, headEdge, ribbon, heads, drawFill, drawRim, stem, discEdge, discFace, discIcon]) l.mesh?.dispose();
       htmlPins = [];
       document.fonts?.removeEventListener?.("loadingdone", measurePins);
       canvas.style.cursor = "";

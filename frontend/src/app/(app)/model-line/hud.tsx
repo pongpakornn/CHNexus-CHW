@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { Part } from "./engine";
+import type { Part, ZonePart } from "./engine";
 
 // small HUD parts shared by the pages with the 3D plant (MODEL LINE · MASTER DATA › MODEL LINE)
 export function useMedia(q: string) {
@@ -34,4 +34,9 @@ export const PARTS: { part: Part; th: string; d: string }[] = [
   { part: "columns", th: "เสาอาคาร", d: I_COLUMN },
   { part: "buildings", th: "ตึกและออฟฟิศ", d: I_BUILDING },
   { part: "cranes", th: "เครนและรางเครน", d: "M2 5h20v3H2zM15 8v6M15 14a2.5 2.5 0 1 1-2.5 2.5M12 8h6" },
+];
+/** names and frames of the zones / of their sub zones: buttons beside PARTS */
+export const ZONE_PARTS: { part: ZonePart; label: string; th: string; d: string }[] = [
+  { part: "zones", label: "ZONES", th: "โซน", d: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 12h6" },
+  { part: "subs", label: "SUB ZONES", th: "โซนย่อย", d: "M4 4h16v16H4zM11 11h6v6h-6z" },
 ];

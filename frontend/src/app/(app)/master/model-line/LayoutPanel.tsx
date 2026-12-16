@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Select } from "@/components/dropdowns/Select";
 import { SearchBox } from "@/components/layout/Page";
 import { useDialogs } from "@/components/modals/Dialogs";
@@ -9,7 +10,8 @@ import { overlayOpen } from "@/lib/overlayStack";
 import { api, ApiError } from "@/lib/api";
 import { CAT_COLOR, type Engine } from "../../model-line/engine";
 import { Icon } from "../../model-line/hud";
-import { addItem, BASE_ID, centreOf, editItem, EQUIP_TOOLS, fileOf, itemOf, layoutDiff, layoutMachines, machineList, MAX_ADDED, placeItem, rebase, removeItem, resetItem, SITE, type Item, type LayoutRes, type Tool } from "../../model-line/plantLayout";
+import { BASE_ID, centreOf, copyOf, dragOf, editItem, EQUIP_TOOLS, fileOf, groupOf, itemOf, layoutDiff, layoutMachines, machineList, machineOf, MAX_ADDED, moveItem, newGroup, placeItem, putGroup, rebase, removeItem, resetItem, SITE, type Item, type LayoutRes, type Tool } from "../../model-line/plantLayout";
+import { type Aim, type Pose, STACK_MAX } from "../../model-line/stacking";
 import { EQUIPMENT, PLACES } from "../../model-line/zoneModel";
 import { Num } from "./steps";
 
@@ -20,6 +22,9 @@ const ROWS = 60; // machines listed at once, the search finds the rest
 const I_TURN_L = "M3 12a9 9 0 1 0 3-6.7M3 4v5h5";
 const I_TURN_R = "M21 12a9 9 0 1 1-3-6.7M21 4v5h-5";
 const I_COPY = "M9 9h11v11H9zM5 15H4V4h11v1";
+const I_TWICE = "M4 4h10v10H4zM10 18h10M15 13v10";
+const I_PASTE = "M8 5H5v16h14V5h-3M8 3h8v4H8zM12 11v6M9 14l3 3 3-3";
+const I_MACHINE = "M4 20V9h9v11M13 13h7v7M2 20h20M7 13h3M6 9V5h5v4";
 const I_DEL = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5";
 const I_TOOL: Record<string, string> = {
   "EQ_RollerRack1.glb": "M4 20V5h16v15M4 15h16M7 12v3M12 12v3M17 12v3",
@@ -30,9 +35,12 @@ const I_TOOL: Record<string, string> = {
   "EQ_Office.glb": "M4 20V5h16v15zM4 11h9v9M16 14v.01",
 };
 
+const r1 = (v: number) => Math.round(v * 10) / 10; // 10 cm steps
+const HOLD = 250; // ms a finger rests on a tool before it is picked up, sooner = the list scrolls
+
 export type LayoutEdit = ReturnType<typeof useLayoutEdit>;
 /** call it after the effect that creates the engine */
-export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: number, on: boolean, layout: LayoutRes | null, patchLayout: (l: LayoutRes) => void) {
+export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: number, on: boolean, layout: LayoutRes | null, patchLayout: (l: LayoutRes) => void, onPick?: () => void) {
   const toast = useToast();
   const dlg = useDialogs();
   const saved = useMemo(() => layout?.items ?? [], [layout]);
@@ -47,7 +55,16 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
   const dirty = count > 0;
   const canEdit = !!layout?.ready && layout.canEdit;
   const stale = useMemo(() => dirty && JSON.stringify(base) !== JSON.stringify(saved), [dirty, base, saved]);
-  const next = useRef<string | null>(null); // item to select once the engine has it
+  const next = useRef<{ id: string; fly: boolean } | null>(null); // item to select (and fly to) once the engine has it
+
+  const heights = !!layout?.heights;
+  const [clip, setClip] = useState<Item[] | null>(null); // COPY: an item and what stands on it
+  const pasted = useRef(""); // the next copy stands beside this one
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+  const [drag, setDrag] = useState<{ t: Tool; x: number; y: number } | null>(null); // tool of the list in the hand
+  const chip = useRef<HTMLDivElement>(null);
+  const hand = useRef<{ live: boolean; stop: (drop: boolean) => void } | null>(null);
+  const dragged = useRef(false); // the click that ends a drag means nothing
 
   const change = (list: Item[], more = false) => { // more = a held key goes on: one UNDO step
     if (busy || !canEdit || list === items) return;
@@ -64,12 +81,21 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     setHist([]);
   };
   const centre = () => engRef.current?.viewCentre() ?? { x: 60, z: -30 };
-  const add = (file: string, at?: { x: number; z: number; rotY: number }, code?: string) => {
-    if (items.filter((i) => i.fileName).length >= MAX_ADDED) return toast.show("WARNING", `เพิ่มอุปกรณ์ได้ไม่เกิน ${MAX_ADDED} ชิ้น`, "warn");
-    const c = at ?? { ...centre(), rotY: 0 };
-    const r = addItem(items, file, Math.round(c.x * 10) / 10, Math.round(c.z * 10) / 10, c.rotY, code);
-    next.current = r.id;
+  const tooHigh = () => toast.show("WARNING", `วางซ้อนได้สูงไม่เกิน ${STACK_MAX} เมตร`, "warn");
+  const stand = (group: Item[], p: Aim) => dragOf(items, group, heights)?.settle({ ...p, x: r1(p.x), z: r1(p.z) }) ?? null;
+  /** new items of the plant: selected, and only with fly the camera goes there */
+  const put = (group: Item[], at: Pose | null, fly = false, code?: string): string | undefined => {
+    if (busy || !canEdit) return;
+    if (!at) return void tooHigh();
+    if (items.filter((i) => i.fileName).length + group.length > MAX_ADDED) return void toast.show("WARNING", `เพิ่มอุปกรณ์ได้ไม่เกิน ${MAX_ADDED} ชิ้น`, "warn");
+    const r = putGroup(items, group, at, code);
+    next.current = { id: r.id, fly };
     change(r.items);
+    return r.id;
+  };
+  const add = (file: string, code?: string) => {
+    const g = newGroup(file, code);
+    put(g, stand(g, { ...centre(), rotY: 0 }), true, code);
   };
   /** a machine number of the toolbox: to it when it stands on the plant, else it comes to the middle of the screen */
   const pickCode = (t: Tool) => {
@@ -77,37 +103,141 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     if (i && !i.hidden) engRef.current?.focusMachine(t.name);
     else if (i) {
       const c = centre();
-      next.current = t.name;
-      change(placeItem(editItem(items, t.name, { hidden: false }), t.name, { x: Math.round(c.x * 10) / 10, z: Math.round(c.z * 10) / 10 }));
-    } else add(t.id, undefined, t.name);
+      next.current = { id: t.name, fly: true };
+      change(placeItem(editItem(items, t.name, { hidden: false }), t.name, { x: r1(c.x), z: r1(c.z) }));
+    } else add(t.id, t.name);
   };
   const it = sel ? itemOf(items, sel) : undefined;
-  const turn = (d: number) => it && change(placeItem(items, it.modelId, { rotY: it.rotY + d }));
+  const turn = (d: number) => it && change(moveItem(items, it.modelId, { rotY: it.rotY + d }));
   const on3d = it && PLACES.get(it.modelId)?.m;
   const file = it && (it.fileName ?? (on3d && fileOf(on3d))); // a copy of a catalog machine is an added item of the same model
+  const beside = (group: Item[], by: Item) => {
+    const c = centreOf(by);
+    return c && stand(group, { x: c.x + 2 * c.hw + 0.3, z: c.z, rotY: group[0].rotY });
+  };
+  const noModel = () => toast.show("WARNING", "เครื่องนี้ยังไม่มีโมเดลจริง จึงคัดลอกไม่ได้", "warn");
+  const twice = () => {
+    const g = it ? copyOf(items, it.modelId, file) : [];
+    if (it && !g.length) noModel();
+    else if (it) put(g, beside(g, it));
+  };
   const copy = () => {
-    const c = it && centreOf(it);
-    if (it && c && file) add(file, { x: c.x + 2 * c.hw + 0.3, z: c.z, rotY: it.rotY });
+    const g = it ? copyOf(items, it.modelId, file) : [];
+    if (!it || !g.length) return it && noModel();
+    setClip(g);
+    pasted.current = it.modelId;
+  };
+  /** at the mouse on the plant, else beside the last one */
+  const paste = () => {
+    if (!clip) return;
+    const p = mouse.current && engRef.current?.spotAt(mouse.current.x, mouse.current.y);
+    const last = itemOf(items, pasted.current);
+    const id = put(clip, p ? stand(clip, { ...p, rotY: clip[0].rotY }) : beside(clip, last && !last.hidden ? last : clip[0]));
+    if (id) pasted.current = id;
   };
   const remove = () => it && change(removeItem(items, it.modelId));
 
-  const nudge = (dx: number, dz: number, more: boolean) => {
+  /** exactly there, no lining up: typed numbers, arrow keys */
+  const shift = (at: (c: { x: number; z: number }) => { x?: number; z?: number }, more = false) => {
     const c = it && centreOf(it);
-    if (it && c) change(placeItem(items, it.modelId, { x: c.x + dx, z: c.z + dz }), more);
+    if (!it || !c) return;
+    const p = dragOf(items, groupOf(items, it.modelId), heights)?.settle({ x: c.x, z: c.z, rotY: it.rotY, ...at(c) }, true);
+    if (p) change(moveItem(items, it.modelId, p), more);
+    else tooHigh();
   };
+
+  /** a tool of the list goes to the plant in the hand · its picture follows the pointer, over the plant the engine shows the model where it would stand */
+  const pickUp = (t: Tool, ev: React.PointerEvent) => {
+    dragged.current = false;
+    if (ev.button !== 0 || !canEdit || busy || hand.current) return;
+    const finger = ev.pointerType !== "mouse";
+    const { pointerId, clientX: x0, clientY: y0 } = ev;
+    const lift = finger ? 56 : 0;
+    let [x, y] = [x0, y0];
+    const there = t.cat === EQUIPMENT ? undefined : itemOf(items, t.name); // a machine number stands on the plant once: it comes here
+    const group = there ? [{ ...there, hidden: false }] : t.cat === EQUIPMENT ? newGroup(t.file) : newGroup(t.id, t.name);
+    const d = dragOf(items, group, heights);
+    let over = false;
+    let at: Pose | null = null;
+    const follow = () => {
+      const p = engRef.current?.spotAt(x, y - lift) ?? null; // a finger would hide the spot it points at
+      over = !!p;
+      at = (p && d?.settle({ ...p, x: r1(p.x), z: r1(p.z), rotY: group[0].rotY })) || null;
+      engRef.current?.ghostAt(at);
+      if (!chip.current) return;
+      chip.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      chip.current.dataset.over = over ? (at ? "plant" : "full") : "";
+    };
+    const me = {
+      live: false,
+      stop: (drop: boolean) => {
+        clearTimeout(timer);
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", off);
+        window.removeEventListener("blur", off);
+        hand.current = null;
+        if (!me.live) return;
+        engRef.current?.setGhost(null);
+        setDrag(null);
+        if (drop && over) latest.current.drop(t, group, at);
+      },
+    };
+    const start = () => {
+      me.live = dragged.current = true;
+      engRef.current?.setGhost(group.map(machineOf).filter((m) => m !== null), d?.from);
+      setDrag({ t, x, y });
+      follow();
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      [x, y] = [e.clientX, e.clientY];
+      if (me.live) return follow();
+      if (Math.hypot(x - x0, y - y0) < (finger ? 10 : 6)) return;
+      if (finger) me.stop(false); // it scrolls the list
+      else start();
+    };
+    const up = (e: PointerEvent) => e.pointerId === pointerId && me.stop(true);
+    const off = (e: Event) => (!(e instanceof PointerEvent) || e.pointerId === pointerId) && me.stop(false);
+    const timer = finger ? setTimeout(start, HOLD) : undefined;
+    hand.current = me;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", off);
+    window.addEventListener("blur", off);
+  };
+  const drop = (t: Tool, group: Item[], at: Pose | null) => {
+    const id = group[0].modelId;
+    if (t.cat === EQUIPMENT || !itemOf(items, id)) put(group, at, false, t.cat === EQUIPMENT ? undefined : t.name);
+    else if (at && !busy && canEdit) {
+      next.current = { id, fly: false };
+      change(moveItem(editItem(items, id, { hidden: false }), id, at));
+    }
+  };
+  const holding = useCallback(() => !!hand.current?.live, []);
+  const wasDrag = () => dragged.current;
+  const setChip = useCallback((el: HTMLDivElement | null) => {
+    chip.current = el;
+  }, []);
+
   // shortcuts by key position (e.code), so they also work on the Thai keyboard
   const key = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
+    if (hand.current?.live) {
+      if (e.code === "Escape") hand.current.stop(false);
+      e.preventDefault();
+      return e.stopPropagation();
+    }
     if (!on || !canEdit || busy || e.altKey || overlayOpen() || t.closest?.("input, textarea, select, [contenteditable], [role=listbox], [role=combobox]")) return;
     const cmd = e.ctrlKey || e.metaKey;
     const arrow = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code];
     let run: (() => void) | undefined;
-    if (cmd) run = e.code === "KeyZ" && !e.shiftKey && hist.length ? undo : e.code === "KeyD" && it && !e.repeat ? copy : undefined;
+    if (cmd) run = e.code === "KeyZ" && !e.shiftKey && hist.length ? undo : e.code === "KeyD" && it && !e.repeat ? twice : e.shiftKey ? undefined : e.code === "KeyC" && it && !window.getSelection()?.toString() ? copy : e.code === "KeyV" && clip ? () => !e.repeat && paste() : undefined;
     else if (!it) return;
     else if (arrow) {
       const r = engRef.current?.viewRight() ?? { x: 1, z: 0 }; // left / right / up / down as seen on the screen
       const step = e.shiftKey ? 1 : 0.1;
-      run = () => nudge((arrow[0] * r.x + arrow[1] * r.z) * step, (arrow[0] * r.z - arrow[1] * r.x) * step, e.repeat);
+      run = () => shift((c) => ({ x: c.x + (arrow[0] * r.x + arrow[1] * r.z) * step, z: c.z + (arrow[0] * r.z - arrow[1] * r.x) * step }), e.repeat);
     } else if (e.code === "KeyR") run = () => !e.repeat && turn(e.shiftKey ? 90 : -90);
     else if (e.code === "Delete" || e.code === "Backspace") run = remove;
     else if (e.code === "Escape") run = () => engRef.current?.select(null);
@@ -116,31 +246,46 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     e.stopPropagation(); // the camera keys of the canvas
     run();
   };
-  const latest = useRef({ items, change, key });
+  const latest = useRef({ items, heights, change, key, drop, on, onPick });
   useEffect(() => {
-    latest.current = { items, change, key };
+    latest.current = { items, heights, change, key, drop, on, onPick };
   });
   useEffect(() => {
     const f = (e: KeyboardEvent) => latest.current.key(e);
+    const m = (e: PointerEvent) => {
+      mouse.current = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : null;
+    };
     window.addEventListener("keydown", f, true);
-    return () => window.removeEventListener("keydown", f, true);
+    window.addEventListener("pointermove", m, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", f, true);
+      window.removeEventListener("pointermove", m);
+    };
   }, []);
   useEffect(() => {
     const eng = engRef.current;
     if (!eng) return;
-    const off = [eng.on("select", (s) => setSel(s?.id ?? null)), eng.on("move", (id, x, z) => latest.current.change(placeItem(latest.current.items, id, { x, z })))];
+    const place = (id: string, at: Partial<Pose>) => latest.current.change(moveItem(latest.current.items, id, at));
+    eng.setSettle((id) => dragOf(latest.current.items, groupOf(latest.current.items, id), latest.current.heights));
+    const off = [eng.on("select", (s) => {
+        setSel(s?.id ?? null);
+        if (s && latest.current.on) latest.current.onPick?.(); // phone: the sheet steps off the plant and its handles
+      }), eng.on("move", (id, x, z, at) => place(id, at ?? { x, z })), eng.on("turn", (id, rotY) => place(id, { rotY }))];
     return () => {
       off.forEach((f) => f());
+      hand.current?.stop(false);
       setSel(null);
     };
   }, [engRef, tryN]);
   const shown = on ? items : saved; // the zones are always worked out on the saved plant
   useEffect(() => {
     if (layout) engRef.current?.setMachines(layoutMachines(shown));
-    if (next.current) engRef.current?.select(next.current);
+    if (next.current?.fly) engRef.current?.focusMachine(next.current.id);
+    else if (next.current) engRef.current?.select(next.current.id);
     next.current = null;
   }, [engRef, layout, shown, tryN]);
   useEffect(() => {
+    if (!on || !canEdit || busy) hand.current?.stop(false);
     engRef.current?.setEdit(on && canEdit && !busy);
   }, [engRef, on, canEdit, busy, tryN]);
 
@@ -170,33 +315,52 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
       setBusy(false);
     }
   }
-  return { items, saved, base, draft, diff, count, dirty, canEdit, ready: !!layout?.ready, loaded: !!layout, stale, busy, sel, it, hist, change, undo, discard, add, pickCode, turn, copy, remove, save };
+  return { items, saved, base, draft, diff, count, dirty, canEdit, ready: !!layout?.ready, loaded: !!layout, stale, busy, heights, sel, it, hist, clip, drag, setChip, change, undo, discard, add, pickCode, pickUp, holding, wasDrag, turn, shift, twice, copy, paste, remove, save };
 }
 
 const titleOf = (i: Item) => i.name ?? i.modelId;
 /** quick tools of the selected machine, over the plant */
-export function LayoutBar({ e, phone, onDone }: { e: LayoutEdit; phone: boolean; onDone: () => void }) {
+export function LayoutBar({ e, compact, onDone }: { e: LayoutEdit; compact: boolean; onDone: () => void }) {
   if (!e.it || !e.canEdit) return null;
-  const b = (label: string, k: string, d: string, fn: () => void, text?: string) => (
-    <button type="button" className="inline-flex items-center gap-1 !px-2.5" aria-label={label} title={`${label} (${k})`} disabled={e.busy} onClick={fn}>
+  const b = (label: string, k: string, d: string, fn: () => void, text?: string, off = false) => (
+    <button type="button" className="inline-flex items-center justify-center gap-1 !px-2.5" aria-label={label} title={`${label} (${k})`} disabled={e.busy || off} onClick={fn}>
       <Icon d={d} />
       {text}
     </button>
   );
   return (
-    <div className="mlm-tool pointer-events-auto" role="toolbar" aria-label={`จัดวาง ${titleOf(e.it)}`}>
-      <span className="min-w-0 flex-1 truncate" title="ลากเครื่องที่เลือกเพื่อย้าย">
+    <div className={cx("mlm-tool is-layout pointer-events-auto", compact && "is-compact")} role="toolbar" aria-label={`จัดวาง ${titleOf(e.it)}`}>
+      <span className="min-w-0 flex-1 truncate" title="ลากวงกลมกลางหรือลูกศรเพื่อย้าย · ลากปุ่มบนวงแหวนเพื่อหมุน">
         {titleOf(e.it)}
-        {!phone && <span className="font-semibold opacity-70"> · ลากเพื่อย้าย</span>}
+        {!compact && <span className="font-semibold opacity-70"> · ลากลูกศรเพื่อย้าย ลากวงแหวนเพื่อหมุน</span>}
       </span>
-      {b("หมุนซ้าย 90°", "Shift+R", I_TURN_L, () => e.turn(90), "90°")}
-      {b("หมุนขวา 90°", "R", I_TURN_R, () => e.turn(-90), "90°")}
-      {b("ทำซ้ำ", "Ctrl+D", I_COPY, e.copy)}
-      {b("เอาออกจากผัง", "Delete", I_DEL, e.remove)}
+      <div className="mlm-tools">
+        {b("หมุนซ้าย 90°", "Shift+R", I_TURN_L, () => e.turn(90), "90°")}
+        {b("หมุนขวา 90°", "R", I_TURN_R, () => e.turn(-90), "90°")}
+        {b("COPY · คัดลอกพร้อมของที่ซ้อนอยู่", "Ctrl+C", I_COPY, e.copy, "COPY")}
+        {b("PASTE · วางสำเนา", "Ctrl+V", I_PASTE, e.paste, "PASTE", !e.clip)}
+        {b("ทำซ้ำไว้ข้าง ๆ", "Ctrl+D", I_TWICE, e.twice)}
+        {b("เอาออกจากผัง", "Delete", I_DEL, e.remove)}
+      </div>
       <button type="button" className="is-main" onClick={onDone}>
         DONE
       </button>
     </div>
+  );
+}
+
+/** picture of a tool (public/model-line/thumb), its icon while there is none */
+function Thumb({ t }: { t: Tool }) {
+  const [none, setNone] = useState(false);
+  return (
+    <span className="mlm-thumb">
+      {none || !t.file ? (
+        <Icon d={I_TOOL[t.file] ?? I_MACHINE} className="size-5" />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- small static file, no optimizer on the plant server
+        <img src={`/model-line/thumb/${encodeURIComponent(t.file.replace(/\.glb$/i, ""))}.webp`} alt="" width={44} height={44} loading="lazy" decoding="async" draggable={false} onError={() => setNone(true)} />
+      )}
+    </span>
   );
 }
 
@@ -218,19 +382,29 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
   const { it } = e;
   const c = it && centreOf(it);
   const ro = !e.canEdit || e.busy;
+  const { holding, setChip, drag } = e;
+  // a finger that holds a tool must not scroll the list (React listeners are passive)
+  const listRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      const f = (ev: TouchEvent) => holding() && ev.cancelable && ev.preventDefault();
+      el?.addEventListener("touchmove", f, { passive: false });
+      return () => el?.removeEventListener("touchmove", f);
+    },
+    [holding],
+  );
 
   const tile = (t: Tool, i: number) => {
     const eq = t.cat === EQUIPMENT;
     const there = !eq && (onPlant.get(t.name) ?? BASE_ID.has(t.name));
     return (
-    <button key={t.id} type="button" className="mlm-zone" disabled={ro && !there} style={{ ["--c" as string]: CAT_COLOR[t.cat] ?? "#8d8468", ["--i" as string]: Math.min(i, 8) }} onClick={() => (eq ? e.add(t.file) : e.pickCode(t), onPlaced())} title={there ? "อยู่บนผังแล้ว แตะเพื่อไปที่เครื่อง" : "แตะเพื่อวางกลางจอ แล้วลากไปยังตำแหน่งที่ต้องการ"}>
-      {I_TOOL[t.file] ? (
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-accent">
-          <Icon d={I_TOOL[t.file]} className="size-5" />
-        </span>
-      ) : (
-        <i aria-hidden />
-      )}
+    <button key={t.id} type="button" className={cx("mlm-zone", !ro && "is-tool", drag?.t.id === t.id && "is-held")} disabled={ro && !there} style={{ ["--c" as string]: CAT_COLOR[t.cat] ?? "#8d8468", ["--i" as string]: Math.min(i, 8) }} onPointerDown={(ev) => e.pickUp(t, ev)} onContextMenu={(ev) => holding() && ev.preventDefault()} onClick={(ev) => {
+      if (ev.detail && e.wasDrag()) return;
+      if (eq) e.add(t.file);
+      else e.pickCode(t);
+      onPlaced();
+    }} title={there ? "อยู่บนผังแล้ว · แตะเพื่อไปที่เครื่อง หรือลากไปวางตำแหน่งใหม่" : "ลากไปวางบนผังตรงที่ต้องการ หรือแตะเพื่อวางกลางจอ"}>
+      {!eq && <i aria-hidden />}
+      <Thumb t={t} />
       <span className="min-w-0 flex-1">
         <b className="block truncate text-[12.5px] font-extrabold">{t.name}</b>
         <span className="block truncate text-[11px] font-semibold text-ink-soft">{eq ? t.th : t.placeholder ? `${t.cat} · ยังไม่มีโมเดลจริง` : `${t.cat} · ${t.th ?? t.model}`}</span>
@@ -254,7 +428,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
     <>
       <header className="p-3 pb-2">
         <h2 className="text-[15px] font-extrabold">LAYOUT</h2>
-        <p className="text-[11px] font-semibold text-ink-soft">แตะเครื่องเพื่อเลือก แล้วลากเพื่อย้าย · บันทึกแล้วทุกหน้าเปลี่ยนตาม</p>
+        <p className="text-[11px] font-semibold text-ink-soft">ลากอุปกรณ์จากรายการไปวางบนผังได้เลย (จอสัมผัส แตะค้างแล้วลาก) · แตะเครื่องเพื่อเลือก ย้าย หมุน · บันทึกแล้วทุกหน้าเปลี่ยนตาม</p>
       </header>
       <div className="grid gap-2 px-3 pb-2">
         {e.loaded && !e.ready && (
@@ -263,6 +437,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
           </p>
         )}
         {!e.loaded && <p className="mlm-note">กำลังโหลดผังโรงงาน หรือ API ยังไม่รองรับ</p>}
+        {e.ready && !e.heights && <p className="mlm-note is-warn">ยังไม่ได้รัน script 179 (179_Model_Item_Height.sql) จึงยังวางซ้อนกันไม่ได้ ส่วนอื่นใช้ได้ตามปกติ</p>}
         {e.ready && !e.canEdit && <p className="mlm-note">ดูได้อย่างเดียว (ไม่มีสิทธิ์แก้ไข MODEL LINE)</p>}
         {e.stale && <p role="alert" className="mlm-note is-warn">มีคนบันทึกผังระหว่างที่คุณแก้อยู่ · บันทึกต่อได้ ถ้าแก้เครื่องเดียวกันระบบจะแจ้งก่อน</p>}
         {it && c ? (
@@ -284,19 +459,20 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
             ) : (
               <b className="block truncate font-mono text-[13px] font-extrabold">{it.modelId}</b>
             )}
-            <div className="mt-2 grid grid-cols-3 gap-1.5">
-              <Num label="X (ม.)" value={c.x} lo={SITE.x0} hi={SITE.x1} ro={ro} onCommit={(x) => e.change(placeItem(e.items, it.modelId, { x }))} />
-              <Num label="Z (ม.)" value={c.z} lo={SITE.z0} hi={SITE.z1} ro={ro} onCommit={(z) => e.change(placeItem(e.items, it.modelId, { z }))} />
-              <Num label="หมุน (°)" value={it.rotY} lo={-360} hi={360} ro={ro} onCommit={(rotY) => e.change(placeItem(e.items, it.modelId, { rotY }))} />
+            <div className="mt-2 grid grid-cols-4 gap-1.5">
+              <Num label="X (ม.)" value={c.x} lo={SITE.x0} hi={SITE.x1} ro={ro} onCommit={(x) => e.shift(() => ({ x }))} />
+              <Num label="Z (ม.)" value={c.z} lo={SITE.z0} hi={SITE.z1} ro={ro} onCommit={(z) => e.shift(() => ({ z }))} />
+              <Num label="Y สูง (ม.)" value={Math.round((it.y ?? 0) * 100) / 100} lo={0} hi={STACK_MAX} ro onCommit={() => {}} />
+              <Num label="หมุน (°)" value={it.rotY} lo={-360} hi={360} ro={ro} onCommit={(rotY) => e.change(moveItem(e.items, it.modelId, { rotY }))} />
             </div>
             {!tablet && !ro && (
               <p className="mt-2 text-[10.5px] font-semibold leading-relaxed text-ink-soft">
-                <b>R</b> หมุนขวา · <b>Shift+R</b> หมุนซ้าย · <b>ลูกศร</b> เลื่อน 10 ซม. (กด Shift = 1 ม.) · <b>Delete</b> เอาออก · <b>Ctrl+D</b> ทำซ้ำ · <b>Ctrl+Z</b> ย้อน
+                <b>R</b> หมุนขวา · <b>Shift+R</b> หมุนซ้าย · <b>ลูกศร</b> เลื่อน 10 ซม. (กด Shift = 1 ม.) · <b>Shift+ลากวงแหวน</b> หมุนอิสระ · <b>Delete</b> เอาออก · <b>Ctrl+C</b> คัดลอก · <b>Ctrl+V</b> วางตรงที่เมาส์ชี้ · <b>Ctrl+D</b> ทำซ้ำ · <b>Ctrl+Z</b> ย้อน
               </p>
             )}
           </div>
-        ) : (
-          e.canEdit && <p className="mlm-empty !py-2">ยังไม่ได้เลือกเครื่อง</p>
+        ) : ( // as high as the card of a selected item: the list never jumps under the pointer
+          e.canEdit && <p className={cx("mlm-empty", tablet ? "!py-2" : "grid min-h-[172px] place-items-center")}>ยังไม่ได้เลือกเครื่อง</p>
         )}
         <div className="mlm-seg is-steps" role="tablist" aria-label="รายการ" style={{ ["--n" as string]: KINDS.indexOf(kind), ["--c" as string]: 3 }}>
           <span aria-hidden />
@@ -313,7 +489,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
           </div>
         )}
       </div>
-      <div key={kind} role="tabpanel" aria-label={kind} className="mlm-step min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div key={kind} ref={listRef} data-dragging={drag ? "" : undefined} role="tabpanel" aria-label={kind} className="mlm-step min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {kind === "EQUIPMENT" && EQUIP_TOOLS.map(tile)}
         {kind === "MACHINES" && (
           <>
@@ -365,6 +541,17 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
           </button>
         </footer>
       )}
+      {drag &&
+        createPortal(
+          <div ref={setChip} className="mlm-drag" style={{ transform: `translate3d(${drag.x}px, ${drag.y}px, 0)` }} aria-hidden>
+            <div>
+              <Thumb t={drag.t} />
+              <b>{drag.t.name}</b>
+              <em>สูงเกิน {STACK_MAX} เมตร วางไม่ได้</em>
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

@@ -48,6 +48,17 @@ public class ModelItemRulesTests
         Assert.Null(Err(i => { i.X = -200; i.Z = 500; }));
     }
 
+    [Fact]
+    public void Height_is_optional_and_inside_the_building()
+    {
+        Assert.Null(Err(i => i.Y = null));
+        Assert.Null(Err(i => i.Y = 0));
+        Assert.Null(Err(i => i.Y = 20));
+        Assert.NotNull(Err(i => i.Y = -0.1));
+        Assert.NotNull(Err(i => i.Y = 20.1));
+        Assert.NotNull(Err(i => i.Y = double.NaN));
+    }
+
     [Theory]
     [InlineData("a/b.glb")] [InlineData("..\\x.glb")] [InlineData("a..b.glb")] [InlineData("x.png")] [InlineData("x.glb?y=1")] [InlineData(".glb")] [InlineData("")]
     public void Bad_file_names_are_refused(string f) => Assert.NotNull(Err(i => i.FileName = f));

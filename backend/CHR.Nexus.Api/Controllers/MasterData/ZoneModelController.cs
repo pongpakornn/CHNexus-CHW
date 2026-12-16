@@ -20,7 +20,7 @@ public sealed class ZoneModelController : AppController
         try
         {
             bool ready = DbSchema.HasZoneModel;
-            return Ok(new { ready, canEdit = Me.CanEditZone, canAdd = Me.CanAddZone, canDelete = Me.CanDeleteZone, zones = ready ? _svc.All() : new() });
+            return Ok(new { ready, subZones = ready && DbSchema.HasSubZones, shapes = ready && DbSchema.HasZoneShapes, canEdit = Me.CanEditZone, canAdd = Me.CanAddZone, canDelete = Me.CanDeleteZone, zones = ready ? _svc.All() : new() });
         }
         catch (Exception ex) { return Fail(ex, "โหลดข้อมูล MODEL LINE ไม่สำเร็จ"); }
     }
@@ -35,7 +35,7 @@ public sealed class ZoneModelController : AppController
         {
             var (z, moved) = _svc.Save(id, req, Uid);
             string from = moved.Count == 0 ? "" : " | MOVED " + string.Join(", ", moved.Take(20).Select(m => $"{m.ModelId} < {m.Zone}")) + (moved.Count > 20 ? $" +{moved.Count - 20}" : "");
-            LogService.WriteLog(Uid, "MASTER_ZONE_MODEL", $"MODEL LINE: {z.Code} | AREAS {z.Areas.Count} | MACHINES {z.Machines.Count(m => m.Source != "REMOVE")} | POINTS {z.Points.Count} | FLOWS {z.Flows.Count} | REV {z.Revision}{from}", z.Code);
+            LogService.WriteLog(Uid, "MASTER_ZONE_MODEL", $"MODEL LINE: {z.Code} | AREAS {z.Areas.Count(a => a.Name == null)} | SUB ZONES {z.Areas.Count(a => a.Name != null)} | MACHINES {z.Machines.Count(m => m.Source != "REMOVE")} | POINTS {z.Points.Count} | FLOWS {z.Flows.Count} | REV {z.Revision}{from}", z.Code);
             return Ok(z);
         }
         catch (ZoneModelException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }

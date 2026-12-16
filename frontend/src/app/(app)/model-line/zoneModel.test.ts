@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MACHINES } from "./catalog";
-import { draftOf, driftOf, editPoint, flowParts, flowPath, flowStep, machinesIn, mergeMachines, ownersOf, PLACES, setGroup, toEngineZones, toggleMachine, type Area, type FlowPoint, type ModelZone, type ZoneMachine } from "./zoneModel";
+import { cornerTo, shapeOfBox } from "./shape";
+import { draftOf, driftOf, editPoint, flowParts, flowPath, flowStep, machinesIn, mergeMachines, ownersOf, PLACES, setGroup, toEngineZones, toggleMachine, zoneUnder, type Area, type FlowPoint, type ModelZone, type ZoneMachine } from "./zoneModel";
 
 const A = "AC-440-02"; // F3, next to B
 const B = "AC-440-04";
@@ -71,6 +72,45 @@ describe("machines of a zone", () => {
   it("engine zones: inactive / empty zones and REMOVE rows stay out", () => {
     const e = toEngineZones([zone(1, { machines: [row(A), row(B, "REMOVE")] }), zone(2), zone(3, { active: false, machines: [row(B)] })]);
     expect(e).toEqual([expect.objectContaining({ id: "db:1", machineIds: [A] })]);
+  });
+
+  it("sub zone (named area): never owns a machine or gives a group, goes to the engine as a sub", () => {
+    const sub = { ...around([A], 9), name: "SUB 1" };
+    expect(machinesIn([sub])).toEqual([]);
+    const z = zone(1, { areas: [around([A], 1), sub] });
+    expect(mergeMachines(draftOf(z), none).rows.find((r) => r.modelId === A)).toMatchObject({ stationId: 1 });
+    expect(toggleMachine(draftOf(zone(1, { areas: [sub] })), none, A, null).over).toEqual([expect.objectContaining({ modelId: A, source: "ADD" })]);
+    expect(driftOf({ ...z, areas: [sub] }, none)).toEqual({ added: [], missing: [] });
+    const [e] = toEngineZones([z]);
+    expect(e.boxes).toHaveLength(1);
+    expect(e.subs).toEqual([{ name: "SUB 1", box: { x0: sub.x0, x1: sub.x1, z0: sub.z0, z1: sub.z1 }, shape: shapeOfBox(sub), key: "a1" }]);
+    expect(e.keys).toEqual(["a0"]);
+  });
+
+  it("shaped area: only what is inside the shape, not the rectangle around it", () => {
+    const b = around([A]);
+    const p = PLACES.get(A)!;
+    const far: Area = { ...b, x1: b.x1 + 40, z1: b.z1 + 40 }; // A sits in its x0 / z0 corner
+    const cut = { ...far, shape: cornerTo(shapeOfBox(far), 0, { x: far.x1 - 1, z: far.z1 - 1 }) }; // corner pulled away from A
+    expect(machinesIn([far])).toContain(A);
+    expect(machinesIn([cut])).not.toContain(A);
+    expect(toggleMachine(draftOf(zone(1, { areas: [cut] })), none, A, null).over).toEqual([expect.objectContaining({ modelId: A, source: "ADD" })]);
+    expect(mergeMachines(draftOf(zone(1, { areas: [{ ...far, stationId: 1 }, { ...b, stationId: 2, shape: cut.shape }] })), none).rows.find((r) => r.modelId === A)).toMatchObject({ stationId: 1 });
+    const zs = toEngineZones([zone(1, { areas: [cut] })]);
+    expect(zoneUnder(p, zs)).toBeNull();
+    expect(zoneUnder({ x: far.x1 - 0.5, z: far.z1 - 5 }, zs)).toMatchObject({ id: "db:1", key: "a0" });
+  });
+
+  it("zone under the pointer: the smallest box wins, a sub zone before its zone", () => {
+    const b = (x1: number) => ({ x0: 0, x1, z0: 0, z1: x1 });
+    const zs = [{ id: "big", name: "", color: "", boxes: [b(10)], machineIds: [], subs: [{ name: "s", box: b(2) }] }, { id: "in", name: "", color: "", boxes: [b(5)], machineIds: [] }];
+    expect(zoneUnder({ x: 8, z: 8 }, zs)).toEqual({ id: "big", sub: -1 });
+    expect(zoneUnder({ x: 4, z: 4 }, zs)).toEqual({ id: "in", sub: -1 });
+    expect(zoneUnder({ x: 1, z: 1 }, zs)).toEqual({ id: "big", sub: 0 });
+    expect(zoneUnder({ x: 20, z: 1 }, zs)).toBeNull();
+    expect(zoneUnder({ x: 1, z: 1 }, zs, { zones: true, subs: false })).toEqual({ id: "in", sub: -1 });
+    expect(zoneUnder({ x: 8, z: 8 }, zs, { zones: false, subs: true })).toBeNull();
+    expect(zoneUnder({ x: 8, z: 8 }, [{ ...zs[0], always: true }], { zones: false, subs: false })).toEqual({ id: "big", sub: -1 }); // the zone being edited is never hidden
   });
 });
 

@@ -16,8 +16,8 @@ public sealed class ModelItemController : AppController
 
     private object Dto(bool ready, List<ModelItem> items) => new
     {
-        ready, canEdit = Me.CanEditZone, models = new EquipmentService().ModelList(),
-        items = items.Select(m => new { modelId = m.ModelId, fileName = m.FileName, name = m.Name, x = m.X, z = m.Z, rotY = m.RotY, hidden = m.Hidden, revision = m.Revision })
+        ready, canEdit = Me.CanEditZone, heights = ready && DbSchema.HasItemHeight, models = new EquipmentService().ModelList(),
+        items = items.Select(m => new { modelId = m.ModelId, fileName = m.FileName, name = m.Name, x = m.X, y = m.Y, z = m.Z, rotY = m.RotY, hidden = m.Hidden, revision = m.Revision })
     };
 
     [HttpGet]
@@ -38,6 +38,7 @@ public sealed class ModelItemController : AppController
         if (Me == null || Me.IsStation || !Me.CanEditZone) return Deny();
         if (!DbSchema.HasModelItems) return Fail(NoDb);
         if (ModelItemRules.Clean(req) is { } e) return Fail(e);
+        if (!DbSchema.HasItemHeight && req.Items.Any(i => i.Y > 0)) return Fail("ฐานข้อมูลยังไม่รองรับการวางซ้อน (database/nexus/179_Model_Item_Height.sql)");
         try
         {
             var (items, changes, added, edited, removed) = _svc.Save(req, Uid);

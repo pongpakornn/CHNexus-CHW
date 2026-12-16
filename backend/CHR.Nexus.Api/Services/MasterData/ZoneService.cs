@@ -190,7 +190,7 @@ public sealed class ZoneService
         using var c = Conn();
         c.Open();
         using var tx = c.BeginTransaction();
-        string model = !DbSchema.HasZoneModel ? "" : c.QuerySingle<string>(ZoneModelService.LockSql + @"SELECT CONCAT(N' | MODEL LINE: AREAS ', (SELECT COUNT(*) FROM Master.ZoneAreas WHERE ZoneID = @id), N' MACHINES ', (SELECT COUNT(*) FROM Master.ZoneMachines WHERE ZoneID = @id AND Source <> N'REMOVE'),
+        string model = !DbSchema.HasZoneModel ? "" : c.QuerySingle<string>(ZoneModelService.LockSql + @"SELECT CONCAT(N' | MODEL LINE: AREAS ', (SELECT COUNT(*) FROM Master.ZoneAreas WHERE ZoneID = @id" + (DbSchema.HasSubZones ? " AND Name IS NULL), N' SUB ZONES ', (SELECT COUNT(*) FROM Master.ZoneAreas WHERE ZoneID = @id AND Name IS NOT NULL" : "") + @"), N' MACHINES ', (SELECT COUNT(*) FROM Master.ZoneMachines WHERE ZoneID = @id AND Source <> N'REMOVE'),
             N' POINTS ', (SELECT COUNT(*) FROM Master.ZonePoints WHERE ZoneID = @id), N' FLOWS ', (SELECT COUNT(*) FROM Master.ZoneFlows WHERE ZoneID = @id))", new { id }, tx);
         c.Execute("DELETE FROM Master.ProductionZones WHERE ZoneID = @id", new { id }, tx);
         tx.Commit();

@@ -6,6 +6,7 @@ import { Modal } from "@/components/modals/Modal";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
 import type { ModelZone } from "../../model-line/zoneModel";
+import { ownAreas, subAreas } from "./subZones";
 
 export type ZoneForm = { code: string; name: string; division: string; status: string };
 
@@ -41,7 +42,8 @@ export function ZoneFields({ f, set, ro = false, divisions, onEnter }: { f: Zone
 
 /** confirm text of DELETE ZONE: what is drawn on the model goes with it */
 export function deleteZoneText(code: string, m?: ModelZone) {
-  const drawn = m && m.areas.length + m.machines.length + m.points.length + m.flows.length > 0 ? ` · MODEL ที่วาดไว้จะถูกลบด้วย (${m.areas.length} พื้นที่ · ${m.machines.length} เครื่อง · ${m.points.length} จุดใช้งาน · ${m.flows.length} FLOW) และกู้คืนไม่ได้` : "";
+  const subs = m ? subAreas(m.areas).length : 0;
+  const drawn = m && m.areas.length + m.machines.length + m.points.length + m.flows.length > 0 ? ` · MODEL ที่วาดไว้จะถูกลบด้วย (${ownAreas(m.areas).length} พื้นที่ · ${subs ? `${subs} SUB ZONE · ` : ""}${m.machines.length} เครื่อง · ${m.points.length} จุดใช้งาน · ${m.flows.length} FLOW) และกู้คืนไม่ได้` : "";
   return `ลบ ZONE "${code}" ?${drawn}`;
 }
 

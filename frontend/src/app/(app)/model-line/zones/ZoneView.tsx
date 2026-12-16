@@ -86,9 +86,9 @@ export function ZoneView() {
   };
 
   /* ---------- engine ---------- */
-  const latest = useRef({ zones, choose });
+  const latest = useRef({ zones, zone, choose });
   useEffect(() => {
-    latest.current = { zones, choose };
+    latest.current = { zones, zone, choose };
   });
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -102,11 +102,12 @@ export function ZoneView() {
     const off = [
       eng.on("bay", (id) => {
         setBay(id);
-        if (id && !id.startsWith("db:")) setPick(null); // a factory / zones.ts area was taken instead
+        if (id && !id.startsWith("db:")) setPick(null); // a factory was taken instead
       }),
-      eng.on("zone", (id) => {
+      eng.on("zone", (id, sub) => {
         const z = latest.current.zones.find((x) => zoneKey(x) === id);
-        if (z) latest.current.choose(z);
+        if (sub && z?.zoneId === latest.current.zone?.zoneId) eng.focusBay(sub); // a sub zone of the zone on screen: only that one
+        else if (z) latest.current.choose(z);
       }),
       eng.on("context", (lost) => lost && toast.show("MODEL LINE", "การแสดงผล 3D หยุดชั่วคราว กำลังกู้คืน…", "warn")),
     ];
