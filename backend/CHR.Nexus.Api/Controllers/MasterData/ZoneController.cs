@@ -114,8 +114,8 @@ public sealed class ZoneController : AppController
         if (old.Stations > 0) return Fail($"ลบไม่ได้: ZONE {old.Code} ยังมีสถานีงาน {old.Stations} สถานี\nกรุณาลบหรือย้ายสถานีงานออกก่อน");
         try
         {
-            _svc.DeleteZone(id);
-            LogService.WriteLog(Uid, "MASTER_ZONE_DELETE", $"ZONE: {old.Code} | {old.Name ?? "-"}", old.Code);
+            string model = _svc.DeleteZone(id);
+            LogService.WriteLog(Uid, "MASTER_ZONE_DELETE", $"ZONE: {old.Code} | {old.Name ?? "-"}{model}", old.Code);
             return Ok(new { message = $"ลบ ZONE {old.Code} แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "ลบไม่สำเร็จ"); }

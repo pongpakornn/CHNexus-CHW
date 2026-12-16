@@ -184,14 +184,17 @@ public sealed class ZoneService
             c.Execute("UPDATE Master.LineSideStores SET StoreName = @Name, Status = @Status, " + (chain ? "NextStoreID = @NextId, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StoreID = @id", p);
     }
 
-    /// <summary>also drops its Model Line data (cascade) · same lock as a Model Line save</summary>
-    public void DeleteZone(int id)
+    /// <summary>also drops its Model Line data (cascade) · same lock as a Model Line save · returns what was dropped, for the log</summary>
+    public string DeleteZone(int id)
     {
         using var c = Conn();
         c.Open();
         using var tx = c.BeginTransaction();
-        c.Execute((DbSchema.HasZoneModel ? ZoneModelService.LockSql : "") + "DELETE FROM Master.ProductionZones WHERE ZoneID = @id", new { id }, tx);
+        string model = !DbSchema.HasZoneModel ? "" : c.QuerySingle<string>(ZoneModelService.LockSql + @"SELECT CONCAT(N' | MODEL LINE: AREAS ', (SELECT COUNT(*) FROM Master.ZoneAreas WHERE ZoneID = @id), N' MACHINES ', (SELECT COUNT(*) FROM Master.ZoneMachines WHERE ZoneID = @id AND Source <> N'REMOVE'),
+            N' POINTS ', (SELECT COUNT(*) FROM Master.ZonePoints WHERE ZoneID = @id), N' FLOWS ', (SELECT COUNT(*) FROM Master.ZoneFlows WHERE ZoneID = @id))", new { id }, tx);
+        c.Execute("DELETE FROM Master.ProductionZones WHERE ZoneID = @id", new { id }, tx);
         tx.Commit();
+        return model;
     }
 
     /// <summary>call inside a transaction: the group is cleared from the Model Line rows, then the station goes</summary>
