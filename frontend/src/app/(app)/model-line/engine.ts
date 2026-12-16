@@ -135,6 +135,10 @@ const nf0 = new Intl.NumberFormat("en-US");
 const FAR = 1e5; // clipping planes out of the way (no isolation)
 const FOV = 35;
 const EL = (48 * Math.PI) / 180; // overview / bay pitch
+// lockAngle pages: one tilted angle (measured from the picture the users chose) · whole site = canteen and office too
+const LOCK_EL = (37.3 * Math.PI) / 180;
+const LOCK_TURN = (19.5 * Math.PI) / 180;
+const SITE = { x0: -72, x1: PLANT.x1 + 4, z0: -81, z1: PLANT.z1 + 8 };
 const easeOutExpo = (p: number) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -313,14 +317,14 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     return moving;
   }
   // pins of the page: real links / buttons owned by React, only their transform / visibility is written here
-  type PinAt = { el: HTMLElement; pill: HTMLElement; p: THREE.Vector3; x: number; y: number; on: boolean; rank: number; w: number; h: number; gap: number; lift: number; mini: boolean };
+  type PinAt = { el: HTMLElement; pill: HTMLElement; p: THREE.Vector3; x: number; y: number; on: boolean; rank: number; w: number; h: number; gap: number; lift: number; dx: number; mini: boolean };
   let pinHost: HTMLElement | null = null;
   let htmlPins: PinAt[] = [];
   let pinsFar = false;
   function setPins(host: HTMLElement, list: HtmlPin[]) {
     pinHost = host;
     host.classList.toggle("is-far", pinsFar);
-    htmlPins = list.map((q) => ({ el: q.el, pill: q.pill, p: new THREE.Vector3(q.x, q.y, q.z), x: NaN, y: NaN, on: q.el.style.visibility === "visible", rank: NaN, w: 0, h: 0, gap: 0, lift: parseFloat(q.el.style.getPropertyValue("--lift")) || 0, mini: q.el.hasAttribute("data-mini") })); // a pin already there stays: no blink, keeps its focus
+    htmlPins = list.map((q) => ({ el: q.el, pill: q.pill, p: new THREE.Vector3(q.x, q.y, q.z), x: NaN, y: NaN, on: q.el.style.visibility === "visible", rank: NaN, w: 0, h: 0, gap: 0, lift: parseFloat(q.el.style.getPropertyValue("--lift")) || 0, dx: parseFloat(q.el.style.getPropertyValue("--dx")) || 0, mini: q.el.hasAttribute("data-mini") })); // a pin already there stays: no blink, keeps its focus
     measurePins();
   }
   // one read pass: new pins, other pin size, web font in (full size: data-mini comes back with the next placePins)
@@ -370,7 +374,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const steps = vw > vh ? 3 : 2; // upright screen: the pins stand above each other, long tails would cross their names
     for (const q of htmlPins) {
       if (!q.on) continue;
-      const at = (lift: number, w = q.w) => [q.x - w / 2, q.y - q.gap - q.h - lift, q.x + w / 2, q.y - q.gap - lift];
+      // a name that would leave the screen (phone: run under the buttons on the right) slides along its tail
+      const shift = (w: number) => clamp(Math.max(0, 6 - (q.x - w / 2)) || Math.min(0, vw - (phone ? 52 : 6) - (q.x + w / 2)), 24 - w / 2, w / 2 - 24);
+      const at = (lift: number, w = q.w) => {
+        const x = q.x + (w === q.w ? shift(w) : 0);
+        return [x - w / 2, q.y - q.gap - q.h - lift, x + w / 2, q.y - q.gap - lift];
+      };
       let lift = 0;
       let mini = true;
       for (let k = 0; k < steps; k++) {
@@ -385,6 +394,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       placed.push(at(lift, mini ? q.h : q.w));
       if (mini !== q.mini) q.el.toggleAttribute("data-mini", (q.mini = mini));
       if (lift !== q.lift) q.el.style.setProperty("--lift", String((q.lift = lift)));
+      const dx = mini ? 0 : Math.round(shift(q.w));
+      if (dx !== q.dx) q.el.style.setProperty("--dx", String((q.dx = dx)));
     }
   }
   let labelDown: Label | null = null;
@@ -1641,7 +1652,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     return Math.atan2(camera.position.y - controls.target.y, Math.hypot(dx, dz));
   };
   // fly in spherical coordinates around the target (distance eased in log space): no swing / dip on the way in
-  function flyTo(target: THREE.Vector3, dist: number, az = azimuth(), dur = 0.9, el = EL) {
+  function flyTo(target: THREE.Vector3, dist: number, az = azimuth(), dur = 0.9, el = locked ? LOCK_EL : EL) {
     touched = true;
     const a0 = azimuth();
     let da = az - a0;
@@ -1661,29 +1672,48 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     invalidate();
   }
   const placeCam = (target: THREE.Vector3, dist: number, az: number) => {
-    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(EL), Math.sin(EL), Math.cos(az) * Math.cos(EL));
+    const el = locked ? LOCK_EL : EL;
+    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     controls.target.copy(target);
     camera.position.copy(target).addScaledVector(dir, dist);
     controls.update();
     invalidate();
   };
+  // lockAngle: canteen at the left front, factories going up to the right · upright screen: turned further the same way,
+  // a narrow phone leans less (the full lean would push the plant far away)
+  const lockAz = () => (vh > vw ? -Math.PI / 2 + (vw / vh < 0.65 ? LOCK_TURN / 2 : LOCK_TURN) : -LOCK_TURN);
+  // nearest view at the locked angle that holds a floor rectangle between the page's toolbar (170 px with a pin's head) and the other edges
+  function lockView(b: { x0: number; x1: number; z0: number; z1: number }) {
+    const az = lockAz();
+    const back = new THREE.Vector3(Math.sin(az) * Math.cos(LOCK_EL), Math.sin(LOCK_EL), Math.cos(az) * Math.cos(LOCK_EL));
+    const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
+    const up = new THREE.Vector3().crossVectors(back, right);
+    const side = Math.max(0.3, 1 - 32 / vw) * TAN * (vw / vh);
+    const top = Math.max(0.3, 1 - 340 / vh) * TAN;
+    const bottom = Math.max(0.3, 1 - 48 / vh) * TAN;
+    // each screen edge is a plane through the camera: the corner that pushes it out most decides
+    let r = -Infinity, l = -Infinity, u = -Infinity, d = -Infinity;
+    for (const x of [b.x0, b.x1])
+      for (const z of [b.z0, b.z1]) {
+        const p = new THREE.Vector3(x, 0, z);
+        const [px, py, pz] = [p.dot(right), p.dot(up), p.dot(back)];
+        r = Math.max(r, px + side * pz);
+        l = Math.max(l, -px + side * pz);
+        u = Math.max(u, py + top * pz);
+        d = Math.max(d, -py + bottom * pz);
+      }
+    const h = Math.max((r + l) / (2 * side), (u + d) / (top + bottom)); // camera position along right / up / back
+    const eye = right.multiplyScalar((r - l) / 2).addScaledVector(up, (u - top * h - d + bottom * h) / 2).addScaledVector(back, h);
+    const dist = eye.y / back.y;
+    return { target: eye.addScaledVector(back, -dist).setY(0), dist, az };
+  }
   const defaultView = () => {
     // portrait screen (tablet / phone upright): turn 90° so the long plant runs top -> bottom
     // landscape: camera north (+Z) looking south, so FACTORY 1 is on the left and FACTORY 10 on the right
+    if (locked) return lockView(SITE);
     const portrait = vh > vw;
     const az = portrait ? Math.PI / 2 : 0;
     const d = portrait ? fitDist(PD - 6, PW + 10) : fitDist(PW + 10, PD - 6);
-    if (locked) {
-      // the pins stand on the whole site (canteen and office too): near edge at the bottom, far edge under the page's toolbar (160 px)
-      const [wide, deep] = portrait ? [PD + 14, PLANT.x1 + 60] : [PLANT.x1 + 60, PD + 14];
-      const t = 0.95 * TAN;
-      const u = Math.max(0.3, 1 - 320 / vh) * TAN;
-      const near = t / (Math.sin(EL) + t * Math.cos(EL)); // depth in front of / behind the target, per metre of distance
-      const far = u / (Math.sin(EL) - u * Math.cos(EL));
-      const front = (deep * near) / (near + far);
-      const dist = Math.max(deep / (near + far), wide / 2 / (t * (vw / vh)) + front * Math.cos(EL));
-      return { target: portrait ? new THREE.Vector3(PLANT.x1 - front, 0, CZ - 5) : new THREE.Vector3(PLANT.x1 - wide / 2, 0, PLANT.z1 - front), dist, az };
-    }
     return { target: new THREE.Vector3(CX, 0, CZ), dist: d, az };
   };
   function resetView(instant = false) {
@@ -1923,7 +1953,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (!touched) resetView(true); // page layout still settling after mount
     else if (locked) {
       // screen turned (tablet / phone): the fixed angle of the new orientation
-      const az = defaultView().az;
+      const az = lockAz();
       if (Math.abs(azimuth() - az) > 0.01 && !(fly && Math.abs(fly.a1 - az) < 0.01)) {
         fly = null;
         placeCam(controls.target.clone(), camera.position.distanceTo(controls.target), az);
@@ -2385,12 +2415,16 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (!b) return resetView();
     setRegion(isolate ? b.id : null, 0.9);
     framed = -1;
+    if (locked) {
+      const v = lockView(b);
+      return flyTo(v.target, Math.max(40, v.dist), v.az);
+    }
     const w = b.x1 - b.x0;
     const d = b.z1 - b.z0;
     // the near edge is closer than the centre: add its half depth so a deep bay fits too
     const front = fitDist(w, d) + (d / 2) * Math.cos(EL) * 1.12;
     const side = fitDist(d, w) + (w / 2) * Math.cos(EL) * 1.12;
-    const turn = vh > vw && (locked || side < front); // upright screen: turn 90° only when that shows the area larger
+    const turn = vh > vw && side < front; // upright screen: turn 90° only when that shows the area larger
     flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, turn ? side : front), turn ? Math.PI / 2 : 0);
   }
 
@@ -2405,7 +2439,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function focusSpot(x: number, z: number) {
     setRegion(null, 0.9);
     framed = -1;
-    flyTo(new THREE.Vector3(x, 0, z), 90, locked ? defaultView().az : azimuth());
+    flyTo(new THREE.Vector3(x, 0, z), 90, locked ? lockAz() : azimuth());
   }
 
   // a machine outside the isolated area: the isolation follows it to its factory (none = whole plant)

@@ -64,8 +64,10 @@ function Plant() {
   const { data: zoneData } = useZoneModel();
   const mz = useMemo(() => zoneData?.zones ?? [], [zoneData]);
   const mzRef = useRef(mz);
+  const qualityRef = useRef(quality);
   useEffect(() => {
     mzRef.current = mz;
+    qualityRef.current = quality;
   });
 
   /* ---------- pins ---------- */
@@ -136,10 +138,12 @@ function Plant() {
       eng.on("quality", setQLabel),
       eng.on("context", (lost) => lost && toast.show(NAME, "การแสดงผล 3D หยุดชั่วคราว กำลังกู้คืน…", "warn")),
     ];
+    if (qualityRef.current !== "AUTO") eng.setQuality(qualityRef.current); // page came back: the button kept the choice, the engine is new
     return () => {
       off.forEach((f) => f());
       eng.dispose();
       engRef.current = null;
+      setBay(null); // the next engine starts with the whole plant
     };
     // toast.show is stable (useCallback in ToastProvider)
     // eslint-disable-next-line react-hooks/exhaustive-deps
