@@ -31,6 +31,8 @@ type Events = {
   context: (lost: boolean) => void;
   count: (id: string, n: number) => void; // simulated pieces of one press, at stroke time
 };
+/** parts with their own on/off button: dividing walls + doors · columns + tags · rooms, offices, canteen · cranes + their rails */
+export type Part = "walls" | "columns" | "buildings" | "cranes";
 export type Engine = {
   setQuality: (q: Quality) => void;
   focusBay: (id: string | null) => void; // factory id (BAYS) or zone id (ZONES): fly there and show only that area · null = whole plant
@@ -41,8 +43,7 @@ export type Engine = {
   setPlaying: (on: boolean, id?: string) => void; // no id = whole line (near machines) · id = that machine only
   setFilter: (cats: string[]) => void; // [] = all
   setInset: (right: number, bottom: number) => void; // HUD panel covers this many px -> keep the focus point visible
-  setColumns: (on: boolean) => void; // building columns + their name tags
-  setWalls: (on: boolean) => void; // walls / doors / north block of the building shell
+  setShow: (part: Part, on: boolean) => void;
   resetView: (instant?: boolean) => void;
   on: <K extends keyof Events>(ev: K, fn: Events[K]) => () => void;
   dispose: () => void;
@@ -334,14 +335,16 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const shellGlass = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, transparent: true, opacity: 0.35, depthWrite: false }));
   const shellGeos: THREE.BufferGeometry[] = [];
   const shellNode: Record<string, THREE.Mesh[]> = {};
-  let wallsOn = true;
-  let columnsOn = true;
+  const showPart: Record<Part, boolean> = { walls: true, columns: true, buildings: true, cranes: true };
+  const BUILDING_AREAS = new Set(["site_walls", "site_Office", "site_Shared", "site_Canteen"]);
   let tagsNear = false;
   function applyShellVis() {
-    // WALLS chip: outer walls, doors and the north block (F2-F4 rooms with their own small roofs) · roof beams stay on (2k tris)
-    for (const n of ["walls", "doors", "north_block"]) for (const m of shellNode[n] ?? []) m.visible = wallsOn;
-    for (const m of shellNode.column_tags ?? []) m.visible = columnsOn && tagsNear && level() !== "LOW";
-    for (const m of shellNode.columns ?? []) m.visible = columnsOn;
+    // WALLS / BUILDINGS buttons are separate (นนท์ 2026-12-16)
+    for (const n of ["walls", "doors"]) for (const m of shellNode[n] ?? []) m.visible = showPart.walls;
+    for (const m of shellNode.buildings ?? []) m.visible = showPart.buildings;
+    for (const m of shellNode.beams ?? []) m.visible = showPart.cranes; // crane rails
+    for (const m of shellNode.column_tags ?? []) m.visible = showPart.columns && tagsNear && level() !== "LOW";
+    for (const m of shellNode.columns ?? []) m.visible = showPart.columns;
     startNearAreas(); // quality raised from LOW
     applyAreaLod();
   }
@@ -403,7 +406,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   function applyAreaLod() {
     for (const [name, a] of areas) {
-      const on = name !== "site_walls" || wallsOn;
+      const on = name.startsWith("Crane_") ? showPart.cranes : showPart.buildings || !BUILDING_AREAS.has(name);
       const near = a.near.length > 0 && level() !== "LOW" && a.box.distanceToPoint(camera.position) < AREA_NEAR + (a.near[0].visible ? 10 : 0); // +10 = no flip-flop on the edge
       for (const m of a.near) m.visible = on && near;
       for (const m of a.far) m.visible = on && !near;
@@ -2001,13 +2004,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       invalidate();
     },
     resetView,
-    setColumns(on) {
-      columnsOn = on;
-      applyShellVis();
-      invalidate();
-    },
-    setWalls(on) {
-      wallsOn = on;
+    setShow(part, on) {
+      showPart[part] = on;
       applyShellVis();
       invalidate();
     },

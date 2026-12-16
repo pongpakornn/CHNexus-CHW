@@ -90,6 +90,13 @@ const EDGE_ROOMS = [
   { x0: 130.3, x1: 158, south: false, top: 7.3 }, // F6-F7 two-storey rooms (WC, stairs)
 ];
 const OUTER_CUT = new Set(["walls", "doors"]);
+// Rooms / offices inside the plant: their walls + doors leave "walls" / "doors" for the node "buildings" (BUILDINGS button, นนท์ 2026-12-16)
+const BUILDINGS = [
+  { x0: 30.5, x1: 36.85, z0: -60.4, z1: -53.8, top: 5.1 }, // F2 OFFICE
+  { x0: 42.2, x1: 79.1, z0: -60.4, z1: -46.9, top: 7 }, // F3 TPS building (= north_block)
+  { x0: 130.4, x1: 158, z0: -12.3, z1: 0.5, top: 7.3 }, // F6-F7 two-storey rooms
+];
+const inBuilding = (pos, tri) => BUILDINGS.some((r) => tri.every((v) => pos[v * 3] >= r.x0 && pos[v * 3] <= r.x1 && pos[v * 3 + 2] >= r.z0 && pos[v * 3 + 2] <= r.z1 && pos[v * 3 + 1] <= r.top));
 const shellCut = {};
 function floorBox(parts) {
   const b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
@@ -130,10 +137,23 @@ function fixWinding(pos, nor, I) {
   return n;
 }
 // the rest of the site (err > 0): no walls or fences around the plant, no roofs (นนท์ 2026-12-15 / 12-16), the page draws its own ground.
-// Walls of the office building + north block go to one node "site_walls" = the WALLS button
+// Walls of the office building + north block go to one node "site_walls" = the BUILDINGS button
 const SITE_DROP = /fence|lawn_surround|annex_wall/;
 const SITE_ROOF = /roof|carport|deck|canopy_steel|beam_dark|asphalt|highbay|sheet_under|gutter/; // only when the whole part hangs above 2.9 m
 const SITE_WALL = /^web_(wall|light_wall|door_frame|glass)/;
+// only the vertices these triangles use
+function compact({ pos, nor }, idx) {
+  const map = new Map();
+  const I = Uint32Array.from(idx, (v) => map.get(v) ?? (map.set(v, map.size), map.size - 1));
+  const P = new Float32Array(map.size * 3);
+  const N = nor ? new Float32Array(map.size * 3) : null;
+  for (const [o, n] of map)
+    for (let c = 0; c < 3; c++) {
+      P[n * 3 + c] = pos[o * 3 + c];
+      if (N) N[n * 3 + c] = nor[o * 3 + c];
+    }
+  return { pos: P, nor: N, I };
+}
 const stats = { flipped: 0, tris: 0 };
 // per-GLB node drops shared with the engine (see the _note inside)
 const DROP = JSON.parse(fs.readFileSync(path.join(root, "src", "app", "(app)", "model-line", "fixes.json"), "utf8")).dropNodes;
@@ -189,8 +209,21 @@ function bake(src, out, lod, drop = [], err = 0) {
   const raw = [];
   for (const ni of j.scenes[j.scene ?? 0].nodes) walk(ni, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], j.nodes[ni].name ?? "node");
   const edge = lod || err ? null : floorBox(raw.filter((r) => r.g === "floor"));
+  for (const r of edge ? [...raw] : []) {
+    if (r.g === "north_block") r.g = "buildings";
+    if (!OUTER_CUT.has(r.g)) continue;
+    const [inside, rest] = [[], []];
+    for (let k = 0; k < r.I.length; k += 3) (inBuilding(r.pos, [r.I[k], r.I[k + 1], r.I[k + 2]]) ? inside : rest).push(r.I[k], r.I[k + 1], r.I[k + 2]);
+    if (!inside.length) continue;
+    // the outer-wall cut still applies to them (south side of the TPS building is the plant edge)
+    const keep = [];
+    for (let k = 0; k < inside.length; k += 3) if (!onOuterEdge(r.pos, inside.slice(k, k + 3), edge)) keep.push(...inside.slice(k, k + 3));
+    if (keep.length) raw.push({ ...r, g: "buildings", ...compact(r, keep) });
+    r.I = Uint32Array.from(rest);
+  }
   for (const r of raw) {
     let I = r.I;
+    if (!I.length) continue;
     if (edge && OUTER_CUT.has(r.g)) {
       const keep = [];
       for (let k = 0; k < I.length; k += 3) if (!onOuterEdge(r.pos, [I[k], I[k + 1], I[k + 2]], edge)) keep.push(I[k], I[k + 1], I[k + 2]);
