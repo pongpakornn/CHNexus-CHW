@@ -11,6 +11,7 @@ export const DROP = [
   { area: "area_F5_north_store", mat: TOTES, box: [106.7, 121, -12.8, 0.1] }, // STORE-WIP: racks stay, boxes go
   { area: "area_F5_north_store", mat: /^M_F5N_TarpTan$/, box: [106, 121, -13, 0.2] }, // second skin on the blue sheet: the two flickered through each other
   { area: "area_F8_coil_store", mat: /^M_EDL_PipeGreen$/, box: [205, 211.6, -35.6, -23] }, // round pipes -> square steel (below)
+  ...[[3.4, 3.95], [-64, -63.4]].map(([z0, z1]) => ({ area: "site_Site", mat: /^web_road_line$/, box: [-60, 270, z0, z1] })), // thin centre dashes: replaced by the wide ones in roads()
 ];
 /** labels, papers and cards stuck on a part that went */
 const RIDER = /Text|Paper|Sheet|Sticker|Label|Card|Tag|News|Parts|SignWhite/;

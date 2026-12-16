@@ -7913,6 +7913,16 @@
 "cp": false,
 "df": "(getdate())",
 "pk": false
+},
+{
+"i": 13,
+"n": "Name",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
 }
 ],
 "fk": [
@@ -12443,7 +12453,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 6479,
+"rows": 6710,
 "created": "2026-11-14",
 "cols": [
 {
@@ -14830,7 +14840,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 18906,
+"rows": 18909,
 "created": "2026-10-01",
 "cols": [
 {
@@ -16345,7 +16355,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 71563,
+"rows": 71574,
 "created": "2026-10-01",
 "cols": [
 {

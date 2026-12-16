@@ -76,7 +76,7 @@ public static class ZoneModelRules
     private static readonly string[] Sources = { "AREA", "ADD", "REMOVE" };
     private static readonly string[] PointTypes = { "WORK", "IN", "OUT", "STORE", "QC", "FINAL", "OTHER" };
     private static readonly string[] Styles = { "SOLID", "DASH" };
-    private static readonly string[] Palette = { "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#dc2626", "#0891b2", "#db2777", "#65a30d", "#4f46e5", "#ea580c", "#0d9488", "#9333ea" };
+    private static readonly string[] Palette = { "#2563eb", "#c026d3", "#d97706", "#7c3aed", "#dc2626", "#0891b2", "#db2777", "#eab308", "#4f46e5", "#ea580c", "#0ea5e9", "#9333ea" }; // no greens: the plant floor is green
     private static readonly Regex Hex = new("^#[0-9a-f]{6}$", RegexOptions.CultureInvariant);
 
     // the DB has no zone colour: same zone = same colour on every screen

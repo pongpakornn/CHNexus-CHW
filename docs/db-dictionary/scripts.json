@@ -2603,6 +2603,20 @@
   ]
  },
  {
+  "no": 175,
+  "file": "175_Zone_Sub_Areas.sql",
+  "rollback": "175_Zone_Sub_Areas_rollback.sql",
+  "date": "2026-12-17",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "MODEL LINE: SUB ZONE (กรอบย่อยมีชื่อใน ZONE)",
+  "what": "เพิ่มคอลัมน์ Name ใน Master.ZoneAreas ให้วาดกรอบย่อยแล้วตั้งชื่อในพื้นที่ของ ZONE ได้ · ว่าง = พื้นที่ของ ZONE เหมือนเดิม ไม่แตะแถวเดิม",
+  "how": "รันซ้ำได้ (มีคอลัมน์แล้วข้าม) · @Commit = 0 = dry-run, 1 = เพิ่มจริง · rollback ลบกรอบ SUB ZONE ทั้งหมดแล้วเอาคอลัมน์ออก",
+  "tables": [
+   "Master.ZoneAreas"
+  ]
+ },
+ {
   "no": 176,
   "file": "176_Clear_Zones_Kanban.sql",
   "rollback": "176_Clear_Zones_Kanban_rollback.sql",
