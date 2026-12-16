@@ -86,6 +86,16 @@ public class OeeFeedParserTests
     }
 
     [Fact]
+    public void Only_a_box_silent_since_the_fismac_restart_is_blank()
+    {
+        var m = OeeFeedParser.Parse(Snap(Rec("A", "0", "", ""))).Machines[0];
+        Assert.True(OeeFeedParser.Blank(m with { Offline = true, LastUp = null }));
+        Assert.False(OeeFeedParser.Blank(m with { Offline = true, LastUp = new DateTime(2026, 12, 16, 16, 23, 5) }));
+        Assert.False(OeeFeedParser.Blank(m with { Offline = false, LastUp = null }));
+        Assert.False(OeeFeedParser.Blank(null));
+    }
+
+    [Fact]
     public void Line_still_in_last_nights_shift_counts_only_this_shifts_hours()
     {
         var r = Rec("Press 2 Zone B", "0", "Run", "-"); r[4] = "01194012142026"; r[34] = "3410"; r[42] = "20150012132026";
