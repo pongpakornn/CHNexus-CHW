@@ -113,6 +113,7 @@ export function ZoneView() {
       off.forEach((f) => f());
       eng.dispose();
       engRef.current = null;
+      setBay(null); // a new engine (page shown again) starts on the whole plant · the pick flies there again
     };
     // toast.show is stable (useCallback in ToastProvider)
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -29,7 +29,10 @@ export function ModelLineMaster() {
     <div className="mlm-seg is-view" role="tablist" aria-label="VIEW" style={{ ["--n" as string]: view === "MODEL" ? 0 : 1, ["--c" as string]: 2 }}>
       <span aria-hidden />
       {(["MODEL", "TABLE"] as const).map((v) => (
-        <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? "is-on" : ""} onClick={() => go(v)}>
+        <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? "is-on" : ""} onClick={() => {
+            if (v === "TABLE" && view !== "TABLE") setStation((s) => ({ zoneId: null, n: s.n + 1 })); // by its tab: no preset zone
+            go(v);
+          }}>
           {v}
         </button>
       ))}

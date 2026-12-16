@@ -65,6 +65,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
   const zone = zones.find((z) => z.zoneId === zid) ?? null;
   const ready = !!data?.ready;
   const canEdit = ready && !!data?.canEdit;
+  const canAdd = ready && !!(data?.canAdd ?? data?.canEdit); // canAdd: new GET field, older API = canEdit
   const dirty = !!draft && keyOf(draft) !== base.key;
   const owners = useMemo(() => ownersOf(zones, zid ?? -1), [zones, zid]);
   const merged = useMemo(() => (draft ? mergeMachines(draft, owners) : { rows: [], other: [] }), [draft, owners]);
@@ -117,11 +118,12 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
   const leave = async () =>
     !dirty || (await dlg.confirm({ title: "UNSAVED CHANGES", message: `ZONE ${zone?.code ?? ""} มีการแก้ไขที่ยังไม่บันทึก ต้องการทิ้งการแก้ไขใช่หรือไม่`, ok: "DISCARD", danger: true }));
   const pickZone = async (z: ModelZone | null) => {
+    if (busy) return;
     if ((z?.zoneId ?? null) === zid || !(await leave())) return;
     openZone(z);
     setSheet(true);
   };
-  const up = (fn: (d: Draft) => Draft) => setDraft((d) => d && fn(d));
+  const up = (fn: (d: Draft) => Draft) => !busy && setDraft((d) => d && fn(d)); // while SAVE runs nothing changes the draft
   const stationId = group ? Number(group) : null;
 
   /* ---------- what a drag / tap on the model does (the lists call the same functions) ---------- */
@@ -130,7 +132,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
     up((d) => ({ ...d, areas: [...d.areas, { stationId, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }] }));
   };
   const tapMachine = async (id: string) => {
-    if (!canEdit || !draft) return;
+    if (!canEdit || !draft || busy) return;
     const own = owners.get(id);
     const isIn = merged.rows.some((r) => r.modelId === id && r.source !== "REMOVE");
     if (own && !isIn) {
@@ -161,6 +163,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
     up((d) => ({ ...d, flows: d.flows.map((f, k) => (k === flowNo ? { ...f, points: f.points.slice(0, Math.max(0, n)) } : f)) }));
   };
   const onPick = (v: Box & PickHit) => {
+    if (busy) return;
     if (tool?.k === "draw") return addArea(v);
     if (tool?.k === "flow") return addFlowPoint(v);
     if (tool?.k === "pin") {
@@ -171,7 +174,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
     }
     if (step === "MACHINES" && v.machineId) void tapMachine(v.machineId);
   };
-  const pickMode = !zone || !canEdit || !active ? null : tool?.k === "draw" ? "area" : tool || step === "MACHINES" ? "point" : null;
+  const pickMode = !zone || !canEdit || !active || busy ? null : tool?.k === "draw" ? "area" : tool || step === "MACHINES" ? "point" : null;
 
   const zoomTo = (id: string) => {
     setFocused(focused === id ? null : id);
@@ -179,9 +182,9 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
   };
 
   // newest handlers for the engine callbacks (the engine is created once)
-  const latest = useRef({ onPick, pickZone, zones, discard: () => {} });
+  const latest = useRef({ onPick, pickZone, zones, zid, busy, discard: () => {} });
   useEffect(() => {
-    latest.current = { onPick, pickZone, zones, discard: () => zone && load(zone) };
+    latest.current = { onPick, pickZone, zones, zid, busy, discard: () => zone && load(zone) };
   });
 
   /* ---------- engine ---------- */
@@ -201,6 +204,8 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
         if (z) void latest.current.pickZone(z);
       }),
       eng.on("mark", (i) => {
+        if (latest.current.busy) return;
+        setGroup(""); // a point of another GROUP must not stay hidden by the filter
         setStep("POINTS");
         setTool(null);
         setOpenPin(i);
@@ -212,6 +217,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
       off.forEach((f) => f());
       eng.dispose();
       engRef.current = null;
+      setBay(null); // a new engine (page shown again) starts on the whole plant
     };
     // toast.show is stable (useCallback in ToastProvider)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -300,16 +306,19 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
       const body = { revision: base.revision, areas: draft.areas, machines: merged.rows, points: draft.points, flows: draft.flows, moves: draft.moves.filter((m) => ids.has(m) && owners.has(m)) };
       const z = await api<ModelZone>(`/master/zones/${zone.zoneId}/model`, { method: "PUT", body });
       patch(z);
-      const d = draftOf(z);
-      setDraft(d);
-      setBase({ key: keyOf(d), revision: z.revision });
-      setUndo([]);
+      if (latest.current.zid === z.zoneId) {
+        // only when the same zone is still open
+        const d = draftOf(z);
+        setDraft(d);
+        setBase({ key: keyOf(d), revision: z.revision });
+        setUndo([]);
+      }
       toast.show("SAVED", `บันทึก MODEL ของ ZONE ${z.code} แล้ว`, "ok");
       void reload(); // a moved machine also changed the other zone
     } catch (e) {
       const msg = (e as Error).message;
       if (!(e instanceof ApiError) || e.status !== 409) toast.show("ERROR", msg, "error");
-      else if (await dlg.confirm({ title: "DATA CHANGED", message: `${msg} · RELOAD = ทิ้งการแก้ไขและใช้ข้อมูลล่าสุด · CANCEL = เก็บการแก้ไขไว้ก่อน (ยังไม่บันทึก)`, ok: "RELOAD", danger: true })) await reloadZone();
+      else if (await dlg.confirm({ title: "DATA CHANGED", message: `${msg} · RELOAD = ทิ้งการแก้ไขและใช้ข้อมูลล่าสุด · CANCEL = เก็บการแก้ไขไว้ก่อน แต่ต้อง RELOAD ก่อนจึงจะบันทึกอีกครั้งได้`, ok: "RELOAD", danger: true })) await reloadZone();
       else void reload();
     } finally {
       setBusy(false);
@@ -332,7 +341,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
     <>
       <div className="flex items-center gap-2 p-3 pb-2">
         <SearchBox value={q} onChange={setQ} placeholder="ค้นหา ZONE / GROUP" className="min-w-0 flex-1" />
-        {canEdit && (
+        {canAdd && (
           <button type="button" className="btn h-10 shrink-0 bg-accent !px-3" onClick={() => setForm("add")}>
             ＋ ADD ZONE
           </button>
@@ -504,6 +513,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
           pickFlow={pickFlow}
           addFlowPoint={addFlowPoint}
           undoLast={undoLast}
+          clearUndo={() => setUndo([])}
           square={square}
           setSquare={setSquare}
           replay={replay}
@@ -592,7 +602,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
       </div>
 
       {/* PANEL: side panel (desktop / tablet) · bottom sheet (phone) */}
-      <aside className={cx("mlm-panel", phone ? "is-sheet" : tablet ? "w-[320px]" : "w-[380px]", (!phone || sheetOn) && "is-open")} aria-label="MODEL LINE" inert={phone && !sheetOn}>
+      <aside className={cx("mlm-panel", phone ? "is-sheet" : tablet ? "w-[320px]" : "w-[380px]", (!phone || sheetOn) && "is-open")} aria-label="MODEL LINE" inert={(phone && !sheetOn) || busy}>
         {phone && (
           <button type="button" className="mlm-grab" onClick={() => setSheet(false)} aria-label="ย่อรายการ">
             <i />

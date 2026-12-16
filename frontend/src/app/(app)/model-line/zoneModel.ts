@@ -19,7 +19,7 @@ export type ModelZone = {
   revision: number; updatedBy: string | null; updatedDate: string | null;
   stations: Station[]; areas: Area[]; machines: ZoneMachine[]; points: UsePoint[]; flows: Flow[];
 };
-export type ZoneModelRes = { ready: boolean; canEdit: boolean; zones: ModelZone[] };
+export type ZoneModelRes = { ready: boolean; canEdit: boolean; canAdd?: boolean; zones: ModelZone[] };
 /** what setZones / setFlows / setMarks of the engine take */
 export type EngineZone = { id: string; name: string; color: string; boxes: Box[]; machineIds: string[] };
 export type EngineFlow = { points: XZ[]; style: LineStyle; color: string };

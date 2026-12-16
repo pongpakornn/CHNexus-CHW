@@ -13,6 +13,7 @@ import { FlowDiagram, type FlowColumn } from "@/components/flow/FlowDiagram";
 import { api } from "@/lib/api";
 import { stamp } from "@/lib/format";
 import { useLive } from "@/lib/live";
+import { useZoneModel } from "../../model-line/useZoneModel";
 import { useDebounced } from "@/lib/useDebounced";
 import { ZoneFields } from "./ZoneForm";
 import "./zones.css";
@@ -78,6 +79,7 @@ function zoneColumns(z: Zone, stations: Station[], stores: Store[], fg: Fg, zone
 export function ZonePage({ actions, stationFor = null }: { actions?: React.ReactNode; stationFor?: number | null }) {
   const toast = useToast();
   const dlg = useDialogs();
+  const model = useZoneModel();
   const [data, setData] = useState<Data | null>(null);
   const [kind, setKind] = useState<Kind>(stationFor ? "WORKSTATION" : "ZONE");
   const [mode, setMode] = useState<"add" | "edit" | "view">("add");
@@ -224,7 +226,9 @@ export function ZonePage({ actions, stationFor = null }: { actions?: React.React
   }
 
   async function remove(k: Kind, id: number, label: string) {
-    if (!(await dlg.confirm({ title: `DELETE ${k}`, message: `ลบ ${k} "${label}" ?`, ok: "DELETE", danger: true }))) return;
+    const m = k === "ZONE" ? model.data?.zones.find((z) => z.zoneId === id) : undefined; // a drawn model goes with the zone
+    const drawn = m && m.areas.length + m.machines.length + m.points.length + m.flows.length > 0 ? ` · MODEL ที่วาดไว้จะถูกลบด้วย (${m.areas.length} พื้นที่ · ${m.machines.length} เครื่อง · ${m.points.length} จุดใช้งาน · ${m.flows.length} FLOW) และกู้คืนไม่ได้` : "";
+    if (!(await dlg.confirm({ title: `DELETE ${k}`, message: `ลบ ${k} "${label}" ?${drawn}`, ok: "DELETE", danger: true }))) return;
     try {
       const res = await api<{ message: string }>(`/master/${PATH[k]}/${id}`, { method: "DELETE" });
       toast.show("DELETED", res.message, "ok");

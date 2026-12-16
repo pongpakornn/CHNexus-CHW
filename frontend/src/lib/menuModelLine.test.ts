@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CIMS_MENU, MFG_MENU, ROOT_MENU, findItem, startPage, stationOnly } from "./menu";
+import { CIMS_MENU, MFG_MENU, ROOT_MENU, findItem, menuOf, systemOf, startPage, stationOnly } from "./menu";
 
 describe("MD LINE - System / ZONE VIEW menu items", () => {
   it("sits right after Systems in every menu that has Systems", () => {
@@ -17,5 +17,13 @@ describe("MD LINE - System / ZONE VIEW menu items", () => {
     expect(startPage({ mfgWorkstation: true })).toBe("/mfg/kanban/workstation");
     expect(startPage({ oee: true })).toBe("/systems");
     expect(startPage({})).toBeNull();
+  });
+  it("ZONE VIEW is reachable: /model-line* has its own menu, the other model-line pages keep theirs", () => {
+    expect(systemOf("/model-line")).toBe("model-line");
+    expect(systemOf("/model-line/zones")).toBe("model-line");
+    expect(menuOf("model-line").map((i) => i.href)).toEqual(["/systems", "/systems/model-line", "/model-line", "/model-line/zones"]);
+    expect(systemOf("/master/model-line")).toBeNull();
+    expect(systemOf("/oee/model-line")).toBe("oee");
+    expect(systemOf("/systems/model-line")).toBe("root");
   });
 });

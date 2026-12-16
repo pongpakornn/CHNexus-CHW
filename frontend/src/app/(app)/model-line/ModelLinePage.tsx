@@ -66,6 +66,10 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const [q, setQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [quality, setQuality] = useState<Quality>("AUTO");
+  const qualityRef = useRef(quality);
+  useEffect(() => {
+    qualityRef.current = quality;
+  });
   const [qLabel, setQLabel] = useState("AUTO");
   const [prog, setProg] = useState<Progress>({ loaded: 0, total: new Set(MACHINES.map((m) => m.file)).size, busy: true, failed: 0 });
   const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: true });
@@ -85,6 +89,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
       return () => clearTimeout(t);
     }
     engRef.current = eng;
+    eng.setQuality(qualityRef.current); // a new engine starts on AUTO
     if (live) {
       eng.setSim(sim);
       eng.on("count", pushSim); // before setLive: the first simulated counts come with it
@@ -135,6 +140,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
       off.forEach((f) => f());
       eng.dispose();
       engRef.current = null;
+      setBay(null); // a new engine starts on the whole plant
     };
     // toast.show is stable (useCallback in ToastProvider)
     // eslint-disable-next-line react-hooks/exhaustive-deps

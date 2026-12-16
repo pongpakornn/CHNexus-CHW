@@ -20,7 +20,7 @@ type StepProps = {
   tool: Tool | null; setTool: (t: Tool | null) => void;
   addArea: (b: Box) => void; addPoint: (p: { x: number; z: number }) => void; tapMachine: (id: string) => void; zoomTo: (id: string) => void; focused: string | null;
   openPin: number | null; setOpenPin: (i: number | null) => void;
-  flowNo: number; pickFlow: (i: number) => void; addFlowPoint: (p: PickHit) => void; undoLast: () => void; square: boolean; setSquare: (v: boolean) => void; replay: () => void;
+  flowNo: number; pickFlow: (i: number) => void; addFlowPoint: (p: PickHit) => void; undoLast: () => void; clearUndo: () => void; square: boolean; setSquare: (v: boolean) => void; replay: () => void;
 };
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
@@ -275,7 +275,7 @@ function PointStep({ zone, draft, up, canEdit, group, tool, setTool, addPoint, o
 /* ---------- FLOW ---------- */
 const stopName = (p: Flow["points"][number]) => (p.modelId ? nameOf(p.modelId) : p.label) ?? null;
 
-function FlowStep({ draft, rows, up, canEdit, tool, setTool, flowNo, pickFlow, addFlowPoint, undoLast, square, setSquare, replay }: StepProps) {
+function FlowStep({ draft, rows, up, canEdit, tool, setTool, flowNo, pickFlow, addFlowPoint, undoLast, clearUndo, square, setSquare, replay }: StepProps) {
   const toast = useToast();
   const set = (i: number, p: Partial<Flow>) => up((d) => ({ ...d, flows: d.flows.map((f, k) => (k === i ? { ...f, ...p } : f)) }));
   const drawing = tool?.k === "flow";
@@ -386,7 +386,10 @@ function FlowStep({ draft, rows, up, canEdit, tool, setTool, flowNo, pickFlow, a
                         <li key={k} className={n ? "" : "is-turn"}>
                           <span className="min-w-0 flex-1 truncate">{n ?? `ทางเดิน ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`}</span>
                           {p.modelId && !PLACES.has(p.modelId) && <em>ไม่มีในโมเดลแล้ว</em>}
-                          {canEdit && <DelBtn label={`เอาจุดที่ ${k + 1} ออก`} onClick={() => set(i, { points: f.points.filter((_, j) => j !== k) })} />}
+                          {canEdit && <DelBtn label={`เอาจุดที่ ${k + 1} ออก`} onClick={() => {
+                            clearUndo(); // the saved lengths no longer match
+                            set(i, { points: f.points.filter((_, j) => j !== k) });
+                          }} />}
                         </li>
                       );
                     })}
