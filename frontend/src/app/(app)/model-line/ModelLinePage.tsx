@@ -50,7 +50,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const failToast = useRef(false);
   const liveRef = useRef<[LiveItem[], boolean]>([[], false]); // last live data: a new engine starts from it
   // zones of the MODEL LINE master: drawn ones replace the zones.ts areas they cover, none drawn = zones.ts exactly as before
-  const { data: zoneData } = useZoneModel();
+  // OEE (live) does not follow the master (นนท์ 2026-12-16): it keeps the zones.ts areas
+  const { data: zoneData } = useZoneModel(!live);
   const mz = useMemo(() => zoneData?.zones ?? [], [zoneData]);
   const mzRef = useRef(mz);
   useEffect(() => {
@@ -89,7 +90,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
       return () => clearTimeout(t);
     }
     engRef.current = eng;
-    eng.setQuality(qualityRef.current); // a new engine starts on AUTO
+    if (qualityRef.current !== "AUTO") eng.setQuality(qualityRef.current); // a new engine starts on AUTO
     if (live) {
       eng.setSim(sim);
       eng.on("count", pushSim); // before setLive: the first simulated counts come with it
