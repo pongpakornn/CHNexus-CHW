@@ -2568,7 +2568,7 @@
 {
 "s": "EDP",
 "n": "PlanTimeFixLogs",
-"rows": 973,
+"rows": 977,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2739,7 +2739,7 @@
 {
 "s": "EDP",
 "n": "ShiftOperators",
-"rows": 53,
+"rows": 54,
 "created": "2026-11-17",
 "cols": [
 {
@@ -5510,7 +5510,7 @@
 {
 "s": "MCS",
 "n": "ErpPoLines",
-"rows": 1972,
+"rows": 2007,
 "created": "2026-12-15",
 "cols": [
 {
@@ -6920,6 +6920,172 @@
 },
 {
 "s": "Master",
+"n": "ModelItems",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "ItemID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ModelID",
+"t": "nvarchar(80)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "FileName",
+"t": "nvarchar(120)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ItemName",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "X",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Z",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "RotY",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 8,
+"n": "IsHidden",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 9,
+"n": "Revision",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((1))",
+"pk": false
+},
+{
+"i": 10,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 12,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [
+{
+"n": "UX_ModelItems_ModelID",
+"u": true,
+"cols": "ModelID",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_ModelItems_ModelID",
+"d": "(len([ModelID])>=(1) AND len([ModelID])<=(80))"
+},
+{
+"n": "CK_ModelItems_Name",
+"d": "([FileName] IS NULL OR len([ItemName])>(0))"
+},
+{
+"n": "CK_ModelItems_Hidden",
+"d": "([IsHidden]=(0) OR [FileName] IS NULL)"
+},
+{
+"n": "CK_ModelItems_Pos",
+"d": "([X]>=(-200) AND [X]<=(500) AND ([Z]>=(-200) AND [Z]<=(500)) AND [RotY]>=(0) AND [RotY]<(360))"
+}
+],
+"trg": []
+},
+{
+"s": "Master",
 "n": "Molds",
 "rows": 0,
 "created": "2026-11-24",
@@ -7312,7 +7478,7 @@
 {
 "s": "Master",
 "n": "SystemPins",
-"rows": 1,
+"rows": 12,
 "created": "2026-12-16",
 "cols": [
 {
@@ -9442,7 +9608,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 1940,
+"rows": 2300,
 "created": "2026-10-24",
 "cols": [
 {
@@ -12092,7 +12258,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 1011,
+"rows": 1022,
 "created": "2026-11-05",
 "cols": [
 {
@@ -12277,7 +12443,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 6468,
+"rows": 6479,
 "created": "2026-11-14",
 "cols": [
 {
@@ -14664,7 +14830,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 18617,
+"rows": 18888,
 "created": "2026-10-01",
 "cols": [
 {
@@ -16179,7 +16345,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 70884,
+"rows": 71422,
 "created": "2026-10-01",
 "cols": [
 {
