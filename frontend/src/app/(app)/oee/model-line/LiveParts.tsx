@@ -4,8 +4,9 @@ import Link from "next/link";
 import { memo, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { hhmm, hms, nf, pct1, reasonLabel, STATE_TH, type Machine } from "@/lib/oee";
 import { Since } from "../_kit/clock";
+import { PartImg } from "../_kit/PartImg";
 import { Count, FlashNum, MiniHourly, toneColor, useFlash } from "../_kit/charts";
-import { Num, ReasonBadges, Ring, StateChip, useLiveData, useServerNow } from "../_kit/ui";
+import { Num, ReasonBadges, Ring, StateChip, UpdatedAt, useLiveData, useServerNow } from "../_kit/ui";
 import { isAuto, isOffline, isPress, liveColor, liveItems, modelIdOf, oeeInk, pcsOf } from "./oeeMap";
 import type { LiveItem } from "@/app/(app)/model-line/engine";
 
@@ -63,10 +64,11 @@ const OeeText = ({ m }: { m: Machine }) => {
 type RowP = { m: Machine; stale: boolean; sim: boolean; i: number; onPick: (id: string) => void };
 const Row = memo(function Row({ m, stale, sim, i, onPick }: RowP) {
   const id = modelIdOf(m);
-  const why = isOffline(m) ? "DISCONNECT" : m.state === "RUN" ? (m.job ? m.job.order : STATE_TH.RUN) : reasonLabel(m);
+  const why = m.state === "RUN" ? (m.job ? m.job.order : STATE_TH.RUN) : reasonLabel(m); // offline -> "DISCONNECT" (reasonBadges)
   const body = (
     <>
       <Dot m={m} stale={stale} />
+      <PartImg url={m.job?.imageUrl} name={m.job?.partName || m.job?.partNo} size={36} className="!rounded-lg" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-extrabold text-ink">{m.name}</span>
         <span className="block truncate text-[11px] font-semibold text-ink-soft">{why}</span>
@@ -162,13 +164,13 @@ const InfoBody = memo(function InfoBody({ m, id, stale, sim, now }: { m: Machine
       <R i={0} className="grid gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <StateChip state={m.state} stale={stale} />
-          {isOffline(m) && <span className="rounded-full bg-[#ff0310] px-2 py-0.5 text-[10px] font-extrabold text-white">DISCONNECT</span>}
           <ReasonBadges m={m} />
         </div>
         <div className="flex items-baseline gap-2">
           <b className="text-2xl font-extrabold leading-tight" style={{ color: m.state === "STOP" ? "var(--danger)" : "var(--ink)" }}><Since since={m.since} /></b>
-          <span className="min-w-0 truncate text-[11px] font-semibold text-ink-soft">{m.name}</span>
+          <span className="min-w-0 truncate text-[11px] font-semibold text-ink-soft">{isOffline(m) ? "ขาดการเชื่อมต่อ · " : ""}{m.name}</span>
         </div>
+        <UpdatedAt upAt={m.upAt} />
       </R>
       <R i={1} className="grid grid-cols-4 gap-1">
         <RingOr v={s.oee} label="OEE" />
@@ -176,9 +178,12 @@ const InfoBody = memo(function InfoBody({ m, id, stale, sim, now }: { m: Machine
         <RingOr v={s.p} label="P" />
         <RingOr v={s.q} label="Q" />
       </R>
-      <R i={2} className="min-w-0 text-xs font-semibold text-ink-soft">
-        <p className="truncate">{j ? <><b className="font-extrabold text-ink">W/O</b> {j.order}</> : "ไม่มีงาน"}</p>
-        {j && <p className="truncate">{j.partNo}{j.partName ? ` · ${j.partName}` : ""}</p>}
+      <R i={2} className="flex min-w-0 items-center gap-3 text-xs font-semibold text-ink-soft">
+        <PartImg url={j?.imageUrl} name={j?.partName || j?.partNo} size={96} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate">{j ? <><b className="font-extrabold text-ink">W/O</b> {j.order}</> : "ไม่มีงาน"}</p>
+          {j && <p className="truncate">{j.partNo}{j.partName ? ` · ${j.partName}` : ""}</p>}
+        </div>
       </R>
       <R i={3} className="grid grid-cols-3 gap-x-2 gap-y-2.5 rounded-xl bg-surface-2/70 px-2 py-2.5">
         <Num k="TARGET"><OrDash v={j?.target} /></Num>

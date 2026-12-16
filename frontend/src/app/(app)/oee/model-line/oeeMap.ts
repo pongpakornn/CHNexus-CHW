@@ -1,7 +1,9 @@
 // OEE machine -> 3D machine (model-line/catalog.ts). Pure functions, test: oeeMap.test.ts
 import { MACHINES } from "@/app/(app)/model-line/catalog";
 import type { LiveItem } from "@/app/(app)/model-line/engine";
-import { lampOf, pct1, stateColor, stopOf, type Machine } from "@/lib/oee";
+import { isOffline, lampOf, pct1, stateColor, stopOf, type Machine } from "@/lib/oee";
+
+export { isOffline };
 
 /** EDIT BY HAND: OEE machine key -> model id ("PM-200-19"); wins over the name rule. Add the Zone / Pipe / NBT machines here once confirmed. */
 export const MANUAL: Record<string, string> = {};
@@ -24,7 +26,6 @@ export function modelIdOf(m: { key: string; name: string }): string | null {
   return IDS.has(id) ? id : null;
 }
 
-export const isOffline = (m: Machine) => !!(m.offline || m.fis?.offline);
 /** stop reason colour first, else the state colour · offline = grey */
 export const liveColor = (m: Machine) => (isOffline(m) ? "#94a3b8" : m.state !== "RUN" && m.reason ? stopOf(m.reason.code).color : stateColor(m));
 export const oeeInk = (v: number | null | undefined) => (v == null ? "#5f5b66" : lampOf(v).ink);

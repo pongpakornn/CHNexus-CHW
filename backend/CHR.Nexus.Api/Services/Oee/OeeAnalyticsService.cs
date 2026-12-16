@@ -439,9 +439,9 @@ public sealed partial class OeeAnalyticsService
             && ((now - ls.E).TotalMinutes <= 60 || (now - mv.At).TotalMinutes <= 65);
         string state = moved ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 ? "IDLE" : stopEnded ? "RUN" : "STOP";
         // FiSMaC live feed (:7008, current shift only): the REAL current state / reason / since replace the guess above
-        var fm = now >= w.From && now < w.To ? FeedOf(m) : null;
+        var fm = now >= w.From && now < w.To ? FeedOf(m, w.From, now) : null;
         if (fm != null)
-            state = fm.Offline ? (acc.Planned == 0 && acc.Pcs == 0 ? "IDLE" : "STOP") : fm.Code == 0 ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 && fm.ShiftActual == 0 && OeeMath.IsExcluded(fm.Code) ? "IDLE" : "STOP";
+            state = fm.Offline ? (acc.Planned == 0 && acc.Pcs == 0 && fm.ShiftActual == 0 ? "IDLE" : "STOP") : fm.Code == 0 ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 && fm.ShiftActual == 0 && OeeMath.IsExcluded(fm.Code) ? "IDLE" : "STOP";
 
         // live seconds: the open state counts up to now (state is decided above from completed rows only, so IDLE stays IDLE)
         var rows = w.States.GetValueOrDefault(m.Key) ?? new();
@@ -459,9 +459,10 @@ public sealed partial class OeeAnalyticsService
             // FiSMaC counts the shift live: pieces not yet in MySQL (the running hour) join at the job's CT, P runs up to now
             long extra = fm.ShiftActual - acc.Pcs;
             if (extra > 0) { acc.Pcs += extra; if (fm.PlanCt is { } fct) acc.Ideal += extra * fct; else acc.PcsNoCt += extra; }
-            pcsAt = now;
+            pcsAt = fm.Offline ? fm.LastUp : now;
         }
         long? perfRun = now < w.To ? OeeMath.RunUntil(rows.Select(r => (r.S, r.E, r.Code)), w.From, pcsAt) : null;
+        bool oldShift = OeeFeedParser.OldShift(fm, w.From);   // FiSMaC still totals this line from last night (see ForShift): our own rows tell this shift's stops
         var cur = dim.Current.GetValueOrDefault(m.Key);
         string order = !string.IsNullOrEmpty(fm?.Job) ? fm.Job : !string.IsNullOrEmpty(ls?.Job) ? ls.Job : cur?.Job.Order;
         var info = cur != null && string.Equals(cur.Job.Order, order, StringComparison.OrdinalIgnoreCase) ? cur.Job : string.IsNullOrEmpty(order) ? null : dim.Jobs.GetValueOrDefault(order);
@@ -483,12 +484,12 @@ public sealed partial class OeeAnalyticsService
         {
             order, partNo = fm.PartNo ?? info?.PartNo, partName = fm.PartName ?? info?.PartName, ct = fm.PlanCt ?? CtOf(dim, order, m.Key),
             target = fm.Target > 0 ? fm.Target : info?.Target > 0 ? info.Target : null, actual = (int?)fm.JobActual, start = Iso(fm.JobStart ?? info?.Start),
-            counted = (long?)null, countedFrom = (string)null
+            counted = (long?)null, countedFrom = (string)null, imageUrl = ProductImageLive(order, fm.PartNo ?? info?.PartNo)
         } : new
         {
             order, partNo = info?.PartNo, partName = info?.PartName, ct = CtOf(dim, order, m.Key),
             target = info?.Target > 0 ? info.Target : null, actual = info?.Actual, start = Iso(info?.Start),
-            counted = ourPcs, countedFrom = Iso(ourFirst)   // only when FiSMaC's figure is missing: pieces we counted for this W/O since countedFrom
+            counted = ourPcs, countedFrom = Iso(ourFirst), imageUrl = ProductImageLive(order, info?.PartNo)   // only when FiSMaC's figure is missing: pieces we counted for this W/O since countedFrom
         };
         string op = fm != null ? fm.Operator : cur?.Op ?? rows.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.U))?.U?.Trim();
         var k = Kpi(acc, perfRun);
@@ -496,13 +497,14 @@ public sealed partial class OeeAnalyticsService
         return (new
         {
             key = m.Key, name = m.Name, group = m.Group, state,
-            lastCode = ls?.Code, lastName = stop.Name, lastColor = stop.Color, since = Iso(fm != null ? fm.Since ?? ls?.E : ls?.E),
-            offline = FeedAny(m)?.Offline == true,   // FiSMaC "Disconnect" (box not connected / silent)
+            lastCode = ls?.Code, lastName = stop.Name, lastColor = stop.Color, since = Iso(fm != null ? (fm.Offline ? fm.LastUp : fm.Since) ?? ls?.E : ls?.E),   // offline = last contact
+            offline = FeedAny(m)?.Offline == true,   // FiSMaC "Disconnect" (box silent > 2 min)
+            upAt = Iso(FeedAny(m)?.LastUp),          // last answer of the box (FiSMaC asks every box about every 20-25 s: the floor of "real time")
             src = fm != null ? "FISMAC" : "MYSQL",   // FISMAC = state / since / reason are FiSMaC's live values (since = current state start)
             fis = fm == null ? null : new
             {
                 code = fm.Code, mainStop = fm.MainStop, subStop = fm.SubStop, technician = fm.Technician, repairStart = Iso(fm.Technician != null ? fm.RepairStart : null),
-                totalStopSec = fm.TotalStopSec, stopCount = fm.StopCount, todayPlan = fm.TodayPlan, realtimePlan = fm.RealtimePlan, planCount = fm.PlanCount,
+                totalStopSec = oldShift ? acc.Loss : fm.TotalStopSec, stopCount = oldShift ? rows.Count(r => r.Code != 0 && !OeeMath.IsExcluded(r.Code)) : fm.StopCount, todayPlan = fm.TodayPlan, realtimePlan = fm.RealtimePlan, planCount = fm.PlanCount,
                 shiftActual = fm.ShiftActual, cavity = fm.Cavity, jobActual = fm.JobActual, target = fm.Target, offline = fm.Offline
             },
             reason = why is { } wc ? Stop(dim, wc) : null,   // WHY it is not producing (null while RUN)
@@ -543,14 +545,14 @@ public sealed partial class OeeAnalyticsService
     // live feed record of a machine (by FiSMaC name), null = feed off / stale / machine not in it
     private static FeedMachine FeedAny(Mach m) =>
         OeeLiveFeed.Fresh() is { } f ? f.Machines.FirstOrDefault(x => string.Equals(x.Name, m.Name?.Trim(), StringComparison.OrdinalIgnoreCase)) : null;
-    private static FeedMachine FeedOf(Mach m) =>
-        OeeLiveFeed.Fresh() is { } f ? f.Machines.FirstOrDefault(x => x.Enabled && string.Equals(x.Name, m.Name?.Trim(), StringComparison.OrdinalIgnoreCase)) : null;   // disabled box = no live data
+    // record with data for the shift that starts at `from` (null = feed off). A cut-off box keeps its last counts - never a guess from MySQL
+    private static FeedMachine FeedOf(Mach m, DateTime from, DateTime now) => FeedAny(m) is { } x ? OeeFeedParser.ForShift(x, from, now) : null;
 
     // running state from the feed: from its real start (never before the last MySQL row nor the shift start) to now
     private static St FeedOpen(Mach m, FeedMachine fm, string state, DateTime? lastEnd, Win w, DateTime now)
     {
         if (state == "IDLE") return null;
-        var s = fm.Since ?? lastEnd ?? w.From;
+        var s = (fm.Offline ? fm.LastUp : fm.Since) ?? lastEnd ?? w.From;
         if (lastEnd > s) s = lastEnd.Value;
         if (s < w.From) s = w.From;
         return now > s ? new St { Ip = m.Ip, Id = m.Id, S = s, E = now, Code = fm.Code, Job = fm.Job ?? "" } : null;
@@ -624,7 +626,7 @@ public sealed partial class OeeAnalyticsService
             .ToList();
         return new Snap(new
         {
-            now = Iso(now), syncAt = Iso(syncAt), lagSec = lag,
+            now = Iso(now), syncAt = Iso(syncAt), lagSec = lag, feedSec = OeeLiveFeed.LagSec,
             shift = new { date = Day(d), shift = sh, from = Iso(from), to = Iso(to) },
             groups = Groups.Select(g => new { id = g.Key, name = g.Value }),
             reasons = Reasons(dim, items.Select(x => x.Why)),
@@ -685,7 +687,7 @@ public sealed partial class OeeAnalyticsService
                 var li = LiveItem(m, dim, w, LastStates(c), nowDb.Value, false, false);
                 live = li.Item; perfRun = li.PerfRun;
                 if (li.Open != null) { rows = rows.Append(li.Open).ToList(); AddOpen(acc, li.Open); }   // acc is a fresh Sum, rows a copy
-                fm = FeedOf(m);
+                fm = FeedOf(m, from, nowDb.Value);
                 // same live pieces as LiveItem: FiSMaC's shift count includes the running hour that MySQL has not got yet
                 if (fm != null && fm.ShiftActual - acc.Pcs is > 0 and var extra) { acc.Pcs += extra; if (fm.PlanCt is { } fct) acc.Ideal += extra * fct; else acc.PcsNoCt += extra; }
             }
