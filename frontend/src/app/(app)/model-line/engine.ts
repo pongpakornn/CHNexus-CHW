@@ -338,11 +338,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const showPart: Record<Part, boolean> = { walls: true, columns: true, buildings: true, cranes: true };
   const BUILDING_AREAS = new Set(["site_walls", "site_Office", "site_Shared", "site_Canteen"]);
   let tagsNear = false;
+  // a live machine in focus: the crane above it must not cover the stroke (back as soon as the focus is gone)
+  const cranesOn = () => showPart.cranes && !(liveOn && sel >= 0);
   function applyShellVis() {
     // WALLS / BUILDINGS buttons are separate (นนท์ 2026-12-16)
     for (const n of ["walls", "doors"]) for (const m of shellNode[n] ?? []) m.visible = showPart.walls;
     for (const m of shellNode.buildings ?? []) m.visible = showPart.buildings;
-    for (const m of shellNode.beams ?? []) m.visible = showPart.cranes; // crane rails
+    for (const m of shellNode.beams ?? []) m.visible = cranesOn(); // crane rails
     for (const m of shellNode.column_tags ?? []) m.visible = showPart.columns && tagsNear && level() !== "LOW";
     for (const m of shellNode.columns ?? []) m.visible = showPart.columns;
     startNearAreas(); // quality raised from LOW
@@ -406,7 +408,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   function applyAreaLod() {
     for (const [name, a] of areas) {
-      const on = name.startsWith("Crane_") ? showPart.cranes : showPart.buildings || !BUILDING_AREAS.has(name);
+      const on = name.startsWith("Crane_") ? cranesOn() : showPart.buildings || !BUILDING_AREAS.has(name);
       const near = a.near.length > 0 && level() !== "LOW" && a.box.distanceToPoint(camera.position) < AREA_NEAR + (a.near[0].visible ? 10 : 0); // +10 = no flip-flop on the edge
       for (const m of a.near) m.visible = on && near;
       for (const m of a.far) m.visible = on && !near;
@@ -1026,7 +1028,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   /* ---------- live data (OEE page): beacon, floor pad and badge per machine ---------- */
   type Press = {
     cyc: Cycle;
-    hits: number; // last counted hit (simulator)
+    hits: number; // last hit of the slide already handled
     count: number | null; // pieces now · disp = number on the badge while it tweens up (from, at)
     disp: number | null;
     from: number;
@@ -1042,7 +1044,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     two: boolean; // badge shows its count line
   };
   // it null = no data any more · seen = real model on screen at the last frame · resize = measure the badge again
-  type Rec = { i: number; slot: number; it: LiveItem | null; lb: Label; dot: HTMLElement; val: HTMLElement; press: Press | null; seen: boolean; resize: boolean };
+  type Rec = { i: number; slot: number; it: LiveItem | null; lb: Label; dot: HTMLElement; ping: HTMLElement; val: HTMLElement; press: Press | null; seen: boolean; resize: boolean };
   const recs = new Map<number, Rec>();
   let liveOn = false;
   let liveStale = false;
@@ -1090,7 +1092,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const row = document.createElement("div");
     row.style.cssText = "display:flex;align-items:center;gap:5px;pointer-events:none";
     const dot = document.createElement("i");
-    dot.style.cssText = "width:9px;height:9px;border-radius:999px;box-shadow:0 0 0 1px rgba(26,28,30,.18);pointer-events:none";
+    dot.style.cssText = "position:relative;width:9px;height:9px;border-radius:999px;box-shadow:0 0 0 1px rgba(26,28,30,.18);pointer-events:none";
+    // RUN = a ring leaves the dot: readable from the whole-plant view, where the machines are too small to see move (compositor only)
+    const ping = document.createElement("i");
+    ping.style.cssText = "display:none;position:absolute;inset:0;border-radius:999px;background:inherit;pointer-events:none";
+    if (!reduce) ping.animate([{ transform: "scale(1)", opacity: 0.7 }, { transform: "scale(2.1)", opacity: 0 }], { duration: 1400, easing: "ease-out", iterations: Infinity });
+    dot.append(ping);
     const code = document.createElement("span");
     code.textContent = MACHINES[i].id;
     code.style.pointerEvents = "none";
@@ -1098,7 +1105,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     val.style.cssText = "position:relative;font-weight:800;font-variant-numeric:tabular-nums;pointer-events:none";
     row.append(dot, code, val);
     lb.el.append(row);
-    const r: Rec = { i, slot: recs.size, it: null, lb, dot, val, press: MACHINES[i].cat === "PRESS" ? addPress(i, lb.el, row) : null, seen: false, resize: true };
+    const r: Rec = { i, slot: recs.size, it: null, lb, dot, ping, val, press: MACHINES[i].cat === "PRESS" ? addPress(i, lb.el, row) : null, seen: false, resize: true };
     recs.set(i, r);
     pads.count = recs.size;
     for (const m of [bins, fills]) if (m) m.count = recs.size;
@@ -1110,6 +1117,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function paintBadge(r: Rec, it: LiveItem, old: LiveItem | null) {
     const set = (el: HTMLElement, k: "background" | "color", v: string) => el.style[k] !== v && (el.style[k] = v);
     set(r.dot, "background", liveColor(r));
+    r.ping.style.display = it.state === "RUN" && !liveStale ? "" : "none";
     set(r.val, "color", liveStale ? "#5f5b66" : it.ink);
     set(r.lb.el, "background", liveStale ? "#e5e7eb" : "#fff");
     if (old?.text === it.text) return false;
@@ -1243,19 +1251,19 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function pressData(r: Rec, p: Press, it: LiveItem, o: LiveItem | null) {
     const c = cycleOf(it.ct, it.cav, p.cyc.off);
     const newCycle = c.period !== p.cyc.period || c.cav !== p.cyc.cav;
-    if (newCycle) p.cyc = c;
+    if (newCycle) {
+      p.cyc = c;
+      p.hits = hitsAt(c, performance.now() / 1000);
+    }
     if (simOn) {
       // real figures keep coming but never touch the simulated count; only another W/O starts it again
       if (!o || o.job !== it.job) startSim(r, p);
-      else {
-        if (newCycle) p.hits = hitsAt(p.cyc, performance.now() / 1000);
-        paintCount(r, p);
-      }
+      else paintCount(r, p);
       return;
     }
-    const up = o && o.job === it.job && it.count !== null && o.count !== null ? it.count - o.count : 0;
+    const up = !liveStale && o && o.job === it.job && it.count !== null && o.count !== null ? it.count - o.count : 0;
     setCount(r, p, it.count, up > 0);
-    if (up > 0 && it.fis && r.seen) output(r, Math.min(up, 6), 130, up);
+    if (up > 0 && it.fis && r.seen) output(r, 0, 0, up); // the pieces themselves leave with the stroke (stepHits)
   }
   function startSim(r: Rec, p: Press) {
     p.hits = hitsAt(p.cyc, performance.now() / 1000);
@@ -1327,7 +1335,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     bins.instanceMatrix.needsUpdate = true;
     fills.instanceMatrix.needsUpdate = true;
   }
-  // n pieces leave the press (gap ms apart) and "+total" floats up next to the badge
+  // n pieces leave the press (gap ms apart) and "+total" floats up next to the badge (0 = none)
   function output(r: Rec, n: number, gap: number, total: number) {
     if (reduce) return;
     const now = performance.now();
@@ -1338,7 +1346,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       pieceSide[pieceNext] = (((k * 2) % 5) - 2) * 0.13;
       pieceNext = (pieceNext + 1) % PIECES;
     }
-    if (r.lb.shown > 0 && camera.position.distanceTo(wc[r.i]) < 45) {
+    if (total > 0 && r.lb.shown > 0 && camera.position.distanceTo(wc[r.i]) < 45) {
       let f = plus.find((x) => !x.r);
       if (!f && plus.length < 8) {
         const el = document.createElement("div");
@@ -1360,9 +1368,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     invalidate();
   }
-  /** count the hits since the last call (frame or timer): from the clock, so nothing is lost or counted twice */
+  /** hits since the last call (frame or timer): from the clock, so nothing is lost or counted twice.
+   *  LIVE: a press that RUNs drops its pieces with every stroke, its count stays the real one · SIMULATOR: the hits are the count */
   function stepHits(now: number) {
-    if (!simOn) return;
     for (const r of recs.values()) {
       const p = r.press;
       if (!p || !r.it) continue;
@@ -1370,8 +1378,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const add = n - p.hits;
       if (add <= 0) continue;
       p.hits = n;
-      setCount(r, p, (p.count ?? 0) + add * p.cyc.cav, false);
-      if (add === 1 && r.seen) output(r, Math.min(p.cyc.cav, 6), 60, p.cyc.cav); // back from a hidden tab: only the number catches up
+      if (simOn) setCount(r, p, (p.count ?? 0) + add * p.cyc.cav, false);
+      else if (!runs(r.i) || !inStroke(p.cyc, now / 1000)) continue;
+      if (add === 1 && r.seen) output(r, Math.min(p.cyc.cav, 6), 60, simOn ? p.cyc.cav : 0); // back from a hidden tab: only the number catches up
     }
   }
   // number tween, bin level, flying pieces · true = something still moves on screen
@@ -1613,7 +1622,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let framed = -1;
   function frameMachine(i: number, dur = 0.7) {
     framed = i;
-    flyTo(wc[i], frameDist(i), azimuth(), dur, EL_M);
+    // live press: stop in front of the slide (its own +z), turned a little to the side the pieces leave on, so stroke and bin both show
+    const p = liveOn ? recs.get(i)?.press : null;
+    const front = MACHINES[i].rotY;
+    const turn = p ? 0.5 * Math.sign(Math.sin(Math.atan2(p.dx, p.dz) - front) || 1) : 0;
+    flyTo(wc[i], frameDist(i), p ? front + turn : azimuth(), dur, p ? EL_M * 0.6 : EL_M);
   }
   const frameDist = (i: number) => clamp(fitSphere(Math.max(1.6, wsz[i].length() / 2)), controls.minDistance, controls.maxDistance);
   // the visible area changed mid-flight (panel opened): move the END of the running fly and rebase its start so the
@@ -1646,6 +1659,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function setSel(i: number) {
     if (i === sel) return;
     sel = i;
+    if (liveOn) applyShellVis();
     selBox.visible = ring.visible = i >= 0;
     if (i >= 0) {
       placeBox(selBox, i, 0.3);

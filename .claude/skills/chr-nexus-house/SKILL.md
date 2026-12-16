@@ -167,6 +167,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Ship per-machine GLB + build-time far LOD (meshoptimizer) + Draco building shell, never the friend's all-in-one GLB; heavy geometry work at build time, the browser only uploads in idle 4 ms slices. Hand fixes (rotation, dropped faces) live in an OVERRIDES / fixes.json table so a re-import keeps them.
 - Pitfall: this repo's turbopack `*.css` rule makes `*.module.css` global - use plain prefixed class names.
 - Live data on a twin: LIVE shows real values only (machine moves only on RUN); anything invented lives in a separate SIMULATOR mode with a purple SIM tag, computed from the clock in a pure tested file (`model-line/pressSim.ts`), never posted to an API. Selecting a factory hides the others but keeps them running.
+- Live play: a RUN machine strokes + drops pieces at its CT, count stays real; focusing it stops the camera in FRONT of the machine and hides the crane above. "Nothing moves" on OEE = check DELAY first (sync lag), not the animation. `OeeSyncService` runs in the server AND the dev API on the same CHR-OEE, so never assume a single writer.
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
