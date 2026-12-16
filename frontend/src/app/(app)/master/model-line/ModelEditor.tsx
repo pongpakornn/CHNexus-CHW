@@ -13,7 +13,8 @@ import { BAYS } from "../../model-line/catalog";
 import { createEngine, type Engine, type Part, type PickHit } from "../../model-line/engine";
 import { I_RESET, Icon, PARTS, PHONE, TABLET, useMedia } from "../../model-line/hud";
 import { useZoneModel } from "../../model-line/useZoneModel";
-import { draftOf, driftOf, editPoint, flowStep, LIMIT, mergeMachines, ownersOf, PLACES, toEngineFlows, toEnginePoints, toEngineZones, toggleMachine, zoneColor, zoneKey, type Box, type Draft, type ModelZone } from "../../model-line/zoneModel";
+import { draftOf, driftOf, editPoint, EQUIPMENT, flowStep, LIMIT, mergeMachines, ownersOf, PLACES, toEngineFlows, toEnginePoints, toEngineZones, toggleMachine, zoneColor, zoneKey, type Box, type Draft, type ModelZone } from "../../model-line/zoneModel";
+import { LayoutBar, LayoutPanel, useLayoutEdit } from "./LayoutPanel";
 import { StepBody, STEPS, type Step, type Tool } from "./steps";
 import { deleteZoneText, ZoneModal } from "./ZoneForm";
 import "../../model-line/ModelLine.module.css"; // mln-* motion (house drop)
@@ -29,13 +30,13 @@ const HINT: Record<Tool["k"], string> = {
   flow: "แตะเครื่อง / จุด / พื้น ตามลำดับทางเดิน · ลาก = หมุนกล้อง",
 };
 
-export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: React.ReactNode; active: boolean; startZone: string | null; onAddStation: (zoneId: number) => void }) {
+export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }: { tabs: React.ReactNode; active: boolean; layoutOn: boolean; startZone: string | null; onAddStation: (zoneId: number) => void }) {
   const toast = useToast();
   const dlg = useDialogs();
   const router = useRouter();
   const phone = useMedia(PHONE);
   const tablet = useMedia(TABLET);
-  const { data, error, reload, patch } = useZoneModel();
+  const { data, error, reload, patch, layout, patchLayout } = useZoneModel();
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engRef = useRef<Engine | null>(null);
@@ -147,7 +148,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
     up((d) => ({ ...d, areas: [...d.areas, { stationId, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }] }));
   };
   const tapMachine = async (id: string) => {
-    if (!canEdit || !draft || busy) return;
+    if (!canEdit || !draft || busy || PLACES.get(id)?.m.cat === EQUIPMENT) return;
     const own = owners.get(id);
     const isIn = merged.rows.some((r) => r.modelId === id && r.source !== "REMOVE");
     if (own && !isIn) {
@@ -197,9 +198,13 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
   };
 
   // newest handlers for the engine callbacks (the engine is created once)
+  const discardLayout = useRef(() => {});
   const latest = useRef({ onPick, pickZone, zones, zid, busy, discard: () => {} });
   useEffect(() => {
-    latest.current = { onPick, pickZone, zones, zid, busy, discard: () => zone && load(zone) };
+    latest.current = { onPick, pickZone, zones, zid, busy, discard: () => {
+        if (zone) load(zone);
+        discardLayout.current();
+      } };
   });
 
   /* ---------- engine ---------- */
@@ -238,6 +243,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tryN]);
 
+  const le = useLayoutEdit(engRef, tryN, layoutOn, layout, patchLayout);
   const sheetOn = sheet && !tool;
   useEffect(() => {
     for (const p of PARTS) engRef.current?.setShow(p.part, parts[p.part]);
@@ -247,16 +253,16 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
   }, [phone, tablet, sheetOn, tryN]);
   // the zone being edited in its own colour, the others grey
   const engineZones = useMemo(() => {
-    if (!zone || !draft) return toEngineZones(zones);
+    if (!active || !zone || !draft) return toEngineZones(zones);
     const me = toEngineZones([{ ...zone, active: true, areas: draft.areas, machines: merged.rows }]);
     return [...toEngineZones(zones.filter((z) => z.zoneId !== zone.zoneId)).map((z) => ({ ...z, color: "#94a3b8" })), ...me];
-  }, [zones, zone, draft, merged]);
+  }, [active, zones, zone, draft, merged]);
   useEffect(() => engRef.current?.setZones(engineZones), [engineZones, tryN]);
   const draftPoints = draft?.points;
   useEffect(() => {
-    engRef.current?.setMarks(draftPoints ? { in: merged.rows.filter((r) => r.source !== "REMOVE").map((r) => r.modelId), other: merged.other, points: toEnginePoints(draftPoints) } : null);
-  }, [draftPoints, merged, tryN]);
-  const draftFlows = draft?.flows;
+    engRef.current?.setMarks(active && draftPoints ? { in: merged.rows.filter((r) => r.source !== "REMOVE").map((r) => r.modelId), other: merged.other, points: toEnginePoints(draftPoints) } : null);
+  }, [active, draftPoints, merged, tryN]);
+  const draftFlows = active ? draft?.flows : undefined;
   const played = useRef<number | null>(null);
   useEffect(() => {
     engRef.current?.setFlows(toEngineFlows(draftFlows ?? []), played.current !== zid); // draws itself when a zone opens, stays still while editing
@@ -283,8 +289,9 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
   }, [tool, active]);
 
   // leaving with unsaved changes: closing the tab = browser prompt · a link of the app = our own question
+  const unsaved = dirty || le.dirty;
   useEffect(() => {
-    if (!dirty) return;
+    if (!unsaved) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     const click = async (e: MouseEvent) => {
       const a = (e.target as Element).closest?.("a[href]") as HTMLAnchorElement | null;
@@ -302,7 +309,11 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
       window.removeEventListener("beforeunload", warn);
       document.removeEventListener("click", click, true);
     };
-  }, [dirty, dlg, router]);
+  }, [unsaved, dlg, router]);
+
+  useEffect(() => {
+    discardLayout.current = le.discard;
+  });
 
   /* ---------- save ---------- */
   const reloadZone = async () => {
@@ -619,6 +630,7 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
             </button>
           </div>
         )}
+        {layoutOn && <LayoutBar e={le} phone={phone} onDone={() => engRef.current?.select(null)} />}
       </div>
 
       {/* PANEL: side panel (desktop / tablet) · bottom sheet (phone) */}
@@ -628,14 +640,14 @@ export function ModelEditor({ tabs, active, startZone, onAddStation }: { tabs: R
             <i />
           </button>
         )}
-        <div key={zid ?? "list"} className="mlm-body">
-          {gone || editor || list}
+        <div key={layoutOn ? "layout" : (zid ?? "list")} className="mlm-body">
+          {layoutOn ? <LayoutPanel e={le} engRef={engRef} tablet={tablet} onPlaced={() => setSheet(false)} /> : gone || editor || list}
         </div>
       </aside>
       {phone && !sheetOn && !tool && (
         <button type="button" className="mlm-open" onClick={() => setSheet(true)}>
-          {zone ? `${zone.code} · ${step}` : "ZONES"}
-          {dirty && " · ยังไม่บันทึก"}
+          {layoutOn ? "LAYOUT" : zone ? `${zone.code} · ${step}` : "ZONES"}
+          {(layoutOn ? le.dirty : dirty) && " · ยังไม่บันทึก"}
         </button>
       )}
 

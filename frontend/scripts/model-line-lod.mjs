@@ -237,7 +237,7 @@ function bake(src, out, lod, drop = [], err = 0) {
     const G = groups.get(r.g) ?? { op: [], gl: [] };
     groups.set(r.g, G);
     let part = { pos: r.pos, nor: r.nor, idx: I, col };
-    if (lod) part = simplifyPart(part);
+    if (lod) part = simplifyPart(part, err);
     else if (err) part = simplifyPart(part, err, 0, true);
     if (part) (glass ? G.gl : G.op).push(part);
   }
@@ -403,7 +403,7 @@ async function worker(w) {
     const out = path.join(lodDir, f);
     if (!fresh(src, out))
       try {
-        await build(src, out, true, w);
+        await build(src, out, true, w, f.startsWith("EQ_") ? 0.01 : undefined); // thin rails of the equipment must survive
       } catch (e) {
         fails.push(`${f}: ${String(e.message).split("\n")[0]}`);
       }

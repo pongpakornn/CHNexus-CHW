@@ -12,6 +12,7 @@ import { sameData, useLive } from "@/lib/live";
 import { BAYS, MACHINES } from "../../model-line/catalog";
 import { bayOf, createEngine, type Engine, type Progress, type Quality } from "../../model-line/engine";
 import { I_RESET, I_X, Icon, PHONE, TABLET, useMedia } from "../../model-line/hud";
+import { layoutMachines } from "../../model-line/plantLayout";
 import { useZoneModel } from "../../model-line/useZoneModel";
 import { toEngineZones } from "../../model-line/zoneModel";
 import { searchableZones, zoneRefById } from "../../model-line/zones/zoneRules";
@@ -60,8 +61,8 @@ function Plant() {
   const [prog, setProg] = useState<Progress>({ loaded: 0, total: new Set(MACHINES.map((m) => m.file)).size, busy: true, failed: 0 });
   const [say, setSay] = useState("");
 
-  // zones of the MODEL LINE master, same labels as /model-line (none drawn = zones.ts)
-  const { data: zoneData } = useZoneModel();
+  // zones of the MODEL LINE master, same labels as /model-line
+  const { data: zoneData, layout } = useZoneModel();
   const mz = useMemo(() => zoneData?.zones ?? [], [zoneData]);
   const mzRef = useRef(mz);
   const qualityRef = useRef(quality);
@@ -149,6 +150,9 @@ function Plant() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tryN]);
 
+  useEffect(() => {
+    if (layout) engRef.current?.setMachines(layoutMachines(layout.items)); // before the zones: they frame their machines
+  }, [layout, tryN]);
   const mzEngine = useMemo(() => toEngineZones(mz), [mz]);
   useEffect(() => engRef.current?.setZones(mzEngine.length ? mzEngine : null), [mzEngine, tryN]);
 

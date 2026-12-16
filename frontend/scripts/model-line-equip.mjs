@@ -1,0 +1,151 @@
+// Equipment of the MODEL LINE toolbox (MASTER DATA > MODEL LINE > LAYOUT): simple GLBs built from boxes, metres, Y up, origin = floor centre, front = +Z.
+//   node scripts/model-line-equip.mjs   then   node scripts/model-line-lod.mjs  (far LODs)
+//   writes public/model-line/EQ_*.glb + src/app/(app)/model-line/equipment.json · a new tool = one more entry in TOOLS
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const C = { steel: "#59635f", rail: "#b9bdc2", wheel: "#f2f3f5", pipe: "#e9e0c4", joint: "#26282b", blue: "#1f4fa3", white: "#f5f6f8", pink: "#c9387a", yellow: "#f2b705", mesh: "#8a8f98", wall: "#e8eaee", column: "#9aa5b5", glass: "#9cc3dd", deck: "#9aa1aa" };
+
+/** parts: colour -> boxes [x0, y0, z0, x1, y1, z1] */
+const kit = () => {
+  const parts = {};
+  const box = (c, x0, y0, z0, x1, y1, z1) => (parts[c] ??= []).push([x0, y0, z0, x1, y1, z1]);
+  return { parts, box, at: (c, x, y, z, w, h, d) => box(c, x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2) };
+};
+// "STM" as runs of a 5-row pixel font [row, from, to]
+const STM = [[0, 0, 3], [1, 0, 1], [2, 0, 3], [3, 2, 3], [4, 0, 3], [0, 4, 7], [1, 5, 6], [2, 5, 6], [3, 5, 6], [4, 5, 6], [0, 8, 9], [0, 12, 13], [1, 8, 10], [1, 11, 13], [2, 8, 9], [2, 10, 11], [2, 12, 13], [3, 8, 9], [3, 12, 13], [4, 8, 9], [4, 12, 13]];
+function sign(k, x, y, z) {
+  k.at("blue", x, y, z, 0.44, 0.3, 0.02);
+  k.at("white", x, y + 0.015, z + 0.006, 0.41, 0.27, 0.02);
+  for (const [r, a, b] of STM) k.box("joint", x - 0.18 + a * 0.012, y + 0.24 - r * 0.012, z + 0.016, x - 0.18 + b * 0.012, y + 0.252 - r * 0.012, z + 0.02);
+  k.at("pink", x + 0.1, y + 0.2, z + 0.016, 0.16, 0.04, 0.006);
+  k.at("blue", x + 0.07, y + 0.05, z + 0.016, 0.2, 0.07, 0.006);
+}
+// empty flow rack as in นนท์'s picture: grey frame, white wheel lanes front to back, cream pipe on top with one sign per column of boxes
+function rollerRack(tiers) {
+  const k = kit();
+  const W = 1.92, D = 2.4, cols = 3, top = tiers === 1 ? 1.75 : 2.0;
+  const levels = tiers === 1 ? [0.3] : [0.35, 1.05];
+  for (const y of levels) {
+    for (const z of [-D / 2 + 0.04, 0, D / 2 - 0.04]) k.at("steel", 0, y - 0.07, z, W, 0.06, 0.05);
+    for (const x of [-W / 2 + 0.025, W / 2 - 0.025]) k.at("steel", x, y - 0.07, 0, 0.05, 0.12, D);
+    for (let i = 0; i < cols * 2; i++) {
+      const x = -W / 2 + (W / (cols * 2)) * (i + 0.5);
+      for (const s of [-0.03, 0.03]) k.at("rail", x + s, y - 0.01, 0, 0.008, 0.045, D - 0.04);
+      for (let z = -D / 2 + 0.08; z < D / 2 - 0.05; z += 0.1) k.at("wheel", x, y, z, 0.045, 0.045, 0.06);
+    }
+  }
+  for (const x of [-W / 2, W / 2]) for (const z of [-D / 2, D / 2]) {
+    k.at("pipe", x, 0, z, 0.035, top, 0.035);
+    k.at("joint", x, top - 0.03, z, 0.055, 0.06, 0.055);
+    k.at("joint", x, 0, z, 0.055, 0.04, 0.055);
+  }
+  for (const z of [-D / 2, D / 2]) k.at("pipe", 0, top - 0.02, z, W, 0.035, 0.035);
+  for (const x of [-W / 2, W / 2]) k.at("pipe", x, top - 0.02, 0, 0.035, 0.035, D);
+  for (let i = 0; i < cols; i++) sign(k, -W / 2 + (W / cols) * (i + 0.5), top - 0.34, D / 2 + 0.02);
+  return k.parts;
+}
+function shelf() {
+  const k = kit();
+  for (const x of [-0.98, 0.98]) for (const z of [-0.38, 0.38]) k.at("blue", x, 0, z, 0.05, 1.5, 0.05);
+  for (const y of [0.35, 1.15]) {
+    k.at("deck", 0, y, 0, 1.96, 0.03, 0.8);
+    for (const z of [-0.38, 0.38]) k.at("blue", 0, y - 0.08, z, 1.96, 0.08, 0.04);
+  }
+  return k.parts;
+}
+function fence() {
+  const k = kit();
+  for (const x of [-0.97, 0.97]) {
+    k.at("yellow", x, 0, 0, 0.06, 2, 0.06);
+    k.at("yellow", x, 0, 0, 0.16, 0.012, 0.16);
+  }
+  for (const y of [0.12, 1.0, 1.92]) k.at("yellow", 0, y, 0, 1.9, 0.04, 0.04);
+  for (let x = -0.9; x <= 0.91; x += 0.1) k.at("mesh", x, 0.12, 0, 0.012, 1.82, 0.012);
+  for (let y = 0.25; y < 1.9; y += 0.15) k.at("mesh", 0, y, 0, 1.9, 0.012, 0.012);
+  return k.parts;
+}
+function column() {
+  const k = kit();
+  k.at("column", 0, 0, 0, 0.4, 0.03, 0.4);
+  for (const z of [-0.14, 0.14]) k.at("column", 0, 0, z, 0.3, 8, 0.02);
+  k.at("column", 0, 0, 0, 0.02, 8, 0.28);
+  return k.parts;
+}
+// office room 4 x 3 m without a roof: the inside stays visible from above · door in the front
+function office() {
+  const k = kit();
+  const W = 4, D = 3, H = 2.6, t = 0.1;
+  k.box("wall", -W / 2, 0, -D / 2, W / 2, H, -D / 2 + t);
+  for (const x of [-W / 2, W / 2 - t]) {
+    k.box("wall", x, 0, -D / 2 + t, x + t, 1, D / 2 - t);
+    k.box("glass", x + 0.03, 1, -D / 2 + t, x + t - 0.03, 2.2, D / 2 - t);
+    k.box("wall", x, 2.2, -D / 2 + t, x + t, H, D / 2 - t);
+  }
+  k.box("wall", -W / 2, 0, D / 2 - t, 0.8, 1, D / 2);
+  k.box("glass", -W / 2 + t, 1, D / 2 - t + 0.03, 0.8, 2.2, D / 2 - 0.03);
+  k.box("wall", -W / 2, 2.2, D / 2 - t, W / 2, H, D / 2);
+  k.box("wall", W / 2 - 0.3, 0, D / 2 - t, W / 2, 2.2, D / 2);
+  k.box("column", 0.8, 0, D / 2 - t, 0.88, 2.2, D / 2);
+  k.box("blue", 0.88, 0, D / 2 - 0.07, W / 2 - 0.3, 2.1, D / 2 - 0.03);
+  return k.parts;
+}
+
+const TOOLS = [
+  ["EQ_RollerRack1.glb", "ROLLER RACK", "ชั้นลูกกลิ้งเปล่า 1 ชั้น + ป้าย STM", rollerRack(1)],
+  ["EQ_RollerRack2.glb", "ROLLER RACK 2F", "ชั้นลูกกลิ้งเปล่า 2 ชั้น + ป้าย STM", rollerRack(2)],
+  ["EQ_Shelf2.glb", "SHELF 2F", "ชั้นวางเหล็กเปล่า 2 ชั้น", shelf()],
+  ["EQ_Fence2m.glb", "FENCE", "รั้วตาข่าย ยาว 2 เมตร", fence()],
+  ["EQ_Column.glb", "COLUMN", "เสาเหล็ก สูง 8 เมตร", column()],
+  ["EQ_Office.glb", "OFFICE ROOM", "ห้องออฟฟิศ 4 × 3 เมตร", office()],
+];
+
+const FACES = [[[1, 0, 0], [1, 2, 6, 5]], [[-1, 0, 0], [0, 4, 7, 3]], [[0, 1, 0], [3, 7, 6, 2]], [[0, -1, 0], [0, 1, 5, 4]], [[0, 0, 1], [4, 5, 6, 7]], [[0, 0, -1], [0, 3, 2, 1]]];
+const lin = (h) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+function glb(parts) {
+  const json = { asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], materials: [], accessors: [], bufferViews: [], buffers: [] };
+  const bins = [];
+  let off = 0, tris = 0;
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  const add = (arr, type, target, extra = {}) => {
+    const b = Buffer.from(arr.buffer);
+    json.bufferViews.push({ buffer: 0, byteOffset: off, byteLength: b.length, target });
+    off += b.length;
+    bins.push(b);
+    return json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: arr instanceof Float32Array ? 5126 : 5125, count: arr.length / (type === "VEC3" ? 3 : 1), type, ...extra }) - 1;
+  };
+  for (const [c, list] of Object.entries(parts)) {
+    const P = [], N = [], I = [];
+    for (const [x0, y0, z0, x1, y1, z1] of list) {
+      if (x0 >= x1 || y0 >= y1 || z0 >= z1) throw new Error(`empty box in ${c}`);
+      const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+      for (const [n, q] of FACES) {
+        const s = P.length / 3;
+        for (const i of q) { P.push(...v[i]); N.push(...n); }
+        I.push(s, s + 1, s + 2, s, s + 2, s + 3);
+      }
+    }
+    const min = [0, 1, 2].map((a) => Math.min(...P.filter((_, i) => i % 3 === a))), max = [0, 1, 2].map((a) => Math.max(...P.filter((_, i) => i % 3 === a)));
+    for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], min[a]); hi[a] = Math.max(hi[a], max[a]); }
+    tris += I.length / 3;
+    json.materials.push({ name: c, pbrMetallicRoughness: { baseColorFactor: [...lin(C[c]), c === "glass" ? 0.35 : 1], metallicFactor: 0.1, roughnessFactor: 0.7 }, ...(c === "glass" ? { alphaMode: "BLEND" } : {}) });
+    json.meshes.push({ primitives: [{ attributes: { POSITION: add(Float32Array.from(P), "VEC3", 34962, { min, max }), NORMAL: add(Float32Array.from(N), "VEC3", 34962) }, indices: add(Uint32Array.from(I), "SCALAR", 34963), material: json.materials.length - 1 }] });
+    json.scenes[0].nodes.push(json.nodes.push({ name: `EQ_${c}`, mesh: json.meshes.length - 1 }) - 1);
+  }
+  json.buffers.push({ byteLength: off });
+  const js = Buffer.from(JSON.stringify(json));
+  const pad = Buffer.concat([js, Buffer.alloc((4 - (js.length % 4)) % 4, 0x20)]);
+  const head = Buffer.alloc(20), bh = Buffer.alloc(8);
+  head.write("glTF", 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + pad.length + off, 8); head.writeUInt32LE(pad.length, 12); head.write("JSON", 16);
+  bh.writeUInt32LE(off, 0); bh.write("BIN\0", 4);
+  return { bin: Buffer.concat([head, pad, bh, ...bins]), b: [...lo, ...hi].map((v) => Math.round(v * 1000) / 1000), tris };
+}
+const out = TOOLS.map(([file, name, th, parts]) => {
+  const g = glb(parts);
+  fs.writeFileSync(path.join(root, "public/model-line", file), g.bin);
+  return { file, name, th, b: g.b, tris: g.tris };
+});
+fs.writeFileSync(path.join(root, "src/app/(app)/model-line/equipment.json"), "[\n" + out.map((o) => "  " + JSON.stringify(o)).join(",\n") + "\n]\n");
+console.table(out.map(({ file, b, tris }) => ({ file, size: [b[3] - b[0], b[5] - b[2], b[4] - b[1]].map((v) => v.toFixed(2)).join(" x "), tris })));

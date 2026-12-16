@@ -26,7 +26,6 @@ describe("system pins", () => {
     expect(keys).toEqual(expect.arrayContaining(["master", "newmodel", "dms"]));
   });
   it("names the place of a spot", () => {
-    expect(placeOf(-38, -74)).toBe("CANTEEN");
     expect(placeOf(60, 1)).toBe("FACTORY 3");
     expect(placeOf(300, 60)).toBe("SITE");
   });

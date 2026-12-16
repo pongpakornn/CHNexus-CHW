@@ -8,6 +8,7 @@ import { useToast } from "@/components/notifications/Toasts";
 import { BAYS } from "../catalog";
 import { CAT_COLOR, createEngine, type Engine, type Part } from "../engine";
 import { I_PLAY, I_RESET, Icon, PARTS, PHONE, TABLET, useMedia } from "../hud";
+import { layoutMachines } from "../plantLayout";
 import { useZoneModel } from "../useZoneModel";
 import { PLACES, POINT_COLOR, toEngineFlows, toEnginePoints, toEngineZones, zoneColor, zoneKey, type ModelZone } from "../zoneModel";
 import { activeMachines, groupEngineZone, groupsOf, isPlaced, machineName, pointsByType, stopsOf } from "./zoneRules";
@@ -27,7 +28,7 @@ export function ZoneView() {
   const phone = useMedia(PHONE);
   const tablet = useMedia(TABLET);
   const startZone = useSearchParams().get("zone");
-  const { data, error, reload } = useZoneModel();
+  const { data, error, reload, layout } = useZoneModel();
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engRef = useRef<Engine | null>(null);
@@ -126,6 +127,9 @@ export function ZoneView() {
     engRef.current?.setInset(phone ? 0 : tablet ? 332 : 392, phone && sheet ? Math.round(window.innerHeight * 0.45) : 0);
   }, [phone, tablet, sheet, tryN]);
 
+  useEffect(() => {
+    if (layout) engRef.current?.setMachines(layoutMachines(layout.items)); // before the zones: they frame their machines
+  }, [layout, tryN]);
   const engineZones = useMemo(() => {
     const all = toEngineZones(zones);
     return zone && groupBox && groupPlaced ? all.map((z) => (z.id === groupBox.id ? groupBox : z)) : all;

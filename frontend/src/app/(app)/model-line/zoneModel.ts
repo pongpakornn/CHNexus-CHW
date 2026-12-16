@@ -1,6 +1,6 @@
 // 🏭 MODEL LINE master: zones, machines, points of use and flows on the 3D plant (API /master/zones/model, script 171)
 //   pure helpers only (tested in zoneModel.test.ts) · coordinates = plant metres, same axes as catalog.ts
-import { MACHINES } from "./catalog";
+import { MACHINES, type Machine } from "./catalog";
 
 export type XZ = { x: number; z: number };
 export type Box = { x0: number; x1: number; z0: number; z1: number };
@@ -32,20 +32,20 @@ export const FLOW_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#d97706", "#7c3aed
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /** floor centre + footprint of every machine (the GLB origin is not its centre) */
-export const PLACES = new Map(
-  MACHINES.map((m) => {
-    const c = Math.cos(m.rotY);
-    const s = Math.sin(m.rotY);
-    const bx = ((m.b[0] + m.b[3]) / 2) * m.sx;
-    const bz = ((m.b[2] + m.b[5]) / 2) * m.sz;
-    const hw = (Math.abs(c) * m.w + Math.abs(s) * m.d) / 2;
-    const hd = (Math.abs(s) * m.w + Math.abs(c) * m.d) / 2;
-    return [m.id, { m, x: r2(m.x + bx * c + bz * s), z: r2(m.z - bx * s + bz * c), hw, hd }] as const;
-  }),
-);
+export function placeOf(m: Machine) {
+  const c = Math.cos(m.rotY);
+  const s = Math.sin(m.rotY);
+  const bx = ((m.b[0] + m.b[3]) / 2) * m.sx;
+  const bz = ((m.b[2] + m.b[5]) / 2) * m.sz;
+  const hw = (Math.abs(c) * m.w + Math.abs(s) * m.d) / 2;
+  const hd = (Math.abs(s) * m.w + Math.abs(c) * m.d) / 2;
+  return { m, x: r2(m.x + bx * c + bz * s), z: r2(m.z - bx * s + bz * c), hw, hd };
+}
+export const PLACES = new Map(MACHINES.map((m) => [m.id, placeOf(m)]));
+export const EQUIPMENT = "EQUIPMENT"; // racks, fences ... of the layout: stand in a zone but are not its machines
 
 export const inBox = (p: XZ, b: Box) => p.x >= b.x0 && p.x <= b.x1 && p.z >= b.z0 && p.z <= b.z1;
-export const machinesIn = (boxes: Box[]) => [...PLACES].filter(([, p]) => boxes.some((b) => inBox(p, b))).map(([id]) => id);
+export const machinesIn = (boxes: Box[]) => [...PLACES].filter(([, p]) => p.m.cat !== EQUIPMENT && boxes.some((b) => inBox(p, b))).map(([id]) => id);
 /** group of a spot = the smallest box over it */
 function stationAt(p: XZ, areas: Area[]): number | null {
   let best: Area | undefined;

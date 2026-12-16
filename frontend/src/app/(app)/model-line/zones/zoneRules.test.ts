@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ZONES } from "../zones";
 import { PLACES, type ModelZone } from "../zoneModel";
-import { coveredIds, groupEngineZone, groupsOf, pointsByType, searchableZones, stopsOf, zoneRefById } from "./zoneRules";
+import { groupEngineZone, groupsOf, pointsByType, searchableZones, stopsOf, zoneRefById } from "./zoneRules";
 
 const id1 = [...PLACES.keys()][0];
 const id2 = [...PLACES.keys()][1];
@@ -11,22 +11,13 @@ const mc = (modelId: string, stationId: number | null, source: "AREA" | "ADD" | 
 const centre = (q: (typeof ZONES)[number]) => ({ x0: q.x0 + 0.1, x1: q.x1 - 0.1, z0: q.z0 + 0.1, z1: q.z1 - 0.1 });
 
 describe("zone view helpers", () => {
-  it("nothing drawn = nothing hidden and the search is zones.ts as today", () => {
-    expect(coveredIds([zone(1)]).size).toBe(0);
-    expect(searchableZones([zone(1)]).map((z) => z.id)).toEqual(ZONES.map((z) => z.id));
-  });
-  it("an area over a zones.ts centre hides that zone and is found by its code", () => {
+  it("only the zones drawn on the master are found, never the fixed OEE ones", () => {
+    expect(searchableZones([zone(1), zone(2, { active: false, areas: [{ stationId: null, ...centre(ZONES[0]) }] })])).toEqual([]);
     const q = ZONES[0];
     const zs = [zone(5, { code: "PRESS1", areas: [{ stationId: null, ...centre(q) }] })];
-    expect(coveredIds(zs).has(q.id)).toBe(true);
-    const found = searchableZones(zs).map((z) => z.id);
-    expect(found).toContain("db:5");
-    expect(found).not.toContain(q.id);
+    expect(searchableZones(zs).map((z) => z.id)).toEqual(["db:5"]);
     expect(zoneRefById(zs, "db:5")?.name).toBe("PRESS1");
     expect(zoneRefById(zs, q.id)?.name).toBe(q.name);
-  });
-  it("an inactive zone hides nothing", () => {
-    expect(coveredIds([zone(5, { active: false, areas: [{ stationId: null, ...centre(ZONES[0]) }] })]).size).toBe(0);
   });
   it("groups: machines / points by station, the rest together, REMOVE left out", () => {
     const z = zone(1, { stations: [st(1), st(2)], machines: [mc(id1, 1), mc(id2, null), mc("nope", 1), mc(id2, 2, "REMOVE")], points: [{ stationId: 2, name: "P", type: "IN", x: 0, z: 0 }] });

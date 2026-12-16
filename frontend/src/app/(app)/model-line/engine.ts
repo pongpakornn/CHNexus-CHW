@@ -6,7 +6,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { BAYS, MACHINES, PLANT, type Bay } from "./catalog";
+import { BAYS, MACHINES, PLANT, type Bay, type Machine } from "./catalog";
 import { lampOf } from "@/lib/oee";
 import { cycleOf, hitsAt, inStroke, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
 import { ZONES, zoneById } from "./zones";
@@ -33,6 +33,7 @@ type Events = {
   count: (id: string, n: number) => void; // simulated pieces of one press, at stroke time
   zone: (id: string) => void; // label of a setZones zone clicked: with a listener the page decides, without one it is isolated like any zone
   mark: (i: number) => void; // pin i of setMarks clicked
+  move: (id: string, x: number, z: number) => void; // setEdit: machine dropped, x / z = its centre
 };
 /** a tap while setPick("point") is on · on a machine / pin: x, z = its own spot */
 export type PickHit = { x: number; z: number; machineId?: string; point?: number };
@@ -62,6 +63,9 @@ export type Engine = {
     (mode: null): void;
   };
   lockAngle: () => void; // for good: drag = pan, no rotation, every fly keeps the same angle, machines are not hovered / selected
+  setMachines: (list: Machine[]) => void; // layout changed: moves, adds and removes only what differs
+  setEdit: (on: boolean) => void; // layout mode: tap = select (no fly), drag on the SELECTED machine = move it, any other drag = camera
+  viewCentre: () => { x: number; z: number }; // floor spot in the middle of the free view
   setPins: (host: HTMLElement, pins: HtmlPin[]) => void; // host gets "is-far" when the camera is far away (small pins)
   focusSpot: (x: number, z: number) => void; // whole plant shown, camera over that spot
   setMarks: (m: { in: string[]; other: string[]; points: EnginePoint[] } | null) => void; // machines of the zone / of another zone, pins
@@ -91,6 +95,7 @@ export const CAT_COLOR: Record<string, string> = {
   AMMONIA: "#2aa198",
   COMPRESSOR: "#5d7184",
   STATION: "#a3a9b2",
+  EQUIPMENT: "#8d8468",
 };
 
 const hash01 = (s: string) => {
@@ -142,7 +147,12 @@ const SITE = { x0: -72, x1: PLANT.x1 + 4, z0: -81, z1: PLANT.z1 + 8 };
 const easeOutExpo = (p: number) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-export function createEngine(canvas: HTMLCanvasElement): Engine | null {
+// free slot of the machine arrays
+const VOID: Machine = { id: "", file: "", name: "", model: "", cat: "", ton: 0, factory: null, bay: "", placeholder: false, x: 0, y: 0, z: 0, rotY: 0, sx: 1, sy: 1, sz: 1, b: [0, 0, 0, 0, 0, 0], w: 0, d: 0, h: 0, tris: 0 };
+const SPARE = 600; // machines / equipment that can be added (plantLayout.ts MAX_ADDED + room for replaced slots)
+
+/** areas = the fixed names of zones.ts (OEE page) · without them only the zones of the MODEL LINE master have a name (นนท์ 2026-12-16) */
+export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = false } = {}): Engine | null {
   const phone = window.matchMedia?.("(max-width: 767px)").matches ?? false;
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   let renderer: THREE.WebGLRenderer;
@@ -231,7 +241,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   // one label per factory on one line outside the south wall (far side, z -63: clear of the legend); F10 (north block) below its own edge;
   // sub-bays (F4.1 / F7.1) and OFFICE at their centre
   for (const b of BAYS) addLabel(b.id, b.name, (b.x0 + b.x1) / 2, b.id.includes(".") || b.id === "OFFICE" ? (b.z0 + b.z1) / 2 : b.z0 < -40 ? -63 : b.z0 - 2, 0);
-  for (const zn of ZONES) addLabel(zn.id, zn.name, (zn.x0 + zn.x1) / 2, (zn.z0 + zn.z1) / 2, 1);
+  if (fixedAreas) for (const zn of ZONES) addLabel(zn.id, zn.name, (zn.x0 + zn.x1) / 2, (zn.z0 + zn.z1) / 2, 1);
   // sizes: one read pass after the web font is in (no layout reads inside the write loop), again if fonts change
   let measured = false;
   function measureLabels() {
@@ -245,7 +255,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   document.fonts?.ready.then(measureLabels, measureLabels);
   document.fonts?.addEventListener?.("loadingdone", measureLabels);
-  let boxes = new Float32Array((labels.length + MACHINES.length) * 4); // room for every possible badge
+  let boxes = new Float32Array((labels.length + MACHINES.length + SPARE) * 4); // room for every possible badge
   const lv = new THREE.Vector3();
   // returns true while a label is still fading (keeps the frame loop alive)
   function placeLabels() {
@@ -563,11 +573,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     );
 
   /* ---------- proxies (far) + contact shadows ---------- */
-  const N = MACHINES.length;
+  const M: Machine[] = [...MACHINES, ...Array<Machine>(SPARE).fill(VOID)]; // slot -> machine, VOID = free
+  const N = M.length;
   // xf = machine origin transform (position, rotY, scale) · lbox = GLB bbox in its own space (origin != centre) ·
   // wbox = world AABB (picking, markers, LOD distance, fly-to)
-  const xf = MACHINES.map((m) => new THREE.Matrix4().compose(new THREE.Vector3(m.x, m.y, m.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), m.rotY), new THREE.Vector3(m.sx, m.sy, m.sz)));
-  const lbox = MACHINES.map((m) => new THREE.Box3(new THREE.Vector3(m.b[0], m.b[1], m.b[2]), new THREE.Vector3(m.b[3], m.b[4], m.b[5])));
+  const xf = M.map((m) => new THREE.Matrix4().compose(new THREE.Vector3(m.x, m.y, m.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), m.rotY), new THREE.Vector3(m.sx, m.sy, m.sz)));
+  const lbox = M.map((m) => new THREE.Box3(new THREE.Vector3(m.b[0], m.b[1], m.b[2]), new THREE.Vector3(m.b[3], m.b[4], m.b[5])));
   const wbox = lbox.map((b, i) => b.clone().applyMatrix4(xf[i]));
   const wc = wbox.map((b) => b.getCenter(new THREE.Vector3()));
   const wsz = wbox.map((b) => b.getSize(new THREE.Vector3()));
@@ -600,7 +611,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const tmpC = new THREE.Color();
   const floorC = new THREE.Color(0xdfe3e8);
   let filter = new Set<string>();
-  const dimmed = (i: number) => filter.size > 0 && !filter.has(MACHINES[i].cat);
+  const dimmed = (i: number) => filter.size > 0 && !filter.has(M[i].cat);
   const tmpV = new THREE.Vector3();
   function writeProxy(i: number, hidden: boolean) {
     // oriented box = origin transform x (bbox centre offset, bbox size) - follows rotY / scale exactly
@@ -610,7 +621,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     proxy.instanceMatrix.needsUpdate = true;
   }
   function writeColor(i: number) {
-    tmpC.set(CAT_COLOR[MACHINES[i].cat] ?? "#a3a9b2");
+    tmpC.set(CAT_COLOR[M[i].cat] ?? "#a3a9b2");
     if (dimmed(i)) tmpC.lerp(floorC, 0.82);
     proxy.setColorAt(i, tmpC);
     proxy.instanceColor!.needsUpdate = true;
@@ -621,10 +632,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     shadow.setMatrixAt(i, tmpM);
     shadow.instanceMatrix.needsUpdate = true;
   }
-  const hid = new Uint8Array(N); // 1 = hidden by the isolation right now
-  const mem = new Uint8Array(N).fill(1); // 1 = belongs to the isolated area (everything when not isolated)
+  const hid = Uint8Array.from(M, (m) => (m === VOID ? 1 : 0)); // 1 = hidden by the isolation right now
+  const mem = Uint8Array.from(M, (m) => (m === VOID ? 0 : 1)); // 1 = belongs to the isolated area (everything when not isolated)
   for (let i = 0; i < N; i++) {
-    writeProxy(i, false);
+    writeProxy(i, hid[i] === 1);
     writeColor(i);
     writeShadow(i);
   }
@@ -637,8 +648,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     IDLE: keep(new THREE.MeshBasicMaterial({ vertexColors: true, color: STATUS_HEX.IDLE })),
     STOP: keep(new THREE.MeshBasicMaterial({ vertexColors: true, color: STATUS_HEX.STOP })),
   };
-  const statusOfIdx = MACHINES.map((m) => statusOf(m.id));
-  const phase = MACHINES.map((m) => hash01(m.id) * Math.PI * 2);
+  const statusOfIdx = M.map((m) => statusOf(m.id));
+  const phase = M.map((m) => hash01(m.id) * Math.PI * 2);
 
   /* ---------- hover / selection markers ---------- */
   const edgeGeo = keep(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)));
@@ -695,13 +706,39 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const unitsOn = new Map(FILES.map((f) => [f, unitsOf.get(f)!.length])); // units not hidden by the isolation: 0 = skip the draw call
   function sync(i: number) {
     const detail = shown.has(i);
-    const fm = farMesh.get(MACHINES[i].file);
+    const fm = farMesh.get(M[i].file);
     const far = !detail && !!fm && !dimmed(i) && !hid[i];
     if (fm) {
       fm.setMatrixAt(farSlot[i], far ? xf[i] : ZERO);
       fm.instanceMatrix.needsUpdate = true;
     }
     writeProxy(i, detail || far || hid[i] === 1);
+  }
+  /** one instance per unit of the GLB (again when a unit was added / removed) */
+  function farBuild(f: string, g: THREE.BufferGeometry) {
+    const units = unitsOf.get(f)!;
+    const old = farMesh.get(f);
+    if (old) {
+      scene.remove(old);
+      old.dispose(); // instance buffers only, the geometry stays
+    }
+    const m = new THREE.InstancedMesh(g, farMat, Math.max(1, units.length));
+    m.count = units.length;
+    m.matrixAutoUpdate = false;
+    units.forEach((i, k) => (farSlot[i] = k));
+    m.visible = unitsOn.get(f)! > 0;
+    farMesh.set(f, m);
+    farFit(f);
+    scene.add(m);
+  }
+  function farFit(f: string) {
+    const fm = farMesh.get(f);
+    const units = unitsOf.get(f)!;
+    if (fm) {
+      for (const i of units) fm.setMatrixAt(farSlot[i], xf[i]);
+      fm.computeBoundingSphere(); // from every instance, before some are hidden
+    }
+    for (const i of units) sync(i);
   }
   function pumpFar() {
     // detail models first: far LODs only use free slots (max 2 loads in flight in total)
@@ -720,18 +757,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
                 if (!g && (o as THREE.Mesh).isMesh) g = (o as THREE.Mesh).geometry;
               });
               if (!g) throw new Error("empty LOD");
-              const units = unitsOf.get(f)!;
-              const m = new THREE.InstancedMesh(g, farMat, units.length);
-              m.matrixAutoUpdate = false;
-              units.forEach((i, k) => {
-                farSlot[i] = k;
-                m.setMatrixAt(k, xf[i]);
-              });
-              m.computeBoundingSphere(); // from every instance, before some are hidden
-              m.visible = unitsOn.get(f)! > 0;
-              farMesh.set(f, m);
-              for (const i of units) sync(i);
-              scene.add(m);
+              farBuild(f, g);
             } catch {
               farFailed.add(f);
             } finally {
@@ -882,11 +908,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function pump() {
     while (loading.size < 2 && queue.length) {
       const i = queue.shift()!;
-      const f = MACHINES[i].file;
+      const f = M[i].file;
       if (!want.has(i) || cache.has(f) || failed.has(f) || inflight.has(f)) continue; // stale: camera moved away / same GLB on its way
       loading.add(i);
       inflight.add(f);
-      const kind = KIND_OF_CAT[MACHINES[i].cat] ?? null;
+      const kind = KIND_OF_CAT[M[i].cat] ?? null;
       const done = () => {
         inflight.delete(f);
         if (disposed) return;
@@ -929,7 +955,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function evict() {
     const limit = Q[level()].budget * 2;
     if (cacheTris <= limit) return;
-    const inUse = new Set([...shown.keys()].map((i) => MACHINES[i].file));
+    const inUse = new Set([...shown.keys()].map((i) => M[i].file));
     const old = [...cache.entries()].filter(([f]) => !inUse.has(f)).sort((a, b) => a[1].used - b[1].used);
     for (const [f, e] of old) {
       if (cacheTris <= limit) break;
@@ -942,7 +968,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function show(i: number, e: Entry) {
     e.used = performance.now();
     if (shown.has(i)) return;
-    const m = MACHINES[i];
+    const m = M[i];
     const group = new THREE.Group();
     // negative scale needs nothing here: three.js flips the face winding for a mirrored matrixWorld
     group.position.set(m.x, m.y, m.z);
@@ -1004,13 +1030,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const d = Math.hypot(tg.x - wc[i].x, tg.z - wc[i].z);
       distOf[i] = d;
       if (hid[i]) continue;
-      if (i === sel || (near && d < range && !dimmed(i) && !failed.has(MACHINES[i].file))) cand.push(i);
+      if (i === sel || (near && d < range && !dimmed(i) && !failed.has(M[i].file))) cand.push(i);
     }
     cand.sort((a, b) => (a === sel ? -1 : b === sel ? 1 : distOf[a] - distOf[b]));
     const next = new Set<number>();
     let tris = 0;
     for (const i of cand) {
-      const t = MACHINES[i].tris;
+      const t = M[i].tris;
       if (tris + t > budget && i !== sel) continue;
       tris += t;
       next.add(i);
@@ -1020,12 +1046,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     queue = [];
     let added = 0;
     for (const i of [...want].sort((a, b) => distOf[a] - distOf[b])) {
-      const e = cache.get(MACHINES[i].file);
+      const e = cache.get(M[i].file);
       if (e) {
         // max 6 new meshes per frame (GPU upload hitch) - the rest next frame
         if (shown.has(i) || added++ < 6) show(i, e);
         else lodDirty = true;
-      } else if (!loading.has(i) && !failed.has(MACHINES[i].file)) queue.push(i);
+      } else if (!loading.has(i) && !failed.has(M[i].file)) queue.push(i);
     }
     queue.sort((a, b) => distOf[a] - distOf[b]);
     evict();
@@ -1049,9 +1075,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let boxDur = 0;
   let region: Region | null = null;
   const dbSpots = new Map<string, Spot>(); // setZones
-  const covered = new Set<string>(); // zones.ts areas that a zone of the master replaces
-  const zoneOf = (id: string): Spot | undefined => dbSpots.get(id) ?? (covered.has(id) ? undefined : zoneById(id));
-  const labelOn = (lb: Label) => !covered.has(lb.id) && (pinLabels.has(lb.id) ? !region || (lb.p.x >= region.x0 && lb.p.x <= region.x1 && lb.p.z >= region.z0 && lb.p.z <= region.z1) : areaLabelOn(lb));
+  const zoneOf = (id: string): Spot | undefined => dbSpots.get(id) ?? (fixedAreas ? zoneById(id) : undefined);
+  const labelOn = (lb: Label) => (pinLabels.has(lb.id) ? !region || (lb.p.x >= region.x0 && lb.p.x <= region.x1 && lb.p.z >= region.z0 && lb.p.z <= region.z1) : areaLabelOn(lb));
   const areaLabelOn = (lb: Label) => !region || (region.zone ? lb.id === region.id : lb.kind === 0 ? lb.id === region.id : zoneOf(lb.id)?.factory === region.id);
   function setRegion(id: string | null, dur: number, again = false) {
     if (id === (region?.id ?? null) && !again) return;
@@ -1060,7 +1085,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const b = bay ?? zone;
     region = b ? { id: b.id, zone, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 } : null;
     for (let i = 0; i < N; i++) {
-      mem[i] = !b || (bay ? MACHINES[i].bay === bay.id : zone?.ids ? zone.ids.has(MACHINES[i].id) : wc[i].x >= b.x0 && wc[i].x <= b.x1 && wc[i].z >= b.z0 && wc[i].z <= b.z1) ? 1 : 0; // zones overlap: everything standing in the area
+      mem[i] = M[i] !== VOID && (!b || (bay ? M[i].bay === bay.id : zone?.ids ? zone.ids.has(M[i].id) : wc[i].x >= b.x0 && wc[i].x <= b.x1 && wc[i].z >= b.z0 && wc[i].z <= b.z1)) ? 1 : 0; // zones overlap: everything standing in the area
       if (!region || !mem[i]) continue;
       // a machine of the factory can stand a bit outside its walls: the camera may still reach it
       region.x0 = Math.min(region.x0, wc[i].x);
@@ -1084,7 +1109,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   function setHid(i: number, h: number) {
     hid[i] = h;
-    const f = MACHINES[i].file;
+    const f = M[i].file;
     const n = unitsOn.get(f)! + (h ? -1 : 1);
     unitsOn.set(f, n);
     const fm = farMesh.get(f);
@@ -1201,7 +1226,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       pads.renderOrder = -1; // under the contact shadow and the selection ring
       scene.add(pads);
     }
-    addLabel(MACHINES[i].id, "", wc[i].x, wc[i].z, 2);
+    addLabel(M[i].id, "", wc[i].x, wc[i].z, 2);
     const lb = labels.pop()!;
     labels.splice(BAYS.length, 0, lb); // collision priority: after the factories, before the zones
     lb.p.y = wbox[i].max.y + 0.9;
@@ -1215,13 +1240,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (!reduce) ping.animate([{ transform: "scale(1)", opacity: 0.7 }, { transform: "scale(2.1)", opacity: 0 }], { duration: 1400, easing: "ease-out", iterations: Infinity });
     dot.append(ping);
     const code = document.createElement("span");
-    code.textContent = MACHINES[i].id;
+    code.textContent = M[i].id;
     code.style.pointerEvents = "none";
     const val = document.createElement("b");
     val.style.cssText = "position:relative;font-weight:800;font-variant-numeric:tabular-nums;pointer-events:none";
     row.append(dot, code, val);
     lb.el.append(row);
-    const r: Rec = { i, slot: recs.size, it: null, lb, dot, ping, val, press: MACHINES[i].cat === "PRESS" ? addPress(i, lb.el, row) : null, seen: false, resize: true };
+    const r: Rec = { i, slot: recs.size, it: null, lb, dot, ping, val, press: M[i].cat === "PRESS" ? addPress(i, lb.el, row) : null, seen: false, resize: true };
     recs.set(i, r);
     pads.count = recs.size;
     for (const m of [bins, fills]) if (m) m.count = recs.size;
@@ -1323,14 +1348,14 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     let coil = -1;
     let best = 9;
     for (let k = 0; k < N; k++) {
-      const d = MACHINES[k].cat === "COIL LINE" ? Math.hypot(wc[k].x - wc[i].x, wc[k].z - wc[i].z) : Infinity;
+      const d = M[k].cat === "COIL LINE" ? Math.hypot(wc[k].x - wc[i].x, wc[k].z - wc[i].z) : Infinity;
       if (d < best) {
         best = d;
         coil = k;
       }
     }
-    const vx = coil >= 0 ? wc[i].x - wc[coil].x : Math.cos(MACHINES[i].rotY);
-    const vz = coil >= 0 ? wc[i].z - wc[coil].z : -Math.sin(MACHINES[i].rotY);
+    const vx = coil >= 0 ? wc[i].x - wc[coil].x : Math.cos(M[i].rotY);
+    const vz = coil >= 0 ? wc[i].z - wc[coil].z : -Math.sin(M[i].rotY);
     const alongX = Math.abs(vx) > Math.abs(vz);
     const dx = alongX ? Math.sign(vx) : 0;
     const dz = alongX ? 0 : Math.sign(vz) || 1;
@@ -1362,7 +1387,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     track.append(bar);
     line.append(num, track);
     el.append(line);
-    return { cyc: cycleOf(0, 1, hash01(MACHINES[i].id)), hits: 0, count: null, disp: null, from: 0, at: -1, fill: 0, ...outSide(i), line, num, bar, sim, two: false };
+    return { cyc: cycleOf(0, 1, hash01(M[i].id)), hits: 0, count: null, disp: null, from: 0, at: -1, fill: 0, ...outSide(i), line, num, bar, sim, two: false };
   }
   function pressData(r: Rec, p: Press, it: LiveItem, o: LiveItem | null) {
     const c = cycleOf(it.ct, it.cav, p.cyc.off);
@@ -1401,7 +1426,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   function setCount(r: Rec, p: Press, n: number | null, tween: boolean) {
     p.count = n;
-    if (simOn && n !== null) emit("count", MACHINES[r.i].id, n);
+    if (simOn && n !== null) emit("count", M[r.i].id, n);
     if (tween && !reduce && r.lb.shown > 0 && p.two && p.disp !== null) {
       p.from = p.disp;
       p.at = performance.now();
@@ -1773,7 +1798,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     framed = i;
     // live press: stop in front of the slide (its own +z), turned a little to the side the pieces leave on, so stroke and bin both show
     const p = liveOn ? recs.get(i)?.press : null;
-    const front = MACHINES[i].rotY;
+    const front = M[i].rotY;
     const turn = p ? 0.5 * Math.sign(Math.sin(Math.atan2(p.dx, p.dz) - front) || 1) : 0;
     flyTo(wc[i], frameDist(i), p ? front + turn : azimuth(), dur, p ? EL_M * 0.6 : EL_M);
   }
@@ -1802,8 +1827,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const idxOf = new Map(MACHINES.map((m, i) => [m.id, i]));
   function emitSelect() {
     if (sel < 0) return emit("select", null);
-    const e = cache.get(MACHINES[sel].file);
-    emit("select", { id: MACHINES[sel].id, motion: e ? !!(e.mv || e.lt) : failed.has(MACHINES[sel].file) ? false : null });
+    const e = cache.get(M[sel].file);
+    emit("select", { id: M[sel].id, motion: e ? !!(e.mv || e.lt) : failed.has(M[sel].file) ? false : null });
   }
   function setSel(i: number) {
     if (i === sel) return;
@@ -2078,7 +2103,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function setZones(zones: EngineZone[] | null) {
     dbZones = zones ?? [];
     dbSpots.clear();
-    covered.clear();
     const names: Parameters<typeof syncLabels>[1] = [];
     for (const z of dbZones) {
       const all: Box[] = [...z.boxes];
@@ -2094,11 +2118,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const bay = BAYS.filter((q) => x >= q.x0 && x <= q.x1 && zz >= q.z0 && zz <= q.z1).sort((p, q) => (p.x1 - p.x0) * (p.z1 - p.z0) - (q.x1 - q.x0) * (q.z1 - q.z0))[0];
       dbSpots.set(z.id, { ...b, id: z.id, factory: bay?.id, ids: new Set(z.machineIds) });
       names.push({ id: z.id, text: z.name, x, y: 0.5, z: zz, color: z.color });
-      for (const q of ZONES) {
-        const cx = (q.x0 + q.x1) / 2;
-        const cz = (q.z0 + q.z1) / 2;
-        if (z.boxes.some((a) => cx >= a.x0 && cx <= a.x1 && cz >= a.z0 && cz <= a.z1)) covered.add(q.id);
-      }
     }
     syncLabels(zoneLabels, names);
     for (const lb of labels) if (lb.kind === 1) lb.on = labelOn(lb);
@@ -2223,7 +2242,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (k >= 0) return send({ x: marks.points[k].x, z: marks.points[k].z, point: k });
     castFrom(cx, cy);
     const i = pickMachine();
-    if (i >= 0) return send({ x: wc[i].x, z: wc[i].z, machineId: MACHINES[i].id });
+    if (i >= 0) return send({ x: wc[i].x, z: wc[i].z, machineId: M[i].id });
     const p = floorAt(cx, cy);
     if (p) send(p);
   }
@@ -2236,7 +2255,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     for (let i = 0; i < N; i++) {
       if (hid[i] || !ray.ray.intersectBox(wbox[i], hitPt)) continue;
       const near = shown.get(i);
-      const far = farMesh.get(MACHINES[i].file);
+      const far = farMesh.get(M[i].file);
       if (near) hits.push(...ray.intersectObject(near.group));
       else if (far) {
         probe.geometry = far.geometry;
@@ -2310,10 +2329,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       hover = i;
       hoverBox.visible = i >= 0;
       if (i >= 0) placeBox(hoverBox, i, 0.15);
-      canvas.style.cursor = i >= 0 && pick?.mode !== "area" ? "pointer" : idleCursor();
+      canvas.style.cursor = i >= 0 && pick?.mode !== "area" ? (edit && i === sel ? "move" : "pointer") : idleCursor();
       invalidate();
     }
-    emit("hover", i >= 0 ? MACHINES[i].id : null, hx, hy);
+    emit("hover", i >= 0 ? M[i].id : null, hx, hy);
   }
   const onDown = (e: PointerEvent) => {
     down = { x: e.clientX, y: e.clientY };
@@ -2326,7 +2345,151 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const p = floorAt(e.clientX, e.clientY);
     if (p) drawFrom = { ...p, id: e.pointerId };
   };
+  /* ---------- layout ---------- */
+  function placeSlot(i: number, m: Machine) {
+    M[i] = m;
+    xf[i].compose(tmpV.set(m.x, m.y, m.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), m.rotY), new THREE.Vector3(m.sx, m.sy, m.sz));
+    wbox[i].copy(lbox[i]).applyMatrix4(xf[i]);
+    wbox[i].getCenter(wc[i]);
+    wbox[i].getSize(wsz[i]);
+  }
+  function moveSlot(i: number, m: Machine) {
+    placeSlot(i, m);
+    const g = shown.get(i)?.group;
+    g?.position.set(m.x, m.y, m.z);
+    if (g) g.rotation.y = m.rotY;
+    farFit(m.file);
+    writeShadow(i);
+    const r = recs.get(i);
+    if (r) {
+      r.lb.p.set(wc[i].x, wbox[i].max.y + 0.9, wc[i].z);
+      if (r.press) Object.assign(r.press, outSide(i));
+      writePad(r);
+      writeBin(r);
+    }
+    if (i === sel) {
+      placeBox(selBox, i, 0.3);
+      ring.position.x = wc[i].x;
+      ring.position.z = wc[i].z;
+    }
+    if (i === hover) placeBox(hoverBox, i, 0.15);
+  }
+  function addSlot(m: Machine) {
+    const i = M.findIndex((q, k) => q === VOID && !recs.has(k)); // a slot with a live badge keeps its badge
+    if (i < 0) return;
+    lbox[i].min.set(m.b[0], m.b[1], m.b[2]);
+    lbox[i].max.set(m.b[3], m.b[4], m.b[5]);
+    placeSlot(i, m);
+    idxOf.set(m.id, i);
+    hid[i] = 0;
+    mem[i] = 1;
+    statusOfIdx[i] = statusOf(m.id);
+    phase[i] = hash01(m.id) * Math.PI * 2;
+    const f = m.file;
+    if (!unitsOf.has(f)) {
+      unitsOf.set(f, []);
+      unitsOn.set(f, 0);
+      FILES.push(f);
+      if (farStarted) farQueue.push(f);
+    }
+    unitsOf.get(f)!.push(i);
+    unitsOn.set(f, unitsOn.get(f)! + 1);
+    const fm = farMesh.get(f);
+    if (fm) farBuild(f, fm.geometry);
+    else sync(i);
+    writeColor(i);
+    writeShadow(i);
+  }
+  function dropSlot(i: number) {
+    const { id, file: f } = M[i];
+    if (sel === i) setSel(-1);
+    if (hover === i) onLeave();
+    if (!hid[i]) unitsOn.set(f, unitsOn.get(f)! - 1);
+    hid[i] = 1;
+    mem[i] = 0;
+    if (shown.has(i)) hide(i);
+    playOne.delete(i);
+    const r = recs.get(i);
+    if (r) {
+      r.it = null;
+      r.lb.on = false;
+      writePad(r);
+      writeBin(r);
+    }
+    unitsOf.set(f, unitsOf.get(f)!.filter((k) => k !== i));
+    const fm = farMesh.get(f);
+    if (fm) farBuild(f, fm.geometry);
+    idxOf.delete(id);
+    M[i] = VOID;
+    wbox[i].makeEmpty();
+    writeProxy(i, true);
+    writeShadow(i);
+  }
+  function setMachines(list: Machine[]) {
+    endGrab(true);
+    const ids = new Set(list.map((m) => m.id));
+    let n = 0;
+    M.forEach((m, i) => {
+      if (m === VOID || ids.has(m.id)) return;
+      dropSlot(i);
+      n++;
+    });
+    for (const m of list) {
+      const i = idxOf.get(m.id);
+      const o = i === undefined ? null : M[i];
+      if (i === undefined || !o) addSlot(m);
+      else if (o.x !== m.x || o.z !== m.z || o.rotY !== m.rotY) moveSlot(i, m);
+      else {
+        M[i] = m; // only its name
+        continue;
+      }
+      n++;
+    }
+    if (!n) return;
+    lodDirty = true;
+    if (region && !region.zone) setRegion(region.id, 0.3, true);
+    setZones(dbZones); // zones frame their machines
+    drawMarks();
+    pumpFar();
+    invalidate();
+  }
+  // moving by hand: only the selected machine, so turning the camera with a finger never shifts one
+  let edit = false;
+  let grab: { id: number; i: number; from: Machine; cx: number; cz: number; dx: number; dz: number; sx: number; sy: number; moved: boolean } | null = null;
+  function endGrab(back: boolean) {
+    const g = grab;
+    if (!g) return null;
+    grab = null;
+    controls.enabled = true;
+    lodDirty = true;
+    if (back && g.moved) moveSlot(g.i, g.from);
+    invalidate();
+    return g;
+  }
+  // capture phase: runs before OrbitControls takes the press
+  const onEditDown = (e: PointerEvent) => {
+    if (!edit || grab || e.button !== 0 || fingers.size || sel < 0) return;
+    castFrom(e.clientX, e.clientY);
+    if (pickMachine() !== sel) return;
+    const p = floorAt(e.clientX, e.clientY);
+    if (!p) return;
+    controls.enabled = false;
+    canvas.setPointerCapture?.(e.pointerId);
+    grab = { id: e.pointerId, i: sel, from: M[sel], cx: wc[sel].x, cz: wc[sel].z, dx: wc[sel].x - p.x, dz: wc[sel].z - p.z, sx: e.clientX, sy: e.clientY, moved: false };
+  };
+  canvas.addEventListener("pointerdown", onEditDown, true);
+
   const onMove = (e: PointerEvent) => {
+    if (grab) {
+      if (grab.id !== e.pointerId || (!grab.moved && Math.hypot(e.clientX - grab.sx, e.clientY - grab.sy) < 5)) return;
+      const p = floorAt(e.clientX, e.clientY);
+      if (!p) return;
+      grab.moved = true;
+      const g = grab;
+      const at = (v: number) => Math.round(v * 10) / 10; // 10 cm steps
+      moveSlot(g.i, { ...g.from, x: g.from.x + at(p.x + g.dx) - g.cx, z: g.from.z + at(p.z + g.dz) - g.cz });
+      return invalidate();
+    }
     if (drawFrom?.id === e.pointerId) {
       const p = floorAt(e.clientX, e.clientY);
       if (p) drawBox(normBox(drawFrom, p));
@@ -2343,6 +2506,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const lb = labelDown;
     labelDown = null;
     fingers.delete(e.pointerId);
+    if (grab) {
+      if (grab.id !== e.pointerId) return;
+      const g = endGrab(false)!;
+      if (g.moved) emit("move", M[g.i].id, wc[g.i].x, wc[g.i].z);
+      return;
+    }
     if (pick?.mode === "area") {
       const from = drawFrom?.id === e.pointerId ? drawFrom : null;
       const p = from && floorAt(e.clientX, e.clientY);
@@ -2362,6 +2531,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (pick) {
       if (e.button === 0) pickPoint(e.clientX, e.clientY, lb);
       return;
+    }
+    if (edit) {
+      if (e.button !== 0 || pinch) return;
+      castFrom(e.clientX, e.clientY);
+      return setSel(pickMachine());
     }
     if (lb) {
       if (!lb.on) return; // fading out
@@ -2407,6 +2581,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const onCancel = (e: PointerEvent) => {
     fingers.delete(e.pointerId);
     labelDown = down = null;
+    if (grab?.id === e.pointerId) endGrab(true);
     stopDraw();
   };
   function focusBay(id: string | null, isolate = true) {
@@ -2444,7 +2619,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
 
   // a machine outside the isolated area: the isolation follows it to its factory (none = whole plant)
   function goMachine(i: number, isolate = false) {
-    if (isolate || !mem[i]) setRegion(bayOf(MACHINES[i].bay)?.id ?? null, 0.7);
+    if (isolate || !mem[i]) setRegion(bayOf(M[i].bay)?.id ?? null, 0.7);
     setSel(i);
     frameMachine(i);
   }
@@ -2547,6 +2722,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     setZones,
     setPick,
     lockAngle,
+    setMachines,
+    setEdit(on) {
+      edit = on;
+      endGrab(true);
+      if (!on) setSel(-1);
+    },
+    viewCentre: () => ({ x: controls.target.x, z: controls.target.z }),
     setPins,
     focusSpot,
     setMarks,
@@ -2574,6 +2756,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       io.disconnect();
       document.removeEventListener("visibilitychange", onVis);
       canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointerdown", onEditDown, true);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onCancel);

@@ -1,7 +1,6 @@
 import { SYSTEMS } from "@/lib/menu";
 import { BAYS } from "../../model-line/catalog";
 import { inBox, type ModelZone } from "../../model-line/zoneModel";
-import { zoneAt } from "../../model-line/zones";
 import { firstHref, SOON } from "../launch";
 
 // 📍 MD LINE - SYSTEM: pins of the API (/master/system-pins) -> what is drawn (pure, tested in pins.test.ts)
@@ -25,11 +24,11 @@ export function systemInfo(key: string, can: Record<string, boolean>): SystemInf
 }
 export const allSystems = (can: Record<string, boolean>) => [...SYSTEMS, ...SOON].map((s) => systemInfo(s.key, can));
 
-/** name of the area under a spot: zone of the MODEL LINE master, else zones.ts, else the smallest factory */
+/** name of the area under a spot: zone of the MODEL LINE master, else the smallest factory */
 export function placeOf(x: number, z: number, zones: ModelZone[] = []): string {
   const size = (b: (typeof BAYS)[number]) => (b.x1 - b.x0) * (b.z1 - b.z0);
   const own = zones.find((q) => q.active && q.areas.some((a) => inBox({ x, z }, a)));
-  return own?.code ?? zoneAt(x, z)?.name ?? BAYS.filter((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1).sort((a, b) => size(a) - size(b))[0]?.name ?? "SITE";
+  return own?.code ?? BAYS.filter((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1).sort((a, b) => size(a) - size(b))[0]?.name ?? "SITE";
 }
 
 /** normal mode = only what the user can use · edit mode = every pin */
