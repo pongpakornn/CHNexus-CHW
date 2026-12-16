@@ -507,6 +507,16 @@
 .mlm-tool.is-compact .mlm-tools > button {
   flex: 1 0 auto;
 }
+@media (pointer: coarse) {
+  .mlm-add,
+  .mlm-icon {
+    min-width: 40px;
+    height: 40px;
+  }
+  .mlm-grab {
+    height: 40px;
+  }
+}
 @media (pointer: coarse), (max-width: 767px) {
   .mlm-tool button,
   .mlm-tool.is-area button {

@@ -9,6 +9,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { BAYS, MACHINES, PLANT, type Bay, type Machine } from "./catalog";
 import { lampOf } from "@/lib/oee";
 import { armGeometry, createPlay, cutPress, makeArm, poseArm, settle, type Actor, type ArmGeo } from "./playLines";
+import { createBoxes } from "./playBoxes";
 import { idle, newJoints, onArm, type Part as RigPart } from "./robotRig";
 import { cycleOf, hitsAt, inStroke, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
 import { BASE_ID, type Drag } from "./plantLayout";
@@ -62,7 +63,8 @@ export type Engine = {
   setLive: (list: LiveItem[] | null, stale?: boolean) => void; // real states instead of the simulated ones · stale = nothing moves, badges grey
   select: (id: string | null) => void;
   setSim: (on: boolean) => void; // live page: presses run at their CT and count from the last real figure (never leaves the browser)
-  setPlaying: (on: boolean, id?: string) => string[]; // no id = everything · id = that machine and its robot line · returns the ids it changed
+  setPlaying: (all: boolean, ids: string[]) => void; // playState.ts: all = everything plays (near machines, conveyor), ids = the machines that do the opposite
+  lineOf: (id: string) => string[]; // every machine of its robot / coil line, itself included
   setFilter: (cats: string[]) => void; // [] = all
   setInset: (right: number, bottom: number) => void; // HUD panel covers this many px -> keep the focus point visible
   setShow: (part: Part | ZonePart, on: boolean) => void; // zones / subs: the `always` zone is never hidden
@@ -539,10 +541,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   /* ---------- rest of the site: cranes, racks, STM / ED lines, office, canteen, roads (extras.glb + site.glb) ---------- */
   // every area has a light far copy; the 2 cm copy takes over only close to the camera, so the overview stays cheap
   const areaMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide }));
+  const boxMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true })); // boxes of the conveyor: cut like their area
   const areaPaint = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }));
   const areaGlass = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.35, depthWrite: false }));
   type Area = { near: THREE.Mesh[]; far: THREE.Mesh[]; box: THREE.Box3 };
   const areas = new Map<string, Area>();
+  const CONVEYOR_AREA = "area_F9_STM_line";
   const AREA_NEAR = 70; // metres: 10 cm is about 2 pixels there
   let farAreas = false;
   let nearAreas = false;
@@ -552,6 +556,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     void loadAreas("near");
   }
   function applyAreaLod() {
+    if (areas.has(CONVEYOR_AREA)) conveyor.show(invalidate);
     for (const [name, a] of areas) {
       const on = name.startsWith("Crane_") ? cranesOn() : name === "area_walls" ? showPart.walls : showPart.buildings || !BUILDING_AREAS.has(name);
       const near = a.near.length > 0 && level() !== "LOW" && a.box.distanceToPoint(camera.position) < AREA_NEAR + (a.near[0].visible ? 10 : 0); // +10 = no flip-flop on the edge
@@ -715,7 +720,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   /** floor an item stands on: only equipment piles up (the box of a machine may start a little off the floor) */
   const liftOf = (i: number) => (M[i].cat === EQUIPMENT && wbox[i].min.y > 0.05 ? wbox[i].min.y : 0);
   function writeShadow(i: number) {
-    if (hid[i]) tmpM.makeScale(0, 0, 0);
+    if (hid[i] || wsz[i].y < 0.05) tmpM.makeScale(0, 0, 0); // flat on the floor (painted frame): nothing to cast one
     else if (liftOf(i)) tmpM.makeScale(wsz[i].x * 1.1, 1, wsz[i].z * 1.1).setPosition(wc[i].x, liftOf(i), wc[i].z); // on a pile: not past the edge of the lower one
     else tmpM.makeScale(wsz[i].x * 1.3 + 0.8, 1, wsz[i].z * 1.3 + 0.8).setPosition(wc[i].x, 0, wc[i].z);
     shadow.setMatrixAt(i, tmpM);
@@ -1007,7 +1012,26 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       }
     }
   }
-  function disposeEntry(e: Entry) {
+  /** geometry of an equipment file (bins, boxes, pallet of PLAY), loaded once */
+  const eqGeo = new Map<string, Promise<THREE.BufferGeometry | undefined>>();
+  function equipment(file: string) {
+    let p = eqGeo.get(file);
+    if (!p) {
+      p = loader
+        .loadAsync("/model-line/" + file)
+        .then((gltf) => {
+          const e = buildEntry(gltf.scene, null);
+          disposeGltf(gltf.scene);
+          if (disposed || !e.st) return disposeEntry(e);
+          invalidate();
+          return keep(e.st);
+        })
+        .catch(() => undefined); // missing: PLAY goes on without it
+      eqGeo.set(file, p);
+    }
+    return p;
+  }
+  function disposeEntry(e: Entry): undefined {
     e.st?.dispose();
     e.mv?.dispose();
     e.lt?.dispose();
@@ -1973,13 +1997,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
 
   /* ---------- selection / animation ---------- */
   let sel = -1;
-  let playAll = false;
+  let playAll = false; // playOne = the machines that do the opposite of it
   const playOne = new Set<number>();
   const idxOf = new Map(MACHINES.map((m, i) => [m.id, i]));
   function emitSelect() {
     if (sel < 0) return emit("select", null);
     const e = cache.get(M[sel].file);
-    emit("select", { id: M[sel].id, motion: e ? !!(e.mv || e.lt || e.mx || e.arm) : failed.has(M[sel].file) ? false : null });
+    emit("select", { id: M[sel].id, motion: e ? !!(e.mv || e.lt || e.mx || e.arm) || lines.lineOf(sel).length > 1 : failed.has(M[sel].file) ? false : null });
   }
   function setSel(i: number) {
     if (i === sel) return;
@@ -1996,15 +2020,20 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   function animating() {
     if (!playAll && playOne.size === 0) return false;
-    for (const i of shown.keys()) if (playAll || playOne.has(i)) return true;
+    if (playAll && conveyor.near(camera.position)) return true;
+    for (const i of shown.keys()) if (wants(i)) return true;
     return false;
   }
+  function wants(i: number) {
+    return playAll !== playOne.has(i);
+  }
   // live mode: only machines that really RUN move (data late = we do not know, so nothing moves)
-  const runs = (i: number) => (liveOn ? !reduce && (simOn && recs.get(i)?.press ? !!recs.get(i)?.it : !liveStale && recs.get(i)?.it?.state === "RUN") : playAll || playOne.has(i));
+  const runs = (i: number) => (liveOn ? !reduce && (simOn && recs.get(i)?.press ? !!recs.get(i)?.it : !liveStale && recs.get(i)?.it?.state === "RUN") : wants(i));
   const frustum = new THREE.Frustum();
   const viewProj = new THREE.Matrix4();
   let wasAnimating = false;
-  const lines = createPlay(scene, M, wbox, (i) => shown.get(i)?.play, (i) => playAll || playOne.has(i));
+  const lines = createPlay(scene, M, wbox, (i) => shown.get(i)?.play, wants, equipment, matStatic);
+  const conveyor = createBoxes(scene, M, boxMat, equipment);
   const joints = newJoints();
   let played = false; // something moved by lines / poseArm since the last live data
   // returns true while something on screen still moves (keeps the frame loop alive)
@@ -2019,11 +2048,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       // real data: what the simulation moved is back at once, no made up parts
       if (played) {
         lines.stop();
+        conveyor.stop();
         for (const s of shown.values()) settle(s.play);
         played = false;
       }
     } else if (on) played = true;
     const step = reduce ? 1 : Math.min(dt, 50) / 600; // start / stop in 0.6 s: the mover glides back to rest, no snap
+    if (!liveOn && conveyor.step(now, step, on && playAll && conveyor.near(camera.position))) busy = true;
     if ((on || lines.busy()) && lines.step(now, step, !!grab, frustum)) busy = true;
     for (const [i, s] of shown) {
       if (liveOn ? !s.mover : lines.has(i) || (!s.mover && !s.play.rider && !s.play.arm)) continue;
@@ -3382,8 +3413,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   canvas.addEventListener("webglcontextrestored", onRestored);
   const ro = new ResizeObserver(() => resize());
   ro.observe(canvas.parentElement ?? canvas);
-  const io = new IntersectionObserver(([en]) => {
-    offscreen = !en.isIntersecting;
+  const io = new IntersectionObserver((list) => {
+    offscreen = !list[list.length - 1].isIntersecting; // several at once after a fast scroll: the last one is now
     invalidate();
   });
   io.observe(canvas);
@@ -3409,16 +3440,18 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     select(id) {
       setSel(id ? (idxOf.get(id) ?? -1) : -1);
     },
-    setPlaying(on, id) {
-      const i = id === undefined ? undefined : idxOf.get(id);
-      if (id === undefined) playAll = on;
-      const line = i === undefined ? [] : lines.lineOf(i); // one machine of a robot line = the whole line
-      for (const k of line) {
-        if (on) playOne.add(k);
-        else playOne.delete(k);
+    setPlaying(all, ids) {
+      playAll = all;
+      playOne.clear();
+      for (const id of ids) {
+        const i = idxOf.get(id);
+        if (i !== undefined) playOne.add(i);
       }
       invalidate();
-      return line.map((k) => M[k].id);
+    },
+    lineOf(id) {
+      const i = idxOf.get(id);
+      return i === undefined ? [id] : lines.lineOf(i).map((k) => M[k].id);
     },
     setFilter(cats) {
       filter = new Set(cats);
@@ -3521,6 +3554,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       draco.dispose();
       for (const s of shown.values()) s.play.arm?.mesh.skeleton.dispose();
       lines.dispose();
+      conveyor.dispose();
       for (const e of cache.values()) disposeEntry(e);
       cache.clear();
       for (const g of shellGeos) g.dispose();

@@ -6,6 +6,7 @@ import { SearchBox } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { BAYS, MACHINES, type Machine } from "./catalog";
 import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, type Part, type Progress, type Quality, type SelectInfo, type Status, type ZonePart } from "./engine";
+import { isPlaying, STOPPED, toggleAll, toggleLine } from "./playState";
 // next.config turbopack rule "*.css" (tailwind loader, as "*.css") also catches *.module.css -> no hashed class map, the
 // rules come out global. So the HUD uses the plain "mln-*" names (all prefixed, no clash). Was s["mln-*"] = undefined.
 import "./ModelLine.module.css";
@@ -76,8 +77,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const [qLabel, setQLabel] = useState("AUTO");
   const [prog, setProg] = useState<Progress>({ loaded: 0, total: new Set(MACHINES.map((m) => m.file)).size, busy: true, failed: 0 });
   const [parts, setParts] = useState<Record<Part | ZonePart, boolean>>({ walls: true, columns: true, buildings: true, cranes: true, zones: true, subs: true });
-  const [playAll, setPlayAll] = useState(false);
-  const [playOne, setPlayOne] = useState<string[]>([]);
+  const [play, setPlay] = useState(STOPPED);
   const [legendOpen, setLegendOpen] = useState(false);
   const [say, setSay] = useState("");
   const [sim, setSim] = useState(false); // live page: SIMULATOR mode (counts simulated in the browser only)
@@ -149,6 +149,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tryN]);
 
+  // after the engine effect: a new engine (retry, or the page shown again after another one, state kept) gets what the buttons say
+  useEffect(() => engRef.current?.setPlaying(play.all, play.ids), [play, tryN]);
   useEffect(() => {
     if (layout) engRef.current?.setMachines(layoutMachines(layout.items)); // before the zones: they frame their machines
   }, [layout, tryN]);
@@ -241,15 +243,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     setFilter([]);
     engRef.current?.setFilter([]);
   };
-  const togglePlayAll = () => {
-    engRef.current?.setPlaying(!playAll);
-    setPlayAll(!playAll);
-  };
-  const togglePlayOne = (id: string) => {
-    const on = !playOne.includes(id);
-    const line = engRef.current?.setPlaying(on, id) ?? [id];
-    setPlayOne(on ? [...new Set([...playOne, ...line])] : playOne.filter((x) => !line.includes(x)));
-  };
+  const togglePlayAll = () => setPlay(toggleAll);
+  const togglePlayOne = (id: string) => setPlay((p) => toggleLine(p, id, engRef.current?.lineOf(id) ?? [id]));
   const close = () => {
     engRef.current?.select(null);
     canvasRef.current?.focus({ preventScroll: true });
@@ -303,7 +298,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     </div>
   );
 
-  const playing = !!pm && playOne.includes(pm.id);
+  const playAll = play.all;
+  const playing = !!pm && isPlaying(play, pm.id);
   const none = !!pm && sel?.id === pm.id && sel.motion === false;
   const panelBody = pm && (
     <>

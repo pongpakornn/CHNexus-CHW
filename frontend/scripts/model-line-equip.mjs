@@ -5,16 +5,33 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ShapeGeometry } from "three";
+import { Font } from "three/examples/jsm/loaders/FontLoader.js";
+import { TTFLoader } from "three/examples/jsm/loaders/TTFLoader.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const C = { steel: "#59635f", rail: "#b9bdc2", wheel: "#f2f3f5", pipe: "#e9e0c4", joint: "#26282b", blue: "#1f4fa3", white: "#f5f6f8", pink: "#c9387a", yellow: "#f2b705", mesh: "#8a8f98", wall: "#e8eaee", column: "#9aa5b5", glass: "#9cc3dd", deck: "#9aa1aa", black: "#24262a", rim: "#3a3d43", binGreen: "#4f8a5c", tag: "#f1d21a", floorWhite: "#dadad6" };
+const EXIT = JSON.parse(fs.readFileSync(path.join(root, "src/app/(app)/model-line/lineExit.json"), "utf8")); // window + slide of the robot cell in F6
+const LEN = (EXIT.slide.to[2] - EXIT.slide.from[2]) / 2;
+const FACES = [[[1, 0, 0], [1, 2, 6, 5]], [[-1, 0, 0], [0, 4, 7, 3]], [[0, 1, 0], [3, 7, 6, 2]], [[0, -1, 0], [0, 1, 5, 4]], [[0, 0, 1], [4, 5, 6, 7]], [[0, 0, -1], [0, 3, 2, 1]]];
+export const C = { steel: "#59635f", rail: "#b9bdc2", wheel: "#f2f3f5", pipe: "#e9e0c4", joint: "#26282b", blue: "#1f4fa3", white: "#f5f6f8", pink: "#c9387a", yellow: "#f2b705", mesh: "#8a8f98", wall: "#e8eaee", column: "#9aa5b5", glass: "#9cc3dd", deck: "#9aa1aa", black: "#24262a", rim: "#3a3d43", binGreen: "#4f8a5c", tag: "#f1d21a", floorWhite: "#ffffff" };
 
-/** parts: colour -> boxes [x0, y0, z0, x1, y1, z1] */
+/** parts: colour -> boxes [x0, y0, z0, x1, y1, z1] or flat faces [[x, y, z], ...] (3 or 4 corners, anti-clockwise seen from outside) */
 const kit = () => {
   const parts = {};
   const box = (c, x0, y0, z0, x1, y1, z1) => (parts[c] ??= []).push([x0, y0, z0, x1, y1, z1]);
-  return { parts, box, at: (c, x, y, z, w, h, d) => box(c, x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2) };
+  const face = (c, pts) => (parts[c] ??= []).push(pts);
+  return { parts, box, face, at: (c, x, y, z, w, h, d) => box(c, x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2) };
 };
+let font;
+/** real letters (Thai too) as flat triangles [[u, v] x 3], middle of the line at u = 0, foot of the letters at v = 0 · width = made smaller until it fits · Windows font, only read while building */
+export function letters(str, size, width = Infinity) {
+  font ??= new Font(new TTFLoader().parse(Uint8Array.from(fs.readFileSync(process.env.FONT ?? "C:/Windows/Fonts/leelawdb.ttf")).buffer));
+  const g = new ShapeGeometry(font.generateShapes(str, size), 2);
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox;
+  const [k, mid, p] = [Math.min(1, width / (max.x - min.x)), (min.x + max.x) / 2, g.attributes.position];
+  return Array.from({ length: g.index.count / 3 }, (_, t) => [0, 1, 2].map((i) => { const v = g.index.getX(t * 3 + i); return [(p.getX(v) - mid) * k, p.getY(v) * k]; }));
+}
 // "STM" as runs of a 5-row pixel font [row, from, to]
 const STM = [[0, 0, 3], [1, 0, 1], [2, 0, 3], [3, 2, 3], [4, 0, 3], [0, 4, 7], [1, 5, 6], [2, 5, 6], [3, 5, 6], [4, 5, 6], [0, 8, 9], [0, 12, 13], [1, 8, 10], [1, 11, 13], [2, 8, 9], [2, 10, 11], [2, 12, 13], [3, 8, 9], [3, 12, 13], [4, 8, 9], [4, 12, 13]];
 function sign(k, x, y, z) {
@@ -68,6 +85,74 @@ function fence() {
   for (let y = 0.25; y < 1.9; y += 0.15) k.at("mesh", 0, y, 0, 1.9, 0.012, 0.012);
   return k.parts;
 }
+/** mesh between two posts with a framed window in it, along X at z = 0 · win: x = middle, w = width, y0 / y1 = opening (lineExit.json) */
+export function windowFence(west, east, win) {
+  const k = kit();
+  const [j0, j1] = [win.x - win.w / 2 - 0.03, win.x + win.w / 2 + 0.03];
+  const mesh = (x0, x1, y0, y1) => {
+    for (let x = x0 + 0.1; x < x1 - 0.04; x += 0.1) k.box("mesh", x - 0.006, y0, -0.006, x + 0.006, y1, 0.006);
+    for (let y = y0 + 0.13; y < y1 - 0.04; y += 0.15) k.box("mesh", x0, y, -0.006, x1, y + 0.012, 0.006);
+  };
+  for (const x of [west, j0, j1, east]) {
+    k.at("yellow", x, 0, 0, 0.06, 2, 0.06);
+    k.at("yellow", x, 0.03, 0, 0.14, 0.015, 0.14);
+  }
+  for (const [x0, x1] of [[west, j0], [j1, east]]) {
+    for (const y of [0.12, 1, 1.92]) k.box("yellow", x0, y, -0.02, x1, y + 0.04, 0.02);
+    mesh(x0 + 0.03, x1 - 0.03, 0.12, 1.94);
+  }
+  for (const y of [0.12, 1.92]) k.box("yellow", j0, y, -0.02, j1, y + 0.04, 0.02);
+  for (const [y0, y1] of [[win.y0 - 0.06, win.y0], [win.y1, win.y1 + 0.06]]) k.box("yellow", j0, y0, -0.04, j1, y1, 0.04);
+  mesh(j0 + 0.03, j1 - 0.03, 0.12, win.y0 - 0.06);
+  mesh(j0 + 0.03, j1 - 0.03, win.y1 + 0.06, 1.94);
+  return k.parts;
+}
+/** slide: rollers between two side guides, 0.38 m longer than the way of the part at both ends · from / to = [x, y = surface, z] (lineExit.json) */
+export function rollerSlide({ from, to, w }) {
+  const k = kit();
+  const fall = (to[1] - from[1]) / (to[2] - from[2]);
+  const at = (z) => from[1] + (z - from[2]) * fall; // surface
+  const [a, b, x0, x1] = [from[2] - 0.38, to[2] + 0.38, from[0] - w / 2, from[0] + w / 2];
+  for (const [u0, u1] of [[x0, x0 + 0.03], [x1 - 0.03, x1]]) {
+    const [lo, hi] = [-0.09, 0.07];
+    const v = [[u0, at(a) + lo, a], [u1, at(a) + lo, a], [u1, at(a) + hi, a], [u0, at(a) + hi, a], [u0, at(b) + lo, b], [u1, at(b) + lo, b], [u1, at(b) + hi, b], [u0, at(b) + hi, b]];
+    for (const [, f] of FACES) k.face("steel", f.map((i) => v[i]));
+  }
+  const R = 0.024;
+  for (let z = a + 0.05; z < b - 0.03; z += 0.075)
+    for (let i = 0; i < 8; i++) {
+      const p = [i, i + 1].map((n) => [at(z) - R + R * Math.cos((n * Math.PI) / 4), z + R * Math.sin((n * Math.PI) / 4)]);
+      k.face("wheel", [[x0 + 0.03, ...p[0]], [x0 + 0.03, ...p[1]], [x1 - 0.03, ...p[1]], [x1 - 0.03, ...p[0]]]);
+    }
+  k.box("yellow", x0, at(b) - 0.09, b, x1, at(b) + 0.07, b + 0.03); // stop
+  for (const z of [a + 0.08, from[2] + 0.45, b - 0.1]) {
+    for (const x of [x0 + 0.02, x1 - 0.02]) {
+      k.box("steel", x - 0.02, 0.02, z - 0.02, x + 0.02, at(z) - 0.06, z + 0.02);
+      k.at("joint", x, 0.02, z, 0.08, 0.015, 0.08);
+    }
+    k.box("steel", x0 + 0.04, 0.3, z - 0.015, x1 - 0.04, 0.34, z + 0.015);
+  }
+  return k.parts;
+}
+// door 1 m, as high as the fence: it stands in line with it
+function fenceDoor() {
+  const k = kit();
+  for (const x of [-0.47, 0.47]) {
+    k.at("yellow", x, 0, 0, 0.06, 2, 0.06);
+    k.at("yellow", x, 0, 0, 0.16, 0.012, 0.16);
+  }
+  for (const x of [-0.4, 0.4]) k.at("yellow", x, 0.1, 0, 0.04, 1.86, 0.04); // leaf
+  for (const y of [0.1, 1.0, 1.92]) k.at("yellow", 0, y, 0, 0.76, 0.04, 0.04);
+  for (let x = -0.3; x <= 0.31; x += 0.1) k.at("mesh", x, 0.14, 0, 0.012, 1.78, 0.012);
+  for (let y = 0.25; y < 1.9; y += 0.15) k.at("mesh", 0, y, 0, 0.76, 0.012, 0.012);
+  for (const y of [0.3, 1.0, 1.65]) k.at("joint", -0.43, y, 0.025, 0.07, 0.1, 0.03); // hinges
+  for (const s of [-1, 1]) {
+    k.at("joint", 0.4, 0.98, s * 0.026, 0.05, 0.18, 0.012); // lock plate + lever, both sides
+    k.at("joint", 0.4, 1.06, s * 0.05, 0.02, 0.02, 0.04);
+    k.at("joint", 0.34, 1.06, s * 0.07, 0.14, 0.02, 0.015);
+  }
+  return k.parts;
+}
 function column() {
   const k = kit();
   k.at("column", 0, 0, 0, 0.4, 0.03, 0.4);
@@ -108,6 +193,7 @@ function pallet() {
 // black part boxes 0.6 x 0.4 x 0.28 m, n high
 function boxes(n) {
   const k = kit();
+  const chr = letters("CHR", 0.115);
   for (let i = 0; i < n; i++) {
     const y = i * 0.28;
     for (const x of [-0.285, 0.285]) k.at("black", x, y + 0.015, 0, 0.02, 0.24, 0.37);
@@ -115,7 +201,7 @@ function boxes(n) {
     k.at("black", 0, y, 0, 0.56, 0.015, 0.36);
     for (const x of [-0.29, 0.29]) k.at("rim", x, y + 0.245, 0, 0.02, 0.033, 0.4);
     for (const z of [-0.19, 0.19]) k.at("rim", 0, y + 0.245, z, 0.56, 0.033, 0.02);
-    k.at("white", 0, y + 0.09, 0.196, 0.16, 0.08, 0.004);
+    for (const s of [1, -1]) for (const t of chr) k.face("white", t.map(([u, v]) => [s * u, y + 0.08 + v, s * 0.199])); // both long sides, each read from outside
   }
   return k.parts;
 }
@@ -161,6 +247,9 @@ const TOOLS = [
   ["EQ_RollerRack1L.glb", "ROLLER RACK 1L", "ชั้นลูกกลิ้งเปล่า 1 ชั้น 1 แถว + ป้าย STM", rollerRack(1, 1, 0.64)],
   ["EQ_Shelf2.glb", "SHELF 2F", "ชั้นวางเหล็กเปล่า 2 ชั้น", shelf()],
   ["EQ_Fence2m.glb", "FENCE", "รั้วตาข่าย ยาว 2 เมตร", fence()],
+  ["EQ_FenceWindow.glb", "FENCE WINDOW", "รั้วตาข่าย ยาว 2 เมตร มีช่องหน้าต่างสำหรับสไลด์", windowFence(-0.97, 0.97, { ...EXIT.window, x: 0 })],
+  ["EQ_FenceDoor.glb", "FENCE DOOR", "ประตูรั้วตาข่าย กว้าง 1 เมตร", fenceDoor()],
+  ["EQ_Slide.glb", "SLIDE", "สไลด์ลูกกลิ้งลาดเอียง สอดผ่านช่องหน้าต่างรั้วได้", rollerSlide({ from: [0, EXIT.slide.from[1], -LEN], to: [0, EXIT.slide.to[1], LEN], w: EXIT.slide.w })],
   ["EQ_Column.glb", "COLUMN", "เสาเหล็ก สูง 8 เมตร", column()],
   ["EQ_Office.glb", "OFFICE ROOM", "ห้องออฟฟิศ 4 × 3 เมตร", office()],
   ["EQ_Pallet.glb", "PALLET", "พาเลทพลาสติกดำ 1.15 × 1.1 เมตร", pallet(), 0.155],
@@ -170,7 +259,6 @@ const TOOLS = [
   ["EQ_WhiteFrame.glb", "WHITE FRAME", "กรอบขาวบนพื้น 1.36 × 1.30 เมตร", floorFrame()],
 ];
 
-const FACES = [[[1, 0, 0], [1, 2, 6, 5]], [[-1, 0, 0], [0, 4, 7, 3]], [[0, 1, 0], [3, 7, 6, 2]], [[0, -1, 0], [0, 1, 5, 4]], [[0, 0, 1], [4, 5, 6, 7]], [[0, 0, -1], [0, 3, 2, 1]]];
 export const lin = (h) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 function glb(parts) {
   const json = { asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], materials: [], accessors: [], bufferViews: [], buffers: [] };
@@ -186,7 +274,17 @@ function glb(parts) {
   };
   for (const [c, list] of Object.entries(parts)) {
     const P = [], N = [], I = [];
-    for (const [x0, y0, z0, x1, y1, z1] of list) {
+    for (const p of list) {
+      if (Array.isArray(p[0])) {
+        const [a, b, d] = p;
+        const [u, w] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - a[0], d[1] - a[1], d[2] - a[2]]];
+        const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        const [l, s] = [Math.hypot(...n), P.length / 3];
+        for (const q of p) { P.push(...q); N.push(...n.map((x) => x / l)); }
+        for (let i = 2; i < p.length; i++) I.push(s, s + i - 1, s + i);
+        continue;
+      }
+      const [x0, y0, z0, x1, y1, z1] = p;
       if (x0 >= x1 || y0 >= y1 || z0 >= z1) throw new Error(`empty box in ${c}`);
       const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
       for (const [n, q] of FACES) {

@@ -1,18 +1,19 @@
 // ROBOT LINES (pure, test: robotLine.test.ts): which robot takes from which press and gives to which, and where every arm, part and slide is at time t.
 //   Read from the CURRENT machine list: a robot stands in front of a row of presses, takes from the one on its -Z side and gives to the one on its +Z side
-//   (office = +Z; a row along X runs to +X). First robot of a line: raw stack · last one: pallet. A press at the end without its own robot is served by its neighbour.
+//   (office = +Z; a row along X runs to +X). First robot of a line: raw stack · last one: steel bin. A press at the end without its own robot is served by its neighbour.
 //   Everything comes from the clock, nothing is added up per frame: a dropped frame or a hidden tab can not lose a part.
 import type { Machine } from "./catalog";
+import type { CoilPlan, Feed } from "./coilLine";
 import type { PressDie } from "./pressRig";
 import { reachOf, wristAt, type Pose, type Reach, type Rig } from "./robotRig";
 
-export type Mach = Pick<Machine, "id" | "file" | "cat" | "x" | "z" | "rotY" | "sx" | "sy" | "sz" | "b">;
+export type Mach = Pick<Machine, "id" | "file" | "cat" | "x" | "y" | "z" | "rotY" | "sx" | "sy" | "sz" | "b">;
 /** lineExit.json: the last robot lays the part on a slide that goes through a window in the fence, it runs down to a press that has no robot (world, y = surface under the part) */
 export type Exit = { robot: string; press: string; slide: { from: number[]; to: number[]; w: number } };
-export type PlayData = { press: Record<string, PressDie>; rig: Record<string, Rig>; exit?: Exit | null }; // playData.json, by file
+export type PlayData = { press: Record<string, PressDie>; rig: Record<string, Rig>; feed: Record<string, Feed>; exit?: Exit | null }; // playData.json, by file
 
-/** raw stack (one pile, goes down) or pallet (4 piles, fills up) · x, y, z = middle of its top board */
-export type Pile = { kind: "raw" | "pallet"; x: number; y: number; z: number; rot: number; size: number; r: number; d: number; cap: number; pitch: number; at: number; mach: number };
+/** raw stack (one pile, goes down) or steel bin (layers, fills up) · x, y, z = middle of its board / floor · own = a bin of the plant, not drawn here */
+export type Pile = { kind: "raw" | "bin"; own?: boolean; x: number; y: number; z: number; rot: number; size: number; r: number; d: number; cap: number; pitch: number; at: number; mach: number };
 export type PressPlan = {
   i: number; // index in the machine list
   x: number; z: number; y: number; // die, world
@@ -34,20 +35,22 @@ export type RobotPlan = {
   visits: Visit[];
   speed: number; // fastest, m per period
 };
-/** the slide to the last press (index in presses) and its pallet (index in piles) · at = phase the robot lets go */
+/** the slide to the last press (index in presses) and its bin (index in piles) · at = phase the robot lets go */
 export type ExitPlan = { way: number[]; at: number; press: number; pile: number; r: number; d: number };
-export type Line = { key: string; period: number; robots: RobotPlan[]; presses: PressPlan[]; piles: Pile[]; exit: ExitPlan | null };
+export type Line = { key: string; period: number; robots: RobotPlan[]; presses: PressPlan[]; piles: Pile[]; exit: ExitPlan | null; coil?: CoilPlan };
 
 const OVER = 99; // leg target: the slide behind the window
 const NEAR = 1, FAR = 3.8, SIDE = 4; // robot in front of the press (m), press along the row (m)
 const STEP = 0.02;
+export const BIN = "EQ_SteelBin.glb", RIM = 0.99; // the arm lets go just over the edge, the part falls in
+const BX = 0.6, BZ = 0.5, FLOOR = 0.16, FULL = 0.8; // half size, floor and fill height of that bin
 export const STROKE = [0.83, 0.985]; // all presses of a line stroke in here, every arm is outside
 const WORK = 0.82; // the arms are inside the presses only before this
 const PICK = 0.1, PLACE = 0.57, PLACE_LATE = 0.71; // phase all robots of a line take / lay down
 const QUICK = 0.05; // phase an arm may need to leave the first press or to go into the second one
 const DWELL = 0.025;
 const LIFT = 0.09; // part over the die on its way in and out
-const RUN = 0.2, HOP = 0.06; // phase the part needs down the slide / from that press to its pallet
+const RUN = 0.2, HOP = 0.06; // phase the part needs down the slide / from that press to its bin
 const ROOM = 0.3; // die -> slide: part + lift + cup + rod
 const SPEED = { arm: 4.2, beam: 4, tube: 5 }; // fastest the tool may move (m/s); the long tube of a BXP swings further
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -216,13 +219,13 @@ function makeLine(M: readonly Mach[], data: PlayData, chain: Bot[], taken: Pile[
       taken.push(p);
       return piles.push(p) - 1;
     };
-    // what it carries, in this order: last press -> pallet, then press -> press, then raw -> first press (a press is always emptied before it is filled)
+    // what it carries, in this order: last press -> bin, then press -> press, then raw -> first press (a press is always emptied before it is filled)
     const legs: [number, number, number][] = []; // from, to (press index, or -1 - pile), stage of the part
     const lastB = B === last - 1 && B >= 0 && !chain.some((c) => c.a === order[B]);
     const firstA = A === 0 && !chain.some((c) => c.b === order[0]);
-    const over = exit && n === chain.length - 1; // through the window instead of a pallet
-    if (lastB) legs.push([B, -1 - pile("pallet"), last]);
-    if (A >= 0) legs.push([A, B >= 0 ? B : over ? OVER : -1 - pile("pallet"), A + 1]);
+    const over = exit && n === chain.length - 1; // through the window instead of a bin
+    if (lastB) legs.push([B, -1 - pile("bin"), last]);
+    if (A >= 0) legs.push([A, B >= 0 ? B : over ? OVER : -1 - pile("bin"), A + 1]);
     if (A < 0) legs.push([-1 - pile("raw"), B, 0]);
     else if (firstA) legs.push([-1 - pile("raw"), A, 0]);
 
@@ -250,7 +253,7 @@ function makeLine(M: readonly Mach[], data: PlayData, chain: Bot[], taken: Pile[
         return { x, z, y, fx: x * q, fz: z * q, up: y + LIFT, press: false, pile: -1, skew: 0 };
       }
       const p = piles[-1 - k];
-      return { x: p.x - m.x, z: p.z - m.z, y: p.y + dep(stage), fx: p.x - m.x, fz: p.z - m.z, press: false, pile: -1 - k, skew: 0 };
+      return { x: p.x - m.x, z: p.z - m.z, y: (p.kind === "bin" ? RIM : p.y) + dep(stage), fx: p.x - m.x, fz: p.z - m.z, press: false, pile: -1 - k, skew: 0 };
     };
     const spots = legs.flatMap(([f, t, s]) => [spot(f, s), spot(t, s)]);
     const high = Math.max(...spots.map((s) => s.y)) + 0.2;
@@ -300,8 +303,9 @@ function makeLine(M: readonly Mach[], data: PlayData, chain: Bot[], taken: Pile[
   const period = clamp(Math.max(...robots.map((p) => p.speed / SPEED[p.kind])), 6, 12);
   let plan: ExitPlan | null = null;
   if (exit) {
-    const p = presses[last], along = dirOf(M[exit.press]);
-    const pile = place(M, exit.press, null, "pallet", rad(last + 1), dep(last + 1), Math.atan2(along[0], along[1]), 1, taken);
+    const p = presses[last], th = M[exit.press].rotY;
+    // the bin stands on the right hand of who looks at the front of the press
+    const pile = place(M, exit.press, null, "bin", rad(last + 1), dep(last + 1), Math.atan2(Math.cos(th), -Math.sin(th)), 1, taken, M[exit.press].b[3] * M[exit.press].sx + BZ + 0.6);
     taken.push(pile);
     piles.push(pile);
     p.tin = into0 + RUN;
@@ -313,11 +317,14 @@ function makeLine(M: readonly Mach[], data: PlayData, chain: Bot[], taken: Pile[
   return { key: M[chain[0].i].id, period, robots, presses, piles, exit: plan };
 }
 
-/** free place for a pallet / raw stack next to the robot, on its own side of the row (rig null: next to a press, in direction face) */
-function place(M: readonly Mach[], i: number, rig: Rig | null, kind: Pile["kind"], r: number, d: number, face: number, side: number, taken: Pile[]): Pile {
+/** free place for a bin / raw stack next to the robot, on its own side of the row (rig null: next to a press, in direction face) */
+export function place(M: readonly Mach[], i: number, rig: Rig | null, kind: Pile["kind"], r: number, d: number, face: number, side: number, taken: Pile[], start = 1.2): Pile {
   const m = M[i];
-  const half = kind === "raw" ? r + 0.06 : 2 * r + 0.05;
+  const raw = kind === "raw", hx = raw ? r + 0.06 : BX, hz = raw ? hx : BZ;
   const near = M.filter((c) => Math.abs(c.x - m.x) < 9 && Math.abs(c.z - m.z) < 9);
+  // empty bins of the plant within reach: one that stands about where ours would is the one that is filled (not one with another bin on top)
+  const mine = raw ? [] : near.filter((c) => c.file === BIN && c.y < 0.1 && (!rig || Math.hypot(c.x - m.x, c.z - m.z) < 2.3)
+    && !near.some((q) => q !== c && q.y > 0.3 && Math.hypot(q.x - c.x, q.z - c.z) < 0.5) && !taken.some((t) => Math.hypot(t.x - c.x, t.z - c.z) < 0.5));
   const gap = (px: number, pz: number) => {
     let g = 9;
     const box = (c: Mach, b: number[]) => {
@@ -325,26 +332,32 @@ function place(M: readonly Mach[], i: number, rig: Rig | null, kind: Pile["kind"
       const x = (co * dx - si * dz) / c.sx, z = (si * dx + co * dz) / c.sz;
       g = Math.min(g, Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[2] - z, 0, z - b[5])));
     };
-    for (const c of near) box(c, c === m && rig ? [Math.max(c.b[0], -0.55), 0, c.b[2], Math.min(c.b[3], 1.1), 0, Math.min(c.b[5], 0.5)] : c.b);
+    for (const c of near) if (!mine.includes(c)) box(c, c === m && rig ? [Math.max(c.b[0], -0.55), 0, c.b[2], Math.min(c.b[3], 1.1), 0, Math.min(c.b[5], 0.5)] : c.b);
     for (const t of taken) g = Math.min(g, Math.hypot(px - t.x, pz - t.z) - t.size * 0.7);
     return g;
   };
   let best = { x: 0, z: 0, g: -9, rot: 0 };
-  const from = half + (!rig ? 0.6 : rig.tube ? 0.75 : 0.45);
-  search: for (let R = from; R < from + 1.3; R += 0.15)
-    for (const a of !rig ? [0, 10, -10, 20, -20, 30, -30, 45, -45] : [100, 90, 110, 80, 120, 130, 70, 140, 150, 60, 160]) {
+  const from = !rig ? start : hx + (rig.tube ? 0.75 : 0.45);
+  search: for (let R = from; R < from + (rig ? 1.3 : 2.4); R += 0.15)
+    for (const a of !rig ? [0, 10, -10, 20, -20, 30, -30, 45, -45, 60, -60, 75, -75, 90, -90] : [100, 90, 110, 80, 120, 130, 70, 140, 150, 60, 160]) {
       const yaw = face + (side * a * Math.PI) / 180;
       const x = m.x + R * Math.sin(yaw), z = m.z + R * Math.cos(yaw);
       let g = 9;
-      for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, -0.5, 0, 0.5, 1]) g = Math.min(g, gap(x + u * half * Math.cos(face) + v * half * Math.sin(face), z - u * half * Math.sin(face) + v * half * Math.cos(face)));
+      for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, -0.5, 0, 0.5, 1]) g = Math.min(g, gap(x + u * hx * Math.cos(face) + v * hz * Math.sin(face), z - u * hx * Math.sin(face) + v * hz * Math.cos(face)));
       if (g > best.g) best = { x, z, g, rot: face };
       if (g > 0.06) break search;
     }
+  if (raw) return { kind, x: best.x, z: best.z, y: 0.6, rot: best.rot, size: hx * 2, r, d, cap: 24, pitch: 0.013, at: 0, mach: i };
+  const far = (c: Mach) => Math.hypot(c.x - best.x, c.z - best.z);
+  const own = mine.filter((c) => far(c) < 1.6).sort((a, b) => far(a) - far(b))[0];
+  const pitch = Math.max(0.02, d * 0.45), [nx, nz] = grid(r);
   return {
-    kind, x: best.x, z: best.z, y: kind === "raw" ? 0.6 : 0.15, rot: best.rot, size: half * 2, r, d,
-    cap: kind === "raw" ? 24 : 32, pitch: kind === "raw" ? 0.013 : Math.max(0.02, d * 0.45), at: 0, mach: i,
+    kind, ...(own ? { own: true, x: own.x, z: own.z, rot: own.rotY } : { x: best.x, z: best.z, rot: best.rot }), y: FLOOR, size: BX * 2, r, d,
+    cap: nx * nz * Math.max(3, Math.min(Math.floor((FULL - FLOOR - d) / pitch), Math.floor(40 / (nx * nz)))), pitch, at: 0, mach: i,
   };
 }
+/** parts side by side in a bin */
+const grid = (r: number) => [BX, BZ].map((h) => Math.max(1, Math.floor((h - 0.06) / r)));
 /** offset of visit n of a pile from its middle: [along x, up, along z] of the pile */
 export function slot(p: Pile, n: number, out: Float32Array) {
   const k = ((n % p.cap) + p.cap) % p.cap;
@@ -352,11 +365,17 @@ export function slot(p: Pile, n: number, out: Float32Array) {
     out[0] = out[2] = 0;
     out[1] = (p.cap - 1 - k) * p.pitch;
   } else {
-    const u = k % 4 < 2 ? -1 : 1, v = k % 2 ? 1 : -1, c = p.r + 0.02;
+    const [nx, nz] = grid(p.r), all = nx * nz, layer = Math.floor(k / all), i = k % all;
+    // spread over the bin, every layer a little turned against the one under it: thrown in, not laid out
+    const way = (n: number, at: number, half: number, odd: number) => {
+      const w = Math.min(half - 0.05 - p.r, n > 1 ? p.r * 1.05 * (n - 1) : 0.15);
+      return w * (n > 1 ? (at / (n - 1)) * 2 - 1 : Math.sin(odd * 2)) + 0.012 * Math.sin(odd * 7);
+    };
+    const u = way(nx, i % nx, BX, k + 0.3), v = way(nz, Math.floor(i / nx), BZ, k * 1.7);
     const co = Math.cos(p.rot), si = Math.sin(p.rot);
-    out[0] = (co * u + si * v) * c;
-    out[2] = (co * v - si * u) * c;
-    out[1] = Math.floor(k / 4) * p.pitch;
+    out[0] = co * u + si * v;
+    out[2] = co * v - si * u;
+    out[1] = layer * p.pitch;
   }
 }
 
@@ -547,7 +566,7 @@ export function toolAt(line: Line, p: RobotPlan, m: Mach, t: number, o: Pose) {
     const x = o.r * m.sx * Math.sin(wy) + off[0] * w, z = o.r * m.sx * Math.cos(wy) + off[2] * w;
     o.yaw += wrap(Math.atan2(x, z) - wy);
     o.r = Math.hypot(x, z) / m.sx;
-    o.y += (off[1] * w) / m.sy;
+    if (line.piles[c.pile].kind === "raw") o.y += (off[1] * w) / m.sy; // into a bin it falls
   }
 }
 /** what the robot holds at time t, or null */
@@ -556,7 +575,7 @@ export function handAt(p: RobotPlan, t: number): Hand | null {
   for (const h of p.hands) if (u >= h.from && u < h.to) return h;
   return null;
 }
-/** the part on its way down the slide or over to the pallet · o = [x, y, z, r, d, scale], y = underside · false = none */
+/** the part on its way down the slide or over to the bin · o = [x, y, z, r, d, scale], y = underside · false = none */
 export function exitAt(line: Line, t: number, o: Float32Array): boolean {
   const e = line.exit;
   if (!e) return false;
@@ -587,7 +606,7 @@ export function exitAt(line: Line, t: number, o: Float32Array): boolean {
   } else {
     slot(pile, Math.round(t - pile.at), off);
     o[0] = pile.x + off[0];
-    o[1] = pile.y + off[1];
+    o[1] = RIM;
     o[2] = pile.z + off[2];
     o[5] = smooth(f * 2 - 1);
   }
@@ -606,7 +625,12 @@ export function slideAt(p: PressPlan, t: number): number {
   const d = u <= 0 || u >= 1 ? 0 : u < 0.4 ? Math.pow(u / 0.4, 2) * (3 - (2 * u) / 0.4) : u < 0.5 ? 1 : 1 - smooth((u - 0.5) / 0.5);
   return p.open + (p.hit - p.open) * d;
 }
-/** parts lying on a pile · scale = a new pallet / stack grows in, a full pallet leaves */
+/** height of the last part over its place in the bin: 1 = just let go .. 0 = it lies */
+export function dropAt(p: Pile, t: number, period: number): number {
+  const u = (frac(t - p.at) * period) / 0.4;
+  return p.kind === "bin" && u < 1 ? 1 - u * u : 0;
+}
+/** parts lying on a pile · scale = a new stack grows in, the parts of a full bin leave */
 export function pileAt(p: Pile, t: number, o: { n: number; scale: number }) {
   const v = Math.floor(t - p.at) + 1; // visits done
   const f = t - p.at - Math.floor(t - p.at);

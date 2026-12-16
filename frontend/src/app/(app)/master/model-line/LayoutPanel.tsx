@@ -40,7 +40,7 @@ const HOLD = 250; // ms a finger rests on a tool before it is picked up, sooner 
 
 export type LayoutEdit = ReturnType<typeof useLayoutEdit>;
 /** call it after the effect that creates the engine */
-export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: number, on: boolean, layout: LayoutRes | null, patchLayout: (l: LayoutRes) => void) {
+export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: number, on: boolean, layout: LayoutRes | null, patchLayout: (l: LayoutRes) => void, onPick?: () => void) {
   const toast = useToast();
   const dlg = useDialogs();
   const saved = useMemo(() => layout?.items ?? [], [layout]);
@@ -152,6 +152,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     if (ev.button !== 0 || !canEdit || busy || hand.current) return;
     const finger = ev.pointerType !== "mouse";
     const { pointerId, clientX: x0, clientY: y0 } = ev;
+    const lift = finger ? 56 : 0;
     let [x, y] = [x0, y0];
     const there = t.cat === EQUIPMENT ? undefined : itemOf(items, t.name); // a machine number stands on the plant once: it comes here
     const group = there ? [{ ...there, hidden: false }] : t.cat === EQUIPMENT ? newGroup(t.file) : newGroup(t.id, t.name);
@@ -159,7 +160,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     let over = false;
     let at: Pose | null = null;
     const follow = () => {
-      const p = engRef.current?.spotAt(x, y) ?? null;
+      const p = engRef.current?.spotAt(x, y - lift) ?? null; // a finger would hide the spot it points at
       over = !!p;
       at = (p && d?.settle({ ...p, x: r1(p.x), z: r1(p.z), rotY: group[0].rotY })) || null;
       engRef.current?.ghostAt(at);
@@ -245,9 +246,9 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     e.stopPropagation(); // the camera keys of the canvas
     run();
   };
-  const latest = useRef({ items, heights, change, key, drop });
+  const latest = useRef({ items, heights, change, key, drop, on, onPick });
   useEffect(() => {
-    latest.current = { items, heights, change, key, drop };
+    latest.current = { items, heights, change, key, drop, on, onPick };
   });
   useEffect(() => {
     const f = (e: KeyboardEvent) => latest.current.key(e);
@@ -266,7 +267,10 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     if (!eng) return;
     const place = (id: string, at: Partial<Pose>) => latest.current.change(moveItem(latest.current.items, id, at));
     eng.setSettle((id) => dragOf(latest.current.items, groupOf(latest.current.items, id), latest.current.heights));
-    const off = [eng.on("select", (s) => setSel(s?.id ?? null)), eng.on("move", (id, x, z, at) => place(id, at ?? { x, z })), eng.on("turn", (id, rotY) => place(id, { rotY }))];
+    const off = [eng.on("select", (s) => {
+        setSel(s?.id ?? null);
+        if (s && latest.current.on) latest.current.onPick?.(); // phone: the sheet steps off the plant and its handles
+      }), eng.on("move", (id, x, z, at) => place(id, at ?? { x, z })), eng.on("turn", (id, rotY) => place(id, { rotY }))];
     return () => {
       off.forEach((f) => f());
       hand.current?.stop(false);

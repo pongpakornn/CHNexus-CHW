@@ -362,7 +362,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onLayout, onAdd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tryN]);
 
-  const le = useLayoutEdit(engRef, tryN, layoutOn, layout, patchLayout);
+  const le = useLayoutEdit(engRef, tryN, layoutOn, layout, patchLayout, () => phone && setSheet(false));
   const sheetOn = sheet && !tool;
   useEffect(() => {
     for (const p of PARTS) engRef.current?.setShow(p.part, parts[p.part]);
@@ -834,7 +834,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onLayout, onAdd
           </button>
         )}
         <div key={layoutOn ? "layout" : (zid ?? "list")} className="mlm-body">
-          {layoutOn ? <LayoutPanel e={le} engRef={engRef} tablet={tablet} onPlaced={() => setSheet(false)} /> : gone || editor || list}
+          {layoutOn ? <LayoutPanel e={le} engRef={engRef} tablet={tablet || phone} onPlaced={() => setSheet(false)} /> : gone || editor || list}
         </div>
       </aside>
       {phone && !sheetOn && !tool && (

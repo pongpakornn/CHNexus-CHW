@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 // shortcut: meshoptimizer comes in through @types/three (not a direct dependency); add it to devDependencies if that ever changes
 import { MeshoptSimplifier } from "meshoptimizer";
-import { applyEdits } from "./model-line-edits.mjs";
+import { applyEdits, editShell } from "./model-line-edits.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
@@ -42,7 +42,7 @@ const cli = (argv) =>
   );
 const q = (p) => `"${p}"`; // shell: true -> quote paths with spaces
 const fresh = (src, out, ...more) => !force && fs.existsSync(out) && [src, ...more].every((f) => fs.statSync(out).mtimeMs >= fs.statSync(f).mtimeMs);
-const EDITS = fileURLToPath(new URL("./model-line-edits.mjs", import.meta.url));
+const EDITS = ["edits", "store", "equip"].map((n) => fileURLToPath(new URL(`./model-line-${n}.mjs`, import.meta.url)));
 const LINE_EXIT = path.join(root, "src", "app", "(app)", "model-line", "lineExit.json");
 
 // Everything the engine would otherwise bake on the main thread is baked here (smooth first): world positions, one
@@ -306,7 +306,8 @@ function bake(src, out, lod, drop = [], err = 0, name = "") {
   };
   const raw = [];
   for (const ni of j.scenes[j.scene ?? 0].nodes) walk(ni, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], j.nodes[ni].name ?? "node");
-  if (err && !lod) applyEdits(name, raw);
+  if (err && !lod) applyEdits(name, raw, err > 0.05);
+  if (!err && !lod) editShell(raw);
   if (err) {
     const parts = raw.filter((r) => ATTACHED.has(r.g));
     if (parts.length) raw.splice(0, raw.length, ...raw.filter((r) => !ATTACHED.has(r.g)), ...splitByMachine(parts));
@@ -485,12 +486,15 @@ const build = async (src, out, lod, w, err) => {
 // 1) shell: baked per top node (walls, floor ...), Draco
 const shellSrc = path.join(phase3, "factory_f1_f10_no_roof.glb");
 const shellOut = path.join(shellDir, "factory.glb");
-if (!fresh(shellSrc, shellOut)) await build(shellSrc, shellOut, false, "shell");
+// extras takes the fence sheets from this file: one of them old = all again
+const extrasSrc = path.join(phase5, "extras.glb");
+const shellOld = !fresh(shellSrc, shellOut, ...EDITS, LINE_EXIT) || (fs.existsSync(extrasSrc) && ["", "-far"].some((t) => !fresh(extrasSrc, path.join(shellDir, `extras${t}.glb`), ...EDITS, LINE_EXIT)));
+if (shellOld) await build(shellSrc, shellOut, false, "shell");
 // the rest of the site: near (2 cm) + far (10 cm = half a pixel in the overview)
 for (const f of ["site", "extras"].filter((x) => fs.existsSync(path.join(phase5, `${x}.glb`))))
   for (const [tag, err] of [["", 0.02], ["-far", 0.1]]) {
     const out = path.join(shellDir, `${f}${tag}.glb`);
-    if (!fresh(path.join(phase5, `${f}.glb`), out, EDITS, LINE_EXIT)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
+    if (shellOld || !fresh(path.join(phase5, `${f}.glb`), out, ...EDITS, LINE_EXIT)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
     console.log(`${f}${tag}: ${(fs.statSync(out).size / 1048576).toFixed(2)} MB, ${trisOf(out).toLocaleString()} tris`);
   }
 

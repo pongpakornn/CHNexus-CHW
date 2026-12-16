@@ -3,7 +3,8 @@
 //   Boxes = [x0, x1, z0, z1] in plant metres (+X west, +Z north). A part goes when it lies completely inside the box.
 //   Boxes / pallets taken out here can be put back one by one: MASTER DATA > MODEL LINE > LAYOUT > toolbox (PALLET, BOX).
 import fs from "node:fs";
-import { C, lin, rollerRack } from "./model-line-equip.mjs";
+import { C, letters, lin, rollerRack, rollerSlide, windowFence } from "./model-line-equip.mjs";
+import { storeComponent, STORE_COMPONENT } from "./model-line-store.mjs";
 
 const EXIT = JSON.parse(fs.readFileSync(new URL("../src/app/(app)/model-line/lineExit.json", import.meta.url), "utf8"));
 const TOTES = /^M_(F5N_(Tote|CardGrey|Tag|TextWorn|News|BoxParts)|STM_Box(Parts|Green|Black))/;
@@ -12,7 +13,9 @@ export const DROP = [
   { area: "area_F9_STM_line", mat: /^(?!M_STM_LineWhite$)/, box: [227.95, 230.97, -17.7, -16.3] }, // pallet + box stack beside STAGING: only the white squares stay
   { area: "area_F9_STM_line", mat: STM_BOXES, box: [227.1, 232.1, -49.5, -18.9] }, // boxes on the racks, both sides of the conveyor
   { area: "area_F9_STM_line", mat: STM_BOXES, box: [233.2, 237, -49.5, -20.3] },
+  { area: "area_F9_STM_line", mat: STM_BOXES, box: [232.5, 233.06, -45.7, -19.1] }, // boxes on the conveyor: the engine moves real ones there (conveyor.json)
   { area: "area_F9_storage", mat: /./, box: [219.3, 232.2, -11.6, -2.3] }, // 35 pallets north of the STM line
+  { area: "area_F7", mat: /./, box: STORE_COMPONENT }, // coils, crates and bins at the north end of F7: STORE COMPONENT stands there now
   { area: "area_F5_north_store", mat: TOTES, box: [106.7, 121, -12.8, 0.1] }, // STORE-WIP: racks stay, boxes go
   { area: "area_F5_north_store", mat: /^M_F5N_TarpTan$/, box: [106, 121, -13, 0.2] }, // second skin on the blue sheet: the two flickered through each other
   { area: "area_F8_coil_store", mat: /^M_EDL_PipeGreen$/, box: [205, 211.6, -35.6, -23] }, // round pipes -> square steel (below)
@@ -38,6 +41,24 @@ function kit() {
     p.pos.push(...list.flat());
     p.I.push(s, s + 1, s + 2, s, s + 2, s + 3);
   };
+  /** round-ish wire from a to b: three sides, no ends */
+  const wire = (c, a, b, r = 0.007) => {
+    const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const [n, m] = l > 1e-4 ? [[(b[2] - a[2]) / l, 0, (a[0] - b[0]) / l], [0, 1, 0]] : [[1, 0, 0], [0, 0, 1]];
+    const at = (p, i) => p.map((v, k) => v + r * (n[k] * Math.cos((i * 2 * Math.PI) / 3) + m[k] * Math.sin((i * 2 * Math.PI) / 3)));
+    for (let i = 0; i < 3; i++) quad(c, [at(a, i), at(a, i + 1), at(b, i + 1), at(b, i)]);
+  };
+  const tri = (c, list) => {
+    quad(c, [...list, list[2]]);
+    parts.get(c).I.length -= 3;
+  };
+  /** parts of model-line-equip.mjs, moved to (x, z) */
+  const put = (list, x, z) => {
+    for (const [c, all] of Object.entries(list))
+      for (const p of all)
+        if (Array.isArray(p[0])) quad(`eq_${c}`, p.map((v) => [v[0] + x, v[1], v[2] + z]));
+        else box(`eq_${c}`, p[0] + x, p[3] + x, p[1], p[4], p[2] + z, p[5] + z);
+  };
   const box = (c, x0, x1, y0, y1, z0, z1) => {
     const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
     for (const f of FACES) quad(c, f.map((i) => v[i]));
@@ -59,12 +80,12 @@ function kit() {
     strip(c, [x0, z0 + w / 2], [x0, z1 - w / 2], w, y);
     strip(c, [x1, z0 + w / 2], [x1, z1 - w / 2], w, y);
   };
-  /** exact = keep every box (thin rails and wires would be simplified away) · eq_ = a colour of the toolbox */
+  /** exact = keep every box (thin rails and wires would be simplified away) · eq_ = a colour of the toolbox, #rrggbb = itself */
   const out = (g, exact = false) => [...parts].map(([c, p]) => {
     const pos = Float32Array.from(p.pos);
-    return { g, pos, nor: null, exact, I: Uint32Array.from(p.I), mat: { name: `NEW_${c}`, pbrMetallicRoughness: { baseColorFactor: [...(c.startsWith("eq_") ? lin(C[c.slice(3)]) : COLOR[c]), 1] } } };
+    return { g, pos, nor: null, exact, I: Uint32Array.from(p.I), mat: { name: `NEW_${c}`, pbrMetallicRoughness: { baseColorFactor: [...(c[0] === "#" ? lin(c) : c.startsWith("eq_") ? lin(C[c.slice(3)]) : COLOR[c]), 1] } } };
   });
-  return { quad, box, strip, dash, frame, out };
+  return { quad, tri, wire, put, box, strip, dash, frame, out };
 }
 
 /** F8 coil store: two-storey rack of square steel as in นนท์'s photo (deep beam along the aisle, flat channel posts standing on it) */
@@ -110,64 +131,105 @@ function storeWip() {
 function storeOuts() {
   const k = kit();
   const [x0, x1, z0, z1] = [79.12, 82.04, -50.02, -48.35];
-  for (const [c, list] of Object.entries(rollerRack(1, 5, x1 - x0, z1 - z0)))
-    for (const [a, y0, b, d, y1, e] of list) k.box(`eq_${c}`, a + (x0 + x1) / 2, d + (x0 + x1) / 2, y0, y1, b + (z0 + z1) / 2, e + (z0 + z1) / 2);
+  k.put(rollerRack(1, 5, x1 - x0, z1 - z0), (x0 + x1) / 2, (z0 + z1) / 2);
   return k.out("area_F4_gate_tents", true);
 }
 /** F6: mesh fence between the robot cell and the press outside, window with a yellow frame and the slide through it */
 function robotExit() {
   const k = kit();
-  const { window: w, slide: s } = EXIT;
-  const [Y, M, Z] = ["eq_yellow", "eq_mesh", w.z];
-  const [west, east, j0, j1] = [149.12, 154.89, w.x - w.w / 2 - 0.03, w.x + w.w / 2 + 0.03];
-  const mesh = (x0, x1, y0, y1) => {
-    for (let x = x0 + 0.1; x < x1 - 0.04; x += 0.1) k.box(M, x - 0.006, x + 0.006, y0, y1, Z - 0.006, Z + 0.006);
-    for (let y = y0 + 0.13; y < y1 - 0.04; y += 0.15) k.box(M, x0, x1, y, y + 0.012, Z - 0.006, Z + 0.006);
-  };
-  for (const x of [west, j0, j1, east]) {
-    k.box(Y, x - 0.03, x + 0.03, 0, 2, Z - 0.03, Z + 0.03);
-    k.box(Y, x - 0.07, x + 0.07, 0.03, 0.045, Z - 0.07, Z + 0.07);
-  }
-  for (const [x0, x1] of [[west, j0], [j1, east]]) {
-    for (const y of [0.12, 1, 1.92]) k.box(Y, x0, x1, y, y + 0.04, Z - 0.02, Z + 0.02);
-    mesh(x0 + 0.03, x1 - 0.03, 0.12, 1.94);
-  }
-  for (const y of [0.12, 1.92]) k.box(Y, j0, j1, y, y + 0.04, Z - 0.02, Z + 0.02);
-  for (const [y0, y1] of [[w.y0 - 0.06, w.y0], [w.y1, w.y1 + 0.06]]) k.box(Y, j0, j1, y0, y1, Z - 0.04, Z + 0.04);
-  mesh(j0 + 0.03, j1 - 0.03, 0.12, w.y0 - 0.06);
-  mesh(j0 + 0.03, j1 - 0.03, w.y1 + 0.06, 1.94);
-  // the same mesh on the two outer panels behind the corner (plain sheet until now)
-  const X = 149.05;
-  for (const [z0, z1] of [[-26.27, -23.88], [-23.82, Z]]) {
-    k.box(Y, X - 0.02, X + 0.02, 1, 1.04, z0, z1);
-    for (let z = z0 + 0.1; z < z1 - 0.04; z += 0.1) k.box(M, X - 0.006, X + 0.006, 0.16, 1.97, z - 0.006, z + 0.006);
-    for (let y = 0.3; y < 1.95; y += 0.15) k.box(M, X - 0.006, X + 0.006, y, y + 0.012, z0, z1);
-  }
-
-  // slide: rollers between two side guides, 0.38 m longer than the way of the part at both ends
-  const fall = (s.to[1] - s.from[1]) / (s.to[2] - s.from[2]);
-  const at = (z) => s.from[1] + (z - s.from[2]) * fall; // surface
-  const [a, b, x0, x1] = [s.from[2] - 0.38, s.to[2] + 0.38, s.from[0] - s.w / 2, s.from[0] + s.w / 2];
-  const bar = (c, u0, u1, lo, hi) => {
-    const v = [[u0, at(a) + lo, a], [u1, at(a) + lo, a], [u1, at(a) + hi, a], [u0, at(a) + hi, a], [u0, at(b) + lo, b], [u1, at(b) + lo, b], [u1, at(b) + hi, b], [u0, at(b) + hi, b]];
-    for (const f of FACES) k.quad(c, f.map((i) => v[i]));
-  };
-  for (const x of [x0, x1 - 0.03]) bar("eq_steel", x, x + 0.03, -0.09, 0.07);
-  const R = 0.024;
-  for (let z = a + 0.05; z < b - 0.03; z += 0.075)
-    for (let i = 0; i < 8; i++) {
-      const p = [i, i + 1].map((n) => [at(z) - R + R * Math.cos((n * Math.PI) / 4), z + R * Math.sin((n * Math.PI) / 4)]);
-      k.quad("eq_wheel", [[x0 + 0.03, ...p[0]], [x0 + 0.03, ...p[1]], [x1 - 0.03, ...p[1]], [x1 - 0.03, ...p[0]]]);
-    }
-  k.box(Y, x0, x1, at(b) - 0.09, at(b) + 0.07, b, b + 0.03); // stop
-  for (const z of [a + 0.08, s.from[2] + 0.45, b - 0.1]) {
-    for (const x of [x0 + 0.02, x1 - 0.02]) {
-      k.box("eq_steel", x - 0.02, x + 0.02, 0.02, at(z) - 0.06, z - 0.02, z + 0.02);
-      k.box("eq_joint", x - 0.04, x + 0.04, 0.02, 0.035, z - 0.04, z + 0.04);
-    }
-    k.box("eq_steel", x0 + 0.04, x1 - 0.04, 0.3, 0.34, z - 0.015, z + 0.015);
-  }
+  k.put(windowFence(149.05, 154.96, EXIT.window), 0, EXIT.window.z);
+  k.put(rollerSlide(EXIT.slide), 0, 0);
   return k.out("area_F6_robot_exit", true);
+}
+/** guard fences: the friend's see-through sheets become wire mesh, his yellow frames stay (+ one bar half way up) · filled by editShell() */
+const panes = [];
+function fences(far) {
+  if (!panes.length) throw new Error("no fence panes: bake factory.glb first");
+  return [["area_F5_fences", (x) => x < 130.8], ["area_F6_fences", (x) => x >= 130.8]].flatMap(([area, mine]) => {
+    const k = kit();
+    const [px, py, r] = far ? [0.3, 0.45, 0.012] : [0.1, 0.15, 0.007]; // from far away every third wire, a bit thicker
+    for (const { a, b, y0, y1 } of panes.filter((p) => mine((p.a[0] + p.b[0]) / 2))) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const at = (t, y) => [a[0] + ((b[0] - a[0]) * t) / l, y, a[1] + ((b[1] - a[1]) * t) / l];
+      const n = Math.max(1, Math.round(l / px));
+      for (let i = 1; i < n; i++) k.wire("eq_mesh", at((l * i) / n, y0 - 0.01), at((l * i) / n, y1 + 0.01), r);
+      const m = Math.max(1, Math.round((y1 - y0) / py));
+      for (let i = 1; i < m; i++) k.wire("eq_mesh", at(0, y0 + ((y1 - y0) * i) / m), at(l, y0 + ((y1 - y0) * i) / m), r);
+      if (y1 - y0 > 1.5 && l > 0.6) k.wire("yellow", at(0, 1.02), at(l, 1.02), 0.022);
+    }
+    return k.out(area, true);
+  });
+}
+/** walkway in front of STORE COMPONENT: its two cream edges (x 166.8..178.86) are orange, as in the photo */
+function orangeEdges(raw) {
+  const [x0, x1] = [166.75, 178.9];
+  const r = raw.find((p) => p.g === "floor_lanes" && p.mat.name === "web_M_LinePaint_Yellow");
+  const keep = [];
+  const add = { orange: [], cream: [] };
+  for (let k = 0; k < r.I.length; k += 3) {
+    const t = [...r.I.slice(k, k + 3)].map((v) => [r.pos[v * 3], r.pos[v * 3 + 1], r.pos[v * 3 + 2]]);
+    const edge = [[-12.62, -12.51], [-13.32, -13.21]].some(([a, b]) => t.every((v) => v[2] > a && v[2] < b)) && Math.min(...t.map((v) => v[0])) > x0 && Math.min(...t.map((v) => v[0])) < x1 - 0.1 && Math.max(...t.map((v) => v[0])) - Math.min(...t.map((v) => v[0])) > 1;
+    if (!edge) {
+      keep.push(...r.I.slice(k, k + 3));
+      continue;
+    }
+    const cut = 178.86;
+    const long = t.some((v) => v[0] > x1);
+    add.orange.push(...t.map((v) => [Math.min(v[0], cut), v[1], v[2]]));
+    if (long) add.cream.push(...t.map((v) => [Math.max(v[0], cut), v[1], v[2]]));
+  }
+  if (add.orange.length !== 18) throw new Error("walkway edges of STORE COMPONENT not found");
+  r.I = Uint32Array.from(keep);
+  for (const [c, v] of Object.entries(add))
+    raw.push({ g: "floor_lanes", pos: Float32Array.from(v.flat()), nor: Float32Array.from(v.flatMap(() => [0, 1, 0])), I: Uint32Array.from(v, (_, i) => i), mat: c === "cream" ? r.mat : { name: "NEW_orange", pbrMetallicRoughness: { baseColorFactor: [...COLOR.orange, 1] } } });
+}
+/** factory.glb: the fence round the press outside the robot cell of F6 goes (x 149..155, north of the window), the sheets of all others become mesh */
+export function editShell(raw) {
+  panes.length = 0;
+  const Z = EXIT.window.z;
+  let gone = 0;
+  for (const r of raw.filter((p) => p.g === "fences")) {
+    const keep = [];
+    for (const p of looseParts(r)) {
+      if (p.lo[0] > 148.9 && p.hi[0] < 155.1 && p.hi[2] > Z && p.hi[2] < -16.2) {
+        if (p.hi[1] - p.lo[1] > 1.9 || p.lo[2] > Z - 0.1) {
+          gone++;
+          continue;
+        }
+        for (const v of p.idx) r.pos[v * 3 + 2] = Math.min(r.pos[v * 3 + 2], Z); // rail or sheet that goes on behind the divider: ends there
+      }
+      if (r.mat.name !== "web_zone_fence_mesh") keep.push(...p.idx);
+      else {
+        // the two ends of the sheet, also when it stands across a corner
+        const v = p.idx.map((i) => [r.pos[i * 3], r.pos[i * 3 + 2]]);
+        const far = (o) => v.reduce((m, q) => (Math.hypot(q[0] - o[0], q[1] - o[1]) > Math.hypot(m[0] - o[0], m[1] - o[1]) ? q : m));
+        const a = far(v[0]);
+        panes.push({ a, b: far(a), y0: p.lo[1], y1: p.hi[1] });
+      }
+    }
+    r.I = Uint32Array.from(keep);
+  }
+  orangeEdges(raw);
+  if (!gone || !panes.length) throw new Error("fences not found (the plant file changed: update model-line-edits.mjs)");
+  console.log(`fences: ${gone} parts of the F6 press cell out, ${panes.length} sheets -> mesh`);
+}
+/** "CHR" on both long sides of the black boxes that stay in the plant, in place of the stickers there */
+function nameBoxes(area, pieces, keep, far) {
+  const bodies = pieces.flatMap((r, i) => (r.mat.name === "M_STM_BoxBlack" ? keep[i] : [])).filter((p) => p.idx.length === 36 && Math.abs(p.hi[0] - p.lo[0] + p.hi[2] - p.lo[2] - 1) < 0.03 && p.hi[1] - p.lo[1] > 0.14);
+  const k = kit();
+  const chr = far ? [] : letters("CHR", 0.095);
+  for (const b of bodies) {
+    const [l, n] = b.hi[0] - b.lo[0] > b.hi[2] - b.lo[2] ? [0, 2] : [2, 0]; // long axis, across
+    const mid = (b.lo[l] + b.hi[l]) / 2;
+    pieces.forEach((r, i) => {
+      if (/Label|Text|Paper/.test(r.mat.name ?? "")) keep[i] = keep[i].filter((p) => !(p.hi[n] - p.lo[n] < 0.01 && p.lo[l] > b.lo[l] && p.hi[l] < b.hi[l] && p.lo[1] > b.lo[1] && p.hi[1] < b.hi[1] + 0.02 && Math.min(Math.abs(p.lo[n] - b.lo[n]), Math.abs(p.hi[n] - b.hi[n])) < 0.02));
+    });
+    for (const s of [1, -1]) {
+      const face = (s > 0 ? b.hi[n] : b.lo[n]) + s * 0.006;
+      for (const t of chr) k.tri("sign", t.map(([u, v]) => (l === 0 ? [mid + s * u, b.lo[1] + 0.035 + v, face] : [face, b.lo[1] + 0.035 + v, mid - s * u])));
+    }
+  }
+  return k.out(area, true);
 }
 /** roads: edge lines on the ring road inside the fence + the public road in front of the two gates (width is an estimate) */
 function roads() {
@@ -184,10 +246,10 @@ function roads() {
   k.box("verge", -80, -74.3, -0.14, -0.02, -130, 50);
   return k.out("site_Site");
 }
-export const ADD = { extras: () => {
+export const ADD = { extras: (far) => {
   const k = kit();
   k.frame("white", 219.3, 232.1, -11.5, -2.3, 0.1, 0.028);
-  return [...k.out("area_F9_storage"), ...coilRacks(), ...storeWip(), ...storeOuts(), ...robotExit()];
+  return [...k.out("area_F9_storage"), ...coilRacks(), ...storeWip(), ...storeOuts(), ...robotExit(), ...fences(far), ...storeComponent(kit(), far)];
 }, site: roads };
 /** darker road so it stands out from the pale ground */
 export const RECOLOR = { web_asphalt: COLOR.asphalt };
@@ -222,8 +284,8 @@ export function looseParts({ pos, I }) {
 }
 const inside = (p, [x0, x1, z0, z1]) => p.lo[0] >= x0 && p.hi[0] <= x1 && p.lo[2] >= z0 && p.hi[2] <= z1;
 
-/** raw = pieces { g: node, pos, nor, I, mat } of one file, changed in place */
-export function applyEdits(file, raw) {
+/** raw = pieces { g: node, pos, nor, I, mat } of one file, changed in place · far = the light copy for the overview */
+export function applyEdits(file, raw, far = false) {
   const log = [];
   for (const r of raw) if (RECOLOR[r.mat.name]) r.mat = { ...r.mat, pbrMetallicRoughness: { baseColorFactor: [...RECOLOR[r.mat.name], 1] } };
   for (const area of new Set([...DROP, ...COPY].map((e) => e.area))) {
@@ -266,8 +328,9 @@ export function applyEdits(file, raw) {
       });
       if (!n) throw new Error(`copy finds nothing: ${area} ${e.from}`);
     }
+    if (area === "area_F9_STM_line") raw.push(...nameBoxes(area, pieces, keep, far));
     pieces.forEach((r, i) => (r.I = Uint32Array.from(keep[i].flatMap((p) => p.idx))));
   }
-  raw.push(...(ADD[file]?.() ?? []));
+  raw.push(...(ADD[file]?.(far) ?? []));
   if (log.length) console.log(`edits in ${file}:\n  ` + log.join("\n  "));
 }

@@ -4,11 +4,13 @@ import path from "node:path";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { MACHINES } from "./catalog";
+import { buildCoils, fedAt, measureFeed, partAt } from "./coilLine";
 import EXIT from "./lineExit.json";
 import DATA from "./playData.json";
-import { measure, type PressDie } from "./pressRig";
+import { boxesAt, CONVEYOR, FULL, REST_N } from "./conveyor";
+import { measure } from "./pressRig";
 import { buildLines, dieAt, exitAt, handAt, pileAt, slideAt, slot, STROKE, toolAt, type Line, type PlayData } from "./robotLine";
-import { BONES, idle, jointsOf, newJoints, pose, rigOf, skin, solve, type Part, type Pose, type Rig } from "./robotRig";
+import { BONES, idle, jointsOf, newJoints, pose, rigOf, skin, solve, type Part, type Pose } from "./robotRig";
 
 const data = { ...DATA, exit: EXIT } as unknown as PlayData;
 const root = process.cwd();
@@ -58,7 +60,7 @@ const files = (cat: string) => [...new Set(MACHINES.filter((m) => m.cat === cat)
 
 // new or changed GLB: run once with WRITE_PLAY=1 to measure it again
 if (process.env.WRITE_PLAY) {
-  const out: { press: Record<string, PressDie>; rig: Record<string, Rig> } = { press: {}, rig: {} };
+  const out: Omit<PlayData, "exit"> = { press: {}, rig: {}, feed: {} };
   for (const f of files("PRESS")) {
     const d = measure(load(f));
     if (d) out.press[f] = d;
@@ -67,8 +69,12 @@ if (process.env.WRITE_PLAY) {
     const r = rigOf(load(f));
     if (r) out.rig[f] = round(r);
   }
+  for (const f of files("COIL LINE")) {
+    const d = measureFeed(load(f));
+    if (d) out.feed[f] = d;
+  }
   const dump = (o: object) => "{\n" + Object.entries(o).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n") + "\n  }";
-  fs.writeFileSync(path.join(root, "src/app/(app)/model-line/playData.json"), `{\n  "press": ${dump(out.press)},\n  "rig": ${dump(out.rig)}\n}\n`);
+  fs.writeFileSync(path.join(root, "src/app/(app)/model-line/playData.json"), `{\n  "press": ${dump(out.press)},\n  "rig": ${dump(out.rig)},\n  "feed": ${dump(out.feed)}\n}\n`);
 }
 
 const lines = buildLines(MACHINES, data);
@@ -155,14 +161,14 @@ describe("robot lines", () => {
     expect(text).toContain("102 103 104 105 106 107 108 79 76 | PM-400-03 PM-400-04 PM-400-05 PM-400-06 PM-400-07 PM-400-08 PM-200-17 PM-200-20 PM-110-09");
     for (const l of lines.filter((q) => q.robots.length > 2)) l.robots.forEach((r, k) => k && expect(MACHINES[r.i].z).toBeGreaterThan(MACHINES[l.robots[k - 1].i].z));
   });
-  it("the last robot lays the part on the slide, without it the pallet stays", () => {
+  it("the last robot lays the part on the slide, without it the bin stays", () => {
     const l = lines.find((q) => q.key === "RB-340-102")!;
     expect(l.exit).not.toBeNull();
     expect(id(l.robots.at(-1)!.i)).toBe("RB-340-76");
     expect(l.robots.at(-1)!.hands).toHaveLength(1);
     for (const gone of ["PM-110-09", "RB-340-76"]) expect(buildLines(MACHINES.filter((m) => m.id !== gone), data).every((q) => !q.exit)).toBe(true);
     const o = buildLines(MACHINES.filter((m) => m.id !== "PM-110-09"), data).find((q) => q.key === "RB-340-102")!;
-    expect(o.piles.filter((p) => p.kind === "pallet")).toHaveLength(1);
+    expect(o.piles.filter((p) => p.kind === "bin")).toHaveLength(1);
   });
   it("RB-340-76 turns away from RB-340-70", () => {
     const l = lines.find((q) => q.key === "RB-340-102")!, r = l.robots.at(-1)!, m = MACHINES[r.i];
@@ -224,10 +230,10 @@ describe("robot lines", () => {
       expect(r.hands.at(-1)!.to).toBeCloseTo(l.robots[0].hands.at(-1)!.to, 6);
     }
   });
-  it("piles: the part leaves the stack where the hand takes it, a full pallet is replaced", () => {
+  it("piles: the part leaves the stack where the hand takes it, a full bin starts over", () => {
     const l = lines.find((q) => q.key === "RB-340-44")!;
     const o = { n: 0, scale: 1 }, a = new Float32Array(3);
-    const pallet = l.piles.find((p) => p.kind === "pallet")!, raw = l.piles.find((p) => p.kind === "raw")!;
+    const pallet = l.piles.find((p) => p.kind === "bin")!, raw = l.piles.find((p) => p.kind === "raw")!;
     for (let c = 0; c < 70; c++) {
       pileAt(pallet, c + pallet.at - 0.01, o);
       const before = o.n;
@@ -237,5 +243,108 @@ describe("robot lines", () => {
       slot(raw, c, a);
       expect(a[1]).toBeCloseTo((o.n - 1) * raw.pitch);
     }
+  });
+});
+
+/** distance of a bin (1.2 x 1.0) to the box of a machine, sampled */
+const clear = (b: { x: number; z: number; rot: number }, m: (typeof MACHINES)[number]) => {
+  let g = 9;
+  const c = Math.cos(b.rot), s = Math.sin(b.rot), co = Math.cos(m.rotY), si = Math.sin(m.rotY);
+  for (let u = -0.6; u <= 0.61; u += 0.1)
+    for (let w = -0.5; w <= 0.51; w += 0.1) {
+      const dx = b.x + c * u + s * w - m.x, dz = b.z - s * u + c * w - m.z, x = (co * dx - si * dz) / m.sx, z = (si * dx + co * dz) / m.sz;
+      g = Math.min(g, Math.hypot(Math.max(m.b[0] - x, 0, x - m.b[3]), Math.max(m.b[2] - z, 0, z - m.b[5])));
+    }
+  return g;
+};
+const coils = buildCoils(MACHINES, data, lines);
+describe("steel bins", () => {
+  const bins = [...lines, ...coils].flatMap((l) => l.piles.filter((p) => p.kind === "bin").map((p) => [l.key, p] as const));
+  it("every line has one, none stands in a machine or in another bin", () => {
+    expect(bins).toHaveLength(lines.length + coils.length);
+    for (const [key, p] of bins) {
+      for (const m of MACHINES) if (Math.hypot(m.x - p.x, m.z - p.z) < 12) expect(clear(p, m), `${key} in ${m.id}`).toBeGreaterThan(0.03);
+      for (const [k, q] of bins) if (q !== p) expect(Math.hypot(p.x - q.x, p.z - q.z), `${key} ${k}`).toBeGreaterThan(1.2);
+    }
+  });
+  it("parts lie inside", () => {
+    const a = new Float32Array(3);
+    for (const [key, p] of bins)
+      for (let n = 0; n < p.cap; n++) {
+        slot(p, n, a);
+        const c = Math.cos(p.rot), s = Math.sin(p.rot);
+        expect(Math.abs(c * a[0] - s * a[2]) + p.r, key).toBeLessThan(0.59);
+        expect(Math.abs(s * a[0] + c * a[2]) + p.r, key).toBeLessThan(0.49);
+        expect(p.y + a[1] + p.d, key).toBeLessThan(0.95);
+      }
+  });
+  it("the bin of PM-110-09 stands on the right of its front", () => {
+    const m = MACHINES.find((q) => q.id === EXIT.press)!, p = lines.find((q) => q.exit)!.piles.at(-1)!;
+    expect(Math.abs(p.x - m.x)).toBeLessThan(0.3); // not behind (+X), the front looks to -X
+    expect(p.z - m.z).toBeGreaterThan(1.7);
+  });
+  it("a bin of the plant near the place is used", () => {
+    const l = lines.find((q) => q.exit)!, p = l.piles.at(-1)!;
+    const own = { ...MACHINES[0], id: "EQ1", file: "EQ_SteelBin.glb", cat: "EQUIPMENT", x: p.x + 0.4, y: 0, z: p.z + 0.3, rotY: 0.3, sx: 1, sy: 1, sz: 1, b: [-0.6, 0, -0.5, 0.6, 0.95, 0.5] } as (typeof MACHINES)[number];
+    const q = buildLines([...MACHINES, own], data).find((x) => x.exit)!.piles.at(-1)!;
+    expect(q).toMatchObject({ own: true, x: own.x, z: own.z, rot: 0.3 });
+  });
+});
+
+describe("coil lines", () => {
+  it("playData.json is up to date", () => {
+    for (const f of files("COIL LINE")) expect([f, measureFeed(load(f))]).toEqual([f, data.feed[f] ?? null]);
+  });
+  it("every feeder finds the press it runs into", () => {
+    const text = coils.map((l) => `${l.coil!.feeders.map((i) => MACHINES[i].id).join(" + ")} -> ${id(l.presses[0].i)}`);
+    console.log(text.join("\n"));
+    expect(text).toEqual([
+      "Feed_FM_060_01 -> PM-080-08", "Feed_FM_200_02 -> PM-200-16", "Feed_FM_200_04 -> PM-200-31", "Feed_FM_200_06 -> PM-150-12", "Feed_FM_200_08 -> PM-200-19",
+      "Feed_FM_300_02 -> PM-300-04", "Feed_FM_300_04 -> PM-300-07", "Feed_FM_300_05 -> PM-300-02", "Feed_FM_400_01 + Guide_FM_400_01 -> PM-400-02",
+    ]);
+  });
+  it.each(coils.map((l) => [l.key, l] as const))("%s: the strip steps only under the open slide, one part per stroke goes to the bin", (_, l) => {
+    const p = l.presses[0], o = new Float32Array(6), N = 3000;
+    let was: number[] | null = null;
+    let gone = 0;
+    for (let k = 0; k < N * 2; k++) {
+      const t = 9 + k / N;
+      const moves = fedAt(t + 1 / N) - fedAt(t);
+      expect(moves).toBeGreaterThanOrEqual(0);
+      if (moves > 1e-9) expect(slideAt(p, t)).toBeCloseTo(p.open, 6);
+      const on = partAt(l, t, o);
+      if (on && was) expect(Math.hypot(o[0] - was[0], o[1] - was[1], o[2] - was[2]) / (l.period / N)).toBeLessThan(9);
+      if (!on && was) gone++;
+      was = on ? [o[0], o[1], o[2]] : null;
+    }
+    expect(gone).toBe(2);
+    expect(p.hit).toBeLessThan(p.open);
+  });
+});
+
+describe("conveyor", () => {
+  const deck = { x: 234.1, y: 0.155, z: -17, rot: 0 };
+  const all = (s: number, k: number) => {
+    const out: number[][] = [];
+    boxesAt(s, k, deck, (...a) => out.push(a));
+    return out;
+  };
+  it("at rest every box lies where the plant model has it", () => {
+    expect(all(0, 0).map((b) => b[2])).toEqual([...CONVEYOR.rest].sort((a, b) => b - a));
+    expect(all(77, 0).map((b) => [b[2], b[4]])).toEqual(all(0, 0).map((b) => [b[2], 1])); // stopped later: the same picture
+  });
+  it("boxes do not run into each other, pile up inside the pallet and start over", () => {
+    let most = 0, empty = 0;
+    for (let s = 0; s < 220; s += 0.05) {
+      const b = all(s, 1), belt = b.filter((q) => q[0] === CONVEYOR.belt.from[0] && q[4] === 1).map((q) => q[2]);
+      for (let k = 1; k < belt.length; k++) expect(belt[k - 1] - belt[k]).toBeGreaterThan(CONVEYOR.box.d);
+      const piled = b.filter((q) => Math.abs(q[0] - deck.x) < 0.5 && q[3] === deck.rot);
+      most = Math.max(most, piled.length);
+      if (most === FULL && !piled.length) empty++;
+      for (const q of piled) expect(Math.abs(q[2] - deck.z)).toBeLessThan(0.5);
+      expect(b.length).toBeLessThan(REST_N + 60);
+    }
+    expect(most).toBe(FULL);
+    expect(empty).toBeGreaterThan(0);
   });
 });

@@ -2647,5 +2647,33 @@
    "Kanban.Receipts",
    "Kanban.Scans"
   ]
+ },
+ {
+  "no": 178,
+  "file": "178_Zone_Area_Shape.sql",
+  "rollback": "178_Zone_Area_Shape_rollback.sql",
+  "date": "2026-12-17",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "MODEL LINE: รูปทรงพื้นที่ (เอียง / โค้ง / หมุน)",
+  "what": "เพิ่มคอลัมน์ Shape ใน Master.ZoneAreas เก็บรูปทรงของกรอบ ZONE / SUB ZONE เป็น JSON [[x,z,bend],...] ให้กรอบเอียง โค้ง หมุนได้ · ว่าง (NULL) = สี่เหลี่ยม X0..Z1 เดิม · add-only ไม่แตะแถวเดิม",
+  "how": "รันซ้ำได้ (มีคอลัมน์แล้วข้าม) · @Commit = 0 = dry-run, 1 = เพิ่มจริง · rollback ลบคอลัมน์ รูปทรงจะหายและกรอบกลับเป็นสี่เหลี่ยม X0..Z1 · สถานะ: รันแล้วบน Local (CHR-NEXUS) เท่านั้น ฐานข้อมูลหลัก (Main) ยังต้องรัน",
+  "tables": [
+   "Master.ZoneAreas"
+  ]
+ },
+ {
+  "no": 179,
+  "file": "179_Model_Item_Height.sql",
+  "rollback": "179_Model_Item_Height_rollback.sql",
+  "date": "2026-12-17",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "MODEL LINE > LAYOUT: ความสูงของของที่วางซ้อน (Y)",
+  "what": "เพิ่มคอลัมน์ Y ใน Master.ModelItems = ความสูงจากพื้นถึงใต้ชิ้นนั้น (เมตร 0 ถึง 20) ให้พาเลท / กล่อง / ถังซ้อนกันได้ · แถวเดิมได้ 0 (อยู่บนพื้นเหมือนเดิม) · add-only",
+  "how": "รันซ้ำได้ (มีคอลัมน์แล้วข้าม) · @Commit = 0 = dry-run, 1 = เพิ่มจริง · rollback ลบคอลัมน์ Y ของที่ซ้อนกันจะกลับลงพื้นที่ X / Z เดิมทั้งหมด · สถานะ: รันแล้วบน Local (CHR-NEXUS) เท่านั้น ฐานข้อมูลหลัก (Main) ยังต้องรัน",
+  "tables": [
+   "Master.ModelItems"
+  ]
  }
 ]
