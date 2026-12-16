@@ -40,7 +40,7 @@ const q = (p) => `"${p}"`; // shell: true -> quote paths with spaces
 const fresh = (src, out) => !force && fs.existsSync(out) && fs.statSync(out).mtimeMs >= fs.statSync(src).mtimeMs;
 
 // Everything the engine would otherwise bake on the main thread is baked here (smooth first): world positions, one
-// geometry per part with per-vertex colour (COLOR_0 from the material), the floor texts turned, LODs merged to ONE primitive.
+// geometry per part with per-vertex colour (COLOR_0 from the material), LODs merged to ONE primitive.
 // CLI decodes Draco -> plain GLB (PLAIN), bake() rewrites it, CLI Draco-compresses the result.
 // gltf-transform's own simplify barely works on these models (flat-shaded = every triangle has its own vertices): own weld + meshopt.
 const ERR = 0.05; // metres: invisible from the bay / overview distance (~6 cm per pixel at 90 m)
@@ -79,30 +79,6 @@ function readGlb(file) {
     return new T(bin.buffer.slice(o, o + n * T.BYTES_PER_ELEMENT));
   };
   return { j, acc };
-}
-// the painted floor texts read upside down from the page's south-side camera: turn each text (run of vertices along X with
-// gaps > 3 m) 180° about its own centre
-function turnTexts(pos) {
-  const order = Array.from({ length: pos.length / 3 }, (_, k) => k).sort((a, b) => pos[a * 3] - pos[b * 3]);
-  let start = 0;
-  for (let k = 1; k <= order.length; k++) {
-    if (k < order.length && pos[order[k] * 3] - pos[order[k - 1] * 3] < 3) continue;
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (let i = start; i < k; i++) {
-      const v = order[i] * 3;
-      x0 = Math.min(x0, pos[v]);
-      x1 = Math.max(x1, pos[v]);
-      z0 = Math.min(z0, pos[v + 2]);
-      z1 = Math.max(z1, pos[v + 2]);
-    }
-    for (let i = start; i < k; i++) {
-      const v = order[i] * 3;
-      pos[v] = x0 + x1 - pos[v];
-      pos[v + 2] = z0 + z1 - pos[v + 2];
-      // normals: a 180° turn about Y flips x / z, floor text normals are (0,1,0) anyway
-    }
-    start = k;
-  }
 }
 // Outer wall = wall / door triangle lying ON the edge of the plant floor rectangle (นนท์ 2026-12-15: no walls around the plant).
 // Everything else in the friend's shell stays. Rooms that use the outer wall as their own back wall keep that piece:
@@ -189,7 +165,6 @@ function bake(src, out, lod, drop = []) {
         if (det3(m) < 0) for (let k = 0; k < I.length; k += 3) [I[k + 1], I[k + 2]] = [I[k + 2], I[k + 1]]; // mirrored node: re-wind
         if (nor) stats.flipped += fixWinding(pos, nor, I);
         stats.tris += I.length / 3;
-        if (!lod && g === "floor_labels") turnTexts(pos);
         raw.push({ g, pos, nor: lod ? null : nor, I, mat: j.materials?.[p.material] ?? {} });
       }
     for (const c of n.children ?? []) walk(c, m, top);
@@ -339,7 +314,7 @@ const build = async (src, out, lod, w) => {
   await cli(["draco", q(b), q(out)]);
 };
 
-// 1) shell: baked per top node (walls, floor ...), floor texts turned, Draco
+// 1) shell: baked per top node (walls, floor ...), Draco
 const shellSrc = path.join(phase3, "factory_f1_f10_no_roof.glb");
 const shellOut = path.join(shellDir, "factory.glb");
 if (!fresh(shellSrc, shellOut)) await build(shellSrc, shellOut, false, "shell");

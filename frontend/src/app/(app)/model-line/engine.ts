@@ -147,7 +147,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   scene.add(sun);
 
   /* ---------- floor, bays, labels ---------- */
-  // plant axes: +X = true west, +Z = true north (Blender export); camera south of the plant looking north = north up
+  // plant axes: +X = true west, +Z = true north (Blender export); camera north of the plant looking south = FACTORY 1 on the left (นนท์ 2026-12-16)
   const PW = PLANT.x1 - PLANT.x0;
   const PD = PLANT.z1 - PLANT.z0;
   const CX = (PLANT.x0 + PLANT.x1) / 2;
@@ -200,7 +200,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     labels.push(lb);
     labelOf.set(el, lb);
   };
-  // one label per factory on one line outside the south wall (camera side, z -63); F10 (north block) below its own edge;
+  // one label per factory on one line outside the south wall (far side, z -63: clear of the legend); F10 (north block) below its own edge;
   // sub-bays (F4.1 / F7.1) and OFFICE at their centre
   for (const b of BAYS) addLabel(b.id, b.name, (b.x0 + b.x1) / 2, b.id.includes(".") || b.id === "OFFICE" ? (b.z0 + b.z1) / 2 : b.z0 < -40 ? -63 : b.z0 - 2, 0);
   for (const zn of ZONES) addLabel(zn.id, zn.name, (zn.x0 + zn.x1) / 2, (zn.z0 + zn.z1) / 2, 1);
@@ -348,7 +348,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       .loadAsync("/model-line/shell/factory.glb")
       .then((gltf) =>
         later(() => {
-          // baked at build time (model-line-lod.mjs): one node per part, world positions, vertex colours, floor texts turned
+          // baked at build time (model-line-lod.mjs): one node per part, world positions, vertex colours
           try {
             if (disposed) return;
             for (const top of gltf.scene.children) {
@@ -1473,9 +1473,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   const defaultView = () => {
     // portrait screen (tablet / phone upright): turn 90° so the long plant runs top -> bottom
-    // landscape: camera south (-Z) looking north = north up, west (+X) on the left
+    // landscape: camera north (+Z) looking south, so FACTORY 1 is on the left and FACTORY 10 on the right
     const portrait = vh > vw;
-    const az = portrait ? Math.PI / 2 : Math.PI;
+    const az = portrait ? Math.PI / 2 : 0;
     const d = portrait ? fitDist(PD - 6, PW + 10) : fitDist(PW + 10, PD - 6);
     return { target: new THREE.Vector3(CX, 0, CZ), dist: d, az };
   };
@@ -1815,7 +1815,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     invalidate();
   };
   function focusBay(id: string | null) {
-    // a factory (BAYS) or a zone (zones.ts): frame the rectangle from the default side (north up / portrait turned)
+    // a factory (BAYS) or a zone (zones.ts): frame the rectangle from the default side (FACTORY 1 left / portrait turned)
     const b = id ? (bayOf(id) ?? zoneById(id)) : undefined;
     if (!b) return resetView();
     setRegion(b.id, 0.9);
@@ -1823,10 +1823,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const w = b.x1 - b.x0;
     const d = b.z1 - b.z0;
     // the near edge is closer than the centre: add its half depth so a deep bay fits too
-    const north = fitDist(w, d) + (d / 2) * Math.cos(EL) * 1.12;
+    const front = fitDist(w, d) + (d / 2) * Math.cos(EL) * 1.12;
     const side = fitDist(d, w) + (w / 2) * Math.cos(EL) * 1.12;
-    const turn = vh > vw && side < north; // upright screen: turn 90° only when that shows the area larger
-    flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, turn ? side : north), turn ? Math.PI / 2 : Math.PI);
+    const turn = vh > vw && side < front; // upright screen: turn 90° only when that shows the area larger
+    flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, turn ? side : front), turn ? Math.PI / 2 : 0);
   }
 
   // a machine outside the isolated area: the isolation follows it to its factory (none = whole plant)
