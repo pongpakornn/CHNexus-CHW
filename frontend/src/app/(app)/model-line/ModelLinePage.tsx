@@ -48,6 +48,7 @@ const I_RESET = "M3 12a9 9 0 1 0 3-6.7M3 4v5h5";
 const I_PLAY = "M7 5l12 7-12 7z";
 const I_PAUSE = "M8 5v14M16 5v14";
 const I_X = "M6 6l12 12M18 6 6 18";
+const I_COLUMN = "M5 4h14M5 20h14M8 4v16M16 4v16M12 4v16";
 const I_WALL = "M3 21V7l9-4 9 4v14M3 12h18M9 21v-9M15 21v-9";
 const I_LAYERS = "M12 3 2 8l10 5 10-5zM2 16l10 5 10-5M2 12l10 5 10-5";
 
@@ -82,6 +83,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const [qLabel, setQLabel] = useState("AUTO");
   const [prog, setProg] = useState<Progress>({ loaded: 0, total: new Set(MACHINES.map((m) => m.file)).size, busy: true, failed: 0 });
   const [walls, setWalls] = useState(true);
+  const [columns, setColumns] = useState(true);
   const [playAll, setPlayAll] = useState(false);
   const [playOne, setPlayOne] = useState<string[]>([]);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -108,6 +110,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
         eng.resetView(true);
       }
     }
+    eng.setColumns(columns);
     eng.setWalls(walls); // a new engine (ลองใหม่ / remount) starts with walls on: match the chip
     const off = [
       eng.on("select", (info) => {
@@ -215,6 +218,11 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     engRef.current?.setWalls(!walls);
     setWalls(!walls);
     setSay(walls ? "ซ่อนผนังอาคาร" : "แสดงผนังอาคาร");
+  };
+  const toggleColumns = () => {
+    engRef.current?.setColumns(!columns);
+    setColumns(!columns);
+    setSay(columns ? "ซ่อนเสาอาคาร" : "แสดงเสาอาคาร");
   };
   const pickMachine = (m: Machine) => {
     setSearchOpen(false);
@@ -524,9 +532,13 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
           <Icon d={I_RESET} />
           {!phone && "RESET VIEW"}
         </button>
-        <button type="button" onClick={toggleWalls} aria-pressed={walls} title={walls ? "ซ่อนผนังเพื่อมองเข้าไปในอาคาร" : "แสดงผนังอาคาร"} aria-label="WALLS" className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", walls ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone ? "size-10 justify-center" : "h-10 px-3")}>
+        <button type="button" onClick={toggleWalls} aria-pressed={walls} title={walls ? "ซ่อนผนังเพื่อมองเข้าไปในอาคาร" : "แสดงผนังอาคาร"} aria-label="WALLS" className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", walls ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone || tablet ? "size-10 justify-center" : "h-10 px-3")}>
           <Icon d={I_WALL} />
-          {!phone && "WALLS"}
+          {!phone && !tablet && "WALLS"}
+        </button>
+        <button type="button" onClick={toggleColumns} aria-pressed={columns} title={columns ? "ซ่อนเสาอาคาร" : "แสดงเสาอาคาร"} aria-label="COLUMNS" className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", columns ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone || tablet ? "size-10 justify-center" : "h-10 px-3")}>
+          <Icon d={I_COLUMN} />
+          {!phone && !tablet && "COLUMNS"}
         </button>
         {!live && (
           <button type="button" onClick={togglePlayAll} aria-pressed={playAll} title="จำลองการทำงานของเครื่องจักรที่อยู่ใกล้" aria-label={playAll ? "PAUSE OPERATION" : "PLAY OPERATION"} className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", playAll ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone ? "size-10 justify-center" : "h-10 px-3")}>

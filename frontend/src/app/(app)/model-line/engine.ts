@@ -41,6 +41,7 @@ export type Engine = {
   setPlaying: (on: boolean, id?: string) => void; // no id = whole line (near machines) · id = that machine only
   setFilter: (cats: string[]) => void; // [] = all
   setInset: (right: number, bottom: number) => void; // HUD panel covers this many px -> keep the focus point visible
+  setColumns: (on: boolean) => void; // building columns + their name tags
   setWalls: (on: boolean) => void; // walls / doors / north block of the building shell
   resetView: (instant?: boolean) => void;
   on: <K extends keyof Events>(ev: K, fn: Events[K]) => () => void;
@@ -334,11 +335,15 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const shellGeos: THREE.BufferGeometry[] = [];
   const shellNode: Record<string, THREE.Mesh[]> = {};
   let wallsOn = true;
+  let columnsOn = true;
   let tagsNear = false;
   function applyShellVis() {
     // WALLS chip: outer walls, doors and the north block (F2-F4 rooms with their own small roofs) · roof beams stay on (2k tris)
     for (const n of ["walls", "doors", "north_block"]) for (const m of shellNode[n] ?? []) m.visible = wallsOn;
-    for (const m of shellNode.column_tags ?? []) m.visible = wallsOn && tagsNear && level() !== "LOW";
+    for (const m of shellNode.column_tags ?? []) m.visible = columnsOn && tagsNear && level() !== "LOW";
+    for (const m of shellNode.columns ?? []) m.visible = columnsOn;
+    startNearAreas(); // quality raised from LOW
+    applyAreaLod();
   }
   let shellStarted = false;
   function loadShell() {
@@ -375,7 +380,73 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         }),
       )
       .catch(() => {}); // shell missing = machines on the plain ground, still usable
+    loadAreas("far").then(() => {
+      farAreas = true;
+      startNearAreas();
+    });
   }
+
+  /* ---------- rest of the site: cranes, racks, STM / ED lines, office, canteen, roads (extras.glb + site.glb) ---------- */
+  // every area has a light far copy; the 2 cm copy takes over only close to the camera, so the overview stays cheap
+  const areaMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide }));
+  const areaPaint = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }));
+  const areaGlass = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.35, depthWrite: false }));
+  type Area = { near: THREE.Mesh[]; far: THREE.Mesh[]; box: THREE.Box3 };
+  const areas = new Map<string, Area>();
+  const AREA_NEAR = 70; // metres: 10 cm is about 2 pixels there
+  let farAreas = false;
+  let nearAreas = false;
+  function startNearAreas() {
+    if (!farAreas || nearAreas || disposed || level() === "LOW") return; // LOW never shows them: no download
+    nearAreas = true;
+    void loadAreas("near");
+  }
+  function applyAreaLod() {
+    for (const [name, a] of areas) {
+      const on = name !== "site_walls" || wallsOn;
+      const near = a.near.length > 0 && level() !== "LOW" && a.box.distanceToPoint(camera.position) < AREA_NEAR + (a.near[0].visible ? 10 : 0); // +10 = no flip-flop on the edge
+      for (const m of a.near) m.visible = on && near;
+      for (const m of a.far) m.visible = on && !near;
+    }
+  }
+  const loadAreas = (lod: "far" | "near") =>
+    Promise.all(
+      ["site", "extras"].map((f) =>
+        loader
+          .loadAsync(`/model-line/shell/${f}${lod === "far" ? "-far" : ""}.glb`)
+          .then((gltf) => {
+            // one area per idle slice: each is one GPU upload
+            for (const top of [...gltf.scene.children])
+              later(() => {
+                if (disposed) return;
+                const a = areas.get(top.name) ?? { near: [], far: [], box: new THREE.Box3() };
+                areas.set(top.name, a);
+                top.traverse((o) => {
+                  const src = o as THREE.Mesh;
+                  if (!src.isMesh) return;
+                  const glass = (src.material as THREE.Material).transparent;
+                  const m = new THREE.Mesh(src.geometry, glass ? areaGlass : top.name === "floor_point_calls" || top.name === "compass" ? areaPaint : areaMat);
+                  m.matrixAutoUpdate = false;
+                  m.renderOrder = glass ? 3 : 0;
+                  // drawn once right away = uploaded to the GPU while idle, not in the middle of the first zoom
+                  m.frustumCulled = false;
+                  m.onAfterRender = () => {
+                    m.onAfterRender = () => {};
+                    m.frustumCulled = true;
+                    a[lod].push(m);
+                    lodDirty = true;
+                  };
+                  shellGeos.push(src.geometry);
+                  a.box.union(new THREE.Box3().setFromBufferAttribute(src.geometry.getAttribute("position") as THREE.BufferAttribute));
+                  scene.add(m);
+                });
+                invalidate();
+              });
+            later(() => disposeGltf(gltf.scene)); // materials only: shellGeos are kept
+          })
+          .catch(() => {}), // missing = the plant without its surroundings, still usable
+      ),
+    );
 
   /* ---------- proxies (far) + contact shadows ---------- */
   const N = MACHINES.length;
@@ -849,13 +920,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (tn !== tagsNear) {
       tagsNear = tn;
       applyShellVis();
-    }
+    } else applyAreaLod();
   }
 
   /* ---------- isolation: one factory / zone on its own ---------- */
   // the box eases like the camera fly; machines switch as its edge passes their centre, the final state is exact by area
   type Region = { id: string; zone: Zone | null; x0: number; x1: number; z0: number; z1: number }; // x0.. = where the camera target may go
-  const OPEN = [PLANT.x0 - 30, PLANT.x1 + 30, PLANT.z0 - 30, PLANT.z1 + 30];
+  const OPEN = [-135, 345, -165, 75]; // the whole site (site.glb)
   const box = [...OPEN];
   const boxFrom = [...OPEN];
   const boxTo = [...OPEN];
@@ -1658,8 +1729,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (stepBox(now)) active = true;
     if (stepOffset(now)) active = true;
     if (controls.update()) active = true;
-    controls.target.x = clamp(controls.target.x, PLANT.x0 - 20, PLANT.x1 + 20);
-    controls.target.z = clamp(controls.target.z, PLANT.z0 - 30, PLANT.z1 + 10);
+    controls.target.x = clamp(controls.target.x, PLANT.x0 - 45, PLANT.x1 + 45);
+    controls.target.z = clamp(controls.target.z, PLANT.z0 - 30, PLANT.z1 + 15);
     if (holdRegion()) active = true;
     const moveTol = Math.max(0.5, camera.position.distanceTo(controls.target) * 0.02);
     if (lodDirty || camera.position.distanceTo(lastLodPos) > moveTol || controls.target.distanceTo(lastLodTgt) > moveTol) updateLod();
@@ -1930,6 +2001,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       invalidate();
     },
     resetView,
+    setColumns(on) {
+      columnsOn = on;
+      applyShellVis();
+      invalidate();
+    },
     setWalls(on) {
       wallsOn = on;
       applyShellVis();

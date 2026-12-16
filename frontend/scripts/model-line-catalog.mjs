@@ -1,15 +1,15 @@
 // Builds src/app/(app)/model-line/catalog.ts: every machine of the plant, placed where the friend's Blender model puts it.
-//   node scripts/model-line-catalog.mjs ["<Phase2 folder or placements.json>"]
+//   node scripts/model-line-catalog.mjs ["<Phase5/data folder or placements.json>"]
 //   Input = placements.json (factory.blend export): units[] { code|null, name, glb, factory, position [x,y,z] m, rotationY rad,
-//   scale [sx,sy,sz], placeholder }. GLB files = the parent folder of Phase2. Used GLBs are copied to public/model-line/.
+//   scale [sx,sy,sz], placeholder }. GLB files = models/ next to it. Used GLBs are copied to public/model-line/.
 //   Axes: +X = true west, +Z = true north, metres. GLB origin = machine origin (never recentred).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const arg = process.argv[2] ?? "C:/Users/pongp/Desktop/WorkMe/อื่นๆ/12. CHR-Nexus Tool/3. Model Line/Phase2";
+const arg = process.argv[2] ?? "C:/Users/pongp/Desktop/WorkMe/อื่นๆ/12. CHR-Nexus Tool/3. Model Line/Phase5/data";
 const jsonPath = arg.toLowerCase().endsWith(".json") ? arg : path.join(arg, "placements.json");
-const src = path.dirname(path.dirname(jsonPath)); // GLB folder = parent of Phase2
+const src = path.join(path.dirname(jsonPath), "models");
 const data = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -213,6 +213,20 @@ const ext = (list, pad) => {
 const ids = [...new Set(items.map((i) => i.bay))].filter((b) => b !== "OTHER");
 const order = (b) => (b === "OFFICE" ? 1e9 : parseFloat(b.slice(1)));
 const BAYS = ids.sort((a, b) => order(a) - order(b)).map((id) => ({ id, name: id === "OFFICE" ? "TOOL ROOM / OFFICE AREA" : `FACTORY ${id.slice(1)}`, ...ext(items.filter((i) => i.bay === id), 2) }));
+// a factory also holds its racks / lines from extras.glb (nodes "area_F<n>_..."): grow its bay to them, up to the plant walls
+const extras = fs.readFileSync(path.join(path.dirname(jsonPath), "extras.glb"));
+const ej = JSON.parse(extras.subarray(20, 20 + extras.readUInt32LE(12)).toString());
+for (const n of ej.nodes) {
+  const b = BAYS.find((x) => x.id === n.name.match(/^area_(F\d+)(_|$)/)?.[1]);
+  if (!b) continue;
+  for (const p of ej.meshes[n.mesh].primitives) {
+    const a = ej.accessors[p.attributes.POSITION];
+    b.x0 = r3(Math.min(b.x0, a.min[0]));
+    b.x1 = r3(Math.max(b.x1, a.max[0]));
+    b.z0 = r3(Math.min(b.z0, a.min[2]));
+    b.z1 = r3(Math.max(b.z1, a.max[2]));
+  }
+}
 const PLANT = ext(items, 0);
 // self-check: ids unique, every bbox real, a 90° turn swaps the footprint axes
 if (new Set(items.map((i) => i.id)).size !== items.length) throw new Error("duplicate id");
