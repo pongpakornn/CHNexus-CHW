@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CIMS_MENU, MFG_MENU, ROOT_MENU, findItem, menuOf, systemOf, startPage, stationOnly } from "./menu";
+import { CIMS_MENU, MFG_MENU, OEE, OEE_MENU, ROOT_MENU, findItem, menuOf, systemOf, startPage, stationOnly } from "./menu";
 
 describe("MD LINE - System / ZONE VIEW menu items", () => {
   it("sits right after Systems in every menu that has Systems", () => {
     for (const m of [ROOT_MENU, CIMS_MENU, MFG_MENU]) expect(m.slice(0, 2).map((i) => i.href)).toEqual(["/systems", "/systems/model-line"]);
+  });
+  it("the OEE sidebar stays Systems + its own pages", () => {
+    expect(OEE_MENU.map((i) => i.href)).toEqual(["/systems", ...OEE.menu.map((i) => i.href)]);
   });
   it("only one of Systems / MD LINE - System and one of MODEL LINE / ZONE VIEW matches a page", () => {
     expect(findItem("/systems", "")?.title).toBe("SELECT SYSTEM");
