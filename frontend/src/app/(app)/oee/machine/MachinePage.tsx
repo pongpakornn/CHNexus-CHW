@@ -159,7 +159,8 @@ const JobCard = memo(function JobCard({ wo, job, operator, past, shiftPcs }: { w
   const actual = job?.actual ?? wo?.actual ?? null;
   const known = target != null && actual != null;
   const diff = known ? actual - target : 0;
-  const ct = job?.ct;
+  const ct = job?.ct; // sec per stroke
+  const cav = job?.cavity || 1;
   return (
     <Panel icon={IC} title="WORK ORDER" subtitle={wo ? wo.order : undefined}>
       {!wo ? (
@@ -181,7 +182,7 @@ const JobCard = memo(function JobCard({ wo, job, operator, past, shiftPcs }: { w
             <Kv k="START TIME" v={<span className="text-sm">{tms(wo.start)}</span>} />
             <Kv k="END" v={<span className="text-sm">{wo.end ? `${dmy(wo.end)} ${tms(wo.end).slice(0, 5)}` : past ? "-" : "กำลังผลิต"}</span>} c={wo.end ? undefined : "#0ea5e9"} />
           </div>
-          <div className="grid grid-cols-2 gap-2"><Kv k="CYCLE TIME (SEC)" v={ct ?? "-"} /><Kv k="OPERATOR" v={operator || "-"} /></div>
+          <div className="grid grid-cols-2 gap-2"><Kv k="CYCLE TIME (SEC)" v={ct ? <>{ct}{cav > 1 && <span className="text-xs text-ink-soft"> / {cav} ชิ้นต่อครั้ง</span>}</> : "-"} /><Kv k="OPERATOR" v={operator || "-"} /></div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Kv k="TARGET" v={target != null ? <><Count value={target} /><Tag t={job?.target != null ? null : wo.targetBy} /></> : "-"} />
             <Kv k="ACTUAL" v={actual != null ? <Count value={actual} /> : "-"} />
@@ -191,7 +192,7 @@ const JobCard = memo(function JobCard({ wo, job, operator, past, shiftPcs }: { w
           {known && ct ? (
             <>
               <Bar v={target ? actual / target : 0} color={diff >= 0 ? "#0ea5e9" : "var(--accent)"} h={8} />
-              <div className="text-xs font-bold text-ink-soft">REMAIN {actual >= target ? "0:00" : hm((target - actual) * ct)} ชม:นาที</div>
+              <div className="text-xs font-bold text-ink-soft">REMAIN {actual >= target ? "0:00" : hm(((target - actual) * ct) / cav)} ชม:นาที</div>
             </>
           ) : null}
           <div className="text-[11px] font-semibold leading-relaxed text-ink-soft">
