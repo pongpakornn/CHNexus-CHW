@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, upload } from "@/lib/api";
 import { useDialogs } from "@/components/modals/Dialogs";
@@ -49,10 +49,25 @@ function placeLabels(st: Stage | null, ov: HTMLElement | null, specs: Spec[], pe
   }
 }
 
-export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onClose }: { ptId: number; partName: string; imageUrl: string | null; canEdit: boolean; onClose: () => void }) {
+type Props = {
+  ptId: number; partName: string; imageUrl: string | null; canEdit: boolean; onClose: () => void;
+  base?: string; // API path of the model (default: a part); machines pass /master/machines/{id}/model
+  builtIn?: string | null; // shown while nothing is uploaded
+  glbOnly?: boolean; noSpecs?: boolean; // machine mode: .glb only, no SPEC call-outs
+  onChanged?: () => void; // after upload / delete, so the caller's table refreshes
+};
+
+export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onClose, base, builtIn = null, glbOnly = false, noSpecs = false, onChanged }: Props) {
+  const path = base ?? `/products/${ptId}/model`;
+  const noun = noSpecs ? "เครื่องจักรนี้" : "ชิ้นงานนี้";
+  const exts: readonly string[] = glbOnly ? [".glb"] : MODEL_EXTS;
+  const label = glbOnly ? "GLB" : MODEL_LABEL;
   const dlg = useDialogs();
   const toast = useToast();
-  const [info, setInfo] = useState<ModelInfo | null>(null);
+  const [rawInfo, setInfo] = useState<ModelInfo | null>(null);
+  const uploaded = !!rawInfo?.url;
+  // nothing uploaded -> show the built-in model (no DELETE then: `uploaded` is false)
+  const info = useMemo<ModelInfo | null>(() => (rawInfo && !rawInfo.url && builtIn ? { ...rawInfo, url: builtIn, fileName: builtIn.split("/").pop() ?? null } : rawInfo), [rawInfo, builtIn]);
   const [specs, setSpecs] = useState<Spec[]>([]);
   const [dirty, setDirty] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
@@ -76,11 +91,11 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
   // load info
   useEffect(() => {
     let dead = false;
-    api<ModelInfo>(`/products/${ptId}/model`)
+    api<ModelInfo>(path)
       .then((r) => { if (!dead) { setInfo(r); setSpecs(r.specs.map(toLocal)); } })
       .catch((e) => { if (!dead) { toast.show("ERROR", (e as Error).message, "error"); setInfo({ url: null, fileName: null, size: 0, updatedAt: null, specs: [] }); } });
     return () => { dead = true; };
-  }, [ptId, toast]);
+  }, [path, toast]);
 
   // 3D stage (three.js loaded only inside the dynamic chunk)
   useEffect(() => {
@@ -134,26 +149,28 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
   }, []);
 
   async function pickFile(f: File) {
-    if (!(MODEL_EXTS as readonly string[]).includes(extOf(f.name))) return toast.show("WARNING", `รองรับไฟล์ ${MODEL_LABEL} ครับ (ไฟล์ CAD เช่น STEP / IGES ให้ Export เป็นสกุลเหล่านี้ก่อน)`, "warn");
+    if (!exts.includes(extOf(f.name))) return toast.show("WARNING", glbOnly ? "รองรับเฉพาะไฟล์ .GLB ครับ" : `รองรับไฟล์ ${label} ครับ (ไฟล์ CAD เช่น STEP / IGES ให้ Export เป็นสกุลเหล่านี้ก่อน)`, "warn");
     if (f.size > MAX_BYTES) return toast.show("WARNING", "ไฟล์ใหญ่เกิน 50 MB ครับ", "warn");
     setBusy("กำลังอัปโหลดไฟล์ 3D...");
     try {
-      const r = await upload<ModelInfo>(`/products/${ptId}/model`, f);
+      const r = await upload<ModelInfo>(path, f);
       setExploded(false); setMode("view"); setPending(null); setDirty(false);
       setInfo(r); setSpecs(r.specs.map(toLocal));
       toast.show("UPLOAD 3D", "อัปโหลดไฟล์ 3D เรียบร้อย", "ok");
+      onChanged?.();
     } catch (e) {
       toast.show("ERROR", (e as Error).message, "error");
     } finally { setBusy(null); }
   }
 
   async function removeModel() {
-    if (!(await dlg.confirm({ title: "CONFIRM", danger: true, ok: "DELETE", message: `ลบไฟล์ 3D ของ ${partName} และ SPEC ทั้งหมด?` }))) return;
+    if (!(await dlg.confirm({ title: "CONFIRM", danger: true, ok: "DELETE", message: noSpecs ? `ลบไฟล์ 3D ของ ${partName}${builtIn ? " (แล้วจะกลับไปใช้โมเดลมาตรฐาน)" : ""}?` : `ลบไฟล์ 3D ของ ${partName} และ SPEC ทั้งหมด?` }))) return;
     setBusy("กำลังลบ...");
     try {
-      await api(`/products/${ptId}/model`, { method: "DELETE" });
+      await api(path, { method: "DELETE" });
       setInfo({ url: null, fileName: null, size: 0, updatedAt: null, specs: [] });
       setSpecs([]); setMode("view"); setPending(null); setDirty(false); setExploded(false);
+      onChanged?.();
     } catch (e) {
       toast.show("ERROR", (e as Error).message, "error");
     } finally { setBusy(null); }
@@ -162,7 +179,7 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
   async function saveSpecs() {
     setBusy("กำลังบันทึก...");
     try {
-      const r = await api<ApiSpec[]>(`/products/${ptId}/model/specs`, { method: "PUT", body: specs.map(({ id, label, x, y, z }) => ({ id, label, x, y, z })) });
+      const r = await api<ApiSpec[]>(`${path}/specs`, { method: "PUT", body: specs.map(({ id, label, x, y, z }) => ({ id, label, x, y, z })) });
       setSpecs(r.map(toLocal)); setDirty(false);
       toast.show("SAVE", "บันทึก SPEC เรียบร้อย", "ok");
     } catch (e) {
@@ -261,9 +278,9 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
               // eslint-disable-next-line @next/next/no-img-element
               <img src={imageUrl} alt="" className="h-44 w-full rounded-xl bg-white/90 object-contain p-2" />
             )}
-            <div className="text-sm font-bold">ยังไม่มีไฟล์ 3D ของชิ้นงานนี้</div>
+            <div className="text-sm font-bold">ยังไม่มีไฟล์ 3D ของ{noun}</div>
             {canEdit && <button type="button" onClick={() => fileRef.current?.click()} className={`${btn} bg-accent`}>+ UPLOAD 3D</button>}
-            {canEdit && <div className="text-[11px] font-semibold text-white/60">{MODEL_LABEL} · สูงสุด 50 MB · แนะนำ GLB (มีสี / พื้นผิวครบในไฟล์เดียว)</div>}
+            {canEdit && <div className="text-[11px] font-semibold text-white/60">{label} · สูงสุด 50 MB{glbOnly ? "" : " · แนะนำ GLB (มีสี / พื้นผิวครบในไฟล์เดียว)"}</div>}
           </div>
         </div>
       )}
@@ -271,16 +288,16 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
       {/* bottom toolbar */}
       {canEdit && hasModel && !loading && (
         <div className="absolute inset-x-0 bottom-4 flex flex-wrap items-center justify-center gap-2 px-3">
-          <div className="inline-flex rounded-full bg-white/10 p-1">
+          {!noSpecs && <div className="inline-flex rounded-full bg-white/10 p-1">
             {(["view", "edit"] as const).map((m) => (
               <button key={m} type="button" onClick={() => { setMode(m); setPending(null); }} aria-pressed={mode === m} className={`h-8 rounded-full px-4 text-xs font-extrabold tracking-wide transition ${mode === m ? "bg-white text-[#333]" : "text-white/80 hover:text-white"}`}>
                 {m === "view" ? "VIEW" : "EDIT SPECS"}
               </button>
             ))}
-          </div>
+          </div>}
           {mode === "edit" && <button type="button" onClick={saveSpecs} disabled={!dirty || !!busy} className={`${btn} bg-accent`}>SAVE</button>}
           <button type="button" onClick={() => fileRef.current?.click()} disabled={!!busy} className={ghost}>REPLACE</button>
-          <button type="button" onClick={removeModel} disabled={!!busy} className={`${btn} bg-red-500/80 hover:bg-red-500`}>DELETE</button>
+          {uploaded && <button type="button" onClick={removeModel} disabled={!!busy} className={`${btn} bg-red-500/80 hover:bg-red-500`}>DELETE</button>}
         </div>
       )}
 
@@ -301,7 +318,7 @@ export default function PartModelViewer({ ptId, partName, imageUrl, canEdit, onC
       <input
         ref={fileRef}
         type="file"
-        accept={MODEL_ACCEPT}
+        accept={glbOnly ? ".glb" : MODEL_ACCEPT}
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];

@@ -36,7 +36,14 @@ public sealed class EquipmentController : AppController
     {
         if (Me?.CanViewEquipment != true) return Deny();
         if (!DbSchema.HasEquipment) return NotReady();
-        return Ok(new { can = Can, rows = _svc.Machines(), zones = ZoneCodes() });
+        var rows = _svc.Machines();
+        try
+        {
+            var models = MachineModelFiles.All().ToDictionary(f => f.Id, f => f.Url);
+            foreach (var r in rows) r.Model = models.GetValueOrDefault(r.Id);
+        }
+        catch (IOException) { /* model folder not reachable: the list still opens, without 3D */ }
+        return Ok(new { can = Can, rows, zones = ZoneCodes() });
     }
 
     private (MachineRow Row, string Error) CleanMachine(MachineRequest q)
@@ -84,13 +91,13 @@ public sealed class EquipmentController : AppController
         if (_svc.MachineCodeExists(r.Code, id)) return Fail($"มี MACHINE CODE \"{r.Code}\" อยู่แล้ว");
         try
         {
-            _svc.SaveMachine(id, r, Uid);
+            int savedId = _svc.SaveMachine(id, r, Uid);
             string detail = old == null
                 ? $"{r.Code} | {r.Name ?? "-"} | TYPE {r.Type} | ZONE {r.Zone ?? "-"} | SETUP {r.SetupMin} | CHANGE MOLD {r.ChangeMoldMin} | SPEED {r.Speed} | {r.Status}"
                 : $"{r.Code} | " + Changes(("Code", old.Code, r.Code), ("Name", old.Name, r.Name), ("Type", old.Type, r.Type), ("Zone", old.Zone, r.Zone),
                                           ("Setup", old.SetupMin, r.SetupMin), ("ChangeMold", old.ChangeMoldMin, r.ChangeMoldMin), ("Speed", old.Speed, r.Speed), ("Status", old.Status, r.Status));
             LogService.WriteLog(Uid, old == null ? "MASTER_MACHINE_ADD" : "MASTER_MACHINE_EDIT", "MACHINE: " + detail, r.Code);
-            return Ok(new { message = old == null ? $"เพิ่มเครื่องจักร {r.Code} แล้ว" : $"บันทึกเครื่องจักร {r.Code} แล้ว" });
+            return Ok(new { id = savedId, message = old == null ? $"เพิ่มเครื่องจักร {r.Code} แล้ว" : $"บันทึกเครื่องจักร {r.Code} แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึกไม่สำเร็จ"); }
     }
@@ -109,6 +116,68 @@ public sealed class EquipmentController : AppController
             return Ok(new { message = $"ลบเครื่องจักร {old.Code} แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "ลบไม่สำเร็จ"); }
+    }
+
+    // ---------------------------------------------------------------- 3D MODEL of a machine ("3D Machine Model" folder, one .glb per machine, no DB) · same answer as a part model
+    private static object ModelDto(int id)
+    {
+        var f = new FileInfo(MachineModelFiles.GlbPath(id));
+        bool has = f.Exists;
+        return new
+        {
+            url = has ? MachineModelFiles.Url(id, f.LastWriteTimeUtc.Ticks) : null, fileName = has ? f.Name : null,
+            size = has ? f.Length : 0, updatedAt = has ? f.LastWriteTimeUtc.ToString("o") : null, specs = Array.Empty<object>()
+        };
+    }
+
+    [HttpGet("machines/{id:int}/model")]
+    public IActionResult MachineModel(int id) => Me?.CanViewEquipment != true ? Deny() : Ok(ModelDto(id));
+
+    // the plant pages draw it too: same readers as /api/master/model-items
+    [HttpGet("machines/{id:int}/model/file")]
+    public IActionResult MachineModelFile(int id)
+    {
+        if (Me == null || Me.IsStation) return Deny();
+        string f = MachineModelFiles.GlbPath(id);
+        if (!System.IO.File.Exists(f)) return NotFound(new { message = "ยังไม่มีไฟล์ 3D" });
+        return PhysicalFile(f, PartModelFiles.ContentType(f), new DateTimeOffset(System.IO.File.GetLastWriteTimeUtc(f)), null);
+    }
+
+    [HttpPost("machines/{id:int}/model")]
+    [RequestSizeLimit(PartModelFiles.MaxBytes + 1_000_000)]
+    public async Task<IActionResult> UploadMachineModel(int id, IFormFile file)
+    {
+        if (Me?.CanEditEquipment != true && Me?.CanAddEquipment != true) return Deny();
+        if (!DbSchema.HasEquipment) return NotReady();
+        var m = _svc.Machine(id);
+        if (m == null) return Fail("ไม่พบเครื่องจักรนี้ (อาจถูกลบไปแล้ว)");
+        // ADD without EDIT = only the first model of a machine (file picked while registering it)
+        if (!Me.CanEditEquipment && System.IO.File.Exists(MachineModelFiles.GlbPath(id))) return Deny();
+        if (file == null || !Path.GetExtension(file.FileName).Equals(".glb", StringComparison.OrdinalIgnoreCase)) return Fail("รองรับเฉพาะไฟล์ .GLB");
+        if (file.Length > PartModelFiles.MaxBytes) return Fail("ไฟล์ใหญ่เกิน 50 MB");   // before reading it into memory
+        try
+        {
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms);
+            if (await MachineModelFiles.SaveAsync(id, ms.ToArray()) is { } bad) return Fail(bad);
+            LogService.WriteLog(Uid, "MASTER_MACHINE_EDIT", $"MACHINE: {m.Code} | 3D MODEL: uploaded {Path.GetFileName(file.FileName)} ({file.Length:N0} bytes)", m.Code);
+            return Ok(ModelDto(id));
+        }
+        catch (Exception ex) { return Fail(ex, "ไม่สามารถอัปโหลดไฟล์ 3D ได้"); }
+    }
+
+    [HttpDelete("machines/{id:int}/model")]
+    public IActionResult DeleteMachineModel(int id)
+    {
+        if (Me?.CanEditEquipment != true) return Deny();
+        try
+        {
+            string code = (DbSchema.HasEquipment ? _svc.Machine(id)?.Code : null) ?? $"MC_{id}";
+            MachineModelFiles.Delete(id);
+            LogService.WriteLog(Uid, "MASTER_MACHINE_EDIT", $"MACHINE: {code} | 3D MODEL: deleted", code);
+            return Ok(ModelDto(id));
+        }
+        catch (Exception ex) { return Fail(ex, "ลบไฟล์ 3D ไม่สำเร็จ"); }
     }
 
     // ---------------------------------------------------------------- MOLD

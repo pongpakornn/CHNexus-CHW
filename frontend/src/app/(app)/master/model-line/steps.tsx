@@ -8,7 +8,7 @@ import { useToast } from "@/components/notifications/Toasts";
 import { BAYS, MACHINES } from "../../model-line/catalog";
 import { CAT_COLOR, type PickHit } from "../../model-line/engine";
 import { I_PLAY, I_X, Icon } from "../../model-line/hud";
-import { editPoint, FLOW_COLORS, LIMIT, PLACES, POINT_COLOR, POINT_TYPES, setGroup, type Area, type Box, type Draft, type Flow, type ModelZone, type Owners, type PointType, type UsePoint, type ZoneMachine } from "../../model-line/zoneModel";
+import { editPoint, EQUIPMENT, FLOW_COLORS, LIMIT, PLACES, POINT_COLOR, POINT_TYPES, setGroup, type Area, type Box, type Draft, type Flow, type ModelZone, type Owners, type PointType, type UsePoint, type ZoneMachine } from "../../model-line/zoneModel";
 
 // the four steps of a zone on the model · everything the model can do by tapping can be done from these lists too
 export type Tool = { k: "draw" } | { k: "pin"; i: number | null } | { k: "flow" }; // pin i = the point being moved, null = a new one
@@ -31,7 +31,7 @@ const toId = (v: string) => (v ? Number(v) : null);
 const Label = ({ children }: { children: React.ReactNode }) => <span className="mb-1 block text-[10.5px] font-extrabold uppercase text-ink-soft">{children}</span>;
 
 /** number typed freely, used on blur / Enter · outside lo..hi or not a number = the old value comes back */
-function Num({ label, value, lo, hi, ro, onCommit }: { label: string; value: number; lo: number; hi: number; ro: boolean; onCommit: (v: number) => void }) {
+export function Num({ label, value, lo, hi, ro, onCommit }: { label: string; value: number; lo: number; hi: number; ro: boolean; onCommit: (v: number) => void }) {
   const toast = useToast();
   const [text, setText] = useState<string | null>(null);
   const commit = () => {
@@ -108,7 +108,7 @@ function MachineStep({ zone, draft, rows, other, owners, up, canEdit, group, tap
   const mine = rows.filter((r) => r.source !== "REMOVE" && (group === null || r.stationId === group) && hit(r.modelId)).sort((a, b) => a.modelId.localeCompare(b.modelId));
   const out = rows.filter((r) => r.source === "REMOVE" && hit(r.modelId));
   const inZone = new Set(rows.map((r) => r.modelId));
-  const add = q ? MACHINES.filter((m) => !inZone.has(m.id) && !other.includes(m.id) && hit(m.id)) : [];
+  const add = q ? MACHINES.filter((m) => m.cat !== EQUIPMENT && !inZone.has(m.id) && !other.includes(m.id) && hit(m.id)) : [];
   const row = (id: string, right: React.ReactNode, sub: React.ReactNode, cls = "", more?: React.ReactNode) => {
     const m = PLACES.get(id)?.m;
     return (

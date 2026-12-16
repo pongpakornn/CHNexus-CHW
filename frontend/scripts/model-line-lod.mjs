@@ -1,5 +1,5 @@
 // Builds the far-LOD GLBs + the Draco building shell for the MODEL LINE page (run after model-line-catalog.mjs).
-//   node scripts/model-line-lod.mjs ["<Phase3 folder>"] [--force]
+//   node scripts/model-line-lod.mjs ["<Phase3 folder>"] [--site=<folder with site.glb + extras.glb, e.g. of model-line-split.mjs>] [--force]
 //   public/model-line/*.glb  -> public/model-line/lod/*.glb   (ONE primitive: world positions + vertex colours, welded,
 //   meshoptimizer simplify 5 cm absolute error + prune, no normals (engine draws them flat-shaded), Draco)
 //   <Phase3>/factory_f1_f10_no_roof.glb -> public/model-line/shell/factory.glb (one node per part, vertex colours, Draco)
@@ -16,7 +16,7 @@ import { MeshoptSimplifier } from "meshoptimizer";
 const args = process.argv.slice(2);
 const force = args.includes("--force");
 const phase3 = args.find((a) => !a.startsWith("--")) ?? "C:/Users/pongp/Desktop/WorkMe/อื่นๆ/12. CHR-Nexus Tool/3. Model Line/Phase3";
-const phase5 = path.join(path.dirname(phase3), "Phase5", "data");
+const phase5 = args.find((a) => a.startsWith("--site="))?.slice(7) ?? path.join(path.dirname(phase3), "Phase5", "data");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = path.join(root, "public", "model-line");
 const lodDir = path.join(dir, "lod");
@@ -141,6 +141,92 @@ function fixWinding(pos, nor, I) {
 const SITE_DROP = /fence|lawn_surround|annex_wall/;
 const SITE_ROOF = /roof|carport|deck|canopy_steel|beam_dark|asphalt|highbay|sheet_under|gutter/; // only when the whole part hangs above 2.9 m
 const SITE_WALL = /^web_(wall|light_wall|door_frame|glass)/;
+// block walls the friend drew with the racks of F1 / F7: they belong to the WALLS button (นนท์ 2026-12-16)
+const AREA_WALL = /^F1F2_(breeze|hole)$|^M_F7P_b_(mortar|block_white|slot_dark)$|^M_F71N_(Brick(Grey|Hole)?|White|Concrete(Dark)?|Board[ABC]|FramePipe|Canvas)$/;
+// F7.1 north store (Phase6): what hangs on its walls or under the roof goes with the walls too, stacks on the floor stay
+const onWall71 = (x, y, z) => y > 6 || (z > -0.15 && y > 2.5) || (y > 3.38 && (x > 187.7 || x < 179.6));
+const STACK71 = /Tote|Text|Card|Ink/;
+// small parts that stand at a machine (LOTO switch, feeder feet): one node "at_<machine id>" each, the engine moves them with their machine
+const ATTACHED = new Set(["loto_points", "feeder_feet"]);
+const plant = [...fs.readFileSync(path.join(root, "src", "app", "(app)", "model-line", "catalog.ts"), "utf8").matchAll(/^ {2}(\{"id":.*\}),?$/gm)].map((m) => JSON.parse(m[1]));
+/** loose parts of all pieces -> clusters (8 cm apart = one cabinet) -> the machine whose footprint is nearest */
+function splitByMachine(parts) {
+  const loose = [];
+  for (const r of parts) {
+    const key = new Map();
+    const par = Array.from({ length: r.pos.length / 3 }, (_, v) => {
+      const h = [0, 1, 2].map((c) => Math.round(r.pos[v * 3 + c] * 1e3)).join();
+      return key.get(h) ?? (key.set(h, v), v);
+    });
+    const find = (v) => {
+      while (par[v] !== v) v = par[v] = par[par[v]];
+      return v;
+    };
+    for (let k = 0; k < r.I.length; k += 3) {
+      par[find(r.I[k])] = find(r.I[k + 1]);
+      par[find(r.I[k + 1])] = find(r.I[k + 2]);
+    }
+    const by = new Map();
+    for (let k = 0; k < r.I.length; k += 3) {
+      const v = find(r.I[k]);
+      const p = by.get(v) ?? { r, idx: [], lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], up: -1 };
+      by.set(v, p);
+      for (let t = k; t < k + 3; t++) {
+        p.idx.push(r.I[t]);
+        for (let c = 0; c < 3; c++) {
+          p.lo[c] = Math.min(p.lo[c], r.pos[r.I[t] * 3 + c]);
+          p.hi[c] = Math.max(p.hi[c], r.pos[r.I[t] * 3 + c]);
+        }
+      }
+    }
+    loose.push(...by.values());
+  }
+  const root = (i) => {
+    while (loose[i].up >= 0) i = loose[i].up;
+    return i;
+  };
+  const GAP = 0.08;
+  const order = loose.map((_, i) => i).sort((a, b) => loose[a].lo[0] - loose[b].lo[0]);
+  const wide = Math.max(...loose.map((p) => p.hi[0] - p.lo[0]));
+  order.forEach((i, k) => {
+    const a = loose[i];
+    for (let n = k + 1; n < order.length && loose[order[n]].lo[0] <= a.lo[0] + wide + GAP; n++) {
+      const b = loose[order[n]];
+      if ([0, 1, 2].some((c) => b.lo[c] > a.hi[c] + GAP || a.lo[c] > b.hi[c] + GAP)) continue;
+      const [x, y] = [root(i), root(order[n])];
+      if (x !== y) loose[y].up = x;
+    }
+  });
+  const groups = new Map();
+  loose.forEach((p, i) => {
+    const g = groups.get(root(i)) ?? { list: [], lo: [Infinity, Infinity], hi: [-Infinity, -Infinity] };
+    groups.set(root(i), g);
+    g.list.push(p);
+    g.lo = [Math.min(g.lo[0], p.lo[0]), Math.min(g.lo[1], p.lo[2])];
+    g.hi = [Math.max(g.hi[0], p.hi[0]), Math.max(g.hi[1], p.hi[2])];
+  });
+  const out = [];
+  let far = 0;
+  for (const g of groups.values()) {
+    const [cx, cz] = [(g.lo[0] + g.hi[0]) / 2, (g.lo[1] + g.hi[1]) / 2];
+    let best = null;
+    let bestD = Infinity;
+    for (const m of plant) {
+      const [dx, dz] = [cx - m.x, cz - m.z]; // into the machine's own axes
+      const [cs, sn] = [Math.cos(m.rotY), Math.sin(m.rotY)];
+      const [lx, lz] = [dx * cs - dz * sn, dx * sn + dz * cs];
+      const ox = Math.max(m.b[0] * m.sx - lx, lx - m.b[3] * m.sx, 0);
+      const oz = Math.max(m.b[2] * m.sz - lz, lz - m.b[5] * m.sz, 0);
+      const d = Math.hypot(ox, oz) + (ox || oz ? 0 : Math.hypot(lx, lz) * 1e-3); // inside two footprints: the nearer middle
+      if (d < bestD) [best, bestD] = [m.id, d];
+    }
+    if (bestD > 1.5) far++; // nobody's: stays where it is
+    const node = bestD > 1.5 ? "at_" : `at_${best}`;
+    for (const p of g.list) out.push({ ...p.r, g: node, ...compact(p.r, p.idx) });
+  }
+  console.log(`attached parts: ${groups.size} pieces at ${new Set(out.map((r) => r.g)).size} machines, ${far} without a machine`);
+  return out;
+}
 // only the vertices these triangles use
 function compact({ pos, nor }, idx) {
   const map = new Map();
@@ -202,12 +288,25 @@ function bake(src, out, lod, drop = [], err = 0) {
           if (SITE_DROP.test(name) || (low > 2.85 && SITE_ROOF.test(name))) continue;
           if (SITE_WALL.test(name) || top === "site_NorthBlock") node = "site_walls";
         }
-        raw.push({ g: node, pos, nor: lod || err ? null : nor, I, mat: j.materials?.[p.material] ?? {} });
+        const matName = j.materials?.[p.material]?.name ?? "";
+        if (err && top.startsWith("area_") && AREA_WALL.test(matName)) node = "area_walls";
+        const piece = { g: node, pos, nor: lod || err ? null : nor, I, mat: j.materials?.[p.material] ?? {} };
+        if (err && node === "area_F7_1_north" && !STACK71.test(matName)) {
+          const [wall, rest] = [[], []];
+          for (let k = 0; k < I.length; k += 3) ([I[k], I[k + 1], I[k + 2]].every((v) => onWall71(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2])) ? wall : rest).push(I[k], I[k + 1], I[k + 2]);
+          if (wall.length) raw.push({ ...piece, g: "area_walls", ...compact(piece, wall) });
+          piece.I = Uint32Array.from(rest);
+        }
+        raw.push(piece);
       }
     for (const c of n.children ?? []) walk(c, m, top);
   };
   const raw = [];
   for (const ni of j.scenes[j.scene ?? 0].nodes) walk(ni, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], j.nodes[ni].name ?? "node");
+  if (err) {
+    const parts = raw.filter((r) => ATTACHED.has(r.g));
+    if (parts.length) raw.splice(0, raw.length, ...raw.filter((r) => !ATTACHED.has(r.g)), ...splitByMachine(parts));
+  }
   const edge = lod || err ? null : floorBox(raw.filter((r) => r.g === "floor"));
   for (const r of edge ? [...raw] : []) {
     if (r.g === "north_block") r.g = "buildings";
@@ -237,7 +336,7 @@ function bake(src, out, lod, drop = [], err = 0) {
     const G = groups.get(r.g) ?? { op: [], gl: [] };
     groups.set(r.g, G);
     let part = { pos: r.pos, nor: r.nor, idx: I, col };
-    if (lod) part = simplifyPart(part);
+    if (lod) part = simplifyPart(part, err);
     else if (err) part = simplifyPart(part, err, 0, true);
     if (part) (glass ? G.gl : G.op).push(part);
   }
@@ -403,7 +502,7 @@ async function worker(w) {
     const out = path.join(lodDir, f);
     if (!fresh(src, out))
       try {
-        await build(src, out, true, w);
+        await build(src, out, true, w, f.startsWith("EQ_") ? 0.01 : undefined); // thin rails of the equipment must survive
       } catch (e) {
         fails.push(`${f}: ${String(e.message).split("\n")[0]}`);
       }

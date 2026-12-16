@@ -1,5 +1,5 @@
 // OEE machine -> 3D machine (model-line/catalog.ts). Pure functions, test: oeeMap.test.ts
-import { MACHINES } from "@/app/(app)/model-line/catalog";
+import { PLACES } from "@/app/(app)/model-line/zoneModel";
 import type { LiveItem } from "@/app/(app)/model-line/engine";
 import { isOffline, lampOf, pct1, stateColor, stopOf, type Machine } from "@/lib/oee";
 
@@ -8,10 +8,8 @@ export { isOffline };
 /** EDIT BY HAND: OEE machine key -> model id ("PM-200-19"); wins over the name rule. Add the Zone / Pipe / NBT machines here once confirmed. */
 export const MANUAL: Record<string, string> = {};
 
-const IDS = new Set(MACHINES.map((m) => m.id));
-const PRESS = new Set(MACHINES.filter((m) => m.cat === "PRESS").map((m) => m.id));
 /** only presses are simulated, every other machine keeps its real figures */
-export const isPress = (id: string | null) => !!id && PRESS.has(id);
+export const isPress = (id: string | null) => !!id && PLACES.get(id)?.m.cat === "PRESS";
 
 /** PRODUCTION AUTO group = progressive (Prg) and transfer presses */
 export const isAuto = (name: string) => /\b(Prg|Transfer)\b/i.test(name);
@@ -23,7 +21,7 @@ export function modelIdOf(m: { key: string; name: string }): string | null {
   const n = [...m.name.matchAll(/\b(\d{2,3})-(\d{2})\b/g)];
   if (n.length !== 1) return null;
   const id = `PM-${n[0][1].padStart(3, "0")}-${n[0][2]}`;
-  return IDS.has(id) ? id : null;
+  return PLACES.has(id) ? id : null;
 }
 
 /** stop reason colour first, else the state colour · offline = grey */

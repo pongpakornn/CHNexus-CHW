@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, Empty, Loading, PageBody, PageHeader, SearchBox } from "@/components/layout/Page";
 import { useDialogs } from "@/components/modals/Dialogs";
@@ -9,10 +10,16 @@ import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Select } from "@/components/dropdowns/Select";
 import { GroupRow, useCollapsed } from "@/components/tables/GroupRow";
 import { Pager } from "@/components/tables/Pager";
-import { api } from "@/lib/api";
+import { api, upload } from "@/lib/api";
 import { stamp } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { useDebounced } from "@/lib/useDebounced";
+import { builtInModel } from "../model-line/plantLayout";
+
+// three.js stays out of this page's bundle until a viewer is opened
+const PartModelViewer = dynamic(() => import("./product/model3d/PartModelViewer"), { ssr: false });
+const MachinePlant = dynamic(() => import("./MachinePlant"), { ssr: false });
+const MAX_MODEL = 50 * 1024 * 1024;
 
 // 🏭 MASTER DATA › PRODUCT CONTROL › Machine Information / Mold Information (one page, kind)
 //   Form on top (REGISTER / EDIT / VIEW, like Customer Information) · table below grouped like Part Information:
@@ -29,6 +36,7 @@ type Row = {
   setupMin?: number | null;
   changeMoldMin?: number | null;
   speed?: number | null;
+  model?: string | null; // uploaded .glb url
   // mold
   owner?: "CUSTOMER" | "COMPANY";
   customer?: string | null;
@@ -74,6 +82,10 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
   const [row, setRow] = useState<Row | null>(null);
   const [f, setF] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [modelFile, setModelFile] = useState<File | null>(null); // .glb picked in the form, uploaded right after the save
+  const [viewer, setViewer] = useState<{ id: number; code: string } | null>(null);
+  const [plant, setPlant] = useState<{ code: string | null } | null>(null); // the MODEL LINE plant over this page
+  const modelRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const set = (p: Partial<Form>) => setF((o) => ({ ...o, ...p }));
 
@@ -144,10 +156,12 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
     setMode("add");
     setRow(null);
     setF(EMPTY);
+    setModelFile(null);
   }
   function open(r: Row, m2: Mode) {
     setMode(m2);
     setRow(r);
+    setModelFile(null);
     setF({
       code: r.code,
       name: r.name ?? "",
@@ -170,13 +184,22 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
     if (!mach && f.owner === "CUSTOMER" && !f.customer) return toast.show("WARNING", "แม่พิมพ์ของลูกค้า กรุณาเลือก CUSTOMER", "warn");
     const nums = mach ? [f.setup, f.change, f.speed] : [f.pps];
     if (nums.some((s) => s.trim() !== "" && !(Number(s) >= 0))) return toast.show("WARNING", "ช่องตัวเลขกรอกได้เฉพาะตัวเลข 0 ขึ้นไป", "warn");
+    if (mach && modelFile && (!/\.glb$/i.test(modelFile.name) || modelFile.size > MAX_MODEL)) return toast.show("WARNING", "3D MODEL ต้องเป็นไฟล์ .GLB และไม่เกิน 50 MB", "warn");
     const body = mach
       ? { code: f.code, name: f.name, type: f.type, zone: f.zone, setupMin: toNum(f.setup), changeMoldMin: toNum(f.change), speed: toNum(f.speed), status: f.status }
       : { code: f.code, name: f.name, owner: f.owner, customer: f.owner === "CUSTOMER" ? f.customer : null, zone: f.zone, partsPerStroke: toNum(f.pps), status: f.status };
     setBusy(true);
     try {
-      const res = await api<{ message: string }>(row ? `/master/${kind}/${row.id}` : `/master/${kind}`, { method: row ? "PUT" : "POST", body });
+      const res = await api<{ message: string; id?: number }>(row ? `/master/${kind}/${row.id}` : `/master/${kind}`, { method: row ? "PUT" : "POST", body });
       toast.show("SAVED", res.message, "ok");
+      const mid = row?.id ?? res.id;
+      if (mach && modelFile && mid != null) {
+        try {
+          await upload(`/master/machines/${mid}/model`, modelFile);
+        } catch (e) {
+          toast.show("WARNING", `บันทึกเครื่องจักรแล้ว แต่อัปโหลดโมเดล 3D ไม่สำเร็จ\n${(e as Error).message}`, "warn");
+        }
+      }
       reset();
       load(true);
     } catch (e) {
@@ -207,12 +230,20 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
   const numIn = (v: string, on: (s: string) => void, ph: string) => (
     <input className="field font-mono" inputMode="decimal" readOnly={ro} value={v} placeholder={ph} onChange={(e) => on(e.target.value.replace(/[^\d.]/g, ""))} onKeyDown={(e) => e.key === "Enter" && !ro && save()} />
   );
-  const cols = mach ? 11 : 10;
+  const cols = mach ? 12 : 10;
   const showForm = can.add || mode !== "add";
 
   return (
     <PageBody className="md-gray md-partner">
-      <PageHeader icon={m.icon} title={m.title} subtitle={`MASTER DATA · ${m.hint}`} />
+      <PageHeader icon={m.icon} title={m.title} subtitle={`MASTER DATA · ${m.hint}`}
+        actions={
+          mach && (
+            <button type="button" className="btn bg-accent" title="ดูเครื่องจักรทั้งหมดบนผังโรงงาน 3 มิติ (Model Line)" onClick={() => setPlant({ code: null })}>
+              PREVIEW MODEL LINE
+            </button>
+          )
+        }
+      />
       <div className="flex flex-col gap-4">
         {showForm && (
           <div ref={formRef} className="scroll-mt-4">
@@ -257,6 +288,26 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
                     <Select value={f.status} onChange={(v) => set({ status: v })} ariaLabel="STATUS" options={(mach ? ["ACTIVE", "INACTIVE"] : ["ACTIVE", "REPAIR", "INACTIVE"]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
                   ),
                 )}
+                {mach &&
+                  fld(
+                    "3D MODEL (.GLB)",
+                    <div className="flex min-h-[42px] flex-wrap items-center gap-2">
+                      <input ref={modelRef} type="file" accept=".glb" className="hidden" onChange={(e) => { setModelFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+                      {modelFile ? (
+                        <>
+                          <span className="min-w-0 max-w-full truncate font-mono text-xs font-bold" title={modelFile.name}>{modelFile.name}</span>
+                          <button type="button" className="btn-ghost" aria-label="CLEAR 3D MODEL FILE" onClick={() => setModelFile(null)}>✕</button>
+                        </>
+                      ) : (
+                        <>
+                          {row?.model && <span className="text-xs font-bold text-success">มีโมเดลแล้ว</span>}
+                          {!ro && <button type="button" className="btn-ghost" onClick={() => modelRef.current?.click()}>{row?.model ? "CHOOSE NEW .GLB" : "CHOOSE .GLB"}</button>}
+                          {row && (row.model || builtInModel(row.code)) && <button type="button" className="btn-ghost" onClick={() => setViewer({ id: row.id, code: row.code })}>PREVIEW</button>}
+                          {ro && !row?.model && <span className="text-ink-soft">-</span>}
+                        </>
+                      )}
+                    </div>,
+                  )}
               </div>
 
               <div className="mt-4 flex flex-col gap-3 border-t border-line/60 pt-4 lg:flex-row lg:items-end">
@@ -321,6 +372,7 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
                 <thead className="sticky top-0 z-10">
                   <tr>
                     <th className="w-14 text-center">NO.</th>
+                    {mach && <th>3D MODEL</th>}
                     <th>{m.label} CODE</th>
                     <th>{m.label} NAME</th>
                     {mach ? <th>MACHINE TYPE</th> : <th>OWNER</th>}
@@ -359,6 +411,29 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
                             <td data-l="NO." className="text-center">
                               {g.start + i + 1}
                             </td>
+                            {mach && (
+                              <td data-l="3D MODEL">
+                                {r.model || builtInModel(r.code) ? (
+                                  <span className="inline-flex !flex-nowrap items-center gap-1.5">
+                                  <button type="button" title="ดูโมเดล 3 มิติ" aria-label={`ดูโมเดล 3 มิติ ${r.code}`} onClick={() => setViewer({ id: r.id, code: r.code })} className="inline-flex h-7 items-center gap-1 rounded-full border border-line px-2 text-[11px] font-extrabold text-accent transition hover:bg-accent/10 active:scale-95">
+                                    <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" aria-hidden>
+                                      <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9" />
+                                    </svg>
+                                    3D
+                                  </button>
+                                  <button type="button" title="ดูตำแหน่งเครื่องบน Model Line" aria-label={`PREVIEW ${r.code} บน MODEL LINE`} onClick={() => setPlant({ code: r.code })} className="inline-flex h-7 items-center rounded-full border border-line px-2 text-[11px] font-extrabold text-ink transition hover:border-accent hover:text-accent active:scale-95">
+                                    PREVIEW
+                                  </button>
+                                  </span>
+                                ) : can.edit ? (
+                                  <button type="button" title="เพิ่มโมเดล 3 มิติ" aria-label={`เพิ่มโมเดล 3 มิติ ${r.code}`} onClick={() => setViewer({ id: r.id, code: r.code })} className="text-[11px] font-bold text-ink-soft transition hover:text-accent">
+                                    + ADD
+                                  </button>
+                                ) : (
+                                  <span className="text-ink-soft">-</span>
+                                )}
+                              </td>
+                            )}
                             <td data-l="CODE" className="font-mono font-extrabold">
                               {r.code}
                             </td>
@@ -414,6 +489,23 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
           )}
         </Card>
       </div>
+      {plant && (
+        <MachinePlant
+          code={plant.code}
+          rows={all}
+          canEdit={can.edit}
+          onClose={() => setPlant(null)}
+          onModel={(x) => setViewer({ id: x.id, code: x.code })}
+          onOpen={(id, md) => {
+            const r = all.find((x) => x.id === id);
+            setPlant(null);
+            if (r) open(r, md);
+          }}
+        />
+      )}
+      {viewer && (
+        <PartModelViewer ptId={viewer.id} partName={viewer.code} imageUrl={null} canEdit={can.edit} base={`/master/machines/${viewer.id}/model`} builtIn={builtInModel(viewer.code)} glbOnly noSpecs onChanged={() => load(true)} onClose={() => setViewer(null)} />
+      )}
     </PageBody>
   );
 }

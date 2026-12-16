@@ -10,9 +10,10 @@ import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, t
 // rules come out global. So the HUD uses the plain "mln-*" names (all prefixed, no clash). Was s["mln-*"] = undefined.
 import "./ModelLine.module.css";
 import { I_PLAY, I_RESET, I_X, Icon, PARTS, PHONE, TABLET, useMedia } from "./hud";
-import { zoneAt } from "./zones";
+import { layoutMachines } from "./plantLayout";
+import { ZONES, zoneAt } from "./zones";
 import { useZoneModel } from "./useZoneModel";
-import { toEngineZones } from "./zoneModel";
+import { PLACES, toEngineZones } from "./zoneModel";
 import { searchableZones, zoneNameOf, zoneRefById, type ZoneRef } from "./zones/zoneRules";
 
 // 🏭 MODEL LINE INTERACTIVE (PREVIEW): ผังโรงงาน 3D · กดอาคาร = กล้องบินเข้า · กดเครื่องจักร = ข้อมูล + จำลองการทำงาน
@@ -20,10 +21,7 @@ import { searchableZones, zoneNameOf, zoneRefById, type ZoneRef } from "./zones/
 //   live (หน้า OEE › MODEL LINE) = สถานะ / OEE จริง ไม่มีการจำลอง ชิ้นส่วน HUD อยู่ที่ oee/model-line/LiveParts.tsx
 //   ไม่มี live: ตำแหน่งเครื่องจักร / สถานะ ยังเป็นค่าจำลอง (DESIGN-model-line.md · PLAN-model-line.md)
 
-const BY_ID = new Map(MACHINES.map((m) => [m.id, m]));
-const CATS = Object.keys(CAT_COLOR)
-  .map((c) => ({ cat: c, n: MACHINES.filter((m) => m.cat === c).length }))
-  .filter((c) => c.n > 0);
+const machineOf = (id: string) => PLACES.get(id)?.m; // of the plant as it is now (layout applied)
 const STATUS_LOOK: Record<Status, { fg: string; bg: string }> = {
   RUN: { fg: "#1e8e4e", bg: "#e6f4ec" },
   IDLE: { fg: "#b26a00", bg: "#fdf1dc" },
@@ -49,9 +47,14 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const hoverRef = useRef<string | null>(null);
   const failToast = useRef(false);
   const liveRef = useRef<[LiveItem[], boolean]>([[], false]); // last live data: a new engine starts from it
-  // zones of the MODEL LINE master: drawn ones replace the zones.ts areas they cover, none drawn = zones.ts exactly as before
-  // OEE (live) does not follow the master (นนท์ 2026-12-16): it keeps the zones.ts areas
-  const { data: zoneData } = useZoneModel(!live);
+  // zones of the MODEL LINE master only, no built-in names (นนท์ 2026-12-16) · OEE (live) does not follow the master's zones: it keeps the zones.ts areas
+  const { data: zoneData, layout } = useZoneModel(!live);
+  const cats = useMemo(() => {
+    void layout; // counts follow the layout
+    return Object.keys(CAT_COLOR)
+      .map((c) => ({ cat: c, n: MACHINES.filter((m) => m.cat === c).length }))
+      .filter((c) => c.n > 0);
+  }, [layout]);
   const mz = useMemo(() => zoneData?.zones ?? [], [zoneData]);
   const mzRef = useRef(mz);
   useEffect(() => {
@@ -84,7 +87,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const eng = createEngine(canvas);
+    const eng = createEngine(canvas, { areas: live });
     if (!eng) {
       const t = setTimeout(() => setNoGl(true), 0);
       return () => clearTimeout(t);
@@ -107,8 +110,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
         setSel(info);
         if (info) {
           setLastId(info.id);
-          const m = BY_ID.get(info.id)!;
-          setSay(`เลือก ${m.name} · ${m.cat} · ${bayOf(m.bay)?.name ?? m.bay}${live ? "" : ` · สถานะ ${statusOf(m.id)}`}`);
+          const m = machineOf(info.id);
+          if (m) setSay(`เลือก ${m.name} · ${m.cat} · ${bayOf(m.bay)?.name ?? m.bay}${live ? "" : ` · สถานะ ${statusOf(m.id)}`}`);
         }
       }),
       eng.on("hover", (id, x, y) => {
@@ -147,6 +150,9 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tryN]);
 
+  useEffect(() => {
+    if (layout) engRef.current?.setMachines(layoutMachines(layout.items)); // before the zones: they frame their machines
+  }, [layout, tryN]);
   const mzEngine = useMemo(() => toEngineZones(mz), [mz]);
   useEffect(() => engRef.current?.setZones(mzEngine.length ? mzEngine : null), [mzEngine, tryN]);
 
@@ -201,8 +207,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const zoneHits = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [];
-    return searchableZones(mz).filter((z) => words.every((w) => `${z.name} ${z.factory} zone`.toLowerCase().includes(w))).slice(0, 4);
-  }, [q, mz]);
+    return (live ? ZONES : searchableZones(mz)).filter((z) => words.every((w) => `${z.name} ${z.factory} zone`.toLowerCase().includes(w))).slice(0, 4);
+  }, [q, mz, live]);
   const pickZone = (z: ZoneRef) => {
     setSearchOpen(false);
     setQ("");
@@ -255,8 +261,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   };
 
   const open = sel !== null;
-  const pm = lastId ? BY_ID.get(lastId) : undefined;
-  const hm = hoverId ? BY_ID.get(hoverId) : undefined;
+  const pm = lastId ? machineOf(lastId) : undefined;
+  const hm = hoverId ? machineOf(hoverId) : undefined;
   const zone = bay ? zoneRefById(mz, bay) : undefined;
   const sideCls = cx(hud, "absolute bottom-3 right-3 top-16 overflow-y-auto overflow-x-hidden bg-white", tablet ? "w-[300px]" : "w-[340px]");
   const done = prog.loaded + prog.failed;
@@ -264,7 +270,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   /* ---------- pieces ---------- */
   const legendList = (
     <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
-      {CATS.map(({ cat, n }) => {
+      {cats.map(({ cat, n }) => {
         const on = filter.includes(cat);
         const dim = filter.length > 0 && !on;
         return (
@@ -324,7 +330,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
               ["MODEL", pm.placeholder ? "— · ยังไม่มีโมเดลจริง" : pm.model],
               ["CATEGORY", pm.cat + (pm.ton ? ` · ${pm.ton} T` : "")],
               ["FACTORY", bayOf(pm.bay)?.name ?? pm.bay],
-              ["ZONE", zoneNameOf(mz, pm.id, pm.x, pm.z, (x, z) => zoneAt(x, z)?.name) ?? "—"],
+              ["ZONE", (live ? zoneAt(pm.x, pm.z)?.name : zoneNameOf(mz, pm.id)) ?? "—"],
               ["SIZE W × D × H", `${pm.w.toFixed(2)} × ${pm.d.toFixed(2)} × ${pm.h.toFixed(2)} m`],
               ["TRIANGLES", pm.tris.toLocaleString("en-US")],
             ] as const
@@ -547,7 +553,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
       {/* LEGEND: desktop card · tablet button + pop card · phone chip row */}
       {phone ? (
         <div className={cx("mln-scroll", "absolute inset-x-2 bottom-2 z-10 flex gap-1.5 overflow-x-auto pb-1")} role="toolbar" aria-label={live ? "เครื่องจักรในระบบ OEE" : "หมวดเครื่องจักร"}>
-          {live ? <LiveChips onPick={pickLive} cls={chipCls} /> : CATS.map(({ cat }) => {
+          {live ? <LiveChips onPick={pickLive} cls={chipCls} /> : cats.map(({ cat }) => {
             const on = filter.includes(cat);
             return (
               <button key={cat} type="button" onClick={() => toggleCat(cat)} aria-pressed={on} className={cx("mln-chip", chipCls, "flex items-center gap-1.5", on ? "border-accent bg-white text-ink" : "border-line bg-white/[0.92] text-ink", filter.length > 0 && !on && "opacity-45")}>

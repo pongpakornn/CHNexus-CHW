@@ -2587,5 +2587,19 @@
   "tables": [
    "Master.SystemPins"
   ]
+ },
+ {
+  "no": 174,
+  "file": "174_Model_Items.sql",
+  "rollback": "174_Model_Items_rollback.sql",
+  "date": "2026-12-16",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "MODEL LINE: ย้าย / เพิ่ม / เอาเครื่องออกจากผังโรงงาน",
+  "what": "เพิ่มตาราง Master.ModelItems เก็บตำแหน่งเครื่องที่ย้าย หมุน เอาออก และเครื่อง / อุปกรณ์ที่เพิ่มใหม่ ให้แก้ผังโรงงานได้ที่ Master Data > MODEL LINE > LAYOUT แล้วทุกหน้าที่ใช้โมเดลเปลี่ยนตาม (ตารางว่างตอนสร้าง)",
+  "how": "รันซ้ำได้ ไม่แก้แถวเดิม (ตารางที่มีแล้วข้าม) dry-run ครอบ BEGIN TRAN...ROLLBACK ตั้ง @Commit = 1 แล้วรันอีกครั้ง = สร้างจริง มี rollback (ทิ้งตาราง = ผังที่แก้ไว้หายหมด)",
+  "tables": [
+   "Master.ModelItems"
+  ]
  }
 ]

@@ -313,6 +313,9 @@ namespace Nexus.Helpers
         // script 172: Master.SystemPins (system pins on the MD LINE - SYSTEM page)
         private static bool _systemPins;
         public static bool HasSystemPins => _systemPins || (_systemPins = TableExists("Master.SystemPins") == true);
+        // script 174: Master.ModelItems (moved / hidden / added items on the plant model)
+        private static bool _modelItems;
+        public static bool HasModelItems => _modelItems || (_modelItems = TableExists("Master.ModelItems") == true);
         // script 82: Master.ProductionZones.Division (แผนก of the Workload unit) + SortNo
         private static bool? _zoneDivision;
         public static bool HasZoneDivision => _zoneDivision ?? (_zoneDivision = ColumnIn("Master.ProductionZones", "Division")) ?? false;
