@@ -65,7 +65,7 @@ export function FlowPreview({ k, steps, options, onClose }: { k: Kanban; steps: 
       footer={
         <>
           <span className="mr-auto text-xs font-bold text-ink-soft">
-            {n0(steps.length)} จุด · พนักงานตาม FLOW {n0(people)} คน {options.zoneMaster ? "" : "· ยังไม่มี Zone & Workstation Information (script 74)"}
+            {n0(steps.length)} จุด · พนักงานตาม FLOW {n0(people)} คน {options.zoneMaster ? "" : "· ยังไม่มี Model Line (script 74)"}
           </span>
           <button type="button" className="btn-ghost" onClick={onClose}>
             CLOSE

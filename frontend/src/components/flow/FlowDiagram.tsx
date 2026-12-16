@@ -5,7 +5,7 @@ import { useReducedMotion } from "framer-motion";
 import "./flow-diagram.css";
 
 // 🔀 Flow diagram (left -> right): columns of node cards · every node of a column links to every node of the next one (curved lines)
-//   used by KANBAN › PREVIEW FLOW and MASTER DATA › Zone & Workstation Information · horizontal scroll on small screens
+//   used by KANBAN › PREVIEW FLOW and MASTER DATA › Model Line · horizontal scroll on small screens
 //   lines are measured from the real card positions (ResizeObserver) so they stay right when text wraps or the window resizes
 //   motion (one STEP per column): column 1 shows -> its lines draw while a dot runs to column 2 -> column 2 shows and takes the
 //   highlight from column 1 -> ... last column, a short rest, then the dots and the highlight run again (loop) · reduced motion = static

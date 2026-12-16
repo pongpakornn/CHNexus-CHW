@@ -39,7 +39,7 @@ type Row = {
   updatedBy: string | null;
   updatedDate: string;
 };
-// zones = Zone & Workstation Information (script 74) · null = not installed yet (type a zone like before)
+// zones = Model Line (script 74) · null = not installed yet (type a zone like before)
 type Data = { can: { add: boolean; edit: boolean; delete: boolean }; rows: Row[]; zones?: { code: string; name: string | null }[] | null };
 type Mode = "add" | "edit" | "view";
 type Form = { code: string; name: string; type: string; zone: string; setup: string; change: string; speed: string; owner: string; customer: string; pps: string; status: string };
@@ -239,7 +239,7 @@ export function EquipmentPage({ kind }: { kind: Kind }) {
                   )}
                 {fld(`${m.label} CODE *`, <input className="field font-mono font-bold uppercase" readOnly={ro} maxLength={50} value={f.code} placeholder={mach ? "รหัสเครื่องจักร (ห้ามซ้ำ)" : "รหัสแม่พิมพ์ (ห้ามซ้ำ)"} onChange={(e) => set({ code: e.target.value.toUpperCase() })} onKeyDown={(e) => e.key === "Enter" && !ro && save()} />)}
                 {fld(`${m.label} NAME`, <input className="field" readOnly={ro} maxLength={200} value={f.name} placeholder={mach ? "ชื่อเครื่องจักร (ไม่บังคับ)" : "ชื่อแม่พิมพ์ (ไม่บังคับ)"} onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => e.key === "Enter" && !ro && save()} />, mach)}
-                {fld(`${m.label} ZONE`, <ComboBox value={f.zone} onChange={(v) => set({ zone: v })} options={zoneOpts} free={zoneMaster ? undefined : upper} disabled={ro} ariaLabel={`${m.label} ZONE`} placeholder={zoneMaster ? (zoneOpts.length ? "เลือก ZONE" : "ยังไม่มี ZONE · เพิ่มที่ Zone & Workstation") : "เลือก / พิมพ์โซนใหม่"} />)}
+                {fld(`${m.label} ZONE`, <ComboBox value={f.zone} onChange={(v) => set({ zone: v })} options={zoneOpts} free={zoneMaster ? undefined : upper} disabled={ro} ariaLabel={`${m.label} ZONE`} placeholder={zoneMaster ? (zoneOpts.length ? "เลือก ZONE" : "ยังไม่มี ZONE · เพิ่มที่ Model Line") : "เลือก / พิมพ์โซนใหม่"} />)}
                 {mach ? (
                   <>
                     {fld("STD SETUP TIME (MIN.)", numIn(f.setup, (v) => set({ setup: v }), "จำนวนนาที"))}

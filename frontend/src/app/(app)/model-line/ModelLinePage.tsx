@@ -10,7 +10,10 @@ import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, t
 // rules come out global. So the HUD uses the plain "mln-*" names (all prefixed, no clash). Was s["mln-*"] = undefined.
 import "./ModelLine.module.css";
 import { I_PLAY, I_RESET, I_X, Icon, PARTS, PHONE, TABLET, useMedia } from "./hud";
-import { ZONES, zoneAt, zoneById, type Zone } from "./zones";
+import { zoneAt } from "./zones";
+import { useZoneModel } from "./useZoneModel";
+import { toEngineZones } from "./zoneModel";
+import { searchableZones, zoneNameOf, zoneRefById, type ZoneRef } from "./zones/zoneRules";
 
 // 🏭 MODEL LINE INTERACTIVE (PREVIEW): ผังโรงงาน 3D · กดอาคาร = กล้องบินเข้า · กดเครื่องจักร = ข้อมูล + จำลองการทำงาน
 //   ตัววาด 3D (engine.ts) สร้างครั้งเดียว · HUD React อยู่นอก canvas · state ของ React ไม่สร้าง engine ใหม่
@@ -46,6 +49,13 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const hoverRef = useRef<string | null>(null);
   const failToast = useRef(false);
   const liveRef = useRef<[LiveItem[], boolean]>([[], false]); // last live data: a new engine starts from it
+  // zones of the MODEL LINE master: drawn ones replace the zones.ts areas they cover, none drawn = zones.ts exactly as before
+  const { data: zoneData } = useZoneModel();
+  const mz = useMemo(() => zoneData?.zones ?? [], [zoneData]);
+  const mzRef = useRef(mz);
+  useEffect(() => {
+    mzRef.current = mz;
+  });
   const [tryN, setTryN] = useState(0);
   const [noGl, setNoGl] = useState(false);
   const [sel, setSel] = useState<SelectInfo>(null);
@@ -108,7 +118,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
       }),
       eng.on("bay", (id) => {
         setBay(id);
-        const z = id ? zoneById(id) : undefined;
+        const z = id ? zoneRefById(mzRef.current, id) : undefined;
         setSay(!id ? "แสดงทุกอาคาร" : z ? `แสดงเฉพาะโซน ${z.name} · ${bayOf(z.factory)?.name ?? z.factory}` : `แสดงเฉพาะ ${bayOf(id)?.name ?? id}`);
       }),
       eng.on("progress", (p) => {
@@ -129,6 +139,9 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     // toast.show is stable (useCallback in ToastProvider)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tryN]);
+
+  const mzEngine = useMemo(() => toEngineZones(mz), [mz]);
+  useEffect(() => engRef.current?.setZones(mzEngine.length ? mzEngine : null), [mzEngine, tryN]);
 
   // แผงข้อมูลบังขอบจอ -> เลื่อนจุดโฟกัสของกล้องให้เครื่องที่เลือกยังมองเห็น (ไม่ย่อ canvas)
   useEffect(() => {
@@ -181,9 +194,9 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const zoneHits = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [];
-    return ZONES.filter((z) => words.every((w) => `${z.name} ${z.factory} zone`.toLowerCase().includes(w))).slice(0, 4);
-  }, [q]);
-  const pickZone = (z: Zone) => {
+    return searchableZones(mz).filter((z) => words.every((w) => `${z.name} ${z.factory} zone`.toLowerCase().includes(w))).slice(0, 4);
+  }, [q, mz]);
+  const pickZone = (z: ZoneRef) => {
     setSearchOpen(false);
     setQ("");
     engRef.current?.focusBay(z.id);
@@ -237,7 +250,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const open = sel !== null;
   const pm = lastId ? BY_ID.get(lastId) : undefined;
   const hm = hoverId ? BY_ID.get(hoverId) : undefined;
-  const zone = bay ? zoneById(bay) : undefined;
+  const zone = bay ? zoneRefById(mz, bay) : undefined;
   const sideCls = cx(hud, "absolute bottom-3 right-3 top-16 overflow-y-auto overflow-x-hidden bg-white", tablet ? "w-[300px]" : "w-[340px]");
   const done = prog.loaded + prog.failed;
 
@@ -304,7 +317,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
               ["MODEL", pm.placeholder ? "— · ยังไม่มีโมเดลจริง" : pm.model],
               ["CATEGORY", pm.cat + (pm.ton ? ` · ${pm.ton} T` : "")],
               ["FACTORY", bayOf(pm.bay)?.name ?? pm.bay],
-              ["ZONE", zoneAt(pm.x, pm.z)?.name ?? "—"],
+              ["ZONE", zoneNameOf(mz, pm.id, pm.x, pm.z, (x, z) => zoneAt(x, z)?.name) ?? "—"],
               ["SIZE W × D × H", `${pm.w.toFixed(2)} × ${pm.d.toFixed(2)} × ${pm.h.toFixed(2)} m`],
               ["TRIANGLES", pm.tris.toLocaleString("en-US")],
             ] as const
