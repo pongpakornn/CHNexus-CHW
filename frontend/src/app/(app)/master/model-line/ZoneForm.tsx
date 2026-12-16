@@ -17,13 +17,13 @@ const Fld = ({ label, children }: { label: string; children: React.ReactNode }) 
 );
 
 /** the fields of a ZONE: TABLE form + ADD / EDIT ZONE on the model */
-export function ZoneFields({ f, set, ro = false, lockCode, divisions, onEnter }: { f: ZoneForm; set: (p: Partial<ZoneForm>) => void; ro?: boolean; lockCode: boolean; divisions: string[]; onEnter: () => void }) {
+export function ZoneFields({ f, set, ro = false, divisions, onEnter }: { f: ZoneForm; set: (p: Partial<ZoneForm>) => void; ro?: boolean; divisions: string[]; onEnter: () => void }) {
   const list = useId();
   const key = (e: React.KeyboardEvent) => e.key === "Enter" && !ro && onEnter();
   return (
     <>
       <Fld label="ZONE CODE *">
-        <input className="field font-mono font-bold uppercase" readOnly={ro || lockCode} title={lockCode ? "รหัสแก้ไขไม่ได้หลังลงทะเบียน (FLOW / ข้อมูลอื่นอ้างอิงรหัสนี้)" : undefined} maxLength={50} value={f.code} placeholder="รหัสโซน (ห้ามซ้ำ)" onChange={(e) => set({ code: e.target.value.toUpperCase() })} onKeyDown={key} />
+        <input className="field font-mono font-bold uppercase" readOnly={ro} title="แก้รหัสได้เมื่อยังไม่มี KANBAN / เครื่องจักร / ข้อมูลอื่นใช้รหัสนี้" maxLength={50} value={f.code} placeholder="รหัสโซน (ห้ามซ้ำ)" onChange={(e) => set({ code: e.target.value.toUpperCase() })} onKeyDown={key} />
       </Fld>
       <Fld label="ZONE NAME">
         <input className="field" readOnly={ro} maxLength={200} value={f.name} placeholder="ชื่อโซนการผลิต (ไม่บังคับ)" onChange={(e) => set({ name: e.target.value })} onKeyDown={key} />
@@ -37,6 +37,12 @@ export function ZoneFields({ f, set, ro = false, lockCode, divisions, onEnter }:
       </Fld>
     </>
   );
+}
+
+/** confirm text of DELETE ZONE: what is drawn on the model goes with it */
+export function deleteZoneText(code: string, m?: ModelZone) {
+  const drawn = m && m.areas.length + m.machines.length + m.points.length + m.flows.length > 0 ? ` · MODEL ที่วาดไว้จะถูกลบด้วย (${m.areas.length} พื้นที่ · ${m.machines.length} เครื่อง · ${m.points.length} จุดใช้งาน · ${m.flows.length} FLOW) และกู้คืนไม่ได้` : "";
+  return `ลบ ZONE "${code}" ?${drawn}`;
 }
 
 /** ADD ZONE (zone null) / EDIT ZONE without leaving the model */
@@ -75,7 +81,7 @@ export function ZoneModal({ zone, divisions, onClose, onSaved }: { zone: ModelZo
       }
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <ZoneFields f={f} set={(p) => setF((o) => ({ ...o, ...p }))} lockCode={!!zone} divisions={divisions} onEnter={save} />
+        <ZoneFields f={f} set={(p) => setF((o) => ({ ...o, ...p }))} divisions={divisions} onEnter={save} />
       </div>
     </Modal>
   );

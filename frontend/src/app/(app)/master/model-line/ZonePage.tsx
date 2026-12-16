@@ -15,7 +15,7 @@ import { stamp } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { useZoneModel } from "../../model-line/useZoneModel";
 import { useDebounced } from "@/lib/useDebounced";
-import { ZoneFields } from "./ZoneForm";
+import { deleteZoneText, ZoneFields } from "./ZoneForm";
 import "./zones.css";
 
 // 🏭 MASTER DATA › PRODUCT CONTROL › MODEL LINE (MASTER) › TABLE: zones, workstations, FINAL, STATION LOGIN (script 74) · was "Zone & Workstation"
@@ -227,8 +227,7 @@ export function ZonePage({ actions, stationFor = null }: { actions?: React.React
 
   async function remove(k: Kind, id: number, label: string) {
     const m = k === "ZONE" ? model.data?.zones.find((z) => z.zoneId === id) : undefined; // a drawn model goes with the zone
-    const drawn = m && m.areas.length + m.machines.length + m.points.length + m.flows.length > 0 ? ` · MODEL ที่วาดไว้จะถูกลบด้วย (${m.areas.length} พื้นที่ · ${m.machines.length} เครื่อง · ${m.points.length} จุดใช้งาน · ${m.flows.length} FLOW) และกู้คืนไม่ได้` : "";
-    if (!(await dlg.confirm({ title: `DELETE ${k}`, message: `ลบ ${k} "${label}" ?${drawn}`, ok: "DELETE", danger: true }))) return;
+    if (!(await dlg.confirm({ title: `DELETE ${k}`, message: k === "ZONE" ? deleteZoneText(label, m) : `ลบ ${k} "${label}" ?`, ok: "DELETE", danger: true }))) return;
     try {
       const res = await api<{ message: string }>(`/master/${PATH[k]}/${id}`, { method: "DELETE" });
       toast.show("DELETED", res.message, "ok");
@@ -305,7 +304,7 @@ export function ZonePage({ actions, stationFor = null }: { actions?: React.React
                 bodyClass="p-4 md:p-5"
               >
                 <div className="reg-fields grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {kind === "ZONE" && <ZoneFields f={f} set={set} ro={ro} lockCode={!!editId} divisions={divisions} onEnter={save} />}
+                  {kind === "ZONE" && <ZoneFields f={f} set={set} ro={ro} divisions={divisions} onEnter={save} />}
                   {kind === "WORKSTATION" && (
                     <>
                       {fld("ZONE *", <ComboBox value={f.zoneId} onChange={(v) => set({ zoneId: v })} options={zoneOpts} disabled={ro} ariaLabel="ZONE" placeholder={zoneOpts.length ? "เลือก ZONE ของสถานีงาน" : "ยังไม่มี ZONE · ลงทะเบียน ZONE ก่อน"} />)}
