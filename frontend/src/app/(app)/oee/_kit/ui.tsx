@@ -2,7 +2,7 @@
 
 import { createContext, memo, useContext, useMemo, useState, type CSSProperties } from "react";
 import { Card, Empty, PageBody } from "@/components/layout/Page";
-import { hhmmss, hms, pc, pct1, stateColor, STATE_TH, stopBg, stopOf, TARGET, TONE_COLOR, TONE_MARK, toneOf, countReasons, reasonBadges, type LiveRes, type Machine, type MState } from "@/lib/oee";
+import { hhmmss, hms, pc, pct1, stateColor, STATE_TH, stopBg, stopOf, TARGET, TONE_COLOR, TONE_MARK, toneOf, countReasons, isOffline, reasonBadges, type LiveRes, type Machine, type MState, type RM } from "@/lib/oee";
 import { ClockCtx, useAgo } from "./clock";
 import { Count, Meter, toneColor, useFlash } from "./charts";
 import { useOee, useOnline } from "./useOee";
@@ -38,13 +38,33 @@ export function ErrorCard({ message, onRetry, busy }: { message: string; onRetry
   );
 }
 
-export function StaleBanner({ syncAt }: { syncAt?: string }) {
+export function StaleBanner({ syncAt, feedSec }: { syncAt?: string; feedSec?: number | null }) {
+  // feed-only delay: our DB sync is fine but FiSMaC's live snapshot is old
+  const feed = feedSec != null && feedSec > FEED_STALE_SEC;
   return (
     <div role="status" aria-live="polite" className="nx-fade rounded-2xl border border-warning/40 bg-warning/10 px-4 py-2.5 text-sm font-bold text-[#9a3412]">
-      <span aria-hidden>! </span>ข้อมูลไม่เป็นปัจจุบัน — ล่าสุดเมื่อ {syncAt ? hhmmss(syncAt) : "-"} ระบบกำลังพยายามเชื่อมต่อใหม่
+      <span aria-hidden>! </span>
+      {feed ? `ข้อมูลสดจาก FiSMaC ไม่อัพเดทมา ${Math.round(feedSec)} วินาที — ตัวเลขยังไม่ใช่ค่าปัจจุบัน ระบบกำลังพยายามเชื่อมต่อใหม่` : `ข้อมูลไม่เป็นปัจจุบัน — ล่าสุดเมื่อ ${syncAt ? hhmmss(syncAt) : "-"} ระบบกำลังพยายามเชื่อมต่อใหม่`}
     </div>
   );
 }
+
+/** red notice: machines WITH a W/O that FiSMaC lost contact with (their figures are the last ones before the drop) */
+export const OfflineNotice = memo(function OfflineNotice({ ms }: { ms: (Pick<Machine, "name" | "job" | "offline"> & { fis?: { offline?: boolean } | null })[] }) {
+  const off = ms.filter((m) => m.job && isOffline(m));
+  if (!off.length) return null;
+  const names = off.slice(0, 4).map((m) => m.name).join(", ") + (off.length > 4 ? ` +${off.length - 4}` : "");
+  return (
+    <div role="status" aria-live="polite" className="nx-fade flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-2xl border border-danger/40 bg-danger/5 px-4 py-2.5 text-sm font-bold text-[#9a1b1b]">
+      <span aria-hidden>! </span>ขาดการเชื่อมต่อกับ FiSMaC {off.length} เครื่อง · ตัวเลขเป็นค่าล่าสุดก่อนหลุด
+      <span className="min-w-0 max-w-full truncate text-xs font-semibold text-ink-soft">({names})</span>
+    </div>
+  );
+});
+
+/** "อัพเดทล่าสุด 08:05:10" = last time FiSMaC heard the machine's box (static text, no timer) */
+export const UpdatedAt = ({ upAt, className = "" }: { upAt?: string | null; className?: string }) =>
+  upAt ? <span className={`text-[10px] font-semibold tabular-nums text-ink-soft ${className}`}>อัพเดทล่าสุด {hhmmss(upAt)}</span> : null;
 
 /** "อัพเดท N วินาทีที่แล้ว" with a status dot (own 1 s tick: the page itself does not re-render) */
 export function LagBadge({ lagSec, at }: { lagSec: number | undefined; at: number }) {
@@ -267,18 +287,20 @@ export function StopLegend({ codes }: { codes: number[] }) {
 // ---------- live status (sync lag + groups + machine list): its own provider, so a new answer never re-renders the page around it
 // CoreCtx = groups / machines / stale (identity changes only when they really change); MetaCtx = clock + lag (changes every answer, read by tiny components only)
 type Core = { groups: LiveRes["groups"]; machines: Machine[]; stale: boolean };
-type Meta = { now: string | null; syncAt: string | null; lagSec: number | undefined; at: number };
+type Meta = { now: string | null; syncAt: string | null; lagSec: number | undefined; feedSec: number | null; at: number };
 const CoreCtx = createContext<Core>({ groups: [], machines: [], stale: false });
-const MetaCtx = createContext<Meta>({ now: null, syncAt: null, lagSec: undefined, at: 0 });
-export const isStale = (lagSec: number | undefined, error: boolean, online: boolean) => error || !online || (lagSec ?? 0) > 30;
+const MetaCtx = createContext<Meta>({ now: null, syncAt: null, lagSec: undefined, feedSec: null, at: 0 });
+export const FEED_STALE_SEC = 30;
+/** one definition: our sync lags, the page lost its network / fetch, or FiSMaC's live snapshot is old (feedSec null / undefined = feed not used) */
+export const isStale = (lagSec: number | undefined, error: boolean, online: boolean, feedSec?: number | null) => error || !online || (lagSec ?? 0) > FEED_STALE_SEC || (feedSec ?? 0) > FEED_STALE_SEC;
 export function LiveProvider({ children }: { children: React.ReactNode }) {
   const l = useOee<LiveRes>("/oee/live", {}, { stamp: true });
   const online = useOnline();
   const d = l.data;
-  const stale = isStale(d?.lagSec, !!l.error, online);
+  const stale = isStale(d?.lagSec, !!l.error, online, d?.feedSec);
   const groups = d?.groups, machines = d?.machines;
   const core = useMemo<Core>(() => ({ groups: groups ?? [], machines: machines ?? [], stale }), [groups, machines, stale]);
-  const meta = useMemo<Meta>(() => ({ now: d?.now ?? null, syncAt: d?.syncAt ?? null, lagSec: d?.lagSec, at: l.at }), [d?.now, d?.syncAt, d?.lagSec, l.at]);
+  const meta = useMemo<Meta>(() => ({ now: d?.now ?? null, syncAt: d?.syncAt ?? null, lagSec: d?.lagSec, feedSec: d?.feedSec ?? null, at: l.at }), [d?.now, d?.syncAt, d?.lagSec, d?.feedSec, l.at]);
   return (
     <CoreCtx.Provider value={core}>
       <MetaCtx.Provider value={meta}>
@@ -307,11 +329,11 @@ export function LagBadgeLive() {
 export function StaleGate({ error }: { error?: boolean }) {
   const { stale } = useContext(CoreCtx);
   const m = useContext(MetaCtx);
-  return stale || error ? <StaleBanner syncAt={m.syncAt ?? undefined} /> : null;
+  return stale || error ? <StaleBanner syncAt={m.syncAt ?? undefined} feedSec={m.feedSec} /> : null;
 }
 
 /** why the machine is not producing, in the stop-code color (RUN = nothing) */
-export function ReasonBadges({ m, className = "" }: { m: Pick<Machine, "state" | "reason" | "noJob" | "fis">; className?: string }) {
+export function ReasonBadges({ m, className = "" }: { m: RM; className?: string }) {
   const bs = reasonBadges(m);
   if (!bs.length) return null;
   return (
@@ -324,7 +346,7 @@ export function ReasonBadges({ m, className = "" }: { m: Pick<Machine, "state" |
 }
 
 /** "BREAK DOWN 2 · PLAN DOWNTIME 9" chips; with onPick they filter (aria-pressed) */
-export function ReasonChips({ ms, active, onPick }: { ms: Pick<Machine, "state" | "reason" | "noJob" | "fis">[]; active?: string | null; onPick?: (k: string | null) => void }) {
+export function ReasonChips({ ms, active, onPick }: { ms: RM[]; active?: string | null; onPick?: (k: string | null) => void }) {
   const cs = useMemo(() => countReasons(ms), [ms]);
   if (!cs.length) return null;
   return (

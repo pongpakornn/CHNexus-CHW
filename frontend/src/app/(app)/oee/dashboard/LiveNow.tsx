@@ -3,10 +3,10 @@
 import { memo, useMemo } from "react";
 import { Reveal } from "@/components/motion/Reveal";
 import { Panel } from "@/app/(app)/cims/stock-intel/IntelPanel";
-import { hhmm, nf, stateColor, type Machine, type MState } from "@/lib/oee";
+import { hhmm, isOffline, nf, stateColor, type Machine, type MState } from "@/lib/oee";
 import { Since } from "../_kit/clock";
 import { AreaChart, Columns, Count } from "../_kit/charts";
-import { ReasonBadges, ReasonChips, RingGrid, Section, useLiveData, useServerNow } from "../_kit/ui";
+import { OfflineNotice, ReasonBadges, ReasonChips, RingGrid, Section, useLiveData, useServerNow } from "../_kit/ui";
 
 const IC = "/images/dashboard/chart.png";
 const hourOf = (end: string) => String((Number(end.replace("T", " ").slice(11, 13)) + 23) % 24).padStart(2, "0");
@@ -27,6 +27,7 @@ export const LiveNow = memo(function LiveNow({ group, machine }: { group: string
   const ms = useMemo(() => machines.filter((m) => (!group || String(m.group) === group) && (!machine || m.key === machine)), [machines, group, machine]);
   return (
     <Section id="oee-live" title="LIVE NOW" hint="กะปัจจุบัน · อัพเดทเองทุกครั้งที่ข้อมูลเปลี่ยน">
+      <OfflineNotice ms={ms} />
       <ReasonChips ms={ms} />
       <div className="grid items-start gap-4 lg:grid-cols-12">
         <Reveal i={0} className="oee-up lg:col-span-8"><Production ms={ms} /></Reveal>
@@ -38,6 +39,7 @@ export const LiveNow = memo(function LiveNow({ group, machine }: { group: string
 });
 
 const Production = memo(function Production({ ms }: { ms: Machine[] }) {
+  const hourEnd = !ms.some((m) => m.src === "FISMAC"); // live feed in use: pieces arrive all the time, not only at the end of the hour
   const srv = useServerNow();
   const rows = useMemo(() => {
     const m = new Map<string, { plan: number; actual: number }>();
@@ -50,7 +52,7 @@ const Production = memo(function Production({ ms }: { ms: Machine[] }) {
   const actual = rows.map((r, i) => (cur >= 0 && i > cur ? 0 : r.actual));
   const tPlan = plan.reduce((a, x) => a + x, 0), tAct = actual.reduce((a, x) => a + x, 0);
   return (
-    <Panel icon={IC} title="LIVE PRODUCTION" subtitle={`ชิ้นต่อชั่วโมงของกะปัจจุบัน · แผน ${nf(tPlan)} · ทำได้ ${nf(tAct)} ชิ้น · ยอดชิ้นเข้าทุกต้นชั่วโมงจาก FIS`} table={{ head: ["HOUR", "PLAN", "ACTUAL"], rows: rows.map((r, i) => [labels[i], r.plan, actual[i]]) }}>
+    <Panel icon={IC} title="LIVE PRODUCTION" subtitle={`ชิ้นต่อชั่วโมงของกะปัจจุบัน · แผน ${nf(tPlan)} · ทำได้ ${nf(tAct)} ชิ้น ${hourEnd ? "· ยอดชิ้นเข้าทุกต้นชั่วโมงจาก FIS" : "· ยอดชิ้นสดจาก FiSMaC"}`} table={{ head: ["HOUR", "PLAN", "ACTUAL"], rows: rows.map((r, i) => [labels[i], r.plan, actual[i]]) }}>
       <Columns labels={labels} active={cur >= 0 ? cur : null} height={240} showValues empty="ยังไม่มีข้อมูลการผลิตของกะนี้" series={[{ name: "PLAN", color: "#64748b", values: plan, ghost: true }, { name: "ACTUAL", color: "#2563eb", values: actual }]} />
     </Panel>
   );
@@ -101,7 +103,7 @@ const States = memo(function States({ ms }: { ms: Machine[] }) {
               <li key={m.key} className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-bold">
                 <span className="size-2 shrink-0 rounded-full" style={{ background: stateColor(m) }} aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-ink">{m.name}</span>
-                <ReasonBadges m={m} /><span className="text-ink-soft">ตั้งแต่ {hhmm(m.since)}</span>
+                <ReasonBadges m={m} /><span className="text-ink-soft">{isOffline(m) ? "ขาดการเชื่อมต่อ " : ""}ตั้งแต่ {hhmm(m.since)}</span>
                 <Since since={m.since} className="w-16 text-right font-extrabold text-danger" />
               </li>
             ))}

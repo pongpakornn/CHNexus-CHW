@@ -8,12 +8,13 @@ import { Reveal } from "@/components/motion/Reveal";
 import { Panel } from "@/app/(app)/cims/stock-intel/IntelPanel";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
-import { hhmm, hms, lampOf, pc, pct1, reasonKey, stateColor, type GroupRes, type Machine } from "@/lib/oee";
+import { hhmm, hms, isOffline, lampOf, pc, pct1, reasonKey, stateColor, type GroupRes, type Machine } from "@/lib/oee";
 import { Since } from "../_kit/clock";
 import { Columns, Count, MiniHourly, RankList, SERIES, toneColor, useFlash } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
+import { PartImg } from "../_kit/PartImg";
 import { AlertSettingsButton } from "../_kit/AlertSettings";
-import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, Num, OeeCount, OeeValue, PageSkeleton, ReasonBadges, ReasonChips, Ring, StaleGate, StateChip, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
+import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, Num, OeeCount, OeeValue, OfflineNotice, PageSkeleton, ReasonBadges, ReasonChips, Ring, StaleGate, StateChip, StopLegend, Tabs, Timeline, UpdatedAt, useLiveData, useServerNow } from "../_kit/ui";
 
 const IC = "/images/dashboard/chart.png";
 
@@ -82,6 +83,7 @@ function Inner() {
         </Card>
 
         <StaleGate error={!!res.error && !!d} />
+        {d && <OfflineNotice ms={machines} />}
         {d && machines.length > 0 && <ReasonChips ms={machines} active={reason} onPick={setReason} />}
         {res.error && !d && <ErrorCard message={res.error} onRetry={res.retry} busy={res.busy} />}
 
@@ -159,7 +161,7 @@ const GroupHero = memo(function GroupHero({ w }: { w: ReturnType<typeof weigh> }
 
 type CardP = { m: Machine; stale: boolean; now: number };
 const eq = ({ m: a, stale: sa, now: na }: CardP, { m: b, stale: sb, now: nb }: CardP) =>
-  sa === sb && na === nb && (a === b || (a.key === b.key && a.state === b.state && a.lastCode === b.lastCode && a.since === b.since && a.operator === b.operator && a.noJob === b.noJob && a.reason?.code === b.reason?.code && a.offline === b.offline &&
+  sa === sb && na === nb && (a === b || (a.key === b.key && a.state === b.state && a.lastCode === b.lastCode && a.since === b.since && a.operator === b.operator && a.noJob === b.noJob && a.reason?.code === b.reason?.code && a.offline === b.offline && a.upAt === b.upAt &&
     JSON.stringify(a.shift) === JSON.stringify(b.shift) && JSON.stringify(a.job) === JSON.stringify(b.job) && JSON.stringify(a.hourly) === JSON.stringify(b.hourly) && JSON.stringify(a.fis) === JSON.stringify(b.fis)));
 
 const HOUR = 3600000;
@@ -174,7 +176,7 @@ const MachineCard = memo(function MachineCard({ m, stale, now }: CardP) {
   const j = m.job;
   const known = j?.target != null && j.actual != null;
   const diff = known ? j.actual! - j.target! : 0;
-  const offline = !!(m.offline || m.fis?.offline);
+  const offline = isOffline(m);
   const lamp = lampOf(m.shift.oee);
   const tone = (d: number) => (d >= 0 ? "#0ea5e9" : "var(--danger)");
   const href = `/oee/machine?m=${encodeURIComponent(m.key)}`;
@@ -197,12 +199,10 @@ const MachineCard = memo(function MachineCard({ m, stale, now }: CardP) {
     <Link ref={fl} href={href} aria-label={`${m.name} ${m.state}`} className={`group relative flex h-full flex-col gap-3 overflow-hidden rounded-2xl border border-[#e2e4f0] bg-gradient-to-b from-[#f7f9ff] to-surface p-4 pl-5 shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-20px_rgb(40_45_110/0.28)] transition-[box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:shadow-[0_22px_44px_-22px_rgb(37_99_235/0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${idle ? "opacity-75" : ""}`}>
       <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: c }} aria-hidden />
       <div className="flex items-start gap-3">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/oee/press.webp" alt="" width={200} height={205} loading="lazy" className={`size-16 shrink-0 object-contain drop-shadow-md ${idle ? "grayscale-[60%]" : ""}`} />
+        <PartImg url={j?.imageUrl} name={j?.partName || j?.partNo} size={80} fallback="press" grey={idle} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <b className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-ink">{m.name}</b>
-            {disc}
             <StateChip state={m.state} stale={stale} />
           </div>
           <div className="truncate text-xs font-semibold text-ink-soft">{j ? <><b className="font-extrabold text-ink">W/O</b> {j.order}</> : "ไม่มีงาน"}</div>
@@ -229,7 +229,8 @@ const MachineCard = memo(function MachineCard({ m, stale, now }: CardP) {
       <div className="mt-auto flex items-end gap-3">
         <div className="grid min-w-0 flex-1 gap-1">
           <ReasonBadges m={m} />
-          {m.state === "STOP" && <div className="text-xs font-extrabold" style={{ color: c }}>หยุด <Since since={m.since} /></div>}
+          {(offline || m.state === "STOP") && <div className="text-xs font-extrabold" style={{ color: offline ? "#d1000c" : c }}>{offline ? "ขาดการเชื่อมต่อ" : "หยุด"} <Since since={m.since} /></div>}
+          <UpdatedAt upAt={m.upAt} />
         </div>
         <div className="grid w-[45%] shrink-0 gap-1 text-[9px] font-extrabold text-ink-soft">
           {([["A", m.shift.a, "#2563eb"], ["P", Math.min(1, m.shift.p), "#8b5cf6"], ["Q", m.shift.q, SERIES.q]] as const).map(([k, v, col]) => (

@@ -60,7 +60,7 @@ public sealed partial class OeeAnalyticsService
         int? target = fisTarget ?? (erp.Qty > 0 ? (int)Math.Round(erp.Qty.Value) : null);
         return new
         {
-            order, partNo, partName, erpCode = erp.PdCode,
+            order, partNo, partName, erpCode = erp.PdCode, imageUrl = ProductImage(order, partNo),
             start = Iso(start), startBy,   // FISMAC = job start FiSMaC saved · OEE = first time our data sees this W/O on the machine
             end = Iso(info?.End),          // job closed in FiSMaC (jb_data); null = still running
             target, targetBy = fisTarget != null ? "FISMAC" : target != null ? "ERP" : null,

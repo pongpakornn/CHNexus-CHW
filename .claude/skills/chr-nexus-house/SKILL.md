@@ -169,6 +169,11 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Live data on a twin: LIVE shows real values only (machine moves only on RUN); anything invented lives in a separate SIMULATOR mode with a purple SIM tag, computed from the clock in a pure tested file (`model-line/pressSim.ts`), never posted to an API. Selecting a factory hides the others but keeps them running.
 - Live play: a RUN machine strokes + drops pieces at its CT, count stays real; focusing it stops the camera in FRONT of the machine and hides the crane above. "Nothing moves" on OEE = check DELAY first (sync lag), not the animation. `OeeSyncService` runs in the server AND the dev API on the same CHR-OEE, so never assume a single writer.
 
+## OEE live truth (2026-12-16)
+- FiSMaC feed: one missed poll is normal (keep the last record), no answer > 2 min = DISCONNECT with its last counts. Never fill a gap with a guessed RUN. FiSMaC asks each box only every ~20-25 s: show the box's own last-update time.
+- A line that works through the shift change keeps its old shift in FiSMaC (field 42): its SHIFT ACTUAL includes last night, count this shift's hourly slots.
+- Product picture of a W/O: ERP FPDCODE -> `Nexus.Parts` PartA / PartB -> `/api/images/part/{id}` (component `oee/_kit/PartImg`); live builds look it up in the background, never wait for ERP.
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
 - A PLAN-*.md is deleted in the release that finishes it (นนท์ does not want them piling up).

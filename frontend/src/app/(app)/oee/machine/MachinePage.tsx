@@ -8,12 +8,13 @@ import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { DateField } from "@/components/forms/DateField";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
-import { currentShift, hhmm, hm, hms, nf, pc, reasonLabel, shiftWindow, stateColor, stopOf, type Fis, type Job, type Machine, type MachineRes } from "@/lib/oee";
+import { currentShift, hhmm, hm, hms, isOffline, nf, pc, reasonLabel, shiftWindow, stateColor, stopOf, type Fis, type Job, type Machine, type MachineRes } from "@/lib/oee";
 import { MonthChart, type MonthPoint } from "@/components/charts/Charts";
 import { Since } from "../_kit/clock";
 import { BAD, Count, Donut, FlashNum, RankList, SERIES } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
-import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, PageSkeleton, ReasonBadges, Ring, StateChip, StaleGate, StopLegend, Tabs, Timeline, useLiveData, useServerNow } from "../_kit/ui";
+import { PartImg } from "../_kit/PartImg";
+import { Bar, Denied, ErrorCard, LagBadgeLive, LiveProvider, PageSkeleton, ReasonBadges, Ring, StateChip, StaleGate, StopLegend, Tabs, Timeline, UpdatedAt, useLiveData, useServerNow } from "../_kit/ui";
 
 const IC = "/images/dashboard/chart.png";
 const SHIFTS = [{ v: "1", l: "DAY 08-20" }, { v: "2", l: "NIGHT 20-08" }];
@@ -22,7 +23,7 @@ const hourLabel = (end: string) => String((Number(end.replace("T", " ").slice(11
 
 // 🏭 OEE › MACHINE RESULT: one machine, one shift (live while the shift is current, history otherwise)
 // status light in the MACHINE picker (live): green = running, red = stopped, white = no job (shared ComboBox takes text only, so a colour emoji)
-const LIGHT: Record<string, string> = { RUN: "🟢", STOP: "🔴", IDLE: "⚪" };
+const LIGHT: Record<string, string> = { RUN: "🟢", STOP: "🔴", IDLE: "⚪" }; // offline (FiSMaC DISCONNECT) = ⚫
 
 export default function MachinePage() {
   return (
@@ -58,7 +59,7 @@ function Inner() {
   const d = det.data;
   const lm = live.machines.find((x) => x.key === m) ?? (isCur ? det.data?.live ?? null : null);
   const stale = isCur && (live.stale || !!det.error);
-  const options = useMemo(() => [...live.machines].sort((a, b) => a.group - b.group || a.name.localeCompare(b.name)).map((x) => ({ value: x.key, label: `${LIGHT[x.state] ?? LIGHT.IDLE} ${x.name}`, sub: `${live.groups.find((g) => g.id === x.group)?.name ?? String(x.group)} · ${x.state === "RUN" ? "เดินเครื่อง" : reasonLabel(x)}` })), [live]);
+  const options = useMemo(() => [...live.machines].sort((a, b) => a.group - b.group || a.name.localeCompare(b.name)).map((x) => ({ value: x.key, label: `${isOffline(x) ? "⚫" : LIGHT[x.state] ?? LIGHT.IDLE} ${x.name}`, sub: `${live.groups.find((g) => g.id === x.group)?.name ?? String(x.group)} · ${x.state === "RUN" ? "เดินเครื่อง" : reasonLabel(x)}` })), [live]);
 
   if (!authLoading && ((me && !me.can.oee) || det.denied)) return <Denied />;
 
@@ -121,8 +122,9 @@ function Hero({ lm, d, stale }: { lm: Machine | null; d: MachineRes; stale: bool
               <>
                 <div className="text-3xl font-extrabold leading-tight text-ink sm:text-4xl"><Since since={lm.since} /></div>
                 <div className="text-xs font-semibold text-ink-soft">
-                  {lm.src === "FISMAC" ? <>สถานะนี้เริ่ม {hhmm(lm.since)} · สดจาก FiSMaC</> : <>ตั้งแต่ {hhmm(lm.since)} · สถานะก่อนหน้า: {lm.lastName || stopOf(lm.lastCode).name}</>}
+                  {isOffline(lm) ? <b className="text-[#d1000c]">ขาดการเชื่อมต่อ FiSMaC ตั้งแต่ {hhmm(lm.since)} · ตัวเลขเป็นค่าล่าสุดก่อนหลุด</b> : lm.src === "FISMAC" ? <>สถานะนี้เริ่ม {hhmm(lm.since)} · สดจาก FiSMaC</> : <>ตั้งแต่ {hhmm(lm.since)} · สถานะก่อนหน้า: {lm.lastName || stopOf(lm.lastCode).name}</>}
                 </div>
+                <UpdatedAt upAt={lm.upAt} />
               </>
             ) : (
               <div className="text-xs font-semibold text-ink-soft">สรุปผลการผลิตของกะที่เลือก</div>
@@ -164,11 +166,16 @@ const JobCard = memo(function JobCard({ wo, job, operator, past, shiftPcs }: { w
         <div className="grid min-h-32 place-items-center text-sm font-semibold text-ink-soft">{past ? "ไม่มีงานในกะนี้" : "ไม่มีงานที่กำลังผลิต"}</div>
       ) : (
         <div className="grid gap-2">
-          <div className="grid grid-cols-2 gap-2">
-            <Kv k="WORK ORDER" v={<span className="text-sm">{wo.order}</span>} />
-            <Kv k="PART NO." v={<span className="text-sm">{wo.partNo || wo.erpCode || "-"}</span>} />
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-stretch">
+            <PartImg url={wo.imageUrl ?? job?.imageUrl} name={wo.partName || wo.partNo} size={160} />
+            <div className="grid min-w-0 flex-1 content-start gap-2 self-stretch max-sm:w-full">
+              <div className="grid grid-cols-2 gap-2">
+                <Kv k="WORK ORDER" v={<span className="text-sm">{wo.order}</span>} />
+                <Kv k="PART NO." v={<span className="text-sm">{wo.partNo || wo.erpCode || "-"}</span>} />
+              </div>
+              <Kv k="PART NAME" v={<span className="text-sm">{wo.partName || "-"}</span>} />
+            </div>
           </div>
-          <Kv k="PART NAME" v={<span className="text-sm">{wo.partName || "-"}</span>} />
           <div className="grid grid-cols-3 gap-2">
             <Kv k="START DATE" v={<span className="text-sm">{dmy(wo.start)}</span>} />
             <Kv k="START TIME" v={<span className="text-sm">{tms(wo.start)}</span>} />
@@ -202,15 +209,16 @@ const JobCard = memo(function JobCard({ wo, job, operator, past, shiftPcs }: { w
 const StopPanel = memo(function StopPanel({ lm }: { lm: Machine }) {
   const f = lm.fis;
   const stopped = lm.state !== "RUN";
-  const c = stopped ? stopOf(f?.code ?? lm.reason?.code ?? 16) : null;
+  const off = isOffline(lm);
+  const c = off ? { color: "#ff0310", ink: "#fff", name: "DISCONNECT" } : stopped ? stopOf(f?.code ?? lm.reason?.code ?? 16) : null;
   const box = (k: string, v: React.ReactNode, color?: string) => <Kv key={k} k={k} v={v} c={color} />;
   return (
-    <Panel icon={IC} title="CURRENT STOP" subtitle={f ? "สดจาก FiSMaC (อัพเดททุก 2 วินาที)" : "FiSMaC LIVE ไม่ตอบ · แสดงจากฐานข้อมูล (ไม่มีสาเหตุย่อย / ช่าง)"}>
+    <Panel icon={IC} title="CURRENT STOP" subtitle={off ? "ขาดการเชื่อมต่อกับ FiSMaC · ตัวเลขเป็นค่าล่าสุดก่อนหลุด" : f ? "สดจาก FiSMaC (อัพเดททุก 2 วินาที)" : "FiSMaC LIVE ไม่ตอบ · แสดงจากฐานข้อมูล (ไม่มีสาเหตุย่อย / ช่าง)"}>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-        {box("CURRENT STOP", stopped ? <Since since={lm.since} /> : "-", stopped ? "var(--danger)" : undefined)}
+        {box(off ? "ขาดการเชื่อมต่อ" : "CURRENT STOP", stopped ? <Since since={lm.since} /> : "-", stopped ? "var(--danger)" : undefined)}
         <div className="rounded-xl px-3 py-2" style={c ? { background: c.color, color: c.ink } : { background: "var(--surface-2)" }}>
           <div className="text-[10px] font-extrabold uppercase tracking-wide opacity-80">MAIN STOP</div>
-          <div className="truncate text-base font-extrabold">{stopped ? f?.mainStop || lm.reason?.name || c?.name || "-" : "RUN"}</div>
+          <div className="truncate text-base font-extrabold">{off ? "DISCONNECT" : stopped ? f?.mainStop || lm.reason?.name || c?.name || "-" : "RUN"}</div>
         </div>
         {box("SUB STOP DETAIL", <span className="text-sm">{(stopped && f?.subStop) || "-"}</span>)}
         {box("TECHNICAL", <span className="text-sm">{(stopped && f?.technician) || "-"}</span>)}

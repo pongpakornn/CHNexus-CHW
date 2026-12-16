@@ -18,7 +18,9 @@ public sealed record FeedMachine(
     string Job, DateTime? JobStart, DateTime? RepairStart, string Technician, string Operator, string PartNo, string PartName,
     int PlanCount, long JobActual, int RealtimePlan, double? PlanCt, int TodayPlan, int Target, int Cavity, int ShiftActual,
     int TotalStopSec, int StopCount, IReadOnlyList<FeedSlot> Hourly,
-    bool Enabled = true, bool Offline = false);   // Enabled = field 2 (False = box not connected: no data at all) · Offline = not connected or silent > 2 min (FiSMaC "Disconnect")
+    bool Enabled = true, bool Offline = false, DateTime? LastUp = null, DateTime? ShiftStart = null);
+//  Enabled = field 2 (False = the last poll of the box got no answer; FiSMaC then says code 18 but keeps job / counts) · LastUp = last answer (null = never)
+//  Offline = no answer for > 2 min (FiSMaC "Disconnect"): one missed poll is normal and is NOT offline
 
 public sealed record FeedSnap(DateTime? ServerTime, IReadOnlyList<FeedMachine> Machines);
 
@@ -55,9 +57,30 @@ public static class OeeFeedParser
                 F(12).Trim(), Time(F(13)), Time(F(15)), Clean(F(16)), Clean(F(17)), F(18).Trim(), Clean(F(19)),
                 Int(F(20)), Long(F(21)), Int(F(25)), Int(F(29)) is > 0 and var ct ? ct / 100.0 : null, Int(F(30)), Int(F(31)), Int(F(33)), Int(F(34)),
                 Int(F(38)), Int(F(43)), slots,
-                F(2) == "True", F(2) != "True" || (server is { } sv && (Time(F(4)) is not { } up || (sv - up).TotalSeconds > 120))));
+                F(2) == "True", Time(F(4)) is { } up ? server is { } sv ? (sv - up).TotalSeconds > 120 : F(2) != "True" : server != null || F(2) != "True", Time(F(4)), Time(F(42))));
         }
         return new FeedSnap(server, list);
+    }
+
+    /// <summary>a box that missed a poll (not offline yet) keeps its last answered record, else its state flips to POWER OFF and back every few minutes</summary>
+    public static FeedSnap Hold(FeedSnap prev, FeedSnap next) => prev == null ? next : next with
+    {
+        Machines = next.Machines.Select(m => !m.Enabled && !m.Offline && prev.Machines.FirstOrDefault(p => p.Enabled && p.Name == m.Name) is { } p ? p with { LastUp = m.LastUp } : m).ToList()
+    };
+
+    public static bool OldShift(FeedMachine m, DateTime from) => m?.ShiftStart < from.AddHours(-1);   // 1 h: never a few minutes of clock / shift setup
+
+    /// <summary>offline = POWER OFF whatever the last state was (a silent box must not go on counting RUN) · a box cut off before this shift keeps no shift counts.
+    /// A line that worked through the shift change stays in its OLD shift in FiSMaC (its count goes on from last night): then only the hours of this shift count</summary>
+    public static FeedMachine ForShift(FeedMachine m, DateTime from, DateTime now)
+    {
+        if (m.Offline) m = m with { Code = 18 };
+        if (m.Offline && !(m.LastUp >= from)) return m with { ShiftActual = 0, RealtimePlan = 0, TotalStopSec = 0, StopCount = 0, Hourly = Array.Empty<FeedSlot>() };
+        if (!OldShift(m, from)) return m;
+        int hours = Math.Clamp((int)Math.Ceiling((now - from).TotalHours), 0, 24);
+        var hs = Enumerable.Range(1, hours).Select(k => from.AddHours(k).Hour).ToHashSet();
+        var mine = m.Hourly.Where(s => hs.Contains(s.EndHour)).ToList();
+        return m with { ShiftActual = mine.Sum(s => s.Act), RealtimePlan = mine.Sum(s => s.Plan) };
     }
 
     // "HHmmssMMddyyyy"; FiSMaC's empty date is 1899-12-30
@@ -86,10 +109,12 @@ public sealed class OeeLiveFeed : BackgroundService
     private static (FeedSnap Snap, DateTime AtUtc)? _latest;
     private static int _hash;
 
-    /// <summary>last good snapshot when younger than maxAgeSec, else null (screens fall back to MySQL)</summary>
-    public static FeedSnap Fresh(int maxAgeSec = 10) =>
+    /// <summary>last good snapshot when younger than maxAgeSec, else null (screens fall back to MySQL) · 5 min: a short feed outage shows the last real values under the DELAY banner (LagSec > 30), not a guess</summary>
+    public static FeedSnap Fresh(int maxAgeSec = 300) =>
         _latest is { } l && (DateTime.UtcNow - l.AtUtc).TotalSeconds <= maxAgeSec ? l.Snap : null;
-    public static DateTime? LastOkUtc => _latest?.AtUtc;
+    private static DateTime? _startUtc;   // null = feed not used by this API
+    /// <summary>seconds without a good snapshot (counts from start) · null = this API does not use the feed</summary>
+    public static int? LagSec => _startUtc is { } s ? (int)(DateTime.UtcNow - (_latest?.AtUtc ?? s)).TotalSeconds : null;
 
     private readonly ILogger<OeeLiveFeed> _log;
     private readonly byte[] _hello;
@@ -109,12 +134,13 @@ public sealed class OeeLiveFeed : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         if (!_on) { _log.LogInformation("OeeLiveFeed off (needs Oee:FeedHello + Production API)"); return; }
+        _startUtc = DateTime.UtcNow;
         int fails = 0;
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                var snap = OeeFeedParser.Parse(await Cycle(ct));
+                var snap = OeeFeedParser.Hold(_latest?.Snap, OeeFeedParser.Parse(await Cycle(ct)));
                 _latest = (snap, DateTime.UtcNow);
                 if (fails > 0) _log.LogInformation("OeeLiveFeed back after {n} failures", fails);
                 fails = 0;

@@ -6,12 +6,12 @@ export const TARGET = 85; // OEE target line (percent)
 
 export type Hourly = { end: string; plan: number; actual: number; brk?: number }; // brk = break minutes in the hour (FiSMaC bk_data)
 // target / actual null = FiSMaC keeps them only in its own memory (not in MySQL) · counted = pieces of the W/O we counted since countedFrom (only then)
-export type Job = { order: string; partNo: string; partName: string; ct: number; target: number | null; actual: number | null; start: string | null; counted?: number | null; countedFrom?: string | null };
+export type Job = { order: string; partNo: string; partName: string; ct: number; target: number | null; actual: number | null; start: string | null; counted?: number | null; countedFrom?: string | null; imageUrl?: string | null /* product picture, same-origin, may 404 */ };
 export type Shift = { a: number; p: number; q: number; oee: number; runSec: number; plannedSec: number; pcs: number; ng: number };
 export type MState = "RUN" | "STOP" | "IDLE";
 export type Machine = {
   key: string; name: string; group: number; state: MState; lastCode: number /* PREVIOUS completed state, not the current one */; lastName: string; lastColor?: string; since: string;
-  src?: "FISMAC" | "MYSQL" /* FISMAC = state / since / reason live from FiSMaC :7008, since = current state start */; fis?: Fis | null; offline?: boolean /* FiSMaC "Disconnect" */;
+  src?: "FISMAC" | "MYSQL" /* FISMAC = state / since / reason live from FiSMaC :7008, since = current state start */; fis?: Fis | null; offline?: boolean /* FiSMaC "Disconnect": state is STOP / IDLE, since = last contact, counts = last values */; upAt?: string | null /* last time FiSMaC heard this machine's box (cycle ~20-25 s) */;
   job: Job | null; operator: string | null; reason?: { code: number; name: string; color?: string } | null; noJob?: boolean; pcsAt?: string | null; shift: Shift; hourly: Hourly[]; timeline?: { from: string; to: string; code: number }[];
 };
 /** FiSMaC live screen values (port 7008 feed, current shift only) */
@@ -19,7 +19,7 @@ export type Fis = {
   code: number; mainStop: string | null; subStop: string | null; technician: string | null; repairStart: string | null;
   totalStopSec: number; stopCount: number; todayPlan: number; realtimePlan: number; planCount: number; shiftActual: number; cavity: number; jobActual: number; target: number; offline?: boolean;
 };
-export type LiveRes = { now: string; syncAt: string; lagSec: number; groups: { id: number; name: string }[]; machines: Machine[]; reasons?: ReasonCount[] };
+export type LiveRes = { now: string; syncAt: string; lagSec: number; feedSec?: number | null /* s since the last good FiSMaC snapshot, null = feed not used */; groups: { id: number; name: string }[]; machines: Machine[]; reasons?: ReasonCount[] };
 export type ReasonCount = { code: number; name: string; color?: string; count: number };
 export type GroupRes = { reasons?: ReasonCount[]; group: number; from: string; to: string; machines: Machine[] };
 export type MachineRes = {
@@ -31,7 +31,7 @@ export type MachineRes = {
   hourly: Hourly[];
   breaks?: { from: string; to: string }[]; // break schedule of this shift
   // W/O running at the end of the shift / now: FiSMaC first, missing fields from the ERP W/O (target, part name) and our first status row (start)
-  wo?: { order: string; partNo: string | null; partName: string | null; erpCode: string | null; start: string | null; startBy: "FISMAC" | "OEE" | null; end: string | null; target: number | null; targetBy: "FISMAC" | "ERP" | null; actual?: number | null; ng: number | null; planEnd: string | null; erpStatus: string | null; erpClosed: string | null } | null;
+  wo?: { order: string; partNo: string | null; partName: string | null; erpCode: string | null; start: string | null; startBy: "FISMAC" | "OEE" | null; end: string | null; target: number | null; targetBy: "FISMAC" | "ERP" | null; actual?: number | null; ng: number | null; planEnd: string | null; erpStatus: string | null; erpClosed: string | null; imageUrl?: string | null } | null;
   jobs: { order: string; partNo: string; partName: string; ct: number; target: number; actual: number; ng: number; start: string; end: string | null; pcs?: number; ngShift?: number }[];
   ng: { code: number; name: string; qty: number }[];
 };
@@ -129,10 +129,13 @@ export function stable<T>(prev: T, next: T): T {
 
 // ---------- why a machine is not producing (badge text + stop-code color)
 export type Badge = { label: string; color: string; ink: string };
-type RM = Pick<Machine, "state" | "reason" | "noJob"> & { fis?: Fis | null };
-export const reasonKey = (m: RM) => (m.state === "RUN" ? "" : m.reason ? String(m.reason.code) : m.noJob ? "nojob" : "unknown");
+export type RM = Pick<Machine, "state" | "reason" | "noJob" | "offline"> & { fis?: Fis | null };
+/** machine box cut off from FiSMaC: its state / counts are the last ones FiSMaC had */
+export const isOffline = (m: { offline?: boolean; fis?: { offline?: boolean } | null }) => !!(m.offline || m.fis?.offline);
+export const reasonKey = (m: RM) => (m.state === "RUN" ? "" : isOffline(m) ? "offline" : m.reason ? String(m.reason.code) : m.noJob ? "nojob" : "unknown");
 export function reasonBadges(m: RM): Badge[] {
   if (m.state === "RUN") return [];
+  if (isOffline(m)) return [{ label: "DISCONNECT", color: "#ff0310", ink: "#fff" }];
   const out: Badge[] = [];
   if (m.reason) {
     const s = stopOf(m.reason.code);

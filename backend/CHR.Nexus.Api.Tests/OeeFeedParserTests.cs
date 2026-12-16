@@ -69,6 +69,35 @@ public class OeeFeedParserTests
     }
 
     [Fact]
+    public void Missed_poll_keeps_the_last_record_until_it_is_offline()
+    {
+        string[] R(string up, bool ok, string code) { var r = Rec("Press 2 Zone C", code, code == "0" ? "Run" : "POWER OFF", "-"); r[2] = ok ? "True" : "False"; r[4] = up; return r; }
+        var run = OeeFeedParser.Parse(Snap(R("01194012142026", true, "0")));
+        var missed = OeeFeedParser.Hold(run, OeeFeedParser.Parse(Snap(R("01190012142026", false, "18"))));   // 45 s before server time
+        Assert.False(missed.Machines[0].Offline);
+        Assert.Equal(0, missed.Machines[0].Code);
+        Assert.Equal(0, OeeFeedParser.Hold(missed, OeeFeedParser.Parse(Snap(R("01190012142026", false, "18")))).Machines[0].Code);   // missed twice
+        var gone = OeeFeedParser.Hold(missed, OeeFeedParser.Parse(Snap(R("01110012142026", false, "18")))).Machines[0];   // > 2 min
+        Assert.True(gone.Offline);
+        Assert.Equal(18, gone.Code);
+        Assert.Equal(51817, gone.JobActual);   // counts FiSMaC still has
+        Assert.Equal(395, OeeFeedParser.ForShift(gone, new DateTime(2026, 12, 13, 20, 0, 0), new DateTime(2026, 12, 14, 1, 20, 0)).ShiftActual);
+        Assert.Equal(0, OeeFeedParser.ForShift(gone, new DateTime(2026, 12, 14, 8, 0, 0), new DateTime(2026, 12, 14, 9, 0, 0)).ShiftActual);   // cut off before this shift
+    }
+
+    [Fact]
+    public void Line_still_in_last_nights_shift_counts_only_this_shifts_hours()
+    {
+        var r = Rec("Press 2 Zone B", "0", "Run", "-"); r[4] = "01194012142026"; r[34] = "3410"; r[42] = "20150012132026";
+        r[72] = "251"; r[75] = "9"; r[81] = "183";   // slots ending 09, 10, 12 · 02:00 slot (24) = night
+        var m = OeeFeedParser.Parse(Snap(r)).Machines[0];
+        var day = new DateTime(2026, 12, 14, 8, 0, 0);
+        Assert.Equal(443, OeeFeedParser.ForShift(m, day, day.AddHours(3.5)).ShiftActual);
+        Assert.Equal(260, OeeFeedParser.ForShift(m, day, day.AddHours(2)).ShiftActual);   // the 12:00 slot has not started yet
+        Assert.Equal(3410, OeeFeedParser.ForShift(m, day.AddHours(-12), day.AddHours(-6)).ShiftActual);   // its own shift: FiSMaC's count
+    }
+
+    [Fact]
     public void Misaligned_layout_is_rejected()
     {
         var bad = Rec("X", "0", "Run", "-"); bad[2] = "17";
