@@ -6,6 +6,13 @@
 export type Zone = { id: string; name: string; factory: string; x0: number; x1: number; z0: number; z1: number; guess?: boolean };
 
 export const ZONES: Zone[] = [
+  // 2026-12-16: areas named by the friend's model itself (extras.glb / site.glb nodes), not guessed
+  { id: "COIL-F8", name: "COIL STORE", factory: "F8", x0: 204.7, x1: 212.6, z0: -50.8, z1: -18.3 },
+  { id: "STM-F9", name: "STM LINE", factory: "F9", x0: 223.4, x1: 237.1, z0: -50.2, z1: -16.0 },
+  { id: "STORE-F9", name: "STORAGE", factory: "F9", x0: 212.8, x1: 223.4, z0: -56.0, z1: -2.5 },
+  { id: "ED-F10", name: "ED LINE", factory: "F10", x0: 238.2, x1: 261.0, z0: -60.1, z1: -13.0 },
+  { id: "CANTEEN", name: "CANTEEN", factory: "SITE", x0: -54.2, x1: -23.0, z0: -80.5, z1: -67.5 },
+  { id: "OFFICE-BLDG", name: "OFFICE BUILDING", factory: "SITE", x0: -24.5, x1: 0.3, z0: -60.4, z1: 0.4 },
   { id: "MACHINING-F1", name: "MACHINING", factory: "F1", x0: -0.4, x1: 24.4, z0: -59.3, z1: -0.7, guess: true }, // 23 units: MACHINING + EDM + GRINDER
   { id: "PRESS-1", name: "PRESS 1", factory: "F2", x0: 24.4, x1: 49.6, z0: -52.4, z1: 0.2, guess: true }, // 18 units: PRESS + COIL LINE
   // นนท์ 2026-12-15: the glass-fronted room on the south wall of F2 (shell walls x 30.6..36.8, door + glass at z -53.9)

@@ -5,7 +5,7 @@ import { LiveBridge, LiveChips, LiveInfo, LiveList, LiveStatus, pushSim } from "
 import { SearchBox } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { BAYS, MACHINES, type Machine } from "./catalog";
-import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, type Progress, type Quality, type SelectInfo, type Status } from "./engine";
+import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, type Part, type Progress, type Quality, type SelectInfo, type Status } from "./engine";
 // next.config turbopack rule "*.css" (tailwind loader, as "*.css") also catches *.module.css -> no hashed class map, the
 // rules come out global. So the HUD uses the plain "mln-*" names (all prefixed, no clash). Was s["mln-*"] = undefined.
 import "./ModelLine.module.css";
@@ -48,8 +48,16 @@ const I_RESET = "M3 12a9 9 0 1 0 3-6.7M3 4v5h5";
 const I_PLAY = "M7 5l12 7-12 7z";
 const I_PAUSE = "M8 5v14M16 5v14";
 const I_X = "M6 6l12 12M18 6 6 18";
+const I_BUILDING = "M4 21V5h10v16M14 10h6v11M2 21h20M7 9h1M10 9h1M7 13h1M10 13h1M7 17h1M10 17h1M17 14v.01M17 17v.01";
+const I_COLUMN = "M5 4h14M5 20h14M8 4v16M16 4v16M12 4v16";
 const I_WALL = "M3 21V7l9-4 9 4v14M3 12h18M9 21v-9M15 21v-9";
 const I_LAYERS = "M12 3 2 8l10 5 10-5zM2 16l10 5 10-5M2 12l10 5 10-5";
+const PARTS: { part: Part; th: string; d: string }[] = [
+  { part: "walls", th: "กำแพงกั้นโรงงาน", d: I_WALL },
+  { part: "columns", th: "เสาอาคาร", d: I_COLUMN },
+  { part: "buildings", th: "ตึกและออฟฟิศ", d: I_BUILDING },
+  { part: "cranes", th: "เครนและรางเครน", d: "M2 5h20v3H2zM15 8v6M15 14a2.5 2.5 0 1 1-2.5 2.5M12 8h6" },
+];
 
 const LIVE_ROWS = ["CODE", "MODEL", "FACTORY", "SIZE W × D × H"]; // static info kept under the OEE figures
 const hud = "rounded-xl border border-line/60 bg-white/[0.92] shadow-sm";
@@ -81,7 +89,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const [quality, setQuality] = useState<Quality>("AUTO");
   const [qLabel, setQLabel] = useState("AUTO");
   const [prog, setProg] = useState<Progress>({ loaded: 0, total: new Set(MACHINES.map((m) => m.file)).size, busy: true, failed: 0 });
-  const [walls, setWalls] = useState(true);
+  const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: true });
   const [playAll, setPlayAll] = useState(false);
   const [playOne, setPlayOne] = useState<string[]>([]);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -108,7 +116,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
         eng.resetView(true);
       }
     }
-    eng.setWalls(walls); // a new engine (ลองใหม่ / remount) starts with walls on: match the chip
+    for (const t of PARTS) eng.setShow(t.part, parts[t.part]); // a new engine (ลองใหม่ / remount) starts with everything on: match the buttons
     const off = [
       eng.on("select", (info) => {
         setSel(info);
@@ -211,10 +219,11 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     setQ("");
     engRef.current?.focusBay(z.id);
   };
-  const toggleWalls = () => {
-    engRef.current?.setWalls(!walls);
-    setWalls(!walls);
-    setSay(walls ? "ซ่อนผนังอาคาร" : "แสดงผนังอาคาร");
+  const togglePart = (part: Part, th: string) => {
+    const on = !parts[part];
+    engRef.current?.setShow(part, on);
+    setParts((p) => ({ ...p, [part]: on }));
+    setSay(`${on ? "แสดง" : "ซ่อน"}${th}`);
   };
   const pickMachine = (m: Machine) => {
     setSearchOpen(false);
@@ -520,14 +529,16 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
 
       {/* TOP-RIGHT: RESET VIEW · PLAY/PAUSE (line) · QUALITY */}
       <div className={cx("pointer-events-none absolute z-20 flex gap-2", phone ? "right-2 top-[104px] flex-col items-end" : "right-3 top-3 items-center")}>
-        <button type="button" onClick={() => goBay(null)} title="กลับมุมมองเริ่มต้น" aria-label="RESET VIEW" className={cx(hud, "pointer-events-auto flex items-center gap-1.5 text-[12px] font-extrabold uppercase text-ink transition-colors hover:text-accent", phone ? "size-10 justify-center" : "h-10 px-3")}>
+        <button type="button" onClick={() => goBay(null)} title="กลับมุมมองเริ่มต้น" aria-label="RESET VIEW" className={cx(hud, "pointer-events-auto flex items-center gap-1.5 text-[12px] font-extrabold uppercase text-ink transition-colors hover:text-accent", phone || tablet ? "size-10 justify-center" : "h-10 px-3")}>
           <Icon d={I_RESET} />
-          {!phone && "RESET VIEW"}
+          {!phone && !tablet && "RESET VIEW"}
         </button>
-        <button type="button" onClick={toggleWalls} aria-pressed={walls} title={walls ? "ซ่อนผนังเพื่อมองเข้าไปในอาคาร" : "แสดงผนังอาคาร"} aria-label="WALLS" className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", walls ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone ? "size-10 justify-center" : "h-10 px-3")}>
-          <Icon d={I_WALL} />
-          {!phone && "WALLS"}
-        </button>
+        {PARTS.map(({ part, th, d }) => (
+          <button key={part} type="button" onClick={() => togglePart(part, th)} aria-pressed={parts[part]} title={`${part.toUpperCase()} · ${parts[part] ? "ซ่อน" : "แสดง"}${th}`} aria-label={part.toUpperCase()} className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", parts[part] ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone || tablet ? "size-10 justify-center" : "h-10 px-3")}>
+            <Icon d={d} />
+            {!phone && !tablet && <span className="hidden min-[1800px]:inline">{part}</span>}
+          </button>
+        ))}
         {!live && (
           <button type="button" onClick={togglePlayAll} aria-pressed={playAll} title="จำลองการทำงานของเครื่องจักรที่อยู่ใกล้" aria-label={playAll ? "PAUSE OPERATION" : "PLAY OPERATION"} className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", playAll ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone ? "size-10 justify-center" : "h-10 px-3")}>
             <Icon d={playAll ? I_PAUSE : I_PLAY} />

@@ -145,14 +145,21 @@ public sealed class OeeSyncService : BackgroundService
         var (cols, bits) = await MetaAsync(table, ct);
         long wm = _wm.GetValueOrDefault(table);
         string sel = SelectList(cols, bits);
-        int total = 0;
+        int total = 0; bool moved = false;   // moved = the other API wrote rows: nothing to insert, but our open screens must still refresh
         for (int i = 0; i < MaxBatchesPerCycle; i++)
         {
+            // more than one API (server + dev PC) may sync into the same CHR-OEE: lock the watermark row and start from it, else a row
+            // the other one already wrote fails on the PK at every tick and the screens stay on DELAY until a restart
+            await using var tx = (SqlTransaction)await dst.BeginTransactionAsync(ct);
+            await using (var lk = new SqlCommand("SELECT LastIndexNo FROM dbo.SyncState WITH (UPDLOCK, HOLDLOCK) WHERE TableName=@t", dst, tx) { CommandTimeout = 5 })
+            {
+                lk.Parameters.AddWithValue("@t", table);
+                if (await lk.ExecuteScalarAsync(ct) is long stored) { moved |= stored > wm; _wm[table] = wm = stored; }
+            }
             await using var cmd = new MySqlCommand($"SELECT {sel} FROM `{table}` WHERE `INDEX_NO` > @wm ORDER BY `INDEX_NO` LIMIT {Batch}", src);
             cmd.Parameters.AddWithValue("@wm", wm);
             await using var rd = await cmd.ExecuteReaderAsync(ct);
-            // single-writer: watermark moves in the same transaction as the rows -> crash-safe, no dup
-            await using var tx = (SqlTransaction)await dst.BeginTransactionAsync(ct);
+            // watermark moves in the same transaction as the rows -> crash-safe, no dup
             long max = wm; int n = 0;
             using (var bc = NewBulk(dst, tx, table, cols))
             {
@@ -166,7 +173,7 @@ public sealed class OeeSyncService : BackgroundService
             wm = _wm[table] = max; total += n;
             if (n < Batch) break;
         }
-        return total;
+        return total > 0 ? total : moved ? 1 : 0;
     }
 
     // re-read rows (WHERE or all), keep only rows whose text differs from the last copy we wrote, replace those in dest in one tx.

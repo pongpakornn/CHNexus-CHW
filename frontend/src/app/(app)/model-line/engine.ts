@@ -31,6 +31,8 @@ type Events = {
   context: (lost: boolean) => void;
   count: (id: string, n: number) => void; // simulated pieces of one press, at stroke time
 };
+/** parts with their own on/off button: dividing walls + doors · columns + tags · rooms, offices, canteen · cranes + their rails */
+export type Part = "walls" | "columns" | "buildings" | "cranes";
 export type Engine = {
   setQuality: (q: Quality) => void;
   focusBay: (id: string | null) => void; // factory id (BAYS) or zone id (ZONES): fly there and show only that area · null = whole plant
@@ -41,7 +43,7 @@ export type Engine = {
   setPlaying: (on: boolean, id?: string) => void; // no id = whole line (near machines) · id = that machine only
   setFilter: (cats: string[]) => void; // [] = all
   setInset: (right: number, bottom: number) => void; // HUD panel covers this many px -> keep the focus point visible
-  setWalls: (on: boolean) => void; // walls / doors / north block of the building shell
+  setShow: (part: Part, on: boolean) => void;
   resetView: (instant?: boolean) => void;
   on: <K extends keyof Events>(ev: K, fn: Events[K]) => () => void;
   dispose: () => void;
@@ -147,7 +149,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   scene.add(sun);
 
   /* ---------- floor, bays, labels ---------- */
-  // plant axes: +X = true west, +Z = true north (Blender export); camera south of the plant looking north = north up
+  // plant axes: +X = true west, +Z = true north (Blender export); camera north of the plant looking south = FACTORY 1 on the left (นนท์ 2026-12-16)
   const PW = PLANT.x1 - PLANT.x0;
   const PD = PLANT.z1 - PLANT.z0;
   const CX = (PLANT.x0 + PLANT.x1) / 2;
@@ -200,7 +202,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     labels.push(lb);
     labelOf.set(el, lb);
   };
-  // one label per factory on one line outside the south wall (camera side, z -63); F10 (north block) below its own edge;
+  // one label per factory on one line outside the south wall (far side, z -63: clear of the legend); F10 (north block) below its own edge;
   // sub-bays (F4.1 / F7.1) and OFFICE at their centre
   for (const b of BAYS) addLabel(b.id, b.name, (b.x0 + b.x1) / 2, b.id.includes(".") || b.id === "OFFICE" ? (b.z0 + b.z1) / 2 : b.z0 < -40 ? -63 : b.z0 - 2, 0);
   for (const zn of ZONES) addLabel(zn.id, zn.name, (zn.x0 + zn.x1) / 2, (zn.z0 + zn.z1) / 2, 1);
@@ -333,12 +335,20 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const shellGlass = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, transparent: true, opacity: 0.35, depthWrite: false }));
   const shellGeos: THREE.BufferGeometry[] = [];
   const shellNode: Record<string, THREE.Mesh[]> = {};
-  let wallsOn = true;
+  const showPart: Record<Part, boolean> = { walls: true, columns: true, buildings: true, cranes: true };
+  const BUILDING_AREAS = new Set(["site_walls", "site_Office", "site_Shared", "site_Canteen"]);
   let tagsNear = false;
+  // a live machine in focus: the crane above it must not cover the stroke (back as soon as the focus is gone)
+  const cranesOn = () => showPart.cranes && !(liveOn && sel >= 0);
   function applyShellVis() {
-    // WALLS chip: outer walls, doors and the north block (F2-F4 rooms with their own small roofs) · roof beams stay on (2k tris)
-    for (const n of ["walls", "doors", "north_block"]) for (const m of shellNode[n] ?? []) m.visible = wallsOn;
-    for (const m of shellNode.column_tags ?? []) m.visible = wallsOn && tagsNear && level() !== "LOW";
+    // WALLS / BUILDINGS buttons are separate (นนท์ 2026-12-16)
+    for (const n of ["walls", "doors"]) for (const m of shellNode[n] ?? []) m.visible = showPart.walls;
+    for (const m of shellNode.buildings ?? []) m.visible = showPart.buildings;
+    for (const m of shellNode.beams ?? []) m.visible = cranesOn(); // crane rails
+    for (const m of shellNode.column_tags ?? []) m.visible = showPart.columns && tagsNear && level() !== "LOW";
+    for (const m of shellNode.columns ?? []) m.visible = showPart.columns;
+    startNearAreas(); // quality raised from LOW
+    applyAreaLod();
   }
   let shellStarted = false;
   function loadShell() {
@@ -348,7 +358,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       .loadAsync("/model-line/shell/factory.glb")
       .then((gltf) =>
         later(() => {
-          // baked at build time (model-line-lod.mjs): one node per part, world positions, vertex colours, floor texts turned
+          // baked at build time (model-line-lod.mjs): one node per part, world positions, vertex colours
           try {
             if (disposed) return;
             for (const top of gltf.scene.children) {
@@ -375,7 +385,73 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         }),
       )
       .catch(() => {}); // shell missing = machines on the plain ground, still usable
+    loadAreas("far").then(() => {
+      farAreas = true;
+      startNearAreas();
+    });
   }
+
+  /* ---------- rest of the site: cranes, racks, STM / ED lines, office, canteen, roads (extras.glb + site.glb) ---------- */
+  // every area has a light far copy; the 2 cm copy takes over only close to the camera, so the overview stays cheap
+  const areaMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide }));
+  const areaPaint = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }));
+  const areaGlass = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.35, depthWrite: false }));
+  type Area = { near: THREE.Mesh[]; far: THREE.Mesh[]; box: THREE.Box3 };
+  const areas = new Map<string, Area>();
+  const AREA_NEAR = 70; // metres: 10 cm is about 2 pixels there
+  let farAreas = false;
+  let nearAreas = false;
+  function startNearAreas() {
+    if (!farAreas || nearAreas || disposed || level() === "LOW") return; // LOW never shows them: no download
+    nearAreas = true;
+    void loadAreas("near");
+  }
+  function applyAreaLod() {
+    for (const [name, a] of areas) {
+      const on = name.startsWith("Crane_") ? cranesOn() : showPart.buildings || !BUILDING_AREAS.has(name);
+      const near = a.near.length > 0 && level() !== "LOW" && a.box.distanceToPoint(camera.position) < AREA_NEAR + (a.near[0].visible ? 10 : 0); // +10 = no flip-flop on the edge
+      for (const m of a.near) m.visible = on && near;
+      for (const m of a.far) m.visible = on && !near;
+    }
+  }
+  const loadAreas = (lod: "far" | "near") =>
+    Promise.all(
+      ["site", "extras"].map((f) =>
+        loader
+          .loadAsync(`/model-line/shell/${f}${lod === "far" ? "-far" : ""}.glb`)
+          .then((gltf) => {
+            // one area per idle slice: each is one GPU upload
+            for (const top of [...gltf.scene.children])
+              later(() => {
+                if (disposed) return;
+                const a = areas.get(top.name) ?? { near: [], far: [], box: new THREE.Box3() };
+                areas.set(top.name, a);
+                top.traverse((o) => {
+                  const src = o as THREE.Mesh;
+                  if (!src.isMesh) return;
+                  const glass = (src.material as THREE.Material).transparent;
+                  const m = new THREE.Mesh(src.geometry, glass ? areaGlass : top.name === "floor_point_calls" || top.name === "compass" ? areaPaint : areaMat);
+                  m.matrixAutoUpdate = false;
+                  m.renderOrder = glass ? 3 : 0;
+                  // drawn once right away = uploaded to the GPU while idle, not in the middle of the first zoom
+                  m.frustumCulled = false;
+                  m.onAfterRender = () => {
+                    m.onAfterRender = () => {};
+                    m.frustumCulled = true;
+                    a[lod].push(m);
+                    lodDirty = true;
+                  };
+                  shellGeos.push(src.geometry);
+                  a.box.union(new THREE.Box3().setFromBufferAttribute(src.geometry.getAttribute("position") as THREE.BufferAttribute));
+                  scene.add(m);
+                });
+                invalidate();
+              });
+            later(() => disposeGltf(gltf.scene)); // materials only: shellGeos are kept
+          })
+          .catch(() => {}), // missing = the plant without its surroundings, still usable
+      ),
+    );
 
   /* ---------- proxies (far) + contact shadows ---------- */
   const N = MACHINES.length;
@@ -849,13 +925,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (tn !== tagsNear) {
       tagsNear = tn;
       applyShellVis();
-    }
+    } else applyAreaLod();
   }
 
   /* ---------- isolation: one factory / zone on its own ---------- */
   // the box eases like the camera fly; machines switch as its edge passes their centre, the final state is exact by area
   type Region = { id: string; zone: Zone | null; x0: number; x1: number; z0: number; z1: number }; // x0.. = where the camera target may go
-  const OPEN = [PLANT.x0 - 30, PLANT.x1 + 30, PLANT.z0 - 30, PLANT.z1 + 30];
+  const OPEN = [-135, 345, -165, 75]; // the whole site (site.glb)
   const box = [...OPEN];
   const boxFrom = [...OPEN];
   const boxTo = [...OPEN];
@@ -952,7 +1028,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   /* ---------- live data (OEE page): beacon, floor pad and badge per machine ---------- */
   type Press = {
     cyc: Cycle;
-    hits: number; // last counted hit (simulator)
+    hits: number; // last hit of the slide already handled
     count: number | null; // pieces now · disp = number on the badge while it tweens up (from, at)
     disp: number | null;
     from: number;
@@ -968,7 +1044,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     two: boolean; // badge shows its count line
   };
   // it null = no data any more · seen = real model on screen at the last frame · resize = measure the badge again
-  type Rec = { i: number; slot: number; it: LiveItem | null; lb: Label; dot: HTMLElement; val: HTMLElement; press: Press | null; seen: boolean; resize: boolean };
+  type Rec = { i: number; slot: number; it: LiveItem | null; lb: Label; dot: HTMLElement; ping: HTMLElement; val: HTMLElement; press: Press | null; seen: boolean; resize: boolean };
   const recs = new Map<number, Rec>();
   let liveOn = false;
   let liveStale = false;
@@ -1016,7 +1092,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const row = document.createElement("div");
     row.style.cssText = "display:flex;align-items:center;gap:5px;pointer-events:none";
     const dot = document.createElement("i");
-    dot.style.cssText = "width:9px;height:9px;border-radius:999px;box-shadow:0 0 0 1px rgba(26,28,30,.18);pointer-events:none";
+    dot.style.cssText = "position:relative;width:9px;height:9px;border-radius:999px;box-shadow:0 0 0 1px rgba(26,28,30,.18);pointer-events:none";
+    // RUN = a ring leaves the dot: readable from the whole-plant view, where the machines are too small to see move (compositor only)
+    const ping = document.createElement("i");
+    ping.style.cssText = "display:none;position:absolute;inset:0;border-radius:999px;background:inherit;pointer-events:none";
+    if (!reduce) ping.animate([{ transform: "scale(1)", opacity: 0.7 }, { transform: "scale(2.1)", opacity: 0 }], { duration: 1400, easing: "ease-out", iterations: Infinity });
+    dot.append(ping);
     const code = document.createElement("span");
     code.textContent = MACHINES[i].id;
     code.style.pointerEvents = "none";
@@ -1024,7 +1105,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     val.style.cssText = "position:relative;font-weight:800;font-variant-numeric:tabular-nums;pointer-events:none";
     row.append(dot, code, val);
     lb.el.append(row);
-    const r: Rec = { i, slot: recs.size, it: null, lb, dot, val, press: MACHINES[i].cat === "PRESS" ? addPress(i, lb.el, row) : null, seen: false, resize: true };
+    const r: Rec = { i, slot: recs.size, it: null, lb, dot, ping, val, press: MACHINES[i].cat === "PRESS" ? addPress(i, lb.el, row) : null, seen: false, resize: true };
     recs.set(i, r);
     pads.count = recs.size;
     for (const m of [bins, fills]) if (m) m.count = recs.size;
@@ -1036,6 +1117,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function paintBadge(r: Rec, it: LiveItem, old: LiveItem | null) {
     const set = (el: HTMLElement, k: "background" | "color", v: string) => el.style[k] !== v && (el.style[k] = v);
     set(r.dot, "background", liveColor(r));
+    r.ping.style.display = it.state === "RUN" && !liveStale ? "" : "none";
     set(r.val, "color", liveStale ? "#5f5b66" : it.ink);
     set(r.lb.el, "background", liveStale ? "#e5e7eb" : "#fff");
     if (old?.text === it.text) return false;
@@ -1169,19 +1251,19 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function pressData(r: Rec, p: Press, it: LiveItem, o: LiveItem | null) {
     const c = cycleOf(it.ct, it.cav, p.cyc.off);
     const newCycle = c.period !== p.cyc.period || c.cav !== p.cyc.cav;
-    if (newCycle) p.cyc = c;
+    if (newCycle) {
+      p.cyc = c;
+      p.hits = hitsAt(c, performance.now() / 1000);
+    }
     if (simOn) {
       // real figures keep coming but never touch the simulated count; only another W/O starts it again
       if (!o || o.job !== it.job) startSim(r, p);
-      else {
-        if (newCycle) p.hits = hitsAt(p.cyc, performance.now() / 1000);
-        paintCount(r, p);
-      }
+      else paintCount(r, p);
       return;
     }
-    const up = o && o.job === it.job && it.count !== null && o.count !== null ? it.count - o.count : 0;
+    const up = !liveStale && o && o.job === it.job && it.count !== null && o.count !== null ? it.count - o.count : 0;
     setCount(r, p, it.count, up > 0);
-    if (up > 0 && it.fis && r.seen) output(r, Math.min(up, 6), 130, up);
+    if (up > 0 && it.fis && r.seen) output(r, 0, 0, up); // the pieces themselves leave with the stroke (stepHits)
   }
   function startSim(r: Rec, p: Press) {
     p.hits = hitsAt(p.cyc, performance.now() / 1000);
@@ -1253,7 +1335,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     bins.instanceMatrix.needsUpdate = true;
     fills.instanceMatrix.needsUpdate = true;
   }
-  // n pieces leave the press (gap ms apart) and "+total" floats up next to the badge
+  // n pieces leave the press (gap ms apart) and "+total" floats up next to the badge (0 = none)
   function output(r: Rec, n: number, gap: number, total: number) {
     if (reduce) return;
     const now = performance.now();
@@ -1264,7 +1346,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       pieceSide[pieceNext] = (((k * 2) % 5) - 2) * 0.13;
       pieceNext = (pieceNext + 1) % PIECES;
     }
-    if (r.lb.shown > 0 && camera.position.distanceTo(wc[r.i]) < 45) {
+    if (total > 0 && r.lb.shown > 0 && camera.position.distanceTo(wc[r.i]) < 45) {
       let f = plus.find((x) => !x.r);
       if (!f && plus.length < 8) {
         const el = document.createElement("div");
@@ -1286,9 +1368,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     invalidate();
   }
-  /** count the hits since the last call (frame or timer): from the clock, so nothing is lost or counted twice */
+  /** hits since the last call (frame or timer): from the clock, so nothing is lost or counted twice.
+   *  LIVE: a press that RUNs drops its pieces with every stroke, its count stays the real one · SIMULATOR: the hits are the count */
   function stepHits(now: number) {
-    if (!simOn) return;
     for (const r of recs.values()) {
       const p = r.press;
       if (!p || !r.it) continue;
@@ -1296,8 +1378,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const add = n - p.hits;
       if (add <= 0) continue;
       p.hits = n;
-      setCount(r, p, (p.count ?? 0) + add * p.cyc.cav, false);
-      if (add === 1 && r.seen) output(r, Math.min(p.cyc.cav, 6), 60, p.cyc.cav); // back from a hidden tab: only the number catches up
+      if (simOn) setCount(r, p, (p.count ?? 0) + add * p.cyc.cav, false);
+      else if (!runs(r.i) || !inStroke(p.cyc, now / 1000)) continue;
+      if (add === 1 && r.seen) output(r, Math.min(p.cyc.cav, 6), 60, simOn ? p.cyc.cav : 0); // back from a hidden tab: only the number catches up
     }
   }
   // number tween, bin level, flying pieces · true = something still moves on screen
@@ -1473,9 +1556,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   const defaultView = () => {
     // portrait screen (tablet / phone upright): turn 90° so the long plant runs top -> bottom
-    // landscape: camera south (-Z) looking north = north up, west (+X) on the left
+    // landscape: camera north (+Z) looking south, so FACTORY 1 is on the left and FACTORY 10 on the right
     const portrait = vh > vw;
-    const az = portrait ? Math.PI / 2 : Math.PI;
+    const az = portrait ? Math.PI / 2 : 0;
     const d = portrait ? fitDist(PD - 6, PW + 10) : fitDist(PW + 10, PD - 6);
     return { target: new THREE.Vector3(CX, 0, CZ), dist: d, az };
   };
@@ -1539,7 +1622,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let framed = -1;
   function frameMachine(i: number, dur = 0.7) {
     framed = i;
-    flyTo(wc[i], frameDist(i), azimuth(), dur, EL_M);
+    // live press: stop in front of the slide (its own +z), turned a little to the side the pieces leave on, so stroke and bin both show
+    const p = liveOn ? recs.get(i)?.press : null;
+    const front = MACHINES[i].rotY;
+    const turn = p ? 0.5 * Math.sign(Math.sin(Math.atan2(p.dx, p.dz) - front) || 1) : 0;
+    flyTo(wc[i], frameDist(i), p ? front + turn : azimuth(), dur, p ? EL_M * 0.6 : EL_M);
   }
   const frameDist = (i: number) => clamp(fitSphere(Math.max(1.6, wsz[i].length() / 2)), controls.minDistance, controls.maxDistance);
   // the visible area changed mid-flight (panel opened): move the END of the running fly and rebase its start so the
@@ -1572,6 +1659,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function setSel(i: number) {
     if (i === sel) return;
     sel = i;
+    if (liveOn) applyShellVis();
     selBox.visible = ring.visible = i >= 0;
     if (i >= 0) {
       placeBox(selBox, i, 0.3);
@@ -1658,8 +1746,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (stepBox(now)) active = true;
     if (stepOffset(now)) active = true;
     if (controls.update()) active = true;
-    controls.target.x = clamp(controls.target.x, PLANT.x0 - 20, PLANT.x1 + 20);
-    controls.target.z = clamp(controls.target.z, PLANT.z0 - 30, PLANT.z1 + 10);
+    controls.target.x = clamp(controls.target.x, PLANT.x0 - 45, PLANT.x1 + 45);
+    controls.target.z = clamp(controls.target.z, PLANT.z0 - 30, PLANT.z1 + 15);
     if (holdRegion()) active = true;
     const moveTol = Math.max(0.5, camera.position.distanceTo(controls.target) * 0.02);
     if (lodDirty || camera.position.distanceTo(lastLodPos) > moveTol || controls.target.distanceTo(lastLodTgt) > moveTol) updateLod();
@@ -1815,7 +1903,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     invalidate();
   };
   function focusBay(id: string | null) {
-    // a factory (BAYS) or a zone (zones.ts): frame the rectangle from the default side (north up / portrait turned)
+    // a factory (BAYS) or a zone (zones.ts): frame the rectangle from the default side (FACTORY 1 left / portrait turned)
     const b = id ? (bayOf(id) ?? zoneById(id)) : undefined;
     if (!b) return resetView();
     setRegion(b.id, 0.9);
@@ -1823,10 +1911,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const w = b.x1 - b.x0;
     const d = b.z1 - b.z0;
     // the near edge is closer than the centre: add its half depth so a deep bay fits too
-    const north = fitDist(w, d) + (d / 2) * Math.cos(EL) * 1.12;
+    const front = fitDist(w, d) + (d / 2) * Math.cos(EL) * 1.12;
     const side = fitDist(d, w) + (w / 2) * Math.cos(EL) * 1.12;
-    const turn = vh > vw && side < north; // upright screen: turn 90° only when that shows the area larger
-    flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, turn ? side : north), turn ? Math.PI / 2 : Math.PI);
+    const turn = vh > vw && side < front; // upright screen: turn 90° only when that shows the area larger
+    flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, turn ? side : front), turn ? Math.PI / 2 : 0);
   }
 
   // a machine outside the isolated area: the isolation follows it to its factory (none = whole plant)
@@ -1930,8 +2018,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       invalidate();
     },
     resetView,
-    setWalls(on) {
-      wallsOn = on;
+    setShow(part, on) {
+      showPart[part] = on;
       applyShellVis();
       invalidate();
     },

@@ -3,6 +3,8 @@
 //   public/model-line/*.glb  -> public/model-line/lod/*.glb   (ONE primitive: world positions + vertex colours, welded,
 //   meshoptimizer simplify 5 cm absolute error + prune, no normals (engine draws them flat-shaded), Draco)
 //   <Phase3>/factory_f1_f10_no_roof.glb -> public/model-line/shell/factory.glb (one node per part, vertex colours, Draco)
+//   <Phase5>/data/site.glb + extras.glb (cranes, racks, STM / ED lines, office, canteen, roads) -> shell/site.glb + extras.glb (2 cm)
+//   and shell/site-far.glb + extras-far.glb (10 cm): one node per area, flat faces, no normals
 //   Tool = `npx -y @gltf-transform/cli` (no project install). Up-to-date outputs are skipped unless --force.
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -14,6 +16,7 @@ import { MeshoptSimplifier } from "meshoptimizer";
 const args = process.argv.slice(2);
 const force = args.includes("--force");
 const phase3 = args.find((a) => !a.startsWith("--")) ?? "C:/Users/pongp/Desktop/WorkMe/อื่นๆ/12. CHR-Nexus Tool/3. Model Line/Phase3";
+const phase5 = path.join(path.dirname(phase3), "Phase5", "data");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = path.join(root, "public", "model-line");
 const lodDir = path.join(dir, "lod");
@@ -40,7 +43,7 @@ const q = (p) => `"${p}"`; // shell: true -> quote paths with spaces
 const fresh = (src, out) => !force && fs.existsSync(out) && fs.statSync(out).mtimeMs >= fs.statSync(src).mtimeMs;
 
 // Everything the engine would otherwise bake on the main thread is baked here (smooth first): world positions, one
-// geometry per part with per-vertex colour (COLOR_0 from the material), the floor texts turned, LODs merged to ONE primitive.
+// geometry per part with per-vertex colour (COLOR_0 from the material), LODs merged to ONE primitive.
 // CLI decodes Draco -> plain GLB (PLAIN), bake() rewrites it, CLI Draco-compresses the result.
 // gltf-transform's own simplify barely works on these models (flat-shaded = every triangle has its own vertices): own weld + meshopt.
 const ERR = 0.05; // metres: invisible from the bay / overview distance (~6 cm per pixel at 90 m)
@@ -80,30 +83,6 @@ function readGlb(file) {
   };
   return { j, acc };
 }
-// the painted floor texts read upside down from the page's south-side camera: turn each text (run of vertices along X with
-// gaps > 3 m) 180° about its own centre
-function turnTexts(pos) {
-  const order = Array.from({ length: pos.length / 3 }, (_, k) => k).sort((a, b) => pos[a * 3] - pos[b * 3]);
-  let start = 0;
-  for (let k = 1; k <= order.length; k++) {
-    if (k < order.length && pos[order[k] * 3] - pos[order[k - 1] * 3] < 3) continue;
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (let i = start; i < k; i++) {
-      const v = order[i] * 3;
-      x0 = Math.min(x0, pos[v]);
-      x1 = Math.max(x1, pos[v]);
-      z0 = Math.min(z0, pos[v + 2]);
-      z1 = Math.max(z1, pos[v + 2]);
-    }
-    for (let i = start; i < k; i++) {
-      const v = order[i] * 3;
-      pos[v] = x0 + x1 - pos[v];
-      pos[v + 2] = z0 + z1 - pos[v + 2];
-      // normals: a 180° turn about Y flips x / z, floor text normals are (0,1,0) anyway
-    }
-    start = k;
-  }
-}
 // Outer wall = wall / door triangle lying ON the edge of the plant floor rectangle (นนท์ 2026-12-15: no walls around the plant).
 // Everything else in the friend's shell stays. Rooms that use the outer wall as their own back wall keep that piece:
 const EDGE_ROOMS = [
@@ -111,6 +90,13 @@ const EDGE_ROOMS = [
   { x0: 130.3, x1: 158, south: false, top: 7.3 }, // F6-F7 two-storey rooms (WC, stairs)
 ];
 const OUTER_CUT = new Set(["walls", "doors"]);
+// Rooms / offices inside the plant: their walls + doors leave "walls" / "doors" for the node "buildings" (BUILDINGS button, นนท์ 2026-12-16)
+const BUILDINGS = [
+  { x0: 30.5, x1: 36.85, z0: -60.4, z1: -53.8, top: 5.1 }, // F2 OFFICE
+  { x0: 42.2, x1: 79.1, z0: -60.4, z1: -46.9, top: 7 }, // F3 TPS building (= north_block)
+  { x0: 130.4, x1: 158, z0: -12.3, z1: 0.5, top: 7.3 }, // F6-F7 two-storey rooms
+];
+const inBuilding = (pos, tri) => BUILDINGS.some((r) => tri.every((v) => pos[v * 3] >= r.x0 && pos[v * 3] <= r.x1 && pos[v * 3 + 2] >= r.z0 && pos[v * 3 + 2] <= r.z1 && pos[v * 3 + 1] <= r.top));
 const shellCut = {};
 function floorBox(parts) {
   const b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
@@ -150,6 +136,24 @@ function fixWinding(pos, nor, I) {
   }
   return n;
 }
+// the rest of the site (err > 0): no walls or fences around the plant, no roofs (นนท์ 2026-12-15 / 12-16), the page draws its own ground.
+// Walls of the office building + north block go to one node "site_walls" = the BUILDINGS button
+const SITE_DROP = /fence|lawn_surround|annex_wall/;
+const SITE_ROOF = /roof|carport|deck|canopy_steel|beam_dark|asphalt|highbay|sheet_under|gutter/; // only when the whole part hangs above 2.9 m
+const SITE_WALL = /^web_(wall|light_wall|door_frame|glass)/;
+// only the vertices these triangles use
+function compact({ pos, nor }, idx) {
+  const map = new Map();
+  const I = Uint32Array.from(idx, (v) => map.get(v) ?? (map.set(v, map.size), map.size - 1));
+  const P = new Float32Array(map.size * 3);
+  const N = nor ? new Float32Array(map.size * 3) : null;
+  for (const [o, n] of map)
+    for (let c = 0; c < 3; c++) {
+      P[n * 3 + c] = pos[o * 3 + c];
+      if (N) N[n * 3 + c] = nor[o * 3 + c];
+    }
+  return { pos: P, nor: N, I };
+}
 const stats = { flipped: 0, tris: 0 };
 // per-GLB node drops shared with the engine (see the _note inside)
 const DROP = JSON.parse(fs.readFileSync(path.join(root, "src", "app", "(app)", "model-line", "fixes.json"), "utf8")).dropNodes;
@@ -158,7 +162,8 @@ const flippedBy = [];
 // lod = true : whole file -> ONE primitive (POSITION + COLOR_0, welded + simplified, no normals: drawn flat-shaded)
 // lod = false: one node per top node (shell: walls, floor...), each with an opaque and a glass primitive
 //              (POSITION + NORMAL + COLOR_0, untouched triangles)
-function bake(src, out, lod, drop = []) {
+// err        : with lod = false, every area simplified to this many metres (no normals, drawn flat-shaded + double-sided)
+function bake(src, out, lod, drop = [], err = 0) {
   const { j, acc } = readGlb(src);
   const groups = new Map(); // group name -> { op: part[], gl: part[] }; part = { pos, nor?, idx, col }
   const walk = (ni, parent, top) => {
@@ -189,16 +194,36 @@ function bake(src, out, lod, drop = []) {
         if (det3(m) < 0) for (let k = 0; k < I.length; k += 3) [I[k + 1], I[k + 2]] = [I[k + 2], I[k + 1]]; // mirrored node: re-wind
         if (nor) stats.flipped += fixWinding(pos, nor, I);
         stats.tris += I.length / 3;
-        if (!lod && g === "floor_labels") turnTexts(pos);
-        raw.push({ g, pos, nor: lod ? null : nor, I, mat: j.materials?.[p.material] ?? {} });
+        let node = g;
+        if (err && top.startsWith("site_") && top !== "site_Canteen") {
+          const name = j.materials?.[p.material]?.name ?? "";
+          let low = Infinity;
+          for (let k = 1; k < pos.length; k += 3) low = Math.min(low, pos[k]);
+          if (SITE_DROP.test(name) || (low > 2.85 && SITE_ROOF.test(name))) continue;
+          if (SITE_WALL.test(name) || top === "site_NorthBlock") node = "site_walls";
+        }
+        raw.push({ g: node, pos, nor: lod || err ? null : nor, I, mat: j.materials?.[p.material] ?? {} });
       }
     for (const c of n.children ?? []) walk(c, m, top);
   };
   const raw = [];
   for (const ni of j.scenes[j.scene ?? 0].nodes) walk(ni, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], j.nodes[ni].name ?? "node");
-  const edge = lod ? null : floorBox(raw.filter((r) => r.g === "floor"));
+  const edge = lod || err ? null : floorBox(raw.filter((r) => r.g === "floor"));
+  for (const r of edge ? [...raw] : []) {
+    if (r.g === "north_block") r.g = "buildings";
+    if (!OUTER_CUT.has(r.g)) continue;
+    const [inside, rest] = [[], []];
+    for (let k = 0; k < r.I.length; k += 3) (inBuilding(r.pos, [r.I[k], r.I[k + 1], r.I[k + 2]]) ? inside : rest).push(r.I[k], r.I[k + 1], r.I[k + 2]);
+    if (!inside.length) continue;
+    // the outer-wall cut still applies to them (south side of the TPS building is the plant edge)
+    const keep = [];
+    for (let k = 0; k < inside.length; k += 3) if (!onOuterEdge(r.pos, inside.slice(k, k + 3), edge)) keep.push(...inside.slice(k, k + 3));
+    if (keep.length) raw.push({ ...r, g: "buildings", ...compact(r, keep) });
+    r.I = Uint32Array.from(rest);
+  }
   for (const r of raw) {
     let I = r.I;
+    if (!I.length) continue;
     if (edge && OUTER_CUT.has(r.g)) {
       const keep = [];
       for (let k = 0; k < I.length; k += 3) if (!onOuterEdge(r.pos, [I[k], I[k + 1], I[k + 2]], edge)) keep.push(I[k], I[k + 1], I[k + 2]);
@@ -207,11 +232,13 @@ function bake(src, out, lod, drop = []) {
       if (!I.length) continue;
     }
     const col = (r.mat.pbrMetallicRoughness?.baseColorFactor ?? [0.67, 0.67, 0.67, 1]).slice(0, 3); // linear, like three's mat.color
+    if (err) (r.mat.emissiveFactor ?? []).forEach((e, k) => (col[k] = Math.min(1, col[k] + e))); // lamps / screens
     const glass = (r.mat.alphaMode === "BLEND" || (r.mat.pbrMetallicRoughness?.baseColorFactor?.[3] ?? 1) < 1) && !lod;
     const G = groups.get(r.g) ?? { op: [], gl: [] };
     groups.set(r.g, G);
     let part = { pos: r.pos, nor: r.nor, idx: I, col };
     if (lod) part = simplifyPart(part);
+    else if (err) part = simplifyPart(part, err, 0, true);
     if (part) (glass ? G.gl : G.op).push(part);
   }
 
@@ -305,8 +332,9 @@ function bake(src, out, lod, drop = []) {
   };
   fs.writeFileSync(out, Buffer.concat([head, ch(js.length, 0x4e4f534a), js, ch(bin.length, 0x004e4942), bin]));
 }
-// weld by position (1e-4 m grid) + simplify (5 cm absolute, prune small loose parts) + compact
-function simplifyPart({ pos, idx, col }) {
+// weld by position (1e-4 m grid) + simplify (absolute error, prune small loose parts) + compact
+// dedupe = drop the second copy of doubled faces: they lock every edge for the simplifier (double-sided materials only)
+function simplifyPart({ pos, idx, col }, err = ERR, keepRatio = 0.08, dedupe = false) {
   const key = new Map();
   const remap = new Uint32Array(pos.length / 3);
   const wpos = [];
@@ -321,28 +349,47 @@ function simplifyPart({ pos, idx, col }) {
     remap[k] = r;
   }
   const P = Float32Array.from(wpos);
-  const I = Uint32Array.from(idx, (v) => remap[v]);
-  const [S] = MeshoptSimplifier.simplify(I, P, 3, Math.floor((I.length * 0.08) / 3) * 3, ERR, ["ErrorAbsolute", "Prune"]);
+  let I = Uint32Array.from(idx, (v) => remap[v]);
+  if (dedupe) {
+    const seen = new Set();
+    const once = [];
+    for (let k = 0; k < I.length; k += 3) {
+      const t = [I[k], I[k + 1], I[k + 2]];
+      const h = [...t].sort((a, b) => a - b).join();
+      if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2] || seen.has(h)) continue;
+      seen.add(h);
+      once.push(...t);
+    }
+    I = Uint32Array.from(once);
+  }
+  const [S] = MeshoptSimplifier.simplify(I, P, 3, Math.floor((I.length * keepRatio) / 3) * 3, err, ["ErrorAbsolute", "Prune"]);
   if (S.length < 3) return null;
   const [cm, cnt] = MeshoptSimplifier.compactMesh(S); // compacts S in place, returns old -> new vertex remap
   const Pc = new Float32Array(cnt * 3);
   for (let v = 0; v < cm.length; v++) if (cm[v] !== 0xffffffff) Pc.set(P.subarray(v * 3, v * 3 + 3), cm[v] * 3);
   return { pos: Pc, nor: null, idx: S, col };
 }
-const build = async (src, out, lod, w) => {
+const build = async (src, out, lod, w, err) => {
   const a = path.join(tmpDir, `${w}a.glb`);
   const b = path.join(tmpDir, `${w}b.glb`);
   await cli(["optimize", q(src), q(a), ...PLAIN]);
   stats.flipped = stats.tris = 0; // bake() is synchronous: no other worker touches stats in between
-  bake(a, b, lod, DROP[path.basename(src)]);
+  bake(a, b, lod, DROP[path.basename(src)], err);
   if (stats.flipped) flippedBy.push(`${path.basename(src)} ${stats.flipped}/${stats.tris}`);
   await cli(["draco", q(b), q(out)]);
 };
 
-// 1) shell: baked per top node (walls, floor ...), floor texts turned, Draco
+// 1) shell: baked per top node (walls, floor ...), Draco
 const shellSrc = path.join(phase3, "factory_f1_f10_no_roof.glb");
 const shellOut = path.join(shellDir, "factory.glb");
 if (!fresh(shellSrc, shellOut)) await build(shellSrc, shellOut, false, "shell");
+// the rest of the site: near (2 cm) + far (10 cm = half a pixel in the overview)
+for (const f of ["site", "extras"].filter((x) => fs.existsSync(path.join(phase5, `${x}.glb`))))
+  for (const [tag, err] of [["", 0.02], ["-far", 0.1]]) {
+    const out = path.join(shellDir, `${f}${tag}.glb`);
+    if (!fresh(path.join(phase5, `${f}.glb`), out)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
+    console.log(`${f}${tag}: ${(fs.statSync(out).size / 1048576).toFixed(2)} MB, ${trisOf(out).toLocaleString()} tris`);
+  }
 
 // 2) far LODs
 const files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".glb"));
