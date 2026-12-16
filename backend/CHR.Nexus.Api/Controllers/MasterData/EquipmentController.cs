@@ -25,7 +25,7 @@ public sealed class EquipmentController : AppController
     private static string Changes(params (string Label, object Old, object New)[] f) =>
         string.Join(" | ", f.Where(x => !Equals(x.Old?.ToString() ?? "", x.New?.ToString() ?? "")).Select(x => $"{x.Label}: {x.Old ?? "-"} > {x.New ?? "-"}")) is { Length: > 0 } s ? s : "no change";
 
-    // zone pick list = Zone & Workstation Information (script 74) · null = not installed yet (type a zone like before)
+    // zone pick list = Model Line (script 74) · null = not installed yet (type a zone like before)
     private static object ZoneCodes() => DbSchema.HasZones ? new ZoneService().Zones().Where(z => z.Status == "ACTIVE").Select(z => new { z.Code, z.Name }).ToList() : null;
 
     // ---------------------------------------------------------------- MACHINE
@@ -80,7 +80,7 @@ public sealed class EquipmentController : AppController
         if (id != 0 && old == null) return Fail("ไม่พบเครื่องจักรนี้ (อาจถูกลบไปแล้ว)");
         var (r, err) = CleanMachine(req);
         if (err != null) return Fail(err);
-        if (r.Zone != old?.Zone && !ZoneService.ZoneExists(r.Zone)) return Fail($"ไม่พบ ZONE \"{r.Zone}\" ใน Zone & Workstation Information");
+        if (r.Zone != old?.Zone && !ZoneService.ZoneExists(r.Zone)) return Fail($"ไม่พบ ZONE \"{r.Zone}\" ใน Master Data › Model Line");
         if (_svc.MachineCodeExists(r.Code, id)) return Fail($"มี MACHINE CODE \"{r.Code}\" อยู่แล้ว");
         try
         {
@@ -154,7 +154,7 @@ public sealed class EquipmentController : AppController
         if (id != 0 && old == null) return Fail("ไม่พบแม่พิมพ์นี้ (อาจถูกลบไปแล้ว)");
         var (r, err) = CleanMold(req);
         if (err != null) return Fail(err);
-        if (r.Zone != old?.Zone && !ZoneService.ZoneExists(r.Zone)) return Fail($"ไม่พบ ZONE \"{r.Zone}\" ใน Zone & Workstation Information");
+        if (r.Zone != old?.Zone && !ZoneService.ZoneExists(r.Zone)) return Fail($"ไม่พบ ZONE \"{r.Zone}\" ใน Master Data › Model Line");
         if (_svc.MoldCodeExists(r.Code, id)) return Fail($"มี MOLD CODE \"{r.Code}\" อยู่แล้ว");
         try
         {

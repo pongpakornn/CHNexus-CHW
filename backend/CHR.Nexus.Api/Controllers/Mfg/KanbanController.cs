@@ -148,7 +148,7 @@ public sealed class KanbanController : AppController
         if (id != 0 && old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
         if (old?.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
         (r.OrderQty, r.Note) = (old?.OrderQty ?? r.PerBox, old?.Note);
-        if (r.Zone != old?.Zone && !ZoneService.ZoneExists(r.Zone)) return Fail($"ไม่พบ ZONE \"{r.Zone}\" ใน Master Data › Zone & Workstation Information");
+        if (r.Zone != old?.Zone && !ZoneService.ZoneExists(r.Zone)) return Fail($"ไม่พบ ZONE \"{r.Zone}\" ใน Master Data › Model Line");
         r.KanbanType = Up(q.KanbanType, 20) ?? old?.KanbanType ?? "PRODUCTION";
         if (DbSchema.HasKanbanType && r.KanbanType != old?.KanbanType && !KanbanService.TypeActive(r.KanbanType)) return Fail($"ไม่พบ KANBAN TYPE \"{r.KanbanType}\" (หรือปิดใช้งานอยู่) กรุณาเลือกใหม่");
         if (_svc.CodeExists(r.Code, id)) return Fail($"มีรหัสงาน \"{r.Code}\" อยู่แล้ว");
@@ -236,9 +236,9 @@ public sealed class KanbanController : AppController
         if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: กรุณาเลือก ZONE และสถานีงาน / เครื่องจักรให้ครบ");
         // a step is a production zone, STORE (point STORE-WIP / STORE-FG) or FINAL (point = a FINAL point), script 116
         bad = steps.FindIndex(s => ZoneService.IsStoreStep(s.Zone) && !ZoneService.StoreStepOk(s.Zone, s.Point));
-        if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: ไม่พบ {steps[bad].Zone} \"{steps[bad].Point}\" ใน Zone & Workstation Information (หรือปิดใช้งานอยู่)");
+        if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: ไม่พบ {steps[bad].Zone} \"{steps[bad].Point}\" ใน Master Data › Model Line (หรือปิดใช้งานอยู่)");
         bad = steps.FindIndex(s => !ZoneService.IsStoreStep(s.Zone) && !ZoneService.ZoneExists(s.Zone));
-        return bad >= 0 ? (steps, $"จุดที่ {bad + 1}: ไม่พบ ZONE \"{steps[bad].Zone}\" ใน Master Data › Zone & Workstation Information") : (steps, null);
+        return bad >= 0 ? (steps, $"จุดที่ {bad + 1}: ไม่พบ ZONE \"{steps[bad].Zone}\" ใน Master Data › Model Line") : (steps, null);
     }
 
     [HttpPut("kanbans/{id:int}/flow")]

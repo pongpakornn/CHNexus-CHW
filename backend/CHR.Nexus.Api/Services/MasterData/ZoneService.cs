@@ -5,7 +5,7 @@ using Nexus.Helpers;
 
 namespace Nexus.Services;
 
-// 🏭 MASTER DATA › ZONE & WORKSTATION INFORMATION (script 74)
+// 🏭 MASTER DATA › MODEL LINE (zones + workstations) (script 74)
 //   Production Zone -> Workstations (positions in the zone, optional machine, operators) · Line-side Store = end point of the zone
 public sealed class ZoneRow
 {
@@ -108,7 +108,7 @@ public sealed class ZoneService
         return c.ExecuteScalar<int>($"SELECT COUNT(1) FROM Master.{table} WHERE {col} = @code AND {idCol} <> @exceptId", new { code, exceptId }) > 0;
     }
 
-    /// <summary>zone code is in Zone & Workstation Information (any status)</summary>
+    /// <summary>zone code is in Master Data › Model Line (any status)</summary>
     public static bool ZoneExists(string code)
     {
         if (string.IsNullOrEmpty(code) || !DbSchema.HasZones) return true;
@@ -165,8 +165,11 @@ public sealed class ZoneService
             c.Execute(@"INSERT INTO Master.Workstations (ZoneID, StationCode, StationName, MachineCode, Operators, Status, " + (ss ? "StoreID, FinalID, " : "") + (nz ? "NextZoneID, " : "") + @"CreatedBy, UpdatedBy)
                         VALUES (@ZoneId, @Code, @Name, @Machine, @Operators, @Status, " + (ss ? "@StoreId, @FinalId, " : "") + (nz ? "@NextZoneId, " : "") + "@uid, @uid)", p);
         else   // code may change: nothing else keeps the workstation code as text (นนท์ 2026-11-30)
+        {
+            ZoneModelService.DetachStation(c, id, r.ZoneId, uid);   // moved to another zone: its Model Line rows stay behind without a group
             c.Execute(@"UPDATE Master.Workstations SET ZoneID = @ZoneId, StationCode = @Code, StationName = @Name, MachineCode = @Machine, Operators = @Operators, Status = @Status, " + (ss ? "StoreID = @StoreId, FinalID = @FinalId, " : "") + (nz ? "NextZoneID = @NextZoneId, " : "") + @"
                                UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StationID = @id", p);
+        }
     }
 
     public void SaveStore(int id, StoreRow r, string uid)
@@ -179,6 +182,24 @@ public sealed class ZoneService
                             : "INSERT INTO Master.LineSideStores (StoreCode, StoreName, Status, CreatedBy, UpdatedBy) VALUES (@Code, @Name, @Status, @uid, @uid)", p);
         else   // type is fixed after register (the chain depends on it)
             c.Execute("UPDATE Master.LineSideStores SET StoreName = @Name, Status = @Status, " + (chain ? "NextStoreID = @NextId, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StoreID = @id", p);
+    }
+
+    /// <summary>also drops its Model Line data (cascade) · same lock as a Model Line save</summary>
+    public void DeleteZone(int id)
+    {
+        using var c = Conn();
+        c.Open();
+        using var tx = c.BeginTransaction();
+        c.Execute((DbSchema.HasZoneModel ? ZoneModelService.LockSql : "") + "DELETE FROM Master.ProductionZones WHERE ZoneID = @id", new { id }, tx);
+        tx.Commit();
+    }
+
+    /// <summary>call inside a transaction: the group is cleared from the Model Line rows, then the station goes</summary>
+    public void DeleteStation(int id, string uid)
+    {
+        using var c = Conn();
+        ZoneModelService.DetachStation(c, id, 0, uid);
+        c.Execute("DELETE FROM Master.Workstations WHERE StationID = @id", new { id });
     }
 
     public void Delete(string table, string idCol, int id)
