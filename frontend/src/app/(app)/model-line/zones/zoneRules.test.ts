@@ -16,6 +16,9 @@ describe("zone view helpers", () => {
     expect(searchableZones(zs).map((z) => z.id)).toEqual(["db:5"]);
     expect(zoneRefById(zs, "db:5")).toEqual({ id: "db:5", name: "PRESS1", factory: "F2" });
     expect(zoneRefById(zs, "PRESS-1")).toBeUndefined();
+    const sub = [zone(5, { code: "PRESS1", areas: [box, { ...box, name: "" }, { ...box, name: "QC" }] })];
+    expect(searchableZones(sub).map((z) => [z.id, z.name])).toEqual([["db:5", "PRESS1"], ["db:5/sub/1", "PRESS1 › QC"]]);
+    expect(zoneRefById(sub, "db:5/sub/7")).toBeUndefined();
   });
   it("groups: machines / points by station, the rest together, REMOVE left out", () => {
     const z = zone(1, { stations: [st(1), st(2)], machines: [mc(id1, 1), mc(id2, null), mc("nope", 1), mc(id2, 2, "REMOVE")], points: [{ stationId: 2, name: "P", type: "IN", x: 0, z: 0 }] });

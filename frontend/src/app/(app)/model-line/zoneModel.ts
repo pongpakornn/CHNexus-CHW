@@ -1,10 +1,11 @@
 // 🏭 MODEL LINE master: zones, machines, points of use and flows on the 3D plant (API /master/zones/model, script 171)
 //   pure helpers only (tested in zoneModel.test.ts) · coordinates = plant metres, same axes as catalog.ts
 import { MACHINES, type Machine } from "./catalog";
+import { areaShape, inShape, type Shape, shapeSize } from "./shape";
 
 export type XZ = { x: number; z: number };
 export type Box = { x0: number; x1: number; z0: number; z1: number };
-export type Area = Box & { stationId: number | null; name?: string | null }; // name = SUB ZONE: a named part of the zone, never owns machines
+export type Area = Box & { stationId: number | null; name?: string | null; shape?: Shape | null }; // name = SUB ZONE: a named part of the zone, never owns machines · shape = slanted / curved / turned area (x0..z1 = the rectangle around it)
 export type Source = "AREA" | "ADD" | "REMOVE";
 export type ZoneMachine = { modelId: string; machineCode: string | null; stationId: number | null; source: Source };
 export const POINT_TYPES = ["WORK", "IN", "OUT", "STORE", "QC", "FINAL", "OTHER"] as const;
@@ -21,7 +22,7 @@ export type ModelZone = {
 };
 export type ZoneModelRes = { ready: boolean; canEdit: boolean; canAdd?: boolean; canDelete?: boolean; zones: ModelZone[] };
 /** what setZones / setFlows / setMarks of the engine take */
-export type EngineZone = { id: string; name: string; color: string; boxes: Box[]; subs?: { name: string; box: Box }[]; machineIds: string[]; always?: boolean }; // always = frame and sub zones stay (zone being edited), else only under the pointer
+export type EngineZone = { id: string; name: string; color: string; boxes: Box[]; shapes?: Shape[]; keys?: string[]; subs?: { name: string; box: Box; shape?: Shape; key?: string }[]; machineIds: string[]; always?: boolean }; // always = frame and sub zones stay (zone being edited), else only under the pointer · shapes / keys go with boxes, key = `a${index in zone.areas}`
 export type EngineFlow = { points: XZ[]; style: LineStyle; color: string };
 export type EnginePoint = XZ & { name: string; type: PointType; color: string };
 
@@ -47,12 +48,15 @@ export const EQUIPMENT = "EQUIPMENT"; // racks, fences ... of the layout: stand 
 export const inBox = (p: XZ, b: Box) => p.x >= b.x0 && p.x <= b.x1 && p.z >= b.z0 && p.z <= b.z1;
 /** a sub zone also while its name is still empty (being typed): only null / undefined = an area of the zone */
 export const isSub = (a: { name?: string | null }) => a.name != null;
-const inAreas = (p: XZ, areas: (Box & { name?: string | null })[]) => areas.some((a) => !isSub(a) && inBox(p, a));
-export const machinesIn = (areas: (Box & { name?: string | null })[]) => [...PLACES].filter(([, p]) => p.m.cat !== EQUIPMENT && inAreas(p, areas)).map(([id]) => id);
-/** group of a spot = the smallest box over it */
+type Spot = Box & { name?: string | null; shape?: Shape | null };
+/** inside an area: the rectangle first (cheap, and the whole answer without a shape) */
+export const inArea = (p: XZ, a: Box & { shape?: Shape | null }) => inBox(p, a) && (!a.shape || inShape(p, a.shape));
+const inAreas = (p: XZ, areas: Spot[]) => areas.some((a) => !isSub(a) && inArea(p, a));
+export const machinesIn = (areas: Spot[]) => [...PLACES].filter(([, p]) => p.m.cat !== EQUIPMENT && inAreas(p, areas)).map(([id]) => id);
+/** group of a spot = the smallest area over it */
 function stationAt(p: XZ, areas: Area[]): number | null {
   let best: Area | undefined;
-  for (const a of areas) if (!isSub(a) && inBox(p, a) && (!best || (a.x1 - a.x0) * (a.z1 - a.z0) < (best.x1 - best.x0) * (best.z1 - best.z0))) best = a;
+  for (const a of areas) if (!isSub(a) && inArea(p, a) && (!best || shapeSize(areaShape(a)) < shapeSize(areaShape(best)))) best = a;
   return best?.stationId ?? null;
 }
 
@@ -229,9 +233,15 @@ export function flowParts(path: XZ[], style: LineStyle, w: number): { bars: Piec
 
 /** engine id of a zone (never the id of a factory) */
 export const zoneKey = (z: Pick<ModelZone, "zoneId">) => `db:${z.zoneId}`;
+/** engine id of its sub zone k (index in EngineZone.subs) */
+export const subKey = (zoneId: string, k: number) => `${zoneId}/sub/${k}`;
 const boxOf = ({ x0, x1, z0, z1 }: Area): Box => ({ x0, x1, z0, z1 });
 /** areas of a zone as the engine takes them */
-export const engineBoxes = (areas: Area[]) => ({ boxes: areas.filter((a) => !isSub(a)).map(boxOf), subs: areas.filter(isSub).map((a) => ({ name: a.name!, box: boxOf(a) })) });
+export const engineBoxes = (areas: Area[]) => {
+  const all = areas.map((a, i) => ({ name: a.name, box: boxOf(a), shape: areaShape(a), key: `a${i}` }));
+  const own = all.filter((a) => !isSub(a));
+  return { boxes: own.map((a) => a.box), shapes: own.map((a) => a.shape), keys: own.map((a) => a.key), subs: all.filter(isSub).map((a) => ({ ...a, name: a.name! })) };
+};
 export const zoneColor = (z: Pick<ModelZone, "color">) => z.color ?? "#2563eb"; // the API gives every zone its colour
 /** zones that have something on the model */
 export function toEngineZones(zones: ModelZone[]): EngineZone[] {
@@ -240,16 +250,24 @@ export function toEngineZones(zones: ModelZone[]): EngineZone[] {
     .map((z) => ({ id: zoneKey(z), name: z.code, color: zoneColor(z), ...engineBoxes(z.areas), machineIds: z.machines.filter((m) => m.source !== "REMOVE" && PLACES.has(m.modelId)).map((m) => m.modelId) }))
     .filter((z) => z.boxes.length + z.subs.length + z.machineIds.length > 0);
 }
-/** zone under a floor spot = the smallest box over it · sub = index in subs, -1 = the zone itself */
-export function zoneUnder(p: XZ, zones: EngineZone[]): { id: string; sub: number } | null {
-  let best: { id: string; sub: number } | null = null;
+/** every area of a zone, its own first and then the sub zones (k = same index as the hover slots and frames of the engine) */
+export const zoneParts = (z: Pick<EngineZone, "boxes" | "shapes" | "keys" | "subs">): { box: Box; shape: Shape; key?: string }[] => [
+  ...z.boxes.map((box, i) => ({ box, shape: z.shapes?.[i] ?? areaShape(box), key: z.keys?.[i] })),
+  ...(z.subs ?? []).map((s) => ({ box: s.box, shape: s.shape ?? areaShape(s.box), key: s.key })),
+];
+/** zone under a floor spot = the smallest area over it · sub = index in subs, -1 = the zone itself · show = which kinds count */
+export function zoneUnder(p: XZ, zones: EngineZone[], show = { zones: true, subs: true }): { id: string; sub: number; key?: string } | null {
+  let best: { id: string; sub: number; key?: string } | null = null;
   let size = Infinity;
   for (const z of zones)
-    [...z.boxes, ...(z.subs ?? []).map((s) => s.box)].forEach((b, k) => {
-      const a = (b.x1 - b.x0) * (b.z1 - b.z0);
-      if (!inBox(p, b) || a > size) return;
-      size = a;
-      best = { id: z.id, sub: Math.max(-1, k - z.boxes.length) };
+    zoneParts(z).forEach((a, k) => {
+      const sub = Math.max(-1, k - z.boxes.length);
+      if (!z.always && !(sub < 0 ? show.zones : show.subs)) return;
+      if (!inArea(p, { ...a.box, shape: a.shape })) return;
+      const n = shapeSize(a.shape);
+      if (n > size) return;
+      size = n;
+      best = { id: z.id, sub, key: a.key };
     });
   return best;
 }

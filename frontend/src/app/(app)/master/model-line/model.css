@@ -192,6 +192,79 @@
 .mlm-zone.is-off > * {
   opacity: 0.55;
 }
+.mlm-zone.is-tool {
+  cursor: grab;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.mlm-zone.is-held {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, #fff);
+}
+.mlm-thumb {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--surface-2);
+}
+.mlm-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* tool in the hand: follows the pointer, fades over the plant where the model itself is shown */
+.mlm-drag {
+  position: fixed;
+  z-index: 1000;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.mlm-drag > div {
+  display: grid;
+  width: 132px;
+  justify-items: center;
+  gap: 4px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  padding: 8px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #1a1c1e;
+  background: #fff;
+  box-shadow: 0 14px 30px -14px rgb(20 20 40 / 0.6);
+  translate: -50% calc(-100% - 12px);
+  transition: opacity 0.2s var(--ease-drop);
+}
+.mlm-drag .mlm-thumb {
+  width: 88px;
+  height: 88px;
+}
+.mlm-drag em {
+  display: none;
+  font-style: normal;
+  color: var(--danger);
+}
+.mlm-drag[data-over="plant"] > div {
+  opacity: 0;
+}
+.mlm-drag[data-over="full"] > div {
+  border-color: var(--danger);
+}
+.mlm-drag[data-over="full"] em {
+  display: block;
+}
+/* phone: the sheet steps aside while a tool is carried to the plant */
+.mlm-panel.is-sheet.is-open:has([data-dragging]) {
+  transform: translateY(102%);
+}
 
 .mlm-icon {
   display: grid;
@@ -269,6 +342,7 @@
 }
 .mlm-card.is-open {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, #fff);
 }
 .mlm-m {
   border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
@@ -385,6 +459,61 @@
   color: #1a1c1e;
   background: #fff;
 }
+.mlm-tool.is-area,
+.mlm-tool.is-layout {
+  max-width: 860px;
+}
+.mlm-tool.is-area button {
+  display: inline-flex;
+  min-width: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+}
+.mlm-tools,
+.mlm-modes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mlm-modes {
+  flex: none;
+  gap: 2px;
+  border-radius: 11px;
+  background: rgb(255 255 255 / 0.1);
+}
+.mlm-tool .mlm-modes button {
+  background: transparent;
+  transition: background-color 0.3s var(--ease-drop);
+}
+.mlm-tool .mlm-modes button[aria-pressed="true"] {
+  background: var(--accent);
+}
+.mlm-tool button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+/* phone / tablet: name + DONE, the tools on their own line (it scrolls when they do not fit) */
+.mlm-tool.is-compact {
+  flex-wrap: wrap;
+}
+.mlm-tool.is-compact .mlm-tools {
+  order: 1;
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mlm-tool.is-compact .mlm-tools > button {
+  flex: 1 0 auto;
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .mlm-tool button,
+  .mlm-tool.is-area button {
+    min-width: 44px;
+    height: 44px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .mlm-panel,
   .mlm-body,
@@ -394,7 +523,8 @@
     animation: none;
   }
   .mlm-panel.is-sheet,
-  .mlm-seg > span {
+  .mlm-seg > span,
+  .mlm-tool .mlm-modes button {
     transition: none;
   }
 }

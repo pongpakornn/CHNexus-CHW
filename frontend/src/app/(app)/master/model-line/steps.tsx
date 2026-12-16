@@ -8,19 +8,21 @@ import { useToast } from "@/components/notifications/Toasts";
 import { BAYS, MACHINES } from "../../model-line/catalog";
 import { CAT_COLOR, type PickHit } from "../../model-line/engine";
 import { I_PLAY, I_X, Icon } from "../../model-line/hud";
+import { areaShape, shapeAngle, shapeCentre, turnShape, type Shape } from "../../model-line/shape";
 import { editPoint, isSub, EQUIPMENT, FLOW_COLORS, LIMIT, PLACES, POINT_COLOR, POINT_TYPES, setGroup, type Area, type Box, type Draft, type Flow, type ModelZone, type Owners, type PointType, type UsePoint, type ZoneMachine } from "../../model-line/zoneModel";
-import { holderOf, MIN_SIDE, ownAreas, subAreas, subProblem } from "./subZones";
+import { areaName, fitShape, holderOf, MIN_SIDE, NO_SHAPE, ownAreas, sizeText, subAreas, subProblem } from "./subZones";
 
 // the four steps of a zone on the model · everything the model can do by tapping can be done from these lists too
 export type Tool = { k: "draw"; sub?: boolean } | { k: "pin"; i: number | null } | { k: "flow" }; // pin i = the point being moved, null = a new one
 export const STEPS = ["AREA", "MACHINES", "POINTS", "FLOW"] as const;
 export type Step = (typeof STEPS)[number];
-export type OpenSub = { i: number; focus?: boolean } | null; // index in draft.areas · focus = just drawn: type its name
+export type Sel = { i: number; focus?: boolean } | null; // selected area: index in draft.areas · focus = type its name now
 type StepProps = {
   zone: ModelZone; draft: Draft; rows: ZoneMachine[]; other: string[]; owners: Owners;
   up: (fn: (d: Draft) => Draft) => void; canEdit: boolean; group: number | null;
   tool: Tool | null; setTool: (t: Tool | null) => void;
-  addArea: (b: Box) => void; addSub: (b: Box) => void; canSub: boolean; openSub: OpenSub; setOpenSub: (v: OpenSub) => void; locate: (b: Box) => void;
+  addArea: (b: Box) => void; addSub: (b: Box) => void; canSub: boolean; canShape: boolean; sel: Sel; setSel: (v: Sel) => void; locate: (b: Box) => void;
+  setArea: (i: number, p: Partial<Area>, tag?: string) => void; putShape: (i: number, s: Shape) => void; removeArea: (i: number) => void; // tag = typing goes on: one UNDO step
   addPoint: (p: { x: number; z: number }) => void; tapMachine: (id: string) => void; zoomTo: (id: string) => void; focused: string | null;
   openPin: number | null; setOpenPin: (i: number | null) => void;
   flowNo: number; pickFlow: (i: number) => void; addFlowPoint: (p: PickHit) => void; undoLast: () => void; clearUndo: () => void; square: boolean; setSquare: (v: boolean) => void; replay: () => void;
@@ -57,62 +59,103 @@ const DelBtn = ({ label, onClick }: { label: string; onClick: () => void }) => (
   </button>
 );
 
-/** edges of a box · within = the area it has to stay in */
-function BoxNums({ b, within, ro, onChange }: { b: Box; within?: Box; ro: boolean; onChange: (p: Partial<Box>) => void }) {
+/** edges of an area (a shape is stretched to them) and its direction · within = the area it has to stay in */
+function BoxNums({ a, within, ro, canShape, onShape }: { a: Area; within?: Box; ro: boolean; canShape: boolean; onShape: (s: Shape) => void }) {
   const r1 = (v: number) => Math.round(v * 100) / 100;
+  const s = areaShape(a);
+  const edge = (p: Partial<Box>) => onShape(fitShape(s, { x0: a.x0, x1: a.x1, z0: a.z0, z1: a.z1, ...p }));
   return (
     <div className="mt-2 grid grid-cols-4 gap-1.5">
-      <Num label="X0" value={b.x0} lo={within?.x0 ?? -200} hi={r1(b.x1 - MIN_SIDE)} ro={ro} onCommit={(v) => onChange({ x0: v })} />
-      <Num label="X1" value={b.x1} lo={r1(b.x0 + MIN_SIDE)} hi={within?.x1 ?? 500} ro={ro} onCommit={(v) => onChange({ x1: v })} />
-      <Num label="Z0" value={b.z0} lo={within?.z0 ?? -200} hi={r1(b.z1 - MIN_SIDE)} ro={ro} onCommit={(v) => onChange({ z0: v })} />
-      <Num label="Z1" value={b.z1} lo={r1(b.z0 + MIN_SIDE)} hi={within?.z1 ?? 500} ro={ro} onCommit={(v) => onChange({ z1: v })} />
+      <Num label="X0" value={a.x0} lo={within?.x0 ?? -200} hi={r1(a.x1 - MIN_SIDE)} ro={ro} onCommit={(v) => edge({ x0: v })} />
+      <Num label="X1" value={a.x1} lo={r1(a.x0 + MIN_SIDE)} hi={within?.x1 ?? 500} ro={ro} onCommit={(v) => edge({ x1: v })} />
+      <Num label="Z0" value={a.z0} lo={within?.z0 ?? -200} hi={r1(a.z1 - MIN_SIDE)} ro={ro} onCommit={(v) => edge({ z0: v })} />
+      <Num label="Z1" value={a.z1} lo={r1(a.z0 + MIN_SIDE)} hi={within?.z1 ?? 500} ro={ro} onCommit={(v) => edge({ z1: v })} />
+      <Num label="ANGLE °" value={shapeAngle(s)} lo={-180} hi={180} ro={ro || !canShape} onCommit={(v) => onShape(turnShape(s, v - shapeAngle(s)))} />
+      {!ro && <p className="col-span-3 self-end pb-1 text-[10.5px] font-semibold text-ink-soft">{canShape ? "ลากบนโมเดลเพื่อย้าย / ปรับ · ลูกศร = 10 ซม. (Shift = 1 ม.)" : NO_SHAPE}</p>}
     </div>
   );
 }
-const sizeOf = (a: Box) => `${(a.x1 - a.x0).toFixed(1)} × ${(a.z1 - a.z0).toFixed(1)} ม.`;
 
 /* ---------- AREA ---------- */
-function SubRow({ a, i, areas, canEdit, open, focus, set, onOpen, onLocate, onDelete }: { a: Area; i: number; areas: Area[]; canEdit: boolean; open: boolean; focus: boolean; set: (i: number, p: Partial<Area>) => void; onOpen: () => void; onLocate: () => void; onDelete: () => void }) {
+/** the row just selected comes into view · only the list scrolls, never the page around it */
+function useShown(open: boolean) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = open && row.current?.closest("[role=tabpanel]");
+    if (!box || !row.current) return;
+    const [r, b] = [row.current.getBoundingClientRect(), box.getBoundingClientRect()];
+    if (r.top >= b.top && r.bottom <= b.bottom) return;
+    box.scrollBy({ top: r.top - b.top - Math.max(8, (b.height - r.height) / 2), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [open]);
+  return row;
+}
+type RowProps = { a: Area; i: number; areas: Area[]; canEdit: boolean; canShape: boolean; open: boolean; setArea: StepProps["setArea"]; putShape: StepProps["putShape"]; onOpen: () => void; onDelete: () => void };
+
+function OwnRow({ a, i, areas, canEdit, canShape, open, setArea, putShape, onOpen, onDelete, zone }: RowProps & { zone: ModelZone }) {
+  const row = useShown(open);
+  const name = areaName(areas, i);
+  return (
+    <div ref={row} className={cx("mlm-card", open && "is-open")}>
+      <div className="flex items-center gap-2">
+        <button type="button" className="flex min-h-9 min-w-0 flex-1 items-center justify-between gap-2 text-left text-xs" aria-pressed={open} title="เลือกพื้นที่นี้เพื่อปรับบนโมเดล" onClick={onOpen}>
+          <b className="truncate font-extrabold">
+            {name} <span className="font-semibold text-ink-soft">· {sizeText(areaShape(a))}</span>
+          </b>
+          {canEdit && <span className="shrink-0 text-[11px] font-extrabold text-accent">{open ? "DONE" : "EDIT"}</span>}
+        </button>
+        {canEdit && <DelBtn label={`ลบ ${name}`} onClick={onDelete} />}
+      </div>
+      <BoxNums a={a} ro={!canEdit} canShape={canShape} onShape={(s) => putShape(i, s)} />
+      <div className="mt-2">
+        <Label>GROUP</Label>
+        {canEdit ? <Select value={String(a.stationId ?? "")} onChange={(v) => setArea(i, { stationId: toId(v) })} ariaLabel={`GROUP ของ ${name}`} options={groupOpts(zone)} /> : <b className="text-xs">{groupCode(zone, a.stationId) ?? "ทั้ง ZONE"}</b>}
+      </div>
+    </div>
+  );
+}
+
+function SubRow({ a, i, areas, canEdit, canShape, open, focus, setArea, putShape, onOpen, onLocate, onDelete }: RowProps & { focus: boolean; onLocate: () => void }) {
+  const row = useShown(open);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!focus) return;
     input.current?.focus({ preventScroll: true });
     input.current?.select();
-    input.current?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [focus]);
   const bad = canEdit ? subProblem(a, areas) : null;
   return (
-    <div className={cx("mlm-card", open && "is-open")}>
+    <div ref={row} className={cx("mlm-card", open && "is-open")}>
       <div className="flex items-center gap-1">
-        <input ref={input} className="field min-w-0 flex-1 !text-xs !font-extrabold" aria-label={`ชื่อ SUB ZONE ${a.name}`} aria-invalid={!!bad} maxLength={100} readOnly={!canEdit} value={a.name ?? ""} onChange={(e) => set(i, { name: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+        <input ref={input} className="field min-w-0 flex-1 !text-xs !font-extrabold" aria-label={`ชื่อ SUB ZONE ${a.name}`} aria-invalid={!!bad} maxLength={100} readOnly={!canEdit} value={a.name ?? ""} onChange={(e) => setArea(i, { name: e.target.value }, `name${i}`)} onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && e.currentTarget.blur()} />
         <button type="button" className="mlm-icon" aria-label={`ซูมไปที่ ${a.name}`} title="ซูมไปที่ SUB ZONE" onClick={onLocate}>
           <Icon d="M12 3v4M12 17v4M3 12h4M17 12h4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10" />
         </button>
         {canEdit && <DelBtn label={`ลบ SUB ZONE ${a.name}`} onClick={onDelete} />}
       </div>
-      <button type="button" className="mt-1 flex min-h-8 w-full items-center justify-between text-left text-[11px] font-semibold text-ink-soft" aria-expanded={open} onClick={onOpen}>
-        {sizeOf(a)} <span className="font-extrabold text-accent">{open ? "CLOSE" : canEdit ? "MOVE / SIZE" : "POSITION"}</span>
+      <button type="button" className="mt-1 flex min-h-9 w-full items-center justify-between text-left text-[11px] font-semibold text-ink-soft" aria-expanded={open} onClick={onOpen}>
+        {sizeText(areaShape(a))} <span className="font-extrabold text-accent">{open ? "DONE" : canEdit ? "EDIT" : "POSITION"}</span>
       </button>
       {bad && <p role="alert" className="text-[11px] font-bold text-danger">{bad}</p>}
       {open && (
         <div className="mlm-step">
-          <BoxNums b={a} within={holderOf(a, areas)} ro={!canEdit} onChange={(p) => set(i, p)} />
+          <BoxNums a={a} within={holderOf(a, areas)} ro={!canEdit} canShape={canShape} onShape={(s) => putShape(i, s)} />
         </div>
       )}
     </div>
   );
 }
 
-function AreaStep({ zone, draft, up, canEdit, group, tool, setTool, addArea, addSub, canSub, openSub, setOpenSub, locate }: StepProps) {
-  const set = (i: number, p: Partial<Area>) => up((d) => ({ ...d, areas: d.areas.map((a, k) => (k === i ? { ...a, ...p } : a)) }));
+function AreaStep({ zone, draft, canEdit, group, tool, setTool, addArea, addSub, canSub, canShape, sel, setSel, setArea, putShape, removeArea, locate }: StepProps) {
   const own = ownAreas(draft.areas);
   const last = own.at(-1);
   const subs = subAreas(draft.areas).length;
   const drawing = tool?.k === "draw" && !tool.sub;
   const drawingSub = tool?.k === "draw" && !!tool.sub;
-  const remove = (i: number) => {
-    setOpenSub(null); // the indexes behind it move
-    up((d) => ({ ...d, areas: d.areas.filter((_, k) => k !== i) }));
+  const rowOf = (a: Area, i: number): RowProps => ({ a, i, areas: draft.areas, canEdit, canShape, open: sel?.i === i, setArea, putShape, onOpen: () => setSel(sel?.i === i ? null : { i }), onDelete: () => removeArea(i) });
+  // typed by hand: starts in the corner of the area, or small in the middle when that area is slanted / curved
+  const typedSub = () => {
+    const c = shapeCentre(areaShape(own[0]));
+    addSub(own[0].shape ? { x0: c.x - 1, x1: c.x + 1, z0: c.z - 1, z1: c.z + 1 } : { x0: own[0].x0, x1: own[0].x0 + 5, z0: own[0].z0, z1: own[0].z0 + 5 });
   };
   return (
     <div className="grid gap-2">
@@ -132,19 +175,7 @@ function AreaStep({ zone, draft, up, canEdit, group, tool, setTool, addArea, add
       {own.length === 0 && <p className="mlm-empty">ยังไม่มีพื้นที่{canEdit && " · กด DRAW AREA แล้วลากกรอบบนพื้นโรงงาน"}</p>}
       {draft.areas.map((a, i) =>
         isSub(a) || (group !== null && a.stationId !== group) ? null : (
-          <div key={i} className="mlm-card">
-            <div className="flex items-center gap-2">
-              <b className="min-w-0 flex-1 truncate text-xs font-extrabold">
-                BOX {own.indexOf(a) + 1} <span className="font-semibold text-ink-soft">· {sizeOf(a)}</span>
-              </b>
-              {canEdit && <DelBtn label={`ลบ BOX ${own.indexOf(a) + 1}`} onClick={() => remove(i)} />}
-            </div>
-            <BoxNums b={a} ro={!canEdit} onChange={(p) => set(i, p)} />
-            <div className="mt-2">
-              <Label>GROUP</Label>
-              {canEdit ? <Select value={String(a.stationId ?? "")} onChange={(v) => set(i, { stationId: toId(v) })} ariaLabel={`GROUP ของ BOX ${own.indexOf(a) + 1}`} options={groupOpts(zone)} /> : <b className="text-xs">{groupCode(zone, a.stationId) ?? "ทั้ง ZONE"}</b>}
-            </div>
-          </div>
+          <OwnRow key={i} {...rowOf(a, i)} zone={zone} />
         ),
       )}
       <section aria-label="SUB ZONES" className="grid gap-2 border-t border-line/60">
@@ -156,7 +187,7 @@ function AreaStep({ zone, draft, up, canEdit, group, tool, setTool, addArea, add
             <button type="button" className={cx("btn", drawingSub ? "bg-[#2563eb]" : "bg-accent")} aria-pressed={drawingSub} disabled={!canSub || !own.length} onClick={() => setTool(drawingSub ? null : { k: "draw", sub: true })}>
               {drawingSub ? "กำลังวาด · กดเพื่อหยุด" : "＋ DRAW SUB ZONE"}
             </button>
-            <button type="button" className="btn-ghost !px-2 !text-xs" disabled={!canSub || !own.length} title="เพิ่มกรอบ 5 × 5 เมตรที่มุมพื้นที่ แล้วพิมพ์ตำแหน่งเอง" onClick={() => addSub({ x0: own[0].x0, x1: own[0].x0 + 5, z0: own[0].z0, z1: own[0].z0 + 5 })}>
+            <button type="button" className="btn-ghost !px-2 !text-xs" disabled={!canSub || !own.length} title="เพิ่มกรอบเล็กในพื้นที่ แล้วพิมพ์ตำแหน่งเอง" onClick={typedSub}>
               ＋ พิมพ์ตัวเลข
             </button>
           </div>
@@ -170,7 +201,7 @@ function AreaStep({ zone, draft, up, canEdit, group, tool, setTool, addArea, add
         )}
         {draft.areas.map((a, i) =>
           !isSub(a) ? null : (
-            <SubRow key={i} a={a} i={i} areas={draft.areas} canEdit={canEdit} open={openSub?.i === i} focus={openSub?.i === i && !!openSub.focus} set={set} onOpen={() => setOpenSub(openSub?.i === i ? null : { i })} onLocate={() => locate(a)} onDelete={() => remove(i)} />
+            <SubRow key={i} {...rowOf(a, i)} focus={sel?.i === i && !!sel.focus} onLocate={() => locate(a)} />
           ),
         )}
       </section>

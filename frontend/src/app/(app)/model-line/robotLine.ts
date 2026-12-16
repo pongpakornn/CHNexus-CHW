@@ -1,0 +1,625 @@
+// ROBOT LINES (pure, test: robotLine.test.ts): which robot takes from which press and gives to which, and where every arm, part and slide is at time t.
+//   Read from the CURRENT machine list: a robot stands in front of a row of presses, takes from the one on its -Z side and gives to the one on its +Z side
+//   (office = +Z; a row along X runs to +X). First robot of a line: raw stack · last one: pallet. A press at the end without its own robot is served by its neighbour.
+//   Everything comes from the clock, nothing is added up per frame: a dropped frame or a hidden tab can not lose a part.
+import type { Machine } from "./catalog";
+import type { PressDie } from "./pressRig";
+import { reachOf, wristAt, type Pose, type Reach, type Rig } from "./robotRig";
+
+export type Mach = Pick<Machine, "id" | "file" | "cat" | "x" | "z" | "rotY" | "sx" | "sy" | "sz" | "b">;
+/** lineExit.json: the last robot lays the part on a slide that goes through a window in the fence, it runs down to a press that has no robot (world, y = surface under the part) */
+export type Exit = { robot: string; press: string; slide: { from: number[]; to: number[]; w: number } };
+export type PlayData = { press: Record<string, PressDie>; rig: Record<string, Rig>; exit?: Exit | null }; // playData.json, by file
+
+/** raw stack (one pile, goes down) or pallet (4 piles, fills up) · x, y, z = middle of its top board */
+export type Pile = { kind: "raw" | "pallet"; x: number; y: number; z: number; rot: number; size: number; r: number; d: number; cap: number; pitch: number; at: number; mach: number };
+export type PressPlan = {
+  i: number; // index in the machine list
+  x: number; z: number; y: number; // die, world
+  open: number; hit: number; // slide offset waiting open / at the bottom (world m, + = up)
+  r0: number; d0: number; r1: number; d1: number; // part before / after the stroke
+  tin: number; tout: number; // phase the part comes in / is taken out
+  front: number[]; // [x, z] world: in front of the opening, an arm out there is outside the press
+};
+type Hand = { from: number; to: number; r: number; d: number };
+type Visit = { at: number; pile: number; s: number }; // pile = index in line.piles, -1 = press
+export type RobotPlan = {
+  i: number;
+  kind: "arm" | "tube" | "beam";
+  reach: Reach; // robot space
+  path: Float32Array; // yaw, r, y, skew per step (robot space)
+  step: number; len: number;
+  kt: number[]; ks: number[]; km: number[]; // phase -> place on the path: knots and slopes
+  hands: Hand[];
+  visits: Visit[];
+  speed: number; // fastest, m per period
+};
+/** the slide to the last press (index in presses) and its pallet (index in piles) · at = phase the robot lets go */
+export type ExitPlan = { way: number[]; at: number; press: number; pile: number; r: number; d: number };
+export type Line = { key: string; period: number; robots: RobotPlan[]; presses: PressPlan[]; piles: Pile[]; exit: ExitPlan | null };
+
+const OVER = 99; // leg target: the slide behind the window
+const NEAR = 1, FAR = 3.8, SIDE = 4; // robot in front of the press (m), press along the row (m)
+const STEP = 0.02;
+export const STROKE = [0.83, 0.985]; // all presses of a line stroke in here, every arm is outside
+const WORK = 0.82; // the arms are inside the presses only before this
+const PICK = 0.1, PLACE = 0.57, PLACE_LATE = 0.71; // phase all robots of a line take / lay down
+const QUICK = 0.05; // phase an arm may need to leave the first press or to go into the second one
+const DWELL = 0.025;
+const LIFT = 0.09; // part over the die on its way in and out
+const RUN = 0.2, HOP = 0.06; // phase the part needs down the slide / from that press to its pallet
+const ROOM = 0.3; // die -> slide: part + lift + cup + rod
+const SPEED = { arm: 4.2, beam: 4, tube: 5 }; // fastest the tool may move (m/s); the long tube of a BXP swings further
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const frac = (v: number) => v - Math.floor(v);
+const smooth = (v: number) => v * v * (3 - 2 * v);
+const wrap = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
+const toWorld = (m: Mach, lx: number, lz: number): [number, number] => {
+  const c = Math.cos(m.rotY), s = Math.sin(m.rotY), x = lx * m.sx, z = lz * m.sz;
+  return [m.x + c * x + s * z, m.z - s * x + c * z];
+};
+
+type Bot = { i: number; a: number; b: number; da: number; db: number };
+/** robot and press of the slide in this machine list, or null when one of them is gone or was moved away from it */
+function exitOf(M: readonly Mach[], data: PlayData) {
+  const e = data.exit;
+  if (!e) return null;
+  const robot = M.findIndex((m) => m.id === e.robot && data.rig[m.file]), press = M.findIndex((m) => m.id === e.press && data.press[m.file]);
+  if (robot < 0 || press < 0) return null;
+  const far = (m: Mach, p: number[]) => Math.hypot(m.x - p[0], m.z - p[2]);
+  return far(M[robot], e.slide.from) < 3.5 && far(M[press], e.slide.to) < 2.6 ? { ...e, robot, press } : null;
+}
+/** robot -> press on its -Z side (a) and +Z side (b), -1 = none */
+function pairs(M: readonly Mach[], data: PlayData, skip: number): Bot[] {
+  const press = M.flatMap((m, i) => (i !== skip && m.cat === "PRESS" && data.press[m.file] ? [i] : []));
+  const bots: Bot[] = [];
+  M.forEach((m, i) => {
+    if (m.cat !== "ROBOT" || !data.rig[m.file]) return;
+    let row = NaN, best = 9;
+    const seen: { p: number; lz: number; d: number; rot: number }[] = [];
+    for (const p of press) {
+      const q = M[p];
+      const dx = m.x - q.x, dz = m.z - q.z;
+      if (Math.abs(dx) > 7 || Math.abs(dz) > 7) continue;
+      const c = Math.cos(q.rotY), s = Math.sin(q.rotY);
+      const lz = s * dx + c * dz;
+      const d = dirOf(q)[0] * -dx + dirOf(q)[1] * -dz;
+      if (lz < NEAR || lz > FAR || Math.abs(d) > SIDE) continue;
+      if (!open(m, q, data.press[q.file])) continue;
+      seen.push({ p, lz, d, rot: q.rotY });
+      if (Math.hypot(lz, d) < best) {
+        best = Math.hypot(lz, d);
+        row = q.rotY;
+      }
+    }
+    const bot: Bot = { i, a: -1, b: -1, da: 9, db: 9 };
+    for (const s of seen) {
+      if (Math.abs(wrap(s.rot - row)) > 0.2) continue;
+      if (s.d >= -0.25) {
+        if (s.d < bot.db) Object.assign(bot, { b: s.p, db: s.d });
+      } else if (-s.d < bot.da) Object.assign(bot, { a: s.p, da: -s.d });
+    }
+    if (bot.a >= 0 || bot.b >= 0) bots.push(bot);
+  });
+  // one robot per side of a press: the nearest
+  for (const x of bots)
+    for (const y of bots) {
+      if (x === y) continue;
+      if (x.b >= 0 && x.b === y.b) (x.db <= y.db ? y : x).b = -1;
+      if (x.a >= 0 && x.a === y.a) (x.da <= y.da ? y : x).a = -1;
+    }
+  return bots.filter((b) => b.a >= 0 || b.b >= 0);
+}
+/** how far the straight line robot -> die is free (robot to the first thing on the press), and the length of the line */
+function sight(m: Mach, q: Mach, die: PressDie): [number, number] {
+  const c = Math.cos(q.rotY), s = Math.sin(q.rotY), dx = m.x - q.x, dz = m.z - q.z;
+  const lx = (c * dx - s * dz) / q.sx, lz = (s * dx + c * dz) / q.sz;
+  const len = Math.hypot(lx - die.x, lz - die.z);
+  for (let k = 0; k < len; k += 0.05) {
+    const x = lx + ((die.x - lx) * k) / len, z = lz + ((die.z - lz) * k) / len;
+    if (z < (die.sky[Math.floor((x + 2.2) / 0.2)] ?? -9)) return [k, len];
+  }
+  return [len, len];
+}
+/** metres of the line (x0, z0) -> (x1, z1) that run through what stands on the press (world) */
+function blocked(q: Mach, die: PressDie, x0: number, z0: number, x1: number, z1: number) {
+  const c = Math.cos(q.rotY), s = Math.sin(q.rotY), len = Math.hypot(x1 - x0, z1 - z0);
+  let n = 0;
+  for (let k = 0.1; k <= len; k += 0.03) {
+    const dx = x0 + ((x1 - x0) * k) / len - q.x, dz = z0 + ((z1 - z0) * k) / len - q.z;
+    if ((s * dx + c * dz) / q.sz < (die.sky[Math.floor(((c * dx - s * dz) / q.sx + 2.2) / 0.2)] ?? -9)) n += 0.03;
+  }
+  return n;
+}
+/** the way to the die goes through the front opening, not through a column */
+function open(m: Mach, q: Mach, die: PressDie) {
+  const [free, len] = sight(m, q, die);
+  const c = Math.cos(q.rotY), s = Math.sin(q.rotY);
+  const lx = c * (m.x - q.x) - s * (m.z - q.z);
+  const at = (lx / q.sx - die.x) * (1 - free / len); // where it is stopped, sideways from the die
+  return Math.abs(at) < Math.max(die.hx + 0.35, 1.1);
+}
+/** direction a row of presses runs (world x, z) */
+function dirOf(q: Mach): [number, number] {
+  const x = Math.cos(q.rotY), z = -Math.sin(q.rotY);
+  const s = Math.abs(z) > 0.7 ? Math.sign(z) : Math.sign(x);
+  return [x * s, z * s];
+}
+
+export function buildLines(M: readonly Mach[], data: PlayData): Line[] {
+  const exit = exitOf(M, data);
+  const bots = pairs(M, data, exit?.press ?? -1);
+  const inOf = new Map(bots.filter((b) => b.b >= 0).map((b) => [b.b, b]));
+  const outOf = new Map(bots.filter((b) => b.a >= 0).map((b) => [b.a, b]));
+  const taken: Pile[] = [];
+  return bots
+    .filter((b) => b.a < 0 || !inOf.has(b.a))
+    .map((first) => {
+      const chain: Bot[] = [];
+      for (let b: Bot | undefined = first; b && !chain.includes(b); b = b.b >= 0 ? outOf.get(b.b) : undefined) chain.push(b);
+      const end = chain[chain.length - 1];
+      return makeLine(M, data, chain, taken, exit && end.i === exit.robot && end.b < 0 ? exit : null);
+    });
+}
+
+/** a place an arm goes to: robot-centred target, the way in, and what it is */
+type Spot = { x: number; z: number; y: number; fx: number; fz: number; press: boolean; pile: number; skew: number; up?: number };
+
+function makeLine(M: readonly Mach[], data: PlayData, chain: Bot[], taken: Pile[], exit: ReturnType<typeof exitOf>): Line {
+  const order: number[] = [];
+  if (chain[0].a >= 0) order.push(chain[0].a);
+  for (const b of chain) if (b.b >= 0) order.push(b.b);
+  const last = order.length; // presses the robots serve
+  if (exit) order.push(exit.press);
+  // size of the part: small enough for every die it meets, a little smaller and deeper after every press
+  const limit = order.map((p, k) => (clamp(0.95 * Math.min(data.press[M[p].file].hx, data.press[M[p].file].hz), 0.15, 0.33) * Math.abs(M[p].sx)) / 0.96 ** k);
+  const r = Math.min(0.33, ...limit);
+  const rad = (k: number) => r * 0.96 ** k;
+  const dep = (k: number) => (k === 0 ? 0.012 : Math.min(0.11, 0.02 + 0.025 * k) * Math.min(1, r / 0.28));
+  const tube = chain.some((b) => data.rig[M[b.i].file].tube);
+
+  const presses: PressPlan[] = order.map((p, k) => {
+    const m = M[p], q = data.press[m.file];
+    const near = chain.filter((b) => b.a === p || b.b === p).map((b) => ((M[b.i].x - m.x) * Math.cos(m.rotY) - (M[b.i].z - m.z) * Math.sin(m.rotY)) / m.sx);
+    // flat bed: the part lies a little to the side of the robot that has to reach further round the column
+    const free = Math.min(0.4, q.hx - r - 0.3);
+    const x = q.x + (free > 0.05 && near.length === 2 ? clamp(-0.26 * (near[0] + near[1]), -free, free) : 0);
+    let front = q.z + q.hz;
+    q.sky.forEach((z, b) => {
+      if (Math.abs(-2.2 + (b + 0.5) * 0.2 - x) < rad(k) / m.sx + 0.25) front = Math.max(front, z);
+    });
+    const [wx, wz] = toWorld(m, x, q.z);
+    // a sliding beam can not go down to a low die: the slide waits above its rod
+    const bar = Math.max(0, ...chain.filter((b) => b.a === p || b.b === p).map((b) => (data.rig[M[b.i].file].kind === "beam" ? data.rig[M[b.i].file].j5.y * M[b.i].sy + 0.07 : 0)));
+    const open = Math.max(0, bar - q.up * m.sy, q.y * m.sy + dep(k + 1) + ROOM + (tube ? 0.12 : 0) - q.up * m.sy);
+    return {
+      i: p, x: wx, z: wz, y: q.y * m.sy, open, hit: q.y * m.sy + dep(k + 1) + 0.004 - q.up * m.sy,
+      r0: rad(k), d0: dep(k), r1: rad(k + 1), d1: dep(k + 1), tin: 0, tout: 0,
+      front: toWorld(m, x, front + (rad(k) + 0.06) / m.sz),
+    };
+  });
+  const piles: Pile[] = [];
+
+  // a robot with two trips empties its second press late: then the whole line lays down late
+  const double = chain[0].a >= 0 || chain[chain.length - 1].b >= 0;
+  const robots = chain.map((b, n): RobotPlan => {
+    const m = M[b.i], rig = data.rig[m.file];
+    const A = b.a >= 0 ? order.indexOf(b.a) : -1;
+    const B = b.b >= 0 ? order.indexOf(b.b) : -1;
+    const row = M[B >= 0 ? b.b : b.a];
+    const along = dirOf(row);
+    const face = Math.atan2(-Math.sin(row.rotY), -Math.cos(row.rotY)); // world yaw towards the presses
+    const side = Math.sign(wrap(Math.atan2(along[0], along[1]) - face)); // yaw sign of the +Z side
+    const pile = (kind: Pile["kind"]) => {
+      const k = kind === "raw" ? 0 : last;
+      const p = place(M, b.i, rig, kind, rad(k), dep(k), face, (kind === "raw" ? -1 : 1) * side, taken);
+      taken.push(p);
+      return piles.push(p) - 1;
+    };
+    // what it carries, in this order: last press -> pallet, then press -> press, then raw -> first press (a press is always emptied before it is filled)
+    const legs: [number, number, number][] = []; // from, to (press index, or -1 - pile), stage of the part
+    const lastB = B === last - 1 && B >= 0 && !chain.some((c) => c.a === order[B]);
+    const firstA = A === 0 && !chain.some((c) => c.b === order[0]);
+    const over = exit && n === chain.length - 1; // through the window instead of a pallet
+    if (lastB) legs.push([B, -1 - pile("pallet"), last]);
+    if (A >= 0) legs.push([A, B >= 0 ? B : over ? OVER : -1 - pile("pallet"), A + 1]);
+    if (A < 0) legs.push([-1 - pile("raw"), B, 0]);
+    else if (firstA) legs.push([-1 - pile("raw"), A, 0]);
+
+    // free radius between the presses: the arm is pulled in to r0 before it turns
+    let free = 9;
+    for (const c of M) {
+      const q = c.cat === "PRESS" ? data.press[c.file] : undefined;
+      if (!q || Math.abs(c.x - m.x) > 7 || Math.abs(c.z - m.z) > 7) continue;
+      q.sky.forEach((z, k) => {
+        if (z < -5) return;
+        const [x, w] = toWorld(c, -2.2 + (k + 0.5) * 0.2, z);
+        free = Math.min(free, Math.hypot(x - m.x, w - m.z) - 0.08);
+      });
+    }
+    const kind = rig.tube ? "tube" : rig.kind;
+    const turnR = kind === "tube" ? clamp(free - r - 0.04, 1.05, 1.4) : clamp(free - r - 0.04, 0.27 + r, 0.85);
+    const spot = (k: number, stage: number): Spot => {
+      if (k >= 0 && k !== OVER) {
+        const p = presses[k];
+        return { x: p.x - m.x, z: p.z - m.z, y: p.y + dep(stage), fx: p.front[0] - m.x, fz: p.front[1] - m.z, press: true, pile: -1, skew: 0 };
+      }
+      if (k === OVER && exit) {
+        // the last stretch is straight, low over the slide
+        const x = exit.slide.from[0] - m.x, z = exit.slide.from[2] - m.z, q = 1 - 0.4 / Math.hypot(x, z), y = exit.slide.from[1] + dep(stage);
+        return { x, z, y, fx: x * q, fz: z * q, up: y + LIFT, press: false, pile: -1, skew: 0 };
+      }
+      const p = piles[-1 - k];
+      return { x: p.x - m.x, z: p.z - m.z, y: p.y + dep(stage), fx: p.x - m.x, fz: p.z - m.z, press: false, pile: -1 - k, skew: 0 };
+    };
+    const spots = legs.flatMap(([f, t, s]) => [spot(f, s), spot(t, s)]);
+    const high = Math.max(...spots.map((s) => s.y)) + 0.2;
+    const radius = (q: Spot) => Math.hypot(q.x, q.z) / m.sx;
+    const wMax = Math.max(0.6, Math.min(...[b.a, b.b].filter((p) => p >= 0).map((p) => sight(m, M[p], data.press[M[p].file])[0] * M[p].sx - 0.12))) / m.sx;
+    const turn = Math.min(turnR, ...spots.map((q) => Math.min(radius(q), Math.hypot(q.fx, q.fz) / m.sx) * m.sx));
+    const reach = reachOf(rig, turn / m.sx, Math.max(...spots.map(radius)) + 0.05, Math.max(...spots.map((q) => q.y + (q.press ? LIFT : 0))) / m.sy, wMax);
+    // a press far to the side: the arm turns a bit more to its front and the rod goes in past the column
+    if (kind === "arm")
+      spots.forEach((q, n) => {
+        const [f, t] = legs[n >> 1];
+        const k = n % 2 ? t : f;
+        if (k < 0 || k === OVER) return;
+        const c = M[order[k]], die = data.press[c.file];
+        let best = 9;
+        for (let a = 0; a <= 40 && best > 0; a += 2.5)
+          for (const s of [1, -1]) {
+            const skew = (s * a * Math.PI) / 180;
+            const yaw = Math.atan2(q.x, q.z) + skew, w = (wristAt(reach, radius(q)) + rig.a.z) * m.sx;
+            const bad = blocked(c, die, q.x + m.x, q.z + m.z, m.x + w * Math.sin(yaw), m.z + w * Math.cos(yaw)) + a * 1e-4;
+            if (bad < best - (a ? 0.011 : 0)) {
+              best = bad;
+              q.skew = skew;
+            }
+            if (bad < 0.005) best = 0;
+          }
+      });
+    return walk(m, b.i, kind, legs.map((l) => ({ from: 0, to: 0, r: rad(l[2]), d: dep(l[2]) })), spots, turnR, high, face, double ? PLACE_LATE : PLACE, reach, over ? M.filter((c, k) => k !== b.i && c.cat !== "" && Math.hypot(c.x - m.x, c.z - m.z) < 5) : []);
+  });
+
+  // phases the parts change hands
+  let into0 = 0;
+  chain.forEach((b, n) => {
+    const A = b.a >= 0 ? order.indexOf(b.a) : -1, B = b.b >= 0 ? order.indexOf(b.b) : -1;
+    const p = robots[n];
+    p.hands.forEach((h, k) => {
+      const [f, t] = [p.visits[k * 2], p.visits[k * 2 + 1]];
+      if (exit && n === chain.length - 1 && k === p.hands.length - 1) into0 = h.to;
+      const into = t.pile < 0 && !(exit && B < 0) ? (f.pile >= 0 && A >= 0 ? A : B) : -1;
+      const out = f.pile < 0 ? (t.pile >= 0 && B >= 0 && k === 0 ? B : A) : -1;
+      if (into >= 0) presses[into].tin = h.to;
+      if (out >= 0) presses[out].tout = h.from;
+      if (f.pile >= 0) piles[f.pile].at = h.from;
+      if (t.pile >= 0) piles[t.pile].at = h.to;
+    });
+  });
+  const period = clamp(Math.max(...robots.map((p) => p.speed / SPEED[p.kind])), 6, 12);
+  let plan: ExitPlan | null = null;
+  if (exit) {
+    const p = presses[last], along = dirOf(M[exit.press]);
+    const pile = place(M, exit.press, null, "pallet", rad(last + 1), dep(last + 1), Math.atan2(along[0], along[1]), 1, taken);
+    taken.push(pile);
+    piles.push(pile);
+    p.tin = into0 + RUN;
+    p.tout = 0.03;
+    pile.at = p.tout + HOP;
+    const { from, to } = exit.slide;
+    plan = { way: [...from, ...to, p.x, p.y, p.z], at: into0, press: last, pile: piles.length - 1, r: rad(last), d: dep(last) };
+  }
+  return { key: M[chain[0].i].id, period, robots, presses, piles, exit: plan };
+}
+
+/** free place for a pallet / raw stack next to the robot, on its own side of the row (rig null: next to a press, in direction face) */
+function place(M: readonly Mach[], i: number, rig: Rig | null, kind: Pile["kind"], r: number, d: number, face: number, side: number, taken: Pile[]): Pile {
+  const m = M[i];
+  const half = kind === "raw" ? r + 0.06 : 2 * r + 0.05;
+  const near = M.filter((c) => Math.abs(c.x - m.x) < 9 && Math.abs(c.z - m.z) < 9);
+  const gap = (px: number, pz: number) => {
+    let g = 9;
+    const box = (c: Mach, b: number[]) => {
+      const co = Math.cos(c.rotY), si = Math.sin(c.rotY), dx = px - c.x, dz = pz - c.z;
+      const x = (co * dx - si * dz) / c.sx, z = (si * dx + co * dz) / c.sz;
+      g = Math.min(g, Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[2] - z, 0, z - b[5])));
+    };
+    for (const c of near) box(c, c === m && rig ? [Math.max(c.b[0], -0.55), 0, c.b[2], Math.min(c.b[3], 1.1), 0, Math.min(c.b[5], 0.5)] : c.b);
+    for (const t of taken) g = Math.min(g, Math.hypot(px - t.x, pz - t.z) - t.size * 0.7);
+    return g;
+  };
+  let best = { x: 0, z: 0, g: -9, rot: 0 };
+  const from = half + (!rig ? 0.6 : rig.tube ? 0.75 : 0.45);
+  search: for (let R = from; R < from + 1.3; R += 0.15)
+    for (const a of !rig ? [0, 10, -10, 20, -20, 30, -30, 45, -45] : [100, 90, 110, 80, 120, 130, 70, 140, 150, 60, 160]) {
+      const yaw = face + (side * a * Math.PI) / 180;
+      const x = m.x + R * Math.sin(yaw), z = m.z + R * Math.cos(yaw);
+      let g = 9;
+      for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, -0.5, 0, 0.5, 1]) g = Math.min(g, gap(x + u * half * Math.cos(face) + v * half * Math.sin(face), z - u * half * Math.sin(face) + v * half * Math.cos(face)));
+      if (g > best.g) best = { x, z, g, rot: face };
+      if (g > 0.06) break search;
+    }
+  return {
+    kind, x: best.x, z: best.z, y: kind === "raw" ? 0.6 : 0.15, rot: best.rot, size: half * 2, r, d,
+    cap: kind === "raw" ? 24 : 32, pitch: kind === "raw" ? 0.013 : Math.max(0.02, d * 0.45), at: 0, mach: i,
+  };
+}
+/** offset of visit n of a pile from its middle: [along x, up, along z] of the pile */
+export function slot(p: Pile, n: number, out: Float32Array) {
+  const k = ((n % p.cap) + p.cap) % p.cap;
+  if (p.kind === "raw") {
+    out[0] = out[2] = 0;
+    out[1] = (p.cap - 1 - k) * p.pitch;
+  } else {
+    const u = k % 4 < 2 ? -1 : 1, v = k % 2 ? 1 : -1, c = p.r + 0.02;
+    const co = Math.cos(p.rot), si = Math.sin(p.rot);
+    out[0] = (co * u + si * v) * c;
+    out[2] = (co * v - si * u) * c;
+    out[1] = Math.floor(k / 4) * p.pitch;
+  }
+}
+
+/** the round trip of one robot: path (yaw, r, y) and the clock that drives it */
+function walk(m: Mach, i: number, kind: RobotPlan["kind"], hands: Hand[], spots: Spot[], turnR: number, high: number, face: number, place: number, reach: Reach, near: Mach[]): RobotPlan {
+  const pts: number[] = []; // yaw (from face), r, y, skew
+  const mark: number[] = []; // index in pts of every stop
+  const out: number[] = []; // index where the arm is clear of the press again after stop k
+  const into: number[] = []; // index where it enters the press of stop k
+  const polar = (x: number, z: number): [number, number] => [wrap(Math.atan2(x, z) - face), Math.hypot(x, z)];
+  let full = 0; // whole turns made so far
+  const line = (x0: number, z0: number, y0: number, x1: number, z1: number, y1: number, k0 = 0, k1 = k0) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0, y1 - y0) / STEP));
+    for (let k = 1; k <= n; k++) {
+      const u = k / n;
+      const [a, q] = polar(x0 + (x1 - x0) * u, z0 + (z1 - z0) * u);
+      pts.push(a + full, q, y0 + (y1 - y0) * u, k0 + (k1 - k0) * smooth(u));
+    }
+  };
+  const n = spots.length;
+  const c = spots.map((s) => {
+    const [a, q] = polar(s.fx, s.fz);
+    const R = Math.min(turnR, q);
+    return { a, R, x: R * Math.sin(a + face), z: R * Math.cos(a + face) };
+  });
+  // turns the short way, or the long way round when another machine stands there (near)
+  const hits = (a: number, d: number, R: number) => {
+    let bad = 0;
+    for (let u = 0.1; u < 0.95; u += 0.1)
+      for (const b of near) {
+        const yaw = a + d * u + face, px = m.x + R * Math.sin(yaw) - b.x, pz = m.z + R * Math.cos(yaw) - b.z;
+        const co = Math.cos(b.rotY), si = Math.sin(b.rotY), x = co * px - si * pz, z = si * px + co * pz;
+        if (Math.hypot(Math.max(b.b[0] - x, 0, x - b.b[3]), Math.max(b.b[2] - z, 0, z - b.b[5])) < hands[0].r + 0.1) bad++;
+      }
+    return bad;
+  };
+  const turnBy = (a: number, b: number, R: number) => {
+    const d = b - a, o = d - Math.sign(d) * 2 * Math.PI;
+    return near.length && hits(a, o, R) < hits(a, d, R) ? o : d;
+  };
+  const up = (s: Spot) => s.up ?? (s.press ? s.y + LIFT : high);
+  const gate = (s: Spot) => s.press || s.up !== undefined; // has a way in (fx, fz)
+  {
+    const [a, q] = polar(spots[0].x, spots[0].z);
+    pts.push(a, q, spots[0].y, spots[0].skew);
+  }
+  for (let k = 0; k < n; k++) {
+    const s = spots[k], t = spots[(k + 1) % n], cs = c[k], ct = c[(k + 1) % n];
+    mark.push(pts.length / 4 - 1);
+    line(s.x, s.z, s.y, s.x, s.z, up(s), s.skew);
+    if (gate(s)) line(s.x, s.z, up(s), s.fx, s.fz, up(s), s.skew, 0);
+    out.push(pts.length / 4 - 1);
+    line(gate(s) ? s.fx : s.x, gate(s) ? s.fz : s.z, up(s), cs.x, cs.z, high);
+    const by = turnBy(cs.a, ct.a, Math.max(cs.R, ct.R));
+    const arc = Math.max(1, Math.ceil((Math.abs(by) * turnR) / STEP));
+    for (let q = 1; q <= arc; q++) pts.push(cs.a + full + (by * q) / arc, cs.R + ((ct.R - cs.R) * q) / arc, high, 0);
+    full += by - (ct.a - cs.a);
+    line(ct.x, ct.z, high, gate(t) ? t.fx : t.x, gate(t) ? t.fz : t.z, up(t));
+    into.push(pts.length / 4 - 1);
+    if (gate(t)) line(t.fx, t.fz, up(t), t.x, t.z, up(t), 0, t.skew);
+    line(t.x, t.z, up(t), t.x, t.z, t.y, t.skew);
+  }
+  // round the corners, but not the stops (they stay exact, and the last centimetres stay vertical)
+  const N = pts.length / 4;
+  const stop = [...mark, N - 1];
+  let P = Float64Array.from(pts), Q = P.slice();
+  for (let pass = 0; pass < 12; pass++) {
+    let s = 0;
+    for (let k = 1; k < N - 1; k++) {
+      while (stop[s + 1] <= k) s++;
+      const w = Math.min(3, k - stop[s], stop[s + 1] - k), n = 2 * w + 1;
+      let a = 0, b = 0, c = 0, d = 0;
+      for (let q = (k - w) * 4; q <= (k + w) * 4; q += 4) {
+        a += P[q];
+        b += P[q + 1];
+        c += P[q + 2];
+        d += P[q + 3];
+      }
+      Q[k * 4] = a / n;
+      Q[k * 4 + 1] = b / n;
+      Q[k * 4 + 2] = c / n;
+      Q[k * 4 + 3] = d / n;
+    }
+    [P, Q] = [Q, P];
+  }
+  // even steps by length (turning counts as at least 0.9 m of radius: J1 is slow)
+  const len = new Float64Array(N);
+  for (let k = 1; k < N; k++) {
+    const d = (e: number) => P[k * 4 + e] - P[k * 4 - 4 + e];
+    len[k] = len[k - 1] + Math.hypot(d(1), d(2), d(0) * Math.max(0.9, P[k * 4 + 1]));
+  }
+  const L = len[N - 1];
+  const K = Math.ceil(L / STEP);
+  const path = new Float32Array((K + 1) * 4);
+  for (let k = 0, q = 1; k <= K; k++) {
+    const s = (L * k) / K;
+    while (q < N - 1 && len[q] < s) q++;
+    const u = clamp((s - len[q - 1]) / Math.max(1e-9, len[q] - len[q - 1]), 0, 1);
+    for (let e = 0; e < 4; e++) path[k * 4 + e] = P[q * 4 - 4 + e] + (P[q * 4 + e] - P[q * 4 - 4 + e]) * u;
+  }
+  for (let k = 0; k <= K; k++) {
+    path[k * 4] += face - m.rotY;
+    path[k * 4 + 1] /= m.sx;
+    path[k * 4 + 2] /= m.sy;
+  }
+  // clock: phase 0 = all presses are up, the arm goes in · WORK = it is out again, then it turns back to its first stop while the presses stroke
+  const s = mark.map((k) => len[k]);
+  const z = spots[n - 1], a = spots[0];
+  const sOut = z.press ? len[out[n - 1]] : s[n - 1];
+  let sIn = len[into[n - 1]];
+  if (!a.press) sIn = Math.max(sOut + 0.1, L - Math.min(1, (L - sOut) * 0.45));
+  const seg = [L - sIn, ...s.slice(1).map((v, k) => v - s[k]), sOut - s[n - 1]].map((v) => Math.max(v, 0) + 0.12);
+  if (sOut === s[n - 1]) seg[n] = 0;
+  // every robot of the line takes its (first) part and lays down its (last) part at the same moment; the trips in between share the time by length
+  const mid = seg.slice(1, n).reduce((x, y) => x + y, 0);
+  const unit = (place - PICK - DWELL * (n - 1)) / mid;
+  const kt = [0], ks = [sIn - L], km = [0];
+  const pass: number[] = [], stopAt: number[] = [];
+  let t = PICK;
+  s.forEach((v, k) => {
+    if (k) t += seg[k] * unit;
+    // next to a robot with two trips: out of the first press fast and into the second one late, the other arm is there in between
+    if (k && n === 2 && place === PLACE_LATE)
+      for (const [at, q] of [[kt[2] + QUICK, out[0]], [t - QUICK, into[0]]]) {
+        pass.push(kt.length);
+        kt.push(at);
+        ks.push(len[q]);
+        km.push(0);
+      }
+    stopAt.push(t + DWELL / 2);
+    kt.push(t, t + DWELL);
+    ks.push(v, v);
+    km.push(0, 0);
+    t += DWELL;
+  });
+  if (seg[n] > 0) {
+    kt.push(Math.min(WORK, t + Math.max(seg[n] * unit, 0.14)));
+    ks.push(sOut);
+    km.push(0);
+  }
+  kt.push(1);
+  ks.push(sIn);
+  km.push(0);
+  // slope where it passes without stopping (monotone, so it never swings back)
+  const slope = (k0: number, k1: number, k2: number, k3: number) => {
+    const g = (ks[k1] - ks[k0]) / (kt[k1] - kt[k0]), h = (ks[k3] - ks[k2]) / (kt[k3] - kt[k2]);
+    return g > 0 && h > 0 ? (2 * g * h) / (g + h) : 0;
+  };
+  const e = kt.length - 1;
+  km[0] = km[e] = slope(e - 1, e, 0, 1);
+  if (seg[n] > 0) km[e - 1] = slope(e - 2, e - 1, e - 1, e);
+  for (const k of pass) km[k] = slope(k - 1, k, k, k + 1);
+  let speed = 0;
+  for (let k = 0; k < e; k++) speed = Math.max(speed, (1.5 * (ks[k + 1] - ks[k])) / (kt[k + 1] - kt[k]), km[k]);
+  hands.forEach((h, k) => {
+    h.from = stopAt[k * 2];
+    h.to = stopAt[k * 2 + 1];
+  });
+  return {
+    i, kind, reach, path, step: L / K, len: L, kt, ks, km, hands, visits: spots.map((q, k) => ({ at: hands[k >> 1][k % 2 ? "to" : "from"], pile: q.pile, s: s[k] })), speed,
+  };
+}
+
+const off = new Float32Array(3);
+/** where the tool of a robot is · t = time / period (its whole part = the cycle) */
+export function toolAt(line: Line, p: RobotPlan, m: Mach, t: number, o: Pose) {
+  const u = frac(t);
+  let k = 0;
+  while (k < p.kt.length - 2 && p.kt[k + 1] <= u) k++;
+  const h = p.kt[k + 1] - p.kt[k];
+  const v = (u - p.kt[k]) / h, v2 = v * v, v3 = v2 * v;
+  let s = (2 * v3 - 3 * v2 + 1) * p.ks[k] + (v3 - 2 * v2 + v) * h * p.km[k] + (3 * v2 - 2 * v3) * p.ks[k + 1] + (v3 - v2) * h * p.km[k + 1];
+  if (s < 0) s += p.len;
+  const q = clamp(s / p.step, 0, p.path.length / 4 - 1.0001);
+  const a = Math.floor(q), f = q - a, P = p.path;
+  o.yaw = P[a * 4] + (P[a * 4 + 4] - P[a * 4]) * f;
+  o.r = P[a * 4 + 1] + (P[a * 4 + 5] - P[a * 4 + 1]) * f;
+  o.y = P[a * 4 + 2] + (P[a * 4 + 6] - P[a * 4 + 2]) * f;
+  o.skew = P[a * 4 + 3] + (P[a * 4 + 7] - P[a * 4 + 3]) * f;
+  // a pile grows or goes down: the last metre bends to the right place on it
+  for (const c of p.visits) {
+    if (c.pile < 0) continue;
+    const d = Math.abs(s - c.s);
+    const w = smooth(clamp(1 - Math.min(d, p.len - d) / Math.min(1, p.len / 4), 0, 1));
+    if (w <= 0) continue;
+    slot(line.piles[c.pile], Math.round(t - c.at), off);
+    const wy = o.yaw + m.rotY;
+    const x = o.r * m.sx * Math.sin(wy) + off[0] * w, z = o.r * m.sx * Math.cos(wy) + off[2] * w;
+    o.yaw += wrap(Math.atan2(x, z) - wy);
+    o.r = Math.hypot(x, z) / m.sx;
+    o.y += (off[1] * w) / m.sy;
+  }
+}
+/** what the robot holds at time t, or null */
+export function handAt(p: RobotPlan, t: number): Hand | null {
+  const u = frac(t);
+  for (const h of p.hands) if (u >= h.from && u < h.to) return h;
+  return null;
+}
+/** the part on its way down the slide or over to the pallet · o = [x, y, z, r, d, scale], y = underside · false = none */
+export function exitAt(line: Line, t: number, o: Float32Array): boolean {
+  const e = line.exit;
+  if (!e) return false;
+  const p = line.presses[e.press], u = frac(t - e.at);
+  if (u < RUN) {
+    const w = e.way;
+    const a = Math.hypot(w[3] - w[0], w[4] - w[1], w[5] - w[2]), b = Math.hypot(w[6] - w[3], w[7] - w[4], w[8] - w[5]);
+    const q = u / RUN;
+    const s = (a + b) * q * q * (2 - q) * (1 + (1 - q) * 0.5); // runs faster and faster, stops in the die
+    const k = s < a ? 0 : 3, f = s < a ? s / a : Math.min(1, (s - a) / Math.max(b, 1e-6));
+    for (let c = 0; c < 3; c++) o[c] = w[k + c] + (w[k + 3 + c] - w[k + c]) * f;
+    if (k) o[1] = w[4] + (w[7] - w[4]) * smooth(Math.min(1, f * 3)) + 0.12 * Math.sin(Math.PI * f); // lifted over the edge of the press table
+    o[3] = e.r;
+    o[4] = e.d;
+    o[5] = 1;
+    return true;
+  }
+  const h = frac(t - p.tout);
+  if (h >= HOP) return false;
+  const pile = line.piles[e.pile], f = h / HOP;
+  o[3] = p.r1;
+  o[4] = p.d1;
+  if (f < 0.5) {
+    o[0] = p.x;
+    o[1] = p.y;
+    o[2] = p.z;
+    o[5] = 1 - smooth(f * 2);
+  } else {
+    slot(pile, Math.round(t - pile.at), off);
+    o[0] = pile.x + off[0];
+    o[1] = pile.y + off[1];
+    o[2] = pile.z + off[2];
+    o[5] = smooth(f * 2 - 1);
+  }
+  return true;
+}
+/** 0 = no part in the die, 1 = not pressed yet .. 2 = pressed */
+export function dieAt(p: PressPlan, t: number): number {
+  const u = frac(t);
+  if (!(p.tin > p.tout ? u >= p.tin || u < p.tout : u >= p.tin && u < p.tout)) return 0;
+  return u < p.tout ? 2 : 1 + smooth(clamp((u - HIT + 0.02) / 0.02, 0, 1));
+}
+const HIT = STROKE[0] + 0.4 * (STROKE[1] - STROKE[0]);
+/** slide offset in world metres (k 0..1 = line starts / stops) */
+export function slideAt(p: PressPlan, t: number): number {
+  const u = (frac(t) - STROKE[0]) / (STROKE[1] - STROKE[0]);
+  const d = u <= 0 || u >= 1 ? 0 : u < 0.4 ? Math.pow(u / 0.4, 2) * (3 - (2 * u) / 0.4) : u < 0.5 ? 1 : 1 - smooth((u - 0.5) / 0.5);
+  return p.open + (p.hit - p.open) * d;
+}
+/** parts lying on a pile · scale = a new pallet / stack grows in, a full pallet leaves */
+export function pileAt(p: Pile, t: number, o: { n: number; scale: number }) {
+  const v = Math.floor(t - p.at) + 1; // visits done
+  const f = t - p.at - Math.floor(t - p.at);
+  const k = ((v % p.cap) + p.cap) % p.cap;
+  o.scale = 1;
+  o.n = p.kind === "raw" ? p.cap - k : k;
+  if (k !== 0) return;
+  const gone = smooth(clamp((f - 0.12) / 0.08, 0, 1)), fresh = smooth(clamp((f - 0.24) / 0.1, 0, 1));
+  if (p.kind === "raw") {
+    o.n = f < 0.12 ? 0 : p.cap;
+    o.scale = f < 0.12 ? 1 : fresh;
+  } else {
+    o.n = f < 0.22 ? p.cap : 0;
+    o.scale = f < 0.22 ? 1 - gone : fresh;
+  }
+}

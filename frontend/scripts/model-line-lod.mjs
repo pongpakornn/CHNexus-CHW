@@ -43,6 +43,7 @@ const cli = (argv) =>
 const q = (p) => `"${p}"`; // shell: true -> quote paths with spaces
 const fresh = (src, out, ...more) => !force && fs.existsSync(out) && [src, ...more].every((f) => fs.statSync(out).mtimeMs >= fs.statSync(f).mtimeMs);
 const EDITS = fileURLToPath(new URL("./model-line-edits.mjs", import.meta.url));
+const LINE_EXIT = path.join(root, "src", "app", "(app)", "model-line", "lineExit.json");
 
 // Everything the engine would otherwise bake on the main thread is baked here (smooth first): world positions, one
 // geometry per part with per-vertex colour (COLOR_0 from the material), LODs merged to ONE primitive.
@@ -340,7 +341,7 @@ function bake(src, out, lod, drop = [], err = 0, name = "") {
     groups.set(r.g, G);
     let part = { pos: r.pos, nor: r.nor, idx: I, col };
     if (lod) part = simplifyPart(part, err);
-    else if (err) part = simplifyPart(part, err, 0, true);
+    else if (err && !r.exact) part = simplifyPart(part, err, 0, true);
     if (part) (glass ? G.gl : G.op).push(part);
   }
 
@@ -489,7 +490,7 @@ if (!fresh(shellSrc, shellOut)) await build(shellSrc, shellOut, false, "shell");
 for (const f of ["site", "extras"].filter((x) => fs.existsSync(path.join(phase5, `${x}.glb`))))
   for (const [tag, err] of [["", 0.02], ["-far", 0.1]]) {
     const out = path.join(shellDir, `${f}${tag}.glb`);
-    if (!fresh(path.join(phase5, `${f}.glb`), out, EDITS)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
+    if (!fresh(path.join(phase5, `${f}.glb`), out, EDITS, LINE_EXIT)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
     console.log(`${f}${tag}: ${(fs.statSync(out).size / 1048576).toFixed(2)} MB, ${trisOf(out).toLocaleString()} tris`);
   }
 

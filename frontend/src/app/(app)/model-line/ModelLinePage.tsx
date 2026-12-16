@@ -5,11 +5,11 @@ import { LiveBridge, LiveChips, LiveInfo, LiveList, LiveStatus, pushSim } from "
 import { SearchBox } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { BAYS, MACHINES, type Machine } from "./catalog";
-import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, type Part, type Progress, type Quality, type SelectInfo, type Status } from "./engine";
+import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, type Part, type Progress, type Quality, type SelectInfo, type Status, type ZonePart } from "./engine";
 // next.config turbopack rule "*.css" (tailwind loader, as "*.css") also catches *.module.css -> no hashed class map, the
 // rules come out global. So the HUD uses the plain "mln-*" names (all prefixed, no clash). Was s["mln-*"] = undefined.
 import "./ModelLine.module.css";
-import { I_PLAY, I_RESET, I_X, Icon, PARTS, PHONE, TABLET, useMedia } from "./hud";
+import { I_PLAY, I_RESET, I_X, Icon, PARTS, PHONE, TABLET, useMedia, ZONE_PARTS } from "./hud";
 import { layoutMachines } from "./plantLayout";
 import { useZoneModel } from "./useZoneModel";
 import { PLACES, toEngineZones } from "./zoneModel";
@@ -75,7 +75,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   });
   const [qLabel, setQLabel] = useState("AUTO");
   const [prog, setProg] = useState<Progress>({ loaded: 0, total: new Set(MACHINES.map((m) => m.file)).size, busy: true, failed: 0 });
-  const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: true });
+  const [parts, setParts] = useState<Record<Part | ZonePart, boolean>>({ walls: true, columns: true, buildings: true, cranes: true, zones: true, subs: true });
   const [playAll, setPlayAll] = useState(false);
   const [playOne, setPlayOne] = useState<string[]>([]);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -103,7 +103,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
         eng.resetView(true);
       }
     }
-    for (const t of PARTS) eng.setShow(t.part, parts[t.part]); // a new engine (ลองใหม่ / remount) starts with everything on: match the buttons
+    for (const t of [...PARTS, ...ZONE_PARTS]) eng.setShow(t.part, parts[t.part]); // a new engine (ลองใหม่ / remount) starts with everything on: match the buttons
     const off = [
       eng.on("select", (info) => {
         setSel(info);
@@ -206,14 +206,14 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const zoneHits = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [];
-    return searchableZones(mz).filter((z) => words.every((w) => `${z.name} ${z.factory} zone`.toLowerCase().includes(w))).slice(0, 4);
+    return searchableZones(mz).filter((z) => words.every((w) => `${z.name} ${z.factory} zone`.toLowerCase().includes(w))).slice(0, 6);
   }, [q, mz]);
   const pickZone = (z: ZoneRef) => {
     setSearchOpen(false);
     setQ("");
     engRef.current?.focusBay(z.id);
   };
-  const togglePart = (part: Part, th: string) => {
+  const togglePart = (part: Part | ZonePart, th: string) => {
     const on = !parts[part];
     engRef.current?.setShow(part, on);
     setParts((p) => ({ ...p, [part]: on }));
@@ -247,8 +247,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   };
   const togglePlayOne = (id: string) => {
     const on = !playOne.includes(id);
-    engRef.current?.setPlaying(on, id);
-    setPlayOne(on ? [...playOne, id] : playOne.filter((x) => x !== id));
+    const line = engRef.current?.setPlaying(on, id) ?? [id];
+    setPlayOne(on ? [...new Set([...playOne, ...line])] : playOne.filter((x) => !line.includes(x)));
   };
   const close = () => {
     engRef.current?.select(null);
@@ -484,7 +484,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
               {zoneHits.map((z, i) => (
                 <li key={z.id}>
                   <button type="button" className="ms-item" style={{ ["--i" as string]: i }} onMouseDown={(e) => e.preventDefault()} onClick={() => pickZone(z)}>
-                    <span className="shrink-0 rounded bg-ink px-1.5 text-[10px] font-extrabold text-white">ZONE</span>
+                    <span className="shrink-0 rounded bg-ink px-1.5 text-[10px] font-extrabold text-white">{z.sub ? "SUB ZONE" : "ZONE"}</span>
                     <span className="min-w-0 flex-1 truncate">{z.name}</span>
                     <span className="shrink-0 text-[11px] font-semibold opacity-70">{bayOf(z.factory)?.name ?? z.factory}</span>
                   </button>
@@ -522,15 +522,15 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
       </div>
 
       {/* TOP-RIGHT: RESET VIEW · PLAY/PAUSE (line) · QUALITY */}
-      <div className={cx("pointer-events-none absolute z-20 flex gap-2", phone ? "right-2 top-[104px] flex-col items-end" : "right-3 top-3 items-center")}>
+      <div className={cx("pointer-events-none absolute z-20 flex gap-2", phone ? "right-2 top-[104px] max-h-[calc(100%-160px)] flex-col flex-wrap-reverse content-start items-start" : "right-3 top-3 items-center")}>
         <button type="button" onClick={() => goBay(null)} title="กลับมุมมองเริ่มต้น" aria-label="RESET VIEW" className={cx(hud, "pointer-events-auto flex items-center gap-1.5 text-[12px] font-extrabold uppercase text-ink transition-colors hover:text-accent", phone || tablet ? "size-10 justify-center" : "h-10 px-3")}>
           <Icon d={I_RESET} />
-          {!phone && !tablet && "RESET VIEW"}
+          {!phone && !tablet && <span className="hidden min-[1800px]:inline">RESET VIEW</span>}
         </button>
-        {PARTS.map(({ part, th, d }) => (
-          <button key={part} type="button" onClick={() => togglePart(part, th)} aria-pressed={parts[part]} title={`${part.toUpperCase()} · ${parts[part] ? "ซ่อน" : "แสดง"}${th}`} aria-label={part.toUpperCase()} className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", parts[part] ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone || tablet ? "size-10 justify-center" : "h-10 px-3")}>
+        {[...PARTS.map((p) => ({ ...p, label: p.part.toUpperCase() })), ...ZONE_PARTS].map(({ part, label, th, d }) => (
+          <button key={part} type="button" onClick={() => togglePart(part, th)} aria-pressed={parts[part]} title={`${label} · ${parts[part] ? "ซ่อน" : "แสดง"}${th}`} aria-label={label} className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", parts[part] ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone || tablet ? "size-10 justify-center" : "h-10 px-3")}>
             <Icon d={d} />
-            {!phone && !tablet && <span className="hidden min-[1800px]:inline">{part}</span>}
+            {!phone && !tablet && <span className={cx("hidden whitespace-nowrap", live ? "min-[2100px]:inline" : "min-[1800px]:inline")}>{label}</span>}
           </button>
         ))}
         {!live && (

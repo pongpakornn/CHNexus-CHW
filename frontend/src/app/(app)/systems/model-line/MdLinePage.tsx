@@ -462,7 +462,7 @@ function Plant() {
               {zoneHits.map((z, i) => (
                 <li key={z.id}>
                   <button type="button" className="ms-item" style={{ ["--i" as string]: i + pinHits.length }} onMouseDown={(e) => e.preventDefault()} onClick={() => goBay(z.id)}>
-                    <span className="shrink-0 rounded bg-ink px-1.5 text-[10px] font-extrabold text-white">ZONE</span>
+                    <span className="shrink-0 rounded bg-ink px-1.5 text-[10px] font-extrabold text-white">{z.sub ? "SUB ZONE" : "ZONE"}</span>
                     <span className="min-w-0 flex-1 truncate">{z.name}</span>
                     <span className="shrink-0 text-[11px] font-semibold opacity-70">{bayOf(z.factory)?.name ?? z.factory}</span>
                   </button>

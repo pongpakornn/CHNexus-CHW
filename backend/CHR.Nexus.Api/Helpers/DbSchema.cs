@@ -313,12 +313,18 @@ namespace Nexus.Helpers
         // script 175: Master.ZoneAreas.Name (named area = sub zone)
         private static bool _subZones;
         public static bool HasSubZones => _subZones || (_subZones = ColumnIn("Master.ZoneAreas", "Name") == true);
+        // script 178: Master.ZoneAreas.Shape (slanted / curved / turned areas)
+        private static bool _zoneShapes;
+        public static bool HasZoneShapes => _zoneShapes || (_zoneShapes = ColumnIn("Master.ZoneAreas", "Shape") == true);
         // script 172: Master.SystemPins (system pins on the MD LINE - SYSTEM page)
         private static bool _systemPins;
         public static bool HasSystemPins => _systemPins || (_systemPins = TableExists("Master.SystemPins") == true);
         // script 174: Master.ModelItems (moved / hidden / added items on the plant model)
         private static bool _modelItems;
         public static bool HasModelItems => _modelItems || (_modelItems = TableExists("Master.ModelItems") == true);
+        // script 179: Master.ModelItems.Y (height of an item that stands on a stack)
+        private static bool _itemHeight;
+        public static bool HasItemHeight => _itemHeight || (_itemHeight = ColumnIn("Master.ModelItems", "Y") == true);
         // script 82: Master.ProductionZones.Division (แผนก of the Workload unit) + SortNo
         private static bool? _zoneDivision;
         public static bool HasZoneDivision => _zoneDivision ?? (_zoneDivision = ColumnIn("Master.ProductionZones", "Division")) ?? false;

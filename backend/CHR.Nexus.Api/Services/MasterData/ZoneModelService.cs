@@ -24,7 +24,10 @@ public abstract class ZoneModelPart
 }
 // Name set = SUB ZONE (script 175): only a labelled box inside the zone, it never decides which machines belong to the zone
 // numbers are nullable so a missing value is refused instead of becoming 0
-public sealed class ZoneModelArea : ZoneModelPart { public int? StationId { get; set; } public double? X0 { get; set; } public double? X1 { get; set; } public double? Z0 { get; set; } public double? Z1 { get; set; } public string Name { get; set; } }
+public sealed class ZoneModelArea : ZoneModelPart { public int? StationId { get; set; } public double? X0 { get; set; } public double? X1 { get; set; } public double? Z0 { get; set; } public double? Z1 { get; set; } public string Name { get; set; }
+    /// <summary>script 178: corners [x, z, bend] · null = plain rectangle X0..Z1 · X0..Z1 are always recomputed from it on save</summary>
+    public double[][] Shape { get; set; }
+    [JsonIgnore] public string ShapeJson { get; set; } }
 public sealed class ZoneModelMachine : ZoneModelPart { public string ModelId { get; set; } public string MachineCode { get; set; } public int? StationId { get; set; } public string Source { get; set; } }
 public sealed class ZoneModelPoint : ZoneModelPart { public int? StationId { get; set; } public string Name { get; set; } public string Type { get; set; } public double? X { get; set; } public double? Z { get; set; } }
 public sealed class ZoneModelFlowPoint { [JsonIgnore] public int FlowId { get; set; } public string ModelId { get; set; } public double? X { get; set; } public double? Z { get; set; } public string Label { get; set; } }
@@ -72,7 +75,7 @@ public sealed class ZoneModelOwner { public string ModelId { get; set; } public 
 public static class ZoneModelRules
 {
     public const double Min = -200, Max = 500, SubZoneTolerance = 0.05;   // metres
-    public const int MaxAreas = 20, MaxMachines = 400, MaxPoints = 100, MaxFlows = 20, MaxFlowPoints = 200, MaxName = 100, MaxModelId = 80;
+    public const int MaxAreas = 20, MaxMachines = 400, MaxPoints = 100, MaxFlows = 20, MaxFlowPoints = 200, MaxName = 100, MaxModelId = 80, MaxShapeJson = 1000;
     private static readonly string[] Sources = { "AREA", "ADD", "REMOVE" };
     private static readonly string[] PointTypes = { "WORK", "IN", "OUT", "STORE", "QC", "FINAL", "OTHER" };
     private static readonly string[] Styles = { "SOLID", "DASH" };
@@ -85,6 +88,26 @@ public static class ZoneModelRules
     private static bool In(double? v) => v is double d && double.IsFinite(d) && d >= Min && d <= Max;
     private static string Text(string s) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s; }
     private static string Up(string s) => Text(s)?.ToUpperInvariant();
+
+    // plain boxes keep the per-axis tolerance; with a shape on either side the outline maths decide
+    private static bool InsideArea(ZoneModelArea a, ZoneModelArea p) => a.Shape == null && p.Shape == null
+        ? a.X0 >= p.X0 - SubZoneTolerance && a.X1 <= p.X1 + SubZoneTolerance && a.Z0 >= p.Z0 - SubZoneTolerance && a.Z1 <= p.Z1 + SubZoneTolerance
+        : ZoneShape.Inside(Of(a), Of(p), SubZoneTolerance);
+
+    private static double[][] Of(ZoneModelArea a) => a.Shape ?? ZoneShape.OfBox(a.X0.Value, a.X1.Value, a.Z0.Value, a.Z1.Value);
+
+    /// <summary>problem with a shape (Thai) or null</summary>
+    private static string ShapeErr(double[][] s)
+    {
+        if (s.Length < 3 || s.Length > ZoneShape.MaxCorners) return $"รูปทรงต้องมี 3 - {ZoneShape.MaxCorners} มุม";
+        if (s.Any(c => c == null || c.Length != 3 || !c.All(v => double.IsFinite(v)))) return "รูปทรงไม่ถูกต้อง";
+        if (s.Any(c => !In(c[0]) || !In(c[1]))) return "ตำแหน่งอยู่นอกผังโรงงาน";
+        for (int k = 0; k < s.Length; k++) if (Math.Abs(s[k][2]) > ZoneShape.EdgeLength(s, k) / 2 + 0.05) return "ความโค้งของเส้นขอบมากเกินไป";
+        if (ZoneShape.Crosses(s)) return "เส้นขอบของรูปทรงตัดกันเอง";
+        if (ZoneShape.Size(s) < ZoneShape.MinSize) return "รูปทรงเล็กเกินไป (อย่างน้อย 0.25 ตร.ม.)";
+        if (JsonSerializer.Serialize(s).Length > MaxShapeJson) return "รูปทรงซับซ้อนเกินไป";
+        return null;
+    }
 
     /// <summary>normalizes the request in place (trim, upper-case types) and returns the first problem, or null</summary>
     public static string Clean(ZoneModelRequest r)
@@ -101,6 +124,11 @@ public static class ZoneModelRules
         for (int i = 0; i < r.Areas.Count; i++)
         {
             var a = r.Areas[i];
+            if (a.Shape != null)
+            {
+                if (ShapeErr(a.Shape) is { } se) return $"พื้นที่ที่ {i + 1}: {se}";
+                (a.X0, a.X1, a.Z0, a.Z1) = ZoneShape.Box(a.Shape);   // never trust the client's box
+            }
             if (!In(a.X0) || !In(a.X1) || !In(a.Z0) || !In(a.Z1)) return $"พื้นที่ที่ {i + 1}: ตำแหน่งอยู่นอกผังโรงงาน";
             if (a.X0 >= a.X1 || a.Z0 >= a.Z1) return $"พื้นที่ที่ {i + 1}: กรอบต้องมีความกว้างและความยาว";
             a.Name = Text(a.Name);
@@ -110,7 +138,7 @@ public static class ZoneModelRules
         foreach (var a in r.Areas.Where(a => a.Name != null))
         {
             if (!subNames.Add(a.Name)) return $"ชื่อ SUB ZONE {a.Name} ซ้ำใน ZONE นี้";
-            if (!r.Areas.Any(p => p.Name == null && a.X0 >= p.X0 - SubZoneTolerance && a.X1 <= p.X1 + SubZoneTolerance && a.Z0 >= p.Z0 - SubZoneTolerance && a.Z1 <= p.Z1 + SubZoneTolerance))
+            if (!r.Areas.Any(p => p.Name == null && InsideArea(a, p)))
                 return $"SUB ZONE {a.Name} ต้องอยู่ภายในพื้นที่ของ ZONE";
         }
 
@@ -189,12 +217,12 @@ public sealed class ZoneModelService
     private static List<ZoneModel> Read(SqlConnection c, SqlTransaction tx, int? zoneId)
     {
         string one = zoneId == null ? "" : "WHERE ZoneID = @zoneId ", oneFlow = zoneId == null ? "" : "WHERE FlowID IN (SELECT FlowID FROM Master.ZoneFlows WHERE ZoneID = @zoneId) ";
-        bool div = DbSchema.HasZoneDivision, sub = DbSchema.HasSubZones;
+        bool div = DbSchema.HasZoneDivision, sub = DbSchema.HasSubZones, shp = DbSchema.HasZoneShapes;
         using var q = c.QueryMultiple(@"SELECT z.ZoneID AS ZoneId, z.ZoneCode AS Code, z.ZoneName AS Name, " + (div ? "z.Division" : "CAST(NULL AS NVARCHAR(100))") + @" AS Department,
                                                CAST(CASE WHEN z.Status = 'ACTIVE' THEN 1 ELSE 0 END AS BIT) AS Active, ISNULL(m.Revision, 0) AS Revision, m.UpdatedBy, m.UpdatedDate
                                         FROM Master.ProductionZones z LEFT JOIN Master.ZoneModels m ON m.ZoneID = z.ZoneID " + (zoneId == null ? "" : "WHERE z.ZoneID = @zoneId ") + (div ? "ORDER BY ISNULL(z.SortNo, 9999), z.ZoneCode" : "ORDER BY z.ZoneCode") + @";
             SELECT ZoneID AS ZoneId, StationID AS StationId, StationCode AS Code, StationName AS Name, CAST(CASE WHEN Status = 'ACTIVE' THEN 1 ELSE 0 END AS BIT) AS Active FROM Master.Workstations " + one + @"ORDER BY StationCode;
-            SELECT ZoneID AS ZoneId, StationID AS StationId, X0, X1, Z0, Z1, " + (sub ? "Name" : "CAST(NULL AS NVARCHAR(100)) AS Name") + @" FROM Master.ZoneAreas " + one + @"ORDER BY SortNo, AreaID;
+            SELECT ZoneID AS ZoneId, StationID AS StationId, X0, X1, Z0, Z1, " + (sub ? "Name" : "CAST(NULL AS NVARCHAR(100)) AS Name") + (shp ? ", Shape AS ShapeJson" : "") + @" FROM Master.ZoneAreas " + one + @"ORDER BY SortNo, AreaID;
             SELECT ZoneID AS ZoneId, ModelID AS ModelId, MachineCode, StationID AS StationId, Source FROM Master.ZoneMachines " + one + @"ORDER BY ModelID;
             SELECT ZoneID AS ZoneId, StationID AS StationId, PointName AS Name, PointType AS Type, X, Z FROM Master.ZonePoints " + one + @"ORDER BY SortNo, PointID;
             SELECT ZoneID AS ZoneId, FlowID AS FlowId, FlowName AS Name, LineStyle AS Style, Color FROM Master.ZoneFlows " + one + @"ORDER BY SortNo;
@@ -210,6 +238,7 @@ public sealed class ZoneModelService
         {
             z.Stations = stations[z.ZoneId].ToList();
             z.Areas = areas[z.ZoneId].ToList();
+            foreach (var a in z.Areas) if (a.ShapeJson != null) a.Shape = JsonSerializer.Deserialize<double[][]>(a.ShapeJson);
             z.Machines = machines[z.ZoneId].ToList();
             z.Points = points[z.ZoneId].ToList();
             z.Flows = flows[z.ZoneId].ToList();
@@ -221,7 +250,8 @@ public sealed class ZoneModelService
     /// <summary>replaces the whole model of one zone in one transaction · r must have passed ZoneModelRules.Clean · returns the saved zone + machines taken from other zones</summary>
     public (ZoneModel Zone, List<ZoneModelOwner> Moved) Save(int zoneId, ZoneModelRequest r, string uid)
     {
-        bool sub = DbSchema.HasSubZones;
+        bool sub = DbSchema.HasSubZones, shp = DbSchema.HasZoneShapes;
+        if (!shp && r.Areas.Any(a => a.Shape != null)) throw new ZoneModelException(400, "ฐานข้อมูลยังไม่รองรับพื้นที่เอียง / โค้ง (database/nexus/178_Zone_Area_Shape.sql) กรุณาแจ้งผู้ดูแลระบบ");
         if (!sub && r.Areas.Any(a => a.Name != null)) throw new ZoneModelException(400, "ฐานข้อมูลยังไม่รองรับ SUB ZONE (database/nexus/175_Zone_Sub_Areas.sql) กรุณาแจ้งผู้ดูแลระบบ");
         try
         {
@@ -252,8 +282,8 @@ public sealed class ZoneModelService
                 DELETE FROM Master.ZoneMachines WHERE ZoneID = @zoneId;
                 DELETE FROM Master.ZonePoints WHERE ZoneID = @zoneId;
                 DELETE FROM Master.ZoneFlows WHERE ZoneID = @zoneId;
-                INSERT INTO Master.ZoneAreas (ZoneID, StationID, X0, X1, Z0, Z1, " + (sub ? "Name, " : "") + @"SortNo, CreatedBy, UpdatedBy)
-                    SELECT @zoneId, StationId, X0, X1, Z0, Z1, " + (sub ? "Name, " : "") + @"SortNo, @uid, @uid FROM OPENJSON(@areas) WITH (StationId INT, X0 FLOAT, X1 FLOAT, Z0 FLOAT, Z1 FLOAT, Name NVARCHAR(100), SortNo INT);
+                INSERT INTO Master.ZoneAreas (ZoneID, StationID, X0, X1, Z0, Z1, " + (sub ? "Name, " : "") + (shp ? "Shape, " : "") + @"SortNo, CreatedBy, UpdatedBy)
+                    SELECT @zoneId, StationId, X0, X1, Z0, Z1, " + (sub ? "Name, " : "") + (shp ? "Shape, " : "") + @"SortNo, @uid, @uid FROM OPENJSON(@areas) WITH (StationId INT, X0 FLOAT, X1 FLOAT, Z0 FLOAT, Z1 FLOAT, Name NVARCHAR(100), Shape NVARCHAR(1000), SortNo INT);
                 INSERT INTO Master.ZoneMachines (ZoneID, StationID, ModelID, MachineCode, Source, CreatedBy, UpdatedBy)
                     SELECT @zoneId, j.StationId, j.ModelId, " + (DbSchema.HasEquipment ? "(SELECT x.MachineCode FROM Master.Machines x WHERE x.MachineCode = j.MachineCode COLLATE DATABASE_DEFAULT)" : "NULL") + @", j.Source, @uid, @uid
                     FROM OPENJSON(@machines) WITH (StationId INT, ModelId NVARCHAR(80), MachineCode NVARCHAR(4000), Source NVARCHAR(10)) j;
@@ -268,7 +298,7 @@ public sealed class ZoneModelService
                 new
                 {
                     zoneId, uid,
-                    areas = JsonSerializer.Serialize(r.Areas.Select((a, i) => new { a.StationId, a.X0, a.X1, a.Z0, a.Z1, a.Name, SortNo = i + 1 })),
+                    areas = JsonSerializer.Serialize(r.Areas.Select((a, i) => new { a.StationId, a.X0, a.X1, a.Z0, a.Z1, a.Name, Shape = a.Shape == null ? null : JsonSerializer.Serialize(a.Shape), SortNo = i + 1 })),
                     machines = JsonSerializer.Serialize(r.Machines.Select(m => new { m.StationId, m.ModelId, m.MachineCode, m.Source })),
                     points = JsonSerializer.Serialize(r.Points.Select((p, i) => new { p.StationId, p.Name, p.Type, p.X, p.Z, SortNo = i + 1 })),
                     flows = JsonSerializer.Serialize(r.Flows.Select((f, i) => new { f.Name, f.Style, f.Color, SortNo = i + 1 })),
