@@ -179,3 +179,10 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
 - A PLAN-*.md is deleted in the release that finishes it (นนท์ does not want them piling up).
 - Copy list = `git diff --name-only <last released>..HEAD` (backend + frontend + database), never a hand-picked list: a missed `.csproj` (new NuGet package, e.g. MySqlConnector) breaks deploy-pm2 on .56 with CS0246. When a release adds a package, build a copy of the .56 backend folder (no bin/obj/publish) before handing over, then delete that copy (it holds appsettings).
+
+## Model Line = the master of the plant (2026-12-16)
+- Zones, groups (= workstations), machines, points of use and flows are edited ONLY in Master Data > Model Line (`/master/model-line`, Master.Zone* tables, script 171). Every other screen reads them with `model-line/useZoneModel` and draws them in its own form (`toEngineZones / toEngineFlows / toEnginePoints` -> `engine.setZones / setFlows / setMarks`); zones.ts is only the fallback for areas not drawn yet.
+- One save = one zone with its `revision`; 409 = somebody else saved, keep the user's edits and ask to RELOAD. While a save runs, freeze the editor (inert) so later edits are never overwritten.
+- Next keeps page state but the 3D engine is disposed and created again: reset what the engine forgot (area tab) in its cleanup and re-apply what the user chose (quality) after create.
+- `/systems/model-line` (MD LINE - System): `engine.lockAngle()` = fixed tilted view; pins in Master.SystemPins (script 172); systems come from `systems/launch.ts`, shared with the card launcher.
+- A PLAN-*.md named in a comment but missing = finished and deleted; read it with `git log --all -- <file>` then `git show`.

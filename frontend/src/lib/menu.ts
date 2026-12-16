@@ -15,7 +15,7 @@ export type MenuItem = {
   stockType?: string; // เมนูย่อยเป็นรายชื่อคลังประเภทนี้ (โหลดจาก /master/menu)
 };
 
-export type SystemKey = "root" | "cims" | "edp" | "pp" | "chem" | "oee" | "mcs" | "pc" | "wof" | "mifc" | "mfg" | "lg";
+export type SystemKey = "root" | "cims" | "edp" | "pp" | "chem" | "oee" | "mcs" | "pc" | "wof" | "mifc" | "mfg" | "lg" | "model-line";
 
 // การ์ดหน้าเลือกระบบ: name = ชื่อบนการ์ด · sub = คำอธิบายสั้น · art = ภาพประกอบการ์ด · color = สีแถบ/เงาการ์ด · desc = tooltip
 export type SystemDef = { key: string; label: string; name: string; sub: string; art: string; title: string; desc: string; icon: string; color: string; menu: MenuItem[]; soon?: boolean };
@@ -35,6 +35,9 @@ export const STOCK_TYPES: { type: string; label: string; icon: string }[] = [
 ];
 
 const SYSTEMS_ITEM: MenuItem = { href: "/systems", label: "Systems", title: "SELECT SYSTEM", icon: "/icons/Systems.png" };
+// choose a system on the plant model (test page · the card launcher /systems stays) · right after Systems in every menu
+const MD_LINE_ITEM: MenuItem = { href: "/systems/model-line", label: "MD LINE - System", title: "SELECT SYSTEM • MD LINE", icon: "/icons/64engine_motorFF.png" };
+const TOP: MenuItem[] = [SYSTEMS_ITEM, MD_LINE_ITEM];
 const USERS_ITEM: MenuItem = { href: "/admin/users", label: "User Management", title: "USER MANAGEMENT", icon: "/icons/management.png", can: "userMgmt" };
 
 // ⚙ SYSTEM CONFIGURATION (Admin Level 1 เท่านั้น = ตรงกับ SetupController): แต่ละรายการ = /admin/setup/<slug> (แผงเดิมจาก SetupModal)
@@ -92,7 +95,7 @@ export const MASTER_ITEM: MenuItem = {
     { href: "/master/machines", label: "Machine Information", title: "PRODUCT CONTROL • MACHINE INFORMATION", icon: "/icons/64engine_motorFF.png", can: "equipment", caption: "Production" },
     { href: "/master/molds", label: "Mold Information", title: "PRODUCT CONTROL • MOLD INFORMATION", icon: "/icons/Capacity.png", can: "equipment" },
     // 🏭 ZONE & WORKSTATION INFORMATION (script 74): production zones · workstations · line-side stores (used by Kanban Set Flow)
-    { href: "/master/zones", label: "Zone & Workstation", title: "PRODUCT CONTROL • ZONE & WORKSTATION INFORMATION", icon: "/icons/StoreWarehouse.png", can: "zone" },
+    { href: "/master/model-line", label: "Model Line", title: "PRODUCT CONTROL • MODEL LINE (MASTER)", icon: "/icons/StoreWarehouse.png", can: "zone" },
     // 📋 KANBAN MANAGEMENT (ย้ายมาจาก Manufacturing): ข้อมูลกลางของการ์ด Kanban · สิทธิ์ MASTER DATA
     { href: "/master/kanban", label: "Kanban Management", title: "MASTER DATA • KANBAN MANAGEMENT", icon: "/icons/Kanban.png", can: "masterData" },
     { href: "/master/documents", label: "Document Control", title: "MASTER DATA • DOCUMENT CONTROL", icon: "/icons/Kanban.png", can: "masterData" },
@@ -379,27 +382,31 @@ export const MODEL_LINE: SystemDef = {
   icon: "/icons/64engine_motorFF.png",
   color: "#0f766e",
   soon: true,
-  menu: [{ href: "/model-line", label: "Line View", title: "MODEL LINE • INTERACTIVE", icon: "/icons/64engine_motorFF.png" }],
+  menu: [
+    { href: "/model-line", label: "Line View", title: "MODEL LINE • INTERACTIVE", icon: "/icons/64engine_motorFF.png" },
+    { href: "/model-line/zones", label: "ZONE VIEW", title: "MODEL LINE • ZONE VIEW", icon: "/icons/StoreWarehouse.png" },
+  ],
 };
 
 export const SYSTEMS: SystemDef[] = [CIMS, EDP, PP, CHEM, OEE, MCS, PC, LG, MFG, MODEL_LINE, MASTER, ADMIN];
 
 // Sidebar นอกระบบ CIMS: เลือกระบบ · MASTER DATA (เมนูย่อย) · USER MANAGEMENT
 // USER MANAGEMENT ใต้ MASTER DATA (เห็นเฉพาะผู้มีสิทธิ์ userMgmt) + เข้าได้จาก SELECT SYSTEM เหมือนเดิม
-export const ROOT_MENU: MenuItem[] = [SYSTEMS_ITEM, MASTER_ITEM, USER_GROUP];
-export const CIMS_MENU: MenuItem[] = [SYSTEMS_ITEM, ...CIMS.menu];
-export const EDP_MENU: MenuItem[] = [SYSTEMS_ITEM, ...EDP.menu];
-export const PP_MENU: MenuItem[] = [SYSTEMS_ITEM, ...PP.menu];
-export const CHEM_MENU: MenuItem[] = [SYSTEMS_ITEM, ...CHEM.menu];
-export const OEE_MENU: MenuItem[] = [SYSTEMS_ITEM, ...OEE.menu];
-export const MCS_MENU: MenuItem[] = [SYSTEMS_ITEM, ...MCS.menu];
-export const PC_MENU: MenuItem[] = [SYSTEMS_ITEM, PC.menu[1]];
-export const LG_MENU: MenuItem[] = [SYSTEMS_ITEM, LG.menu[1]];
-export const WOF_MENU: MenuItem[] = [SYSTEMS_ITEM, ...WOF_ITEMS];
-export const MIFC_MENU: MenuItem[] = [SYSTEMS_ITEM, ...MIFC_ITEMS];
-export const MFG_MENU: MenuItem[] = [SYSTEMS_ITEM, ...MFG.menu];
+export const ROOT_MENU: MenuItem[] = [...TOP, MASTER_ITEM, USER_GROUP];
+export const CIMS_MENU: MenuItem[] = [...TOP, ...CIMS.menu];
+export const EDP_MENU: MenuItem[] = [...TOP, ...EDP.menu];
+export const PP_MENU: MenuItem[] = [...TOP, ...PP.menu];
+export const CHEM_MENU: MenuItem[] = [...TOP, ...CHEM.menu];
+export const OEE_MENU: MenuItem[] = [...TOP, ...OEE.menu];
+export const MCS_MENU: MenuItem[] = [...TOP, ...MCS.menu];
+export const PC_MENU: MenuItem[] = [...TOP, PC.menu[1]];
+export const LG_MENU: MenuItem[] = [...TOP, LG.menu[1]];
+export const WOF_MENU: MenuItem[] = [...TOP, ...WOF_ITEMS];
+export const MIFC_MENU: MenuItem[] = [...TOP, ...MIFC_ITEMS];
+export const MFG_MENU: MenuItem[] = [...TOP, ...MFG.menu];
+export const MODEL_LINE_MENU: MenuItem[] = [...TOP, ...MODEL_LINE.menu];
 // Sidebar ของแต่ละระบบ
-export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "pp" ? PP_MENU : sys === "chem" ? CHEM_MENU : sys === "oee" ? OEE_MENU : sys === "mcs" ? MCS_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : ROOT_MENU);
+export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "pp" ? PP_MENU : sys === "chem" ? CHEM_MENU : sys === "oee" ? OEE_MENU : sys === "mcs" ? MCS_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : sys === "model-line" ? MODEL_LINE_MENU : ROOT_MENU);
 
 // เห็นเมนูไหนบ้างตามสิทธิ์ (กลุ่มที่ไม่มีเมนูย่อยเหลือ = ซ่อนทั้งกลุ่ม)
 export function allowed(items: MenuItem[], can: Record<string, boolean>): MenuItem[] {
@@ -415,7 +422,7 @@ export const systemsFor = (can: Record<string, boolean>) => SYSTEMS.filter((s) =
 
 // ระบบของหน้าปัจจุบัน: /cims = CIMS · /master = คงระบบที่มา (ไม่ระบุ) · /admin และอื่น ๆ = ROOT
 export const systemOf = (path: string): SystemKey | null =>
-  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "pp" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "oee" : path.startsWith("/mcs") ? "mcs" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path.startsWith("/master") ? null : "root";
+  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "pp" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "oee" : path.startsWith("/mcs") ? "mcs" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path === "/model-line" || path.startsWith("/model-line/") ? "model-line" : path.startsWith("/master") ? null : "root";
 
 // หน้า (รวมเมนูย่อย) ที่ตรงกับ URL ปัจจุบัน - เมนูที่มี ?type= ต้องตรง query ด้วย
 export function findItem(path: string, search: string): MenuItem | undefined {

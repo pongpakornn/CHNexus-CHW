@@ -75,7 +75,7 @@ export type Receipt = { id: number; kanbanId: number; code: string; name: string
 export type Scan = { id: number; kanbanId: number; code: string; name: string; qty: number; ref: string | null; by: string | null; at: string; source?: string | null };
 export type Stuck = { id: number; code: string; partA: string | null; seq: number; total: number; point: string; zone: string; minutes: number };
 export type Machine = { zone: string; code: string; name: string | null; type: string };
-/** Zone & Workstation Information (script 74): zone + its workstations · active workstations */
+/** Model Line (script 74): zone + its workstations · active workstations */
 export type ZoneInfo = { code: string; name: string | null; status: string; store: string | null; storeName: string | null };
 export type Station = { zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number; store?: string | null; final?: string | null };
 /** STORE-WIP / STORE-FG (type STORE) and FINAL points = flow points too */

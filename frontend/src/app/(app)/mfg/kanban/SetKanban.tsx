@@ -122,8 +122,8 @@ function FlowModal({ k, options, canSave, onClose, onSaved }: { k: Kanban; optio
         <FlowEditor steps={steps} onChange={setSteps} options={options} disabled={!canSave} />
         <p className="text-xs font-bold text-ink-soft">
           {options.zoneMaster
-            ? "ZONE / สถานีงาน มาจาก Master Data › Zone & Workstation Information · เลือก ALL = งานกระจายไปทุกสถานีงานของโซนพร้อมกัน"
-            : "ยังไม่มี Zone & Workstation Information · เลือกเครื่องจักร หรือพิมพ์ชื่อจุดเองได้"}
+            ? "ZONE / สถานีงาน มาจาก Master Data › Model Line · เลือก ALL = งานกระจายไปทุกสถานีงานของโซนพร้อมกัน"
+            : "ยังไม่มี Model Line · เลือกเครื่องจักร หรือพิมพ์ชื่อจุดเองได้"}
         </p>
       </div>
       {preview && <FlowPreview k={k} steps={steps.filter((s) => s.zone.trim())} options={options} onClose={() => setPreview(false)} />}

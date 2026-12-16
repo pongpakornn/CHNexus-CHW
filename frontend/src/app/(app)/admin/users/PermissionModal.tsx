@@ -20,7 +20,7 @@ type Grp = { key: string; title: string; sub: string; color: string; icon: strin
 export const GROUPS: Grp[] = [
   { key: "CIMS", title: "CIMS", sub: "CHR Inventory Management · Dashboard · Store · Scanner · Pick List · Max-Min · PR", color: "#6750a4", icon: "/icons/StoreMaxMin.png", ids: ["DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "PalletControl", "MultiScanner", "PalletScan", "ReadyOut", "PackingCard", "MAXMINCALC", "PR"] },
   { key: "STOCK", title: "CIMS • STOCKS", sub: "สิทธิ์รายคลัง (ดู / Import / แก้ Max-Min)", color: "#0ea5e9", icon: "/icons/StoreWarehouse.png" },
-  { key: "MASTER", title: "MASTER DATA", sub: "Customer · Supplier · Machine / Mold · Zone · Product Control · Layout · Kanban Mgmt · Forecast · Production Plan STD · Problem Check List", color: "#2563eb", icon: "/icons/ProductControl.png", ids: ["MasterData", "MD_EQUIPMENT", "MD_ZONE", "ProductControl", "LayoutSetup", "ForecastOrder", "PpSetup", "MFG_PROBLEMS"] },
+  { key: "MASTER", title: "MASTER DATA", sub: "Customer · Supplier · Machine / Mold · Model Line · Product Control · Layout · Kanban Mgmt · Forecast · Production Plan STD · Problem Check List", color: "#2563eb", icon: "/icons/ProductControl.png", ids: ["MasterData", "MD_EQUIPMENT", "MD_ZONE", "ProductControl", "LayoutSetup", "ForecastOrder", "PpSetup", "MFG_PROBLEMS"] },
   { key: "EDP", title: "EDP PLANNING", sub: "Dashboard · Plan Submission · EDP Planning · Plan Setting", color: "#7c3aed", icon: "/icons/ForecastOrder.png", ids: ["EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting"] },
   { key: "PP", title: "PRODUCTION PLAN", sub: "Dashboard · Capacity (M/C Actual)", color: "#0d9488", icon: "/icons/DashboardChart.png", ids: ["PpDashboard", "PpCapacity"] },
   { key: "CHEM", title: "CHEMICAL CONTROL", sub: "Inspection Record · Control Chart · Parameter Setup (ลงลายเซ็นตาม SIGN FLOW)", color: "#2563eb", icon: "/icons/DashboardChart.png", ids: ["ChemRecord", "ChemSetup"] },
@@ -35,8 +35,8 @@ export const GROUPS: Grp[] = [
 // stock rights split like the Store page: STORE (MAX-MIN) · SUBCONTRACT STORE · STORE SIDELINE · FINAL (server sends group STOCK / STOCK_<group>)
 const STOCK_SUBS: Grp[] = [
   { key: "STOCK_COATING", title: "CIMS • SUBCONTRACT STORE", sub: "คลังงานจ้างทำ (COAT / ZINC)", color: "#0891b2", icon: "/icons/StoreWarehouse.png" },
-  { key: "STOCK_SIDELINE", title: "CIMS • STORE SIDELINE", sub: "สโตร์ข้างไลน์ (สร้างจาก Zone & Workstation)", color: "#15803d", icon: "/icons/StoreWarehouse.png" },
-  { key: "STOCK_FINAL", title: "CIMS • FINAL", sub: "จุด FINAL (สร้างจาก Zone & Workstation)", color: "#d97706", icon: "/icons/StoreWarehouse.png" },
+  { key: "STOCK_SIDELINE", title: "CIMS • STORE SIDELINE", sub: "สโตร์ข้างไลน์ (สร้างจาก Model Line)", color: "#15803d", icon: "/icons/StoreWarehouse.png" },
+  { key: "STOCK_FINAL", title: "CIMS • FINAL", sub: "จุด FINAL (สร้างจาก Model Line)", color: "#d97706", icon: "/icons/StoreWarehouse.png" },
 ];
 // MANUFACTURING split like its menu (PRODUCTION PLANNING / PRODUCTION / KANBAN) in this modal · one MFG column on ACCESS CONTROL · column meaning = hint under each row
 const MFG_SUBS: Grp[] = [

@@ -304,8 +304,15 @@ namespace Nexus.Helpers
         private static bool? _mifcCustomer;
         public static bool HasMifcCustomer => _mifcCustomer ?? (_mifcCustomer = ColumnIn("Mifc.Charts", "Customer")) ?? false;
         public static bool HasCompanyBreaks => _breaks || (_breaks = TableExists("Master.CompanyBreaks") == true);
-        // script 74: Zone & Workstation Information (Master.ProductionZones / Workstations / LineSideStores)
+        // script 74: Master Data › Model Line, zones + workstations (Master.ProductionZones / Workstations / LineSideStores)
         public static bool HasZones => _zones || (_zones = TableExists("Master.ProductionZones") == true && TableExists("Master.Workstations") == true && TableExists("Master.LineSideStores") == true);
+        // script 171: Model Line master (areas / machines / points of use / flows of a zone on the plant model)
+        private static bool _zoneModel;
+        public static bool HasZoneModel => _zoneModel || (_zoneModel = HasZones && TableExists("Master.ZoneModels") == true && TableExists("Master.ZoneAreas") == true && TableExists("Master.ZoneMachines") == true
+                                                                       && TableExists("Master.ZonePoints") == true && TableExists("Master.ZoneFlows") == true && TableExists("Master.ZoneFlowPoints") == true);
+        // script 172: Master.SystemPins (system pins on the MD LINE - SYSTEM page)
+        private static bool _systemPins;
+        public static bool HasSystemPins => _systemPins || (_systemPins = TableExists("Master.SystemPins") == true);
         // script 82: Master.ProductionZones.Division (แผนก of the Workload unit) + SortNo
         private static bool? _zoneDivision;
         public static bool HasZoneDivision => _zoneDivision ?? (_zoneDivision = ColumnIn("Master.ProductionZones", "Division")) ?? false;

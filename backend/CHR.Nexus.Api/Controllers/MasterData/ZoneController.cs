@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CHR.Nexus.Api.Controllers;
 
-// 🏭 MASTER DATA › ZONE & WORKSTATION INFORMATION (/api/master/zones · /stations · /stores, script 74)
+// 🏭 MASTER DATA › MODEL LINE (zones + workstations) (/api/master/zones · /stations · /stores, script 74)
 //   Production Zone -> Workstations · FINAL points (workstation-type, no stock) · rights = MASTER DATA (like Machine Information)
 //   Store Sideline cleared (script 116): flow buffers are STORE-WIP / STORE-FG · zone / FINAL codes are fixed after create (Kanban flows / machines keep the code as text),
 //   workstation code can be edited (nothing keeps it as text) · delete blocked while something still points at the row
@@ -17,7 +17,7 @@ public sealed class ZoneController : AppController
     private static readonly string[] Status = { "ACTIVE", "INACTIVE" };
     private readonly ZoneService _svc = new();
 
-    private IActionResult NotReady() => Fail("ฐานข้อมูลยังไม่มีตาราง ZONE & WORKSTATION (database/nexus/74_Master_Zones_Workstations.sql)");
+    private IActionResult NotReady() => Fail("ฐานข้อมูลยังไม่มีตาราง MODEL LINE (database/nexus/74_Master_Zones_Workstations.sql)");
     private IActionResult Guard(bool ok) => !ok ? Deny() : !DbSchema.HasZones ? NotReady() : null;
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s.Length > max ? s[..max] : s; }
     private static string Up(string s, int max) => Text(s, max)?.ToUpperInvariant();
@@ -114,8 +114,8 @@ public sealed class ZoneController : AppController
         if (old.Stations > 0) return Fail($"ลบไม่ได้: ZONE {old.Code} ยังมีสถานีงาน {old.Stations} สถานี\nกรุณาลบหรือย้ายสถานีงานออกก่อน");
         try
         {
-            _svc.Delete("ProductionZones", "ZoneID", id);
-            LogService.WriteLog(Uid, "MASTER_ZONE_DELETE", $"ZONE: {old.Code} | {old.Name ?? "-"}", old.Code);
+            string model = _svc.DeleteZone(id);
+            LogService.WriteLog(Uid, "MASTER_ZONE_DELETE", $"ZONE: {old.Code} | {old.Name ?? "-"}{model}", old.Code);
             return Ok(new { message = $"ลบ ZONE {old.Code} แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "ลบไม่สำเร็จ"); }
@@ -180,7 +180,7 @@ public sealed class ZoneController : AppController
         if (old == null) return Fail("ไม่พบสถานีงานนี้ (อาจถูกลบไปแล้ว)");
         try
         {
-            _svc.Delete("Workstations", "StationID", id);
+            using (var ts = Tx()) { _svc.DeleteStation(id, Uid); ts.Complete(); }
             if (DbSchema.HasStationFloor) _ws.Unbind(old.Code);
             LogService.WriteLog(Uid, "MASTER_STATION_DELETE", $"WORKSTATION: {old.Code} | ZONE {old.Zone} | {old.Name ?? "-"}", old.Code);
             return Ok(new { message = $"ลบสถานีงาน {old.Code} แล้ว" });

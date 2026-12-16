@@ -1822,7 +1822,7 @@
 {
 "s": "EDP",
 "n": "PlanCards",
-"rows": 5977,
+"rows": 6093,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2103,7 +2103,7 @@
 {
 "s": "EDP",
 "n": "PlanEditLogs",
-"rows": 193,
+"rows": 199,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2262,7 +2262,7 @@
 {
 "s": "EDP",
 "n": "PlanHeaders",
-"rows": 106,
+"rows": 108,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2568,7 +2568,7 @@
 {
 "s": "EDP",
 "n": "PlanTimeFixLogs",
-"rows": 966,
+"rows": 973,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2739,7 +2739,7 @@
 {
 "s": "EDP",
 "n": "ShiftOperators",
-"rows": 51,
+"rows": 53,
 "created": "2026-11-17",
 "cols": [
 {
@@ -5386,7 +5386,7 @@
 {
 "s": "MCS",
 "n": "ErpBalances",
-"rows": 0,
+"rows": 322,
 "created": "2026-12-15",
 "cols": [
 {
@@ -5438,7 +5438,7 @@
 {
 "s": "MCS",
 "n": "ErpMoves",
-"rows": 0,
+"rows": 4186,
 "created": "2026-12-15",
 "cols": [
 {
@@ -5510,7 +5510,7 @@
 {
 "s": "MCS",
 "n": "ErpPoLines",
-"rows": 0,
+"rows": 1972,
 "created": "2026-12-15",
 "cols": [
 {
@@ -5679,7 +5679,7 @@
 {
 "s": "MCS",
 "n": "ErpPrices",
-"rows": 0,
+"rows": 322,
 "created": "2026-12-15",
 "cols": [
 {
@@ -5771,7 +5771,7 @@
 {
 "s": "MCS",
 "n": "MaterialUses",
-"rows": 0,
+"rows": 1212,
 "created": "2026-12-15",
 "cols": [
 {
@@ -5952,7 +5952,7 @@
 {
 "s": "MCS",
 "n": "Materials",
-"rows": 0,
+"rows": 351,
 "created": "2026-12-15",
 "cols": [
 {
@@ -7311,6 +7311,124 @@
 },
 {
 "s": "Master",
+"n": "SystemPins",
+"rows": 1,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "PinID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "SystemKey",
+"t": "nvarchar(40)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "X",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Y",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 5,
+"n": "Z",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 8,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [
+{
+"n": "IX_SystemPins_Key",
+"u": false,
+"cols": "SystemKey",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_SystemPins_Pos",
+"d": "([X]>=(-200) AND [X]<=(500) AND ([Z]>=(-200) AND [Z]<=(500)) AND ([Y]>=(0) AND [Y]<=(60)))"
+},
+{
+"n": "CK_SystemPins_Key",
+"d": "(len([SystemKey])>=(1) AND len([SystemKey])<=(40))"
+}
+],
+"trg": []
+},
+{
+"s": "Master",
 "n": "Workstations",
 "rows": 68,
 "created": "2026-11-24",
@@ -7505,9 +7623,812 @@
 "trg": []
 },
 {
+"s": "Master",
+"n": "ZoneAreas",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "AreaID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StationID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "X0",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "X1",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Z0",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Z1",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "ZoneID",
+"ref": "Master.ZoneModels",
+"rc": "ZoneID"
+},
+{
+"c": "StationID",
+"ref": "Master.Workstations",
+"rc": "StationID"
+}
+],
+"idx": [
+{
+"n": "IX_ZoneAreas_Zone",
+"u": false,
+"cols": "ZoneID",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_ZoneAreas_Box",
+"d": "([X0]<[X1] AND [Z0]<[Z1])"
+}
+],
+"trg": []
+},
+{
+"s": "Master",
+"n": "ZoneFlowPoints",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "FlowPointID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "FlowID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Seq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ModelID",
+"t": "nvarchar(80)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "X",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Z",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Label",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 10,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "FlowID",
+"ref": "Master.ZoneFlows",
+"rc": "FlowID"
+}
+],
+"idx": [
+{
+"n": "UX_ZoneFlowPoints_Seq",
+"u": true,
+"cols": "FlowID,Seq",
+"flt": ""
+}
+],
+"chk": [],
+"trg": []
+},
+{
+"s": "Master",
+"n": "ZoneFlows",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "FlowID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "FlowName",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "LineStyle",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(N'SOLID')",
+"pk": false
+},
+{
+"i": 5,
+"n": "Color",
+"t": "nvarchar(7)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 9,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "ZoneID",
+"ref": "Master.ZoneModels",
+"rc": "ZoneID"
+}
+],
+"idx": [
+{
+"n": "UX_ZoneFlows_Sort",
+"u": true,
+"cols": "ZoneID,SortNo",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_ZoneFlows_Style",
+"d": "([LineStyle]=N'DASH' OR [LineStyle]=N'SOLID')"
+},
+{
+"n": "CK_ZoneFlows_Color",
+"d": "([Color] like N'#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]')"
+}
+],
+"trg": []
+},
+{
+"s": "Master",
+"n": "ZoneMachines",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "ZoneMachineID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StationID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ModelID",
+"t": "nvarchar(80)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "MachineCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Source",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 9,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "ZoneID",
+"ref": "Master.ZoneModels",
+"rc": "ZoneID"
+},
+{
+"c": "StationID",
+"ref": "Master.Workstations",
+"rc": "StationID"
+}
+],
+"idx": [
+{
+"n": "UX_ZoneMachines_ZoneModel",
+"u": true,
+"cols": "ZoneID,ModelID",
+"flt": ""
+},
+{
+"n": "UX_ZoneMachines_Model",
+"u": true,
+"cols": "ModelID",
+"flt": "([Source]<>N'REMOVE')"
+}
+],
+"chk": [
+{
+"n": "CK_ZoneMachines_Source",
+"d": "([Source]=N'REMOVE' OR [Source]=N'ADD' OR [Source]=N'AREA')"
+}
+],
+"trg": []
+},
+{
+"s": "Master",
+"n": "ZoneModels",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Revision",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((1))",
+"pk": false
+},
+{
+"i": 3,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 5,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "ZoneID",
+"ref": "Master.ProductionZones",
+"rc": "ZoneID"
+}
+],
+"idx": [],
+"chk": [
+{
+"n": "CK_ZoneModels_Revision",
+"d": "([Revision]>=(1))"
+}
+],
+"trg": []
+},
+{
+"s": "Master",
+"n": "ZonePoints",
+"rows": 0,
+"created": "2026-12-16",
+"cols": [
+{
+"i": 1,
+"n": "PointID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ZoneID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StationID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "PointName",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "PointType",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "X",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Z",
+"t": "float",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "ZoneID",
+"ref": "Master.ZoneModels",
+"rc": "ZoneID"
+},
+{
+"c": "StationID",
+"ref": "Master.Workstations",
+"rc": "StationID"
+}
+],
+"idx": [
+{
+"n": "IX_ZonePoints_Zone",
+"u": false,
+"cols": "ZoneID",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_ZonePoints_Type",
+"d": "([PointType]=N'OTHER' OR [PointType]=N'FINAL' OR [PointType]=N'QC' OR [PointType]=N'STORE' OR [PointType]=N'OUT' OR [PointType]=N'IN' OR [PointType]=N'WORK')"
+}
+],
+"trg": []
+},
+{
 "s": "Mifc",
 "n": "ChartHistories",
-"rows": 34,
+"rows": 35,
 "created": "2026-12-01",
 "cols": [
 {
@@ -8346,7 +9267,7 @@
 {
 "s": "Nexus",
 "n": "BugLogs",
-"rows": 29,
+"rows": 32,
 "created": "2026-10-27",
 "cols": [
 {
@@ -8521,7 +9442,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 880,
+"rows": 1940,
 "created": "2026-10-24",
 "cols": [
 {
@@ -8748,7 +9669,7 @@
 {
 "s": "Nexus",
 "n": "CoilManageLog",
-"rows": 956,
+"rows": 965,
 "created": "2026-11-05",
 "cols": [
 {
@@ -8947,7 +9868,7 @@
 {
 "s": "Nexus",
 "n": "CoilMoves",
-"rows": 6839,
+"rows": 6902,
 "created": "2026-10-08",
 "cols": [
 {
@@ -9132,7 +10053,7 @@
 {
 "s": "Nexus",
 "n": "Coils",
-"rows": 2797,
+"rows": 2818,
 "created": "2026-10-08",
 "cols": [
 {
@@ -9371,7 +10292,7 @@
 {
 "s": "Nexus",
 "n": "DeductMisses",
-"rows": 163,
+"rows": 166,
 "created": "2026-10-10",
 "cols": [
 {
@@ -9679,7 +10600,7 @@
 {
 "s": "Nexus",
 "n": "ForecastOrderImports",
-"rows": 6072,
+"rows": 24418,
 "created": "2026-10-01",
 "cols": [
 {
@@ -11171,7 +12092,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 979,
+"rows": 1011,
 "created": "2026-11-05",
 "cols": [
 {
@@ -11356,7 +12277,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 6210,
+"rows": 6468,
 "created": "2026-11-14",
 "cols": [
 {
@@ -11509,7 +12430,7 @@
 {
 "s": "Nexus",
 "n": "PRDetails",
-"rows": 833,
+"rows": 876,
 "created": "2026-10-01",
 "cols": [
 {
@@ -11594,7 +12515,7 @@
 {
 "s": "Nexus",
 "n": "PRHeaders",
-"rows": 833,
+"rows": 876,
 "created": "2026-10-01",
 "cols": [
 {
@@ -12421,7 +13342,7 @@
 {
 "s": "Nexus",
 "n": "PartFieldValues",
-"rows": 1781,
+"rows": 1789,
 "created": "2026-10-28",
 "cols": [
 {
@@ -12938,7 +13859,7 @@
 {
 "s": "Nexus",
 "n": "Permissions",
-"rows": 2228,
+"rows": 2407,
 "created": "2026-10-01",
 "cols": [
 {
@@ -13743,7 +14664,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 17433,
+"rows": 18617,
 "created": "2026-10-01",
 "cols": [
 {
@@ -14211,7 +15132,7 @@
 {
 "s": "Nexus",
 "n": "StockTransfers",
-"rows": 553,
+"rows": 583,
 "created": "2026-10-01",
 "cols": [
 {
@@ -15258,7 +16179,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 68703,
+"rows": 70884,
 "created": "2026-10-01",
 "cols": [
 {
@@ -15697,7 +16618,7 @@
 {
 "s": "Nexus",
 "n": "Users",
-"rows": 75,
+"rows": 76,
 "created": "2026-10-01",
 "cols": [
 {
@@ -18135,6 +19056,128 @@
 "id": false,
 "cp": false,
 "df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_ForecastOrderImports_20261215",
+"rows": 24336,
+"created": "2026-12-15",
+"cols": [
+{
+"i": 1,
+"n": "ImportID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "CustomerCode",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "PartACode",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ForecastQuantity",
+"t": "decimal(18,2)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "OrderQuantity",
+"t": "decimal(18,2)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "WorkDays",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "TargetDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "RunGuid",
+"t": "uniqueidentifier",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "DeliveryQuantity",
+"t": "decimal(18,2)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "CreatedBy",
+"t": "varchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
 "pk": false
 }
 ],

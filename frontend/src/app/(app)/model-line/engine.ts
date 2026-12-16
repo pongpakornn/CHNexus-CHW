@@ -9,7 +9,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { BAYS, MACHINES, PLANT, type Bay } from "./catalog";
 import { lampOf } from "@/lib/oee";
 import { cycleOf, hitsAt, inStroke, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
-import { ZONES, zoneById, type Zone } from "./zones";
+import { ZONES, zoneById } from "./zones";
+import { flowParts, type Box, type EngineFlow, type EnginePoint, type EngineZone, normBox, type Piece } from "./zoneModel";
 import FIXES from "./fixes.json";
 
 const DROP: Record<string, string[]> = FIXES.dropNodes;
@@ -30,12 +31,20 @@ type Events = {
   quality: (label: string) => void;
   context: (lost: boolean) => void;
   count: (id: string, n: number) => void; // simulated pieces of one press, at stroke time
+  zone: (id: string) => void; // label of a setZones zone clicked: with a listener the page decides, without one it is isolated like any zone
+  mark: (i: number) => void; // pin i of setMarks clicked
 };
+/** a tap while setPick("point") is on · on a machine / pin: x, z = its own spot */
+export type PickHit = { x: number; z: number; machineId?: string; point?: number };
+/** a tap while setPick("surface") is on: the visible surface under the pointer (ground, roof, machine), y 0..60 */
+export type SurfaceHit = { x: number; y: number; z: number };
+/** an HTML pin of the page (absolute, left / top 0): its origin is kept on x, y, z · pill = its box, raised by --lift (px) when it would cover another one, data-mini (picture only) when that is not enough */
+export type HtmlPin = SurfaceHit & { el: HTMLElement; pill: HTMLElement };
 /** parts with their own on/off button: dividing walls + doors · columns + tags · rooms, offices, canteen · cranes + their rails */
 export type Part = "walls" | "columns" | "buildings" | "cranes";
 export type Engine = {
   setQuality: (q: Quality) => void;
-  focusBay: (id: string | null) => void; // factory id (BAYS) or zone id (ZONES): fly there and show only that area · null = whole plant
+  focusBay: (id: string | null, isolate?: boolean) => void; // isolate false = only fly there · factory id (BAYS) or zone id (ZONES): fly there and show only that area · null = whole plant
   focusMachine: (id: string, isolate?: boolean) => void; // isolate = also show only its factory
   setLive: (list: LiveItem[] | null, stale?: boolean) => void; // real states instead of the simulated ones · stale = nothing moves, badges grey
   select: (id: string | null) => void;
@@ -45,6 +54,18 @@ export type Engine = {
   setInset: (right: number, bottom: number) => void; // HUD panel covers this many px -> keep the focus point visible
   setShow: (part: Part, on: boolean) => void;
   resetView: (instant?: boolean) => void;
+  setZones: (zones: EngineZone[] | null) => void; // zones of the MODEL LINE master: floor tint + label + focus + isolate · null = zones.ts only
+  setPick: {
+    (mode: "area", cb: (b: Box) => void): void; // drag on the floor = a box; the camera only moves with two fingers / right button / wheel
+    (mode: "point", cb: (p: PickHit) => void): void; // tap; a drag still moves the camera
+    (mode: "surface", cb: (p: SurfaceHit) => void): void; // tap; a drag still moves the camera
+    (mode: null): void;
+  };
+  lockAngle: () => void; // for good: drag = pan, no rotation, every fly keeps the same angle, machines are not hovered / selected
+  setPins: (host: HTMLElement, pins: HtmlPin[]) => void; // host gets "is-far" when the camera is far away (small pins)
+  focusSpot: (x: number, z: number) => void; // whole plant shown, camera over that spot
+  setMarks: (m: { in: string[]; other: string[]; points: EnginePoint[] } | null) => void; // machines of the zone / of another zone, pins
+  setFlows: (flows: EngineFlow[], play?: boolean) => void; // draws itself once along the path · play false = there at once (editing)
   on: <K extends keyof Events>(ev: K, fn: Events[K]) => () => void;
   dispose: () => void;
 };
@@ -114,6 +135,10 @@ const nf0 = new Intl.NumberFormat("en-US");
 const FAR = 1e5; // clipping planes out of the way (no isolation)
 const FOV = 35;
 const EL = (48 * Math.PI) / 180; // overview / bay pitch
+// lockAngle pages: one tilted angle (measured from the picture the users chose) · whole site = canteen and office too
+const LOCK_EL = (37.3 * Math.PI) / 180;
+const LOCK_TURN = (19.5 * Math.PI) / 180;
+const SITE = { x0: -72, x1: PLANT.x1 + 4, z0: -81, z1: PLANT.z1 + 8 };
 const easeOutExpo = (p: number) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -201,6 +226,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const lb: Label = { el, id, p: new THREE.Vector3(x, kind === 0 ? 0 : 0.5, z), kind, on: true, w: 0, h: 0, x: -1e4, y: -1e4, a: 0, shown: -1, off: 0, offT: 0 };
     labels.push(lb);
     labelOf.set(el, lb);
+    return lb;
   };
   // one label per factory on one line outside the south wall (far side, z -63: clear of the legend); F10 (north block) below its own edge;
   // sub-bays (F4.1 / F7.1) and OFFICE at their centre
@@ -219,11 +245,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   document.fonts?.ready.then(measureLabels, measureLabels);
   document.fonts?.addEventListener?.("loadingdone", measureLabels);
-  const boxes = new Float32Array((labels.length + MACHINES.length) * 4); // room for every possible badge
+  let boxes = new Float32Array((labels.length + MACHINES.length) * 4); // room for every possible badge
   const lv = new THREE.Vector3();
   // returns true while a label is still fading (keeps the frame loop alive)
   function placeLabels() {
     if (!measured) return false;
+    if (boxes.length < labels.length * 4) boxes = new Float32Array(labels.length * 8); // zones / pins added later
     layoutBadges();
     let nb = 0;
     let moving = false;
@@ -288,6 +315,88 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       }
     }
     return moving;
+  }
+  // pins of the page: real links / buttons owned by React, only their transform / visibility is written here
+  type PinAt = { el: HTMLElement; pill: HTMLElement; p: THREE.Vector3; x: number; y: number; on: boolean; rank: number; w: number; h: number; gap: number; lift: number; dx: number; mini: boolean };
+  let pinHost: HTMLElement | null = null;
+  let htmlPins: PinAt[] = [];
+  let pinsFar = false;
+  function setPins(host: HTMLElement, list: HtmlPin[]) {
+    pinHost = host;
+    host.classList.toggle("is-far", pinsFar);
+    htmlPins = list.map((q) => ({ el: q.el, pill: q.pill, p: new THREE.Vector3(q.x, q.y, q.z), x: NaN, y: NaN, on: q.el.style.visibility === "visible", rank: NaN, w: 0, h: 0, gap: 0, lift: parseFloat(q.el.style.getPropertyValue("--lift")) || 0, dx: parseFloat(q.el.style.getPropertyValue("--dx")) || 0, mini: q.el.hasAttribute("data-mini") })); // a pin already there stays: no blink, keeps its focus
+    measurePins();
+  }
+  // one read pass: new pins, other pin size, web font in (full size: data-mini comes back with the next placePins)
+  function measurePins() {
+    for (const q of htmlPins) if (q.mini) q.el.toggleAttribute("data-mini", (q.mini = false));
+    for (const q of htmlPins) {
+      q.w = q.pill.offsetWidth;
+      q.h = q.pill.offsetHeight;
+      q.gap = ((q.pill.offsetParent as HTMLElement | null)?.offsetHeight ?? q.h) - q.h;
+    }
+    invalidate();
+  }
+  document.fonts?.addEventListener?.("loadingdone", measurePins);
+  function placePins() {
+    if (!pinHost || !htmlPins.length) return;
+    const d = camera.position.distanceTo(controls.target);
+    const far = d > (pinsFar ? 165 : 185);
+    if (far !== pinsFar) {
+      pinHost.classList.toggle("is-far", (pinsFar = far));
+      measurePins();
+    }
+    const dpr = renderer.getPixelRatio();
+    const az = azimuth();
+    let sort = false;
+    for (const q of htmlPins) {
+      lv.copy(q.p).project(camera);
+      // whole device pixels: the text stays sharp
+      const x = Math.round((lv.x * 0.5 + 0.5) * vw * dpr) / dpr;
+      const y = Math.round((-lv.y * 0.5 + 0.5) * vh * dpr) / dpr;
+      const inside = !region || (q.p.x >= region.x0 && q.p.x <= region.x1 && q.p.z >= region.z0 && q.p.z <= region.z1);
+      const on = inside && lv.z < 1 && x > -140 && x < vw + 140 && y > 0 && y < vh + 80;
+      if (on && (x !== q.x || y !== q.y)) {
+        q.el.style.transform = `translate3d(${x}px,${y}px,0)`;
+        q.x = x;
+        q.y = y;
+      }
+      if (on !== q.on) q.el.style.visibility = (q.on = on) ? "visible" : "hidden";
+      const rank = 1000 + Math.round(q.p.x * Math.sin(az) + q.p.z * Math.cos(az)); // nearer pin on top, constant while the angle is
+      if (rank !== q.rank) {
+        q.el.style.zIndex = String((q.rank = rank));
+        sort = true;
+      }
+    }
+    if (sort) htmlPins.sort((a, b) => b.rank - a.rank);
+    // nearest first keeps its place, the ones behind step up over it (longer tail); back down only with room to spare: no flip-flop
+    const placed: number[][] = [];
+    const steps = vw > vh ? 3 : 2; // upright screen: the pins stand above each other, long tails would cross their names
+    for (const q of htmlPins) {
+      if (!q.on) continue;
+      // a name that would leave the screen (phone: run under the buttons on the right) slides along its tail
+      const shift = (w: number) => clamp(Math.max(0, 6 - (q.x - w / 2)) || Math.min(0, vw - (phone ? 52 : 6) - (q.x + w / 2)), 24 - w / 2, w / 2 - 24);
+      const at = (lift: number, w = q.w) => {
+        const x = q.x + (w === q.w ? shift(w) : 0);
+        return [x - w / 2, q.y - q.gap - q.h - lift, x + w / 2, q.y - q.gap - lift];
+      };
+      let lift = 0;
+      let mini = true;
+      for (let k = 0; k < steps; k++) {
+        const to = k * (q.h + 4);
+        const m = q.mini || to < q.lift ? 6 : 2;
+        const b = at(to);
+        if (placed.some((o) => b[0] - m < o[2] && b[2] + m > o[0] && b[1] - m < o[3] && b[3] + m > o[1])) continue;
+        lift = to;
+        mini = false;
+        break;
+      }
+      placed.push(at(lift, mini ? q.h : q.w));
+      if (mini !== q.mini) q.el.toggleAttribute("data-mini", (q.mini = mini));
+      if (lift !== q.lift) q.el.style.setProperty("--lift", String((q.lift = lift)));
+      const dx = mini ? 0 : Math.round(shift(q.w));
+      if (dx !== q.dx) q.el.style.setProperty("--dx", String((q.dx = dx)));
+    }
   }
   let labelDown: Label | null = null;
   const onLabelDown = (e: PointerEvent) => {
@@ -930,7 +1039,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
 
   /* ---------- isolation: one factory / zone on its own ---------- */
   // the box eases like the camera fly; machines switch as its edge passes their centre, the final state is exact by area
-  type Region = { id: string; zone: Zone | null; x0: number; x1: number; z0: number; z1: number }; // x0.. = where the camera target may go
+  type Spot = Box & { id: string; factory?: string; ids?: Set<string> }; // ids = its machines (setZones); none = whatever stands in the box
+  type Region = { id: string; zone: Spot | null; x0: number; x1: number; z0: number; z1: number }; // x0.. = where the camera target may go
   const OPEN = [-135, 345, -165, 75]; // the whole site (site.glb)
   const box = [...OPEN];
   const boxFrom = [...OPEN];
@@ -938,15 +1048,19 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let boxStart = -1; // -1 = at rest
   let boxDur = 0;
   let region: Region | null = null;
-  const labelOn = (lb: Label) => !region || (region.zone ? lb.id === region.id : lb.kind === 0 ? lb.id === region.id : zoneById(lb.id)?.factory === region.id);
-  function setRegion(id: string | null, dur: number) {
-    if (id === (region?.id ?? null)) return;
+  const dbSpots = new Map<string, Spot>(); // setZones
+  const covered = new Set<string>(); // zones.ts areas that a zone of the master replaces
+  const zoneOf = (id: string): Spot | undefined => dbSpots.get(id) ?? (covered.has(id) ? undefined : zoneById(id));
+  const labelOn = (lb: Label) => !covered.has(lb.id) && (pinLabels.has(lb.id) ? !region || (lb.p.x >= region.x0 && lb.p.x <= region.x1 && lb.p.z >= region.z0 && lb.p.z <= region.z1) : areaLabelOn(lb));
+  const areaLabelOn = (lb: Label) => !region || (region.zone ? lb.id === region.id : lb.kind === 0 ? lb.id === region.id : zoneOf(lb.id)?.factory === region.id);
+  function setRegion(id: string | null, dur: number, again = false) {
+    if (id === (region?.id ?? null) && !again) return;
     const bay = id ? bayOf(id) : undefined;
-    const zone = id && !bay ? (zoneById(id) ?? null) : null;
+    const zone = id && !bay ? (zoneOf(id) ?? null) : null;
     const b = bay ?? zone;
     region = b ? { id: b.id, zone, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 } : null;
     for (let i = 0; i < N; i++) {
-      mem[i] = !b || (bay ? MACHINES[i].bay === bay.id : wc[i].x >= b.x0 && wc[i].x <= b.x1 && wc[i].z >= b.z0 && wc[i].z <= b.z1) ? 1 : 0; // zones overlap: everything standing in the area
+      mem[i] = !b || (bay ? MACHINES[i].bay === bay.id : zone?.ids ? zone.ids.has(MACHINES[i].id) : wc[i].x >= b.x0 && wc[i].x <= b.x1 && wc[i].z >= b.z0 && wc[i].z <= b.z1) ? 1 : 0; // zones overlap: everything standing in the area
       if (!region || !mem[i]) continue;
       // a machine of the factory can stand a bit outside its walls: the camera may still reach it
       region.x0 = Math.min(region.x0, wc[i].x);
@@ -964,6 +1078,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     for (const lb of labels) if (lb.kind !== 2) lb.on = labelOn(lb);
     for (const r of recs.values()) r.lb.on = !!r.it && mem[r.i] === 1;
     if (sel >= 0 && !mem[sel]) setSel(-1);
+    drawZones();
     emit("bay", region?.id ?? null);
     invalidate();
   }
@@ -998,6 +1113,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       setHid(i, h);
       changed = true;
     }
+    if (changed) drawMarks();
     if ((changed && end) || q >= 1) lodDirty = true; // during the fly the camera move itself triggers the LOD
     if (q >= 1) boxStart = -1;
     const off = q >= 1 && !region;
@@ -1515,6 +1631,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let vw = 1;
   let vh = 1;
   let touched = false; // the user (or a fly) moved the camera: a resize must not re-frame it any more
+  let locked = false; // lockAngle
   let insetR = 0;
   let insetB = 0;
   const TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
@@ -1535,7 +1652,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     return Math.atan2(camera.position.y - controls.target.y, Math.hypot(dx, dz));
   };
   // fly in spherical coordinates around the target (distance eased in log space): no swing / dip on the way in
-  function flyTo(target: THREE.Vector3, dist: number, az = azimuth(), dur = 0.9, el = EL) {
+  function flyTo(target: THREE.Vector3, dist: number, az = azimuth(), dur = 0.9, el = locked ? LOCK_EL : EL) {
     touched = true;
     const a0 = azimuth();
     let da = az - a0;
@@ -1554,9 +1671,46 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     };
     invalidate();
   }
+  const placeCam = (target: THREE.Vector3, dist: number, az: number) => {
+    const el = locked ? LOCK_EL : EL;
+    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    controls.target.copy(target);
+    camera.position.copy(target).addScaledVector(dir, dist);
+    controls.update();
+    invalidate();
+  };
+  // lockAngle: canteen at the left front, factories going up to the right · upright screen: turned further the same way,
+  // a narrow phone leans less (the full lean would push the plant far away)
+  const lockAz = () => (vh > vw ? -Math.PI / 2 + (vw / vh < 0.65 ? LOCK_TURN / 2 : LOCK_TURN) : -LOCK_TURN);
+  // nearest view at the locked angle that holds a floor rectangle between the page's toolbar (170 px with a pin's head) and the other edges
+  function lockView(b: { x0: number; x1: number; z0: number; z1: number }) {
+    const az = lockAz();
+    const back = new THREE.Vector3(Math.sin(az) * Math.cos(LOCK_EL), Math.sin(LOCK_EL), Math.cos(az) * Math.cos(LOCK_EL));
+    const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
+    const up = new THREE.Vector3().crossVectors(back, right);
+    const side = Math.max(0.3, 1 - 32 / vw) * TAN * (vw / vh);
+    const top = Math.max(0.3, 1 - 340 / vh) * TAN;
+    const bottom = Math.max(0.3, 1 - 48 / vh) * TAN;
+    // each screen edge is a plane through the camera: the corner that pushes it out most decides
+    let r = -Infinity, l = -Infinity, u = -Infinity, d = -Infinity;
+    for (const x of [b.x0, b.x1])
+      for (const z of [b.z0, b.z1]) {
+        const p = new THREE.Vector3(x, 0, z);
+        const [px, py, pz] = [p.dot(right), p.dot(up), p.dot(back)];
+        r = Math.max(r, px + side * pz);
+        l = Math.max(l, -px + side * pz);
+        u = Math.max(u, py + top * pz);
+        d = Math.max(d, -py + bottom * pz);
+      }
+    const h = Math.max((r + l) / (2 * side), (u + d) / (top + bottom)); // camera position along right / up / back
+    const eye = right.multiplyScalar((r - l) / 2).addScaledVector(up, (u - top * h - d + bottom * h) / 2).addScaledVector(back, h);
+    const dist = eye.y / back.y;
+    return { target: eye.addScaledVector(back, -dist).setY(0), dist, az };
+  }
   const defaultView = () => {
     // portrait screen (tablet / phone upright): turn 90° so the long plant runs top -> bottom
     // landscape: camera north (+Z) looking south, so FACTORY 1 is on the left and FACTORY 10 on the right
+    if (locked) return lockView(SITE);
     const portrait = vh > vw;
     const az = portrait ? Math.PI / 2 : 0;
     const d = portrait ? fitDist(PD - 6, PW + 10) : fitDist(PW + 10, PD - 6);
@@ -1566,13 +1720,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     setRegion(null, 0.9);
     const v = defaultView();
     controls.maxDistance = Math.max(460, v.dist * 1.3);
-    if (instant) {
-      const dir = new THREE.Vector3(Math.sin(v.az) * Math.cos(EL), Math.sin(EL), Math.cos(v.az) * Math.cos(EL));
-      controls.target.copy(v.target);
-      camera.position.copy(v.target).addScaledVector(dir, v.dist);
-      controls.update();
-      invalidate();
-    } else flyTo(v.target, v.dist, v.az);
+    if (instant) placeCam(v.target, v.dist, v.az);
+    else flyTo(v.target, v.dist, v.az);
   }
   function stepFly(now: number) {
     if (!fly) return false;
@@ -1746,11 +1895,20 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (stepBox(now)) active = true;
     if (stepOffset(now)) active = true;
     if (controls.update()) active = true;
-    controls.target.x = clamp(controls.target.x, PLANT.x0 - 45, PLANT.x1 + 45);
-    controls.target.z = clamp(controls.target.z, PLANT.z0 - 30, PLANT.z1 + 15);
+    const tx = controls.target.x;
+    const tz = controls.target.z;
+    controls.target.x = clamp(tx, PLANT.x0 - 45, PLANT.x1 + 45);
+    controls.target.z = clamp(tz, PLANT.z0 - 30, PLANT.z1 + 15);
+    if (locked) {
+      // the camera stops with its target, or the edge of the site would turn the view
+      camera.position.x += controls.target.x - tx;
+      camera.position.z += controls.target.z - tz;
+    }
     if (holdRegion()) active = true;
     const moveTol = Math.max(0.5, camera.position.distanceTo(controls.target) * 0.02);
     if (lodDirty || camera.position.distanceTo(lastLodPos) > moveTol || controls.target.distanceTo(lastLodTgt) > moveTol) updateLod();
+    stepScale();
+    if (stepFlow(now)) active = true;
     if (lodDirty) active = true; // more models waiting to be shown
     if (ringT >= 0) {
       const p = (now - ringT) / 300;
@@ -1763,6 +1921,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     fitClip();
     renderer.render(scene, camera);
     if (placeLabels()) active = true;
+    placePins();
     if (placePlus(now)) active = true;
     if (!farKick) {
       // far LODs + shell after the first frame is on screen, in idle time
@@ -1792,8 +1951,313 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     applyOffset();
     controls.maxDistance = Math.max(460, defaultView().dist * 1.3);
     if (!touched) resetView(true); // page layout still settling after mount
+    else if (locked) {
+      // screen turned (tablet / phone): the fixed angle of the new orientation
+      const az = lockAz();
+      if (Math.abs(azimuth() - az) > 0.01 && !(fly && Math.abs(fly.a1 - az) < 0.01)) {
+        fly = null;
+        placeCam(controls.target.clone(), camera.position.distanceTo(controls.target), az);
+      }
+    }
     invalidate();
   }
+
+  /* ---------- MODEL LINE master overlay: zone tints, machine marks, pins, flow lines (nothing of it exists until it is set) ---------- */
+  // every kind = one InstancedMesh of a unit shape · line width follows the camera distance in steps, so lines read near and far
+  type Layer = { mesh: THREE.InstancedMesh | null; geo: THREE.BufferGeometry; mat: THREE.Material; order: number };
+  const flat = keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+  const overlayMat = (opacity: number, offset: number) =>
+    keep(new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -offset, polygonOffsetUnits: -offset * 2 }));
+  const layerOf = (geo: THREE.BufferGeometry, mat: THREE.Material, order: number): Layer => ({ mesh: null, geo, mat, order });
+  const headGeo = keep(new THREE.BufferGeometry());
+  headGeo.setAttribute("position", new THREE.Float32BufferAttribute([0.5, 0, 0, -0.5, 0, -0.5, -0.22, 0, 0, 0.5, 0, 0, -0.22, 0, 0, -0.5, 0, 0.5], 3));
+  const hullGeo = keep(new THREE.BoxGeometry(1, 1, 1));
+  const pinParts = [new THREE.ConeGeometry(0.4, 1.3, 16).rotateX(Math.PI).translate(0, 0.65, 0), new THREE.SphereGeometry(0.5, 18, 12).translate(0, 1.45, 0)];
+  const pinGeo = keep(mergeGeometries(pinParts, false)!);
+  pinParts.forEach((g) => g.dispose());
+  const tints = layerOf(flat, overlayMat(0.2, 6), 1);
+  const rims = layerOf(flat, overlayMat(0.9, 7), 2);
+  const spots = layerOf(flat, overlayMat(0.75, 8), 2);
+  const ribbonEdge = layerOf(flat, overlayMat(1, 8), 3); // white edge: the line stays readable on a tint of its own colour
+  const headEdge = layerOf(headGeo, overlayMat(1, 8), 3);
+  const ribbon = layerOf(flat, overlayMat(1, 9), 4);
+  const heads = layerOf(headGeo, overlayMat(1, 10), 5);
+  const hulls = layerOf(hullGeo, keep(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, depthWrite: false, toneMapped: false, fog: false })), 6);
+  const drawFill = layerOf(flat, overlayMat(0.3, 11), 7);
+  const drawRim = layerOf(flat, overlayMat(1, 12), 8);
+  const pins = layerOf(pinGeo, keep(new THREE.MeshLambertMaterial({ fog: false })), 0);
+  function fill(l: Layer, n: number, put: (k: number) => void) {
+    if (n && (!l.mesh || l.mesh.instanceMatrix.count < n)) {
+      if (l.mesh) {
+        scene.remove(l.mesh);
+        l.mesh.dispose();
+      }
+      l.mesh = new THREE.InstancedMesh(l.geo, l.mat, Math.ceil(n * 1.5));
+      l.mesh.frustumCulled = false;
+      l.mesh.renderOrder = l.order;
+      scene.add(l.mesh);
+    }
+    if (!l.mesh) return;
+    l.mesh.visible = n > 0;
+    l.mesh.count = n;
+    for (let k = 0; k < n; k++) {
+      put(k); // writes tmpM + tmpC
+      l.mesh.setMatrixAt(k, tmpM);
+      l.mesh.setColorAt(k, tmpC);
+    }
+    l.mesh.instanceMatrix.needsUpdate = true;
+    if (l.mesh.instanceColor) l.mesh.instanceColor.needsUpdate = true;
+    invalidate();
+  }
+  type Tile = { b: Box; c: string };
+  const fillTiles = (l: Layer, list: Tile[], y: number) =>
+    fill(l, list.length, (k) => {
+      const { b, c } = list[k];
+      tmpM.makeScale(b.x1 - b.x0, 1, b.z1 - b.z0).setPosition((b.x0 + b.x1) / 2, y, (b.z0 + b.z1) / 2);
+      tmpC.set(c);
+    });
+  const rimOf = ({ b, c }: Tile, t: number): Tile[] => [
+    { c, b: { ...b, x1: b.x0 + t } },
+    { c, b: { ...b, x0: b.x1 - t } },
+    { c, b: { ...b, x0: b.x0 + t, x1: b.x1 - t, z1: b.z0 + t } },
+    { c, b: { ...b, x0: b.x0 + t, x1: b.x1 - t, z0: b.z1 - t } },
+  ];
+  let lineW = 0.5; // metres
+  function stepScale() {
+    if (!dbZones.length && !flows.length && !marks.points.length && pick?.mode !== "area") return;
+    const w = clamp(camera.position.distanceTo(controls.target) * 0.0042, 0.16, 2);
+    if (w < lineW * 1.2 && w > lineW / 1.2) return;
+    lineW = w;
+    drawZones();
+    drawPins();
+    drawFlows();
+  }
+
+  // DOM labels of zones / pins: kept by id, only new or changed ones are touched (no flash while editing)
+  const zoneLabels = new Map<string, Label>();
+  const pinLabels = new Map<string, Label>();
+  function syncLabels(own: Map<string, Label>, list: { id: string; text: string; x: number; y: number; z: number; color: string }[]) {
+    const ids = new Set(list.map((x) => x.id));
+    for (const [id, lb] of own) {
+      if (ids.has(id)) continue;
+      lb.el.remove();
+      labelOf.delete(lb.el);
+      labels.splice(labels.indexOf(lb), 1);
+      own.delete(id);
+    }
+    for (const it of list) {
+      let lb = own.get(it.id);
+      if (!lb) own.set(it.id, (lb = addLabel(it.id, "", it.x, it.z, 1)));
+      lb.p.set(it.x, it.y, it.z);
+      lb.el.style.borderColor = it.color;
+      lb.el.style.borderLeftWidth = "6px";
+      if (lb.el.textContent !== it.text) {
+        lb.el.textContent = it.text;
+        lb.w = lb.el.offsetWidth;
+        lb.h = lb.el.offsetHeight;
+      }
+      lb.on = labelOn(lb);
+    }
+    invalidate();
+  }
+
+  let dbZones: EngineZone[] = [];
+  function drawZones() {
+    const tiles: Tile[] = [];
+    for (const z of dbZones) {
+      if (region?.zone && region.id !== z.id) continue;
+      for (const b of z.boxes) {
+        const x = (b.x0 + b.x1) / 2;
+        const zz = (b.z0 + b.z1) / 2;
+        if (!region || region.zone || (x >= region.x0 && x <= region.x1 && zz >= region.z0 && zz <= region.z1)) tiles.push({ b, c: z.color });
+      }
+    }
+    fillTiles(tints, tiles, 0.075);
+    fillTiles(rims, tiles.flatMap((t) => rimOf(t, Math.min(lineW * 0.5, (t.b.x1 - t.b.x0) / 2, (t.b.z1 - t.b.z0) / 2))), 0.085);
+  }
+  function setZones(zones: EngineZone[] | null) {
+    dbZones = zones ?? [];
+    dbSpots.clear();
+    covered.clear();
+    const names: Parameters<typeof syncLabels>[1] = [];
+    for (const z of dbZones) {
+      const all: Box[] = [...z.boxes];
+      for (const id of z.machineIds) {
+        const i = idxOf.get(id);
+        if (i !== undefined) all.push({ x0: wbox[i].min.x, x1: wbox[i].max.x, z0: wbox[i].min.z, z1: wbox[i].max.z });
+      }
+      if (!all.length) continue;
+      const b: Box = { x0: Math.min(...all.map((q) => q.x0)), x1: Math.max(...all.map((q) => q.x1)), z0: Math.min(...all.map((q) => q.z0)), z1: Math.max(...all.map((q) => q.z1)) };
+      const at = z.boxes[0] ?? b; // label on its first area: the middle of an L-shaped zone can lie outside it
+      const x = (at.x0 + at.x1) / 2;
+      const zz = (at.z0 + at.z1) / 2;
+      const bay = BAYS.filter((q) => x >= q.x0 && x <= q.x1 && zz >= q.z0 && zz <= q.z1).sort((p, q) => (p.x1 - p.x0) * (p.z1 - p.z0) - (q.x1 - q.x0) * (q.z1 - q.z0))[0];
+      dbSpots.set(z.id, { ...b, id: z.id, factory: bay?.id, ids: new Set(z.machineIds) });
+      names.push({ id: z.id, text: z.name, x, y: 0.5, z: zz, color: z.color });
+      for (const q of ZONES) {
+        const cx = (q.x0 + q.x1) / 2;
+        const cz = (q.z0 + q.z1) / 2;
+        if (z.boxes.some((a) => cx >= a.x0 && cx <= a.x1 && cz >= a.z0 && cz <= a.z1)) covered.add(q.id);
+      }
+    }
+    syncLabels(zoneLabels, names);
+    for (const lb of labels) if (lb.kind === 1) lb.on = labelOn(lb);
+    if (region?.zone) setRegion(zoneOf(region.id) ? region.id : null, 0.3, true); // isolated zone changed (or gone)
+    else drawZones();
+  }
+
+  let marks: { in: string[]; other: string[]; points: EnginePoint[] } = { in: [], other: [], points: [] };
+  const OWN = "#2563eb";
+  const OTHER = "#f97316";
+  function drawMarks() {
+    const on = (ids: string[], c: string) => ids.map((id) => [idxOf.get(id) ?? -1, c] as const).filter(([i]) => i >= 0 && !hid[i]);
+    const list = [...on(marks.in, OWN), ...on(marks.other, OTHER)];
+    fill(hulls, list.length, (k) => {
+      const i = list[k][0];
+      tmpM.makeScale(wsz[i].x + 0.3, wsz[i].y + 0.3, wsz[i].z + 0.3).setPosition(wc[i]);
+      tmpC.set(list[k][1]);
+    });
+    fillTiles(spots, list.map(([i, c]) => ({ c, b: { x0: wbox[i].min.x - 0.6, x1: wbox[i].max.x + 0.6, z0: wbox[i].min.z - 0.6, z1: wbox[i].max.z + 0.6 } })), 0.08);
+  }
+  const pinSize = () => clamp(lineW * 3.4, 1, 4.5);
+  function drawPins() {
+    const s = pinSize();
+    fill(pins, marks.points.length, (k) => {
+      tmpM.makeScale(s, s, s).setPosition(marks.points[k].x, 0.05, marks.points[k].z);
+      tmpC.set(marks.points[k].color);
+    });
+    syncLabels(pinLabels, marks.points.map((p, k) => ({ id: `pin:${k}`, text: p.name || p.type, x: p.x, y: s * 2.7, z: p.z, color: p.color })));
+  }
+  function setMarks(m: typeof marks | null) {
+    marks = m ?? { in: [], other: [], points: [] };
+    drawMarks();
+    drawPins();
+  }
+
+  let flows: EngineFlow[] = [];
+  let flowAt = -1; // start of the draw-in, -1 = all there
+  let flowDur = 0;
+  let bars: (Piece & { c: string })[] = []; // both sorted by f: the draw-in only raises the instance count
+  let arrows: (Piece & { c: string })[] = [];
+  function drawFlows() {
+    const parts = flows.map((f) => ({ c: f.color, p: flowParts(f.points, f.style, lineW) }));
+    const sorted = (k: "bars" | "arrows") => parts.flatMap(({ c, p }) => p[k].map((q) => ({ ...q, c }))).sort((a, b) => a.f - b.f);
+    bars = sorted("bars");
+    arrows = sorted("arrows");
+    const put = (l: Layer, list: typeof bars, wide: number, y: number, edge = 0) =>
+      fill(l, list.length, (k) => {
+        const q = list[k];
+        tmpM.makeRotationY(q.a).scale(tmpV.set(q.len + edge, 1, wide + edge)).setPosition(q.x, y, q.z);
+        tmpC.set(edge ? "#ffffff" : q.c);
+      });
+    put(ribbonEdge, bars, lineW, 0.095, lineW * 0.6);
+    put(headEdge, arrows, lineW * 2.8, 0.095, lineW * 1.1);
+    put(ribbon, bars, lineW, 0.1);
+    put(heads, arrows, lineW * 2.8, 0.11);
+    if (flowAt >= 0) showFlow(0);
+    return Math.max(0, ...parts.map((x) => x.p.length));
+  }
+  function showFlow(p: number) {
+    const upTo = (list: typeof bars) => {
+      const n = list.findIndex((q) => q.f > p);
+      return n < 0 ? list.length : n;
+    };
+    const nb = upTo(bars);
+    const na = upTo(arrows);
+    for (const l of [ribbonEdge, ribbon]) if (l.mesh) l.mesh.count = nb;
+    for (const l of [headEdge, heads]) if (l.mesh) l.mesh.count = na;
+  }
+  function stepFlow(now: number) {
+    if (flowAt < 0) return false;
+    const q = clamp((now - flowAt) / flowDur, 0, 1);
+    showFlow(q * q * (3 - 2 * q));
+    if (q >= 1) flowAt = -1;
+    return true;
+  }
+  function setFlows(list: EngineFlow[], play = true) {
+    flows = list;
+    flowAt = play && !reduce && list.length ? performance.now() : -1;
+    flowDur = clamp(drawFlows() * 25, 900, 3200); // 40 m/s
+  }
+
+  // pick = the page asks for a floor area or a spot
+  type AnyHit = Box & PickHit & SurfaceHit;
+  let pick: { mode: "area" | "point" | "surface"; cb: (v: AnyHit) => void } | null = null;
+  let drawFrom: { x: number; z: number; id: number } | null = null;
+  const fingers = new Set<number>();
+  const idleCursor = () => (pick ? "crosshair" : "");
+  function floorAt(cx: number, cy: number) {
+    castFrom(cx, cy);
+    return ray.ray.intersectPlane(ground, hitPt) ? { x: clamp(hitPt.x, OPEN[0], OPEN[1]), z: clamp(hitPt.z, OPEN[2], OPEN[3]) } : null;
+  }
+  function drawBox(b: Box | null) {
+    const t = b ? [{ b, c: OWN }] : [];
+    fillTiles(drawFill, t, 0.12);
+    fillTiles(drawRim, t.flatMap((x) => rimOf(x, Math.min(lineW * 0.6, (x.b.x1 - x.b.x0) / 2, (x.b.z1 - x.b.z0) / 2))), 0.13);
+  }
+  function stopDraw() {
+    if (!drawFrom) return;
+    drawFrom = null;
+    drawBox(null);
+  }
+  function pinAt(cx: number, cy: number) {
+    const r = canvas.getBoundingClientRect();
+    const s = pinSize();
+    let best = -1;
+    let bestD = 20; // px
+    marks.points.forEach((p, k) => {
+      for (const y of [s * 1.45, s * 0.6]) {
+        lv.set(p.x, y, p.z).project(camera);
+        const d = lv.z > 1 ? Infinity : Math.hypot((lv.x * 0.5 + 0.5) * r.width + r.left - cx, (-lv.y * 0.5 + 0.5) * r.height + r.top - cy);
+        if (d < bestD) {
+          bestD = d;
+          best = k;
+        }
+      }
+    });
+    return best;
+  }
+  function pickPoint(cx: number, cy: number, lb: Label | null) {
+    const k = lb && pinLabels.has(lb.id) ? [...pinLabels.keys()].indexOf(lb.id) : pinAt(cx, cy);
+    const send = (v: PickHit) => pick?.cb(v as AnyHit);
+    if (k >= 0) return send({ x: marks.points[k].x, z: marks.points[k].z, point: k });
+    castFrom(cx, cy);
+    const i = pickMachine();
+    if (i >= 0) return send({ x: wc[i].x, z: wc[i].z, machineId: MACHINES[i].id });
+    const p = floorAt(cx, cy);
+    if (p) send(p);
+  }
+  const probe = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(undefined, farMat);
+  function surfaceAt(cx: number, cy: number): SurfaceHit | null {
+    castFrom(cx, cy);
+    const open = (p: THREE.Vector3) => !region || (p.x >= box[0] && p.x <= box[1] && p.z >= box[2] && p.z <= box[3]); // the rest is clipped away
+    const site = [...Object.values(shellNode), ...[...areas.values()].flatMap((a) => [a.near, a.far])].flat().filter((m) => m.visible);
+    const hits: { point: THREE.Vector3; distance: number }[] = ray.intersectObjects(site, false).filter((h) => open(h.point));
+    for (let i = 0; i < N; i++) {
+      if (hid[i] || !ray.ray.intersectBox(wbox[i], hitPt)) continue;
+      const near = shown.get(i);
+      const far = farMesh.get(MACHINES[i].file);
+      if (near) hits.push(...ray.intersectObject(near.group));
+      else if (far) {
+        probe.geometry = far.geometry;
+        probe.matrixWorld.copy(xf[i]);
+        hits.push(...ray.intersectObject(probe));
+      } else hits.push({ point: hitPt.clone(), distance: hitPt.distanceTo(ray.ray.origin) }); // still a plain block
+    }
+    const p = hits.length ? hits.reduce((a, b) => (b.distance < a.distance ? b : a)).point : ray.ray.intersectPlane(ground, hitPt);
+    if (!p) return null;
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    return { x: r2(clamp(p.x, OPEN[0], OPEN[1])), y: r2(clamp(p.y, 0, 60)), z: r2(clamp(p.z, OPEN[2], OPEN[3])) };
+  }
+  const setPick = ((mode: "area" | "point" | "surface" | null, cb?: (v: AnyHit) => void) => {
+    stopDraw();
+    pick = mode && cb ? { mode, cb } : null;
+    const area = pick?.mode === "area";
+    controls.mouseButtons.LEFT = area ? null : locked ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    controls.touches.ONE = area ? null : locked ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    canvas.style.cursor = idleCursor();
+    if (area && hover >= 0) onLeave();
+  }) as Engine["setPick"];
 
   /* ---------- picking ---------- */
   const ray = new THREE.Raycaster();
@@ -1836,6 +2300,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let hx = 0;
   let hy = 0;
   let down: { x: number; y: number } | null = null;
+  let pinch = false; // a second finger touched during this press
   function doHover() {
     hoverRaf = 0;
     if (disposed) return;
@@ -1845,7 +2310,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       hover = i;
       hoverBox.visible = i >= 0;
       if (i >= 0) placeBox(hoverBox, i, 0.15);
-      canvas.style.cursor = i >= 0 ? "pointer" : "";
+      canvas.style.cursor = i >= 0 && pick?.mode !== "area" ? "pointer" : idleCursor();
       invalidate();
     }
     emit("hover", i >= 0 ? MACHINES[i].id : null, hx, hy);
@@ -1853,9 +2318,21 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const onDown = (e: PointerEvent) => {
     down = { x: e.clientX, y: e.clientY };
     fly = null;
+    fingers.add(e.pointerId);
+    pinch = fingers.size > 1;
+    if (pick?.mode !== "area") return;
+    stopDraw(); // a second finger moves the camera instead
+    if (fingers.size > 1 || e.button !== 0) return;
+    const p = floorAt(e.clientX, e.clientY);
+    if (p) drawFrom = { ...p, id: e.pointerId };
   };
   const onMove = (e: PointerEvent) => {
-    if (e.buttons || e.pointerType === "touch") return;
+    if (drawFrom?.id === e.pointerId) {
+      const p = floorAt(e.clientX, e.clientY);
+      if (p) drawBox(normBox(drawFrom, p));
+      return;
+    }
+    if (locked || e.buttons || e.pointerType === "touch") return;
     hx = e.clientX;
     hy = e.clientY;
     if (!hoverRaf) hoverRaf = requestAnimationFrame(doHover);
@@ -1865,15 +2342,40 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     down = null;
     const lb = labelDown;
     labelDown = null;
+    fingers.delete(e.pointerId);
+    if (pick?.mode === "area") {
+      const from = drawFrom?.id === e.pointerId ? drawFrom : null;
+      const p = from && floorAt(e.clientX, e.clientY);
+      stopDraw();
+      if (!from || !p) return;
+      const b = normBox(from, p);
+      if (b.x1 - b.x0 >= 0.5 && b.z1 - b.z0 >= 0.5) pick.cb(b as AnyHit); // smaller = a tap
+      return;
+    }
     if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 5) return; // a drag = orbit, never select
+    if (locked && (pinch || e.button !== 0)) return; // a resting finger of a pinch is not a tap
+    if (pick?.mode === "surface") {
+      const p = surfaceAt(e.clientX, e.clientY);
+      if (p) pick.cb(p as AnyHit);
+      return;
+    }
+    if (pick) {
+      if (e.button === 0) pickPoint(e.clientX, e.clientY, lb);
+      return;
+    }
     if (lb) {
       if (!lb.on) return; // fading out
+      const pin = [...pinLabels.keys()].indexOf(lb.id);
+      if (pin >= 0) return emit("mark", pin);
+      if (dbSpots.has(lb.id) && listeners.get("zone")?.size) return emit("zone", lb.id);
       if (lb.kind === 2) goMachine(idxOf.get(lb.id)!);
       else focusBay(lb.id); // factory or zone
       return;
     }
+    const pin = pinAt(e.clientX, e.clientY);
+    if (pin >= 0) return emit("mark", pin);
     castFrom(e.clientX, e.clientY);
-    const i = pickMachine();
+    const i = locked ? -1 : pickMachine();
     if (i >= 0) {
       setSel(i);
       return frameMachine(i);
@@ -1887,7 +2389,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (hover >= 0) {
       hover = -1;
       hoverBox.visible = false;
-      canvas.style.cursor = "";
+      canvas.style.cursor = idleCursor();
       invalidate();
     }
     emit("hover", null, 0, 0);
@@ -1902,12 +2404,21 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     camera.position.copy(controls.target).addScaledVector(off.normalize(), len);
     invalidate();
   };
-  function focusBay(id: string | null) {
+  const onCancel = (e: PointerEvent) => {
+    fingers.delete(e.pointerId);
+    labelDown = down = null;
+    stopDraw();
+  };
+  function focusBay(id: string | null, isolate = true) {
     // a factory (BAYS) or a zone (zones.ts): frame the rectangle from the default side (FACTORY 1 left / portrait turned)
-    const b = id ? (bayOf(id) ?? zoneById(id)) : undefined;
+    const b = id ? (bayOf(id) ?? zoneOf(id)) : undefined;
     if (!b) return resetView();
-    setRegion(b.id, 0.9);
+    setRegion(isolate ? b.id : null, 0.9);
     framed = -1;
+    if (locked) {
+      const v = lockView(b);
+      return flyTo(v.target, Math.max(40, v.dist), v.az);
+    }
     const w = b.x1 - b.x0;
     const d = b.z1 - b.z0;
     // the near edge is closer than the centre: add its half depth so a deep bay fits too
@@ -1915,6 +2426,20 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const side = fitDist(d, w) + (w / 2) * Math.cos(EL) * 1.12;
     const turn = vh > vw && side < front; // upright screen: turn 90° only when that shows the area larger
     flyTo(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(25, turn ? side : front), turn ? Math.PI / 2 : 0);
+  }
+
+  function lockAngle() {
+    locked = true;
+    controls.enableRotate = false;
+    controls.mouseButtons.LEFT = controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+    controls.touches.ONE = THREE.TOUCH.PAN;
+    controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+    if (!touched) resetView(true);
+  }
+  function focusSpot(x: number, z: number) {
+    setRegion(null, 0.9);
+    framed = -1;
+    flyTo(new THREE.Vector3(x, 0, z), 90, locked ? lockAz() : azimuth());
   }
 
   // a machine outside the isolated area: the isolation follows it to its factory (none = whole plant)
@@ -1940,6 +2465,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onCancel);
   canvas.addEventListener("pointerleave", onLeave);
   canvas.addEventListener("keydown", onKey);
   const onVis = () => invalidate();
@@ -2018,6 +2544,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       invalidate();
     },
     resetView,
+    setZones,
+    setPick,
+    lockAngle,
+    setPins,
+    focusSpot,
+    setMarks,
+    setFlows,
     setShow(part, on) {
       showPart[part] = on;
       applyShellVis();
@@ -2043,6 +2576,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
       canvas.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("keydown", onKey);
       canvas.removeEventListener("webglcontextlost", onLost);
@@ -2070,6 +2604,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       proxy.dispose();
       shadow.dispose();
       for (const m of [pads, bins, fills, pieces]) m?.dispose();
+      for (const l of [tints, rims, hulls, spots, pins, ribbonEdge, headEdge, ribbon, heads, drawFill, drawRim]) l.mesh?.dispose();
+      htmlPins = [];
+      document.fonts?.removeEventListener?.("loadingdone", measurePins);
+      canvas.style.cursor = "";
       clearTimeout(wakeT);
       for (const t of trash) t.dispose();
       renderer.dispose(); // no forceContextLoss: the same canvas is reused on remount (StrictMode / ลองใหม่)

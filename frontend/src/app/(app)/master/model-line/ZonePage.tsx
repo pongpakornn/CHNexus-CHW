@@ -13,10 +13,12 @@ import { FlowDiagram, type FlowColumn } from "@/components/flow/FlowDiagram";
 import { api } from "@/lib/api";
 import { stamp } from "@/lib/format";
 import { useLive } from "@/lib/live";
+import { useZoneModel } from "../../model-line/useZoneModel";
 import { useDebounced } from "@/lib/useDebounced";
+import { ZoneFields } from "./ZoneForm";
 import "./zones.css";
 
-// 🏭 MASTER DATA › PRODUCT CONTROL › ZONE & WORKSTATION INFORMATION (script 74)
+// 🏭 MASTER DATA › PRODUCT CONTROL › MODEL LINE (MASTER) › TABLE: zones, workstations, FINAL, STATION LOGIN (script 74) · was "Zone & Workstation"
 //   Production Zone -> Workstations (positions in the zone · optional machine · operators per station) · FINAL = end point of the flow (then STORE-FG)
 //   form on top: register ZONE / WORKSTATION / FINAL · table: each zone with its workstations under it · PREVIEW = zone flow diagram
 //   zone / store codes are fixed after register (Kanban flows keep the zone code), workstation code can be edited · rights = MASTER DATA (server checks again)
@@ -73,14 +75,16 @@ function zoneColumns(z: Zone, stations: Station[], stores: Store[], fg: Fg, zone
   ];
 }
 
-export function ZonePage() {
+/** actions = MODEL | TABLE switch · stationFor = open with the WORKSTATION form of this zone */
+export function ZonePage({ actions, stationFor = null }: { actions?: React.ReactNode; stationFor?: number | null }) {
   const toast = useToast();
   const dlg = useDialogs();
+  const model = useZoneModel();
   const [data, setData] = useState<Data | null>(null);
-  const [kind, setKind] = useState<Kind>("ZONE");
+  const [kind, setKind] = useState<Kind>(stationFor ? "WORKSTATION" : "ZONE");
   const [mode, setMode] = useState<"add" | "edit" | "view">("add");
   const [editId, setEditId] = useState<number | null>(null);
-  const [f, setF] = useState<Form>(EMPTY);
+  const [f, setF] = useState<Form>(stationFor ? { ...EMPTY, zoneId: String(stationFor) } : EMPTY);
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState("");
   const q = useDebounced(key, 200);
@@ -97,7 +101,7 @@ export function ZonePage() {
         setData(await api<Data>("/master/zones"));
       } catch (e) {
         if (quiet) return;
-        toast.show("ERROR", "โหลด ZONE & WORKSTATION ไม่สำเร็จ\n" + (e as Error).message, "error");
+        toast.show("ERROR", "โหลด MODEL LINE ไม่สำเร็จ\n" + (e as Error).message, "error");
         setData((d) => d ?? { can: { add: false, edit: false, delete: false }, zones: [], stations: [], stores: [], machines: [] });
       }
     },
@@ -222,7 +226,9 @@ export function ZonePage() {
   }
 
   async function remove(k: Kind, id: number, label: string) {
-    if (!(await dlg.confirm({ title: `DELETE ${k}`, message: `ลบ ${k} "${label}" ?`, ok: "DELETE", danger: true }))) return;
+    const m = k === "ZONE" ? model.data?.zones.find((z) => z.zoneId === id) : undefined; // a drawn model goes with the zone
+    const drawn = m && m.areas.length + m.machines.length + m.points.length + m.flows.length > 0 ? ` · MODEL ที่วาดไว้จะถูกลบด้วย (${m.areas.length} พื้นที่ · ${m.machines.length} เครื่อง · ${m.points.length} จุดใช้งาน · ${m.flows.length} FLOW) และกู้คืนไม่ได้` : "";
+    if (!(await dlg.confirm({ title: `DELETE ${k}`, message: `ลบ ${k} "${label}" ?${drawn}`, ok: "DELETE", danger: true }))) return;
     try {
       const res = await api<{ message: string }>(`/master/${PATH[k]}/${id}`, { method: "DELETE" });
       toast.show("DELETED", res.message, "ok");
@@ -273,7 +279,7 @@ export function ZonePage() {
 
   return (
     <PageBody className="md-gray md-partner">
-      <PageHeader icon="/icons/Capacity.png" title="ZONE & WORKSTATION INFORMATION" subtitle="MASTER DATA · Production Zone → Workstation (สถานีงาน) → Final → Store FG" />
+      <PageHeader icon="/icons/Capacity.png" title="MODEL LINE (MASTER)" subtitle="MASTER DATA · Production Zone → Workstation (สถานีงาน) → Final → Store FG" actions={actions} />
       {!data ? (
         <Loading />
       ) : (
@@ -299,20 +305,7 @@ export function ZonePage() {
                 bodyClass="p-4 md:p-5"
               >
                 <div className="reg-fields grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {kind === "ZONE" && (
-                    <>
-                      {codeField("ZONE CODE", "รหัสโซน (ห้ามซ้ำ)")}
-                      {nameField("ZONE NAME", "ชื่อโซนการผลิต (ไม่บังคับ)")}
-                      {fld(
-                        "แผนก (DIVISION)",
-                        <>
-                          <input className="field" list="zn-div" readOnly={ro} maxLength={100} value={f.division} placeholder="เช่น แผนกผลิต 1" onChange={(e) => set({ division: e.target.value })} onKeyDown={(e) => e.key === "Enter" && !ro && save()} />
-                          <datalist id="zn-div">{divisions.map((d) => <option key={d} value={d} />)}</datalist>
-                        </>,
-                      )}
-                      {statusField}
-                    </>
-                  )}
+                  {kind === "ZONE" && <ZoneFields f={f} set={set} ro={ro} lockCode={!!editId} divisions={divisions} onEnter={save} />}
                   {kind === "WORKSTATION" && (
                     <>
                       {fld("ZONE *", <ComboBox value={f.zoneId} onChange={(v) => set({ zoneId: v })} options={zoneOpts} disabled={ro} ariaLabel="ZONE" placeholder={zoneOpts.length ? "เลือก ZONE ของสถานีงาน" : "ยังไม่มี ZONE · ลงทะเบียน ZONE ก่อน"} />)}

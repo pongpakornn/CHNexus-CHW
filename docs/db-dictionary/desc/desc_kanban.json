@@ -259,7 +259,7 @@
  "Master.LineSideStores": {
   "sys": "MASTER",
   "desc": "จุดเก็บของข้างไลน์ (line-side store) และ FINAL ที่เชื่อมเป็นสายส่งต่อ 1 แถว = 1 store",
-  "used": "ZONES / STORES (master/zones) · ZoneService.cs, WorkstationService.cs",
+  "used": "MODEL LINE (master/model-line) · ZoneService.cs, WorkstationService.cs",
   "cols": {
    "StoreType": "ค่า FINAL (CHECK) · NULL = line-side store ปกติ",
    "NextStoreID": "store ถัดไปในสาย (FK ตัวเอง)",
@@ -269,7 +269,7 @@
  "Master.ProductionZones": {
   "sys": "MASTER",
   "desc": "โซนการผลิต 1 แถว = 1 โซน (จัดกลุ่มตามแผนก ผูก line-side store)",
-  "used": "ZONES (master/zones) · ZoneService.cs, KanbanService.Board.cs, WorkstationService.cs",
+  "used": "MODEL LINE (master/model-line) · ZoneService.cs, ZoneModelService.cs, KanbanService.Board.cs, WorkstationService.cs",
   "cols": {
    "StoreID": "line-side store ของโซน",
    "Division": "แผนก (ใช้จัดกลุ่มบนหน้าจอ)",
@@ -281,7 +281,7 @@
  "Master.Workstations": {
   "sys": "MASTER",
   "desc": "สถานีงานในโซน 1 แถว = 1 สถานี (ผูกเครื่อง จำนวนคน store/final/โซนถัดไป)",
-  "used": "ZONES (master/zones), STATION · ZoneService.cs, WorkstationService.cs",
+  "used": "MODEL LINE (master/model-line), STATION · ZoneService.cs, WorkstationService.cs, ZoneModelService.cs",
   "cols": {
    "MachineCode": "รหัสเครื่องใน Master.Machines (ไม่มี FK)",
    "Operators": "จำนวนพนักงาน 1-99",
@@ -477,5 +477,127 @@
    "Qty": "จำนวนในช่องนั้น"
   },
   "notes": "ช่องที่ล้างค่าจะถูกลบแถวทิ้ง ไม่เก็บ NULL"
+ },
+ "Master.ZoneModels": {
+  "sys": "MASTER",
+  "desc": "Model Line ของโซน 1 แถว = 1 โซนที่กำหนดบนโมเดลโรงงานแล้ว (ตัวแม่ของพื้นที่ / เครื่อง / จุด / Flow ด้านล่าง)",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "ZoneID": "PK + FK -> Master.ProductionZones (ลบโซน = ลบ Model Line ของโซนนั้นตาม)",
+   "Revision": "เพิ่มทีละ 1 ทุกครั้งที่บันทึก ใช้กันแก้ทับกัน (>= 1)",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  }
+ },
+ "Master.ZoneAreas": {
+  "sys": "MASTER",
+  "desc": "กรอบพื้นที่บนพื้นโรงงาน 1 แถว = 1 กรอบสี่เหลี่ยม ใช้ดูว่าเครื่องไหนอยู่ในโซน / Group",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "AreaID": "รหัสกรอบ (identity)",
+   "ZoneID": "FK -> Master.ZoneModels",
+   "StationID": "Group (Master.Workstations) ของกรอบ · NULL = ทั้งโซน · ลบสถานี = NULL",
+   "X0": "ขอบ X ต่ำ (เมตร +X = ตะวันตกจริง)",
+   "X1": "ขอบ X สูง (> X0)",
+   "Z0": "ขอบ Z ต่ำ (เมตร +Z = เหนือจริง)",
+   "Z1": "ขอบ Z สูง (> Z0)",
+   "SortNo": "ลำดับแสดงผล",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  },
+  "notes": "CHECK X0 < X1 และ Z0 < Z1"
+ },
+ "Master.ZoneMachines": {
+  "sys": "MASTER",
+  "desc": "เครื่องใน Zone / Group 1 แถว = 1 เครื่องในโมเดล (อยู่ในกรอบ เพิ่มเอง หรือเอาออก)",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "ZoneMachineID": "รหัสแถว (identity)",
+   "ZoneID": "FK -> Master.ZoneModels",
+   "StationID": "Group ของเครื่อง · NULL = ไม่ระบุ Group",
+   "ModelID": "id ของเครื่องในโมเดลโรงงาน",
+   "MachineCode": "รหัสเครื่องใน Master.Machines · NULL = ยังไม่ลงทะเบียน (ไม่มี FK)",
+   "Source": "AREA = อยู่ในกรอบ · ADD = เพิ่มเอง · REMOVE = เอาออกจากกรอบ (CHECK)",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  },
+  "notes": "ZoneID+ModelID ซ้ำไม่ได้ · 1 เครื่อง = 1 โซน (unique ModelID เฉพาะ Source <> REMOVE)"
+ },
+ "Master.ZonePoints": {
+  "sys": "MASTER",
+  "desc": "จุดการใช้งาน (point of use) ที่ปักบนพื้น 1 แถว = 1 จุด",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "PointID": "รหัสจุด (identity)",
+   "ZoneID": "FK -> Master.ZoneModels",
+   "StationID": "Group ของจุด · NULL = ทั้งโซน",
+   "PointName": "ชื่อจุด",
+   "PointType": "WORK / IN / OUT / STORE / QC / FINAL / OTHER (CHECK)",
+   "X": "ตำแหน่ง X (เมตร)",
+   "Z": "ตำแหน่ง Z (เมตร)",
+   "SortNo": "ลำดับแสดงผล",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  }
+ },
+ "Master.ZoneFlows": {
+  "sys": "MASTER",
+  "desc": "เส้น Flow ของโซน 1 แถว = 1 เส้น (Preview Flow ลูกศรตามทางเดินงาน)",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "FlowID": "รหัสเส้น (identity)",
+   "ZoneID": "FK -> Master.ZoneModels",
+   "FlowName": "ชื่อเส้น",
+   "LineStyle": "SOLID = ทึบ (งานหลัก) · DASH = ประ (ทางเสริม / ส่งกลับ / Kanban) default SOLID",
+   "Color": "สี #RRGGBB (CHECK)",
+   "SortNo": "ลำดับเส้นในโซน (ซ้ำไม่ได้)",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  }
+ },
+ "Master.ZoneFlowPoints": {
+  "sys": "MASTER",
+  "desc": "จุดตามลำดับของเส้น Flow 1 แถว = 1 จุดบนเส้น",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "FlowPointID": "รหัสแถว (identity)",
+   "FlowID": "FK -> Master.ZoneFlows (ลบเส้น = ลบจุดตาม)",
+   "Seq": "ลำดับจุดในเส้น (ซ้ำไม่ได้ใน Flow เดียวกัน)",
+   "ModelID": "มีค่า = จุดนี้อยู่บนเครื่องนั้น (ตามเครื่องเมื่อย้าย) · NULL = จุดลอยบนพื้น",
+   "X": "ตำแหน่ง X (เมตร)",
+   "Z": "ตำแหน่ง Z (เมตร)",
+   "Label": "ป้ายกำกับจุด",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  }
+ },
+ "Master.SystemPins": {
+  "sys": "MASTER",
+  "desc": "หมุดระบบบนโมเดลโรงงาน 1 แถว = 1 หมุด (กดหมุดในหน้า MD LINE - System เพื่อเปิดระบบนั้น ทุกคนเห็นชุดเดียวกัน)",
+  "used": "MD LINE - System (/systems/model-line) · SystemPinController.cs (api/master/system-pins)",
+  "cols": {
+   "PinID": "รหัสหมุด (identity)",
+   "SystemKey": "รหัสระบบ (เช่น master, pc, store) ตรงกับการ์ดในหน้า /systems (ไม่มี FK) · 1 ระบบมีได้หลายหมุด",
+   "X": "ตำแหน่ง X บนโมเดล (เมตร +X = ตะวันตกจริง)",
+   "Y": "ความสูง (เมตร default 0)",
+   "Z": "ตำแหน่ง Z (เมตร +Z = เหนือจริง)",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  },
+  "notes": "CHECK ความยาว SystemKey 1-40 · X,Z อยู่ใน -200..500 · Y 0..60 · API จำกัดสูงสุด 60 หมุด · แถวตัวอย่างจากสคริปต์ 172: master ที่อาคาร CANTEEN"
  }
 }
