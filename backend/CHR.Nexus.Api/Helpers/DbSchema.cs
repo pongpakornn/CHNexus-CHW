@@ -310,6 +310,9 @@ namespace Nexus.Helpers
         private static bool _zoneModel;
         public static bool HasZoneModel => _zoneModel || (_zoneModel = HasZones && TableExists("Master.ZoneModels") == true && TableExists("Master.ZoneAreas") == true && TableExists("Master.ZoneMachines") == true
                                                                        && TableExists("Master.ZonePoints") == true && TableExists("Master.ZoneFlows") == true && TableExists("Master.ZoneFlowPoints") == true);
+        // script 175: Master.ZoneAreas.Name (named area = sub zone)
+        private static bool _subZones;
+        public static bool HasSubZones => _subZones || (_subZones = ColumnIn("Master.ZoneAreas", "Name") == true);
         // script 172: Master.SystemPins (system pins on the MD LINE - SYSTEM page)
         private static bool _systemPins;
         public static bool HasSystemPins => _systemPins || (_systemPins = TableExists("Master.SystemPins") == true);

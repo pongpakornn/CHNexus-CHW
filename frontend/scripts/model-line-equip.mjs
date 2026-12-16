@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const C = { steel: "#59635f", rail: "#b9bdc2", wheel: "#f2f3f5", pipe: "#e9e0c4", joint: "#26282b", blue: "#1f4fa3", white: "#f5f6f8", pink: "#c9387a", yellow: "#f2b705", mesh: "#8a8f98", wall: "#e8eaee", column: "#9aa5b5", glass: "#9cc3dd", deck: "#9aa1aa" };
+const C = { steel: "#59635f", rail: "#b9bdc2", wheel: "#f2f3f5", pipe: "#e9e0c4", joint: "#26282b", blue: "#1f4fa3", white: "#f5f6f8", pink: "#c9387a", yellow: "#f2b705", mesh: "#8a8f98", wall: "#e8eaee", column: "#9aa5b5", glass: "#9cc3dd", deck: "#9aa1aa", black: "#24262a", rim: "#3a3d43" };
 
 /** parts: colour -> boxes [x0, y0, z0, x1, y1, z1] */
 const kit = () => {
@@ -93,6 +93,32 @@ function office() {
   return k.parts;
 }
 
+// black plastic pallet 1.15 x 1.1 m of the STM line
+function pallet() {
+  const k = kit();
+  for (const z of [-0.48, 0, 0.48]) {
+    k.at("black", 0, 0, z, 1.15, 0.02, 0.14);
+    for (const x of [-0.49, 0, 0.49]) k.at("black", x, 0.02, z, 0.17, 0.1, 0.13);
+  }
+  for (const x of [-0.54, 0, 0.54]) k.at("black", x, 0.12, 0, 0.07, 0.015, 1.1);
+  for (let i = 0; i < 9; i++) k.at("rim", 0, 0.135, -0.51 + i * 0.1275, 1.15, 0.02, 0.08);
+  return k.parts;
+}
+// black part boxes 0.6 x 0.4 x 0.28 m, n high
+function boxes(n) {
+  const k = kit();
+  for (let i = 0; i < n; i++) {
+    const y = i * 0.28;
+    for (const x of [-0.285, 0.285]) k.at("black", x, y + 0.015, 0, 0.02, 0.24, 0.37);
+    for (const z of [-0.185, 0.185]) k.at("black", 0, y + 0.015, z, 0.59, 0.24, 0.02);
+    k.at("black", 0, y, 0, 0.56, 0.015, 0.36);
+    for (const x of [-0.29, 0.29]) k.at("rim", x, y + 0.245, 0, 0.02, 0.033, 0.4);
+    for (const z of [-0.19, 0.19]) k.at("rim", 0, y + 0.245, z, 0.56, 0.033, 0.02);
+    k.at("white", 0, y + 0.09, 0.196, 0.16, 0.08, 0.004);
+  }
+  return k.parts;
+}
+
 const TOOLS = [
   ["EQ_RollerRack1.glb", "ROLLER RACK", "ชั้นลูกกลิ้งเปล่า 1 ชั้น + ป้าย STM", rollerRack(1)],
   ["EQ_RollerRack2.glb", "ROLLER RACK 2F", "ชั้นลูกกลิ้งเปล่า 2 ชั้น + ป้าย STM", rollerRack(2)],
@@ -100,6 +126,9 @@ const TOOLS = [
   ["EQ_Fence2m.glb", "FENCE", "รั้วตาข่าย ยาว 2 เมตร", fence()],
   ["EQ_Column.glb", "COLUMN", "เสาเหล็ก สูง 8 เมตร", column()],
   ["EQ_Office.glb", "OFFICE ROOM", "ห้องออฟฟิศ 4 × 3 เมตร", office()],
+  ["EQ_Pallet.glb", "PALLET", "พาเลทพลาสติกดำ 1.15 × 1.1 เมตร", pallet()],
+  ["EQ_Box.glb", "BOX", "กล่องดำ 1 ใบ 60 × 40 ซม.", boxes(1)],
+  ["EQ_BoxStack.glb", "BOX STACK", "กล่องดำซ้อน 5 ใบ", boxes(5)],
 ];
 
 const FACES = [[[1, 0, 0], [1, 2, 6, 5]], [[-1, 0, 0], [0, 4, 7, 3]], [[0, 1, 0], [3, 7, 6, 2]], [[0, -1, 0], [0, 1, 5, 4]], [[0, 0, 1], [4, 5, 6, 7]], [[0, 0, -1], [0, 3, 2, 1]]];

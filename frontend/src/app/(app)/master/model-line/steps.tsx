@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Select } from "@/components/dropdowns/Select";
 import { SearchBox } from "@/components/layout/Page";
@@ -8,17 +8,20 @@ import { useToast } from "@/components/notifications/Toasts";
 import { BAYS, MACHINES } from "../../model-line/catalog";
 import { CAT_COLOR, type PickHit } from "../../model-line/engine";
 import { I_PLAY, I_X, Icon } from "../../model-line/hud";
-import { editPoint, EQUIPMENT, FLOW_COLORS, LIMIT, PLACES, POINT_COLOR, POINT_TYPES, setGroup, type Area, type Box, type Draft, type Flow, type ModelZone, type Owners, type PointType, type UsePoint, type ZoneMachine } from "../../model-line/zoneModel";
+import { editPoint, isSub, EQUIPMENT, FLOW_COLORS, LIMIT, PLACES, POINT_COLOR, POINT_TYPES, setGroup, type Area, type Box, type Draft, type Flow, type ModelZone, type Owners, type PointType, type UsePoint, type ZoneMachine } from "../../model-line/zoneModel";
+import { holderOf, MIN_SIDE, ownAreas, subAreas, subProblem } from "./subZones";
 
 // the four steps of a zone on the model · everything the model can do by tapping can be done from these lists too
-export type Tool = { k: "draw" } | { k: "pin"; i: number | null } | { k: "flow" }; // pin i = the point being moved, null = a new one
+export type Tool = { k: "draw"; sub?: boolean } | { k: "pin"; i: number | null } | { k: "flow" }; // pin i = the point being moved, null = a new one
 export const STEPS = ["AREA", "MACHINES", "POINTS", "FLOW"] as const;
 export type Step = (typeof STEPS)[number];
+export type OpenSub = { i: number; focus?: boolean } | null; // index in draft.areas · focus = just drawn: type its name
 type StepProps = {
   zone: ModelZone; draft: Draft; rows: ZoneMachine[]; other: string[]; owners: Owners;
   up: (fn: (d: Draft) => Draft) => void; canEdit: boolean; group: number | null;
   tool: Tool | null; setTool: (t: Tool | null) => void;
-  addArea: (b: Box) => void; addPoint: (p: { x: number; z: number }) => void; tapMachine: (id: string) => void; zoomTo: (id: string) => void; focused: string | null;
+  addArea: (b: Box) => void; addSub: (b: Box) => void; canSub: boolean; openSub: OpenSub; setOpenSub: (v: OpenSub) => void; locate: (b: Box) => void;
+  addPoint: (p: { x: number; z: number }) => void; tapMachine: (id: string) => void; zoomTo: (id: string) => void; focused: string | null;
   openPin: number | null; setOpenPin: (i: number | null) => void;
   flowNo: number; pickFlow: (i: number) => void; addFlowPoint: (p: PickHit) => void; undoLast: () => void; clearUndo: () => void; square: boolean; setSquare: (v: boolean) => void; replay: () => void;
 };
@@ -54,16 +57,69 @@ const DelBtn = ({ label, onClick }: { label: string; onClick: () => void }) => (
   </button>
 );
 
+/** edges of a box · within = the area it has to stay in */
+function BoxNums({ b, within, ro, onChange }: { b: Box; within?: Box; ro: boolean; onChange: (p: Partial<Box>) => void }) {
+  const r1 = (v: number) => Math.round(v * 100) / 100;
+  return (
+    <div className="mt-2 grid grid-cols-4 gap-1.5">
+      <Num label="X0" value={b.x0} lo={within?.x0 ?? -200} hi={r1(b.x1 - MIN_SIDE)} ro={ro} onCommit={(v) => onChange({ x0: v })} />
+      <Num label="X1" value={b.x1} lo={r1(b.x0 + MIN_SIDE)} hi={within?.x1 ?? 500} ro={ro} onCommit={(v) => onChange({ x1: v })} />
+      <Num label="Z0" value={b.z0} lo={within?.z0 ?? -200} hi={r1(b.z1 - MIN_SIDE)} ro={ro} onCommit={(v) => onChange({ z0: v })} />
+      <Num label="Z1" value={b.z1} lo={r1(b.z0 + MIN_SIDE)} hi={within?.z1 ?? 500} ro={ro} onCommit={(v) => onChange({ z1: v })} />
+    </div>
+  );
+}
+const sizeOf = (a: Box) => `${(a.x1 - a.x0).toFixed(1)} × ${(a.z1 - a.z0).toFixed(1)} ม.`;
+
 /* ---------- AREA ---------- */
-function AreaStep({ zone, draft, up, canEdit, group, tool, setTool, addArea }: StepProps) {
+function SubRow({ a, i, areas, canEdit, open, focus, set, onOpen, onLocate, onDelete }: { a: Area; i: number; areas: Area[]; canEdit: boolean; open: boolean; focus: boolean; set: (i: number, p: Partial<Area>) => void; onOpen: () => void; onLocate: () => void; onDelete: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    input.current?.focus({ preventScroll: true });
+    input.current?.select();
+    input.current?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [focus]);
+  const bad = canEdit ? subProblem(a, areas) : null;
+  return (
+    <div className={cx("mlm-card", open && "is-open")}>
+      <div className="flex items-center gap-1">
+        <input ref={input} className="field min-w-0 flex-1 !text-xs !font-extrabold" aria-label={`ชื่อ SUB ZONE ${a.name}`} aria-invalid={!!bad} maxLength={100} readOnly={!canEdit} value={a.name ?? ""} onChange={(e) => set(i, { name: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+        <button type="button" className="mlm-icon" aria-label={`ซูมไปที่ ${a.name}`} title="ซูมไปที่ SUB ZONE" onClick={onLocate}>
+          <Icon d="M12 3v4M12 17v4M3 12h4M17 12h4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10" />
+        </button>
+        {canEdit && <DelBtn label={`ลบ SUB ZONE ${a.name}`} onClick={onDelete} />}
+      </div>
+      <button type="button" className="mt-1 flex min-h-8 w-full items-center justify-between text-left text-[11px] font-semibold text-ink-soft" aria-expanded={open} onClick={onOpen}>
+        {sizeOf(a)} <span className="font-extrabold text-accent">{open ? "CLOSE" : canEdit ? "MOVE / SIZE" : "POSITION"}</span>
+      </button>
+      {bad && <p role="alert" className="text-[11px] font-bold text-danger">{bad}</p>}
+      {open && (
+        <div className="mlm-step">
+          <BoxNums b={a} within={holderOf(a, areas)} ro={!canEdit} onChange={(p) => set(i, p)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AreaStep({ zone, draft, up, canEdit, group, tool, setTool, addArea, addSub, canSub, openSub, setOpenSub, locate }: StepProps) {
   const set = (i: number, p: Partial<Area>) => up((d) => ({ ...d, areas: d.areas.map((a, k) => (k === i ? { ...a, ...p } : a)) }));
-  const last = draft.areas.at(-1);
+  const own = ownAreas(draft.areas);
+  const last = own.at(-1);
+  const subs = subAreas(draft.areas).length;
+  const drawing = tool?.k === "draw" && !tool.sub;
+  const drawingSub = tool?.k === "draw" && !!tool.sub;
+  const remove = (i: number) => {
+    setOpenSub(null); // the indexes behind it move
+    up((d) => ({ ...d, areas: d.areas.filter((_, k) => k !== i) }));
+  };
   return (
     <div className="grid gap-2">
       {canEdit && (
         <>
-          <button type="button" className={cx("btn", tool?.k === "draw" ? "bg-[#2563eb]" : "bg-accent")} aria-pressed={tool?.k === "draw"} onClick={() => setTool(tool?.k === "draw" ? null : { k: "draw" })}>
-            {tool?.k === "draw" ? "กำลังวาด · กดเพื่อหยุด" : "DRAW AREA"}
+          <button type="button" className={cx("btn", drawing ? "bg-[#2563eb]" : "bg-accent")} aria-pressed={drawing} onClick={() => setTool(drawing ? null : { k: "draw" })}>
+            {drawing ? "กำลังวาด · กดเพื่อหยุด" : "DRAW AREA"}
           </button>
           <div className="grid grid-cols-2 gap-2">
             <Select value="" onChange={(id) => { const b = BAYS.find((x) => x.id === id); if (b) addArea(b); }} ariaLabel="ใช้ทั้งอาคาร" options={[{ value: "", label: "ใช้ทั้งอาคาร…" }, ...BAYS.map((b) => ({ value: b.id, label: b.name }))]} />
@@ -73,29 +129,51 @@ function AreaStep({ zone, draft, up, canEdit, group, tool, setTool, addArea }: S
           </div>
         </>
       )}
-      {draft.areas.length === 0 && <p className="mlm-empty">ยังไม่มีพื้นที่{canEdit && " · กด DRAW AREA แล้วลากกรอบบนพื้นโรงงาน"}</p>}
+      {own.length === 0 && <p className="mlm-empty">ยังไม่มีพื้นที่{canEdit && " · กด DRAW AREA แล้วลากกรอบบนพื้นโรงงาน"}</p>}
       {draft.areas.map((a, i) =>
-        group !== null && a.stationId !== group ? null : (
+        isSub(a) || (group !== null && a.stationId !== group) ? null : (
           <div key={i} className="mlm-card">
             <div className="flex items-center gap-2">
               <b className="min-w-0 flex-1 truncate text-xs font-extrabold">
-                BOX {i + 1} <span className="font-semibold text-ink-soft">· {(a.x1 - a.x0).toFixed(1)} × {(a.z1 - a.z0).toFixed(1)} ม.</span>
+                BOX {own.indexOf(a) + 1} <span className="font-semibold text-ink-soft">· {sizeOf(a)}</span>
               </b>
-              {canEdit && <DelBtn label={`ลบ BOX ${i + 1}`} onClick={() => up((d) => ({ ...d, areas: d.areas.filter((_, k) => k !== i) }))} />}
+              {canEdit && <DelBtn label={`ลบ BOX ${own.indexOf(a) + 1}`} onClick={() => remove(i)} />}
             </div>
-            <div className="mt-2 grid grid-cols-4 gap-1.5">
-              <Num label="X0" value={a.x0} lo={-200} hi={a.x1 - 0.1} ro={!canEdit} onCommit={(v) => set(i, { x0: v })} />
-              <Num label="X1" value={a.x1} lo={a.x0 + 0.1} hi={500} ro={!canEdit} onCommit={(v) => set(i, { x1: v })} />
-              <Num label="Z0" value={a.z0} lo={-200} hi={a.z1 - 0.1} ro={!canEdit} onCommit={(v) => set(i, { z0: v })} />
-              <Num label="Z1" value={a.z1} lo={a.z0 + 0.1} hi={500} ro={!canEdit} onCommit={(v) => set(i, { z1: v })} />
-            </div>
+            <BoxNums b={a} ro={!canEdit} onChange={(p) => set(i, p)} />
             <div className="mt-2">
               <Label>GROUP</Label>
-              {canEdit ? <Select value={String(a.stationId ?? "")} onChange={(v) => set(i, { stationId: toId(v) })} ariaLabel={`GROUP ของ BOX ${i + 1}`} options={groupOpts(zone)} /> : <b className="text-xs">{groupCode(zone, a.stationId) ?? "ทั้ง ZONE"}</b>}
+              {canEdit ? <Select value={String(a.stationId ?? "")} onChange={(v) => set(i, { stationId: toId(v) })} ariaLabel={`GROUP ของ BOX ${own.indexOf(a) + 1}`} options={groupOpts(zone)} /> : <b className="text-xs">{groupCode(zone, a.stationId) ?? "ทั้ง ZONE"}</b>}
             </div>
           </div>
         ),
       )}
+      <section aria-label="SUB ZONES" className="grid gap-2 border-t border-line/60">
+        <h3 className="mlm-dep !pb-0">
+          SUB ZONES <b>{subs}</b>
+        </h3>
+        {canEdit && (
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <button type="button" className={cx("btn", drawingSub ? "bg-[#2563eb]" : "bg-accent")} aria-pressed={drawingSub} disabled={!canSub || !own.length} onClick={() => setTool(drawingSub ? null : { k: "draw", sub: true })}>
+              {drawingSub ? "กำลังวาด · กดเพื่อหยุด" : "＋ DRAW SUB ZONE"}
+            </button>
+            <button type="button" className="btn-ghost !px-2 !text-xs" disabled={!canSub || !own.length} title="เพิ่มกรอบ 5 × 5 เมตรที่มุมพื้นที่ แล้วพิมพ์ตำแหน่งเอง" onClick={() => addSub({ x0: own[0].x0, x1: own[0].x0 + 5, z0: own[0].z0, z1: own[0].z0 + 5 })}>
+              ＋ พิมพ์ตัวเลข
+            </button>
+          </div>
+        )}
+        {canEdit && !canSub ? (
+          <p className="mlm-note is-warn">ฐานข้อมูลยังไม่รองรับ SUB ZONE · ต้องรัน script ของ SUB ZONE ก่อนจึงจะวาดได้</p>
+        ) : canEdit && !own.length ? (
+          <p className="mlm-empty">วาดพื้นที่ของ ZONE ด้วย DRAW AREA ก่อน แล้วจึงแบ่ง SUB ZONE ข้างในได้</p>
+        ) : (
+          subs === 0 && <p className="mlm-empty">ยังไม่มี SUB ZONE{canEdit && " · เช่น RACK A, LOT POST"}</p>
+        )}
+        {draft.areas.map((a, i) =>
+          !isSub(a) ? null : (
+            <SubRow key={i} a={a} i={i} areas={draft.areas} canEdit={canEdit} open={openSub?.i === i} focus={openSub?.i === i && !!openSub.focus} set={set} onOpen={() => setOpenSub(openSub?.i === i ? null : { i })} onLocate={() => locate(a)} onDelete={() => remove(i)} />
+          ),
+        )}
+      </section>
     </div>
   );
 }
@@ -200,7 +278,7 @@ function MachineStep({ zone, draft, rows, other, owners, up, canEdit, group, tap
 function PointStep({ zone, draft, up, canEdit, group, tool, setTool, addPoint, openPin, setOpenPin }: StepProps) {
   const set = (i: number, p: Partial<UsePoint>) => up((d) => editPoint(d, i, p));
   const moving = tool?.k === "pin" ? tool.i : undefined;
-  const a = draft.areas[0];
+  const a = ownAreas(draft.areas)[0];
   return (
     <div className="grid gap-2">
       {canEdit && (

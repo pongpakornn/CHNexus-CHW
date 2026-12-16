@@ -22,8 +22,9 @@ public abstract class ZoneModelPart
 {
     [JsonIgnore] public int ZoneId { get; set; }
 }
+// Name set = SUB ZONE (script 175): only a labelled box inside the zone, it never decides which machines belong to the zone
 // numbers are nullable so a missing value is refused instead of becoming 0
-public sealed class ZoneModelArea : ZoneModelPart { public int? StationId { get; set; } public double? X0 { get; set; } public double? X1 { get; set; } public double? Z0 { get; set; } public double? Z1 { get; set; } }
+public sealed class ZoneModelArea : ZoneModelPart { public int? StationId { get; set; } public double? X0 { get; set; } public double? X1 { get; set; } public double? Z0 { get; set; } public double? Z1 { get; set; } public string Name { get; set; } }
 public sealed class ZoneModelMachine : ZoneModelPart { public string ModelId { get; set; } public string MachineCode { get; set; } public int? StationId { get; set; } public string Source { get; set; } }
 public sealed class ZoneModelPoint : ZoneModelPart { public int? StationId { get; set; } public string Name { get; set; } public string Type { get; set; } public double? X { get; set; } public double? Z { get; set; } }
 public sealed class ZoneModelFlowPoint { [JsonIgnore] public int FlowId { get; set; } public string ModelId { get; set; } public double? X { get; set; } public double? Z { get; set; } public string Label { get; set; } }
@@ -70,7 +71,7 @@ public sealed class ZoneModelOwner { public string ModelId { get; set; } public 
 /// <summary>pure rules of a Model Line save (tested without a database)</summary>
 public static class ZoneModelRules
 {
-    public const double Min = -200, Max = 500;
+    public const double Min = -200, Max = 500, SubZoneTolerance = 0.05;   // metres
     public const int MaxAreas = 20, MaxMachines = 400, MaxPoints = 100, MaxFlows = 20, MaxFlowPoints = 200, MaxName = 100, MaxModelId = 80;
     private static readonly string[] Sources = { "AREA", "ADD", "REMOVE" };
     private static readonly string[] PointTypes = { "WORK", "IN", "OUT", "STORE", "QC", "FINAL", "OTHER" };
@@ -102,6 +103,15 @@ public static class ZoneModelRules
             var a = r.Areas[i];
             if (!In(a.X0) || !In(a.X1) || !In(a.Z0) || !In(a.Z1)) return $"พื้นที่ที่ {i + 1}: ตำแหน่งอยู่นอกผังโรงงาน";
             if (a.X0 >= a.X1 || a.Z0 >= a.Z1) return $"พื้นที่ที่ {i + 1}: กรอบต้องมีความกว้างและความยาว";
+            a.Name = Text(a.Name);
+            if (a.Name?.Length > MaxName) return $"พื้นที่ที่ {i + 1}: ชื่อ SUB ZONE ยาวไม่เกิน {MaxName} ตัวอักษร";
+        }
+        var subNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in r.Areas.Where(a => a.Name != null))
+        {
+            if (!subNames.Add(a.Name)) return $"ชื่อ SUB ZONE {a.Name} ซ้ำใน ZONE นี้";
+            if (!r.Areas.Any(p => p.Name == null && a.X0 >= p.X0 - SubZoneTolerance && a.X1 <= p.X1 + SubZoneTolerance && a.Z0 >= p.Z0 - SubZoneTolerance && a.Z1 <= p.Z1 + SubZoneTolerance))
+                return $"SUB ZONE {a.Name} ต้องอยู่ภายในพื้นที่ของ ZONE";
         }
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -179,12 +189,12 @@ public sealed class ZoneModelService
     private static List<ZoneModel> Read(SqlConnection c, SqlTransaction tx, int? zoneId)
     {
         string one = zoneId == null ? "" : "WHERE ZoneID = @zoneId ", oneFlow = zoneId == null ? "" : "WHERE FlowID IN (SELECT FlowID FROM Master.ZoneFlows WHERE ZoneID = @zoneId) ";
-        bool div = DbSchema.HasZoneDivision;
+        bool div = DbSchema.HasZoneDivision, sub = DbSchema.HasSubZones;
         using var q = c.QueryMultiple(@"SELECT z.ZoneID AS ZoneId, z.ZoneCode AS Code, z.ZoneName AS Name, " + (div ? "z.Division" : "CAST(NULL AS NVARCHAR(100))") + @" AS Department,
                                                CAST(CASE WHEN z.Status = 'ACTIVE' THEN 1 ELSE 0 END AS BIT) AS Active, ISNULL(m.Revision, 0) AS Revision, m.UpdatedBy, m.UpdatedDate
                                         FROM Master.ProductionZones z LEFT JOIN Master.ZoneModels m ON m.ZoneID = z.ZoneID " + (zoneId == null ? "" : "WHERE z.ZoneID = @zoneId ") + (div ? "ORDER BY ISNULL(z.SortNo, 9999), z.ZoneCode" : "ORDER BY z.ZoneCode") + @";
             SELECT ZoneID AS ZoneId, StationID AS StationId, StationCode AS Code, StationName AS Name, CAST(CASE WHEN Status = 'ACTIVE' THEN 1 ELSE 0 END AS BIT) AS Active FROM Master.Workstations " + one + @"ORDER BY StationCode;
-            SELECT ZoneID AS ZoneId, StationID AS StationId, X0, X1, Z0, Z1 FROM Master.ZoneAreas " + one + @"ORDER BY SortNo, AreaID;
+            SELECT ZoneID AS ZoneId, StationID AS StationId, X0, X1, Z0, Z1, " + (sub ? "Name" : "CAST(NULL AS NVARCHAR(100)) AS Name") + @" FROM Master.ZoneAreas " + one + @"ORDER BY SortNo, AreaID;
             SELECT ZoneID AS ZoneId, ModelID AS ModelId, MachineCode, StationID AS StationId, Source FROM Master.ZoneMachines " + one + @"ORDER BY ModelID;
             SELECT ZoneID AS ZoneId, StationID AS StationId, PointName AS Name, PointType AS Type, X, Z FROM Master.ZonePoints " + one + @"ORDER BY SortNo, PointID;
             SELECT ZoneID AS ZoneId, FlowID AS FlowId, FlowName AS Name, LineStyle AS Style, Color FROM Master.ZoneFlows " + one + @"ORDER BY SortNo;
@@ -211,6 +221,8 @@ public sealed class ZoneModelService
     /// <summary>replaces the whole model of one zone in one transaction · r must have passed ZoneModelRules.Clean · returns the saved zone + machines taken from other zones</summary>
     public (ZoneModel Zone, List<ZoneModelOwner> Moved) Save(int zoneId, ZoneModelRequest r, string uid)
     {
+        bool sub = DbSchema.HasSubZones;
+        if (!sub && r.Areas.Any(a => a.Name != null)) throw new ZoneModelException(400, "ฐานข้อมูลยังไม่รองรับ SUB ZONE (database/nexus/175_Zone_Sub_Areas.sql) กรุณาแจ้งผู้ดูแลระบบ");
         try
         {
             using var c = Conn();
@@ -240,8 +252,8 @@ public sealed class ZoneModelService
                 DELETE FROM Master.ZoneMachines WHERE ZoneID = @zoneId;
                 DELETE FROM Master.ZonePoints WHERE ZoneID = @zoneId;
                 DELETE FROM Master.ZoneFlows WHERE ZoneID = @zoneId;
-                INSERT INTO Master.ZoneAreas (ZoneID, StationID, X0, X1, Z0, Z1, SortNo, CreatedBy, UpdatedBy)
-                    SELECT @zoneId, StationId, X0, X1, Z0, Z1, SortNo, @uid, @uid FROM OPENJSON(@areas) WITH (StationId INT, X0 FLOAT, X1 FLOAT, Z0 FLOAT, Z1 FLOAT, SortNo INT);
+                INSERT INTO Master.ZoneAreas (ZoneID, StationID, X0, X1, Z0, Z1, " + (sub ? "Name, " : "") + @"SortNo, CreatedBy, UpdatedBy)
+                    SELECT @zoneId, StationId, X0, X1, Z0, Z1, " + (sub ? "Name, " : "") + @"SortNo, @uid, @uid FROM OPENJSON(@areas) WITH (StationId INT, X0 FLOAT, X1 FLOAT, Z0 FLOAT, Z1 FLOAT, Name NVARCHAR(100), SortNo INT);
                 INSERT INTO Master.ZoneMachines (ZoneID, StationID, ModelID, MachineCode, Source, CreatedBy, UpdatedBy)
                     SELECT @zoneId, j.StationId, j.ModelId, " + (DbSchema.HasEquipment ? "(SELECT x.MachineCode FROM Master.Machines x WHERE x.MachineCode = j.MachineCode COLLATE DATABASE_DEFAULT)" : "NULL") + @", j.Source, @uid, @uid
                     FROM OPENJSON(@machines) WITH (StationId INT, ModelId NVARCHAR(80), MachineCode NVARCHAR(4000), Source NVARCHAR(10)) j;
@@ -256,7 +268,7 @@ public sealed class ZoneModelService
                 new
                 {
                     zoneId, uid,
-                    areas = JsonSerializer.Serialize(r.Areas.Select((a, i) => new { a.StationId, a.X0, a.X1, a.Z0, a.Z1, SortNo = i + 1 })),
+                    areas = JsonSerializer.Serialize(r.Areas.Select((a, i) => new { a.StationId, a.X0, a.X1, a.Z0, a.Z1, a.Name, SortNo = i + 1 })),
                     machines = JsonSerializer.Serialize(r.Machines.Select(m => new { m.StationId, m.ModelId, m.MachineCode, m.Source })),
                     points = JsonSerializer.Serialize(r.Points.Select((p, i) => new { p.StationId, p.Name, p.Type, p.X, p.Z, SortNo = i + 1 })),
                     flows = JsonSerializer.Serialize(r.Flows.Select((f, i) => new { f.Name, f.Style, f.Color, SortNo = i + 1 })),

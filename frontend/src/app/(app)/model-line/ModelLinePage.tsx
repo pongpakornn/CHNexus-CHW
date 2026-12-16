@@ -11,7 +11,6 @@ import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, t
 import "./ModelLine.module.css";
 import { I_PLAY, I_RESET, I_X, Icon, PARTS, PHONE, TABLET, useMedia } from "./hud";
 import { layoutMachines } from "./plantLayout";
-import { ZONES, zoneAt } from "./zones";
 import { useZoneModel } from "./useZoneModel";
 import { PLACES, toEngineZones } from "./zoneModel";
 import { searchableZones, zoneNameOf, zoneRefById, type ZoneRef } from "./zones/zoneRules";
@@ -32,7 +31,7 @@ const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ")
 const I_PAUSE = "M8 5v14M16 5v14";
 const I_LAYERS = "M12 3 2 8l10 5 10-5zM2 16l10 5 10-5M2 12l10 5 10-5";
 
-const LIVE_ROWS = ["CODE", "MODEL", "FACTORY", "SIZE W × D × H"]; // static info kept under the OEE figures
+const LIVE_ROWS = ["CODE", "MODEL", "FACTORY", "ZONE", "SIZE W × D × H"]; // static info kept under the OEE figures
 const hud = "rounded-xl border border-line/60 bg-white/[0.92] shadow-sm";
 const chipCls = "mln-chip shrink-0 h-8 rounded-full border px-3 text-[12px] font-extrabold uppercase tracking-wide";
 
@@ -47,8 +46,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const hoverRef = useRef<string | null>(null);
   const failToast = useRef(false);
   const liveRef = useRef<[LiveItem[], boolean]>([[], false]); // last live data: a new engine starts from it
-  // zones of the MODEL LINE master only, no built-in names (นนท์ 2026-12-16) · OEE (live) does not follow the master's zones: it keeps the zones.ts areas
-  const { data: zoneData, layout } = useZoneModel(!live);
+  // zones of the MODEL LINE master only, no built-in names (นนท์ 2026-12-16), on the OEE page (live) too
+  const { data: zoneData, layout } = useZoneModel();
   const cats = useMemo(() => {
     void layout; // counts follow the layout
     return Object.keys(CAT_COLOR)
@@ -87,7 +86,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const eng = createEngine(canvas, { areas: live });
+    const eng = createEngine(canvas);
     if (!eng) {
       const t = setTimeout(() => setNoGl(true), 0);
       return () => clearTimeout(t);
@@ -207,8 +206,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const zoneHits = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [];
-    return (live ? ZONES : searchableZones(mz)).filter((z) => words.every((w) => `${z.name} ${z.factory} zone`.toLowerCase().includes(w))).slice(0, 4);
-  }, [q, mz, live]);
+    return searchableZones(mz).filter((z) => words.every((w) => `${z.name} ${z.factory} zone`.toLowerCase().includes(w))).slice(0, 4);
+  }, [q, mz]);
   const pickZone = (z: ZoneRef) => {
     setSearchOpen(false);
     setQ("");
@@ -330,7 +329,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
               ["MODEL", pm.placeholder ? "— · ยังไม่มีโมเดลจริง" : pm.model],
               ["CATEGORY", pm.cat + (pm.ton ? ` · ${pm.ton} T` : "")],
               ["FACTORY", bayOf(pm.bay)?.name ?? pm.bay],
-              ["ZONE", (live ? zoneAt(pm.x, pm.z)?.name : zoneNameOf(mz, pm.id)) ?? "—"],
+              ["ZONE", zoneNameOf(mz, pm.id) ?? "—"],
               ["SIZE W × D × H", `${pm.w.toFixed(2)} × ${pm.d.toFixed(2)} × ${pm.h.toFixed(2)} m`],
               ["TRIANGLES", pm.tris.toLocaleString("en-US")],
             ] as const

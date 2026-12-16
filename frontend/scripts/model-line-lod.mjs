@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 // shortcut: meshoptimizer comes in through @types/three (not a direct dependency); add it to devDependencies if that ever changes
 import { MeshoptSimplifier } from "meshoptimizer";
+import { applyEdits } from "./model-line-edits.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
@@ -40,7 +41,8 @@ const cli = (argv) =>
     execFile("npx", ["-y", "@gltf-transform/cli", ...argv], { shell: true, maxBuffer: 1 << 24 }, (e, so, se) => (e ? bad(new Error(se || e.message)) : ok())),
   );
 const q = (p) => `"${p}"`; // shell: true -> quote paths with spaces
-const fresh = (src, out) => !force && fs.existsSync(out) && fs.statSync(out).mtimeMs >= fs.statSync(src).mtimeMs;
+const fresh = (src, out, ...more) => !force && fs.existsSync(out) && [src, ...more].every((f) => fs.statSync(out).mtimeMs >= fs.statSync(f).mtimeMs);
+const EDITS = fileURLToPath(new URL("./model-line-edits.mjs", import.meta.url));
 
 // Everything the engine would otherwise bake on the main thread is baked here (smooth first): world positions, one
 // geometry per part with per-vertex colour (COLOR_0 from the material), LODs merged to ONE primitive.
@@ -249,7 +251,7 @@ const flippedBy = [];
 // lod = false: one node per top node (shell: walls, floor...), each with an opaque and a glass primitive
 //              (POSITION + NORMAL + COLOR_0, untouched triangles)
 // err        : with lod = false, every area simplified to this many metres (no normals, drawn flat-shaded + double-sided)
-function bake(src, out, lod, drop = [], err = 0) {
+function bake(src, out, lod, drop = [], err = 0, name = "") {
   const { j, acc } = readGlb(src);
   const groups = new Map(); // group name -> { op: part[], gl: part[] }; part = { pos, nor?, idx, col }
   const walk = (ni, parent, top) => {
@@ -303,6 +305,7 @@ function bake(src, out, lod, drop = [], err = 0) {
   };
   const raw = [];
   for (const ni of j.scenes[j.scene ?? 0].nodes) walk(ni, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], j.nodes[ni].name ?? "node");
+  if (err && !lod) applyEdits(name, raw);
   if (err) {
     const parts = raw.filter((r) => ATTACHED.has(r.g));
     if (parts.length) raw.splice(0, raw.length, ...raw.filter((r) => !ATTACHED.has(r.g)), ...splitByMachine(parts));
@@ -473,7 +476,7 @@ const build = async (src, out, lod, w, err) => {
   const b = path.join(tmpDir, `${w}b.glb`);
   await cli(["optimize", q(src), q(a), ...PLAIN]);
   stats.flipped = stats.tris = 0; // bake() is synchronous: no other worker touches stats in between
-  bake(a, b, lod, DROP[path.basename(src)], err);
+  bake(a, b, lod, DROP[path.basename(src)], err, path.basename(src, ".glb"));
   if (stats.flipped) flippedBy.push(`${path.basename(src)} ${stats.flipped}/${stats.tris}`);
   await cli(["draco", q(b), q(out)]);
 };
@@ -486,7 +489,7 @@ if (!fresh(shellSrc, shellOut)) await build(shellSrc, shellOut, false, "shell");
 for (const f of ["site", "extras"].filter((x) => fs.existsSync(path.join(phase5, `${x}.glb`))))
   for (const [tag, err] of [["", 0.02], ["-far", 0.1]]) {
     const out = path.join(shellDir, `${f}${tag}.glb`);
-    if (!fresh(path.join(phase5, `${f}.glb`), out)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
+    if (!fresh(path.join(phase5, `${f}.glb`), out, EDITS)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
     console.log(`${f}${tag}: ${(fs.statSync(out).size / 1048576).toFixed(2)} MB, ${trisOf(out).toLocaleString()} tris`);
   }
 

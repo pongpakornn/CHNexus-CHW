@@ -9,9 +9,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { BAYS, MACHINES, PLANT, type Bay, type Machine } from "./catalog";
 import { lampOf } from "@/lib/oee";
 import { cycleOf, hitsAt, inStroke, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
-import { ZONES, zoneById } from "./zones";
 import { BASE_ID } from "./plantLayout";
-import { flowParts, type Box, type EngineFlow, type EnginePoint, type EngineZone, normBox, type Piece } from "./zoneModel";
+import { flowParts, type Box, type EngineFlow, type EnginePoint, type EngineZone, normBox, type Piece, zoneUnder } from "./zoneModel";
 import FIXES from "./fixes.json";
 
 const DROP: Record<string, string[]> = FIXES.dropNodes;
@@ -46,7 +45,7 @@ export type HtmlPin = SurfaceHit & { el: HTMLElement; pill: HTMLElement };
 export type Part = "walls" | "columns" | "buildings" | "cranes";
 export type Engine = {
   setQuality: (q: Quality) => void;
-  focusBay: (id: string | null, isolate?: boolean) => void; // isolate false = only fly there · factory id (BAYS) or zone id (ZONES): fly there and show only that area · null = whole plant
+  focusBay: (id: string | null, isolate?: boolean) => void; // isolate false = only fly there · factory id (BAYS) or zone id (setZones): fly there and show only that area · null = whole plant
   focusMachine: (id: string, isolate?: boolean) => void; // isolate = also show only its factory
   setLive: (list: LiveItem[] | null, stale?: boolean) => void; // real states instead of the simulated ones · stale = nothing moves, badges grey
   select: (id: string | null) => void;
@@ -56,7 +55,7 @@ export type Engine = {
   setInset: (right: number, bottom: number) => void; // HUD panel covers this many px -> keep the focus point visible
   setShow: (part: Part, on: boolean) => void;
   resetView: (instant?: boolean) => void;
-  setZones: (zones: EngineZone[] | null) => void; // zones of the MODEL LINE master: floor tint + label + focus + isolate · null = zones.ts only
+  setZones: (zones: EngineZone[] | null) => void; // zones of the MODEL LINE master: label + focus + isolate · frame + tint only under the pointer (touch: on the isolated zone) or with always · null = none
   setPick: {
     (mode: "area", cb: (b: Box) => void): void; // drag on the floor = a box; the camera only moves with two fingers / right button / wheel
     (mode: "point", cb: (p: PickHit) => void): void; // tap; a drag still moves the camera
@@ -69,6 +68,7 @@ export type Engine = {
   viewCentre: () => { x: number; z: number }; // floor spot in the middle of the free view
   viewRight: () => { x: number; z: number }; // plant axis that points to the right of the screen now
   setPins: (host: HTMLElement, pins: HtmlPin[]) => void; // host gets "is-far" when the camera is far away (small pins)
+  focusBox: (b: Box) => void; // whole plant shown, camera framed on that box
   focusSpot: (x: number, z: number) => void; // whole plant shown, camera over that spot
   setMarks: (m: { in: string[]; other: string[]; points: EnginePoint[] } | null) => void; // machines of the zone / of another zone, pins
   setFlows: (flows: EngineFlow[], play?: boolean) => void; // draws itself once along the path · play false = there at once (editing)
@@ -153,8 +153,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const VOID: Machine = { id: "", file: "", name: "", model: "", cat: "", ton: 0, factory: null, bay: "", placeholder: false, x: 0, y: 0, z: 0, rotY: 0, sx: 1, sy: 1, sz: 1, b: [0, 0, 0, 0, 0, 0], w: 0, d: 0, h: 0, tris: 0 };
 const SPARE = 600; // machines / equipment that can be added (plantLayout.ts MAX_ADDED + room for replaced slots)
 
-/** areas = the fixed names of zones.ts (OEE page) · without them only the zones of the MODEL LINE master have a name (นนท์ 2026-12-16) */
-export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = false } = {}): Engine | null {
+export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const phone = window.matchMedia?.("(max-width: 767px)").matches ?? false;
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   let renderer: THREE.WebGLRenderer;
@@ -243,7 +242,6 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   // one label per factory on one line outside the south wall (far side, z -63: clear of the legend); F10 (north block) below its own edge;
   // sub-bays (F4.1 / F7.1) and OFFICE at their centre
   for (const b of BAYS) addLabel(b.id, b.name, (b.x0 + b.x1) / 2, b.id.includes(".") || b.id === "OFFICE" ? (b.z0 + b.z1) / 2 : b.z0 < -40 ? -63 : b.z0 - 2, 0);
-  if (fixedAreas) for (const zn of ZONES) addLabel(zn.id, zn.name, (zn.x0 + zn.x1) / 2, (zn.z0 + zn.z1) / 2, 1);
   // sizes: one read pass after the web font is in (no layout reads inside the write loop), again if fonts change
   let measured = false;
   function measureLabels() {
@@ -282,9 +280,9 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
           const x1 = x + lb.w / 2 + 3;
           let y0 = 0;
           let y1 = 0;
-          // a machine badge steps down / up to a free spot before it hides (its last spot first: no flip-flop while orbiting)
+          // a machine badge / sub zone name steps down / up to a free spot before it hides (its last spot first: no flip-flop while orbiting)
           const step = lb.h + 5;
-          for (let n = 0; n < (lb.kind === 2 ? 4 : 1); n++) {
+          for (let n = 0; n < (lb.kind === 2 || subOf.has(lb.id) ? 4 : 1); n++) {
             const o = n === 0 ? lb.offT : n === 1 ? 0 : n === 2 ? step : -step;
             y0 = y + o - lb.h / 2 - 2;
             y1 = y + o + lb.h / 2 + 2;
@@ -420,6 +418,14 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     canvas.dispatchEvent(new PointerEvent("pointerdown", e));
   };
   layer.addEventListener("pointerdown", onLabelDown);
+  // the pointer on the label of a zone = on the zone (the canvas got its leave just before)
+  layer.addEventListener("pointerover", (e) => {
+    const lb = labelOf.get(e.target as Element);
+    if (e.pointerType === "touch" || !lb || !dbSpots.has(lb.id)) return;
+    touch = false;
+    setHot({ id: lb.id, sub: -1 });
+  });
+  layer.addEventListener("pointerout", (e) => e.pointerType !== "touch" && setHot(null));
 
   /* ---------- main-thread work queue: loaded models go to the scene in idle slices (<= 4 ms), never during a drag / fly ---------- */
   const jobs: (() => void)[] = [];
@@ -1145,8 +1151,8 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   let boxDur = 0;
   let region: Region | null = null;
   const dbSpots = new Map<string, Spot>(); // setZones
-  const zoneOf = (id: string): Spot | undefined => dbSpots.get(id) ?? (fixedAreas ? zoneById(id) : undefined);
-  const labelOn = (lb: Label) => (pinLabels.has(lb.id) ? !region || (lb.p.x >= region.x0 && lb.p.x <= region.x1 && lb.p.z >= region.z0 && lb.p.z <= region.z1) : areaLabelOn(lb));
+  const zoneOf = (id: string): Spot | undefined => dbSpots.get(id);
+  const labelOn = (lb: Label) => (subOf.has(lb.id) ? subOn(lb.id) : pinLabels.has(lb.id) ? !region || (lb.p.x >= region.x0 && lb.p.x <= region.x1 && lb.p.z >= region.z0 && lb.p.z <= region.z1) : areaLabelOn(lb));
   const areaLabelOn = (lb: Label) => !region || (region.zone ? lb.id === region.id : lb.kind === 0 ? lb.id === region.id : zoneOf(lb.id)?.factory === region.id);
   function setRegion(id: string | null, dur: number, again = false) {
     if (id === (region?.id ?? null) && !again) return;
@@ -1173,6 +1179,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     for (const lb of labels) if (lb.kind !== 2) lb.on = labelOn(lb);
     for (const r of recs.values()) r.lb.on = !!r.it && mem[r.i] === 1;
     if (sel >= 0 && !mem[sel]) setSel(-1);
+    if (touch) setHot(region?.zone ? { id: region.id, sub: "all" } : null); // no hover there: the isolated zone shows its frame
     drawZones();
     emit("bay", region?.id ?? null);
     invalidate();
@@ -2004,6 +2011,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     if (lodDirty || camera.position.distanceTo(lastLodPos) > moveTol || controls.target.distanceTo(lastLodTgt) > moveTol) updateLod();
     stepScale();
     if (stepFlow(now)) active = true;
+    if (stepHot(dt)) active = true;
     if (lodDirty) active = true; // more models waiting to be shown
     if (ringT >= 0) {
       const p = (now - ringT) / 300;
@@ -2157,25 +2165,81 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   }
 
   let dbZones: EngineZone[] = [];
+  // zone under the pointer: frame + tint fade in, out on leave · two slots = the old one fades out while the new one fades in
+  type Hot = { id: string; sub: number | "all" }; // sub = index in subs, -1 = only the zone
+  type Slot = { tint: Layer; rim: Layer; hot: Hot | null; op: number };
+  const slotOf = (): Slot => ({ tint: layerOf(flat, overlayMat(0, 6), 1), rim: layerOf(flat, overlayMat(0, 7), 2), hot: null, op: 0 });
+  const slots = [slotOf(), slotOf()];
+  const sameHot = (a: Hot | null, b: Hot | null) => a?.id === b?.id && a?.sub === b?.sub;
+  let hot: Hot | null = null;
+  let touch = window.matchMedia?.("(hover: none)").matches ?? false;
+  const subLabels = new Map<string, Label>();
+  const subOf = new Map<string, { z: EngineZone; k: number }>(); // label id -> sub zone
+  const inView = (z: EngineZone, b: Box) => {
+    if (!region || region.zone) return !region || region.id === z.id;
+    const x = (b.x0 + b.x1) / 2;
+    const zz = (b.z0 + b.z1) / 2;
+    return x >= region.x0 && x <= region.x1 && zz >= region.z0 && zz <= region.z1;
+  };
+  const subOn = (id: string) => {
+    const { z, k } = subOf.get(id)!;
+    return (z.always || (hot?.id === z.id && (hot.sub === "all" || hot.sub === k))) && inView(z, z.subs![k].box);
+  };
+  const WHITE = new THREE.Color("#ffffff");
+  const pale = (c: string) => `#${tmpC.set(c).lerp(WHITE, 0.6).getHexString()}`;
+  const tilesOf = (z: EngineZone, sub: Hot["sub"]): Tile[] => [
+    ...z.boxes.filter((b) => inView(z, b)).map((b) => ({ b, c: sub === "all" || sub < 0 ? z.color : pale(z.color) })), // a sub zone stands out from its zone
+    ...(z.subs ?? []).filter((s, k) => (sub === "all" || sub === k) && inView(z, s.box)).map((s) => ({ b: s.box, c: z.color })),
+  ];
+  function drawTiles(tint: Layer, rim: Layer, tiles: Tile[]) {
+    fillTiles(tint, tiles, 0.075);
+    fillTiles(rim, tiles.flatMap((t) => rimOf(t, Math.min(lineW * 0.5, (t.b.x1 - t.b.x0) / 2, (t.b.z1 - t.b.z0) / 2))), 0.085);
+  }
+  function drawSlot(s: Slot) {
+    const z = s.hot && dbZones.find((q) => q.id === s.hot!.id);
+    drawTiles(s.tint, s.rim, z && !z.always ? tilesOf(z, s.hot!.sub) : []);
+  }
   function drawZones() {
-    const tiles: Tile[] = [];
-    for (const z of dbZones) {
-      if (region?.zone && region.id !== z.id) continue;
-      for (const b of z.boxes) {
-        const x = (b.x0 + b.x1) / 2;
-        const zz = (b.z0 + b.z1) / 2;
-        if (!region || region.zone || (x >= region.x0 && x <= region.x1 && zz >= region.z0 && zz <= region.z1)) tiles.push({ b, c: z.color });
-      }
+    drawTiles(tints, rims, dbZones.filter((z) => z.always).flatMap((z) => tilesOf(z, "all")));
+    slots.forEach(drawSlot);
+  }
+  function setHot(h: Hot | null) {
+    if (sameHot(h, hot)) return;
+    hot = h;
+    if (h && !slots.some((s) => sameHot(s.hot, h))) {
+      const s = slots[0].op <= slots[1].op ? slots[0] : slots[1]; // the fainter one is taken over
+      s.hot = h;
+      s.op = 0;
+      s.tint.mat.opacity = s.rim.mat.opacity = 0;
+      drawSlot(s);
     }
-    fillTiles(tints, tiles, 0.075);
-    fillTiles(rims, tiles.flatMap((t) => rimOf(t, Math.min(lineW * 0.5, (t.b.x1 - t.b.x0) / 2, (t.b.z1 - t.b.z0) / 2))), 0.085);
+    for (const lb of subLabels.values()) lb.on = labelOn(lb);
+    invalidate();
+  }
+  function stepHot(dt: number) {
+    let busy = false;
+    for (const s of slots) {
+      if (!s.hot) continue;
+      const on = sameHot(s.hot, hot);
+      if (s.op === (on ? 1 : 0)) {
+        if (on) continue;
+        s.hot = null;
+        drawSlot(s);
+        continue;
+      }
+      s.op = reduce ? (on ? 1 : 0) : clamp(s.op + ((on ? 1 : -1) * Math.min(dt, 34)) / 200, 0, 1); // dt is long after a rest
+      s.tint.mat.opacity = 0.2 * s.op;
+      s.rim.mat.opacity = 0.9 * s.op;
+      busy = true;
+    }
+    return busy;
   }
   function setZones(zones: EngineZone[] | null) {
     dbZones = zones ?? [];
     dbSpots.clear();
     const names: Parameters<typeof syncLabels>[1] = [];
     for (const z of dbZones) {
-      const all: Box[] = [...z.boxes];
+      const all: Box[] = [...z.boxes, ...(z.subs ?? []).map((s) => s.box)];
       for (const id of z.machineIds) {
         const i = idxOf.get(id);
         if (i !== undefined) all.push({ x0: wbox[i].min.x, x1: wbox[i].max.x, z0: wbox[i].min.z, z1: wbox[i].max.z });
@@ -2190,6 +2254,10 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       names.push({ id: z.id, text: z.name, x, y: 0.5, z: zz, color: z.color });
     }
     syncLabels(zoneLabels, names);
+    subOf.clear();
+    for (const z of dbZones) z.subs?.forEach((_, k) => subOf.set(`sub:${z.id}:${k}`, { z, k }));
+    syncLabels(subLabels, [...subOf].map(([id, { z, k }]) => ({ id, text: z.subs![k].name, x: (z.subs![k].box.x0 + z.subs![k].box.x1) / 2, y: 0.5, z: (z.subs![k].box.z0 + z.subs![k].box.z1) / 2, color: z.color })));
+    for (const lb of subLabels.values()) lb.el.style.pointerEvents = "none"; // only a name: the pointer stays on the floor under it
     for (const lb of labels) if (lb.kind === 1) lb.on = labelOn(lb);
     if (region?.zone) setRegion(zoneOf(region.id) ? region.id : null, 0.3, true); // isolated zone changed (or gone)
     else drawZones();
@@ -2394,6 +2462,9 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     hoverRaf = 0;
     if (disposed) return;
     castFrom(hx, hy);
+    const p = ray.ray.intersectPlane(ground, hitPt);
+    setHot(p && zoneUnder(p, region?.zone ? dbZones.filter((z) => z.id === region!.id) : dbZones));
+    if (locked) return; // machines are not hovered there
     const i = pickMachine();
     if (i !== hover) {
       hover = i;
@@ -2406,6 +2477,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   }
   const onDown = (e: PointerEvent) => {
     down = { x: e.clientX, y: e.clientY };
+    touch = e.pointerType === "touch";
     fly = null;
     fingers.add(e.pointerId);
     pinch = fingers.size > 1;
@@ -2571,7 +2643,8 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       if (p) drawBox(normBox(drawFrom, p));
       return;
     }
-    if (locked || e.buttons || e.pointerType === "touch") return;
+    if (e.buttons || e.pointerType === "touch") return;
+    touch = false;
     hx = e.clientX;
     hy = e.clientY;
     if (!hoverRaf) hoverRaf = requestAnimationFrame(doHover);
@@ -2636,6 +2709,9 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     } // isolated: a floor click keeps the camera where the user put it (the chip frames it again)
   };
   const onLeave = () => {
+    if (hoverRaf) cancelAnimationFrame(hoverRaf); // its spot is old: it would bring the hover back
+    hoverRaf = 0;
+    if (!touch) setHot(null);
     if (hover >= 0) {
       hover = -1;
       hoverBox.visible = false;
@@ -2661,10 +2737,17 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     stopDraw();
   };
   function focusBay(id: string | null, isolate = true) {
-    // a factory (BAYS) or a zone (zones.ts): frame the rectangle from the default side (FACTORY 1 left / portrait turned)
+    // a factory (BAYS) or a zone (setZones): frame the rectangle from the default side (FACTORY 1 left / portrait turned)
     const b = id ? (bayOf(id) ?? zoneOf(id)) : undefined;
     if (!b) return resetView();
     setRegion(isolate ? b.id : null, 0.9);
+    frameBox(b);
+  }
+  function focusBox(b: Box) {
+    setRegion(null, 0.9);
+    frameBox(b);
+  }
+  function frameBox(b: Box) {
     framed = -1;
     if (locked) {
       const v = lockView(b);
@@ -2810,6 +2893,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       return Math.abs(r.x) >= Math.abs(r.z) ? { x: Math.sign(r.x), z: 0 } : { x: 0, z: Math.sign(r.z) };
     },
     setPins,
+    focusBox,
     focusSpot,
     setMarks,
     setFlows,
@@ -2867,7 +2951,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       proxy.dispose();
       shadow.dispose();
       for (const m of [pads, bins, fills, pieces]) m?.dispose();
-      for (const l of [tints, rims, hulls, spots, pins, ribbonEdge, headEdge, ribbon, heads, drawFill, drawRim]) l.mesh?.dispose();
+      for (const l of [tints, rims, ...slots.flatMap((s) => [s.tint, s.rim]), hulls, spots, pins, ribbonEdge, headEdge, ribbon, heads, drawFill, drawRim]) l.mesh?.dispose();
       htmlPins = [];
       document.fonts?.removeEventListener?.("loadingdone", measurePins);
       canvas.style.cursor = "";

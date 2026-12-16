@@ -102,7 +102,7 @@ export function ZoneView() {
     const off = [
       eng.on("bay", (id) => {
         setBay(id);
-        if (id && !id.startsWith("db:")) setPick(null); // a factory / zones.ts area was taken instead
+        if (id && !id.startsWith("db:")) setPick(null); // a factory was taken instead
       }),
       eng.on("zone", (id) => {
         const z = latest.current.zones.find((x) => zoneKey(x) === id);

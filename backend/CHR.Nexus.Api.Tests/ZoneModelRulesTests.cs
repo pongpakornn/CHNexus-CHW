@@ -65,6 +65,32 @@ public class ZoneModelRulesTests
         Assert.Null(Err(r => r.Areas[0] = new() { X0 = -200, X1 = 500, Z0 = -200, Z1 = 500 }));
     }
 
+    private static ZoneModelArea Sub(string name, double x0 = 1, double x1 = 5, double z0 = -19, double z1 = -6) => new() { Name = name, X0 = x0, X1 = x1, Z0 = z0, Z1 = z1 };
+
+    [Fact]
+    public void Sub_zone_name_is_trimmed_limited_and_unique_any_case()
+    {
+        var r = Req();
+        r.Areas[0].Name = "  ";
+        r.Areas.Add(Sub("  SUB   A "));
+        Assert.Null(ZoneModelRules.Clean(r));
+        Assert.Equal((null, "SUB A"), (r.Areas[0].Name, r.Areas[1].Name));
+        Assert.Null(Err(q => q.Areas.Add(Sub(new string('x', 100)))));
+        Assert.NotNull(Err(q => q.Areas.Add(Sub(new string('x', 101)))));
+        Assert.Contains("sub a", Err(q => q.Areas.AddRange(new[] { Sub("SUB A"), Sub("sub a") })));
+    }
+
+    [Fact]
+    public void Sub_zone_must_be_inside_one_unnamed_area()
+    {
+        Assert.Null(Err(r => r.Areas.Add(Sub("A", -0.05, 10.05, -20.05, -4.95))));   // 5 cm tolerance
+        Assert.NotNull(Err(r => r.Areas.Add(Sub("A", -0.06))));
+        Assert.NotNull(Err(r => r.Areas.Add(Sub("A", z1: -4.9))));
+        Assert.NotNull(Err(r => r.Areas[0].Name = "A"));                              // no unnamed area around it
+        Assert.NotNull(Err(r => r.Areas.AddRange(new[] { Sub("A", 8, 12), Sub("B", 8.5, 11) })));   // a sub zone is not a parent
+        Assert.Null(Err(r => r.Areas.Insert(0, Sub("A"))));                           // order does not matter
+    }
+
     [Fact]
     public void Counts_are_limited()
     {
@@ -132,7 +158,7 @@ public class ZoneModelRulesTests
     {
         var z = new ZoneModel { ZoneId = 1, Code = "PRESS1", Stations = new(), Areas = new() { new() { ZoneId = 1, X0 = 1, X1 = 2, Z0 = 3, Z1 = 4 } }, Machines = new(), Points = new(), Flows = new() { new() { ZoneId = 1, FlowId = 5, Name = "A", Points = new() } } };
         string j = JsonSerializer.Serialize(z, JsonSerializerOptions.Web);
-        Assert.Contains("\"areas\":[{\"stationId\":null,\"x0\":1,\"x1\":2,\"z0\":3,\"z1\":4}]", j);
+        Assert.Contains("\"areas\":[{\"stationId\":null,\"x0\":1,\"x1\":2,\"z0\":3,\"z1\":4,\"name\":null}]", j);
         Assert.DoesNotContain("flowId", j);
         Assert.Matches("\"color\":\"#[0-9a-f]{6}\"", j);
         Assert.Contains("\"revision\":0", j);

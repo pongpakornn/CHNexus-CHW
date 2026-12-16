@@ -4,7 +4,7 @@ import { MACHINES, type Machine } from "./catalog";
 
 export type XZ = { x: number; z: number };
 export type Box = { x0: number; x1: number; z0: number; z1: number };
-export type Area = Box & { stationId: number | null };
+export type Area = Box & { stationId: number | null; name?: string | null }; // name = SUB ZONE: a named part of the zone, never owns machines
 export type Source = "AREA" | "ADD" | "REMOVE";
 export type ZoneMachine = { modelId: string; machineCode: string | null; stationId: number | null; source: Source };
 export const POINT_TYPES = ["WORK", "IN", "OUT", "STORE", "QC", "FINAL", "OTHER"] as const;
@@ -21,7 +21,7 @@ export type ModelZone = {
 };
 export type ZoneModelRes = { ready: boolean; canEdit: boolean; canAdd?: boolean; canDelete?: boolean; zones: ModelZone[] };
 /** what setZones / setFlows / setMarks of the engine take */
-export type EngineZone = { id: string; name: string; color: string; boxes: Box[]; machineIds: string[] };
+export type EngineZone = { id: string; name: string; color: string; boxes: Box[]; subs?: { name: string; box: Box }[]; machineIds: string[]; always?: boolean }; // always = frame and sub zones stay (zone being edited), else only under the pointer
 export type EngineFlow = { points: XZ[]; style: LineStyle; color: string };
 export type EnginePoint = XZ & { name: string; type: PointType; color: string };
 
@@ -45,11 +45,14 @@ export const PLACES = new Map(MACHINES.map((m) => [m.id, placeOf(m)]));
 export const EQUIPMENT = "EQUIPMENT"; // racks, fences ... of the layout: stand in a zone but are not its machines
 
 export const inBox = (p: XZ, b: Box) => p.x >= b.x0 && p.x <= b.x1 && p.z >= b.z0 && p.z <= b.z1;
-export const machinesIn = (boxes: Box[]) => [...PLACES].filter(([, p]) => p.m.cat !== EQUIPMENT && boxes.some((b) => inBox(p, b))).map(([id]) => id);
+/** a sub zone also while its name is still empty (being typed): only null / undefined = an area of the zone */
+export const isSub = (a: { name?: string | null }) => a.name != null;
+const inAreas = (p: XZ, areas: (Box & { name?: string | null })[]) => areas.some((a) => !isSub(a) && inBox(p, a));
+export const machinesIn = (areas: (Box & { name?: string | null })[]) => [...PLACES].filter(([, p]) => p.m.cat !== EQUIPMENT && inAreas(p, areas)).map(([id]) => id);
 /** group of a spot = the smallest box over it */
 function stationAt(p: XZ, areas: Area[]): number | null {
   let best: Area | undefined;
-  for (const a of areas) if (inBox(p, a) && (!best || (a.x1 - a.x0) * (a.z1 - a.z0) < (best.x1 - best.x0) * (best.z1 - best.z0))) best = a;
+  for (const a of areas) if (!isSub(a) && inBox(p, a) && (!best || (a.x1 - a.x0) * (a.z1 - a.z0) < (best.x1 - best.x0) * (best.z1 - best.z0))) best = a;
   return best?.stationId ?? null;
 }
 
@@ -96,7 +99,7 @@ export function toggleMachine(d: Draft, owners: Owners, id: string, stationId: n
   const over = d.over.filter((m) => m.modelId !== id);
   const moves = d.moves.filter((m) => m !== id);
   const p = PLACES.get(id);
-  const inside = !!p && d.areas.some((a) => inBox(p, a));
+  const inside = !!p && inAreas(p, d.areas);
   if (cur && cur.source !== "REMOVE") return { ...d, moves, over: inside ? [...over, { modelId: id, machineCode: cur.machineCode, stationId: null, source: "REMOVE" }] : over };
   if (owners.has(id)) {
     if (!move) return d;
@@ -109,7 +112,7 @@ export function toggleMachine(d: Draft, owners: Owners, id: string, stationId: n
 export function setGroup(d: Draft, id: string, stationId: number | null): Draft {
   const p = PLACES.get(id);
   const over = d.over.filter((m) => m.modelId !== id);
-  if (p && d.areas.some((a) => inBox(p, a)) && stationAt(p, d.areas) === stationId) return { ...d, over };
+  if (p && inAreas(p, d.areas) && stationAt(p, d.areas) === stationId) return { ...d, over };
   return { ...d, over: [...over, { modelId: id, machineCode: codeOf(id), stationId, source: "ADD" }] };
 }
 
@@ -224,15 +227,31 @@ export function flowParts(path: XZ[], style: LineStyle, w: number): { bars: Piec
   return { bars, arrows, length };
 }
 
-/** engine id of a zone (never the id of a factory or of a zones.ts area) */
+/** engine id of a zone (never the id of a factory) */
 export const zoneKey = (z: Pick<ModelZone, "zoneId">) => `db:${z.zoneId}`;
+const boxOf = ({ x0, x1, z0, z1 }: Area): Box => ({ x0, x1, z0, z1 });
+/** areas of a zone as the engine takes them */
+export const engineBoxes = (areas: Area[]) => ({ boxes: areas.filter((a) => !isSub(a)).map(boxOf), subs: areas.filter(isSub).map((a) => ({ name: a.name!, box: boxOf(a) })) });
 export const zoneColor = (z: Pick<ModelZone, "color">) => z.color ?? "#2563eb"; // the API gives every zone its colour
 /** zones that have something on the model */
 export function toEngineZones(zones: ModelZone[]): EngineZone[] {
   return zones
     .filter((z) => z.active)
-    .map((z) => ({ id: zoneKey(z), name: z.code, color: zoneColor(z), boxes: z.areas.map(({ x0, x1, z0, z1 }) => ({ x0, x1, z0, z1 })), machineIds: z.machines.filter((m) => m.source !== "REMOVE" && PLACES.has(m.modelId)).map((m) => m.modelId) }))
-    .filter((z) => z.boxes.length + z.machineIds.length > 0);
+    .map((z) => ({ id: zoneKey(z), name: z.code, color: zoneColor(z), ...engineBoxes(z.areas), machineIds: z.machines.filter((m) => m.source !== "REMOVE" && PLACES.has(m.modelId)).map((m) => m.modelId) }))
+    .filter((z) => z.boxes.length + z.subs.length + z.machineIds.length > 0);
+}
+/** zone under a floor spot = the smallest box over it · sub = index in subs, -1 = the zone itself */
+export function zoneUnder(p: XZ, zones: EngineZone[]): { id: string; sub: number } | null {
+  let best: { id: string; sub: number } | null = null;
+  let size = Infinity;
+  for (const z of zones)
+    [...z.boxes, ...(z.subs ?? []).map((s) => s.box)].forEach((b, k) => {
+      const a = (b.x1 - b.x0) * (b.z1 - b.z0);
+      if (!inBox(p, b) || a > size) return;
+      size = a;
+      best = { id: z.id, sub: Math.max(-1, k - z.boxes.length) };
+    });
+  return best;
 }
 export const toEngineFlows = (flows: Flow[]): EngineFlow[] => flows.filter((f) => f.points.length > 1).map((f) => ({ points: flowPath(f.points), style: f.style, color: f.color }));
 export const toEnginePoints = (points: UsePoint[]): EnginePoint[] => points.map((p) => ({ x: p.x, z: p.z, name: p.name, type: p.type, color: POINT_COLOR[p.type] ?? POINT_COLOR.OTHER }));

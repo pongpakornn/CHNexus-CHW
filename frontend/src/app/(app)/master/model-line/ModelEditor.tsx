@@ -13,9 +13,10 @@ import { BAYS } from "../../model-line/catalog";
 import { createEngine, type Engine, type Part, type PickHit } from "../../model-line/engine";
 import { I_RESET, Icon, PARTS, PHONE, TABLET, useMedia } from "../../model-line/hud";
 import { useZoneModel } from "../../model-line/useZoneModel";
-import { draftOf, driftOf, editPoint, EQUIPMENT, flowStep, LIMIT, mergeMachines, ownersOf, PLACES, toEngineFlows, toEnginePoints, toEngineZones, toggleMachine, zoneColor, zoneKey, type Box, type Draft, type ModelZone } from "../../model-line/zoneModel";
+import { draftOf, driftOf, editPoint, EQUIPMENT, flowStep, isSub, LIMIT, mergeMachines, ownersOf, PLACES, toEngineFlows, toEnginePoints, toEngineZones, toggleMachine, zoneColor, zoneKey, type Box, type Draft, type ModelZone } from "../../model-line/zoneModel";
 import { LayoutBar, LayoutPanel, useLayoutEdit } from "./LayoutPanel";
-import { StepBody, STEPS, type Step, type Tool } from "./steps";
+import { StepBody, STEPS, type OpenSub, type Step, type Tool } from "./steps";
+import { clipToAreas, nextSubName, ownAreas, subAreas, subProblem } from "./subZones";
 import { deleteZoneText, ZoneModal } from "./ZoneForm";
 import "../../model-line/ModelLine.module.css"; // mln-* motion (house drop)
 
@@ -29,6 +30,7 @@ const HINT: Record<Tool["k"], string> = {
   pin: "แตะพื้นหรือเครื่องเพื่อปักจุด · ลาก = หมุนกล้อง",
   flow: "แตะเครื่อง / จุด / พื้น ตามลำดับทางเดิน · ลาก = หมุนกล้อง",
 };
+const HINT_SUB = "ลากกรอบ SUB ZONE ภายในพื้นที่ของ ZONE · ส่วนที่เกินพื้นที่จะถูกตัดออก";
 
 export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }: { tabs: React.ReactNode; active: boolean; layoutOn: boolean; startZone: string | null; onAddStation: (zoneId: number) => void }) {
   const toast = useToast();
@@ -54,6 +56,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
   const [tool, setTool] = useState<Tool | null>(null);
   const [focused, setFocused] = useState<string | null>(null); // machine row opened
   const [openPin, setOpenPin] = useState<number | null>(null);
+  const [openSub, setOpenSub] = useState<OpenSub>(null);
   const [flowNo, setFlowNo] = useState(0);
   const [undo, setUndo] = useState<number[]>([]); // flow length before each tap (a tap can add a corner too)
   const [square, setSquare] = useState(true);
@@ -68,6 +71,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
   const canEdit = ready && !!data?.canEdit;
   const canAdd = ready && !!(data?.canAdd ?? data?.canEdit); // canAdd: new GET field, older API = canEdit
   const canDelete = ready && !!data?.canDelete;
+  const canSub = !!(data as { subZones?: boolean } | null)?.subZones; // false = no DB column yet, missing = older API that would drop the name
   const dirty = !!draft && keyOf(draft) !== base.key;
   const owners = useMemo(() => ownersOf(zones, zid ?? -1), [zones, zid]);
   const merged = useMemo(() => (draft ? mergeMachines(draft, owners) : { rows: [], other: [] }), [draft, owners]);
@@ -84,6 +88,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
     setUndo([]);
     setFlowNo(0);
     setOpenPin(null);
+    setOpenSub(null);
     setFocused(null);
   };
   const openZone = (z: ModelZone | null) => {
@@ -111,7 +116,10 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
   if (zone && draft && !dirty) {
     const d = draftOf(zone);
     const key = keyOf(d);
-    if (key !== base.key) setDraft(d);
+    if (key !== base.key) {
+      setDraft(d);
+      setOpenSub(null); // the rows may have moved
+    }
     if (key !== base.key || zone.revision !== base.revision) setBase({ key, revision: zone.revision });
   }
   const groupGone = !!group && !!zone && !zone.stations.some((s) => String(s.stationId) === group);
@@ -147,6 +155,15 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
     if ((draft?.areas.length ?? 0) >= LIMIT.areas) return toast.show("WARNING", `กำหนดพื้นที่ได้ไม่เกิน ${LIMIT.areas} กรอบ`, "warn");
     up((d) => ({ ...d, areas: [...d.areas, { stationId, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }] }));
   };
+  const addSub = (b: Box) => {
+    if (!draft) return;
+    if (draft.areas.length >= LIMIT.areas) return toast.show("WARNING", `กำหนดพื้นที่รวม SUB ZONE ได้ไม่เกิน ${LIMIT.areas} กรอบ`, "warn");
+    const c = clipToAreas(b, draft.areas);
+    if (!c) return toast.show("WARNING", "กรอบอยู่นอกพื้นที่ของ ZONE · วาด SUB ZONE ภายในพื้นที่ของ ZONE เท่านั้น", "warn");
+    up((d) => ({ ...d, areas: [...d.areas, { stationId: null, name: nextSubName(d.areas), ...c }] }));
+    setTool(null); // one box, then its name
+    setOpenSub({ i: draft.areas.length, focus: true });
+  };
   const tapMachine = async (id: string) => {
     if (!canEdit || !draft || busy || PLACES.get(id)?.m.cat === EQUIPMENT) return;
     const own = owners.get(id);
@@ -180,7 +197,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
   };
   const onPick = (v: Box & PickHit) => {
     if (busy) return;
-    if (tool?.k === "draw") return addArea(v);
+    if (tool?.k === "draw") return tool.sub ? addSub(v) : addArea(v);
     if (tool?.k === "flow") return addFlowPoint(v);
     if (tool?.k === "pin") {
       setTool(null);
@@ -255,7 +272,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
   const engineZones = useMemo(() => {
     if (!active || !zone || !draft) return toEngineZones(zones);
     const me = toEngineZones([{ ...zone, active: true, areas: draft.areas, machines: merged.rows }]);
-    return [...toEngineZones(zones.filter((z) => z.zoneId !== zone.zoneId)).map((z) => ({ ...z, color: "#94a3b8" })), ...me];
+    return [...toEngineZones(zones.filter((z) => z.zoneId !== zone.zoneId)).map((z) => ({ ...z, color: "#94a3b8" })), ...me.map((z) => ({ ...z, always: true }))]; // its frame stays, the others show under the pointer
   }, [active, zones, zone, draft, merged]);
   useEffect(() => engRef.current?.setZones(engineZones), [engineZones, tryN]);
   const draftPoints = draft?.points;
@@ -325,17 +342,25 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
     const short = draft.flows.find((f) => f.points.length < 2);
     if (short) return toast.show("WARNING", `เส้น FLOW "${short.name || "-"}" ต้องมีอย่างน้อย 2 จุด`, "warn");
     if (draft.flows.some((f) => !f.name.trim()) || draft.points.some((p) => !p.name.trim())) return toast.show("WARNING", "กรุณาตั้งชื่อจุดใช้งานและเส้น FLOW ให้ครบ", "warn");
+    const badSub = draft.areas.findIndex((a) => isSub(a) && subProblem(a, draft.areas));
+    if (badSub >= 0) {
+      setStep("AREA");
+      setTool(null);
+      setOpenSub({ i: badSub, focus: true });
+      return toast.show("WARNING", `SUB ZONE "${draft.areas[badSub].name?.trim() || "-"}": ${subProblem(draft.areas[badSub], draft.areas)}`, "warn");
+    }
     const ids = new Set(merged.rows.map((r) => r.modelId));
     setBusy(true);
     setTool(null);
     try {
-      const body = { revision: base.revision, areas: draft.areas, machines: merged.rows, points: draft.points, flows: draft.flows, moves: draft.moves.filter((m) => ids.has(m) && owners.has(m)) };
+      const body = { revision: base.revision, areas: draft.areas.map((a) => (isSub(a) ? { ...a, name: a.name!.trim() } : a)), machines: merged.rows, points: draft.points, flows: draft.flows, moves: draft.moves.filter((m) => ids.has(m) && owners.has(m)) };
       const z = await api<ModelZone>(`/master/zones/${zone.zoneId}/model`, { method: "PUT", body });
       patch(z);
       if (latest.current.zid === z.zoneId) {
         // only when the same zone is still open
         const d = draftOf(z);
         setDraft(d);
+        setOpenSub(null);
         setBase({ key: keyOf(d), revision: z.revision });
         setUndo([]);
       }
@@ -356,7 +381,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
     const t = q.trim().toUpperCase();
     const m = new Map<string, ModelZone[]>();
     for (const z of zones) {
-      if (t && ![z.code, z.name, z.department, ...z.stations.flatMap((s) => [s.code, s.name])].some((x) => x?.toUpperCase().includes(t))) continue;
+      if (t && ![z.code, z.name, z.department, ...z.stations.flatMap((s) => [s.code, s.name]), ...subAreas(z.areas).map((a) => a.name)].some((x) => x?.toUpperCase().includes(t))) continue;
       const d = z.department?.trim() || "OTHER";
       m.set(d, [...(m.get(d) ?? []), z]);
     }
@@ -366,7 +391,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
   const list = (
     <>
       <div className="flex items-center gap-2 p-3 pb-2">
-        <SearchBox value={q} onChange={setQ} placeholder="ค้นหา ZONE / GROUP" className="min-w-0 flex-1" />
+        <SearchBox value={q} onChange={setQ} placeholder="ค้นหา ZONE / SUB ZONE / GROUP" className="min-w-0 flex-1" />
         {canAdd && (
           <button type="button" className="btn h-10 shrink-0 bg-accent !px-3" onClick={() => setForm("add")}>
             ＋ ADD ZONE
@@ -400,6 +425,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
               </h3>
               {rows.map((z, i) => {
                 const n = z.machines.filter((m) => m.source !== "REMOVE").length;
+                const subs = subAreas(z.areas).length;
                 return (
                   <button key={z.zoneId} type="button" className={cx("mlm-zone", !z.active && "is-off")} style={{ ["--c" as string]: zoneColor(z), ["--i" as string]: Math.min(i, 8) }} onClick={() => void pickZone(z)}>
                     <i aria-hidden />
@@ -415,6 +441,12 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
                           {n} เครื่อง
                           <br />
                           {z.flows.length} FLOW
+                          {subs > 0 && (
+                            <>
+                              <br />
+                              {subs} SUB
+                            </>
+                          )}
                         </>
                       ) : (
                         <span className="text-[#b45309]">ยังไม่กำหนด</span>
@@ -493,9 +525,10 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
               onClick={() => {
                 setStep(s);
                 setTool(null);
+                setOpenSub(null);
               }}
             >
-              {s} <b>{s === "AREA" ? draft.areas.length : s === "MACHINES" ? total : s === "POINTS" ? draft.points.length : draft.flows.length}</b>
+              {s} <b>{s === "AREA" ? ownAreas(draft.areas).length : s === "MACHINES" ? total : s === "POINTS" ? draft.points.length : draft.flows.length}</b>
             </button>
           ))}
         </div>
@@ -534,6 +567,14 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
           tool={tool}
           setTool={setTool}
           addArea={addArea}
+          addSub={addSub}
+          canSub={canSub}
+          openSub={openSub}
+          setOpenSub={setOpenSub}
+          locate={(b) => {
+            if (phone) setSheet(false);
+            engRef.current?.focusBox(b);
+          }}
           addPoint={addPoint}
           tapMachine={(id) => void tapMachine(id)}
           zoomTo={zoomTo}
@@ -619,7 +660,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onAddStation }:
         </div>
         {tool && (
           <div className="mlm-tool pointer-events-auto" role="status">
-            <span className="min-w-0 flex-1">{HINT[tool.k]}</span>
+            <span className="min-w-0 flex-1">{tool.k === "draw" && tool.sub ? HINT_SUB : HINT[tool.k]}</span>
             {tool.k === "flow" && (
               <button type="button" disabled={!draft?.flows[flowNo]?.points.length} onClick={undoLast}>
                 UNDO
