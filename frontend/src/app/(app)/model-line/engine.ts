@@ -10,6 +10,7 @@ import { BAYS, MACHINES, PLANT, type Bay, type Machine } from "./catalog";
 import { lampOf } from "@/lib/oee";
 import { cycleOf, hitsAt, inStroke, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
 import { ZONES, zoneById } from "./zones";
+import { BASE_ID } from "./plantLayout";
 import { flowParts, type Box, type EngineFlow, type EnginePoint, type EngineZone, normBox, type Piece } from "./zoneModel";
 import FIXES from "./fixes.json";
 
@@ -66,6 +67,7 @@ export type Engine = {
   setMachines: (list: Machine[]) => void; // layout changed: moves, adds and removes only what differs
   setEdit: (on: boolean) => void; // layout mode: tap = select (no fly), drag on the SELECTED machine = move it, any other drag = camera
   viewCentre: () => { x: number; z: number }; // floor spot in the middle of the free view
+  viewRight: () => { x: number; z: number }; // plant axis that points to the right of the screen now
   setPins: (host: HTMLElement, pins: HtmlPin[]) => void; // host gets "is-far" when the camera is far away (small pins)
   focusSpot: (x: number, z: number) => void; // whole plant shown, camera over that spot
   setMarks: (m: { in: string[]; other: string[]; points: EnginePoint[] } | null) => void; // machines of the zone / of another zone, pins
@@ -527,10 +529,77 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   }
   function applyAreaLod() {
     for (const [name, a] of areas) {
-      const on = name.startsWith("Crane_") ? cranesOn() : showPart.buildings || !BUILDING_AREAS.has(name);
+      const on = name.startsWith("Crane_") ? cranesOn() : name === "area_walls" ? showPart.walls : showPart.buildings || !BUILDING_AREAS.has(name);
       const near = a.near.length > 0 && level() !== "LOW" && a.box.distanceToPoint(camera.position) < AREA_NEAR + (a.near[0].visible ? 10 : 0); // +10 = no flip-flop on the edge
       for (const m of a.near) m.visible = on && near;
       for (const m of a.far) m.visible = on && !near;
+    }
+  }
+  function addAreaMesh(name: string, lod: "far" | "near", geo: THREE.BufferGeometry, glass: boolean) {
+    const a = areas.get(name) ?? { near: [], far: [], box: new THREE.Box3() };
+    areas.set(name, a);
+    const m = new THREE.Mesh(geo, glass ? areaGlass : name === "floor_point_calls" || name === "compass" ? areaPaint : areaMat);
+    m.matrixAutoUpdate = false;
+    m.renderOrder = glass ? 3 : 0;
+    // drawn once right away = uploaded to the GPU while idle, not in the middle of the first zoom
+    m.frustumCulled = false;
+    m.onAfterRender = () => {
+      m.onAfterRender = () => {};
+      m.frustumCulled = name !== ATTACHED; // its parts move: always drawn
+      a[lod].push(m);
+      lodDirty = true;
+    };
+    shellGeos.push(geo);
+    a.box.union(new THREE.Box3().setFromBufferAttribute(geo.getAttribute("position") as THREE.BufferAttribute));
+    scene.add(m);
+  }
+  /* small parts at a machine (LOTO switch, feeder feet): nodes "at_<machine id>" of extras.glb, ONE mesh per LOD · a moved machine takes its own vertices along */
+  const ATTACHED = "attached";
+  type Att = { pos: THREE.BufferAttribute; base: Float32Array; at: Map<string, [number, number]> };
+  const atts: Att[] = [];
+  function addAttached(tops: THREE.Object3D[], lod: "far" | "near") {
+    const at: Att["at"] = new Map();
+    const geos: THREE.BufferGeometry[] = [];
+    let n = 0;
+    for (const top of tops) {
+      const from = n;
+      top.traverse((o) => {
+        const g = (o as THREE.Mesh).geometry;
+        if (!g) return;
+        geos.push(g);
+        n += g.attributes.position.count;
+      });
+      at.set(top.name.slice(3), [from, n - from]);
+    }
+    const g = mergeGeometries(geos, false);
+    if (!g) return;
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    atts.push({ pos, base: (pos.array as Float32Array).slice(), at });
+    addAreaMesh(ATTACHED, lod, g, false);
+    for (const id of at.keys()) attFollow(id);
+  }
+  function attFollow(id: string) {
+    const from = BASE_ID.get(id);
+    if (!from) return;
+    const i = idxOf.get(id);
+    const at = i === undefined ? null : M[i];
+    const turn = at ? at.rotY - from.rotY : 0;
+    const c = tmpV.set((from.b[0] + from.b[3]) / 2, 0, (from.b[2] + from.b[5]) / 2).multiply(tmpS.set(from.sx, 1, from.sz)).applyAxisAngle(UP, from.rotY);
+    const [cx, cz] = [from.x + c.x, from.z + c.z];
+    const [cs, sn] = [Math.cos(turn), Math.sin(turn)];
+    for (const a of atts) {
+      const r = a.at.get(id);
+      if (!r) continue;
+      const p = a.pos.array;
+      for (let k = r[0] * 3; k < (r[0] + r[1]) * 3; k += 3) {
+        // off the plant = every corner on one spot: nothing is drawn
+        const [x, z] = at ? [a.base[k] - cx, a.base[k + 2] - cz] : [0, 0];
+        p[k] = x * cs + z * sn + (i === undefined ? cx : wc[i].x);
+        p[k + 1] = at ? a.base[k + 1] : 0;
+        p[k + 2] = z * cs - x * sn + (i === undefined ? cz : wc[i].z);
+      }
+      a.pos.addUpdateRange(r[0] * 3, r[1] * 3);
+      a.pos.needsUpdate = true;
     }
   }
   const loadAreas = (lod: "far" | "near") =>
@@ -540,30 +609,21 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
           .loadAsync(`/model-line/shell/${f}${lod === "far" ? "-far" : ""}.glb`)
           .then((gltf) => {
             // one area per idle slice: each is one GPU upload
-            for (const top of [...gltf.scene.children])
+            const own = (o: THREE.Object3D) => o.name.startsWith("at_");
+            for (const top of gltf.scene.children.filter((o) => !own(o)))
               later(() => {
                 if (disposed) return;
-                const a = areas.get(top.name) ?? { near: [], far: [], box: new THREE.Box3() };
-                areas.set(top.name, a);
                 top.traverse((o) => {
                   const src = o as THREE.Mesh;
-                  if (!src.isMesh) return;
-                  const glass = (src.material as THREE.Material).transparent;
-                  const m = new THREE.Mesh(src.geometry, glass ? areaGlass : top.name === "floor_point_calls" || top.name === "compass" ? areaPaint : areaMat);
-                  m.matrixAutoUpdate = false;
-                  m.renderOrder = glass ? 3 : 0;
-                  // drawn once right away = uploaded to the GPU while idle, not in the middle of the first zoom
-                  m.frustumCulled = false;
-                  m.onAfterRender = () => {
-                    m.onAfterRender = () => {};
-                    m.frustumCulled = true;
-                    a[lod].push(m);
-                    lodDirty = true;
-                  };
-                  shellGeos.push(src.geometry);
-                  a.box.union(new THREE.Box3().setFromBufferAttribute(src.geometry.getAttribute("position") as THREE.BufferAttribute));
-                  scene.add(m);
+                  if (src.isMesh) addAreaMesh(top.name, lod, src.geometry, (src.material as THREE.Material).transparent);
                 });
+                invalidate();
+              });
+            const small = gltf.scene.children.filter(own);
+            if (small.length)
+              later(() => {
+                if (disposed) return;
+                addAttached(small, lod);
                 invalidate();
               });
             later(() => disposeGltf(gltf.scene)); // materials only: shellGeos are kept
@@ -613,6 +673,8 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
   let filter = new Set<string>();
   const dimmed = (i: number) => filter.size > 0 && !filter.has(M[i].cat);
   const tmpV = new THREE.Vector3();
+  const tmpS = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
   function writeProxy(i: number, hidden: boolean) {
     // oriented box = origin transform x (bbox centre offset, bbox size) - follows rotY / scale exactly
     if (hidden) tmpM.makeScale(0, 0, 0);
@@ -746,16 +808,24 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       const f = farQueue.shift()!;
       farLoading++;
       loader
-        .loadAsync("/model-line/lod/" + encodeURIComponent(f))
+        .loadAsync(f[0] === "/" ? f : "/model-line/lod/" + encodeURIComponent(f)) // uploaded model (Machine Information): no LOD file
         .then((gltf) =>
           later(() => {
             // LOD file = ONE baked primitive (world positions + vertex colours, model-line-lod.mjs): no main-thread bake
             let g: THREE.BufferGeometry | undefined;
             try {
               if (disposed) return;
-              gltf.scene.traverse((o) => {
-                if (!g && (o as THREE.Mesh).isMesh) g = (o as THREE.Mesh).geometry;
-              });
+              if (f[0] === "/") {
+                // shortcut: the full model is its own far copy, above 40k triangles it stays a block from far away; bake a LOD on upload if that ever matters
+                const e = buildEntry(gltf.scene, null);
+                if (e.st && e.tris <= 40_000) {
+                  g = e.st;
+                  e.gl?.dispose();
+                } else disposeEntry(e);
+              } else
+                gltf.scene.traverse((o) => {
+                  if (!g && (o as THREE.Mesh).isMesh) g = (o as THREE.Mesh).geometry;
+                });
               if (!g) throw new Error("empty LOD");
               farBuild(f, g);
             } catch {
@@ -922,7 +992,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
         invalidate();
       };
       loader
-        .loadAsync("/model-line/" + encodeURIComponent(f))
+        .loadAsync(f[0] === "/" ? f : "/model-line/" + encodeURIComponent(f))
         .then((gltf) =>
           // bake (clone, transform, merge) in an idle work slice, not in the load callback
           later(() => {
@@ -2359,6 +2429,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     g?.position.set(m.x, m.y, m.z);
     if (g) g.rotation.y = m.rotY;
     farFit(m.file);
+    attFollow(m.id);
     writeShadow(i);
     const r = recs.get(i);
     if (r) {
@@ -2397,6 +2468,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     const fm = farMesh.get(f);
     if (fm) farBuild(f, fm.geometry);
     else sync(i);
+    attFollow(m.id);
     writeColor(i);
     writeShadow(i);
   }
@@ -2421,6 +2493,7 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     if (fm) farBuild(f, fm.geometry);
     idxOf.delete(id);
     M[i] = VOID;
+    attFollow(id);
     wbox[i].makeEmpty();
     writeProxy(i, true);
     writeShadow(i);
@@ -2437,7 +2510,10 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
     for (const m of list) {
       const i = idxOf.get(m.id);
       const o = i === undefined ? null : M[i];
-      if (i === undefined || !o) addSlot(m);
+      if (i !== undefined && o && o.file !== m.file) {
+        dropSlot(i); // another model was uploaded for it
+        addSlot(m);
+      } else if (i === undefined || !o) addSlot(m);
       else if (o.x !== m.x || o.z !== m.z || o.rotY !== m.rotY) moveSlot(i, m);
       else {
         M[i] = m; // only its name
@@ -2729,6 +2805,10 @@ export function createEngine(canvas: HTMLCanvasElement, { areas: fixedAreas = fa
       if (!on) setSel(-1);
     },
     viewCentre: () => ({ x: controls.target.x, z: controls.target.z }),
+    viewRight: () => {
+      const r = tmpV.setFromMatrixColumn(camera.matrixWorld, 0);
+      return Math.abs(r.x) >= Math.abs(r.z) ? { x: Math.sign(r.x), z: 0 } : { x: 0, z: Math.sign(r.z) };
+    },
     setPins,
     focusSpot,
     setMarks,

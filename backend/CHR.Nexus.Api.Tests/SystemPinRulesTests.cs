@@ -38,8 +38,17 @@ public class SystemPinRulesTests
     [InlineData("")]
     [InlineData("a b")]
     [InlineData("pc_wof")]
+    [InlineData("cims/")]
+    [InlineData("/cims")]
+    [InlineData("cims//12")]
     [InlineData("1234567890123456789012345678901234567890x")]
     public void Bad_key_is_refused(string key) => Assert.NotNull(Err(r => r.SystemKey = key));
+
+    [Theory]
+    [InlineData("cims/store")]
+    [InlineData("cims/store/12")]
+    [InlineData("master/product-type-consumable")]
+    public void Page_or_stock_inside_a_system_is_ok(string key) => Assert.Null(Err(r => r.SystemKey = key));
 
     [Fact]
     public void Key_of_40_chars_with_dash_is_ok() => Assert.Null(Err(r => r.SystemKey = new string('a', 39) + "-"));

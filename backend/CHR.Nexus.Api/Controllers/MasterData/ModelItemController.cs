@@ -16,7 +16,7 @@ public sealed class ModelItemController : AppController
 
     private object Dto(bool ready, List<ModelItem> items) => new
     {
-        ready, canEdit = Me.CanEditZone,
+        ready, canEdit = Me.CanEditZone, models = new EquipmentService().ModelList(),
         items = items.Select(m => new { modelId = m.ModelId, fileName = m.FileName, name = m.Name, x = m.X, z = m.Z, rotY = m.RotY, hidden = m.Hidden, revision = m.Revision })
     };
 

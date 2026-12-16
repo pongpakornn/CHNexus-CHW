@@ -17,7 +17,8 @@ public sealed class SystemPinRequest { public string SystemKey { get; set; } pub
 public static class SystemPinRules
 {
     public const int Max = 60;
-    private static readonly Regex Key = new("^[a-z0-9-]{1,40}$", RegexOptions.CultureInvariant);
+    // system, or a page / stock inside it: "cims", "cims/store", "cims/store/12" (meaning of the parts: frontend pins.ts)
+    private static readonly Regex Key = new(@"^(?=.{1,40}\z)[a-z0-9-]+(/[a-z0-9-]+){0,3}\z", RegexOptions.CultureInvariant);
 
     private static bool Ok(double? v, double lo, double hi) => v is double d && double.IsFinite(d) && d >= lo && d <= hi;
 

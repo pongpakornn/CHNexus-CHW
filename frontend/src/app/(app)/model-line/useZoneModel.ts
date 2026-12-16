@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { sameData, useLive } from "@/lib/live";
-import { applyLayout, type LayoutRes } from "./plantLayout";
+import { applyLayout, setModels, type LayoutRes } from "./plantLayout";
 import type { ModelZone, ZoneModelRes } from "./zoneModel";
 
 // 🏭 zones of the MODEL LINE master for any page with the 3D plant · live: a SAVE on the master changes every open screen
@@ -19,6 +19,7 @@ export function useZoneModel(on = true) {
 
   const putLayout = useCallback((l: LayoutRes) => {
     if (sameData(lastLayout, l)) return false;
+    setModels(l.models ?? []);
     applyLayout(l.items);
     setLayout(l);
     return true;

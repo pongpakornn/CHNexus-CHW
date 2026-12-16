@@ -20,7 +20,7 @@ import "../../model-line/ModelLine.module.css"; // mln-* (chips, loading line), 
 import { soonAlert } from "../launch";
 import { useStationRedirect } from "../SystemsPage";
 import "./md-line.css";
-import { allSystems, matches, pinViews, placeOf, systemInfo, type PinsRes, type PinView, type Spot, type SystemPin } from "./pins";
+import { allSystems, choicesIn, matches, pinViews, placeOf, STORE_KEY, systemInfo, type PinsRes, type PinStock, type PinView, type Spot, type SystemPin } from "./pins";
 import { SystemPins } from "./SystemPins";
 
 // 📍 MD LINE - SYSTEM: เลือกระบบจากหมุดบนผังโรงงาน 3 มิติ (มุมมองคงที่ ไม่หมุน) · หน้าทดสอบ คู่กับหน้าการ์ด /systems
@@ -98,9 +98,23 @@ function Plant() {
   const canEdit = !!data?.ready && data.canEdit;
   const edit = editOn && canEdit;
   const moving = edit && step?.kind === "move";
-  const pins = useMemo(() => pinViews(data?.pins ?? [], can, edit, mz), [data, can, edit, mz]);
+  // names of the stocks, only when a pin stands for one or somebody is choosing
+  const [stocks, setStocks] = useState<PinStock[] | null>(null);
+  const needStocks = !!can.store && (edit || !!data?.pins.some((p) => p.systemKey.startsWith(`${STORE_KEY}/`)));
+  useEffect(() => {
+    if (!needStocks) return;
+    // once per visit: the answer also counts every stock, too heavy to ask again on each live change
+    api<{ stocks: PinStock[] }>("/store/stocks")
+      .then((r) => setStocks(r.stocks.map(({ stkId, code, name }) => ({ stkId, code, name }))))
+      .catch((e) => toast.show(NAME, `โหลดรายชื่อคลังไม่สำเร็จ · ${(e as Error).message}`, "warn"));
+    // toast.show is stable (useCallback in ToastProvider)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needStocks]);
+  const pins = useMemo(() => pinViews(data?.pins ?? [], can, edit, mz, stocks), [data, can, edit, mz, stocks]);
+  const [inside, setInside] = useState<string | null>(null); // choosing inside this system / page
   const go = useCallback((s: Step) => {
     setSaveErr(null);
+    setInside(null);
     setStep(s);
   }, []);
 
@@ -220,7 +234,7 @@ function Plant() {
   const remove = async () => {
     if (!now) return;
     const { id } = now;
-    if (!(await dlg.confirm({ title: "REMOVE PIN", message: `ลบหมุด ${systemInfo(now.systemKey, can).name} (${placeOf(now.x, now.z, mz)}) ออกจากผัง ?\nทุกคนจะไม่เห็นหมุดนี้`, ok: "REMOVE", danger: true }))) return;
+    if (!(await dlg.confirm({ title: "REMOVE PIN", message: `ลบหมุด ${systemInfo(now.systemKey, can, stocks).name} (${placeOf(now.x, now.z, mz)}) ออกจากผัง ?\nทุกคนจะไม่เห็นหมุดนี้`, ok: "REMOVE", danger: true }))) return;
     void save(() => api(`${PINS}/${id}`, { method: "DELETE" }), "ลบหมุดแล้ว");
   };
   const toggleEdit = () => {
@@ -301,7 +315,10 @@ function Plant() {
     </div>
   );
 
-  const current = now && systemInfo(now.systemKey, can);
+  const current = now && systemInfo(now.systemKey, can, stocks);
+  const whole = inside ? systemInfo(inside, can) : null;
+  const cards = inside ? choicesIn(inside, can, stocks) : allSystems(can);
+  const opens = (key: string) => (key === STORE_KEY ? !!can.store : key !== inside && choicesIn(key, can, stocks).length > 0); // has a next level
   const errBox = saveErr && (
     <p role="alert" className="mb-3 rounded-xl bg-[#fde8e8] px-3 py-2 text-sm font-bold text-danger">
       {saveErr}
@@ -331,13 +348,19 @@ function Plant() {
       <>
         {errBox}
         <p className="mb-3 text-sm font-semibold text-ink-soft" aria-live="polite">
-          {busy ? "กำลังบันทึก…" : `ตำแหน่ง ${step.kind === "new" ? placeOf(step.spot.x, step.spot.z, mz) : now ? placeOf(now.x, now.z, mz) : ""} · แตะการ์ดระบบที่ต้องการ`}
+          {busy ? "กำลังบันทึก…" : `ตำแหน่ง ${step.kind === "new" ? placeOf(step.spot.x, step.spot.z, mz) : now ? placeOf(now.x, now.z, mz) : ""} · ${whole ? `เลือกว่าจะให้หมุดเปิด ${whole.name} ทั้งหมด หรือเฉพาะส่วนข้างใน` : "แตะการ์ดระบบที่ต้องการ"}`}
         </p>
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {allSystems(can).map((s, i) => {
-            const on = s.key === now?.systemKey;
+        {inside && (
+          <button type="button" className="btn-ghost mb-3 !px-4 !py-1.5" disabled={busy} onClick={() => setInside(inside === STORE_KEY ? "cims" : null)}>
+            ‹ BACK
+          </button>
+        )}
+        {inside === STORE_KEY && !stocks && <p className="mb-3 text-sm font-semibold text-ink-soft">กำลังโหลดรายชื่อคลัง…</p>}
+        <div key={inside ?? "all"} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {(whole ? [{ ...whole, sub: inside === STORE_KEY ? "เปิดหน้ารวมทุกคลัง" : "เปิดทั้งระบบ" }, ...cards] : cards).map((s, i) => {
+            const on = s.key === now?.systemKey || (!inside && !!now?.systemKey.startsWith(`${s.key}/`)) || (inside === "cims" && s.key === STORE_KEY && !!now?.systemKey.startsWith(`${STORE_KEY}/`));
             return (
-              <button key={s.key} type="button" className={cx("slp-card", on && "is-now")} aria-pressed={on} disabled={busy} style={{ "--i": i, "--c": s.color } as React.CSSProperties} onClick={() => pickSystem(s.key)}>
+              <button key={s.key} type="button" className={cx("slp-card", on && "is-now")} aria-pressed={on} disabled={busy} style={{ "--i": Math.min(i, 12), "--c": s.color } as React.CSSProperties} onClick={() => (s.key !== inside && opens(s.key) ? setInside(s.key) : pickSystem(s.key))}>
                 <span className="slp-art" aria-hidden>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={s.art} alt="" />
@@ -348,6 +371,11 @@ function Plant() {
                   </b>
                   <span>{s.sub}</span>
                 </span>
+                {s.key !== inside && opens(s.key) && (
+                  <span className="ml-auto shrink-0 text-lg font-extrabold text-ink-soft" aria-hidden>
+                    ›
+                  </span>
+                )}
               </button>
             );
           })}
@@ -511,7 +539,7 @@ function Plant() {
         </div>
       </div>
 
-      <Modal open={edit && !!dialog} title={step?.kind === "menu" ? (current?.name ?? "") : "เลือกระบบสำหรับจุดนี้"} onClose={closeModal} wide={step?.kind !== "menu"}>
+      <Modal open={edit && !!dialog} title={step?.kind === "menu" ? (current?.name ?? "") : (whole?.name ?? "เลือกระบบสำหรับจุดนี้")} onClose={closeModal} wide={step?.kind !== "menu"}>
         {dialog}
       </Modal>
 

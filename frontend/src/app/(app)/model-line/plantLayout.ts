@@ -6,11 +6,13 @@ import { EQUIPMENT, PLACES, placeOf } from "./zoneModel";
 
 /** fileName null = a catalog machine that was moved or hidden · set = an added item · rotY in degrees · revision 0 = not saved yet */
 export type Item = { modelId: string; fileName: string | null; name: string | null; x: number; z: number; rotY: number; hidden: boolean; revision: number };
-export type LayoutRes = { ready: boolean; canEdit: boolean; items: Item[] };
+export type LayoutRes = { ready: boolean; canEdit: boolean; items: Item[]; models?: ModelFile[] };
+/** a model uploaded in Machine Information: file = its name in a saved item, url = where it is (with a version), b = its box in metres */
+export type ModelFile = { code: string; name: string | null; type: string | null; file: string; url: string; b: number[]; tris: number };
 export const MAX_ADDED = 500; // same limit as the API · the engine keeps this many free slots
 
 const BASE: Machine[] = [...MACHINES]; // before any saved layout
-const BASE_ID = new Map(BASE.map((m) => [m.id, m]));
+export const BASE_ID: ReadonlyMap<string, Machine> = new Map(BASE.map((m) => [m.id, m]));
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const deg = (rad: number) => r2((((rad * 180) / Math.PI) % 360) + (rad < -1e-4 ? 360 : 0)) % 360;
 
@@ -22,6 +24,27 @@ export const EQUIP_TOOLS: Tool[] = EQUIP.map((e) => ({
 }));
 export const MACHINE_TOOLS: Tool[] = [...new Map(BASE.filter((m) => !m.placeholder).map((m) => [m.file, m])).values()];
 const TOOL = new Map([...MACHINE_TOOLS, ...EQUIP_TOOLS].map((t) => [t.file, t]));
+/** model of a machine number that ships with the app (Machine Information shows it) */
+export const builtInModel = (code: string) => {
+  const m = BASE_ID.get(code);
+  return m && !m.placeholder ? `/model-line/${encodeURIComponent(m.file)}` : null;
+};
+// uploaded models: file -> tool · machine number -> tool
+let UPLOADS = new Map<string, Tool>();
+let UP_CODE = new Map<string, Tool>();
+export function setModels(models: ModelFile[]) {
+  const list = models.map((f): [ModelFile, Tool] => [
+    f,
+    { id: f.file, file: f.url, name: f.code, th: f.name ?? undefined, model: f.code, cat: BASE_ID.get(f.code)?.cat ?? "OTHER", ton: 0, factory: null, bay: "OTHER", placeholder: false, x: 0, y: -f.b[1], z: 0, rotY: 0, sx: 1, sy: 1, sz: 1, b: f.b, w: r2(f.b[3] - f.b[0]), h: r2(f.b[4] - f.b[1]), d: r2(f.b[5] - f.b[2]), tris: f.tris },
+  ]);
+  UPLOADS = new Map(list.map(([f, t]) => [f.file, t]));
+  UP_CODE = new Map(list.map(([f, t]) => [f.code, t]));
+}
+const toolOf = (file: string) => TOOL.get(file) ?? UPLOADS.get(file);
+/** the name to save for a model on the plant (an uploaded one is drawn from its url) */
+export const fileOf = (m: Machine) => [...UPLOADS.values()].find((t) => t.file === m.file)?.id ?? m.file;
+/** every machine number that has a model, for the toolbox: the plant first, then the uploaded ones */
+export const machineList = (): Tool[] => [...BASE.map((m) => ({ ...m, ...(UP_CODE.has(m.id) && { placeholder: false, th: UP_CODE.get(m.id)!.th }) })), ...[...UP_CODE].filter(([code]) => !BASE_ID.has(code)).map(([, t]) => t)].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
 const bayAt = (x: number, z: number) => BAYS.filter((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1).sort((p, q) => (p.x1 - p.x0) * (p.z1 - p.z0) - (q.x1 - q.x0) * (q.z1 - q.z0))[0]?.id ?? "OTHER";
 const atItem = (m: Machine, it: Item): Machine => {
@@ -30,15 +53,23 @@ const atItem = (m: Machine, it: Item): Machine => {
   return { ...at, bay: bayAt(p.x, p.z) };
 };
 
+/** its uploaded model instead of the built-in one, on the same middle */
+const ownModel = (m: Machine): Machine => {
+  const t = UP_CODE.get(m.id);
+  if (!t) return m;
+  const n = { ...m, file: t.file, placeholder: false, y: t.y, sx: 1, sy: 1, sz: 1, b: t.b, w: t.w, h: t.h, d: t.d, tris: t.tris };
+  const [was, now] = [placeOf(m), placeOf(n)];
+  return { ...n, x: m.x + was.x - now.x, z: m.z + was.z - now.z };
+};
 /** machines of the plant with the layout on top */
 export function layoutMachines(items: Item[]): Machine[] {
   const by = new Map(items.map((i) => [i.modelId, i]));
   const out = BASE.flatMap((m) => {
     const it = by.get(m.id);
-    return !it ? [m] : it.hidden ? [] : [atItem(m, it)];
+    return !it ? [ownModel(m)] : it.hidden ? [] : [ownModel(atItem(m, it))];
   });
   for (const it of items) {
-    const t = it.fileName && TOOL.get(it.fileName); // a GLB that is gone is skipped, its row stays
+    const t = it.fileName && toolOf(it.fileName); // a GLB that is gone is skipped, its row stays
     if (t) out.push(atItem({ ...t, id: it.modelId, name: it.name || t.name }, it));
   }
   return out;
@@ -63,7 +94,7 @@ export function editItem(items: Item[], id: string, p: Partial<Pick<Item, "x" | 
   const it = { ...old, ...p };
   return put(items, { ...it, x: r2(it.x), z: r2(it.z), rotY: r2(((it.rotY % 360) + 360) % 360) });
 }
-const toolFor = (it: Item) => (it.fileName ? TOOL.get(it.fileName) : BASE_ID.get(it.modelId));
+const toolFor = (it: Item) => (it.fileName ? toolOf(it.fileName) : BASE_ID.get(it.modelId));
 /** centre on the floor of an item (its GLB origin can be off the middle) */
 export function centreOf(it: Item) {
   const t = toolFor(it);
@@ -80,11 +111,12 @@ export function placeItem(items: Item[], id: string, at: { x?: number; z?: numbe
   const n = centreOf(turned)!;
   return editItem(items, id, { rotY: turned.rotY, x: old.x + inside(at.x ?? c.x, SITE.x0, SITE.x1) - n.x, z: old.z + inside(at.z ?? c.z, SITE.z0, SITE.z1) - n.z });
 }
-export function addItem(items: Item[], file: string, x: number, z: number, rotY = 0): { items: Item[]; id: string } {
-  const t = TOOL.get(file)!;
-  const id = `NEW-${crypto.getRandomValues(new Uint32Array(2)).join("-")}`;
+/** code = a machine number that is not on the plant yet: it keeps that number, so zones and live data find it */
+export function addItem(items: Item[], file: string, x: number, z: number, rotY = 0, code?: string): { items: Item[]; id: string } {
+  const t = toolOf(file)!;
+  const id = code ?? `NEW-${crypto.getRandomValues(new Uint32Array(2)).join("-")}`;
   const n = items.filter((i) => i.fileName === file).length + 1;
-  const it: Item = { modelId: id, fileName: file, name: `${t.cat === EQUIPMENT ? t.name : t.model} #${n}`, x, z, rotY, hidden: false, revision: 0 };
+  const it: Item = { modelId: id, fileName: file, name: code ?? `${t.cat === EQUIPMENT ? t.name : t.model} #${n}`, x, z, rotY, hidden: false, revision: 0 };
   return { items: placeItem([...items, it], id, { x, z }), id };
 }
 /** added = gone · catalog machine = hidden, can come back */
@@ -105,7 +137,7 @@ export function layoutDiff(saved: Item[], draft: Item[]) {
   const was = new Map(saved.map((i) => [i.modelId, i]));
   const now = new Set(draft.map((i) => i.modelId));
   return {
-    items: draft.filter((i) => !was.has(i.modelId) || !same(was.get(i.modelId)!, i)),
+    items: draft.filter((i) => !was.has(i.modelId) || !same(was.get(i.modelId)!, i)).map((i) => ({ ...i, revision: was.get(i.modelId)?.revision ?? i.revision })), // removed and added again = still the saved row
     removed: saved.filter((i) => !now.has(i.modelId)).map(({ modelId, revision }) => ({ modelId, revision })),
   };
 }

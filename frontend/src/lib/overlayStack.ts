@@ -15,4 +15,5 @@ export function pushOverlay(): { id: symbol; pop: () => void } {
   };
 }
 
+export const overlayOpen = () => stack.length > 0;
 export const isTopOverlay = (id: symbol) => stack[stack.length - 1] === id;

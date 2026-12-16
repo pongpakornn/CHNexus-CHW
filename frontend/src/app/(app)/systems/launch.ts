@@ -1,7 +1,7 @@
 import { allowed, type MenuItem } from "@/lib/menu";
 
 // 🧭 rules shared by the two "choose a system" pages: cards (/systems) and the plant model (/systems/model-line)
-const flat = (items: MenuItem[]): MenuItem[] => items.flatMap((m) => (m.children ? flat(m.children) : [m]));
+export const flat = (items: MenuItem[]): MenuItem[] => items.flatMap((m) => (m.children ? flat(m.children) : [m]));
 
 /** opening a system = its first page this user may see · undefined = none */
 export const firstHref = (menu: MenuItem[], can: Record<string, boolean>): string | undefined => flat(allowed(menu, can))[0]?.href;
