@@ -2554,5 +2554,38 @@
   "tables": [
    "Nexus.OeeAlertSettings"
   ]
+ },
+ {
+  "no": 171,
+  "file": "171_Model_Line_Master.sql",
+  "rollback": "171_Model_Line_Master_rollback.sql",
+  "date": "2026-12-16",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "MODEL LINE เป็น Master ของโซน / เครื่อง / จุดการใช้งาน / Flow",
+  "what": "เพิ่ม 6 ตาราง Master.ZoneModels / ZoneAreas / ZoneMachines / ZonePoints / ZoneFlows / ZoneFlowPoints เก็บ Zone, Group, เครื่องในโซน, จุดการใช้งาน และเส้น Flow (ทึบ / ประ) ที่กำหนดบนโมเดลโรงงาน หน้า Zone & Workstation เปลี่ยนชื่อเป็น MODEL LINE (master/model-line) ZONE / WORKSTATION เดิมใช้ต่อ รหัสไม่เปลี่ยน",
+  "how": "รันซ้ำได้ ไม่แก้แถวเดิม (ตารางที่มีแล้วข้าม) dry-run ครอบ BEGIN TRAN...ROLLBACK ตั้ง @Commit = 1 แล้วรันอีกครั้ง = สร้างจริง ต้อง compatibility level 130+ (API บันทึกด้วย OPENJSON) มี rollback (ทิ้งเฉพาะ 6 ตาราง = พื้นที่ / จุด / Flow ที่วาดไว้หาย Zone และ Workstation เดิมอยู่ครบ)",
+  "tables": [
+   "Master.ZoneModels",
+   "Master.ZoneAreas",
+   "Master.ZoneMachines",
+   "Master.ZonePoints",
+   "Master.ZoneFlows",
+   "Master.ZoneFlowPoints"
+  ]
+ },
+ {
+  "no": 172,
+  "file": "172_System_Pins.sql",
+  "rollback": "172_System_Pins_rollback.sql",
+  "date": "2026-12-16",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "MD LINE - System: หมุดระบบบนโมเดลโรงงาน",
+  "what": "เพิ่มตาราง Master.SystemPins เก็บหมุดระบบที่ปักบนโมเดล (SystemKey + ตำแหน่ง X/Y/Z) ให้หน้า MD LINE - System กดหมุดแล้วเปิดระบบนั้น ครั้งแรกใส่แถวตัวอย่าง 1 แถว (master ที่อาคาร CANTEEN)",
+  "how": "รันซ้ำได้ ไม่แก้แถวเดิม (ตารางที่มีแล้วข้าม) dry-run ครอบ BEGIN TRAN...ROLLBACK ตั้ง @Commit = 1 แล้วรันอีกครั้ง = สร้างจริง มี rollback (ทิ้งตาราง = หมุดที่ปักไว้หายหมด)",
+  "tables": [
+   "Master.SystemPins"
+  ]
  }
 ]

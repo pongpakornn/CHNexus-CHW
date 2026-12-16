@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LiveBridge, LiveChips, LiveInfo, LiveList, LiveStatus, pushSim } from "@/app/(app)/oee/model-line/LiveParts";
 import { SearchBox } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
@@ -9,6 +9,7 @@ import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, t
 // next.config turbopack rule "*.css" (tailwind loader, as "*.css") also catches *.module.css -> no hashed class map, the
 // rules come out global. So the HUD uses the plain "mln-*" names (all prefixed, no clash). Was s["mln-*"] = undefined.
 import "./ModelLine.module.css";
+import { I_PLAY, I_RESET, I_X, Icon, PARTS, PHONE, TABLET, useMedia } from "./hud";
 import { ZONES, zoneAt, zoneById, type Zone } from "./zones";
 
 // 🏭 MODEL LINE INTERACTIVE (PREVIEW): ผังโรงงาน 3D · กดอาคาร = กล้องบินเข้า · กดเครื่องจักร = ข้อมูล + จำลองการทำงาน
@@ -27,44 +28,12 @@ const STATUS_LOOK: Record<Status, { fg: string; bg: string }> = {
 };
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 
-function useMedia(q: string) {
-  return useSyncExternalStore(
-    (cb) => {
-      const m = window.matchMedia(q);
-      m.addEventListener("change", cb);
-      return () => m.removeEventListener("change", cb);
-    },
-    () => window.matchMedia(q).matches,
-    () => false,
-  );
-}
-
-const Icon = ({ d, className = "size-4" }: { d: string; className?: string }) => (
-  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d={d} />
-  </svg>
-);
-const I_RESET = "M3 12a9 9 0 1 0 3-6.7M3 4v5h5";
-const I_PLAY = "M7 5l12 7-12 7z";
 const I_PAUSE = "M8 5v14M16 5v14";
-const I_X = "M6 6l12 12M18 6 6 18";
-const I_BUILDING = "M4 21V5h10v16M14 10h6v11M2 21h20M7 9h1M10 9h1M7 13h1M10 13h1M7 17h1M10 17h1M17 14v.01M17 17v.01";
-const I_COLUMN = "M5 4h14M5 20h14M8 4v16M16 4v16M12 4v16";
-const I_WALL = "M3 21V7l9-4 9 4v14M3 12h18M9 21v-9M15 21v-9";
 const I_LAYERS = "M12 3 2 8l10 5 10-5zM2 16l10 5 10-5M2 12l10 5 10-5";
-const PARTS: { part: Part; th: string; d: string }[] = [
-  { part: "walls", th: "กำแพงกั้นโรงงาน", d: I_WALL },
-  { part: "columns", th: "เสาอาคาร", d: I_COLUMN },
-  { part: "buildings", th: "ตึกและออฟฟิศ", d: I_BUILDING },
-  { part: "cranes", th: "เครนและรางเครน", d: "M2 5h20v3H2zM15 8v6M15 14a2.5 2.5 0 1 1-2.5 2.5M12 8h6" },
-];
 
 const LIVE_ROWS = ["CODE", "MODEL", "FACTORY", "SIZE W × D × H"]; // static info kept under the OEE figures
 const hud = "rounded-xl border border-line/60 bg-white/[0.92] shadow-sm";
 const chipCls = "mln-chip shrink-0 h-8 rounded-full border px-3 text-[12px] font-extrabold uppercase tracking-wide";
-
-const PHONE = "(max-width: 767px)";
-const TABLET = "(min-width: 768px) and (max-width: 1279px)";
 
 export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const toast = useToast();

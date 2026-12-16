@@ -1,0 +1,396 @@
+/* MASTER DATA › MODEL LINE (mlm-*): house drop motion, transform / opacity / clip-path only */
+.mlm-table {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: auto;
+  background: var(--bg, #f6f6fb);
+}
+/* segmented switch: --c buttons, the glider goes to --n */
+.mlm-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--c, 2), minmax(0, 1fr));
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  padding: 3px;
+  background: #f4f4f5;
+}
+.mlm-seg.is-view {
+  width: 168px;
+}
+.mlm-seg > span {
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 6px) / var(--c, 2));
+  border-radius: 9px;
+  background: var(--accent);
+  translate: calc(var(--n, 0) * 100%) 0;
+  transition: translate 0.45s var(--ease-drop);
+}
+.mlm-seg button {
+  position: relative;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #52525b;
+  transition: color 0.3s var(--ease-drop);
+}
+.mlm-seg button b {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+}
+/* step over its count: a 3-digit count still fits the tablet panel */
+.mlm-seg.is-steps button {
+  display: grid;
+  height: 40px;
+  align-content: center;
+  line-height: 1.25;
+}
+.mlm-seg button.is-on {
+  color: #fff;
+}
+.mlm-seg button:focus-visible,
+.mlm-icon:focus-visible,
+.mlm-add:focus-visible,
+.mlm-zone:focus-visible,
+.mlm-color:focus-visible,
+.mlm-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mlm-panel {
+  position: absolute;
+  z-index: 30;
+  inset: 12px 12px 12px auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 18px 40px -24px rgb(20 20 40 / 0.45);
+  animation: mlm-unfold 0.45s var(--ease-drop) both;
+}
+.mlm-panel.is-sheet {
+  inset: auto 0 0 0;
+  height: 52%;
+  border-radius: 18px 18px 0 0;
+  transform: translateY(102%);
+  transition: transform 0.45s var(--ease-drop);
+  animation: none;
+}
+.mlm-panel.is-sheet.is-open {
+  transform: none;
+}
+@keyframes mlm-unfold {
+  from {
+    clip-path: inset(0 0 100% 0 round 16px);
+    opacity: 0;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 16px);
+  }
+}
+.mlm-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.mlm-body,
+.mlm-step {
+  animation: mlm-glide 0.45s var(--ease-drop) both;
+}
+@keyframes mlm-glide {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+.mlm-grab {
+  display: grid;
+  flex: none;
+  height: 24px;
+  place-items: center;
+}
+.mlm-grab i {
+  width: 40px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--line);
+}
+.mlm-open {
+  position: absolute;
+  z-index: 30;
+  bottom: 12px;
+  left: 50%;
+  max-width: calc(100% - 24px);
+  min-height: 44px;
+  overflow: hidden;
+  border-radius: 99px;
+  padding: 0 20px;
+  font-size: 13px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--accent);
+  translate: -50% 0;
+  box-shadow: 0 10px 24px -10px rgb(20 20 40 / 0.6);
+}
+
+.mlm-dep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 2px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+.mlm-dep b {
+  border-radius: 99px;
+  padding: 0 7px;
+  color: #fff;
+  background: #71717a;
+}
+.mlm-dep.is-other {
+  color: #c2410c;
+}
+.mlm-dep.is-other b {
+  background: #c2410c;
+}
+.mlm-zone {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 12px;
+  padding: 7px 10px;
+  text-align: left;
+  background: #fff;
+  animation: mlm-glide 0.45s var(--ease-drop) calc(var(--i, 0) * 60ms) both;
+  transition: border-color 0.2s var(--ease-drop), background-color 0.2s var(--ease-drop);
+}
+.mlm-zone:hover {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 5%, #fff);
+}
+.mlm-zone > i {
+  width: 6px;
+  align-self: stretch;
+  border-radius: 99px;
+  background: var(--c);
+}
+.mlm-zone.is-off > * {
+  opacity: 0.55;
+}
+
+.mlm-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink-soft);
+  background: #fff;
+  transition: color 0.2s var(--ease-drop), border-color 0.2s var(--ease-drop);
+}
+.mlm-icon:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.mlm-icon.is-del {
+  width: 32px;
+  height: 32px;
+  border-color: transparent;
+  background: transparent;
+}
+.mlm-icon.is-del:hover {
+  color: var(--danger);
+}
+.mlm-link {
+  display: inline-flex;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent);
+}
+.mlm-link:hover {
+  color: #fff;
+  background: var(--accent);
+}
+
+.mlm-note {
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  background: var(--surface-2);
+}
+.mlm-note.is-warn {
+  color: #92400e;
+  background: #fef3c7;
+}
+.mlm-note button {
+  font-weight: 800;
+  text-decoration: underline;
+}
+.mlm-empty {
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.mlm-card {
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+.mlm-card.is-open {
+  border-color: var(--accent);
+}
+.mlm-m {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+  padding: 5px 2px;
+}
+.mlm-m.is-open {
+  padding-bottom: 10px;
+}
+.mlm-m.is-other {
+  border-radius: 8px;
+  padding-inline: 6px;
+  background: #fff7ed;
+}
+.mlm-add {
+  height: 30px;
+  flex: none;
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #2563eb;
+  background: #eaf1ff;
+}
+.mlm-m.is-other .mlm-add {
+  color: #9a3412;
+  background: #fed7aa;
+}
+
+.mlm-line {
+  width: 26px;
+  height: 5px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--c);
+}
+.mlm-line.is-dash {
+  background: repeating-linear-gradient(90deg, var(--c) 0 6px, transparent 6px 10px);
+}
+.mlm-color {
+  width: 30px;
+  height: 30px;
+  border: 3px solid #fff;
+  border-radius: 99px;
+  background: var(--c);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.mlm-color.is-on {
+  box-shadow: 0 0 0 2px var(--c);
+}
+.mlm-stops {
+  counter-reset: stop;
+}
+.mlm-stops li {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  counter-increment: stop;
+}
+.mlm-stops li::before {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  border-radius: 99px;
+  font-size: 10px;
+  color: #fff;
+  background: var(--accent);
+  content: counter(stop);
+}
+.mlm-stops li.is-turn {
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.mlm-stops li.is-turn::before {
+  color: var(--ink-soft);
+  background: var(--surface-2);
+}
+.mlm-stops em {
+  font-size: 10px;
+  font-style: normal;
+  color: #b45309;
+}
+
+.mlm-tool {
+  display: flex;
+  max-width: 640px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 12px;
+  padding: 8px 8px 8px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: #1a1c1e;
+  box-shadow: 0 12px 26px -14px rgb(20 20 40 / 0.7);
+  animation: mlm-glide 0.45s var(--ease-drop) both;
+}
+.mlm-tool button {
+  height: 36px;
+  flex: none;
+  border-radius: 9px;
+  padding: 0 14px;
+  font-weight: 800;
+  background: rgb(255 255 255 / 0.16);
+}
+.mlm-tool button:disabled {
+  opacity: 0.4;
+}
+.mlm-tool button.is-main {
+  color: #1a1c1e;
+  background: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mlm-panel,
+  .mlm-body,
+  .mlm-step,
+  .mlm-zone,
+  .mlm-tool {
+    animation: none;
+  }
+  .mlm-panel.is-sheet,
+  .mlm-seg > span {
+    transition: none;
+  }
+}
