@@ -1,13 +1,16 @@
 // Builds src/app/(app)/model-line/catalog.ts: every machine of the plant, placed where the friend's Blender model puts it.
-//   node scripts/model-line-catalog.mjs ["<Phase5/data folder or placements.json>"]
+//   node scripts/model-line-catalog.mjs ["<Phase5/data folder or placements.json>"] [--out=<file>]
+//   --out = try it: only the catalog, written to that file; nothing is copied or removed in public/
 //   Input = placements.json (factory.blend export): units[] { code|null, name, glb, factory, position [x,y,z] m, rotationY rad,
 //   scale [sx,sy,sz], placeholder }. GLB files = models/ next to it. Used GLBs are copied to public/model-line/.
 //   Axes: +X = true west, +Z = true north, metres. GLB origin = machine origin (never recentred).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { machineShift, wideZ } from "./model-line-widen.mjs";
 
-const arg = process.argv[2] ?? "C:/Users/pongp/Desktop/WorkMe/อื่นๆ/12. CHR-Nexus Tool/3. Model Line/Phase5/data";
+const tryOut = process.argv.find((a) => a.startsWith("--out="))?.slice(6);
+const arg = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "C:/Users/pongp/Desktop/WorkMe/อื่นๆ/12. CHR-Nexus Tool/3. Model Line/Phase5/data";
 const jsonPath = arg.toLowerCase().endsWith(".json") ? arg : path.join(arg, "placements.json");
 const src = path.join(path.dirname(jsonPath), "models");
 const data = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
@@ -23,6 +26,14 @@ const EXCLUDE = new Map([
 ]);
 const excluded = data.units.filter((u) => EXCLUDE.has(u.code));
 data.units = data.units.filter((u) => !EXCLUDE.has(u.code));
+// codes the friend put on the wrong press: placements.json stays untouched, the code goes to the press that really wears the sign
+const RENAME = new Map([
+  ["PM-110-08", "PM-110-03"], // press in FACTORY 6 (140.926, -17.8): its sign says PM-110-03, per นนท์ 2026-12-17
+  ["PM-110-03", "PM-110-08"], // press in FACTORY 4 (74.073, -3.971): takes the free code
+]);
+for (const u of data.units) u.code = RENAME.get(u.code) ?? u.code;
+// a newer plant file with the right codes would be swapped back to wrong ones
+if (data.units.find((u) => u.code === "PM-110-03")?.factory !== "F6") throw new Error("PM-110-03 is not in F6: check RENAME");
 
 // Category by GLB name / machine code (first match wins)
 const CATS = [
@@ -68,7 +79,7 @@ const trs = (n) => {
 };
 const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const glbInfo = (file) => {
-  const b = fs.readFileSync(path.join(src, file));
+  const b = fs.readFileSync(file);
   const j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
   const mn = [1e9, 1e9, 1e9];
   const mx = [-1e9, -1e9, -1e9];
@@ -96,18 +107,19 @@ const glbInfo = (file) => {
 };
 
 const r3 = (v) => +v.toFixed(3);
+const OWN = new Set(["Press_PM_110_09.glb", "Press_SHIMOMURA.glb"]); // made by model-line-pm110-09.mjs / model-line-shimomura.mjs out of the original: never copied over
 const glb = new Map();
 for (const u of data.units) {
   if (skip.has(u.glb) || glb.has(u.glb)) continue;
   if (!fs.existsSync(path.join(src, u.glb))) throw new Error("GLB missing: " + u.glb);
   const to = path.join(outDir, u.glb);
   // same size = same file: skip the copy so model-line-lod.mjs (mtime check) does not rebuild every LOD
-  if (!fs.existsSync(to) || fs.statSync(to).size !== fs.statSync(path.join(src, u.glb)).size) fs.copyFileSync(path.join(src, u.glb), to);
-  glb.set(u.glb, glbInfo(u.glb));
+  if (!tryOut && !OWN.has(u.glb) && (!fs.existsSync(to) || fs.statSync(to).size !== fs.statSync(path.join(src, u.glb)).size)) fs.copyFileSync(path.join(src, u.glb), to);
+  glb.set(u.glb, glbInfo(OWN.has(u.glb) && fs.existsSync(to) ? to : path.join(src, u.glb)));
 }
 // old copies made by this generator for GLBs placements.json leaves out on purpose
 const removed = [...skip].filter((f) => fs.existsSync(path.join(outDir, f)));
-removed.forEach((f) => fs.unlinkSync(path.join(outDir, f)));
+if (!tryOut) removed.forEach((f) => fs.unlinkSync(path.join(outDir, f)));
 
 // Per-unit fixes on top of the friend's placements.json (that file stays untouched, the next import keeps these).
 //   faceTowards: turn the unit about its footprint centre so its FRONT points at another unit (snapped to 90°).
@@ -179,6 +191,8 @@ for (const u of data.units) {
     tris: g.tris,
   });
 }
+// wider main aisle: the placements stay in the coordinates of the plant file
+for (const it of items) it.z = r3(it.z + machineShift(it));
 items.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 // unique ids: a code used twice (WA-340-14) keeps both, the second gets #2
 const seen = new Map();
@@ -223,8 +237,8 @@ for (const n of ej.nodes) {
     const a = ej.accessors[p.attributes.POSITION];
     b.x0 = r3(Math.min(b.x0, a.min[0]));
     b.x1 = r3(Math.max(b.x1, a.max[0]));
-    b.z0 = r3(Math.min(b.z0, a.min[2]));
-    b.z1 = r3(Math.max(b.z1, a.max[2]));
+    b.z0 = r3(Math.min(b.z0, wideZ(a.min[2])));
+    b.z1 = r3(Math.max(b.z1, wideZ(a.max[2])));
   }
 }
 const PLANT = ext(items, 0);
@@ -247,7 +261,7 @@ export const MACHINES: Machine[] = [
 ${items.map((m) => "  " + JSON.stringify(m)).join(",\n")},
 ];
 `;
-fs.writeFileSync(path.join(root, "src", "app", "(app)", "model-line", "catalog.ts"), out);
+fs.writeFileSync(tryOut ?? path.join(root, "src", "app", "(app)", "model-line", "catalog.ts"), out);
 const by = (k) => items.reduce((a, it) => ((a[it[k]] = (a[it[k]] ?? 0) + 1), a), {});
 console.log(items.length, "units ·", glb.size, "GLBs ·", items.filter((i) => i.placeholder).length, "placeholders ·", items.filter((i) => !i.factory || i.factory === "Office").length, "outside/office");
 console.log("bays", by("bay"));

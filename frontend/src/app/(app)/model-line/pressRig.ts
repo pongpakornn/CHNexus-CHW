@@ -9,8 +9,9 @@ export type PressDie = { x: number; z: number; y: number; up: number; hx: number
 export const SKY0 = -2.2, SKY_D = 0.2, SKY_N = 22;
 
 const tok = (name: string) => name.split("_").slice(1).map((t) => t.replace(/\.\d+$/, ""));
-const SLIDE = /^(Slide(?!Gib).*|Ram.*|DieUp|BalRod|Plunger.*)$/; // same as MOVER.press in engine.ts
+const SLIDE = /^([Ss]lide(?!Gib).*|Ram.*|DieUp|BalRod|Plunger.*)$/; // same as MOVER.press in engine.ts
 const SEYI = /^(Teal|Stripes|Rod)$/; // PM 400: the slide has colour names
+const STRIPES = /^(Haz.*|Stripes|X?Orange|X?Yel(low)?)$/i;
 const RIDER = /^(Ochre|Die|DieUp|Haz\w*|Hazard|Text|Label\w*|Black|White|Green|Chrome|OrangeBar|BarBolt|SlotDark|Dark)$/;
 export const isSeyi = (parts: Part[]) => parts.some((p) => tok(p.name)[0] === "Teal") && parts.some((p) => tok(p.name)[0] === "Stripes");
 
@@ -28,14 +29,29 @@ export function slideBox(parts: Part[]): Box3 | null {
 }
 const inside = (c: { min: Vector3; max: Vector3 }, s: Box3) =>
   c.min.x > s.min.x - 0.12 && c.max.x < s.max.x + 0.12 && c.min.z > s.min.z - 0.05 && c.max.z < s.max.z + 0.2 && c.min.y > s.min.y - 0.28 && c.max.y < s.max.y + 0.3;
+/** the yellow / black striped plate at the lower edge of the slide, with the apron it is fixed to: all of it goes down with the slide · null = none in this model */
+export function stripePlate(parts: Part[], slide: Box3): Box3 | null {
+  const wide = (c: { s: Vector3 }) => c.s.x > 0.75 * (slide.max.x - slide.min.x);
+  const box = new Box3();
+  for (const p of parts) {
+    if (!tok(p.name).some((x) => STRIPES.test(x))) continue;
+    for (const c of pieces(p.geo).list) if (wide(c) && c.s.y > 0.05 && c.s.y < 0.3 && Math.abs(c.min.y - slide.min.y) < 0.2 && c.max.z > slide.max.z - 0.35 && c.max.z < slide.max.z + 0.3) box.union(new Box3(c.min, c.max));
+  }
+  if (box.isEmpty()) return null;
+  const aprons = parts.flatMap((p) => pieces(p.geo).list).filter((c) => wide(c) && c.s.x < box.max.x - box.min.x + 0.1 && c.s.z < 0.15 && c.s.y < 0.8 && c.min.y > box.min.y - 0.02 && c.min.y < box.max.y + 0.02 && Math.abs(c.max.z - box.max.z) < 0.05);
+  for (const c of aprons) box.union(new Box3(c.min, c.max));
+  box.expandByScalar(0.03);
+  box.max.z += 0.03;
+  return box;
+}
 /** per loose piece of a part: does it ride on the slide? null = nothing of it does */
-export function riders(part: Part, slide: Box3, seyi: boolean): boolean[] | null {
-  const t = tok(part.name);
+export function riders(part: Part, slide: Box3, seyi: boolean, plate: Box3 | null): boolean[] | null {
+  const t = tok(part.name).filter((x) => !/^\d+$/.test(x)); // "PM_200_19_XOrange": the name behind the number
   if (t.some((x) => SLIDE.test(x))) return null; // moves already
   if (seyi && SEYI.test(t[0])) return pieces(part.geo).list.map(() => true);
-  if (!RIDER.test(t[0])) return null;
   const { list } = pieces(part.geo);
-  const r = list.map((c) => inside(c, slide) && (/^(Ochre|Die|Dark)$/.test(t[0]) ? c.max.y > slide.min.y - 0.02 && c.c.y < slide.min.y + 0.1 && c.min.y < slide.min.y : c.max.y > slide.min.y - 0.02));
+  const face = (c: (typeof list)[number]) => c.s.z < 0.06 && c.min.z > slide.max.z - 0.06 && c.max.z < slide.max.z + 0.05 && c.min.x > slide.min.x - 0.01 && c.max.x < slide.max.x + 0.01 && c.min.y > slide.min.y && c.max.y < slide.max.y; // a plate or letter on its front
+  const r = list.map((c) => !!plate?.containsBox(new Box3(c.min, c.max)) || face(c) || (RIDER.test(t[0]) && inside(c, slide) && !(t[0] === "Text" && c.max.z > slide.max.z + 0.05) && (/^(Ochre|Die|Dark)$/.test(t[0]) ? c.max.y > slide.min.y - 0.02 && c.c.y < slide.min.y + 0.1 && c.min.y < slide.min.y : c.max.y > slide.min.y - 0.02)));
   return r.includes(true) ? r : null;
 }
 /** thin pin standing up out of the lower die: no part can lie there, so it goes down while the line runs */
@@ -49,6 +65,7 @@ export function measure(parts: Part[]): PressDie | null {
   const slide = slideBox(parts);
   if (!slide) return null;
   const seyi = isSeyi(parts);
+  const plate = stripePlate(parts, slide);
   const c = slide.getCenter(new Vector3());
   let up = slide.min.y;
   const low: { min: Vector3; max: Vector3 }[] = [];
@@ -56,7 +73,7 @@ export function measure(parts: Part[]): PressDie | null {
   // upper die first: the pieces under the slide that go with it
   for (const p of parts) {
     const { list, of } = pieces(p.geo);
-    const moves = tok(p.name).some((x) => SLIDE.test(x)) ? list.map(() => true) : (riders(p, slide, seyi) ?? list.map(() => false));
+    const moves = tok(p.name).some((x) => SLIDE.test(x)) ? list.map(() => true) : (riders(p, slide, seyi, plate) ?? list.map(() => false));
     const pin = pins(p, slide);
     list.forEach((q, i) => {
       if (moves[i]) {

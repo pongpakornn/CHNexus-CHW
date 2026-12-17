@@ -17,6 +17,35 @@ const into = (c: Cycle, t: number) => {
   return (x - Math.floor(x)) * c.period;
 };
 
+/** clock of a robot / coil line: one cycle every `period` seconds, its moves take `move` of them, the rest it waits · soft = it slows down before the wait */
+export type Clock = { period: number; move: number; off: number; soft: boolean };
+const warp = (q: number) => q - Math.sin(2 * Math.PI * q) / (2 * Math.PI);
+/** cycles done at second t (whole part = number of the cycle) */
+export function phaseAt(c: Clock, t: number): number {
+  const v = t / c.period + c.off, n = Math.floor(v), q = Math.min(1, ((v - n) * c.period) / c.move);
+  return n + (c.soft && c.period > c.move ? warp(q) : q);
+}
+/** another rhythm from second t on: the phase goes on from where it is, so nothing on screen jumps */
+export function retime(c: Clock, t: number, period: number, move: number): Clock {
+  const v = phaseAt(c, t), n = Math.floor(v);
+  let q = v - n;
+  if (c.soft && period > move) {
+    let a = 0, b = 1;
+    for (let k = 0; k < 40; k++) {
+      const m = (a + b) / 2;
+      if (warp(m) < q) a = m;
+      else b = m;
+    }
+    q = a;
+  }
+  return { ...c, period, move, off: n + (q * move) / period - t / period };
+}
+/** rhythm of a line at `pace` seconds per stroke (0 = its own, own = period it looks natural with) · an arm is never hurried beyond reason, a slow job makes it wait */
+export const rhythm = (own: number, pace: number, coil: boolean): [period: number, move: number] => {
+  const period = pace ? Math.max(pace, coil ? 0.8 : own * 0.6) : own;
+  return [period, Math.min(period, coil ? own : own * 1.5)];
+};
+
 /** slide is on its way down or up (false = waiting at the top) */
 export const inStroke = (c: Cycle, t: number) => into(c, t) < strokeSec(c);
 /** slide position: 0 = top, 1 = bottom */

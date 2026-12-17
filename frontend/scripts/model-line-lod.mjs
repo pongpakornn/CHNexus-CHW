@@ -1,5 +1,6 @@
 // Builds the far-LOD GLBs + the Draco building shell for the MODEL LINE page (run after model-line-catalog.mjs).
-//   node scripts/model-line-lod.mjs ["<Phase3 folder>"] [--site=<folder with site.glb + extras.glb, e.g. of model-line-split.mjs>] [--force]
+//   node scripts/model-line-lod.mjs ["<Phase3 folder>"] [--site=<folder with site.glb + extras.glb, e.g. of model-line-split.mjs>] [--force] [--out=<folder>]
+//   --out = try it: only the shell, written to that folder; public/ stays as it is (with --catalog=<file> of model-line-catalog.mjs --out)
 //   public/model-line/*.glb  -> public/model-line/lod/*.glb   (ONE primitive: world positions + vertex colours, welded,
 //   meshoptimizer simplify 5 cm absolute error + prune, no normals (engine draws them flat-shaded), Draco)
 //   <Phase3>/factory_f1_f10_no_roof.glb -> public/model-line/shell/factory.glb (one node per part, vertex colours, Draco)
@@ -9,10 +10,14 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { serialize } from "node:v8";
 import { fileURLToPath } from "node:url";
 // shortcut: meshoptimizer comes in through @types/three (not a direct dependency); add it to devDependencies if that ever changes
 import { MeshoptSimplifier } from "meshoptimizer";
-import { applyEdits, editShell } from "./model-line-edits.mjs";
+import { splitCanopies } from "./model-line-canopy.mjs";
+import { applyEdits, editShell, looseParts } from "./model-line-edits.mjs";
+import { moveAll, PROPS_FILE } from "./model-line-move.mjs";
+import { wideZ, widenRaw } from "./model-line-widen.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
@@ -21,7 +26,8 @@ const phase5 = args.find((a) => a.startsWith("--site="))?.slice(7) ?? path.join(
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = path.join(root, "public", "model-line");
 const lodDir = path.join(dir, "lod");
-const shellDir = path.join(dir, "shell");
+const tryOut = args.find((a) => a.startsWith("--out="))?.slice(6);
+const shellDir = tryOut ?? path.join(dir, "shell");
 fs.mkdirSync(lodDir, { recursive: true });
 fs.mkdirSync(shellDir, { recursive: true });
 const tmpDir = fs.mkdtempSync(path.join(root, "node_modules", ".cache-model-line-lod-"));
@@ -42,14 +48,19 @@ const cli = (argv) =>
   );
 const q = (p) => `"${p}"`; // shell: true -> quote paths with spaces
 const fresh = (src, out, ...more) => !force && fs.existsSync(out) && [src, ...more].every((f) => fs.statSync(out).mtimeMs >= fs.statSync(f).mtimeMs);
-const EDITS = ["edits", "store", "equip"].map((n) => fileURLToPath(new URL(`./model-line-${n}.mjs`, import.meta.url)));
-const LINE_EXIT = path.join(root, "src", "app", "(app)", "model-line", "lineExit.json");
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const EDITS = fs.readdirSync(HERE).filter((f) => /^model-line-(?!catalog|thumb|split|tools|pm110)[a-z0-9-]+\.mjs$/.test(f)).map((f) => path.join(HERE, f)); // all that can change the shell
+const PART_WAYS = ["lineExit.json", "zoneOut.json", "plantWiden.json", "catalog.ts"].map((n) => path.join(root, "src", "app", "(app)", "model-line", n)); // catalog: LOTO boxes stand at their machine
 
 // Everything the engine would otherwise bake on the main thread is baked here (smooth first): world positions, one
 // geometry per part with per-vertex colour (COLOR_0 from the material), LODs merged to ONE primitive.
 // CLI decodes Draco -> plain GLB (PLAIN), bake() rewrites it, CLI Draco-compresses the result.
 // gltf-transform's own simplify barely works on these models (flat-shaded = every triangle has its own vertices): own weld + meshopt.
 const ERR = 0.05; // metres: invisible from the bay / overview distance (~6 cm per pixel at 90 m)
+// Thin racks (pipes, joints, roller wheels, frame beams) vanish at the far 10 cm error. There a loose part of at most 12 triangles (a box beam) stays exact,
+// the rest (tubes, wheels) is thinned by a triangle ratio instead (no error limit, no prune)
+const THIN = /^M_(STM_(Pipe|Joint|Wheel|FrameDark|FrameTan|SheetBlue|PanelBlue|LineBlue|Rod)|EDL_(SteelDark|SteelLight|SteelGrey|RackGreen|ShelfGreen|PipeGreen|TealStand|PalletBlue|StillGreen|FrameGreen|PostRed|PostWhite|RailOrange|ConvRed|BarSteel|BarBright|BarEnd|DieBlue)|F5N_(Roller|RackBlue|PostGrey|RollSteel|RailRed|ConvGrey)|F8N_(Rack|Mezz|Fence|Shelf|Teal)|F4P_(h_frame_teal|i_rack_blue|i_cage_blue|post_grey)|F7P_b_(rack_green|frame_grey))/;
+const THIN_KEEP = 0.1;
 const PLAIN = ["--compress", "false", "--simplify", "false", "--palette", "false", "--instance", "false", "--join", "false", "--weld", "false", "--texture-compress", "false", "--sparse", "false", "--vertex-layout", "separate"];
 const mul = (a, b) => {
   const o = new Array(16).fill(0);
@@ -98,7 +109,7 @@ const BUILDINGS = [
   { x0: 30.5, x1: 36.85, z0: -60.4, z1: -53.8, top: 5.1 }, // F2 OFFICE
   { x0: 42.2, x1: 79.1, z0: -60.4, z1: -46.9, top: 7 }, // F3 TPS building (= north_block)
   { x0: 130.4, x1: 158, z0: -12.3, z1: 0.5, top: 7.3 }, // F6-F7 two-storey rooms
-];
+].map((b) => ({ ...b, z0: wideZ(b.z0), z1: wideZ(b.z1) })); // written in the coordinates of the plant file
 const inBuilding = (pos, tri) => BUILDINGS.some((r) => tri.every((v) => pos[v * 3] >= r.x0 && pos[v * 3] <= r.x1 && pos[v * 3 + 2] >= r.z0 && pos[v * 3 + 2] <= r.z1 && pos[v * 3 + 1] <= r.top));
 const shellCut = {};
 function floorBox(parts) {
@@ -151,7 +162,7 @@ const onWall71 = (x, y, z) => y > 6 || (z > -0.15 && y > 2.5) || (y > 3.38 && (x
 const STACK71 = /Tote|Text|Card|Ink/;
 // small parts that stand at a machine (LOTO switch, feeder feet): one node "at_<machine id>" each, the engine moves them with their machine
 const ATTACHED = new Set(["loto_points", "feeder_feet"]);
-const plant = [...fs.readFileSync(path.join(root, "src", "app", "(app)", "model-line", "catalog.ts"), "utf8").matchAll(/^ {2}(\{"id":.*\}),?$/gm)].map((m) => JSON.parse(m[1]));
+const plant = [...fs.readFileSync(args.find((a) => a.startsWith("--catalog="))?.slice(10) ?? path.join(root, "src", "app", "(app)", "model-line", "catalog.ts"), "utf8").matchAll(/^ {2}(\{"id":.*\}),?$/gm)].map((m) => JSON.parse(m[1]));
 /** loose parts of all pieces -> clusters (8 cm apart = one cabinet) -> the machine whose footprint is nearest */
 function splitByMachine(parts) {
   const loose = [];
@@ -306,8 +317,26 @@ function bake(src, out, lod, drop = [], err = 0, name = "") {
   };
   const raw = [];
   for (const ni of j.scenes[j.scene ?? 0].nodes) walk(ni, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], j.nodes[ni].name ?? "node");
-  if (err && !lod) applyEdits(name, raw, err > 0.05);
-  if (!err && !lod) editShell(raw);
+  if (err && !lod) {
+    applyEdits(name, raw, err > 0.05, plant, ATTACHED);
+    if (name === "extras") {
+      splitCanopies(raw);
+      if (tryOut && err <= 0.05) fs.writeFileSync(path.join(shellDir, "plant.bin"), serialize(raw.filter((r) => !r.from && r.I.length))); // for: model-line-move.mjs edits --raw=
+      const { rows, empty } = moveAll(raw, plant.map((m) => m.id));
+      if (err <= 0.05) {
+        // the far copy may lack the small ones, the near one has all
+        if (empty.length) throw new Error(`MOVE: nothing in the box of ${empty.join(", ")}`);
+        const was = JSON.parse(fs.readFileSync(PROPS_FILE, "utf8")).filter((p) => !rows.some((q) => q.id === p.id));
+        if (was.length) console.log(`!! props that are gone, saved layouts may use them: ${was.map((p) => p.id).join(", ")}`);
+        fs.writeFileSync(tryOut ? path.join(shellDir, "props.json") : PROPS_FILE, `[\n${rows.map((p) => JSON.stringify(p)).join(",\n")}\n]\n`);
+        console.log(`props: ${rows.length}, ${rows.reduce((n, p) => n + p.tris, 0).toLocaleString()} tris can be moved`);
+      }
+    }
+  }
+  if (!err && !lod) {
+    editShell(raw);
+    widenRaw("factory", raw, looseParts);
+  }
   if (err) {
     const parts = raw.filter((r) => ATTACHED.has(r.g));
     if (parts.length) raw.splice(0, raw.length, ...raw.filter((r) => !ATTACHED.has(r.g)), ...splitByMachine(parts));
@@ -341,9 +370,22 @@ function bake(src, out, lod, drop = [], err = 0, name = "") {
     const G = groups.get(r.g) ?? { op: [], gl: [] };
     groups.set(r.g, G);
     let part = { pos: r.pos, nor: r.nor, idx: I, col };
-    if (lod) part = simplifyPart(part, err);
-    else if (err && !r.exact) part = simplifyPart(part, err, 0, true);
-    if (part) (glass ? G.gl : G.op).push(part);
+    if (lod) part = simplifyPart(part, err || ERR); // machines come with err = 0
+    else if (err > 0.05 && THIN.test(r.mat.name ?? "")) {
+      const loose = looseParts({ pos: part.pos, I: part.idx });
+      const beam = loose.filter((l) => l.idx.length <= 36).flatMap((l) => l.idx);
+      const up = []; // the overview looks from above: the underside of a beam is not drawn
+      for (let k = 0; k < beam.length; k += 3) {
+        const [a, b, d] = [beam[k], beam[k + 1], beam[k + 2]].map((v) => [part.pos[v * 3], part.pos[v * 3 + 1], part.pos[v * 3 + 2]]);
+        const ny = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]); // y of (b-a)x(d-a) is the cross term of x and z
+        if (ny >= 0 || Math.abs(ny) < 1e-9) up.push(beam[k], beam[k + 1], beam[k + 2]);
+      }
+      const c = up.length ? compact(part, up) : null;
+      if (c) (glass ? G.gl : G.op).push({ pos: c.pos, nor: null, idx: c.I, col, prop: r.prop });
+      const tube = loose.filter((l) => l.idx.length > 36).flatMap((l) => l.idx);
+      part = tube.length ? simplifyPart({ ...part, idx: Uint32Array.from(tube) }, 1, THIN_KEEP, true, ["ErrorAbsolute"]) : null;
+    } else if (err && !r.exact) part = simplifyPart(part, err, 0, true);
+    if (part) (glass ? G.gl : G.op).push({ ...part, prop: r.prop });
   }
 
   const chunks = [];
@@ -361,7 +403,7 @@ function bake(src, out, lod, drop = [], err = 0, name = "") {
       off += pad;
     }
     const comps = type === "VEC3" ? 3 : 1;
-    const a = { bufferView: views.length - 1, componentType: arr instanceof Uint32Array ? 5125 : 5126, count: arr.length / comps, type };
+    const a = { bufferView: views.length - 1, componentType: arr instanceof Uint32Array ? 5125 : arr instanceof Uint16Array ? 5123 : 5126, count: arr.length / comps, type };
     if (minmax) {
       a.min = [Infinity, Infinity, Infinity];
       a.max = [-Infinity, -Infinity, -Infinity];
@@ -374,40 +416,44 @@ function bake(src, out, lod, drop = [], err = 0, name = "") {
     return accessors.length - 1;
   };
   // concatenate parts into one primitive
-  const prim = (parts, material) => {
+  const prim = (parts, material, ids) => {
     const nv = parts.reduce((s, p) => s + p.pos.length / 3, 0);
     const ni = parts.reduce((s, p) => s + p.idx.length, 0);
     const pos = new Float32Array(nv * 3);
     const col = new Float32Array(nv * 3);
     const nor = parts[0].nor ? new Float32Array(nv * 3) : null;
     const idx = new Uint32Array(ni);
+    const own = ids.length ? new Uint16Array(nv) : null; // which prop a vertex belongs to (model-line-move.mjs), 0 = none
     let v = 0;
     let i = 0;
     for (const p of parts) {
       pos.set(p.pos, v * 3);
       if (nor) nor.set(p.nor, v * 3);
       for (let k = 0; k < p.pos.length / 3; k++) col.set(p.col, (v + k) * 3);
+      own?.fill(p.prop ? ids.indexOf(p.prop) + 1 : 0, v, v + p.pos.length / 3);
       for (let k = 0; k < p.idx.length; k++) idx[i + k] = p.idx[k] + v;
       v += p.pos.length / 3;
       i += p.idx.length;
     }
     const attributes = { POSITION: addAcc(pos, "VEC3", 34962, true), COLOR_0: addAcc(col, "VEC3", 34962) };
     if (nor) attributes.NORMAL = addAcc(nor, "VEC3", 34962);
+    if (own) attributes._PROP = addAcc(own, "SCALAR", 34962);
     return { attributes, indices: addAcc(idx, "SCALAR", 34963), material };
   };
   const nodes = [];
   const meshes = [];
   for (const [name, G] of groups) {
     const primitives = [];
+    const ids = [...new Set([...G.op, ...G.gl].map((p) => p.prop).filter(Boolean))];
     // a part without normals in a normal-carrying group cannot be merged: drop the normals check by grouping only alike parts
     for (const [list, mat] of [
       [G.op, 0],
       [G.gl, 1],
     ])
-      for (const alike of [list.filter((p) => p.nor), list.filter((p) => !p.nor)]) if (alike.length) primitives.push(prim(alike, mat));
+      for (const alike of [list.filter((p) => p.nor), list.filter((p) => !p.nor)]) if (alike.length) primitives.push(prim(alike, mat, ids));
     if (!primitives.length) continue;
     meshes.push({ name, primitives });
-    nodes.push({ name, mesh: meshes.length - 1 });
+    nodes.push({ name, mesh: meshes.length - 1, ...(ids.length && { extras: { props: ids } }) });
   }
   if (!meshes.length) throw new Error("nothing left after bake");
   const bin = Buffer.concat(chunks);
@@ -438,7 +484,7 @@ function bake(src, out, lod, drop = [], err = 0, name = "") {
 }
 // weld by position (1e-4 m grid) + simplify (absolute error, prune small loose parts) + compact
 // dedupe = drop the second copy of doubled faces: they lock every edge for the simplifier (double-sided materials only)
-function simplifyPart({ pos, idx, col }, err = ERR, keepRatio = 0.08, dedupe = false) {
+function simplifyPart({ pos, idx, col }, err = ERR, keepRatio = 0.08, dedupe = false, flags = ["ErrorAbsolute", "Prune"]) {
   const key = new Map();
   const remap = new Uint32Array(pos.length / 3);
   const wpos = [];
@@ -466,7 +512,7 @@ function simplifyPart({ pos, idx, col }, err = ERR, keepRatio = 0.08, dedupe = f
     }
     I = Uint32Array.from(once);
   }
-  const [S] = MeshoptSimplifier.simplify(I, P, 3, Math.floor((I.length * keepRatio) / 3) * 3, err, ["ErrorAbsolute", "Prune"]);
+  const [S] = MeshoptSimplifier.simplify(I, P, 3, Math.floor((I.length * keepRatio) / 3) * 3, err, flags);
   if (S.length < 3) return null;
   const [cm, cnt] = MeshoptSimplifier.compactMesh(S); // compacts S in place, returns old -> new vertex remap
   const Pc = new Float32Array(cnt * 3);
@@ -480,7 +526,7 @@ const build = async (src, out, lod, w, err) => {
   stats.flipped = stats.tris = 0; // bake() is synchronous: no other worker touches stats in between
   bake(a, b, lod, DROP[path.basename(src)], err, path.basename(src, ".glb"));
   if (stats.flipped) flippedBy.push(`${path.basename(src)} ${stats.flipped}/${stats.tris}`);
-  await cli(["draco", q(b), q(out)]);
+  await cli(["draco", q(b), q(out), ...(lod || err > 0.05 ? [] : ["--quantize-position", "16"])]); // near shell: nodes up to 260 m long, 14 bits = 16 mm steps (signs sank into the wall, floor paint flickered)
 };
 
 // 1) shell: baked per top node (walls, floor ...), Draco
@@ -488,15 +534,20 @@ const shellSrc = path.join(phase3, "factory_f1_f10_no_roof.glb");
 const shellOut = path.join(shellDir, "factory.glb");
 // extras takes the fence sheets from this file: one of them old = all again
 const extrasSrc = path.join(phase5, "extras.glb");
-const shellOld = !fresh(shellSrc, shellOut, ...EDITS, LINE_EXIT) || (fs.existsSync(extrasSrc) && ["", "-far"].some((t) => !fresh(extrasSrc, path.join(shellDir, `extras${t}.glb`), ...EDITS, LINE_EXIT)));
+const shellOld = !fresh(shellSrc, shellOut, ...EDITS, ...PART_WAYS) || (fs.existsSync(extrasSrc) && ["", "-far"].some((t) => !fresh(extrasSrc, path.join(shellDir, `extras${t}.glb`), ...EDITS, ...PART_WAYS)));
 if (shellOld) await build(shellSrc, shellOut, false, "shell");
 // the rest of the site: near (2 cm) + far (10 cm = half a pixel in the overview)
 for (const f of ["site", "extras"].filter((x) => fs.existsSync(path.join(phase5, `${x}.glb`))))
   for (const [tag, err] of [["", 0.02], ["-far", 0.1]]) {
     const out = path.join(shellDir, `${f}${tag}.glb`);
-    if (shellOld || !fresh(path.join(phase5, `${f}.glb`), out, ...EDITS, LINE_EXIT)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
+    if (shellOld || !fresh(path.join(phase5, `${f}.glb`), out, ...EDITS, ...PART_WAYS)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
     console.log(`${f}${tag}: ${(fs.statSync(out).size / 1048576).toFixed(2)} MB, ${trisOf(out).toLocaleString()} tris`);
   }
+
+if (tryOut) {
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  process.exit();
+}
 
 // 2) far LODs
 const files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".glb"));

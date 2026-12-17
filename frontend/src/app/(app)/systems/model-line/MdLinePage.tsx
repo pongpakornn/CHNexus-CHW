@@ -9,9 +9,10 @@ import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { sameData, useLive } from "@/lib/live";
-import { BAYS, MACHINES } from "../../model-line/catalog";
+import { MACHINES } from "../../model-line/catalog";
 import { bayOf, createEngine, type Engine, type Progress, type Quality } from "../../model-line/engine";
-import { I_RESET, I_X, Icon, PHONE, TABLET, useMedia } from "../../model-line/hud";
+import { AreaChips } from "../../model-line/AreaChips";
+import { I_RESET, Icon, PHONE, TABLET, useMedia } from "../../model-line/hud";
 import { layoutMachines } from "../../model-line/plantLayout";
 import { useZoneModel } from "../../model-line/useZoneModel";
 import { toEngineZones } from "../../model-line/zoneModel";
@@ -29,7 +30,6 @@ const PINS = "/master/system-pins";
 const NAME = "MD LINE - SYSTEM";
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 const hud = "rounded-xl border border-line/60 bg-white/[0.92] shadow-sm";
-const chipCls = "mln-chip shrink-0 h-8 rounded-full border px-3 text-[12px] font-extrabold uppercase tracking-wide";
 const I_PIN = "M12 21.5s7-6.4 7-12a7 7 0 0 0-14 0c0 5.6 7 12 7 12zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z";
 const I_CHECK = "M5 12.5l4.5 4.5L19 7";
 
@@ -138,6 +138,7 @@ function Plant() {
     }
     engRef.current = eng;
     eng.lockAngle();
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) eng.setPlaying(true, []); // no button here: the plant is at work
     const off = [
       eng.on("bay", (id) => {
         setBay(id);
@@ -278,7 +279,6 @@ function Plant() {
     closeSearch();
     engRef.current?.focusBay(id);
   };
-  const zone = bay ? zoneRefById(mz, bay) : undefined;
 
   /* ---------- pieces ---------- */
   const iconBtn = (on: boolean) => cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", on ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone ? "size-10 justify-center" : "h-10 px-3");
@@ -472,19 +472,7 @@ function Plant() {
           </div>
           {!phone && <div className="ml-auto">{buttons}</div>}
         </div>
-        <div className={cx("mln-scroll", "pointer-events-auto -mx-1 flex max-w-full gap-1.5 self-start overflow-x-auto px-1 pb-1")} role="toolbar" aria-label="เลือกอาคาร">
-          {zone && (
-            <button type="button" onClick={() => goBay(null)} title="กลับมาแสดงทุกอาคาร" aria-label={`ZONE ${zone.name} · แสดงทุกอาคาร`} className={cx(chipCls, "flex items-center gap-1.5 border-accent bg-accent text-white")}>
-              {zone.name}
-              <Icon d={I_X} className="size-3.5" />
-            </button>
-          )}
-          {[{ id: null as string | null, name: "ALL" }, ...BAYS].map((b) => (
-            <button key={b.name} type="button" onClick={() => goBay(b.id)} aria-pressed={bay === b.id} className={cx(chipCls, bay === b.id ? "border-accent bg-accent text-white" : "border-line bg-white/[0.92] text-ink hover:bg-surface-2")}>
-              {b.name}
-            </button>
-          ))}
-        </div>
+        <AreaChips engine={engRef} tryN={tryN} zones={mz} bay={bay} go={goBay} className="-mx-1 max-w-full self-start px-1" />
         {edit && (
           <div className={cx("slp-bar pointer-events-auto flex items-center gap-3 rounded-xl bg-[#26282b] px-4 py-2.5 text-sm font-bold text-white shadow-sm", phone ? "mr-12" : "max-w-[640px] self-center")} role="status">
             <Icon d={I_PIN} className="size-5 shrink-0" />

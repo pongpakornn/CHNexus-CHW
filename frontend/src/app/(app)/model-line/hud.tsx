@@ -34,6 +34,7 @@ export const PARTS: { part: Part; th: string; d: string }[] = [
   { part: "columns", th: "เสาอาคาร", d: I_COLUMN },
   { part: "buildings", th: "ตึกและออฟฟิศ", d: I_BUILDING },
   { part: "cranes", th: "เครนและรางเครน", d: "M2 5h20v3H2zM15 8v6M15 14a2.5 2.5 0 1 1-2.5 2.5M12 8h6" },
+  { part: "canopy", th: "ผ้าใบกันแดดสีน้ำเงิน", d: "M3 10 6 4h12l3 6M3 10c1.5 2.5 4.5 2.5 6 0 1.5 2.5 4.5 2.5 6 0 1.5 2.5 4.5 2.5 6 0M5 13v8M19 13v8" },
 ];
 /** names and frames of the zones / of their sub zones: buttons beside PARTS */
 export const ZONE_PARTS: { part: ZonePart; label: string; th: string; d: string }[] = [

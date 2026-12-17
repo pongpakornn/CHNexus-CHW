@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cycleOf, hitsAt, inStroke, strokeAt, untilHit, untilStroke } from "./pressSim";
+import { cycleOf, hitsAt, inStroke, phaseAt, retime, rhythm, strokeAt, untilHit, untilStroke, type Clock } from "./pressSim";
 
 describe("press simulator", () => {
   it("period = CT x cavity, 0.3 s at least, 5 s without a job", () => {
@@ -47,5 +47,36 @@ describe("press simulator", () => {
       expect(inStroke(c, t + untilStroke(c, t) + 0.01)).toBe(true);
       expect(hitsAt(c, t + untilHit(c, t) + 0.001)).toBe(hitsAt(c, t) + 1);
     }
+  });
+});
+
+describe("clock of a line", () => {
+  it.each([true, false])("one cycle per period, never back, never a jump (soft %s)", (soft) => {
+    const [period, move] = rhythm(8, 20, !soft);
+    const c: Clock = { period, move, off: 0, soft };
+    expect(phaseAt(c, 60) - phaseAt(c, 0)).toBeCloseTo(3, 6);
+    for (let t = 0; t < 60; t += 0.01) {
+      const d = phaseAt(c, t + 0.01) - phaseAt(c, t);
+      expect(d).toBeGreaterThanOrEqual(0);
+      expect(d).toBeLessThan(0.003);
+    }
+  });
+  it("another cycle time goes on from the same place", () => {
+    for (const soft of [true, false])
+      for (let t = 0.3; t < 70; t += 1.7) {
+        let c: Clock = { period: 9, move: 9, off: 4, soft };
+        for (const pace of [30, 5, 14, 60]) {
+          const n = retime(c, t, ...rhythm(9, pace, !soft));
+          expect(phaseAt(n, t)).toBeCloseTo(phaseAt(c, t), 5);
+          c = n;
+        }
+      }
+  });
+  it("arms are not hurried beyond reason, slow jobs wait", () => {
+    expect(rhythm(8, 0, false)).toEqual([8, 8]);
+    expect(rhythm(8, 2, false)).toEqual([4.8, 4.8]);
+    expect(rhythm(8, 30, false)).toEqual([30, 12]);
+    expect(rhythm(3, 0.4, true)).toEqual([0.8, 0.8]);
+    expect(rhythm(3, 7, true)).toEqual([7, 3]);
   });
 });

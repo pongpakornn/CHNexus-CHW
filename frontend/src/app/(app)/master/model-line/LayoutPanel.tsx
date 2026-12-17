@@ -10,15 +10,17 @@ import { overlayOpen } from "@/lib/overlayStack";
 import { api, ApiError } from "@/lib/api";
 import { CAT_COLOR, type Engine } from "../../model-line/engine";
 import { Icon } from "../../model-line/hud";
-import { BASE_ID, centreOf, copyOf, dragOf, editItem, EQUIP_TOOLS, fileOf, groupOf, itemOf, layoutDiff, layoutMachines, machineList, machineOf, MAX_ADDED, moveItem, newGroup, placeItem, putGroup, rebase, removeItem, resetItem, SITE, type Item, type LayoutRes, type Tool } from "../../model-line/plantLayout";
+import { BASE_ID, centreOf, copyOf, dragOf, editItem, EQUIP_TOOLS, fileOf, groupOf, itemOf, layoutDiff, layoutMachines, layoutProps, machineList, machineOf, matesOf, MAX_ADDED, moveItem, newGroup, PROP_ID, putGroup, rebase, removeItem, resetItem, setCoupled, SITE, type Item, type LayoutRes, type Tool } from "../../model-line/plantLayout";
 import { type Aim, type Pose, STACK_MAX } from "../../model-line/stacking";
 import { EQUIPMENT, PLACES } from "../../model-line/zoneModel";
+import { COIL_GROUPS } from "./coilGroups";
 import { Num } from "./steps";
 
 // 🏭 LAYOUT view: move / turn / add / remove machines and equipment on the plant. Everything is a draft until SAVE, then every page follows.
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 const URL = "/master/model-items";
-const ROWS = 60; // machines listed at once, the search finds the rest
+setCoupled(COIL_GROUPS);
+const ROWS = 60; // rows drawn at once: machines (the search finds the rest), changes (MORE)
 const I_TURN_L = "M3 12a9 9 0 1 0 3-6.7M3 4v5h5";
 const I_TURN_R = "M21 12a9 9 0 1 1-3-6.7M21 4v5h-5";
 const I_COPY = "M9 9h11v11H9zM5 15H4V4h11v1";
@@ -101,13 +103,17 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
   const pickCode = (t: Tool) => {
     const i = itemOf(items, t.name);
     if (i && !i.hidden) engRef.current?.focusMachine(t.name);
-    else if (i) {
+    else if (i && matesOf(t.name).some((k) => !itemOf(items, k)?.hidden)) {
+      next.current = { id: t.name, fly: true };
+      change(editItem(items, t.name, { hidden: false })); // back beside its press / feeder
+    } else if (i) {
       const c = centre();
       next.current = { id: t.name, fly: true };
-      change(placeItem(editItem(items, t.name, { hidden: false }), t.name, { x: r1(c.x), z: r1(c.z) }));
+      change(moveItem(editItem(items, t.name, { hidden: false }), t.name, { x: r1(c.x), z: r1(c.z) }));
     } else add(t.id, t.name);
   };
   const it = sel ? itemOf(items, sel) : undefined;
+  const mates = useMemo(() => (on && sel ? matesOf(sel).filter((k) => !itemOf(items, k)?.hidden) : []), [on, sel, items]); // what moves with it, marked on the plant
   const turn = (d: number) => it && change(moveItem(items, it.modelId, { rotY: it.rotY + d }));
   const on3d = it && PLACES.get(it.modelId)?.m;
   const file = it && (it.fileName ?? (on3d && fileOf(on3d))); // a copy of a catalog machine is an added item of the same model
@@ -115,7 +121,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     const c = centreOf(by);
     return c && stand(group, { x: c.x + 2 * c.hw + 0.3, z: c.z, rotY: group[0].rotY });
   };
-  const noModel = () => toast.show("WARNING", "เครื่องนี้ยังไม่มีโมเดลจริง จึงคัดลอกไม่ได้", "warn");
+  const noModel = () => toast.show("WARNING", it && PROP_ID.has(it.modelId) ? "ของชิ้นนี้ย้าย หมุน และเอาออกได้ แต่คัดลอกไม่ได้" : "เครื่องนี้ยังไม่มีโมเดลจริง จึงคัดลอกไม่ได้", "warn");
   const twice = () => {
     const g = it ? copyOf(items, it.modelId, file) : [];
     if (it && !g.length) noModel();
@@ -155,7 +161,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     const lift = finger ? 56 : 0;
     let [x, y] = [x0, y0];
     const there = t.cat === EQUIPMENT ? undefined : itemOf(items, t.name); // a machine number stands on the plant once: it comes here
-    const group = there ? [{ ...there, hidden: false }] : t.cat === EQUIPMENT ? newGroup(t.file) : newGroup(t.id, t.name);
+    const group = there ? groupOf(items, t.name).map((g, n) => (n ? g : { ...g, hidden: false })) : t.cat === EQUIPMENT ? newGroup(t.file) : newGroup(t.id, t.name);
     const d = dragOf(items, group, heights);
     let over = false;
     let at: Pose | null = null;
@@ -185,7 +191,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     };
     const start = () => {
       me.live = dragged.current = true;
-      engRef.current?.setGhost(group.map(machineOf).filter((m) => m !== null), d?.from);
+      engRef.current?.setGhost(group.filter((g) => !g.hidden).map(machineOf).filter((m) => m !== null), d?.from);
       setDrag({ t, x, y });
       follow();
     };
@@ -279,11 +285,11 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
   }, [engRef, tryN]);
   const shown = on ? items : saved; // the zones are always worked out on the saved plant
   useEffect(() => {
-    if (layout) engRef.current?.setMachines(layoutMachines(shown));
+    if (layout) engRef.current?.setMachines(layoutMachines(shown), on && canEdit ? layoutProps(shown) : undefined);
     if (next.current?.fly) engRef.current?.focusMachine(next.current.id);
     else if (next.current) engRef.current?.select(next.current.id);
     next.current = null;
-  }, [engRef, layout, shown, tryN]);
+  }, [engRef, layout, shown, on, canEdit, tryN]);
   useEffect(() => {
     if (!on || !canEdit || busy) hand.current?.stop(false);
     engRef.current?.setEdit(on && canEdit && !busy);
@@ -315,10 +321,17 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
       setBusy(false);
     }
   }
-  return { items, saved, base, draft, diff, count, dirty, canEdit, ready: !!layout?.ready, loaded: !!layout, stale, busy, heights, sel, it, hist, clip, drag, setChip, change, undo, discard, add, pickCode, pickUp, holding, wasDrag, turn, shift, twice, copy, paste, remove, save };
+  return { items, saved, base, draft, diff, count, dirty, canEdit, ready: !!layout?.ready, loaded: !!layout, stale, busy, heights, sel, it, mates, hist, clip, drag, setChip, change, undo, discard, add, pickCode, pickUp, holding, wasDrag, turn, shift, twice, copy, paste, remove, save };
 }
 
-const titleOf = (i: Item) => i.name ?? i.modelId;
+/** a prop: what it is in both languages */
+const titleOf = (i: Item) => {
+  const p = PROP_ID.get(i.modelId);
+  return p ? `${p.name} · ${p.th}` : (i.name ?? i.modelId);
+};
+const shortOf = (id: string) => (BASE_ID.get(id)?.name ?? id).replace(/ (FEEDER|STRIP GUIDE)\b.*/, "");
+/** the selected one first, then what moves with it: PM-200-19 + FM 200 08 */
+const groupTitle = (it: Item, mates: string[]) => (mates.length ? [...new Set([it.modelId, ...mates].map(shortOf))].join(" + ") : titleOf(it));
 /** quick tools of the selected machine, over the plant */
 export function LayoutBar({ e, compact, onDone }: { e: LayoutEdit; compact: boolean; onDone: () => void }) {
   if (!e.it || !e.canEdit) return null;
@@ -329,9 +342,9 @@ export function LayoutBar({ e, compact, onDone }: { e: LayoutEdit; compact: bool
     </button>
   );
   return (
-    <div className={cx("mlm-tool is-layout pointer-events-auto", compact && "is-compact")} role="toolbar" aria-label={`จัดวาง ${titleOf(e.it)}`}>
+    <div className={cx("mlm-tool is-layout pointer-events-auto", compact && "is-compact")} role="toolbar" aria-label={`จัดวาง ${groupTitle(e.it, e.mates)}`}>
       <span className="min-w-0 flex-1 truncate" title="ลากวงกลมกลางหรือลูกศรเพื่อย้าย · ลากปุ่มบนวงแหวนเพื่อหมุน">
-        {titleOf(e.it)}
+        {groupTitle(e.it, e.mates)}
         {!compact && <span className="font-semibold opacity-70"> · ลากลูกศรเพื่อย้าย ลากวงแหวนเพื่อหมุน</span>}
       </span>
       <div className="mlm-tools">
@@ -340,7 +353,7 @@ export function LayoutBar({ e, compact, onDone }: { e: LayoutEdit; compact: bool
         {b("COPY · คัดลอกพร้อมของที่ซ้อนอยู่", "Ctrl+C", I_COPY, e.copy, "COPY")}
         {b("PASTE · วางสำเนา", "Ctrl+V", I_PASTE, e.paste, "PASTE", !e.clip)}
         {b("ทำซ้ำไว้ข้าง ๆ", "Ctrl+D", I_TWICE, e.twice)}
-        {b("เอาออกจากผัง", "Delete", I_DEL, e.remove)}
+        {b(e.mates.length ? `เอา ${titleOf(e.it)} ออกจากผัง (เฉพาะตัวนี้)` : "เอาออกจากผัง", "Delete", I_DEL, e.remove)}
       </div>
       <button type="button" className="is-main" onClick={onDone}>
         DONE
@@ -369,6 +382,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
   const [kind, setKind] = useState<"EQUIPMENT" | "MACHINES" | "CHANGES">("EQUIPMENT");
   const [cat, setCat] = useState("");
   const [q, setQ] = useState("");
+  const [more, setMore] = useState(ROWS); // rows of CHANGES
   const [name, setName] = useState<{ id: string; v: string } | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the uploaded models come with the layout (setModels)
   const machines = useMemo(() => machineList(), [e.saved]);
@@ -428,7 +442,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
     <>
       <header className="p-3 pb-2">
         <h2 className="text-[15px] font-extrabold">LAYOUT</h2>
-        <p className="text-[11px] font-semibold text-ink-soft">ลากอุปกรณ์จากรายการไปวางบนผังได้เลย (จอสัมผัส แตะค้างแล้วลาก) · แตะเครื่องเพื่อเลือก ย้าย หมุน · บันทึกแล้วทุกหน้าเปลี่ยนตาม</p>
+        <p className="text-[11px] font-semibold text-ink-soft">ลากอุปกรณ์จากรายการไปวางบนผังได้เลย (จอสัมผัส แตะค้างแล้วลาก) · แตะเครื่อง หรือของที่วางอยู่ในโรงงาน เพื่อเลือก ย้าย หมุน · บันทึกแล้วทุกหน้าเปลี่ยนตาม</p>
       </header>
       <div className="grid gap-2 px-3 pb-2">
         {e.loaded && !e.ready && (
@@ -457,8 +471,9 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
                 }}
               />
             ) : (
-              <b className="block truncate font-mono text-[13px] font-extrabold">{it.modelId}</b>
+              <b className="block truncate font-mono text-[13px] font-extrabold">{groupTitle(it, e.mates)}</b>
             )}
+            {e.mates.length > 0 && <p className="text-[10.5px] font-semibold text-ink-soft">กลุ่มเดียวกัน ย้ายและหมุนไปด้วยกัน · ตำแหน่งด้านล่างเป็นของ {it.modelId}</p>}
             <div className="mt-2 grid grid-cols-4 gap-1.5">
               <Num label="X (ม.)" value={c.x} lo={SITE.x0} hi={SITE.x1} ro={ro} onCommit={(x) => e.shift(() => ({ x }))} />
               <Num label="Z (ม.)" value={c.z} lo={SITE.z0} hi={SITE.z1} ro={ro} onCommit={(z) => e.shift(() => ({ z }))} />
@@ -472,7 +487,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
             )}
           </div>
         ) : ( // as high as the card of a selected item: the list never jumps under the pointer
-          e.canEdit && <p className={cx("mlm-empty", tablet ? "!py-2" : "grid min-h-[172px] place-items-center")}>ยังไม่ได้เลือกเครื่อง</p>
+          e.canEdit && <p className={cx("mlm-empty", tablet ? "!py-2" : "grid min-h-[172px] place-items-center")}>ยังไม่ได้เลือกเครื่องหรือของ</p>
         )}
         <div className="mlm-seg is-steps" role="tablist" aria-label="รายการ" style={{ ["--n" as string]: KINDS.indexOf(kind), ["--c" as string]: 3 }}>
           <span aria-hidden />
@@ -500,9 +515,9 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
         )}
         {kind === "CHANGES" &&
           (e.items.length === 0 ? (
-            <p className="mlm-empty">ยังไม่มีเครื่องที่ย้าย เพิ่ม หรือเอาออก</p>
+            <p className="mlm-empty">ยังไม่มีเครื่องหรือของที่ย้าย เพิ่ม หรือเอาออก</p>
           ) : (
-            e.items.map((i) => (
+            e.items.slice(0, more).map((i) => (
               <div key={i.modelId} className="mlm-m flex items-center gap-2">
                 <button type="button" className="min-w-0 flex-1 text-left" disabled={i.hidden} onClick={() => engRef.current?.focusMachine(i.modelId)}>
                   <b className="block truncate text-xs font-extrabold">{titleOf(i)}</b>
@@ -519,6 +534,11 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
               </div>
             ))
           ))}
+        {kind === "CHANGES" && e.items.length > more && (
+          <button type="button" className="btn-ghost" onClick={() => setMore(more + ROWS)}>
+            MORE ({e.items.length - more})
+          </button>
+        )}
       </div>
       {e.canEdit && (
         <footer className="flex items-center gap-2 border-t border-line/60 p-3 pr-[68px]">

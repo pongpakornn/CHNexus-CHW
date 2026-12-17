@@ -1,7 +1,7 @@
 // Equipment of the MODEL LINE toolbox (MASTER DATA > MODEL LINE > LAYOUT): simple GLBs built from boxes, metres, Y up, origin = floor centre, front = +Z.
 //   node scripts/model-line-equip.mjs   then   node scripts/model-line-lod.mjs  (far LODs)
 //   then node scripts/model-line-thumb.mjs  (pictures of the toolbox list)
-//   writes public/model-line/EQ_*.glb + src/app/(app)/model-line/equipment.json · a new tool = one more entry in TOOLS
+//   writes public/model-line/EQ_*.glb + src/app/(app)/model-line/equipment.json · a new tool = one more entry in TOOLS, or in model-line-tools.mjs when it stands in the plant already
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXIT = JSON.parse(fs.readFileSync(path.join(root, "src/app/(app)/model-line/lineExit.json"), "utf8")); // window + slide of the robot cell in F6
 const LEN = (EXIT.slide.to[2] - EXIT.slide.from[2]) / 2;
 const FACES = [[[1, 0, 0], [1, 2, 6, 5]], [[-1, 0, 0], [0, 4, 7, 3]], [[0, 1, 0], [3, 7, 6, 2]], [[0, -1, 0], [0, 1, 5, 4]], [[0, 0, 1], [4, 5, 6, 7]], [[0, 0, -1], [0, 3, 2, 1]]];
-export const C = { steel: "#59635f", rail: "#b9bdc2", wheel: "#f2f3f5", pipe: "#e9e0c4", joint: "#26282b", blue: "#1f4fa3", white: "#f5f6f8", pink: "#c9387a", yellow: "#f2b705", mesh: "#8a8f98", wall: "#e8eaee", column: "#9aa5b5", glass: "#9cc3dd", deck: "#9aa1aa", black: "#24262a", rim: "#3a3d43", binGreen: "#4f8a5c", tag: "#f1d21a", floorWhite: "#ffffff" };
+export const C = { steel: "#59635f", rail: "#b9bdc2", wheel: "#f2f3f5", pipe: "#e9e0c4", joint: "#26282b", blue: "#1f4fa3", white: "#f5f6f8", pink: "#c9387a", yellow: "#f2b705", mesh: "#8a8f98", wall: "#e8eaee", column: "#9aa5b5", glass: "#9cc3dd", deck: "#9aa1aa", black: "#24262a", rim: "#3a3d43", floorWhite: "#ffffff" };
 
 /** parts: colour -> boxes [x0, y0, z0, x1, y1, z1] or flat faces [[x, y, z], ...] (3 or 4 corners, anti-clockwise seen from outside) */
 const kit = () => {
@@ -215,30 +215,6 @@ function floorFrame() {
   for (const x of [-W / 2 + l / 2, W / 2 - l / 2]) k.at("floorWhite", x, 0, 0, l, h, D - 2 * l);
   return k.parts;
 }
-// green steel bin measured from the ones in F7: 1.2 x 1.0 m, posts at 1.1 x 0.9 · the next bin stands on the post caps, 0.95 m higher
-const BIN = 0.95;
-function steelBin() {
-  const k = kit();
-  const c = "binGreen";
-  for (const x of [-0.55, 0.55]) for (const z of [-0.45, 0.45]) {
-    k.at(c, x, 0, z, 0.1, 0.12, 0.1);
-    k.at(c, x, 0.12, z, 0.08, 0.78, 0.08);
-    k.at(c, x, 0.9, z, 0.06, BIN - 0.9, 0.06);
-  }
-  k.at(c, 0, 0.12, 0, 1.1, 0.03, 0.9);
-  for (const s of [-1, 1]) {
-    k.at(c, 0, 0.15, s * 0.455, 1.02, 0.7, 0.02);
-    k.at(c, s * 0.555, 0.15, 0, 0.02, 0.7, 0.82);
-    for (const y of [0.43, 0.81]) { // middle bar + top edge
-      k.at(c, 0, y, s * 0.47, 1.02, 0.04, 0.03);
-      k.at(c, s * 0.57, y, 0, 0.03, 0.04, 0.82);
-    }
-    for (const x of [-0.2, 0.2]) k.at(c, x, 0.15, s * 0.47, 0.04, 0.66, 0.02);
-    k.at(c, s * 0.57, 0.15, 0, 0.02, 0.66, 0.04);
-  }
-  k.at("tag", 0.33, 0.54, 0.468, 0.12, 0.16, 0.008);
-  return k.parts;
-}
 
 // file, name, th, parts, stack = height the next item lies on it
 const TOOLS = [
@@ -255,7 +231,6 @@ const TOOLS = [
   ["EQ_Pallet.glb", "PALLET", "พาเลทพลาสติกดำ 1.15 × 1.1 เมตร", pallet(), 0.155],
   ["EQ_Box.glb", "BOX", "กล่องดำ 1 ใบ 60 × 40 ซม.", boxes(1), 0.28],
   ["EQ_BoxStack.glb", "BOX STACK", "กล่องดำซ้อน 5 ใบ", boxes(5), 1.4],
-  ["EQ_SteelBin.glb", "STEEL BIN", "ถังเหล็กเขียว 1.2 × 1.0 เมตร วางซ้อนกันได้", steelBin(), BIN],
   ["EQ_WhiteFrame.glb", "WHITE FRAME", "กรอบขาวบนพื้น 1.36 × 1.30 เมตร", floorFrame()],
 ];
 
@@ -296,7 +271,7 @@ function glb(parts) {
     const min = [0, 1, 2].map((a) => Math.min(...P.filter((_, i) => i % 3 === a))), max = [0, 1, 2].map((a) => Math.max(...P.filter((_, i) => i % 3 === a)));
     for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], min[a]); hi[a] = Math.max(hi[a], max[a]); }
     tris += I.length / 3;
-    json.materials.push({ name: c, pbrMetallicRoughness: { baseColorFactor: [...lin(C[c]), c === "glass" ? 0.35 : 1], metallicFactor: 0.1, roughnessFactor: 0.7 }, ...(c === "glass" ? { alphaMode: "BLEND" } : {}) });
+    json.materials.push({ name: c, pbrMetallicRoughness: { baseColorFactor: [...lin(C[c] ?? c), c === "glass" ? 0.35 : 1], metallicFactor: 0.1, roughnessFactor: 0.7 }, ...(c === "glass" ? { alphaMode: "BLEND" } : {}) });
     json.meshes.push({ primitives: [{ attributes: { POSITION: add(Float32Array.from(P), "VEC3", 34962, { min, max }), NORMAL: add(Float32Array.from(N), "VEC3", 34962) }, indices: add(Uint32Array.from(I), "SCALAR", 34963), material: json.materials.length - 1 }] });
     json.scenes[0].nodes.push(json.nodes.push({ name: `EQ_${c}`, mesh: json.meshes.length - 1 }) - 1);
   }
@@ -308,7 +283,9 @@ function glb(parts) {
   bh.writeUInt32LE(off, 0); bh.write("BIN\0", 4);
   return { bin: Buffer.concat([head, pad, bh, ...bins]), b: [...lo, ...hi].map((v) => Math.round(v * 1000) / 1000), tris };
 }
-function main() {
+async function main() {
+  const { plantTools } = await import("./model-line-tools.mjs"); // here and not on top: the zone modules import this file
+  TOOLS.splice(-1, 0, ...plantTools());
   const out = TOOLS.map(([file, name, th, parts, stack]) => {
     const g = glb(parts);
     fs.writeFileSync(path.join(root, "public/model-line", file), g.bin);

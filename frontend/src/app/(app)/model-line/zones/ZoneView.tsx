@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Loading, SearchBox } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
-import { BAYS } from "../catalog";
+import { AreaChips } from "../AreaChips";
 import { CAT_COLOR, createEngine, type Engine, type Part } from "../engine";
 import { I_PLAY, I_RESET, Icon, PARTS, PHONE, TABLET, useMedia } from "../hud";
 import { layoutMachines } from "../plantLayout";
@@ -35,7 +35,7 @@ export function ZoneView() {
   const [tryN, setTryN] = useState(0);
   const [noGl, setNoGl] = useState(false);
   const [bay, setBay] = useState<string | null>(null);
-  const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: true });
+  const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: true, canopy: true });
   const [pick, setPick] = useState<Pick | null>(null);
   const [asked, setAsked] = useState(startZone);
   const [missing, setMissing] = useState<string | null>(null);
@@ -85,6 +85,13 @@ export function ZoneView() {
     engRef.current?.focusBay(null);
   };
 
+  const goBay = (id: string | null) => {
+    const z = zones.find((x) => zoneKey(x) === id);
+    if (z) return choose(z);
+    setPick(null);
+    engRef.current?.focusBay(id);
+  };
+
   /* ---------- engine ---------- */
   const latest = useRef({ zones, zone, choose });
   useEffect(() => {
@@ -99,10 +106,14 @@ export function ZoneView() {
       return () => clearTimeout(t);
     }
     engRef.current = eng;
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) eng.setPlaying(true, []); // at work like MODEL LINE
     const off = [
       eng.on("bay", (id) => {
         setBay(id);
-        if (id && !id.startsWith("db:")) setPick(null); // a factory was taken instead
+        const l = latest.current;
+        const z = l.zones.find((x) => zoneKey(x) === id);
+        if (z && z.zoneId !== l.zone?.zoneId) l.choose(z); // floor of a zone pressed
+        else if (id && !id.startsWith("db:")) setPick(null); // a factory was taken instead
       }),
       eng.on("zone", (id, sub) => {
         const z = latest.current.zones.find((x) => zoneKey(x) === id);
@@ -426,22 +437,7 @@ export function ZoneView() {
             </button>
           ))}
         </div>
-        <div className="mln-scroll pointer-events-auto flex gap-1.5 overflow-x-auto pb-1" role="toolbar" aria-label="เลือกอาคาร">
-          {[{ id: null as string | null, name: "ALL" }, ...BAYS].map((b) => (
-            <button
-              key={b.name}
-              type="button"
-              aria-pressed={bay === b.id && !pick}
-              onClick={() => {
-                setPick(null);
-                engRef.current?.focusBay(b.id);
-              }}
-              className={cx(chip, bay === b.id && !pick ? "border-accent bg-accent text-white" : "border-line bg-white/[0.92] hover:bg-surface-2")}
-            >
-              {b.name}
-            </button>
-          ))}
-        </div>
+        <AreaChips engine={engRef} tryN={tryN} zones={zones} bay={bay} go={goBay} />
       </div>
 
       <aside className={cx("mlm-panel", phone ? "is-sheet" : tablet ? "w-[320px]" : "w-[380px]", (!phone || sheetOn) && "is-open")} aria-label="ZONE VIEW" inert={phone && !sheetOn}>

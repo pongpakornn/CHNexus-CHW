@@ -1,11 +1,14 @@
-// COIL LINES (pure, test: coilLine.test.ts): which feeder feeds which press, and where the coil, the strip and the part are at time t.
+// COIL LINES (pure, test: robotLine.test.ts): which feeder feeds which press, and where the coil, the strip and the part are at time t.
 //   The feeder says where its strip ends and which way it runs (measured from the model: playData.json "feed"); the press right there is its press.
+//   Presses of coilOut.json throw small parts (and scrap) over a chute into a tote that stands in the plant instead.
 //   One cycle: the strip steps forward while the die is open, the press strokes (robotLine.ts STROKE), the part leaves on the far side and falls into a steel bin.
-import { place, RIM, slot, STROKE, type Line, type Mach, type Pile, type PlayData } from "./robotLine";
+import { along, HIT, place, RIM, slot, track, type Line, type Mach, type Pile, type PlayData, type Track } from "./robotLine";
 import type { Part } from "./robotRig";
 
 /** coil: middle + axle along z (model space), radius, half width · none = strip guide · path: top of the strip from the coil on, w = its width */
 export type Feed = { coil: { x: number; y: number; z: number; r: number; hw: number } | null; path: number[][]; w: number };
+/** coilOut.json: chutes of a press (world metres, way: top -> bottom of the upper face) and the tote or scrap box at their end (rim, floor: heights in it, hx, hz: half its inside), props = the movable prop each stands on */
+export type CoilOut = { press: string; ways: { scrap?: boolean; way: number[][]; bin: { x: number; z: number; rot: number; rim: number; floor: number; hx: number; hz: number }; props?: { way?: string; bin?: string } }[] };
 /** everything in world metres · path = flat [x, y, z], len = way along it at every point, its last point is the middle of the die */
 export type CoilPlan = {
   feeders: number[];
@@ -15,12 +18,15 @@ export type CoilPlan = {
   coil: { x: number; y: number; z: number; r: number; hw: number; fx: number; fz: number }; // f = direction the top of the coil runs
   under: number; // top of the press bed: the lower die fills the gap to the strip
   out: number[]; // [x, y, z] the part leaves the press here
+  chutes: Track[]; // die -> end of the chute, way k ends over line.piles[k] (empty: the part goes over `out` into the steel bin)
 };
 
 const PERIOD = 3;
 const FEED = [0.03, 0.7]; // the strip steps in this part of the cycle, the slide is up
-const HIT = STROKE[0] + 0.4 * (STROKE[1] - STROKE[0]);
 const DROP = 0.8; // phase after the hit: the part is over the bin
+const REST = 1 - HIT + FEED[0]; // phase after the hit it lies under the open die, until the strip pushes the next one in
+const SLIDE = DROP - 0.09; // phase after the hit it leaves the chute, then it falls
+const BIT = 0.045, DEEP = 0.036, CELL = 0.098; // small part: half length, height, room it takes in the tote
 const frac = (v: number) => v - Math.floor(v);
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (v: number) => v * v * (3 - 2 * v);
@@ -79,8 +85,10 @@ export function buildCoils(M: readonly Mach[], data: PlayData, lines: Line[]): L
       way.push(...next);
     });
     const end = way.at(-1)!;
-    const back = way.findLast((p) => flat(p, end) > 0.2)!;
-    const d = flat(back, end), dx = (end[0] - back[0]) / d, dz = (end[2] - back[2]) / d;
+    const back = way.findLast((p) => flat(p, end) > 0.2) ?? way[0]; // a very short one: its whole length
+    const d = flat(back, end);
+    if (d < 0.02) return [];
+    const dx = (end[0] - back[0]) / d, dz = (end[2] - back[2]) / d;
     // the press the strip runs into
     const ahead = (p: number[]) => (p[0] - end[0]) * dx + (p[2] - end[2]) * dz;
     const p = M.map((c, k) => ({ c, k, die: data.press[c.file] && toWorld(c, [data.press[c.file].x, data.press[c.file].y, data.press[c.file].z]) }))
@@ -99,22 +107,73 @@ export function buildCoils(M: readonly Mach[], data: PlayData, lines: Line[]): L
     const b = p.c.b;
     const side = Math.max(...[b[0], b[3]].flatMap((u) => [b[2], b[5]].map((v) => toWorld(p.c, [u, 0, v])).map((q) => (q[0] - x) * dx + (q[2] - z) * dz)));
     const mid = (p.c.x - x) * dx + (p.c.z - z) * dz;
-    const bin = place(M, p.k, null, "bin", r, deep, Math.atan2(dx, dz), 1, taken, side - mid + 0.6);
-    taken.push(bin);
+    const chutes = chutesOf(data, p.c.id, p.k, [x, y, z]);
+    if (chutes) taken.push(...chutes.piles);
+    const bin = chutes ? chutes.piles[0] : place(M, p.k, null, "bin", r, deep, Math.atan2(dx, dz), 1, taken, side - mid + 0.6);
+    if (!chutes) taken.push(bin);
     bin.at = frac(HIT + DROP);
-    const c = toWorld(m, [f.coil.x, f.coil.y, f.coil.z]), t0 = way.find((q) => flat(q, way[0]) > 0.05)!, n = flat(t0, way[0]);
+    const c = toWorld(m, [f.coil.x, f.coil.y, f.coil.z]), t0 = way.find((q) => flat(q, way[0]) > 0.01)!, n = flat(t0, way[0]);
     return [{
-      key: m.id, period: PERIOD, robots: [], piles: [bin], exit: null,
+      key: m.id, period: PERIOD, robots: [], piles: chutes?.piles ?? [bin], exit: null,
       presses: [{ i: p.k, x, z, y, open: Math.max(0, y + 0.1 - up), hit: y + 0.012 - up, r0: r, d0: deep, r1: r, d1: deep, tin: -1, tout: -1, front: [x, z] }],
       coil: {
-        feeders, path: way.flat(), len, w, from: len[len.length - 2], pitch: 2 * r + 0.04, under: p.die[1], out: [x + dx * (side + r), y + 0.02, z + dz * (side + r)],
+        chutes: chutes?.ways ?? [], feeders, path: way.flat(), len, w, from: len[len.length - 2], pitch: 2 * r + 0.04, under: p.die[1], out: [x + dx * (side + r), y + 0.02, z + dz * (side + r)],
         coil: { x: c[0], y: c[1], z: c[2], r: f.coil.r * m.sy, hw: f.coil.hw * m.sz, fx: (t0[0] - way[0][0]) / n, fz: (t0[2] - way[0][2]) / n },
       },
     }];
   });
 }
 
+/** chutes of this press with their totes · null = it has none or it was moved away from them */
+function chutesOf(data: PlayData, id: string, mach: number, die: number[]) {
+  const e = data.coilOuts?.find((q) => q.press === id);
+  if (!e || e.ways.some((w) => Math.hypot(w.way[0][0] - die[0], w.way[0][2] - die[2]) > 1.6)) return null;
+  const piles = e.ways.map(({ scrap, bin: { x, z, rot, rim, floor, hx, hz } }): Pile => {
+    const nx = Math.max(1, Math.floor((hx * 2 - 0.02) / CELL)), nz = Math.max(1, Math.floor((hz * 2 - 0.02) / CELL)), pitch = DEEP * 0.6;
+    const high = clamp(Math.floor((rim - floor - DEEP) / pitch), 1, scrap ? 1 : 4);
+    return { kind: "bin", own: true, late: true, small: scrap ? "scrap" : "part", x, z, rot, y: floor, size: Math.max(hx, hz) * 2, hx, hz, r: BIT, d: DEEP, nx, nz, cap: nx * nz * high, pitch, at: frac(HIT + DROP), mach };
+  });
+  return { piles, ways: e.ways.map((w): Track => track([die, ...w.way])) };
+}
+
 const off = new Float32Array(3);
+const mix = (n: number, k: number) => frac(Math.sin(n * 12.9898 + k * 78.233) * 43758.5453) - 0.5;
+/** place of small part n in its tote, thrown in · o = [x, y, z of its underside from the middle of the floor, turned round y, z, x] */
+export function bitIn(p: Pile, n: number, o: Float32Array) {
+  const k = ((n % p.cap) + p.cap) % p.cap, all = p.nx * p.nz, i = (k * 7) % all; // not one beside the other
+  const u = ((i % p.nx) - (p.nx - 1) / 2) * ((p.hx! * 2 - 0.02) / p.nx) + 0.014 * mix(k, 1), v = (Math.floor(i / p.nx) - (p.nz - 1) / 2) * ((p.hz! * 2 - 0.02) / p.nz) + 0.014 * mix(k, 2);
+  const co = Math.cos(p.rot), si = Math.sin(p.rot);
+  o[0] = co * u + si * v;
+  o[1] = Math.floor(k / all) * p.pitch + 0.004;
+  o[2] = co * v - si * u;
+  o[3] = p.rot + mix(k, 3) * 5;
+  o[4] = mix(k, 4) * 0.35;
+  o[5] = mix(k, 5) * 0.35;
+}
+const lies = new Float32Array(6);
+/** small part on chute k, from the hit on until it lies in the tote · o = [x, y, z of its underside, turned round y, z, x] · false = it lies there */
+export function bitAt(line: Line, k: number, t: number, o: Float32Array): boolean {
+  const way = line.coil!.chutes[k], bin = line.piles[k], v = t - bin.at, n = Math.floor(v); // same sum as pileAt: never in both
+  const u = v - n - (1 - DROP);
+  if (u < 0) return false;
+  const L = way.len[way.len.length - 1], s = clamp((u - REST) / (SLIDE - REST), 0, 1);
+  along(way, L * s ** 1.6, o);
+  o[4] = Math.asin(clamp(o[4], -1, 1));
+  o[3] = Math.atan2(-o[5], o[3]);
+  o[5] = 0;
+  if (u <= SLIDE) return true;
+  // off the end with the speed it has, then down into the tote, tumbling
+  const T = DROP - SLIDE, f = Math.min(1, (u - SLIDE) / T), g = f * (1 - f) * (1 - f) * ((1.6 * L * T) / (SLIDE - REST)), D = way.dir, e = D.length - 3, c = smooth(f);
+  bitIn(bin, n + 1, lies);
+  o[0] += g * D[e] + (bin.x + lies[0] - o[0]) * c;
+  o[1] += g * D[e + 1] + (bin.y + lies[1] - o[1]) * f * f;
+  o[2] += g * D[e + 2] + (bin.z + lies[2] - o[2]) * c;
+  const a = lies[3] - o[3];
+  o[3] += (a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI) * c;
+  o[4] += (lies[4] - o[4]) * c;
+  o[5] = lies[5] * c;
+  return true;
+}
 /** strip that has run since t = 0, in pitches */
 export const fedAt = (t: number) => Math.floor(t) + smooth(clamp((frac(t) - FEED[0]) / (FEED[1] - FEED[0]), 0, 1));
 /** the part from the hit on until it is over the bin · o = [x, y, z] of its underside · false = it is in the bin */
@@ -122,8 +181,7 @@ export function partAt(line: Line, t: number, o: Float32Array): boolean {
   const c = line.coil!, p = line.presses[0], bin = line.piles[0];
   const u = frac(t - HIT);
   if (u >= DROP) return false;
-  const rest = 1 - HIT + FEED[0]; // it lies under the open die until the strip pushes the next one in
-  const a = smooth(clamp((u - rest) / 0.38, 0, 1)), b = clamp((u - rest - 0.36) / (DROP - rest - 0.36), 0, 1);
+  const a = smooth(clamp((u - REST) / 0.38, 0, 1)), b = clamp((u - REST - 0.36) / (DROP - REST - 0.36), 0, 1);
   if (b <= 0) {
     o[0] = p.x + (c.out[0] - p.x) * a;
     o[1] = p.y + (c.out[1] - p.y) * a;
