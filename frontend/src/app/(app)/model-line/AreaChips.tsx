@@ -21,7 +21,7 @@ export function AreaChips({ engine, tryN, zones, bay, go, className }: { engine:
   const list: { id: string; name: string; color?: string }[] = byZone ? placed.map((z) => ({ id: zoneKey(z), name: z.code, color: zoneColor(z) })) : BAYS;
   const other = bay && !list.some((a) => a.id === bay) ? (zoneRefById(zones, bay)?.name ?? bayOf(bay)?.name ?? bay) : null; // taken from the plant or the search
   return (
-    <div className={cx("mln-scroll pointer-events-auto flex gap-1.5 overflow-x-auto pb-1", className)} role="toolbar" aria-label="เลือกพื้นที่">
+    <div className={cx("pointer-events-auto flex gap-1.5", className)} role="toolbar" aria-label="เลือกพื้นที่">
       {placed.length > 0 && (
         <div className="flex h-8 shrink-0 rounded-full border border-line bg-white/[0.92] p-0.5" role="radiogroup" aria-label="แสดงตาม">
           {[true, false].map((v) => (
@@ -31,21 +31,24 @@ export function AreaChips({ engine, tryN, zones, bay, go, className }: { engine:
           ))}
         </div>
       )}
-      {other && (
-        <button type="button" onClick={() => go(null)} title="กลับมาแสดงทั้งหมด" aria-label={`${other} · แสดงทั้งหมด`} className={cx(chip, look(true), "flex items-center gap-1.5")}>
-          {other}
-          <Icon d={I_X} className="size-3.5" />
+      {/* only the areas scroll: the switch stays in sight */}
+      <div className="mln-scroll flex min-w-0 gap-1.5 overflow-x-auto pb-1">
+        {other && (
+          <button type="button" onClick={() => go(null)} title="กลับมาแสดงทั้งหมด" aria-label={`${other} · แสดงทั้งหมด`} className={cx(chip, look(true), "flex items-center gap-1.5")}>
+            {other}
+            <Icon d={I_X} className="size-3.5" />
+          </button>
+        )}
+        <button type="button" onClick={() => go(null)} aria-pressed={bay === null} className={cx(chip, look(bay === null))}>
+          ALL
         </button>
-      )}
-      <button type="button" onClick={() => go(null)} aria-pressed={bay === null} className={cx(chip, look(bay === null))}>
-        ALL
-      </button>
-      {list.map((a) => (
-        <button key={a.id} type="button" onClick={() => go(a.id)} aria-pressed={bay === a.id} className={cx(chip, look(bay === a.id), "flex items-center gap-1.5")}>
-          {a.color && <i className="size-2.5 rounded-full ring-1 ring-white" style={{ background: a.color }} />}
-          {a.name}
-        </button>
-      ))}
+        {list.map((a) => (
+          <button key={a.id} type="button" onClick={() => go(a.id)} aria-pressed={bay === a.id} className={cx(chip, look(bay === a.id), "flex items-center gap-1.5")}>
+            {a.color && <i className="size-2.5 rounded-full ring-1 ring-white" style={{ background: a.color }} />}
+            {a.name}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

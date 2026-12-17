@@ -444,9 +444,9 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
       </div>
 
       {/* TOP-LEFT: title + search + bay chips */}
-      <div className={cx("pointer-events-none absolute z-20 flex flex-col gap-2", phone ? "inset-x-2 top-2" : live ? (tablet ? "left-3 top-3 right-[324px]" : "left-3 top-3 right-[364px]") : "left-3 top-3 right-[300px]")}>
+      <div className={cx("pointer-events-none absolute z-20 flex flex-col gap-2", phone ? "inset-x-2 top-2" : tablet ? "left-3 top-[60px] right-[324px]" : live ? "left-3 top-3 right-[364px]" : "left-3 top-3 right-[300px]")}>
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-          {!phone && (
+          {!phone && (live || !tablet) && (
             <h1 className={cx(hud, "flex h-10 items-center gap-2 px-3 text-sm font-extrabold uppercase tracking-wide text-ink")}>
               {live ? "OEE • MODEL LINE" : "MODEL LINE INTERACTIVE"}
               {live ? (
