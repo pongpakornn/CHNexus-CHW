@@ -2705,5 +2705,58 @@
   "tables": [
    "Master.CompanyShifts"
   ]
+ },
+ {
+  "no": 182,
+  "file": "182_Swap_PM110_03_08.sql",
+  "rollback": "182_Swap_PM110_03_08_rollback.sql",
+  "date": "2026-12-17",
+  "kind": "DATA",
+  "sys": "MASTER",
+  "title": "MODEL LINE: สลับชื่อเครื่อง PM-110-03 กับ PM-110-08 ใน ZONE",
+  "what": "นนท์ขอให้ชื่อเครื่องในโมเดลตรงกับป้ายจริง · สลับเฉพาะชื่อ (ModelID / MachineCode) ในเครื่องของ ZONE, จุด FLOW และ LAYOUT ตำแหน่งอยู่ที่เดิม · ไม่แตะ Master.Machines, OEE, EDP, KANBAN · สำรองแถวเดิมไว้ที่ Master.Bak_*_182",
+  "how": "ใช้ซ้ำ: เปลี่ยน @A, @B (สองเครื่องที่สลับ) และ @Zone กับเลขท้ายตาราง Bak_ · @Commit = 0 = dry-run, 1 = แก้จริง · รันคู่กับหน้าเว็บที่สลับ catalog.ts แล้วเท่านั้น · รันซ้ำแล้วหยุดเอง ไม่สลับกลับ · มี rollback · สถานะ: รันแล้วบน Main และ Local วันที่ 2026-12-17",
+  "tables": [
+   "Master.ZoneMachines",
+   "Master.ZoneFlowPoints",
+   "Master.ModelItems",
+   "Master.ZoneModels"
+  ]
+ },
+ {
+  "no": 183,
+  "file": "183_Copy_Zones_Main_To_Local.sql",
+  "rollback": "183_Copy_Zones_Main_To_Local_rollback.sql",
+  "date": "2026-12-17",
+  "kind": "DATA",
+  "sys": "MASTER",
+  "title": "MODEL LINE: คัดลอก ZONE จากฐานหลักลงฐานเทส",
+  "what": "คัดลอก ZONE PRESS 1 และ PRESS 2 (ข้อมูลวันที่ 2026-12-17) จากฐานหลักลงฐานเทส Local เพื่อให้ตัวทดสอบเหมือนระบบจริง · ห้ามรันบนฐานหลัก สคริปต์หยุดเองถ้าไม่ใช่เครื่องเทส",
+  "how": "เฉพาะ Local (SQLEXPRESS) · เก็บพิกัดก่อนขยายทางหลัก ต้องรันก่อน 184 · @Commit = 0 = dry-run, 1 = คัดลอกจริง · มี rollback · สถานะ: รันแล้วบน Local 2026-12-17",
+  "tables": [
+   "Master.ProductionZones",
+   "Master.ZoneModels",
+   "Master.ZoneAreas",
+   "Master.ZoneMachines"
+  ]
+ },
+ {
+  "no": 184,
+  "file": "184_Widen_Main_Aisle.sql",
+  "rollback": "184_Widen_Main_Aisle_rollback.sql",
+  "date": "2026-12-17",
+  "kind": "DATA",
+  "sys": "MASTER",
+  "title": "MODEL LINE: เลื่อนพิกัดตามทางหลักที่กว้างขึ้น 4.5 เมตร",
+  "what": "นนท์ขอขยายทางหลักในโมเดลให้ตรงหน้างาน · พื้นที่ ZONE, จุด, FLOW, ของใน LAYOUT และหมุดระบบที่อยู่เหนือ z = -13.35 เลื่อน +4.5 เมตร พื้นที่ที่คร่อมเส้นจะยาวขึ้น · สำรองแถวเดิมไว้ที่ Master.Bak_*_184",
+  "how": "รันได้ครั้งเดียว (จำไว้ใน extended property Script184) และต้องขึ้นพร้อมหน้าเว็บที่ขยายโมเดลแล้ว · ใช้ซ้ำ: เปลี่ยน @Cut, @By และเลข 184 ของตาราง Bak_ · @Commit = 0 = dry-run ดูรายการ NEAR CUT ก่อน, 1 = แก้จริง · มี rollback · สถานะ: รันแล้วบน Main และ Local วันที่ 2026-12-17",
+  "tables": [
+   "Master.ZoneAreas",
+   "Master.ZonePoints",
+   "Master.ZoneFlowPoints",
+   "Master.ModelItems",
+   "Master.SystemPins",
+   "Master.ZoneModels"
+  ]
  }
 ]
