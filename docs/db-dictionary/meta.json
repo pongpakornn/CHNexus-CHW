@@ -3183,7 +3183,7 @@
 {
 "s": "EDP",
 "n": "ShiftOperators",
-"rows": 54,
+"rows": 55,
 "created": "2026-11-17",
 "cols": [
 {
@@ -9861,6 +9861,107 @@
 },
 {
 "s": "Master",
+"n": "CompanyShifts",
+"rows": 2,
+"created": "2026-12-17",
+"cols": [
+{
+"i": 1,
+"n": "ShiftCode",
+"t": "nvarchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ShiftName",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "StartTime",
+"t": "time",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "EndTime",
+"t": "time",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 7,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [
+{
+"n": "CK_CompanyShifts_Code",
+"d": "([ShiftCode]=N'NIGHT' OR [ShiftCode]=N'DAY')"
+},
+{
+"n": "CK_CompanyShifts_Time",
+"d": "([StartTime]<>[EndTime])"
+}
+],
+"trg": []
+},
+{
+"s": "Master",
 "n": "Customers",
 "rows": 210,
 "created": "2026-11-07",
@@ -10591,7 +10692,7 @@
 {
 "s": "Master",
 "n": "ProductionZones",
-"rows": 0,
+"rows": 2,
 "created": "2026-11-24",
 "cols": [
 {
@@ -11143,7 +11244,7 @@
 {
 "s": "Master",
 "n": "ZoneAreas",
-"rows": 0,
+"rows": 3,
 "created": "2026-12-16",
 "cols": [
 {
@@ -11587,7 +11688,7 @@
 {
 "s": "Master",
 "n": "ZoneMachines",
-"rows": 0,
+"rows": 175,
 "created": "2026-12-16",
 "cols": [
 {
@@ -11728,7 +11829,7 @@
 {
 "s": "Master",
 "n": "ZoneModels",
-"rows": 0,
+"rows": 2,
 "created": "2026-12-16",
 "cols": [
 {
@@ -12980,7 +13081,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 2460,
+"rows": 2780,
 "created": "2026-10-24",
 "cols": [
 {
@@ -13406,7 +13507,7 @@
 {
 "s": "Nexus",
 "n": "CoilMoves",
-"rows": 6902,
+"rows": 6910,
 "created": "2026-10-08",
 "cols": [
 {
@@ -15630,7 +15731,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 1022,
+"rows": 1032,
 "created": "2026-11-05",
 "cols": [
 {
@@ -15815,7 +15916,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 6710,
+"rows": 6720,
 "created": "2026-11-14",
 "cols": [
 {
@@ -15968,7 +16069,7 @@
 {
 "s": "Nexus",
 "n": "PRDetails",
-"rows": 876,
+"rows": 885,
 "created": "2026-10-01",
 "cols": [
 {
@@ -16053,7 +16154,7 @@
 {
 "s": "Nexus",
 "n": "PRHeaders",
-"rows": 876,
+"rows": 885,
 "created": "2026-10-01",
 "cols": [
 {
@@ -18202,7 +18303,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 18909,
+"rows": 19226,
 "created": "2026-10-01",
 "cols": [
 {
@@ -18670,7 +18771,7 @@
 {
 "s": "Nexus",
 "n": "StockTransfers",
-"rows": 583,
+"rows": 590,
 "created": "2026-10-01",
 "cols": [
 {
@@ -19717,7 +19818,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 71584,
+"rows": 72111,
 "created": "2026-10-01",
 "cols": [
 {

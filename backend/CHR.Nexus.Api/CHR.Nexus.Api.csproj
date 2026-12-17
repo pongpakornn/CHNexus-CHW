@@ -10,6 +10,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CHR.Nexus.Api.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- โลโก้ CHR สำหรับเอกสาร Excel (MIN REPORT : FM-EN-04-22) -->
     <EmbeddedResource Include="Assets\ch-logo.png" LogicalName="CHR.Logo.png" />
   </ItemGroup>

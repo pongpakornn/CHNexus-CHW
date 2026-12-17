@@ -304,6 +304,9 @@ namespace Nexus.Helpers
         private static bool? _mifcCustomer;
         public static bool HasMifcCustomer => _mifcCustomer ?? (_mifcCustomer = ColumnIn("Mifc.Charts", "Customer")) ?? false;
         public static bool HasCompanyBreaks => _breaks || (_breaks = TableExists("Master.CompanyBreaks") == true);
+        // script 181: Master.CompanyShifts (DAY / NIGHT hours of the OEE dashboard)
+        private static bool _shifts;
+        public static bool HasCompanyShifts => _shifts || (_shifts = TableExists("Master.CompanyShifts") == true);
         // script 74: Master Data › Model Line, zones + workstations (Master.ProductionZones / Workstations / LineSideStores)
         public static bool HasZones => _zones || (_zones = TableExists("Master.ProductionZones") == true && TableExists("Master.Workstations") == true && TableExists("Master.LineSideStores") == true);
         // script 171: Model Line master (areas / machines / points of use / flows of a zone on the plant model)

@@ -87,3 +87,9 @@ Re-check items left undone: designer D6 (framer panels vs splash on cold load); 
 - Sidebar: USER MANAGEMENT (USER ACCOUNTS, ACCESS CONTROL `/admin/access`) + SYSTEM CONFIGURATION `/admin/setup/[slug]` grouped by system, Level 1 only. `SetupModal.tsx` unused, kept until owner approves delete.
 - Users/parts uploads stay in memory (no password file on disk); startup sweep clears upload folder files > 1 h.
 - Checks: backend 93 tests, frontend 81 tests, tsc/eslint clean, next build OK. Not run against a DB or in a browser.
+
+## 2026-12-17 · OEE dashboard per shift + shift hours in COMPANY WORKDAYS (branch feature/oee-shift)
+- Script 181 (Master.CompanyShifts) run on Main and Local. API: dashboard / export / drill take `shift` (now | all | day | night), `GET/PUT /api/maxmin/workdays/shifts`.
+- Dashboard opens on NOW; running shift uses the LIVE rules (open state, P over reported hours). OeeSyncService / OeeLiveFeed / live pages not changed.
+- Checks: backend 649 tests, vitest, tsc, eslint, next build; compared per machine with LIVE NOW on real data (no feed locally: the :7008 feed path is only exercised on .56).
+- Open: the total P pools all machines, so pieces of a machine without a RUN row (Pipe Rb 053y) push it over 100 %.

@@ -88,8 +88,8 @@ public static class OeeMath
 
     public static (DateTime Date, int Shift) ShiftOf(DateTime t) => t.Hour >= 20 ? (t.Date, 2) : t.Hour >= 8 ? (t.Date, 1) : (t.Date.AddDays(-1), 2);
 
-    /// <summary>production day: 08:00 .. 08:00 next day (night shift belongs to the day it started)</summary>
-    public static DateTime ProdDay(DateTime t) => t.AddHours(-8).Date;
+    /// <summary>production day: 08:00 .. 08:00 next day (night shift belongs to the day it started) · dayStart = other start hour (OeeShiftSet)</summary>
+    public static DateTime ProdDay(DateTime t, int dayStart = 8) => t.AddHours(-dayStart).Date;
 
     /// <summary>VB colour int (BGR) -> #RRGGBB</summary>
     public static string BgrHex(int bgr) => $"#{bgr & 0xFF:X2}{(bgr >> 8) & 0xFF:X2}{(bgr >> 16) & 0xFF:X2}";
@@ -134,7 +134,7 @@ public sealed partial class OeeAnalyticsService
 
     // every open OEE screen reloads on the "oee" signal: one build per key per TTL, single flight per kind (same pattern as MfgDashboardService)
     // shortcut: per-process dictionary (one API instance under pm2), upgrade to IMemoryCache if the API is scaled out
-    private static readonly ConcurrentDictionary<string, (DateTime At, object V)> Cache = new();
+    internal static readonly ConcurrentDictionary<string, (DateTime At, object V)> Cache = new();
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new();
 
     private static T Cached<T>(string kind, string key, double ttlSec, Func<T> build) where T : class
@@ -159,10 +159,10 @@ public sealed partial class OeeAnalyticsService
 
     // ---------- reference data (60 s) ----------
     public sealed record Mach(string Key, int Ip, int Id, string Name, int Group);
-    private sealed record JobInfo(string Order, string PartNo, string PartName, double? Ct, int? Target, int? Actual, int? Ng, DateTime? Start, DateTime? End);
-    private sealed record Cur(JobInfo Job, string Op, DateTime At);
+    internal sealed record JobInfo(string Order, string PartNo, string PartName, double? Ct, int? Target, int? Actual, int? Ng, DateTime? Start, DateTime? End);
+    internal sealed record Cur(JobInfo Job, string Op, DateTime At);
 
-    private sealed class Dim
+    internal sealed class Dim
     {
         public List<Mach> Machines;
         public Dictionary<string, Mach> ByKey;
@@ -272,15 +272,16 @@ public sealed partial class OeeAnalyticsService
         (string.IsNullOrEmpty(job) ? null : d.JobCt.TryGetValue(JobKey(job, machine), out var own) ? own : d.Jobs.GetValueOrDefault(job)?.Ct) ?? (d.LastCt.TryGetValue(machine, out var ct) ? ct : null);
 
     // ---------- window data ----------
-    private sealed class St { public int Ip { get; set; } public int Id { get; set; } public DateTime S { get; set; } public DateTime E { get; set; } public int Code { get; set; } public string Job { get; set; } public string U { get; set; } }
-    private sealed class NgRow { public int Ip { get; set; } public int Id { get; set; } public DateTime T { get; set; } public string Job { get; set; } public string Code { get; set; } public int Qty { get; set; } public string M => MKey(Ip, Id); }
-    private sealed record FKey(string M, DateTime Day, string Job);
+    internal sealed class St { public int Ip { get; set; } public int Id { get; set; } public DateTime S { get; set; } public DateTime E { get; set; } public int Code { get; set; } public string Job { get; set; } public string U { get; set; } }
+    internal sealed class NgRow { public int Ip { get; set; } public int Id { get; set; } public DateTime T { get; set; } public string Job { get; set; } public string Code { get; set; } public int Qty { get; set; } public string M => MKey(Ip, Id); }
+    internal sealed record FKey(string M, DateTime Day, string Job);
 
-    private sealed class Acc
+    internal sealed class Acc
     {
         public readonly Dictionary<int, long> Sec = new();
         public long Pcs, Ng, PcsNoCt;
         public double Ideal;
+        public long Late;   // RUN seconds whose pieces FiSMaC has not reported yet (pieces land at hour end) -> left out of P, see BuildFacts
         public long Run => Sec.GetValueOrDefault(0);
         public long Total => Sec.Values.Sum();
         public long Planned => Total - Sec.Where(k => OeeMath.IsExcluded(k.Key)).Sum(k => k.Value);
@@ -294,15 +295,19 @@ public sealed partial class OeeAnalyticsService
             foreach (var x in xs)
             {
                 foreach (var (k, v) in x.Sec) a.Sec[k] = a.Sec.GetValueOrDefault(k) + v;
-                a.Pcs += x.Pcs; a.Ng += x.Ng; a.PcsNoCt += x.PcsNoCt; a.Ideal += x.Ideal;
+                a.Pcs += x.Pcs; a.Ng += x.Ng; a.PcsNoCt += x.PcsNoCt; a.Ideal += x.Ideal; a.Late += x.Late;
             }
             return a;
         }
     }
 
-    private sealed class Win
+    internal sealed class Win
     {
         public DateTime From, To;
+        public DateTime Now = DateTime.Now;   // when it was loaded
+        public Dictionary<string, List<int>> HourPlans;   // job + machine -> hour plans of the whole window (slices use the same ones)
+        public int DayStart = 8;   // hour the production day starts (OeeShiftSet.DayStart)
+        public readonly ConcurrentDictionary<(OeeShiftSet, string), Win> Slices = new();   // Slice() results, live as long as this window
         public Dictionary<string, List<St>> States = new();
         public Dictionary<(string M, DateTime Start), (int Plan, int Act, string Job)> Slots = new();
         public List<NgRow> Ng;
@@ -314,13 +319,13 @@ public sealed partial class OeeAnalyticsService
     private static readonly string HrValues = string.Join(",", Enumerable.Range(1, 13).Select(k => $"({k},T{k},TP{k})"));
     private static readonly string SciValues = string.Join(",", Enumerable.Range(1, 24).Select(n => $"({n},ACT_{n},ACTT_{n},PLAN_{n})"));
 
-    private Win LoadWin(Dim dim, DateTime from, DateTime to) => Cached("win", $"{from:yyyyMMddHH}|{to:yyyyMMddHH}", to <= DateTime.Now ? 60 : 1, () => BuildWin(dim, from, to));
+    private Win LoadWin(Dim dim, DateTime from, DateTime to, int dayStart = 8) => Cached("win", $"{from:yyyyMMddHH}|{to:yyyyMMddHH}|{dayStart}", to <= DateTime.Now ? 60 : 1, () => BuildWin(dim, from, to, dayStart));
 
     // uncached: the background W/O totals use it directly so they never hold the "win" gate the 1 s live screens wait on
-    private Win BuildWin(Dim dim, DateTime from, DateTime to)
+    private Win BuildWin(Dim dim, DateTime from, DateTime to, int dayStart = 8)
     {
         using var c = Conn();
-        var w = new Win { From = from, To = to };
+        var w = new Win { From = from, To = to, DayStart = dayStart };
         var p = new { from, to, f2 = from.AddDays(-2), t2 = to.AddDays(2), d0 = from.AddHours(-20).Date, d1 = to.Date };
         foreach (var r in c.Query<St>(@"
             DECLARE @lo int = ISNULL((SELECT TOP 1 INDEX_NO FROM dbo.status_data WHERE TIME_START < @f2 ORDER BY INDEX_NO DESC), 0);
@@ -380,34 +385,56 @@ public sealed partial class OeeAnalyticsService
         return w.Facts.TryGetValue(k, out var a) ? a : w.Facts[k] = new Acc();
     }
 
-    private static void BuildFacts(Dim dim, Win w)
+    /// <summary>the window cut down to one shift ("day" | "night") of each production day. Never changes w: rows on a shift edge are copied, the rest is shared</summary>
+    internal static Win Slice(Dim dim, Win w, OeeShiftSet sh, string shift) => w.Slices.GetOrAdd((sh, shift), _ =>
     {
+        var r = new Win { From = w.From, To = w.To, DayStart = w.DayStart, PcsAt = w.PcsAt, Now = w.Now, HourPlans = w.HourPlans };
         foreach (var (m, rows) in w.States)
+            r.States[m] = rows.SelectMany(x => sh.Clip(x.S > w.From ? x.S : w.From, x.E < w.To ? x.E : w.To, shift)
+                .Select(c => c.S == x.S && c.E == x.E ? x : new St { Ip = x.Ip, Id = x.Id, S = c.S, E = c.E, Code = x.Code, Job = x.Job, U = x.U })).ToList();
+        r.Slots = w.Slots.Where(x => sh.In(x.Key.Start, shift)).ToDictionary(x => x.Key, x => x.Value);
+        r.Ng = w.Ng.Where(n => sh.In(n.T, shift)).ToList();
+        BuildFacts(dim, r);
+        return r;
+    });
+
+    internal static void BuildFacts(Dim dim, Win w)
+    {
+        // window still running: P covers RUN up to the machine's latest pcs timestamp, same rule as LIVE NOW (none yet -> latest of any machine) · finished production days stay whole
+        bool running = w.Now < w.To;
+        var today = OeeMath.ProdDay(w.Now, w.DayStart).AddHours(w.DayStart);
+        var lastPcs = w.PcsAt.Count > 0 ? w.PcsAt.Values.Max() : today;
+        foreach (var (m, rows) in w.States)
+        {
+            var until = w.PcsAt.TryGetValue(m, out var pa) ? pa : lastPcs;
+            if (until < today) until = today;
             foreach (var r in rows)
             {
-                // split at 08:00 so each production day gets its own seconds
+                // split at the day start (08:00) so each production day gets its own seconds
                 var s = r.S > w.From ? r.S : w.From; var e = r.E < w.To ? r.E : w.To;
                 while (s < e)
                 {
-                    var day = OeeMath.ProdDay(s); var cut = day.AddHours(32) < e ? day.AddHours(32) : e;
+                    var day = OeeMath.ProdDay(s, w.DayStart); var next = day.AddHours(w.DayStart + 24); var cut = next < e ? next : e;
                     var a = Fact(w, m, day, r.Job);
                     a.Sec[r.Code] = a.Sec.GetValueOrDefault(r.Code) + (long)(cut - s).TotalSeconds;
+                    if (running && r.Code == 0) a.Late += OeeMath.Overlap(s, cut, until, w.To);
                     s = cut;
                 }
             }
-        var slots = w.Slots.Select(x => (x.Key.M, x.Key.Start, V: x.Value with { Job = JobAt(w.States.GetValueOrDefault(x.Key.M), x.Key.Start, x.Key.Start.AddHours(1)) })).ToList();
+        }
+        var slots = w.Slots.Select(x => (x.Key.M, x.Key.Start, V: x.Value with { Job = x.Value.Job ?? JobAt(w.States.GetValueOrDefault(x.Key.M), x.Key.Start, x.Key.Start.AddHours(1)) })).ToList();
         // hour plans per job + machine in this window: tell pieces per stroke when FiSMaC stored none
-        var hourPlans = slots.GroupBy(x => JobKey(x.V.Job, x.M), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Where(x => x.V.Act > 0).Select(x => x.V.Plan).ToList(), StringComparer.OrdinalIgnoreCase);
+        var hourPlans = w.HourPlans ??= slots.GroupBy(x => JobKey(x.V.Job, x.M), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Where(x => x.V.Act > 0).Select(x => x.V.Plan).ToList(), StringComparer.OrdinalIgnoreCase);
         foreach (var (m, start, v) in slots)
         {
             var job = v.Job;
             w.Slots[(m, start)] = v;
             if (v.Act <= 0) continue;
-            var a = Fact(w, m, OeeMath.ProdDay(start), job);
+            var a = Fact(w, m, OeeMath.ProdDay(start, w.DayStart), job);
             a.Pcs += v.Act;
             if (CtOf(dim, job, m) is { } ct) a.Ideal += v.Act * OeeMath.PieceCt(ct, CavOf(dim, job, m) ?? OeeMath.CavityFromPlan(hourPlans[JobKey(job, m)], ct)); else a.PcsNoCt += v.Act;
         }
-        foreach (var n in w.Ng) Fact(w, n.M, OeeMath.ProdDay(n.T), n.Job).Ng += n.Qty;
+        foreach (var n in w.Ng) Fact(w, n.M, OeeMath.ProdDay(n.T, w.DayStart), n.Job).Ng += n.Qty;
         foreach (var g in w.Facts.GroupBy(f => (f.Key.M, f.Key.Day)))
             if (Acc.Sum(g.Select(x => x.Value)).Active) w.ActiveDays.Add(g.Key);
     }
@@ -426,6 +453,9 @@ public sealed partial class OeeAnalyticsService
         }
         return best;
     }
+
+    /// <summary>A / P / Q / OEE of dashboard + export rows</summary>
+    private static OeeMath.Kpi Calc(Acc a) => OeeMath.Calc(a.Run, a.Planned, a.IdealSec, a.Pcs, a.Ng, a.Run - a.Late);
 
     private static object Kpi(Acc a, long? perfRunSec = null)
     {
@@ -601,6 +631,35 @@ public sealed partial class OeeAnalyticsService
         return now > s ? new St { Ip = m.Ip, Id = m.Id, S = s, E = now, Code = fm.Code, Job = fm.Job ?? "" } : null;
     }
 
+    // dashboard / export of a running window: FiSMaC stores a state only when it ends, so a machine that has been running since 08:00 has no row yet.
+    //   Its open state comes from the same rule as LIVE NOW (LiveItem, read-only: track = false) -> both show the same A / P
+    private Win WithOpen(Dim dim, Win w)
+    {
+        if (w.Now <= w.From || w.Now >= w.To) return w;
+        return w.Slices.GetOrAdd((OeeShiftSet.Default, "open"), _ =>
+        {
+            using var c = Conn();
+            var now = DbNow(c);
+            var (d, sh) = OeeMath.ShiftOf(now);
+            var (from, to) = OeeMath.ShiftWindow(d, sh);
+            var live = LoadWin(dim, from, to);
+            var last = LastStates(c);
+            return AddRows(dim, w, dim.Machines.Select(m => (m.Key, LiveItem(m, dim, live, last, now, false, false).Open)).Where(x => x.Open != null).ToList());
+        });
+    }
+
+    /// <summary>copy of w with extra status rows (w itself is cached and shared with the live pages)</summary>
+    internal static Win AddRows(Dim dim, Win w, List<(string M, St Row)> extra)
+    {
+        if (extra.Count == 0) return w;
+        var r = new Win { From = w.From, To = w.To, DayStart = w.DayStart, PcsAt = w.PcsAt, Now = w.Now, Ng = w.Ng, States = new(w.States), Slots = new(w.Slots) };
+        foreach (var (m, row) in extra) r.States[m] = (r.States.GetValueOrDefault(m) ?? new()).Append(row).ToList();
+        var ms = extra.Select(x => x.M).ToHashSet();
+        foreach (var k in w.Slots.Keys.Where(k => ms.Contains(k.M))) r.Slots[k] = r.Slots[k] with { Job = null };   // job of the hour: look again with the new row
+        BuildFacts(dim, r);
+        return r;
+    }
+
     private static object Stop(Dim dim, int code) =>
         new { code, name = dim.Stops.GetValueOrDefault(code).Name ?? $"CODE {code}", color = dim.Stops.GetValueOrDefault(code).Color };
 
@@ -752,15 +811,16 @@ public sealed partial class OeeAnalyticsService
     }
 
     // ---------- Excel export (ClosedXML, same pattern as StockIntelService.Export) ----------
-    /// <summary>SUMMARY · MACHINES · LOSS · JOBS · NG (by code + up to 5000 rows) · HOURLY (range <= 7 days). rows = data rows written (for the activity log)</summary>
-    public (byte[] Bytes, int Rows) Export(DateTime fromDay, DateTime toDay, int? group, string machine)
+    /// <summary>SUMMARY · BY SHIFT · MACHINES · LOSS · JOBS · NG (by code + up to 5000 rows) · HOURLY (range <= 7 days). rows = data rows written (for the activity log)</summary>
+    public (byte[] Bytes, int Rows) Export(DateTime fromDay, DateTime toDay, int? group, string machine, string shift, OeeShiftSet sh)
     {
-        var (from, to) = DayWindow(fromDay, toDay);
+        var (from, to) = DayWindow(fromDay, toDay, sh.DayStart);
         var dim = LoadDim();
-        var w = LoadWin(dim, from, to);
+        var win = WithOpen(dim, LoadWin(dim, from, to, sh.DayStart));
+        var w = shift == "all" ? win : Slice(dim, win, sh, shift);
         bool Keep(string m) => dim.ByKey.TryGetValue(m, out var mm) && (group == null || mm.Group == group) && (machine == null || m == machine);
         var facts = w.Facts.Where(f => Keep(f.Key.M) && w.ActiveDays.Contains((f.Key.M, f.Key.Day))).ToList();
-        var ngRows = w.Ng.Where(n => Keep(n.M) && w.ActiveDays.Contains((n.M, OeeMath.ProdDay(n.T)))).OrderBy(n => n.T).ToList();
+        var ngRows = w.Ng.Where(n => Keep(n.M) && w.ActiveDays.Contains((n.M, OeeMath.ProdDay(n.T, w.DayStart)))).OrderBy(n => n.T).ToList();
         var all = Acc.Sum(facts.Select(f => f.Value));
         string MName(string k) => dim.ByKey.GetValueOrDefault(k)?.Name ?? k;
         string SName(int code) => dim.Stops.GetValueOrDefault(code).Name ?? $"CODE {code}";
@@ -792,23 +852,32 @@ public sealed partial class OeeAnalyticsService
             ws.Columns().AdjustToContents(1, Math.Min(r0, 300));
         }
 
-        var k0 = OeeMath.Calc(all.Run, all.Planned, all.IdealSec, all.Pcs, all.Ng);
+        var k0 = Calc(all);
         string scope = machine != null ? MName(machine) : group != null ? Groups[group.Value] : "ALL";
         Sheet("SUMMARY", new[] { "ITEM", "VALUE" }, new List<object[]>
         {
-            new object[] { "PERIOD", $"{Day(fromDay)} - {Day(toDay)} (08:00 - 08:00)" }, new object[] { "SCOPE", scope },
+            new object[] { "PERIOD", $"{Day(fromDay)} - {Day(toDay)} ({sh.Start(shift)} - {(shift == "all" ? sh.Start("day") : sh.End(shift))})" },
+            new object[] { "SHIFT", shift == "all" ? "ALL" : $"{shift.ToUpperInvariant()} ({sh.Name(shift)})" }, new object[] { "SCOPE", scope },
             new object[] { "A (AVAILABILITY)", k0.A }, new object[] { "P (PERFORMANCE)", k0.P }, new object[] { "Q (QUALITY)", k0.Q }, new object[] { "OEE", k0.Oee },
             new object[] { "PCS", all.Pcs }, new object[] { "OK", Math.Max(0, all.Pcs - all.Ng) }, new object[] { "NG", all.Ng }, new object[] { "NG %", OeeMath.NgFrac(all.Pcs, all.Ng) },
             new object[] { "RUN (H)", H(all.Run) }, new object[] { "PLANNED (H)", H(all.Planned) }, new object[] { "LOSS (H)", H(all.Loss) },
             new object[] { "MACHINES", facts.Select(f => f.Key.M).Distinct().Count() }, new object[] { "GENERATED AT", DateTime.Now }
         }, Array.Empty<int>());
         var sum = wb.Worksheet("SUMMARY");
-        foreach (int r in new[] { 4, 5, 6, 7, 11 }) sum.Cell(r, 2).Style.NumberFormat.Format = "0.0%";
+        foreach (int r in new[] { 5, 6, 7, 8, 12 })   // A, P, Q, OEE, NG %
+            sum.Cell(r, 2).Style.NumberFormat.Format = "0.0%";
+
+        Sheet("BY SHIFT", new[] { "SHIFT", "NAME", "HOURS", "A", "P", "Q", "OEE", "PCS", "OK", "NG", "NG %", "RUN (H)", "PLANNED (H)", "LOSS (H)", "MACHINES" },
+            ByShift(dim, win, sh, Keep).Select(x =>
+            {
+                var a = Acc.Sum(x.Facts.Select(f => f.Value)); var k = Calc(a);
+                return new object[] { x.Shift.ToUpperInvariant(), sh.Name(x.Shift), $"{sh.Start(x.Shift)} - {sh.End(x.Shift)}", k.A, k.P, k.Q, k.Oee, a.Pcs, Math.Max(0, a.Pcs - a.Ng), a.Ng, OeeMath.NgFrac(a.Pcs, a.Ng), H(a.Run), H(a.Planned), H(a.Loss), x.Facts.Select(f => f.Key.M).Distinct().Count() };
+            }), new[] { 3, 4, 5, 6, 10 });
 
         Sheet("MACHINES", new[] { "GROUP", "MACHINE", "A", "P", "Q", "OEE", "PCS", "OK", "NG", "NG %", "RUN (H)", "LOSS (H)", "TOP LOSS", "TOP LOSS (H)" },
             facts.GroupBy(f => f.Key.M).Select(g => (m: dim.ByKey[g.Key], a: Acc.Sum(g.Select(x => x.Value)))).OrderBy(x => x.m.Group).ThenBy(x => x.m.Id).Select(x =>
             {
-                var k = OeeMath.Calc(x.a.Run, x.a.Planned, x.a.IdealSec, x.a.Pcs, x.a.Ng); var t = TopLoss(x.a);
+                var k = Calc(x.a); var t = TopLoss(x.a);
                 return new object[] { Groups[x.m.Group], x.m.Name, k.A, k.P, k.Q, k.Oee, x.a.Pcs, Math.Max(0, x.a.Pcs - x.a.Ng), x.a.Ng, OeeMath.NgFrac(x.a.Pcs, x.a.Ng), H(x.a.Run), H(x.a.Loss), t.Name, t.Name == null ? null : (object)t.Hours };
             }), new[] { 2, 3, 4, 5, 9 });
 
@@ -848,19 +917,29 @@ public sealed partial class OeeAnalyticsService
 
     private sealed record ImproveRow(string level, string key, string name, double score, double? oee, object topLoss, double ngPct, string reason);
 
-    // ---------- dashboard / drill (production days: from 08:00 .. to+1 08:00) ----------
-    private static (DateTime From, DateTime To) DayWindow(DateTime from, DateTime to) => (from.Date.AddHours(8), to.Date.AddDays(1).AddHours(8));
+    // ---------- dashboard / drill (production days: from 08:00 .. to+1 08:00, or the DAY start hour of OeeShiftSet) ----------
+    private static (DateTime From, DateTime To) DayWindow(DateTime from, DateTime to, int dayStart = 8) => (from.Date.AddHours(dayStart), to.Date.AddDays(1).AddHours(dayStart));
 
-    public object Dashboard(DateTime fromDay, DateTime toDay, int? group, string machine)
+    // facts of active machine-days per shift, always both shifts whatever shift is selected
+    private static List<(string Shift, List<KeyValuePair<FKey, Acc>> Facts)> ByShift(Dim dim, Win win, OeeShiftSet sh, Func<string, bool> keep) => new[] { "day", "night" }.Select(s =>
     {
-        var (from, to) = DayWindow(fromDay, toDay);
-        return Cached("dash", $"{from:yyyyMMdd}|{to:yyyyMMdd}|{group}|{machine}", to <= DateTime.Now ? 60 : 5, () =>
+        var w = Slice(dim, win, sh, s);
+        return (s, w.Facts.Where(f => keep(f.Key.M) && w.ActiveDays.Contains((f.Key.M, f.Key.Day))).ToList());
+    }).ToList();
+
+    /// <summary>shift = all | day | night (already resolved) · isNow = the caller asked for the current shift (echoed in range)</summary>
+    public object Dashboard(DateTime fromDay, DateTime toDay, int? group, string machine, string shift, OeeShiftSet sh, bool isNow)
+    {
+        var (from, to) = DayWindow(fromDay, toDay, sh.DayStart);
+        var cur = sh.Current(DateTime.Now);
+        return Cached("dash", $"{from:yyyyMMdd}|{to:yyyyMMdd}|{group}|{machine}|{shift}|{isNow}|{cur}|{sh}", to <= DateTime.Now ? 60 : 5, () =>
         {
             var dim = LoadDim();
-            var w = LoadWin(dim, from, to);
+            var win = WithOpen(dim, LoadWin(dim, from, to, sh.DayStart));
+            var w = shift == "all" ? win : Slice(dim, win, sh, shift);
             bool Keep(string m) => dim.ByKey.TryGetValue(m, out var mm) && (group == null || mm.Group == group) && (machine == null || m == machine);
             var facts = w.Facts.Where(f => Keep(f.Key.M) && w.ActiveDays.Contains((f.Key.M, f.Key.Day))).ToList();
-            var ngRows = w.Ng.Where(n => Keep(n.M) && w.ActiveDays.Contains((n.M, OeeMath.ProdDay(n.T)))).ToList();
+            var ngRows = w.Ng.Where(n => Keep(n.M) && w.ActiveDays.Contains((n.M, OeeMath.ProdDay(n.T, w.DayStart)))).ToList();
             var all = Acc.Sum(facts.Select(f => f.Value));
             string MName(string k) => dim.ByKey.GetValueOrDefault(k)?.Name ?? k;
             JobInfo Job(string j) => dim.Jobs.GetValueOrDefault(j);
@@ -868,14 +947,15 @@ public sealed partial class OeeAnalyticsService
             var byMachine = facts.GroupBy(f => f.Key.M).Select(g => (m: dim.ByKey[g.Key], a: Acc.Sum(g.Select(x => x.Value)))).ToList();
             var byGroup = byMachine.GroupBy(x => x.m.Group).Select(g => (g: g.Key, a: Acc.Sum(g.Select(x => x.a)))).ToList();
             var byJob = facts.Where(f => f.Key.Job != "").GroupBy(f => (f.Key.Job, f.Key.M)).Select(g => (job: g.Key.Job, m: g.Key.M, a: Acc.Sum(g.Select(x => x.Value)))).ToList();
-            var k0 = OeeMath.Calc(all.Run, all.Planned, all.IdealSec, all.Pcs, all.Ng);
+            var k0 = Calc(all);
+            var shiftFacts = ByShift(dim, win, sh, Keep);
 
             ImproveRow Improve(string level, string key, string name, Acc a)
             {
-                var k = OeeMath.Calc(a.Run, a.Planned, a.IdealSec, a.Pcs, a.Ng);
+                var k = Calc(a);
                 var top = a.Sec.Where(x => x.Key != 0 && !OeeMath.IsExcluded(x.Key) && x.Value > 0).OrderByDescending(x => x.Value).Select(x => (KeyValuePair<int, long>?)x).FirstOrDefault();
                 string lossName = top is { } t ? dim.Stops.GetValueOrDefault(t.Key).Name ?? $"CODE {t.Key}" : null;
-                return new ImproveRow(level, key, name, OeeMath.LostHours(a.Planned, k.Oee), k.Oee,
+                return new ImproveRow(level, key, name, OeeMath.LostHours(a.Planned, k.Oee ?? (a.Late > 0 ? k.A : null)), k.Oee,
                     top is { } tt ? new { code = tt.Key, name = lossName, sec = tt.Value } : null, NgPct(a), OeeMath.Reason(lossName, top?.Value ?? 0, NgPct(a)));
             }
             var improve = byGroup.Select(x => Improve("group", x.g.ToString(), Groups[x.g], x.a)).OrderByDescending(x => x.score)
@@ -893,17 +973,17 @@ public sealed partial class OeeAnalyticsService
                 },
                 trend = facts.GroupBy(f => f.Key.Day).OrderBy(g => g.Key).Select(g =>
                 {
-                    var a = Acc.Sum(g.Select(x => x.Value)); var k = OeeMath.Calc(a.Run, a.Planned, a.IdealSec, a.Pcs, a.Ng);
+                    var a = Acc.Sum(g.Select(x => x.Value)); var k = Calc(a);
                     return new { day = Day(g.Key), a = k.A, p = k.P, q = k.Q, oee = k.Oee, pcs = a.Pcs, ok = Math.Max(0, a.Pcs - a.Ng), ng = a.Ng };
                 }),
                 byGroup = byGroup.OrderBy(x => x.g).Select(x =>
                 {
-                    var k = OeeMath.Calc(x.a.Run, x.a.Planned, x.a.IdealSec, x.a.Pcs, x.a.Ng);
+                    var k = Calc(x.a);
                     return new { group = x.g, name = Groups[x.g], a = k.A, p = k.P, q = k.Q, oee = k.Oee, pcs = x.a.Pcs, ng = x.a.Ng };
                 }),
                 byMachine = byMachine.OrderBy(x => x.m.Group).ThenBy(x => x.m.Id).Select(x =>
                 {
-                    var k = OeeMath.Calc(x.a.Run, x.a.Planned, x.a.IdealSec, x.a.Pcs, x.a.Ng);
+                    var k = Calc(x.a);
                     return new { key = x.m.Key, name = x.m.Name, group = x.m.Group, a = k.A, p = k.P, q = k.Q, oee = k.Oee, pcs = x.a.Pcs, ng = x.a.Ng, runSec = x.a.Run, lossSec = x.a.Loss };
                 }),
                 loss = all.Sec.Where(x => x.Key != 0 && !OeeMath.IsExcluded(x.Key) && x.Value > 0).OrderByDescending(x => x.Value)
@@ -918,7 +998,7 @@ public sealed partial class OeeAnalyticsService
                     byCode = ngRows.GroupBy(n => n.Code ?? "").Select(g => new { code = g.Key, name = dim.NgNames.GetValueOrDefault(g.Key) ?? g.Key, qty = g.Sum(n => n.Qty) }).OrderByDescending(x => x.qty),
                     byMachine = ngRows.GroupBy(n => n.M).Select(g => new { key = g.Key, name = MName(g.Key), qty = g.Sum(n => n.Qty) }).OrderByDescending(x => x.qty),
                     byJob = ngRows.Where(n => n.Job != "").GroupBy(n => n.Job).Select(g => new { order = g.Key, partNo = Job(g.Key)?.PartNo, qty = g.Sum(n => n.Qty) }).OrderByDescending(x => x.qty).Take(100),
-                    trend = ngRows.GroupBy(n => OeeMath.ProdDay(n.T)).OrderBy(g => g.Key).Select(g => new { day = Day(g.Key), qty = g.Sum(n => n.Qty) })
+                    trend = ngRows.GroupBy(n => OeeMath.ProdDay(n.T, w.DayStart)).OrderBy(g => g.Key).Select(g => new { day = Day(g.Key), qty = g.Sum(n => n.Qty) })
                 },
                 ok = new
                 {
@@ -927,19 +1007,34 @@ public sealed partial class OeeAnalyticsService
                     byPart = byJob.GroupBy(x => Job(x.job)?.PartNo ?? "").Where(g => g.Key != "").Select(g => { var a = Acc.Sum(g.Select(x => x.a)); return new { partNo = g.Key, partName = Job(g.First().job)?.PartName, qty = Math.Max(0, a.Pcs - a.Ng) }; }).OrderByDescending(x => x.qty).Take(100),
                     trend = facts.GroupBy(f => f.Key.Day).OrderBy(g => g.Key).Select(g => { var a = Acc.Sum(g.Select(x => x.Value)); return new { day = Day(g.Key), qty = Math.Max(0, a.Pcs - a.Ng) }; })
                 },
-                improve
+                improve,
+                range = new { from = Day(fromDay), to = Day(toDay), shift, now = isNow },
+                shifts = shiftFacts.Select(x => new { code = x.Shift, name = sh.Name(x.Shift), start = sh.Start(x.Shift), end = sh.End(x.Shift) }),
+                current = new { date = Day(cur.Day), shift = cur.Shift },
+                byShift = shiftFacts.Select(x =>
+                {
+                    var a = Acc.Sum(x.Facts.Select(f => f.Value)); var k = Calc(a);
+                    return new
+                    {
+                        shift = x.Shift, name = sh.Name(x.Shift), a = k.A, p = k.P, q = k.Q, oee = k.Oee, pcs = a.Pcs, ok = Math.Max(0, a.Pcs - a.Ng), ng = a.Ng, ngPct = NgPct(a),
+                        runSec = a.Run, plannedSec = a.Planned, lossSec = a.Loss, machines = x.Facts.Select(f => f.Key.M).Distinct().Count()
+                    };
+                }),
+                trendShift = shiftFacts.SelectMany(x => x.Facts.GroupBy(f => f.Key.Day).Select(g => (g.Key, x.Shift, a: Acc.Sum(g.Select(f => f.Value))))).OrderBy(x => x.Key).ThenBy(x => x.Shift, StringComparer.Ordinal)
+                    .Select(x => new { day = Day(x.Key), shift = x.Shift, oee = Calc(x.a).Oee, pcs = x.a.Pcs, ng = x.a.Ng })
             };
         });
     }
 
     /// <summary>kind = ng | ok | loss · key = NG/stop code, machine key or job order (empty = all) · max 500 rows, newest first</summary>
-    public object Drill(string kind, string key, DateTime fromDay, DateTime toDay)
+    public object Drill(string kind, string key, DateTime fromDay, DateTime toDay, string shift, OeeShiftSet sh)
     {
-        var (from, to) = DayWindow(fromDay, toDay);
-        return Cached("drill", $"{kind}|{key}|{from:yyyyMMdd}|{to:yyyyMMdd}", to <= DateTime.Now ? 60 : 5, () =>
+        var (from, to) = DayWindow(fromDay, toDay, sh.DayStart);
+        return Cached("drill", $"{kind}|{key}|{from:yyyyMMdd}|{to:yyyyMMdd}|{shift}|{sh}", to <= DateTime.Now ? 60 : 5, () =>
         {
             var dim = LoadDim();
-            var w = LoadWin(dim, from, to);
+            var w = LoadWin(dim, from, to, sh.DayStart);
+            if (shift != "all") w = Slice(dim, w, sh, shift);
             bool Hit(string m, string job, string code) => string.IsNullOrEmpty(key) || key == m || string.Equals(key, job, StringComparison.OrdinalIgnoreCase) || string.Equals(key, code, StringComparison.OrdinalIgnoreCase);
             string MName(string k) => dim.ByKey.GetValueOrDefault(k)?.Name ?? k;
             string Part(string j) => string.IsNullOrEmpty(j) ? null : dim.Jobs.GetValueOrDefault(j)?.PartNo;

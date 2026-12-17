@@ -2691,5 +2691,19 @@
   "tables": [
    "Master.ModelItems"
   ]
+ },
+ {
+  "no": 181,
+  "file": "181_Company_Shifts.sql",
+  "rollback": "181_Company_Shifts_rollback.sql",
+  "date": "2026-12-17",
+  "kind": "ADD",
+  "sys": "MASTER",
+  "title": "COMPANY WORKDAYS: เวลากะ DAY / NIGHT",
+  "what": "สร้างตาราง Master.CompanyShifts เก็บเวลากะ และใส่ DAY 08:00-20:00 (กะเช้า), NIGHT 20:00-08:00 (กะดึก) เฉพาะแถวที่ยังไม่มี · ใช้แบ่ง / กรองกะบน OEE DASHBOARD ไม่กระทบ OEE LIVE · add-only",
+  "how": "รันซ้ำได้ ไม่ทับเวลาที่ตั้งไว้แล้ว · @Commit = 0 = dry-run, 1 = สร้างจริง · อยากได้เวลาเริ่มต้นอื่นแก้ VALUES ก่อนรันครั้งแรก · rollback ลบตาราง OEE DASHBOARD กลับไปใช้ 08-20 / 20-08 · สถานะ: รันแล้วทั้ง Main และ Local 2026-12-17",
+  "tables": [
+   "Master.CompanyShifts"
+  ]
  }
 ]
