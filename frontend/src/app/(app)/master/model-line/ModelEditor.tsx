@@ -10,7 +10,7 @@ import { Select } from "@/components/dropdowns/Select";
 import { api, ApiError } from "@/lib/api";
 import { stamp } from "@/lib/format";
 import { overlayOpen } from "@/lib/overlayStack";
-import { BAYS } from "../../model-line/catalog";
+import { AreaChips } from "../../model-line/AreaChips";
 import { createEngine, type Engine, type Part, type PickHit } from "../../model-line/engine";
 import type { ShapeMode } from "../../model-line/handles";
 import { I_RESET, Icon, PARTS, PHONE, TABLET, useMedia } from "../../model-line/hud";
@@ -27,7 +27,6 @@ import "../../model-line/ModelLine.module.css"; // mln-* motion (house drop)
 // 🏭 MODEL view: the plant + a panel. One zone is edited as a draft; nothing leaves the browser before SAVE.
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 const hud = "rounded-xl border border-line/60 bg-white/[0.92] shadow-sm";
-const chip = "mln-chip h-8 shrink-0 rounded-full border px-3 text-[12px] font-extrabold uppercase tracking-wide";
 const keyOf = (d: Draft) => JSON.stringify(d);
 const HINT: Record<Tool["k"], string> = {
   draw: "ลากบนพื้นเพื่อวาดกรอบ แล้วปรับต่อได้ทันที · เลื่อนกล้อง = สองนิ้ว / คลิกขวา / ล้อเมาส์",
@@ -387,8 +386,8 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onLayout, onAdd
   useEffect(() => engRef.current?.setZones(engineZones), [engineZones, redraw, tryN]);
   const draftPoints = draft?.points;
   useEffect(() => {
-    engRef.current?.setMarks(active && draftPoints ? { in: merged.rows.filter((r) => r.source !== "REMOVE").map((r) => r.modelId), other: merged.other, points: toEnginePoints(draftPoints) } : null);
-  }, [active, draftPoints, merged, tryN]);
+    engRef.current?.setMarks(active && draftPoints ? { in: merged.rows.filter((r) => r.source !== "REMOVE").map((r) => r.modelId), other: merged.other, points: toEnginePoints(draftPoints) } : le.mates.length ? { in: le.mates, other: [], points: [] } : null);
+  }, [active, draftPoints, merged, le.mates, tryN]);
   const draftFlows = active ? draft?.flows : undefined;
   const played = useRef<number | null>(null);
   useEffect(() => {
@@ -787,13 +786,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onLayout, onAdd
             ))}
           </div>
         </div>
-        <div className="mln-scroll pointer-events-auto flex gap-1.5 overflow-x-auto pb-1" role="toolbar" aria-label="เลือกอาคาร">
-          {[{ id: null as string | null, name: "ALL" }, ...BAYS].map((b) => (
-            <button key={b.name} type="button" aria-pressed={bay === b.id} onClick={() => engRef.current?.focusBay(b.id)} className={cx(chip, bay === b.id ? "border-accent bg-accent text-white" : "border-line bg-white/[0.92] hover:bg-surface-2")}>
-              {b.name}
-            </button>
-          ))}
-        </div>
+        <AreaChips engine={engRef} tryN={tryN} zones={zones} bay={bay} go={(id) => engRef.current?.focusBay(id)} />
         {tool && (
           <div className="mlm-tool pointer-events-auto" role="status">
             <span className="min-w-0 flex-1">{tool.k === "draw" && tool.sub ? HINT_SUB : HINT[tool.k]}</span>

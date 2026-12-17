@@ -1,7 +1,7 @@
-// COIL LINES (pure, test: coilLine.test.ts): which feeder feeds which press, and where the coil, the strip and the part are at time t.
+// COIL LINES (pure, test: robotLine.test.ts): which feeder feeds which press, and where the coil, the strip and the part are at time t.
 //   The feeder says where its strip ends and which way it runs (measured from the model: playData.json "feed"); the press right there is its press.
 //   One cycle: the strip steps forward while the die is open, the press strokes (robotLine.ts STROKE), the part leaves on the far side and falls into a steel bin.
-import { place, RIM, slot, STROKE, type Line, type Mach, type Pile, type PlayData } from "./robotLine";
+import { HIT, place, RIM, slot, type Line, type Mach, type Pile, type PlayData } from "./robotLine";
 import type { Part } from "./robotRig";
 
 /** coil: middle + axle along z (model space), radius, half width · none = strip guide · path: top of the strip from the coil on, w = its width */
@@ -19,7 +19,6 @@ export type CoilPlan = {
 
 const PERIOD = 3;
 const FEED = [0.03, 0.7]; // the strip steps in this part of the cycle, the slide is up
-const HIT = STROKE[0] + 0.4 * (STROKE[1] - STROKE[0]);
 const DROP = 0.8; // phase after the hit: the part is over the bin
 const frac = (v: number) => v - Math.floor(v);
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -79,8 +78,10 @@ export function buildCoils(M: readonly Mach[], data: PlayData, lines: Line[]): L
       way.push(...next);
     });
     const end = way.at(-1)!;
-    const back = way.findLast((p) => flat(p, end) > 0.2)!;
-    const d = flat(back, end), dx = (end[0] - back[0]) / d, dz = (end[2] - back[2]) / d;
+    const back = way.findLast((p) => flat(p, end) > 0.2) ?? way[0]; // a very short one: its whole length
+    const d = flat(back, end);
+    if (d < 0.02) return [];
+    const dx = (end[0] - back[0]) / d, dz = (end[2] - back[2]) / d;
     // the press the strip runs into
     const ahead = (p: number[]) => (p[0] - end[0]) * dx + (p[2] - end[2]) * dz;
     const p = M.map((c, k) => ({ c, k, die: data.press[c.file] && toWorld(c, [data.press[c.file].x, data.press[c.file].y, data.press[c.file].z]) }))
@@ -102,7 +103,7 @@ export function buildCoils(M: readonly Mach[], data: PlayData, lines: Line[]): L
     const bin = place(M, p.k, null, "bin", r, deep, Math.atan2(dx, dz), 1, taken, side - mid + 0.6);
     taken.push(bin);
     bin.at = frac(HIT + DROP);
-    const c = toWorld(m, [f.coil.x, f.coil.y, f.coil.z]), t0 = way.find((q) => flat(q, way[0]) > 0.05)!, n = flat(t0, way[0]);
+    const c = toWorld(m, [f.coil.x, f.coil.y, f.coil.z]), t0 = way.find((q) => flat(q, way[0]) > 0.01)!, n = flat(t0, way[0]);
     return [{
       key: m.id, period: PERIOD, robots: [], piles: [bin], exit: null,
       presses: [{ i: p.k, x, z, y, open: Math.max(0, y + 0.1 - up), hit: y + 0.012 - up, r0: r, d0: deep, r1: r, d1: deep, tin: -1, tout: -1, front: [x, z] }],

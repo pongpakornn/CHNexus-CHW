@@ -6,7 +6,8 @@ import type { Machine } from "./catalog";
 import { buildCoils, fedAt, partAt, stripAt, type CoilPlan } from "./coilLine";
 import EXIT from "./lineExit.json";
 import DATA from "./playData.json";
-import { pins, riders, slideBox, isSeyi } from "./pressRig";
+import { pins, riders, slideBox, stripePlate, isSeyi } from "./pressRig";
+import { phaseAt, retime, rhythm, type Clock } from "./pressSim";
 import { BIN, buildLines, dieAt, dropAt, exitAt, handAt, pileAt, RIM, slideAt, slot, toolAt, type Line, type PlayData } from "./robotLine";
 import { ARM_BONE, BONES, newJoints, pieces, pose, rigOf, skin, solve, toolGeometry, type Joints, type Part, type Pose, type Rig } from "./robotRig";
 
@@ -111,9 +112,9 @@ export function cutPress(parts: Part[]) {
   const box = slideBox(parts);
   const out: { rider: THREE.BufferGeometry[]; pin: THREE.BufferGeometry[]; rest: Map<Part, THREE.BufferGeometry | null> } = { rider: [], pin: [], rest: new Map() };
   if (!box) return out;
-  const seyi = isSeyi(parts);
+  const seyi = isSeyi(parts), plate = stripePlate(parts, box);
   for (const p of parts) {
-    const r = riders(p, box, seyi), n = r ? null : pins(p, box);
+    const r = riders(p, box, seyi, plate), n = r ? null : pins(p, box);
     const flag = r ?? n;
     if (!flag) continue;
     const { of } = pieces(p.geo);
@@ -147,11 +148,12 @@ export function cutPress(parts: Part[]) {
   return out;
 }
 
-type Run = { line: Line; k: number; t0: number; on: boolean; start: number }; // start = cycles already done at t0
+/** pk = per press: 0 stands open (the part only passes) .. 1 strokes · pace = seconds per stroke asked for · epoch = another number whenever the clock starts anew · ids = its machines, box = around them */
+type Run = { line: Line; k: number; on: boolean; seen: boolean; pk: Map<number, number>; pace: number; clock: Clock; epoch: number; ids: number[]; box: THREE.Box3 };
 const COIL_MARKS = 6;
 const FILLED = 0.6; // so full is the bin when the line starts; every die has its part
 
-export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], actor: (i: number) => Actor | undefined, wants: (i: number) => boolean, model: (file: string) => Promise<THREE.BufferGeometry | undefined>, paint: THREE.Material) {
+export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], actor: (i: number) => Actor | undefined, wants: (i: number) => boolean, paceOf: (i: number) => number, model: (file: string) => Promise<THREE.BufferGeometry | undefined>, paint: THREE.Material) {
   let runs: Run[] = [];
   const of = new Map<number, Run>();
   let dirty = true;
@@ -188,7 +190,7 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
   const way = new Float32Array(6);
   const pile = { n: 0, scale: 1 };
 
-  let asked = false;
+  let asked = false, epochs = 0;
   const all = () => [parts, lying, bins, stands, sheets, lines];
   const members = (l: Line) => [...l.robots.map((p) => p.i), ...l.presses.map((p) => p.i), ...(l.coil?.feeders ?? [])];
   function rebuild() {
@@ -201,8 +203,10 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
     const robots = buildLines(M, data);
     runs = [...robots, ...buildCoils(M, data, robots)].map((line) => {
       const was = old.get(line.key);
-      const r: Run = { line, k: was?.k ?? 0, t0: was?.t0 ?? 0, on: was?.on ?? false, start: Math.round(FILLED * (line.piles.find((p) => p.kind === "bin")?.cap ?? 9)) };
-      for (const i of members(line)) of.set(i, r);
+      const ids = members(line), round = new THREE.Box3();
+      for (const i of ids) round.union(box[i]);
+      const r: Run = { k: 0, on: false, seen: false, pk: new Map(), pace: 0, clock: { period: 1, move: 1, off: 0, soft: !line.coil }, epoch: 0, ...was, line, ids, box: round.expandByScalar(2) };
+      for (const i of ids) of.set(i, r);
       return r;
     });
     calm.clear();
@@ -299,11 +303,39 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
     }
   }
 
+  /** which lines work now, and how fast */
+  function tempo(now: number) {
+    const t = now / 1000;
+    for (const r of runs) {
+      const on = r.ids.some(wants);
+      let pace = 0;
+      if (on) for (const p of r.line.presses) if (wants(p.i)) pace = Math.max(pace, paceOf(p.i)); // the slowest one leads
+      if (on && !r.on && r.k === 0) {
+        // phase 0: every arm of the line goes to its part at once
+        const [period, move] = rhythm(r.line.period, pace, !!r.line.coil);
+        r.clock = { ...r.clock, period, move, off: Math.round(FILLED * (r.line.piles.find((p) => p.kind === "bin")?.cap ?? 9)) - t / period };
+        r.epoch = ++epochs;
+        r.pace = pace;
+      } else if (on && pace !== r.pace) {
+        r.clock = retime(r.clock, t, ...rhythm(r.line.period, pace, !!r.line.coil));
+        r.pace = pace;
+      }
+      r.on = on;
+    }
+  }
+
   return {
+    tempo,
+    /** lines are worked out, PLAY costs nothing more */
+    ready: () => parts !== null,
+    /** clock of the line this press strokes with, null = it works alone or its line rests */
+    clockOf: (i: number): Pick<Run, "clock" | "epoch"> | null => (of.get(i)?.on ? of.get(i)! : null),
+    /** where its finished parts go */
+    binOf: (i: number) => of.get(i)?.line.piles.find((p) => p.kind === "bin"),
     /** works out the lines and lets the engine build the shaders, in idle time */
-    warm(compile: (o: THREE.Object3D) => void, arm: THREE.Object3D) {
+    warm(compile: (o: THREE.Object3D) => void) {
       if (dirty) rebuild();
-      for (const o of [arm, parts, bins, stands, sheets, lines]) if (o) compile(o);
+      for (const o of [parts, bins, stands, sheets, lines]) if (o) compile(o);
     },
     /** machines moved / added / removed: the lines are worked out again before the next step */
     touch() {
@@ -311,26 +343,19 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
     },
     /** how far a robot of no line may move: less next to a working arm */
     room: (i: number) => (calm.has(i) ? 0.25 : 1),
-    /** all at rest, at once */
-    stop() {
-      for (const r of runs) r.k = 0;
-      for (const i of of.keys()) rest(i);
-      for (const q of all()) if (q) q.count = 0;
-      seen = 0;
-    },
-    busy: () => runs.some((r) => r.k > 0),
     has: (i: number) => of.has(i) && (of.get(i)!.on || of.get(i)!.k > 0),
     /** every machine of the line this one works in (itself when it has none) */
     lineOf(i: number): number[] {
       if (dirty) rebuild();
       const r = of.get(i);
-      return r ? members(r.line) : [i];
+      return r ? r.ids : [i];
     },
     /** one frame · hold = do not work out the lines again now (a machine is being dragged) */
     step(now: number, dk: number, hold: boolean, view: THREE.Frustum): boolean {
-      if (dirty && !hold) {
+      if (dirty && !hold && (runs.some((r) => r.k > 0) || M.some((_, i) => wants(i)))) { // nothing plays: LAYOUT edits cost nothing here
         rebuild();
       }
+      tempo(now);
       let busy = false;
       if (!parts || !lying || !bins || !stands || !sheets || !lines) return false;
       const had = parts.count > 0 || seen !== 0;
@@ -338,14 +363,20 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
       let sum = 0;
       for (const r of runs) {
         const { line } = r;
-        r.on = members(line).some(wants);
         if (!r.on && r.k === 0) continue;
-        if (r.k === 0) r.t0 = now; // phase 0: every arm of the line goes to its part at once
+        r.seen = view.intersectsBox(r.box) && r.ids.some(actor);
+        if (!r.seen) {
+          // nobody looks: the clock runs on, nothing is drawn
+          r.k = r.on ? 1 : 0;
+          for (const p of line.presses) r.pk.set(p.i, wants(p.i) ? 1 : 0);
+          if (!r.on) r.ids.forEach(rest);
+          continue;
+        }
         const before = r.k;
         r.k = Math.min(1, Math.max(0, r.k + (r.on ? dk : -dk)));
         const K = ease(r.k);
         busy = true;
-        const t = r.start + (now - r.t0) / 1000 / line.period;
+        const t = phaseAt(r.clock, now / 1000);
         for (const p of line.robots) {
           const s = actor(p.i);
           if (!s?.arm) continue;
@@ -362,8 +393,10 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
         for (const p of line.presses) {
           const s = actor(p.i);
           if (!s) continue;
-          press(s, slideAt(p, t), K, M[p.i].sy);
-          const d = K > 0 ? dieAt(p, t) : 0;
+          const k = Math.min(1, Math.max(0, (r.pk.get(p.i) ?? 0) + (wants(p.i) ? dk : -dk))), kk = ease(k);
+          r.pk.set(p.i, k);
+          press(s, p.open + (slideAt(p, t) - p.open) * kk, K, M[p.i].sy);
+          const d = K > 0 ? Math.min(dieAt(p, t), 1 + kk) : 0; // not pressed here: it leaves as it came
           if (d) put(parts, p.x, p.y, p.z, (p.r0 + (p.r1 - p.r0) * (d - 1)) * K, (p.d0 + (p.d1 - p.d0) * (d - 1)) * K);
         }
         if (K > 0 && line.exit && actor(line.presses[line.exit.press].i) && exitAt(line, t, way)) put(parts, way[0], way[1], way[2], way[3] * K * way[5], way[4] * K * way[5]);
@@ -374,7 +407,7 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
         for (const p of line.piles) {
           if (K === 0 || !actor(p.mach)) continue;
           pileAt(p, t, pile);
-          sum = (sum * 31 + pile.n * 1009 + Math.round(pile.scale * K * 1000) + Math.round(dropAt(p, t, line.period) * 1000) * 31 + p.mach + 1) % 1e12;
+          sum = (sum * 31 + pile.n * 1009 + Math.round(pile.scale * K * 1000) + Math.round(dropAt(p, t, r.clock.move) * 1000) * 31 + p.mach + 1) % 1e12;
         }
       }
       if (sum !== seen) {
@@ -382,15 +415,15 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
         lying.count = bins.count = stands.count = 0;
         for (const r of runs) {
           const K = ease(r.k);
-          if (K === 0) continue;
-          const t = r.start + (now - r.t0) / 1000 / r.line.period;
+          if (K === 0 || !r.seen) continue;
+          const t = phaseAt(r.clock, now / 1000);
           for (const p of r.line.piles) {
             if (!actor(p.mach)) continue;
             pileAt(p, t, pile);
             const s = pile.scale * K;
             if (p.kind === "raw") put(stands, p.x, p.y, p.z, p.size * K, K, p.rot);
             else if (!p.own) put(bins, p.x, 0, p.z, K, K, p.rot);
-            const fall = dropAt(p, t, r.line.period);
+            const fall = dropAt(p, t, r.clock.move);
             // raw: the taken ones are the first slots (the top) · bin: the first slots are filled first, the last one is still falling
             for (let n = 0; n < pile.n; n++) {
               slot(p, p.kind === "raw" ? p.cap - 1 - n : n, at);

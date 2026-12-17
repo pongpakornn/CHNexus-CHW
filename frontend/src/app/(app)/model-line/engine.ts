@@ -8,14 +8,15 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BAYS, MACHINES, PLANT, type Bay, type Machine } from "./catalog";
 import { lampOf } from "@/lib/oee";
-import { armGeometry, createPlay, cutPress, makeArm, poseArm, settle, type Actor, type ArmGeo } from "./playLines";
+import { armGeometry, createPlay, cutPress, makeArm, poseArm, type Actor, type ArmGeo } from "./playLines";
+import { HIT } from "./robotLine";
 import { createBoxes } from "./playBoxes";
 import { idle, newJoints, onArm, type Part as RigPart } from "./robotRig";
-import { cycleOf, hitsAt, inStroke, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
+import { cycleOf, hitsAt, inStroke, phaseAt, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
 import { BASE_ID, type Drag } from "./plantLayout";
 import { carry, type Pose } from "./stacking";
 import { bandTris, dragShape, type Handle, innerTris, inset, type ShapeMode, snapDeg, topEdge } from "./handles";
-import { edgeAt, inShape, outline, type Shape, shapeBox, shapeCentre, shapeSize } from "./shape";
+import { edgeAt, inShape, outline, type Shape, shapeBox, shapeCentre, shapeOfBox, shapeSize } from "./shape";
 import { EQUIPMENT, flowParts, type Box, type EngineFlow, type EnginePoint, type EngineZone, inArea, normBox, type Piece, subKey, type XZ, zoneParts, zoneUnder } from "./zoneModel";
 import FIXES from "./fixes.json";
 
@@ -68,6 +69,7 @@ export type Engine = {
   setFilter: (cats: string[]) => void; // [] = all
   setInset: (right: number, bottom: number) => void; // HUD panel covers this many px -> keep the focus point visible
   setShow: (part: Part | ZonePart, on: boolean) => void; // zones / subs: the `always` zone is never hidden
+  setTapZones: (on: boolean) => void; // a press on the floor shows only the zone there (no zone = the factory, as without it)
   resetView: (instant?: boolean) => void;
   setZones: (zones: EngineZone[] | null) => void; // zones of the MODEL LINE master: label (sub zones too) + focus + isolate · frame + tint only under the pointer (touch: on the isolated zone) or with always · null = none
   setPick: {
@@ -139,7 +141,7 @@ type Fly = { t0: THREE.Vector3; t1: THREE.Vector3; a0: number; a1: number; e0: n
 const KIND_OF_CAT: Record<string, Kind> = { PRESS: "press", ROBOT: "robot", MACHINING: "cnc", "DRILL / TAP": "cnc", EDM: "cnc", GRINDER: "cnc", "TUBE BENDER": "cnc" };
 // node name tokens after the model prefix ("KSRP200_Slide_steel" -> Slide, steel); suffix .001 stripped
 const MOVER: Record<Exclude<Kind, null>, RegExp> = {
-  press: /^(Slide(?!Gib).*|Ram.*|DieUp|BalRod|Plunger.*)$/,
+  press: /^([Ss]lide(?!Gib).*|Ram.*|DieUp|BalRod|Plunger.*)$/,
   robot: /^(Arm|Arms|ArmBody|ArmCaps|Wrist|Effector|Forearm|Elbow|Shoulder|Slab(?!Base|Beacon).+|Disc.+|J\d.*)$/,
   cnc: /^(Spindle|Head|NewHead|Carriage|Saddle|BendHead)$/,
 };
@@ -474,12 +476,42 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   // isolation box = 4 clipping planes shared by the shell materials only; always attached (far away = off), so shaders never recompile
   const clip = [new THREE.Plane(new THREE.Vector3(1, 0, 0), FAR), new THREE.Plane(new THREE.Vector3(-1, 0, 0), FAR), new THREE.Plane(new THREE.Vector3(0, 0, 1), FAR), new THREE.Plane(new THREE.Vector3(0, 0, -1), FAR)];
   renderer.localClippingEnabled = true;
-  const shellMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip }));
+  // a zone of several / slanted areas: the box is its frame, this mask cuts the rest away (dissolves in 25 cm squares while the camera flies)
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = maskCanvas.height = 1024; // fixed: a texture on the GPU cannot change its size
+  const maskTex = keep(new THREE.CanvasTexture(maskCanvas));
+  maskTex.flipY = false;
+  maskTex.generateMipmaps = false;
+  maskTex.minFilter = THREE.LinearFilter;
+  const mask = { uMask: { value: maskTex }, uMaskBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uMaskOn: { value: 0 } };
+  let masked = false;
+  const cut = <T extends THREE.Material>(m: T): T => {
+    m.onBeforeCompile = cutShader;
+    return m;
+  };
+  function cutShader(s: THREE.WebGLProgramParametersWithUniforms) {
+    Object.assign(s.uniforms, mask);
+    s.vertexShader = `varying vec2 vFloor;\n${s.vertexShader}`.replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+      vec4 fp = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        fp = instanceMatrix * fp;
+      #endif
+      vFloor = (modelMatrix * fp).xz;`,
+    );
+    s.fragmentShader = `varying vec2 vFloor; uniform sampler2D uMask; uniform vec4 uMaskBox; uniform float uMaskOn;\n${s.fragmentShader}`.replace(
+      "#include <clipping_planes_fragment>",
+      `#include <clipping_planes_fragment>
+      if (uMaskOn > 0.0 && texture2D(uMask, (vFloor - uMaskBox.xy) * uMaskBox.zw).r < 0.5 && fract(sin(dot(floor(vFloor * 4.0), vec2(12.9898, 78.233))) * 43758.5453) < uMaskOn) discard;`,
+    );
+  }
+  const shellMat = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip })));
   // painted lanes / floor text sit a hair above the floor: polygon offset instead of z-fighting
-  const paintMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const paintMat = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
   // floor texts lie on the painted centre lane: their own, stronger offset or the two fight ("mixed" letters)
-  const textMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }));
-  const shellGlass = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, transparent: true, opacity: 0.35, depthWrite: false }));
+  const textMat = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 })));
+  const shellGlass = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, transparent: true, opacity: 0.35, depthWrite: false })));
   const shellGeos: THREE.BufferGeometry[] = [];
   const shellNode: Record<string, THREE.Mesh[]> = {};
   const showPart: Record<Part, boolean> = { walls: true, columns: true, buildings: true, cranes: true };
@@ -540,10 +572,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
 
   /* ---------- rest of the site: cranes, racks, STM / ED lines, office, canteen, roads (extras.glb + site.glb) ---------- */
   // every area has a light far copy; the 2 cm copy takes over only close to the camera, so the overview stays cheap
-  const areaMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide }));
-  const boxMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true })); // boxes of the conveyor: cut like their area
-  const areaPaint = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }));
-  const areaGlass = keep(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.35, depthWrite: false }));
+  const areaMat = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide })));
+  const boxMat = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true }))); // boxes of the conveyor: cut like their area
+  const areaPaint = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 })));
+  const areaGlass = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.35, depthWrite: false })));
   type Area = { near: THREE.Mesh[]; far: THREE.Mesh[]; box: THREE.Box3 };
   const areas = new Map<string, Area>();
   const CONVEYOR_AREA = "area_F9_STM_line";
@@ -556,10 +588,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     void loadAreas("near");
   }
   function applyAreaLod() {
-    if (areas.has(CONVEYOR_AREA)) conveyor.show(invalidate);
     for (const [name, a] of areas) {
       const on = name.startsWith("Crane_") ? cranesOn() : name === "area_walls" ? showPart.walls : showPart.buildings || !BUILDING_AREAS.has(name);
       const near = a.near.length > 0 && level() !== "LOW" && a.box.distanceToPoint(camera.position) < AREA_NEAR + (a.near[0].visible ? 10 : 0); // +10 = no flip-flop on the edge
+      if (name === CONVEYOR_AREA) conveyor.show(on, invalidate);
       for (const m of a.near) m.visible = on && near;
       for (const m of a.far) m.visible = on && !near;
     }
@@ -1112,6 +1144,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
 
   let warmed = false;
+  let armed = false;
+  const compile = (o: THREE.Object3D) => void renderer.compileAsync(o, camera, scene);
   function show(i: number, e: Entry) {
     e.used = performance.now();
     if (shown.has(i)) return;
@@ -1148,17 +1182,24 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (e.arm) {
       play.arm = makeArm(e.arm, matArm);
       group.add(play.arm.mesh);
-      if (!warmed) {
-        // lines and shaders are ready before PLAY is pressed
-        warmed = true;
+      if (!armed) {
+        armed = true;
         const arm = play.arm.mesh;
-        later(() => !disposed && lines.warm((o) => void renderer.compileAsync(o, camera, scene), arm));
+        later(() => !disposed && compile(arm));
       }
+    }
+    if (!warmed && (e.arm || m.cat === "PRESS")) {
+      // lines and shaders are ready before PLAY is pressed / before the first live data moves them
+      warmed = true;
+      later(() => {
+        if (disposed) return;
+        lines.warm(compile);
+        if (liveOn) invalidate();
+      });
     }
     scene.add(group);
     shown.set(i, { play, group, mover, light, rest: e.pivot.clone(), kind: e.kind, k: 0 });
     sync(i);
-    showBin(i);
   }
   function hide(i: number) {
     const s = shown.get(i);
@@ -1167,7 +1208,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     s.play.arm?.mesh.skeleton.dispose();
     shown.delete(i);
     sync(i);
-    showBin(i);
   }
 
   /* ---------- quality ---------- */
@@ -1237,7 +1277,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
 
   /* ---------- isolation: one factory / zone on its own ---------- */
   // the box eases like the camera fly; machines switch as its edge passes their centre, the final state is exact by area
-  type Spot = Box & { id: string; factory?: string; ids?: Set<string>; shape?: Shape }; // ids = its machines (setZones); none = whatever stands in the box / shape (sub zone)
+  type Spot = Box & { id: string; factory?: string; ids?: Set<string>; shape?: Shape; parts?: Shape[] }; // ids = its machines (setZones); none = whatever stands in the box / shape (sub zone) · parts = its real outline, none = the box
   type Region = { id: string; zone: Spot | null; x0: number; x1: number; z0: number; z1: number }; // x0.. = where the camera target may go
   const OPEN = [-135, 345, -165, 75]; // the whole site (site.glb)
   const box = [...OPEN];
@@ -1258,7 +1298,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const b = bay ?? zone;
     region = b ? { id: b.id, zone, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 } : null;
     for (let i = 0; i < N; i++) {
-      mem[i] = M[i] !== VOID && (!b || (bay ? M[i].bay === bay.id : zone?.ids ? zone.ids.has(M[i].id) : inArea(wc[i], { x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, shape: zone?.shape }))) ? 1 : 0; // zones overlap: everything standing in the area
+      mem[i] = M[i] !== VOID && (!b || (bay ? M[i].bay === bay.id : zone?.ids ? zone.ids.has(M[i].id) || (M[i].cat === EQUIPMENT && !!zone.parts?.some((q) => inShape(wc[i], q))) : inArea(wc[i], { x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, shape: zone?.shape }))) ? 1 : 0; // zones overlap: everything standing in the area
       if (!region || !mem[i]) continue;
       // a machine of the factory can stand a bit outside its walls: the camera may still reach it
       region.x0 = Math.min(region.x0, wc[i].x);
@@ -1267,6 +1307,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       region.z1 = Math.max(region.z1, wc[i].z);
     }
     const pad = 0.4; // keep the full thickness of the walls on the edge
+    if (!again) mask.uMaskOn.value = 0;
+    masked = !!zone?.parts;
+    if (masked) drawMask(zone!, pad);
     for (let k = 0; k < 4; k++) {
       boxFrom[k] = box[k];
       boxTo[k] = b ? [b.x0 - pad, b.x1 + pad, b.z0 - pad, b.z1 + pad][k] : OPEN[k];
@@ -1282,6 +1325,25 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     emit("bay", region?.id ?? null);
     invalidate();
   }
+  function drawMask(z: Spot, pad: number) {
+    const [x0, z0, w, d] = [z.x0 - pad, z.z0 - pad, z.x1 - z.x0 + 2 * pad, z.z1 - z.z0 + 2 * pad];
+    const S = maskCanvas.width;
+    const g = maskCanvas.getContext("2d")!;
+    g.resetTransform();
+    g.clearRect(0, 0, S, S);
+    g.setTransform(S / w, 0, 0, S / d, (-x0 * S) / w, (-z0 * S) / d);
+    g.fillStyle = g.strokeStyle = "#fff";
+    g.lineWidth = 2 * pad;
+    for (const s of z.parts!) {
+      g.beginPath();
+      for (const p of outline(s)) g.lineTo(p.x, p.z);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+    mask.uMaskBox.value.set(x0, z0, 1 / w, 1 / d);
+    maskTex.needsUpdate = true;
+  }
   function setHid(i: number, h: number) {
     hid[i] = h;
     const f = M[i].file;
@@ -1295,7 +1357,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const r = recs.get(i);
     if (r) {
       writePad(r);
-      writeBin(r);
     }
     if (h && hover === i) onLeave();
   }
@@ -1316,6 +1377,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (changed) drawMarks();
     if ((changed && end) || q >= 1) lodDirty = true; // during the fly the camera move itself triggers the LOD
     if (q >= 1) boxStart = -1;
+    mask.uMaskOn.value = masked ? Math.max(mask.uMaskOn.value, q >= 1 ? 1 : p) : 0;
     const off = q >= 1 && !region;
     clip[0].constant = off ? FAR : -box[0];
     clip[1].constant = off ? FAR : box[1];
@@ -1349,10 +1411,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     disp: number | null;
     from: number;
     at: number; // tween start, -1 = none
-    fill: number; // bin level 0..1
-    dx: number; // side the pieces leave on (world axis) and the bin centre's distance from the machine centre
-    dz: number;
-    out: number;
+    epoch: number; // clock the hits were counted with
     line: HTMLElement;
     num: HTMLElement;
     bar: HTMLElement;
@@ -1424,8 +1483,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const r: Rec = { i, slot: recs.size, it: null, lb, dot, ping, val, press: M[i].cat === "PRESS" ? addPress(i, lb.el, row) : null, seen: false, resize: true };
     recs.set(i, r);
     pads.count = recs.size;
-    for (const m of [bins, fills]) if (m) m.count = recs.size;
-    writeBin(r);
     return r;
   }
   const onFlashEnd = (e: Event) => (e.target as Element).classList.remove("oee-flash");
@@ -1475,7 +1532,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       r.it = null;
       r.lb.on = false;
       writePad(r);
-      writeBin(r);
       paintLight(r.i);
     }
     if (!dirty) return;
@@ -1483,70 +1539,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     invalidate();
   }
 
-  /* ---------- presses: stroke, pieces, output bin, count (real, or simulated from the job's CT) ---------- */
+  /* ---------- presses: stroke, count (real, or simulated from the job's CT) ---------- */
   let simOn = false;
-  const PIECES = 64;
-  const BIN_W = 1; // along the press side · BIN_D away from it
-  const BIN_D = 0.8;
-  const BIN_H = 0.6;
-  const BED = 0.9; // height the pieces leave the press at
-  let bins: THREE.InstancedMesh | null = null;
-  let fills: THREE.InstancedMesh | null = null;
-  let pieces: THREE.InstancedMesh | null = null;
-  const pieceAt = new Float64Array(PIECES).fill(-1); // start time (ms), -1 = free
-  const pieceOf = new Int32Array(PIECES);
-  const pieceSide = new Float32Array(PIECES);
-  let pieceNext = 0;
-  let pieceLive = 0;
   const plus: { el: HTMLElement; tx: HTMLElement; r: Rec | null; end: number }[] = [];
-  const turnY = new THREE.Matrix4();
-
-  function makePressMeshes() {
-    const wall = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-    const t = 0.05;
-    const parts = [wall(BIN_W, t, BIN_D, 0, t / 2, 0), wall(BIN_W, BIN_H, t, 0, BIN_H / 2, (BIN_D - t) / 2), wall(BIN_W, BIN_H, t, 0, BIN_H / 2, (t - BIN_D) / 2), wall(t, BIN_H, BIN_D, (BIN_W - t) / 2, BIN_H / 2, 0), wall(t, BIN_H, BIN_D, (t - BIN_W) / 2, BIN_H / 2, 0)];
-    const metal = keep(new THREE.MeshStandardMaterial({ color: 0xd5dbe2, roughness: 0.35, metalness: 0.3 }));
-    bins = new THREE.InstancedMesh(keep(mergeGeometries(parts)!), keep(new THREE.MeshLambertMaterial({ color: 0x4b6b8a })), N);
-    parts.forEach((g) => g.dispose());
-    fills = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(BIN_W - 0.12, 1, BIN_D - 0.12).translate(0, 0.5, 0)), metal, N);
-    pieces = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(0.46, 0.06, 0.3)), metal, PIECES);
-    bins.count = fills.count = 0;
-    for (let k = 0; k < PIECES; k++) pieces.setMatrixAt(k, ZERO);
-    for (const m of [bins, fills, pieces]) {
-      m.frustumCulled = false;
-      scene.add(m);
-    }
-    pieces.visible = false;
-  }
-  // side the parts leave on: away from the coil feeder, else the machine's own +x; the bin must not stand in another machine
-  function outSide(i: number): { dx: number; dz: number; out: number } {
-    let coil = -1;
-    let best = 9;
-    for (let k = 0; k < N; k++) {
-      const d = M[k].cat === "COIL LINE" ? Math.hypot(wc[k].x - wc[i].x, wc[k].z - wc[i].z) : Infinity;
-      if (d < best) {
-        best = d;
-        coil = k;
-      }
-    }
-    const vx = coil >= 0 ? wc[i].x - wc[coil].x : Math.cos(M[i].rotY);
-    const vz = coil >= 0 ? wc[i].z - wc[coil].z : -Math.sin(M[i].rotY);
-    const alongX = Math.abs(vx) > Math.abs(vz);
-    const dx = alongX ? Math.sign(vx) : 0;
-    const dz = alongX ? 0 : Math.sign(vz) || 1;
-    const side = (x: number, z: number) => ({ dx: x, dz: z, out: (x ? wsz[i].x : wsz[i].z) / 2 + 0.15 + BIN_D / 2 });
-    const free = (s: { dx: number; dz: number; out: number }) => {
-      const x = wc[i].x + s.dx * s.out;
-      const z = wc[i].z + s.dz * s.out;
-      const hx = (s.dx ? BIN_D : BIN_W) / 2;
-      const hz = (s.dx ? BIN_W : BIN_D) / 2;
-      return wbox.every((b, k) => k === i || b.max.x < x - hx || b.min.x > x + hx || b.max.z < z - hz || b.min.z > z + hz);
-    };
-    const sides = [side(dx, dz), side(-dx, -dz), side(dz, dx), side(-dz, -dx)];
-    return sides.find(free) ?? sides[0];
-  }
   function addPress(i: number, el: HTMLElement, row: HTMLElement): Press {
-    if (!bins) makePressMeshes();
     const div = (css: string) => {
       const d = document.createElement("div");
       d.style.cssText = css;
@@ -1562,14 +1558,14 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     track.append(bar);
     line.append(num, track);
     el.append(line);
-    return { cyc: cycleOf(0, 1, hash01(M[i].id)), hits: 0, count: null, disp: null, from: 0, at: -1, fill: 0, ...outSide(i), line, num, bar, sim, two: false };
+    return { cyc: cycleOf(0, 1, hash01(M[i].id)), hits: 0, count: null, disp: null, from: 0, at: -1, epoch: 0, line, num, bar, sim, two: false };
   }
   function pressData(r: Rec, p: Press, it: LiveItem, o: LiveItem | null) {
     const c = cycleOf(it.ct, it.cav, p.cyc.off);
     const newCycle = c.period !== p.cyc.period || c.cav !== p.cyc.cav;
     if (newCycle) {
       p.cyc = c;
-      p.hits = hitsAt(c, performance.now() / 1000);
+      p.hits = hitsNow(r, p, performance.now() / 1000);
     }
     if (simOn) {
       // real figures keep coming but never touch the simulated count; only another W/O starts it again
@@ -1579,10 +1575,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     const up = !liveStale && o && o.job === it.job && it.count !== null && o.count !== null ? it.count - o.count : 0;
     setCount(r, p, it.count, up > 0);
-    if (up > 0 && it.fis && r.seen) output(r, 0, 0, up); // the pieces themselves leave with the stroke (stepHits)
+    if (up > 0 && it.fis && r.seen) floatUp(r, up);
   }
   function startSim(r: Rec, p: Press) {
-    p.hits = hitsAt(p.cyc, performance.now() / 1000);
+    p.hits = hitsNow(r, p, performance.now() / 1000);
     setCount(r, p, r.it?.count ?? 0, false);
   }
   function setSim(on: boolean) {
@@ -1627,42 +1623,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     p.bar.style.transform = `scaleX(${f.toFixed(3)})`;
     p.bar.style.background = lampOf(f).fill;
   }
-  const binLevel = (p: Press) => ((p.count ?? 0) % 100) / 100;
-  function showBin(i: number) {
-    const r = recs.get(i);
-    if (!r?.press) return;
-    r.press.fill = binLevel(r.press);
-    writeBin(r);
-  }
-  function writeBin(r: Rec) {
-    if (!bins || !fills) return;
-    const p = r.press;
-    if (!p || !r.it || hid[r.i] || !shown.has(r.i)) {
-      bins.setMatrixAt(r.slot, ZERO);
-      fills.setMatrixAt(r.slot, ZERO);
-    } else {
-      const x = wc[r.i].x + p.dx * p.out;
-      const z = wc[r.i].z + p.dz * p.out;
-      turnY.makeRotationY(p.dx ? Math.PI / 2 : 0);
-      bins.setMatrixAt(r.slot, tmpM.copy(turnY).setPosition(x, 0.02, z));
-      tmpV.set(1, Math.max(0.001, p.fill * (BIN_H - 0.1)), 1);
-      fills.setMatrixAt(r.slot, tmpM.copy(turnY).scale(tmpV).setPosition(x, 0.07, z));
-    }
-    bins.instanceMatrix.needsUpdate = true;
-    fills.instanceMatrix.needsUpdate = true;
-  }
-  // n pieces leave the press (gap ms apart) and "+total" floats up next to the badge (0 = none)
-  function output(r: Rec, n: number, gap: number, total: number) {
+  // "+total" floats up next to the badge
+  function floatUp(r: Rec, total: number) {
     if (reduce) return;
     const now = performance.now();
-    for (let k = 0; k < n; k++) {
-      if (pieceAt[pieceNext] < 0) pieceLive++;
-      pieceAt[pieceNext] = now + k * gap;
-      pieceOf[pieceNext] = r.i;
-      pieceSide[pieceNext] = (((k * 2) % 5) - 2) * 0.13;
-      pieceNext = (pieceNext + 1) % PIECES;
-    }
-    if (total > 0 && r.lb.shown > 0 && camera.position.distanceTo(wc[r.i]) < 45) {
+    if (r.lb.shown > 0 && camera.position.distanceTo(wc[r.i]) < 45) {
       let f = plus.find((x) => !x.r);
       if (!f && plus.length < 8) {
         const el = document.createElement("div");
@@ -1684,23 +1649,31 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     invalidate();
   }
-  /** hits since the last call (frame or timer): from the clock, so nothing is lost or counted twice.
-   *  LIVE: a press that RUNs drops its pieces with every stroke, its count stays the real one · SIMULATOR: the hits are the count */
+  /** strokes done so far: a press in a working line counts with the clock of the line, so the number goes with the slide one sees */
+  function hitsNow(r: Rec, p: Press, t: number) {
+    const l = lines.clockOf(r.i);
+    const n = l ? Math.floor(phaseAt(l.clock, t) - HIT) : hitsAt(p.cyc, t);
+    if (p.epoch !== (l?.epoch ?? 0)) p.hits = n; // another clock: go on from here
+    p.epoch = l?.epoch ?? 0;
+    return n;
+  }
+  /** SIMULATOR: hits since the last call (frame or timer) are the count; from the clock, so nothing is lost or counted twice */
   function stepHits(now: number) {
+    if (!simOn) return;
+    lines.tempo(now);
     for (const r of recs.values()) {
       const p = r.press;
       if (!p || !r.it) continue;
-      const n = hitsAt(p.cyc, now / 1000);
+      const n = hitsNow(r, p, now / 1000);
       const add = n - p.hits;
       if (add <= 0) continue;
       p.hits = n;
-      if (simOn) setCount(r, p, (p.count ?? 0) + add * p.cyc.cav, false);
-      else if (!runs(r.i) || !inStroke(p.cyc, now / 1000)) continue;
-      if (add === 1 && r.seen) output(r, Math.min(p.cyc.cav, 6), 60, simOn ? p.cyc.cav : 0); // back from a hidden tab: only the number catches up
+      setCount(r, p, (p.count ?? 0) + add * p.cyc.cav, false);
+      if (add === 1 && r.seen) floatUp(r, p.cyc.cav); // back from a hidden tab: only the number catches up
     }
   }
-  // number tween, bin level, flying pieces · true = something still moves on screen
-  function stepPress(now: number, dt: number) {
+  // number tween · true = something still moves on screen
+  function stepPress(now: number) {
     if (!liveOn) return false;
     stepHits(now);
     let busy = false;
@@ -1714,42 +1687,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         else busy = true;
         paintCount(r, p);
       }
-      if (!shown.has(r.i)) continue;
-      const d = binLevel(p) - p.fill;
-      if (!d) continue;
-      const jump = reduce || !r.seen || Math.abs(d) < 0.002;
-      p.fill += jump ? d : d * (1 - Math.exp(-Math.min(dt, 50) / 90));
-      if (!jump) busy = true;
-      writeBin(r);
     }
-    if (pieceLive && pieces) {
-      pieces.visible = true;
-      for (let k = 0; k < PIECES; k++) {
-        if (pieceAt[k] < 0) continue;
-        const i = pieceOf[k];
-        const q = (now - pieceAt[k]) / 1200;
-        const p = recs.get(i)?.press;
-        if (q >= 1 || hid[i] || !p || !shown.has(i)) {
-          pieceAt[k] = -1;
-          pieceLive--;
-          pieces.setMatrixAt(k, ZERO);
-          continue;
-        }
-        busy = true;
-        if (q < 0) {
-          pieces.setMatrixAt(k, ZERO);
-          continue;
-        }
-        // slide out of the press at bed height, then drop into the bin
-        const a = Math.min(1, q / 0.6);
-        const f = Math.max(0, (q - 0.6) / 0.4);
-        const far = p.out - 1.35 + 1.2 * (1 - (1 - a) * (1 - a)) + 0.15 * f;
-        const y = BED - (BED - 0.1 - p.fill * (BIN_H - 0.1)) * f * f;
-        turnY.makeRotationY((p.dx ? Math.PI / 2 : 0) + pieceSide[k] * 2 * f);
-        pieces.setMatrixAt(k, turnY.setPosition(wc[i].x + p.dx * far + p.dz * pieceSide[k], y, wc[i].z + p.dz * far + p.dx * pieceSide[k]));
-      }
-      pieces.instanceMatrix.needsUpdate = true;
-    } else if (pieces) pieces.visible = false;
     return busy;
   }
   // "+n" follows its badge (only the wrapper moves here, the float itself is a compositor animation)
@@ -1803,8 +1741,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     for (const r of recs.values()) {
       const p = r.press;
       if (!p || !r.it) continue;
-      if (r.seen && runs(r.i)) d = Math.min(d, untilStroke(p.cyc, t));
-      if (simOn) d = Math.min(d, untilHit(p.cyc, t));
+      const line = lines.clockOf(r.i);
+      if (r.seen && !line && runs(r.i)) d = Math.min(d, untilStroke(p.cyc, t));
+      if (simOn) d = Math.min(d, line ? 0.5 : untilHit(p.cyc, t)); // a line off screen: the number may come half a second late
     }
     if (d < Infinity) wakeT = window.setTimeout(wake, d * 1000 + 6);
   }
@@ -1813,7 +1752,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (raf || disposed || offscreen || lost || document.hidden) return; // a running loop counts by itself and plans the next wake-up
     const now = performance.now();
     stepHits(now);
-    for (const r of recs.values()) if (r.seen && r.press && runs(r.i) && inStroke(r.press.cyc, now / 1000)) invalidate();
+    for (const r of recs.values()) if (r.seen && r.press && !lines.clockOf(r.i) && runs(r.i) && inStroke(r.press.cyc, now / 1000)) invalidate();
     if (!raf) schedWake();
   }
 
@@ -1971,10 +1910,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let framed = -1;
   function frameMachine(i: number, dur = 0.7) {
     framed = i;
-    // live press: stop in front of the slide (its own +z), turned a little to the side the pieces leave on, so stroke and bin both show
+    // live press: stop in front of the slide (its own +z), turned a little to the side of its bin, so stroke and bin both show
     const p = liveOn ? recs.get(i)?.press : null;
     const front = M[i].rotY;
-    const turn = p ? 0.5 * Math.sign(Math.sin(Math.atan2(p.dx, p.dz) - front) || 1) : 0;
+    const bin = lines.binOf(i);
+    const turn = p ? 0.5 * (bin ? Math.sign(Math.sin(Math.atan2(bin.x - wc[i].x, bin.z - wc[i].z) - front) || 1) : 1) : 0;
     flyTo(wc[i], frameDist(i), p ? front + turn : azimuth(), dur, p ? EL_M * 0.6 : EL_M);
   }
   const frameDist = (i: number) => clamp(fitSphere(Math.max(1.6, wsz[i].length() / 2)), controls.minDistance, controls.maxDistance);
@@ -2020,7 +1960,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   function animating() {
     if (!playAll && playOne.size === 0) return false;
-    if (playAll && conveyor.near(camera.position)) return true;
+    if (playAll && conveyor.near(camera.position, frustum)) return true;
     for (const i of shown.keys()) if (wants(i)) return true;
     return false;
   }
@@ -2032,69 +1972,61 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const frustum = new THREE.Frustum();
   const viewProj = new THREE.Matrix4();
   let wasAnimating = false;
-  const lines = createPlay(scene, M, wbox, (i) => shown.get(i)?.play, wants, equipment, matStatic);
+  const lines = createPlay(scene, M, wbox, (i) => shown.get(i)?.play, (i) => runs(i) && (!liveOn || M[i].cat === "PRESS"), (i) => (liveOn ? (recs.get(i)?.press?.cyc.period ?? 0) : 0), equipment, matStatic);
   const conveyor = createBoxes(scene, M, boxMat, equipment);
   const joints = newJoints();
-  let played = false; // something moved by lines / poseArm since the last live data
   // returns true while something on screen still moves (keeps the frame loop alive)
   function animate(now: number, dt: number) {
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const on = !liveOn && animating();
     const t = now / 1000;
     let busy = on;
-    camera.updateMatrixWorld();
-    frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    if (liveOn) {
-      for (const r of recs.values()) r.seen = shown.has(r.i) && frustum.intersectsBox(wbox[r.i]);
-      // real data: what the simulation moved is back at once, no made up parts
-      if (played) {
-        lines.stop();
-        conveyor.stop();
-        for (const s of shown.values()) settle(s.play);
-        played = false;
+    let belt = on && playAll; // conveyor: no data of its own, live it runs while any machine does
+    if (liveOn)
+      for (const r of recs.values()) {
+        r.seen = shown.has(r.i) && frustum.intersectsBox(wbox[r.i]);
+        belt ||= runs(r.i);
       }
-    } else if (on) played = true;
     const step = reduce ? 1 : Math.min(dt, 50) / 600; // start / stop in 0.6 s: the mover glides back to rest, no snap
-    if (!liveOn && conveyor.step(now, step, on && playAll && conveyor.near(camera.position))) busy = true;
-    if ((on || lines.busy()) && lines.step(now, step, !!grab, frustum)) busy = true;
+    if (conveyor.near(camera.position, frustum)) busy = conveyor.step(now, step, belt) || busy;
+    else if (!belt) conveyor.stop();
+    if (on || lines.ready()) busy = lines.step(now, step, !!grab, frustum) || busy;
     for (const [i, s] of shown) {
-      if (liveOn ? !s.mover : lines.has(i) || (!s.mover && !s.play.rider && !s.play.arm)) continue;
+      if (lines.has(i)) {
+        s.k = 0; // the line moves it
+        continue;
+      }
+      if (!s.mover && !s.play.rider && !s.play.arm) continue;
       const run = runs(i);
       if (!run && s.k === 0) continue;
       const r = liveOn ? recs.get(i) : undefined;
-      if (liveOn && !r?.seen) continue;
-      if (r?.press) {
-        // real press: own cycle from the job's CT, waits at the top between strokes (nothing to draw then)
-        const c = r.press.cyc;
-        if (inStroke(c, t)) {
-          s.k = clamp(s.k + (run ? step : -step), 0, 1);
-          busy = true;
-        } else s.k = run ? 1 : 0;
-        s.mover!.position.copy(s.rest);
-        s.mover!.position.y -= 0.25 * strokeAt(c, t) * s.k * s.k * (3 - 2 * s.k);
-        continue;
+      if (r && !r.seen) continue;
+      const cyc = r?.press?.cyc; // real press: own cycle from the job's CT, waits at the top between strokes (nothing to draw then)
+      if (cyc && !inStroke(cyc, t)) s.k = run ? 1 : 0;
+      else {
+        s.k = clamp(s.k + (run ? step : -step), 0, 1);
+        busy = true;
       }
-      s.k = clamp(s.k + (run ? step : -step), 0, 1);
-      busy = true;
       const k = s.k * s.k * (3 - 2 * s.k);
       const ph = phase[i];
-      if (s.play.arm && !liveOn) {
+      if (s.play.arm) {
         // in no line: a small move of the whole arm
         if (s.k === 1 && !frustum.intersectsBox(wbox[i])) continue;
         idle(s.play.arm.rig, t, ph, joints);
         poseArm(s.play, joints, k * lines.room(i), 0);
         continue;
       }
-      if (!s.mover) {
-        const p = (t / 1.5 + ph / (Math.PI * 2)) % 1;
-        s.play.rider!.position.y = p < 0.15 ? 0 : -k * 0.125 * (1 - Math.cos(((p - 0.15) / 0.85) * Math.PI * 2));
+      if (s.kind === "press" || s.play.rider) {
+        const p = (t / 1.5 + ph / (Math.PI * 2)) % 1; // 40 SPM, 15% dwell at the top
+        const down = k * (cyc ? 0.25 * strokeAt(cyc, t) : p < 0.15 ? 0 : 0.125 * (1 - Math.cos(((p - 0.15) / 0.85) * Math.PI * 2)));
+        if (s.mover) s.mover.position.y = s.rest.y - down;
+        if (s.play.rider) s.play.rider.position.y = -down; // upper die, stripes, labels
         continue;
       }
+      if (!s.mover) continue;
       s.mover.position.copy(s.rest);
-      if (s.kind === "press") {
-        const p = (t / 1.5 + ph / (Math.PI * 2)) % 1; // 40 SPM, 15% dwell at the top
-        s.mover.position.y -= p < 0.15 ? 0 : k * 0.125 * (1 - Math.cos(((p - 0.15) / 0.85) * Math.PI * 2));
-        if (s.play.rider && !liveOn) s.play.rider.position.y = s.mover.position.y - s.rest.y;
-      } else if (s.kind === "robot") s.mover.rotation.y = k * THREE.MathUtils.degToRad(35) * Math.sin(t * Math.PI * 0.5 + ph);
+      if (s.kind === "robot") s.mover.rotation.y = k * THREE.MathUtils.degToRad(35) * Math.sin(t * Math.PI * 0.5 + ph);
       else if (s.kind === "cnc") s.mover.position.x += k * 0.08 * Math.sin(t * Math.PI * 0.8 + ph);
     }
     if (on || wasAnimating) {
@@ -2150,7 +2082,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       else active = true;
     }
     if (animate(now, dt)) active = true;
-    if (stepPress(now, dt)) active = true;
+    if (stepPress(now)) active = true;
     fitClip();
     renderer.render(scene, camera);
     if (placeLabels()) active = true;
@@ -2446,7 +2378,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         const { box: q, shape } = parts[z.boxes.length + k];
         const [x, zz] = [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2];
         subOf.set(id, { z, k });
-        dbSpots.set(id, { ...q, id, shape, factory: factoryAt(x, zz) });
+        dbSpots.set(id, { ...q, id, shape, parts: [shape], factory: factoryAt(x, zz) });
         subNames.push({ id, text: s.name, x, y: 0.5, z: zz, color: z.color });
       });
       for (const id of z.machineIds) {
@@ -2458,7 +2390,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const at = z.boxes.length ? all[0] : b; // label on its first area: the middle of an L-shaped zone can lie outside it
       const x = (at.x0 + at.x1) / 2;
       const zz = (at.z0 + at.z1) / 2;
-      dbSpots.set(z.id, { ...b, id: z.id, factory: factoryAt(x, zz), ids: new Set(z.machineIds) });
+      dbSpots.set(z.id, { ...b, id: z.id, factory: factoryAt(x, zz), ids: new Set(z.machineIds), parts: z.boxes.length ? [...parts.map((a) => a.shape), ...all.slice(parts.length).map(shapeOfBox)] : undefined });
       names.push({ id: z.id, text: z.name, x, y: 0.5, z: zz, color: z.color });
     }
     syncLabels(zoneLabels, names);
@@ -2653,6 +2585,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     return best;
   }
+  let tapZones = false;
   function pickBay(): Bay | undefined {
     if (!ray.ray.intersectPlane(ground, hitPt)) return;
     // bays overlap (F4.1 inside F4's edge): the smallest one under the pointer wins
@@ -2953,12 +2886,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     attFollow(m.id);
     writeShadow(i);
     lines.touch();
+    conveyor.touch();
     const r = recs.get(i);
     if (r) {
       r.lb.p.set(wc[i].x, wbox[i].max.y + 0.9, wc[i].z);
-      if (r.press) Object.assign(r.press, outSide(i));
       writePad(r);
-      writeBin(r);
     }
     if (i === sel) {
       placeBox(selBox, i, 0.3);
@@ -2970,6 +2902,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function moveSlots(list: [number, Machine][]) {
     for (const [i, m] of list) moveSlot(i, m, false);
     for (const f of new Set(list.map(([, m]) => m.file))) farFit(f);
+    if (marks.in.length) drawMarks(); // its feeder / press is marked: the mark goes along
   }
 
   /* ---------- ghost: what is dragged in from the page ---------- */
@@ -3057,6 +2990,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     else sync(i);
     attFollow(m.id);
     lines.touch();
+    conveyor.touch();
     writeColor(i);
     writeShadow(i);
   }
@@ -3074,7 +3008,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       r.it = null;
       r.lb.on = false;
       writePad(r);
-      writeBin(r);
     }
     unitsOf.set(f, unitsOf.get(f)!.filter((k) => k !== i));
     const fm = farMesh.get(f);
@@ -3082,6 +3015,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     idxOf.delete(id);
     M[i] = VOID;
     lines.touch();
+    conveyor.touch();
     attFollow(id);
     wbox[i].makeEmpty();
     writeProxy(i, true);
@@ -3291,7 +3225,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     if (!region) {
       const b = pickBay();
-      if (b) focusBay(b.id);
+      const p = tapZones && floorAt(e.clientX, e.clientY);
+      const z = p && zoneUnder(p, dbZones);
+      if (z || b) focusBay(z ? z.id : b!.id);
     } // isolated: a floor click keeps the camera where the user put it (the chip frames it again)
   };
   const onLeave = () => {
@@ -3431,6 +3367,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       applyQuality();
     },
     focusBay,
+    setTapZones: (on) => void (tapZones = on),
     focusMachine(id, isolate) {
       const i = idxOf.get(id);
       if (i !== undefined) goMachine(i, isolate);
@@ -3565,7 +3502,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       layer.remove();
       proxy.dispose();
       shadow.dispose();
-      for (const m of [pads, bins, fills, pieces]) m?.dispose();
+      for (const m of [pads]) m?.dispose();
       for (const l of [tints, rims, editTint, editRim, ...slots.flatMap((s) => [s.tint, s.rim])]) l.mesh?.geometry.dispose();
       for (const l of [hulls, spots, pins, ribbonEdge, headEdge, ribbon, heads, drawFill, drawRim, stem, discEdge, discFace, discIcon]) l.mesh?.dispose();
       htmlPins = [];

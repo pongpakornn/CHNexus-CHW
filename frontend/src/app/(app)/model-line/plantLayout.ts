@@ -135,10 +135,20 @@ export function removeItem(items: Item[], id: string): Item[] {
   const down = fall(list.filter((s) => s.id !== id), ridersOf(list, id));
   return items.filter((i) => i.modelId !== id).map((i) => (down.has(i.modelId) ? { ...i, y: r3(down.get(i.modelId)!) } : i));
 }
-/** catalog machine back at its original place */
-export const resetItem = (items: Item[], id: string) => items.filter((i) => i.modelId !== id);
+/** catalog machine back at its original place, its group too (a removed member stays removed) · a removed one whose group was moved comes back in its place there */
+export function resetItem(items: Item[], id: string): Item[] {
+  const mates = matesOf(id);
+  if (itemOf(items, id)?.hidden && items.some((i) => mates.includes(i.modelId) && !i.hidden)) return editItem(items, id, { hidden: false });
+  return items.flatMap((i) => (i.modelId === id ? [] : !mates.includes(i.modelId) ? [i] : i.hidden ? editItem([], i.modelId, { hidden: true }) : []));
+}
 
-/* ---------- piles (stacking.ts): only added items with `stack` · a group = an item and what stands on it, [0] = the lowest ---------- */
+/* ---------- feeder + press: they move as one · which ones = the catalog (coilGroups.ts), their places to each other = the rows, so a saved layout never jumps ---------- */
+let COUPLED: string[][] = [];
+export const setCoupled = (groups: string[][]) => void (COUPLED = groups); // given by the page that edits: the matching needs the 3D code, the machine pages do without it
+/** the machines that go wherever this one goes */
+export const matesOf = (id: string): string[] => COUPLED.find((g) => g.includes(id))?.filter((k) => k !== id) ?? [];
+
+/* ---------- piles (stacking.ts): only added items with `stack` · a group = an item, its feeder / press and what stands on it, [0] = the one in the hand ---------- */
 const poseOf = (it: Item): Pose | null => {
   const c = centreOf(it);
   return c && { x: c.x, y: it.y ?? 0, z: c.z, rotY: it.rotY };
@@ -150,10 +160,18 @@ function solidOf(it: Item): Solid | null {
   return { id: it.modelId, x, y: it.y ?? 0, z, rotY: it.rotY, hw: t.w / 2, hd: t.d / 2, stack: t.stack, h: t.h };
 }
 const solids = (items: Item[]) => items.map(solidOf).filter((s) => s !== null);
-export function groupOf(items: Item[], id: string): Item[] {
+function pileOf(items: Item[], id: string): Item[] {
   const it = itemOf(items, id);
   return it ? [it, ...ridersOf(solids(items), id).map((r) => items.find((i) => i.modelId === r)!)] : [];
 }
+export const groupOf = (items: Item[], id: string): Item[] => [...pileOf(items, id), ...matesOf(id).map((k) => itemOf(items, k)!)];
+/** b, shifted so that no middle of the group leaves the site while it goes from a to b */
+function fit<T extends Omit<Pose, "y">>(mids: Pose[], a: Pose, b: T): T {
+  const at = mids.map((m) => carry(m, a, { ...b, y: 0 }));
+  const by = (v: number[], lo: number, hi: number) => Math.max(0, lo - Math.min(...v)) - Math.max(0, Math.max(...v) - hi);
+  return { ...b, x: b.x + by(at.map((p) => p.x), SITE.x0, SITE.x1), z: b.z + by(at.map((p) => p.z), SITE.z0, SITE.z1) };
+}
+const midsOf = (group: Item[]) => group.map(poseOf).filter((p) => p !== null);
 /** a group in the hand: where it would stand for a spot of the pointer (its middle), null = the pile is too high */
 export type Drag = { from: Pose; ids: string[]; settle: (p: Aim, exact?: boolean) => Pose | null };
 export function dragOf(items: Item[], group: Item[], heights: boolean): Drag | null {
@@ -162,22 +180,23 @@ export function dragOf(items: Item[], group: Item[], heights: boolean): Drag | n
   const ids = group.map((i) => i.modelId);
   const me = heights ? solidOf(group[0]) : null;
   const list = me ? solids(items).filter((s) => !ids.includes(s.id)) : [];
+  const mids = midsOf(group);
   const h = Math.max(0, ...solids(group).map((s) => s.y + s.h)) - from.y;
   return {
     from,
     ids,
     settle: (p, exact) => {
-      const q = { ...p, x: inside(p.x, SITE.x0, SITE.x1), z: inside(p.z, SITE.z0, SITE.z1) };
+      const q = fit(mids, from, p);
       return me ? settle(list, { ...me, h }, q, exact) : { x: q.x, y: from.y, z: q.z, rotY: q.rotY };
     },
   };
 }
-/** placeItem + everything that stands on it */
+/** placeItem + its feeder / press and everything that stands on it */
 export function moveItem(items: Item[], id: string, at: Partial<Pose>): Item[] {
   const group = groupOf(items, id);
   const a = group[0] && poseOf(group[0]);
   if (!a) return items;
-  const out = placeItem(items, id, at);
+  const out = placeItem(items, id, fit(midsOf(group), a, { ...a, ...at }));
   const b = poseOf(itemOf(out, id)!)!;
   return group.slice(1).reduce((l, i) => editItem(l, i.modelId, carry(i, a, b)), out);
 }
@@ -185,7 +204,7 @@ export function moveItem(items: Item[], id: string, at: Partial<Pose>): Item[] {
 export const newGroup = (file: string, code?: string) => addItem([], file, 0, 0, 0, code).items;
 /** a group to paste again and again: a catalog machine becomes an added item of the same model · empty = it has no model to copy */
 export function copyOf(items: Item[], id: string, file: string | null | undefined): Item[] {
-  const group = groupOf(items, id);
+  const group = pileOf(items, id);
   return group[0] && file && toolOf(file) ? group.map((g, n) => ({ ...g, modelId: `COPY-${n}`, fileName: n ? g.fileName : file })) : []; // own ids: it may stand on the one it was copied from
 }
 /** new items like the group, its lowest one at b · code = the machine number it keeps */

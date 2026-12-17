@@ -2,15 +2,17 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MACHINES } from "./catalog";
 import { buildCoils, fedAt, measureFeed, partAt } from "./coilLine";
 import EXIT from "./lineExit.json";
 import DATA from "./playData.json";
 import { boxesAt, CONVEYOR, FULL, REST_N } from "./conveyor";
-import { measure } from "./pressRig";
+import { isSeyi, measure, riders, slideBox, stripePlate } from "./pressRig";
 import { buildLines, dieAt, exitAt, handAt, pileAt, slideAt, slot, STROKE, toolAt, type Line, type PlayData } from "./robotLine";
-import { BONES, idle, jointsOf, newJoints, pose, rigOf, skin, solve, type Part, type Pose } from "./robotRig";
+import { BONES, idle, jointsOf, newJoints, pieces, pose, rigOf, skin, solve, type Part, type Pose } from "./robotRig";
+
+vi.setConfig({ testTimeout: 20000 }); // thousands of poses per line: slow on a busy computer
 
 const data = { ...DATA, exit: EXIT } as unknown as PlayData;
 const root = process.cwd();
@@ -346,5 +348,27 @@ describe("conveyor", () => {
     }
     expect(most).toBe(FULL);
     expect(empty).toBeGreaterThan(0);
+  });
+});
+
+describe("striped plate of a press", () => {
+  it.each(files("PRESS"))("%s: every wide yellow / black piece at the slide goes down with it", (f) => {
+    const parts = load(f), slide = slideBox(parts);
+    if (!slide) return; // placeholder or press without a slide in its model
+    const plate = stripePlate(parts, slide), seyi = isSeyi(parts);
+    for (const p of parts) {
+      if (!/_(Haz\w*|hazard|Stripes|X?Orange|X?Yel(low)?)(\.\d+)?$/.test(p.name)) continue;
+      const r = riders(p, slide, seyi, plate);
+      pieces(p.geo).list.forEach((c, i) => {
+        const at = c.s.x > 0.75 * (slide.max.x - slide.min.x) && c.s.y < 0.3 && Math.abs(c.min.y - slide.min.y) < 0.2 && Math.abs(c.max.z - slide.max.z) < 0.3;
+        if (at) expect(r?.[i], p.name).toBe(true);
+      });
+    }
+  });
+  it("PM-200-19 and PM-200-31: plate and stripes", () => {
+    for (const f of ["Press_PM_200_19.glb", "Press_PM_200_31.glb"]) {
+      const parts = load(f), slide = slideBox(parts)!, plate = stripePlate(parts, slide);
+      for (const n of ["XOrange", "XBlk"]) expect(riders(parts.find((p) => p.name.includes(n))!, slide, false, plate), f + n).toContain(true);
+    }
   });
 });

@@ -618,7 +618,8 @@ export function dieAt(p: PressPlan, t: number): number {
   if (!(p.tin > p.tout ? u >= p.tin || u < p.tout : u >= p.tin && u < p.tout)) return 0;
   return u < p.tout ? 2 : 1 + smooth(clamp((u - HIT + 0.02) / 0.02, 0, 1));
 }
-const HIT = STROKE[0] + 0.4 * (STROKE[1] - STROKE[0]);
+/** phase the slide is at the bottom */
+export const HIT = STROKE[0] + 0.4 * (STROKE[1] - STROKE[0]);
 /** slide offset in world metres (k 0..1 = line starts / stops) */
 export function slideAt(p: PressPlan, t: number): number {
   const u = (frac(t) - STROKE[0]) / (STROKE[1] - STROKE[0]);

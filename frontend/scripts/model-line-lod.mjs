@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 // shortcut: meshoptimizer comes in through @types/three (not a direct dependency); add it to devDependencies if that ever changes
 import { MeshoptSimplifier } from "meshoptimizer";
-import { applyEdits, editShell } from "./model-line-edits.mjs";
+import { applyEdits, editShell, looseParts } from "./model-line-edits.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
@@ -42,7 +42,7 @@ const cli = (argv) =>
   );
 const q = (p) => `"${p}"`; // shell: true -> quote paths with spaces
 const fresh = (src, out, ...more) => !force && fs.existsSync(out) && [src, ...more].every((f) => fs.statSync(out).mtimeMs >= fs.statSync(f).mtimeMs);
-const EDITS = ["edits", "store", "equip"].map((n) => fileURLToPath(new URL(`./model-line-${n}.mjs`, import.meta.url)));
+const EDITS = ["edits", "store", "equip", "lod"].map((n) => fileURLToPath(new URL(`./model-line-${n}.mjs`, import.meta.url)));
 const LINE_EXIT = path.join(root, "src", "app", "(app)", "model-line", "lineExit.json");
 
 // Everything the engine would otherwise bake on the main thread is baked here (smooth first): world positions, one
@@ -50,6 +50,10 @@ const LINE_EXIT = path.join(root, "src", "app", "(app)", "model-line", "lineExit
 // CLI decodes Draco -> plain GLB (PLAIN), bake() rewrites it, CLI Draco-compresses the result.
 // gltf-transform's own simplify barely works on these models (flat-shaded = every triangle has its own vertices): own weld + meshopt.
 const ERR = 0.05; // metres: invisible from the bay / overview distance (~6 cm per pixel at 90 m)
+// Thin racks (pipes, joints, roller wheels, frame beams) vanish at the far 10 cm error. There a loose part of at most 12 triangles (a box beam) stays exact,
+// the rest (tubes, wheels) is thinned by a triangle ratio instead (no error limit, no prune)
+const THIN = /^M_(STM_(Pipe|Joint|Wheel|FrameDark|FrameTan|SheetBlue|PanelBlue|LineBlue|Rod)|EDL_(SteelDark|SteelLight|SteelGrey|RackGreen|ShelfGreen|PipeGreen|TealStand|PalletBlue|StillGreen|FrameGreen|PostRed|PostWhite|RailOrange|ConvRed|BarSteel|BarBright|BarEnd|DieBlue)|F5N_(Roller|RackBlue|PostGrey|RollSteel|RailRed|ConvGrey)|F8N_(Rack|Mezz|Fence|Shelf|Teal)|F4P_(h_frame_teal|i_rack_blue|i_cage_blue|post_grey)|F7P_b_(rack_green|frame_grey))/;
+const THIN_KEEP = 0.1;
 const PLAIN = ["--compress", "false", "--simplify", "false", "--palette", "false", "--instance", "false", "--join", "false", "--weld", "false", "--texture-compress", "false", "--sparse", "false", "--vertex-layout", "separate"];
 const mul = (a, b) => {
   const o = new Array(16).fill(0);
@@ -342,7 +346,20 @@ function bake(src, out, lod, drop = [], err = 0, name = "") {
     groups.set(r.g, G);
     let part = { pos: r.pos, nor: r.nor, idx: I, col };
     if (lod) part = simplifyPart(part, err);
-    else if (err && !r.exact) part = simplifyPart(part, err, 0, true);
+    else if (err > 0.05 && THIN.test(r.mat.name ?? "")) {
+      const loose = looseParts({ pos: part.pos, I: part.idx });
+      const beam = loose.filter((l) => l.idx.length <= 36).flatMap((l) => l.idx);
+      const up = []; // the overview looks from above: the underside of a beam is not drawn
+      for (let k = 0; k < beam.length; k += 3) {
+        const [a, b, d] = [beam[k], beam[k + 1], beam[k + 2]].map((v) => [part.pos[v * 3], part.pos[v * 3 + 1], part.pos[v * 3 + 2]]);
+        const ny = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]); // y of (b-a)x(d-a) is the cross term of x and z
+        if (ny >= 0 || Math.abs(ny) < 1e-9) up.push(beam[k], beam[k + 1], beam[k + 2]);
+      }
+      const c = up.length ? compact(part, up) : null;
+      if (c) (glass ? G.gl : G.op).push({ pos: c.pos, nor: null, idx: c.I, col });
+      const tube = loose.filter((l) => l.idx.length > 36).flatMap((l) => l.idx);
+      part = tube.length ? simplifyPart({ ...part, idx: Uint32Array.from(tube) }, 1, THIN_KEEP, true, ["ErrorAbsolute"]) : null;
+    } else if (err && !r.exact) part = simplifyPart(part, err, 0, true);
     if (part) (glass ? G.gl : G.op).push(part);
   }
 
@@ -438,7 +455,7 @@ function bake(src, out, lod, drop = [], err = 0, name = "") {
 }
 // weld by position (1e-4 m grid) + simplify (absolute error, prune small loose parts) + compact
 // dedupe = drop the second copy of doubled faces: they lock every edge for the simplifier (double-sided materials only)
-function simplifyPart({ pos, idx, col }, err = ERR, keepRatio = 0.08, dedupe = false) {
+function simplifyPart({ pos, idx, col }, err = ERR, keepRatio = 0.08, dedupe = false, flags = ["ErrorAbsolute", "Prune"]) {
   const key = new Map();
   const remap = new Uint32Array(pos.length / 3);
   const wpos = [];
@@ -466,7 +483,7 @@ function simplifyPart({ pos, idx, col }, err = ERR, keepRatio = 0.08, dedupe = f
     }
     I = Uint32Array.from(once);
   }
-  const [S] = MeshoptSimplifier.simplify(I, P, 3, Math.floor((I.length * keepRatio) / 3) * 3, err, ["ErrorAbsolute", "Prune"]);
+  const [S] = MeshoptSimplifier.simplify(I, P, 3, Math.floor((I.length * keepRatio) / 3) * 3, err, flags);
   if (S.length < 3) return null;
   const [cm, cnt] = MeshoptSimplifier.compactMesh(S); // compacts S in place, returns old -> new vertex remap
   const Pc = new Float32Array(cnt * 3);

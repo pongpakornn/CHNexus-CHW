@@ -4,12 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LiveBridge, LiveChips, LiveInfo, LiveList, LiveStatus, pushSim } from "@/app/(app)/oee/model-line/LiveParts";
 import { SearchBox } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
-import { BAYS, MACHINES, type Machine } from "./catalog";
+import { MACHINES, type Machine } from "./catalog";
 import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, type Part, type Progress, type Quality, type SelectInfo, type Status, type ZonePart } from "./engine";
 import { isPlaying, STOPPED, toggleAll, toggleLine } from "./playState";
 // next.config turbopack rule "*.css" (tailwind loader, as "*.css") also catches *.module.css -> no hashed class map, the
 // rules come out global. So the HUD uses the plain "mln-*" names (all prefixed, no clash). Was s["mln-*"] = undefined.
 import "./ModelLine.module.css";
+import { AreaChips } from "./AreaChips";
 import { I_PLAY, I_RESET, I_X, Icon, PARTS, PHONE, TABLET, useMedia, ZONE_PARTS } from "./hud";
 import { layoutMachines } from "./plantLayout";
 import { useZoneModel } from "./useZoneModel";
@@ -149,11 +150,11 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tryN]);
 
-  // after the engine effect: a new engine (retry, or the page shown again after another one, state kept) gets what the buttons say
-  useEffect(() => engRef.current?.setPlaying(play.all, play.ids), [play, tryN]);
   useEffect(() => {
     if (layout) engRef.current?.setMachines(layoutMachines(layout.items)); // before the zones: they frame their machines
   }, [layout, tryN]);
+  // after the engine and its machines: a new engine (retry, page shown again) or a machine put back by UNDO gets what the buttons say
+  useEffect(() => engRef.current?.setPlaying(play.all, play.ids), [play, layout, tryN]);
   const mzEngine = useMemo(() => toEngineZones(mz), [mz]);
   useEffect(() => engRef.current?.setZones(mzEngine.length ? mzEngine : null), [mzEngine, tryN]);
 
@@ -257,7 +258,6 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const open = sel !== null;
   const pm = lastId ? machineOf(lastId) : undefined;
   const hm = hoverId ? machineOf(hoverId) : undefined;
-  const zone = bay ? zoneRefById(mz, bay) : undefined;
   const sideCls = cx(hud, "absolute bottom-3 right-3 top-16 overflow-y-auto overflow-x-hidden bg-white", tablet ? "w-[300px]" : "w-[340px]");
   const done = prog.loaded + prog.failed;
 
@@ -499,22 +499,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
           </div>
           {live && phone && <LiveStatus sim={sim} short className="h-9" />}
         </div>
-        <div className={cx("mln-scroll", "pointer-events-auto -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1", phone && "pr-12")} role="toolbar" aria-label="เลือกอาคาร">
-          {zone && (
-            <button type="button" onClick={() => goBay(null)} title="กลับมาแสดงทุกอาคาร" aria-label={`ZONE ${zone.name} · แสดงทุกอาคาร`} className={cx(chipCls, "flex items-center gap-1.5 border-accent bg-accent text-white")}>
-              {zone.name}
-              <Icon d={I_X} className="size-3.5" />
-            </button>
-          )}
-          {[{ id: null as string | null, name: "ALL" }, ...BAYS.map((b) => ({ id: b.id as string | null, name: b.name }))].map((b) => {
-            const on = bay === b.id;
-            return (
-              <button key={b.name} type="button" onClick={() => goBay(b.id)} aria-pressed={on} className={cx("mln-chip", chipCls, on ? "border-accent bg-accent text-white" : "border-line bg-white/[0.92] text-ink hover:bg-surface-2")}>
-                {b.name}
-              </button>
-            );
-          })}
-        </div>
+        <AreaChips engine={engRef} tryN={tryN} zones={mz} bay={bay} go={goBay} className={cx("-mx-1 px-1", phone && "pr-12")} />
       </div>
 
       {/* TOP-RIGHT: RESET VIEW · PLAY/PAUSE (line) · QUALITY */}

@@ -13,7 +13,7 @@ export function createBoxes(scene: THREE.Scene, M: Machine[], mat: THREE.Materia
   group.add(boxes, pallet);
   group.visible = pallet.visible = boxes.frustumCulled = false;
   scene.add(group);
-  let k = 0, t0 = 0, asked = false;
+  let k = 0, t0 = 0, asked = false, moved = false;
   let deck: Deck = { x: 0, y: 0, z: 0, rot: 0 };
   const at = new THREE.Matrix4(), size = new THREE.Vector3(), { box } = CONVEYOR;
   const put = (x: number, y: number, z: number, rot: number, s: number) => {
@@ -24,6 +24,7 @@ export function createBoxes(scene: THREE.Scene, M: Machine[], mat: THREE.Materia
     boxesAt(s, e, deck, put);
     boxes.instanceMatrix.needsUpdate = true;
   }
+  const box3 = new THREE.Box3(new THREE.Vector3(CONVEYOR.belt.from[0] - 1, 0, CONVEYOR.belt.from[2] - 1), new THREE.Vector3(CONVEYOR.pallet[0] + 3, 2, CONVEYOR.pallet[2] + 3));
   draw(0, 0);
   /** a pallet the user put near the end of the conveyor (nothing on it) or the black one at its usual place */
   function findDeck() {
@@ -35,18 +36,21 @@ export function createBoxes(scene: THREE.Scene, M: Machine[], mat: THREE.Materia
     pallet.position.set(x, y, z);
   }
   return {
-    /** the area is on the screen: boxes lie on the belt · ready = they can be seen now */
-    show(ready: () => void) {
-      group.visible = true;
-      if (asked) return;
+    /** boxes lie on the belt while their area is shown · ready = they can be seen now */
+    show(on: boolean, ready: () => void) {
+      group.visible = on;
+      if (asked || !on) return;
       asked = true;
       void model("EQ_Box.glb").then((g) => {
         if (g) boxes.geometry = g;
         ready();
       });
     },
-    near: (p: THREE.Vector3) => group.visible && Math.hypot(p.x - CONVEYOR.pallet[0], p.z - (CONVEYOR.pallet[2] + CONVEYOR.belt.from[2]) / 2) < 150,
-    busy: () => k > 0,
+    near: (p: THREE.Vector3, view: THREE.Frustum) => group.visible && view.intersectsBox(box3) && Math.hypot(p.x - CONVEYOR.pallet[0], p.z - (CONVEYOR.pallet[2] + CONVEYOR.belt.from[2]) / 2) < 150,
+    /** machines moved / added / removed: look for the pallet again */
+    touch() {
+      moved = true;
+    },
     stop() {
       if (k === 0) return;
       k = 0;
@@ -58,13 +62,15 @@ export function createBoxes(scene: THREE.Scene, M: Machine[], mat: THREE.Materia
       if (!on && k === 0) return false;
       if (k === 0) {
         t0 = now;
+        moved = true;
         void model(PALLET).then((g) => {
           if (g) pallet.geometry = g;
         });
       }
       k = Math.min(1, Math.max(0, k + (on ? dk : -dk)));
       const e = k * k * (3 - 2 * k);
-      findDeck();
+      if (moved) findDeck();
+      moved = false;
       pallet.scale.setScalar(Math.max(e, 1e-3));
       if (k === 0) pallet.visible = false;
       draw((now - t0) / 1000, e);
