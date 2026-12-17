@@ -77,7 +77,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   });
   const [qLabel, setQLabel] = useState("AUTO");
   const [prog, setProg] = useState<Progress>({ loaded: 0, total: new Set(MACHINES.map((m) => m.file)).size, busy: true, failed: 0 });
-  const [parts, setParts] = useState<Record<Part | ZonePart, boolean>>({ walls: true, columns: true, buildings: true, cranes: true, zones: true, subs: true });
+  const [parts, setParts] = useState<Record<Part | ZonePart, boolean>>({ walls: true, columns: true, buildings: true, cranes: true, canopy: true, zones: true, subs: true });
   const [play, setPlay] = useState(STOPPED);
   const [legendOpen, setLegendOpen] = useState(false);
   const [say, setSay] = useState("");
@@ -445,7 +445,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
 
       {/* TOP-LEFT: title + search + bay chips */}
       <div className={cx("pointer-events-none absolute z-20 flex flex-col gap-2", phone ? "inset-x-2 top-2" : tablet ? "left-3 top-[60px] right-[324px]" : live ? "left-3 top-3 right-[364px]" : "left-3 top-3 right-[300px]")}>
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+        <div className={cx("pointer-events-auto flex flex-wrap items-center gap-2", !phone && !tablet && (live ? "pr-[236px]" : "pr-[380px]") /* the buttons at the right */)}>
           {!phone && (live || !tablet) && (
             <h1 className={cx(hud, "flex h-10 items-center gap-2 px-3 text-sm font-extrabold uppercase tracking-wide text-ink")}>
               {live ? "OEE • MODEL LINE" : "MODEL LINE INTERACTIVE"}
@@ -506,12 +506,12 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
       <div className={cx("pointer-events-none absolute z-20 flex gap-2", phone ? "right-2 top-[104px] max-h-[calc(100%-160px)] flex-col flex-wrap-reverse content-start items-start" : "right-3 top-3 items-center")}>
         <button type="button" onClick={() => goBay(null)} title="กลับมุมมองเริ่มต้น" aria-label="RESET VIEW" className={cx(hud, "pointer-events-auto flex items-center gap-1.5 text-[12px] font-extrabold uppercase text-ink transition-colors hover:text-accent", phone || tablet ? "size-10 justify-center" : "h-10 px-3")}>
           <Icon d={I_RESET} />
-          {!phone && !tablet && <span className="hidden min-[1800px]:inline">RESET VIEW</span>}
+          {!phone && !tablet && <span className="hidden min-[2200px]:inline">RESET VIEW</span>}
         </button>
         {[...PARTS.map((p) => ({ ...p, label: p.part.toUpperCase() })), ...ZONE_PARTS].map(({ part, label, th, d }) => (
           <button key={part} type="button" onClick={() => togglePart(part, th)} aria-pressed={parts[part]} title={`${label} · ${parts[part] ? "ซ่อน" : "แสดง"}${th}`} aria-label={label} className={cx("pointer-events-auto flex items-center gap-1.5 rounded-xl border text-[12px] font-extrabold uppercase shadow-sm transition-colors", parts[part] ? "border-accent bg-accent text-white" : "border-line/60 bg-white/[0.92] text-ink hover:text-accent", phone || tablet ? "size-10 justify-center" : "h-10 px-3")}>
             <Icon d={d} />
-            {!phone && !tablet && <span className={cx("hidden whitespace-nowrap", live ? "min-[2100px]:inline" : "min-[1800px]:inline")}>{label}</span>}
+            {!phone && !tablet && <span className="hidden whitespace-nowrap min-[2200px]:inline">{label}</span>}
           </button>
         ))}
         {!live && (

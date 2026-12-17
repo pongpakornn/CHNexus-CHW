@@ -35,7 +35,7 @@ export function ZoneView() {
   const [tryN, setTryN] = useState(0);
   const [noGl, setNoGl] = useState(false);
   const [bay, setBay] = useState<string | null>(null);
-  const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: true });
+  const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: true, canopy: true });
   const [pick, setPick] = useState<Pick | null>(null);
   const [asked, setAsked] = useState(startZone);
   const [missing, setMissing] = useState<string | null>(null);

@@ -1,9 +1,25 @@
 // Toolbox items that look exactly like the ones standing in the plant: cut out of the zone modules, moved to the origin · used by model-line-equip.mjs (main)
 //   All of them end up single-sided for the machine materials of the engine: closed and bulging parts face outwards, flat ones get a back.
 import { kit, looseParts } from "./model-line-edits.mjs";
+import { props } from "./model-line-props.mjs";
 import { zoneOut } from "./model-line-zonebc.mjs";
 import { zoneKM } from "./model-line-zonekm.mjs";
-import { steelBin, zoneM } from "./model-line-zonem.mjs";
+import { rollers, steelBin, zoneM } from "./model-line-zonem.mjs";
+
+/** the L of 3.6 m that stood at ZONE M first: saved layouts have it like this */
+function rollerLine() {
+  const k = kit();
+  const { pipe } = props(k, false);
+  const { disc, run } = rollers(k, false);
+  run([151.97, 0.71, -20.56], [151.97, 0.68, -19.62], 0.33, { legs: [0.05, 0.95] });
+  run([151.85, 1.0001, -19.56], [151.85, 0.8592, -17.74], 0.33, { legs: [0.02, 0.5, 0.97], turn: 0.5 });
+  const across = (x) => [x, 0.86 - (0.04 / 0.9) * (x - 151.85), -17.35];
+  run(across(151.5), across(152.92), 0.33, { turn: 0, legs: [0.02, 0.93], slats: 0.62 });
+  const [x, y, z] = across(151.49);
+  pipe([x, y + 0.055, z - 0.355], [x, y + 0.055, z + 0.355]);
+  for (const a of [-20.28, -19.86]) disc([151.97, 0.72 + (a + 20.56) * -0.03, a], 0.19);
+  return k.out("line", true);
+}
 
 /** pieces -> colour -> triangles for glb() · box = [x0, x1, z0, z1], a part goes along when it lies completely inside · not = parts to leave there · low = what stays under it is paint on the floor · at = that point becomes the origin (default: middle of the box) */
 function cut(pieces, [x0, x1, z0, z1], { not = () => false, at = [(x0 + x1) / 2, (z0 + z1) / 2], low = 0.04, least = 200 } = {}) {
@@ -87,7 +103,7 @@ export function plantTools() {
     ["EQ_NbtPallet.glb", "NBT PALLET", "พาเลทเหล็กน้ำเงิน NBT 4x4 1.4 × 1.0 เมตร วางซ้อนกันได้", cut(km, [145.85, 147.35, -22.67, -21.6], { at: [146.6, -22.15], not: (p, c) => c === "#d7dde2" && p.hi[1] < 0.34 }), 0.75], // without the number of that one
     ["EQ_PipeSlide.glb", "PIPE SLIDE", "รางลูกกลิ้งท่อครีม มีแผ่นงาน 3 แผ่น + ถาดล่าง", cut(km, [144.81, 145.37, -21.74, -19.96])],
     ["EQ_ScreenStand.glb", "SCREEN STAND", "กล่องดำมีจอบนขาตั้งอลูมิเนียม + ไฟสัญญาณ", cut(bc, [124.9, 125.5, -16, -15.5], { at: [125.2, -15.75], low: 0.029 })],
-    ["EQ_RollerLine.glb", "ROLLER LINE", "ไลน์รางล้อท่อครีม ตัว L ยาว 3.6 เมตร (ZONE M)", cut(m, [151.38, 152.95, -20.64, -16.95], { not: (p) => (p.lo[0] > 152.33 && p.hi[2] < -17.75) || (p.hi[0] < 151.56 && p.hi[2] < -17.97 && p.lo[2] > -18.03) || (p.hi[0] < 151.73 && p.hi[2] < -20.57) })], // not the drum under it, the lamp post, the arms of the Q-POINT board, the barrier at the slide
-    ["EQ_NcStand.glb", "NC / NG STAND", "แท่นกล่อง NC เหลือง + NG แดง บนขาเขียว", cut(m, [151.4, 152.5, -16.96, -16.38])],
+    ["EQ_RollerLine.glb", "ROLLER LINE", "ไลน์รางล้อท่อครีม ตัว L ยาว 3.6 เมตร (ZONE M)", cut(rollerLine(), [151.38, 152.95, -20.64, -16.95])],
+    ["EQ_NcStand.glb", "NC / NG STAND", "แท่นกล่อง NC เหลือง + NG แดง บนขาเขียว", cut(m, [151.4, 152.5, -16.58, -16])],
   ];
 }

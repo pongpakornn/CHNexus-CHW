@@ -13,6 +13,25 @@ const [ORANGE, LINE, PLATE, LIME, INK] = ["#e0772a", "#e9e9e4", "#54585b", "#9fd
 const [WALL, CORNER, FENCE, GATE] = [72.6, 64.3, -43.75, -42.7]; // fence: wall -> corner -> north to the gate
 const EDGE = -44.9; // middle of the orange line · the walkway begins at -45.9
 
+/** things that can be moved (model-line-move.mjs) · the mesh fence = one prop per straight side with what hangs on it */
+export const MOVE = [
+  { id: "FX-P1-BOX-NC", name: "NC BOX", th: "กล่องเหล็ก NC", box: [63.05, 63.91, -44.75, -43.8] },
+  { id: "FX-P1-BOX-NG", name: "NG BOX", th: "กล่องเหล็ก NG", box: [63.88, 64.74, -44.75, -43.8] },
+  { id: "FX-P1-TRAY-STACK", name: "BLACK TRAY STACK", th: "กองถาดดำ", box: [64.74, 65.45, -44.62, -43.8] },
+  { id: "FX-P1-BIN-SCRAP", name: "STEEL BIN SMALL PARTS", th: "ถังเหล็กใส่ชิ้นงาน", box: [65.4, 66.82, -44.8, -43.76] },
+  { id: "FX-P1-ROLLER-STAND", name: "ROLLER STAND", th: "แท่นรางลูกกลิ้ง", box: [66.9, 67.85, -44.62, -43.82] },
+  { id: "FX-P1-CABINET", name: "CONTROL CABINET", th: "ตู้ควบคุม", box: [67.92, 68.98, -44.52, -43.9] },
+  { id: "FX-P1-BOARD", name: "A-STAND BOARD", th: "บอร์ดขาตั้ง", box: [71.72, 72.58, -44.45, -43.83] },
+  { id: "FX-P1-BLANKS", name: "BLANK TABLE", th: "โต๊ะวางแผ่นเหล็กกลม", box: [63.05, 64.0, -43.78, -42.8] },
+  { id: "FX-P1-BIN-DISC", name: "STEEL BIN DISCS", th: "ถังเหล็กใส่จาน", box: [65.72, 67.18, -43.66, -42.58], y: [0, 1] },
+  { id: "FX-P1-BIN-EMPTY", name: "STEEL BIN", th: "ถังเหล็กเปล่า", box: [67.22, 68.68, -43.66, -42.58] },
+  { id: "FX-P1-FAN", name: "FAN", th: "พัดลมขาตั้ง", box: [64.8, 65.95, -43.62, -43.08] },
+  { id: "FX-P1-ROBOT-TABLE", name: "ROBOT TABLE", th: "โต๊ะหน้าหุ่นยนต์", box: [69.05, 72.3, -43.5, -41.7] },
+  { id: "FX-P1-FENCE-GATE", name: "FENCE GATE", th: "รั้วตาข่ายข้างประตู", box: [63.45, 64.34, -42.82, -42.6] },
+  { id: "FX-P1-FENCE-SIDE", name: "FENCE SIDE", th: "รั้วตาข่ายด้านข้าง", box: [64.18, 64.42, -43.73, -42.65] },
+  { id: "FX-P1-FENCE-FRONT", name: "FENCE FRONT", th: "รั้วตาข่ายด้านหน้า", box: [64.2, 72.66, -43.95, -43.6] },
+];
+
 export function press1Front(far) {
   const k = kit();
   const P = props(k, far);

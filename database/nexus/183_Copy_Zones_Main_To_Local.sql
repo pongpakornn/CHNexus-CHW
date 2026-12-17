@@ -29,6 +29,8 @@ BEGIN TRAN;
 DECLARE @lk INT, @msg NVARCHAR(1000);
 EXEC @lk = sp_getapplock @Resource = N'Master.ZoneModels', @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 5000;
 IF @lk < 0 BEGIN ROLLBACK; RAISERROR(N'Model Line is being saved - try again', 16, 1); RETURN; END
+IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 1 AND major_id = OBJECT_ID(N'Master.ZoneModels') AND minor_id = 0 AND name = N'Script184')
+BEGIN ROLLBACK; RAISERROR(N'Script 184 widened the main aisle here and this script holds the old coordinates - nothing was changed', 16, 1); RETURN; END
 -- script 182 (swap PM-110-03 / 08) runs after this one: the list below is from before the swap and would undo it
 IF EXISTS (SELECT 1 FROM Master.ZoneMachines m JOIN Master.ProductionZones p ON p.ZoneID = m.ZoneID WHERE p.ZoneCode IN (N'PRESS 2', N'PRESS2') AND m.ModelID = N'PM-110-03' AND m.Source <> N'REMOVE')
 BEGIN ROLLBACK; RAISERROR(N'PM-110-03 is already in PRESS 2 (script 182 was run): this copy would undo the swap - nothing was changed', 16, 1); RETURN; END

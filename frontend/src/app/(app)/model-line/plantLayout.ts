@@ -2,6 +2,7 @@
 //   pure helpers (tested in plantLayout.test.ts) + applyLayout, which puts the saved layout into MACHINES / PLACES for every page
 import { BAYS, MACHINES, type Machine } from "./catalog";
 import EQUIP from "./equipment.json";
+import PROP_ROWS from "./props.json";
 import { carry, fall, type Pose, ridersOf, settle, type Aim, type Solid } from "./stacking";
 import { EQUIPMENT, PLACES, placeOf } from "./zoneModel";
 
@@ -12,9 +13,17 @@ export type LayoutRes = { ready: boolean; canEdit: boolean; heights?: boolean; i
 export type ModelFile = { code: string; name: string | null; type: string | null; file: string; url: string; b: number[]; tris: number };
 export const MAX_ADDED = 500; // same limit as the API · the engine keeps this many free slots
 
-const BASE: Machine[] = [...MACHINES]; // before any saved layout
-export const BASE_ID: ReadonlyMap<string, Machine> = new Map(BASE.map((m) => [m.id, m]));
 const r2 = (v: number) => Math.round(v * 100) / 100;
+const BASE: Machine[] = [...MACHINES]; // before any saved layout
+/** a thing that stands in the plant model itself: moved, turned, hidden like a machine, but none: in no list, count, zone or search · file "" = it has no model of its own */
+export type Prop = Machine & { th: string };
+const BASE_PROPS: Prop[] = (PROP_ROWS as { id: string; name: string; th: string; x: number; z: number; rotY: number; b: number[] }[]).map((p) => ({
+  id: p.id, file: "", name: p.name, th: p.th, model: p.name, cat: EQUIPMENT, ton: 0, factory: null, bay: bayAt(p.x, p.z), placeholder: false, x: p.x, y: 0, z: p.z, rotY: p.rotY, sx: 1, sy: 1, sz: 1,
+  b: p.b, w: r2(p.b[3] - p.b[0]), h: r2(p.b[4] - p.b[1]), d: r2(p.b[5] - p.b[2]), tris: 0,
+}));
+export const PROP_ID: ReadonlyMap<string, Prop> = new Map(BASE_PROPS.map((p) => [p.id, p]));
+/** where it stands without a saved layout: machines and props */
+export const BASE_ID: ReadonlyMap<string, Machine> = new Map([...BASE, ...BASE_PROPS].map((m) => [m.id, m]));
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const deg = (rad: number) => r2((((rad * 180) / Math.PI) % 360) + (rad < -1e-4 ? 360 : 0)) % 360;
 
@@ -49,7 +58,9 @@ export const fileOf = (m: Machine) => [...UPLOADS.values()].find((t) => t.file =
 /** every machine number that has a model, for the toolbox: the plant first, then the uploaded ones */
 export const machineList = (): Tool[] => [...BASE.map((m) => ({ ...m, ...(UP_CODE.has(m.id) && { placeholder: false, th: UP_CODE.get(m.id)!.th }) })), ...[...UP_CODE].filter(([code]) => !BASE_ID.has(code)).map(([, t]) => t)].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
-const bayAt = (x: number, z: number) => BAYS.filter((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1).sort((p, q) => (p.x1 - p.x0) * (p.z1 - p.z0) - (q.x1 - q.x0) * (q.z1 - q.z0))[0]?.id ?? "OTHER";
+function bayAt(x: number, z: number) {
+  return BAYS.filter((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1).sort((p, q) => (p.x1 - p.x0) * (p.z1 - p.z0) - (q.x1 - q.x0) * (q.z1 - q.z0))[0]?.id ?? "OTHER";
+}
 const atItem = (m: Machine, it: Item): Machine => {
   const at = { ...m, x: it.x, y: m.y + (it.y ?? 0), z: it.z, rotY: (it.rotY * Math.PI) / 180 };
   const p = placeOf(at);
@@ -83,9 +94,20 @@ export function layoutMachines(items: Item[]): Machine[] {
   }
   return out;
 }
+/** props with the layout on top, without the removed ones · one that was not moved stays the same object */
+export function layoutProps(items: Item[]): Machine[] {
+  const by = new Map(items.map((i) => [i.modelId, i]));
+  return BASE_PROPS.flatMap((p) => {
+    const it = by.get(p.id);
+    return !it ? [p] : it.hidden ? [] : [atItem(p, it)];
+  });
+}
+/** props of the saved layout */
+export let PROPS: Machine[] = BASE_PROPS;
 /** the saved layout becomes the plant of every page: lists, zones, flows */
 export function applyLayout(items: Item[]) {
   MACHINES.splice(0, MACHINES.length, ...layoutMachines(items));
+  PROPS = layoutProps(items);
   PLACES.clear();
   for (const m of MACHINES) PLACES.set(m.id, placeOf(m));
 }

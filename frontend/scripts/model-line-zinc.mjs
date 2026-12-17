@@ -33,6 +33,19 @@ const ON_RACK = [
   [81.9375, -50.86, [STM], { fill: "paper" }],
 ];
 
+/** what can be moved in LAYOUT (model-line-move.mjs) · ids stay for ever, saved layouts use them */
+export const MOVE = [
+  { id: "FX-ZINC-RACK-1", name: "ROLLER RACK 79.6", th: "ชั้นรางกล่อง หลัง ZINC 1", box: [79.1, 80.18, -51.3, -48.2] },
+  { id: "FX-ZINC-RACK-2", name: "ROLLER RACK 81.2", th: "ชั้นรางกล่อง หลัง ZINC 2", box: [80.18, 82.28, -51.3, -48.2] },
+  { id: "FX-ZINC-TOTES-1", name: "TOTE STACK 1", th: "กล่องซ้อนบนพื้น 1", box: [80.45, 80.92, -52, -51.2] },
+  { id: "FX-ZINC-TOTES-2", name: "TOTE STACK 2", th: "กล่องซ้อนบนพื้น 2", box: [80.85, 81.6, -51.72, -51.22] },
+  { id: "FX-ZINC-TOTES-3", name: "TOTE STACK 3", th: "กล่องซ้อนบนพื้น 3", box: [81, 81.8, -52.2, -51.68] },
+  { id: "FX-ZINC-KANBAN", name: "KANBAN POST COATING", th: "เสาคัมบัง COATING", box: [82.2, 83, -50.15, -48.85] },
+  { id: "FX-ZINC-SHEET-PALLET", name: "SHEET METAL PALLET", th: "พาเลทแผ่นเหล็กห่อพลาสติก", box: [79.2, 80.55, -52.1, -51.35] },
+  { id: "FX-ZINC-BLUE-PALLET", name: "BLUE TOTE PALLET", th: "พาเลทน้ำเงิน กล่องมัดรวม", box: [82.8, 84.2, -52.45, -50.85] },
+  { id: "FX-ZINC-PALLET-TRUCK", name: "PALLET TRUCK", th: "แฮนด์ลิฟท์", box: [81.8, 83.8, -51, -50.2] },
+];
+
 export function zincStore(k, far, P) {
   const [z0, t] = [NORTH, 0.02];
   const tube = (x0, x1, y0, y1, a, b) => k.box(GREY, x0, x1, y0, y1, a, b);

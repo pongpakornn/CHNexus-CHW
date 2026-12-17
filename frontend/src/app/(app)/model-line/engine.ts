@@ -13,7 +13,8 @@ import { HIT } from "./robotLine";
 import { createBoxes } from "./playBoxes";
 import { idle, newJoints, onArm, type Part as RigPart } from "./robotRig";
 import { cycleOf, hitsAt, inStroke, phaseAt, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
-import { BASE_ID, type Drag } from "./plantLayout";
+import { BASE_ID, type Drag, PROP_ID, PROPS } from "./plantLayout";
+import { groupByProp, type Range } from "./propGeo";
 import { carry, type Pose } from "./stacking";
 import { bandTris, dragShape, type Handle, innerTris, inset, type ShapeMode, snapDeg, topEdge } from "./handles";
 import { edgeAt, inShape, outline, type Shape, shapeBox, shapeCentre, shapeOfBox, shapeSize } from "./shape";
@@ -51,8 +52,8 @@ export type PickHit = { x: number; z: number; machineId?: string; point?: number
 export type SurfaceHit = { x: number; y: number; z: number };
 /** an HTML pin of the page (absolute, left / top 0): its origin is kept on x, y, z · pill = its box, raised by --lift (px) when it would cover another one, data-mini (picture only) when that is not enough */
 export type HtmlPin = SurfaceHit & { el: HTMLElement; pill: HTMLElement };
-/** parts with their own on/off button: dividing walls + doors · columns + tags · rooms, offices, canteen · cranes + their rails */
-export type Part = "walls" | "columns" | "buildings" | "cranes";
+/** parts with their own on/off button: dividing walls + doors · columns + tags · rooms, offices, canteen · cranes + their rails · sheets of the canopies (STORE-WIP, STORE-OUTS) */
+export type Part = "walls" | "columns" | "buildings" | "cranes" | "canopy";
 /** names and hover frames of the zones / of their sub zones */
 export type ZonePart = "zones" | "subs";
 /** the one area with handles · key = EngineZone.keys / subs[].key */
@@ -79,7 +80,7 @@ export type Engine = {
     (mode: null): void;
   };
   lockAngle: () => void; // for good: drag = pan, no rotation, every fly keeps the same angle, machines are not hovered / selected
-  setMachines: (list: Machine[]) => void; // layout changed: moves, adds and removes only what differs
+  setMachines: (list: Machine[], props?: Machine[]) => void; // layout changed: moves, adds and removes only what differs · props = those of a draft, they can be picked then; none = the saved ones, not to be picked
   setEdit: (on: boolean) => void; // layout mode: tap = select (no fly), the SELECTED machine moves by its body or its gizmo (pad, X / Z arrows, turn knob), any other drag = camera
   setShapeEdit: (e: ShapeEdit | null) => void; // handles on one area of the `always` zone, see the events shape + area · the same key during a drag keeps what the hand holds
   setSettle: (fn: ((id: string) => Drag | null) | null) => void; // setEdit: asked once when a machine is taken in the hand: what moves with it and where it may stand
@@ -514,7 +515,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const shellGlass = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, transparent: true, opacity: 0.35, depthWrite: false })));
   const shellGeos: THREE.BufferGeometry[] = [];
   const shellNode: Record<string, THREE.Mesh[]> = {};
-  const showPart: Record<Part, boolean> = { walls: true, columns: true, buildings: true, cranes: true };
+  const showPart: Record<Part, boolean> = { walls: true, columns: true, buildings: true, cranes: true, canopy: true };
   const BUILDING_AREAS = new Set(["site_walls", "site_Office", "site_Shared", "site_Canteen"]);
   let tagsNear = false;
   // a live machine in focus: the crane above it must not cover the stroke (back as soon as the focus is gone)
@@ -578,7 +579,23 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const boxMat = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true }))); // boxes of the conveyor: cut like their area
   const areaPaint = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 })));
   const areaGlass = keep(cut(new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clip, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.35, depthWrite: false })));
-  type Area = { near: THREE.Mesh[]; far: THREE.Mesh[]; box: THREE.Box3 };
+  // sheets of the canopies: fade with the CANOPY button · always "transparent", a switch would compile a shader in the middle of the fade
+  const CANOPY = "area_canopy_";
+  const canopyMats = [areaMat, areaGlass].map((m) => {
+    const c = keep(cut(m.clone()));
+    return Object.assign(c, { clippingPlanes: clip, transparent: true, forceSinglePass: true }); // clone() copies the planes: they would stand still
+  });
+  let canopyOp = 1;
+  function stepCanopy(dt: number) {
+    const to = showPart.canopy ? 1 : 0;
+    if (canopyOp === to) return false;
+    canopyOp = reduce ? to : clamp(canopyOp + ((to ? 1 : -1) * Math.min(dt, 34)) / 250, 0, 1); // dt is long after a rest
+    canopyMats[0].opacity = canopyOp;
+    canopyMats[1].opacity = areaGlass.opacity * canopyOp;
+    applyAreaLod();
+    return true;
+  }
+  type Area = { near: THREE.Mesh[]; far: THREE.Mesh[]; box: THREE.Box3; home: THREE.Box3; away: Map<string, THREE.Box3> }; // home = as it was drawn, away = its props that stand elsewhere
   const areas = new Map<string, Area>();
   const CONVEYOR_AREA = "area_F9_STM_line";
   const AREA_NEAR = 70; // metres: 10 cm is about 2 pixels there
@@ -591,17 +608,19 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   function applyAreaLod() {
     for (const [name, a] of areas) {
-      const on = name.startsWith("Crane_") ? cranesOn() : name === "area_walls" ? showPart.walls : buildingsOn() || !BUILDING_AREAS.has(name);
+      const on = name.startsWith("Crane_") ? cranesOn() : name.startsWith(CANOPY) ? canopyOp > 0 : name === "area_walls" ? showPart.walls : buildingsOn() || !BUILDING_AREAS.has(name);
       const near = a.near.length > 0 && level() !== "LOW" && a.box.distanceToPoint(camera.position) < AREA_NEAR + (a.near[0].visible ? 10 : 0); // +10 = no flip-flop on the edge
       if (name === CONVEYOR_AREA) conveyor.show(on, invalidate);
       for (const m of a.near) m.visible = on && near;
       for (const m of a.far) m.visible = on && !near;
     }
   }
-  function addAreaMesh(name: string, lod: "far" | "near", geo: THREE.BufferGeometry, glass: boolean) {
-    const a = areas.get(name) ?? { near: [], far: [], box: new THREE.Box3() };
+  function addAreaMesh(name: string, lod: "far" | "near", geo: THREE.BufferGeometry, glass: boolean, props?: string[]) {
+    const a: Area = areas.get(name) ?? { near: [], far: [], box: new THREE.Box3(), home: new THREE.Box3(), away: new Map() };
     areas.set(name, a);
-    const m = new THREE.Mesh(geo, glass ? areaGlass : name === "floor_point_calls" || name === "compass" ? areaPaint : areaMat);
+    const own = props && geo.getAttribute("_prop")?.array; // number of the prop of each vertex: not for the GPU
+    geo.deleteAttribute("_prop");
+    const m = new THREE.Mesh(geo, name.startsWith(CANOPY) ? canopyMats[glass ? 1 : 0] : glass ? areaGlass : name === "floor_point_calls" || name === "compass" ? areaPaint : areaMat);
     m.matrixAutoUpdate = false;
     m.renderOrder = glass ? 3 : 0;
     // drawn once right away = uploaded to the GPU while idle, not in the middle of the first zoom
@@ -613,13 +632,22 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       lodDirty = true;
     };
     shellGeos.push(geo);
-    a.box.union(new THREE.Box3().setFromBufferAttribute(geo.getAttribute("position") as THREE.BufferAttribute));
+    const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+    a.home.union(new THREE.Box3().setFromBufferAttribute(pos));
+    a.box.union(a.home);
     scene.add(m);
+    if (!own) return;
+    geo.computeBoundingSphere();
+    atts.push({ pos, base: new Map(), at: null, ids: new Set(props), own, area: a, geo, ball: geo.boundingSphere!.clone() });
+    for (const id of props) if (propNow.get(id) !== PROP_ID.get(id)) attFollow(id);
   }
   /* small parts at a machine (LOTO switch, feeder feet): nodes "at_<machine id>" of extras.glb, ONE mesh per LOD · a moved machine takes its own vertices along */
   const ATTACHED = "attached";
-  type Att = { pos: THREE.BufferAttribute; base: Float32Array; at: Map<string, [number, number]> };
+  // props: the same inside the mesh of their area, which keeps its bounds right
+  type Att = { pos: THREE.BufferAttribute; base: Map<string, Float32Array>; at: Map<string, Range> | null; ids?: Set<string>; own?: ArrayLike<number>; area?: Area; geo?: THREE.BufferGeometry; ball?: THREE.Sphere }; // base = its vertices as drawn, kept from its first move on · at = null: nothing in this area moved so far
   const atts: Att[] = [];
+  const propNow = new Map(PROPS.map((p) => [p.id, p])); // every prop as it stands now, a removed one is not in it
+  const propBall = new THREE.Sphere();
   function addAttached(tops: THREE.Object3D[], lod: "far" | "near") {
     const at: Att["at"] = new Map();
     const geos: THREE.BufferGeometry[] = [];
@@ -637,7 +665,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const g = mergeGeometries(geos, false);
     if (!g) return;
     const pos = g.attributes.position as THREE.BufferAttribute;
-    atts.push({ pos, base: (pos.array as Float32Array).slice(), at });
+    atts.push({ pos, base: new Map(), at });
     addAreaMesh(ATTACHED, lod, g, false);
     for (const id of at.keys()) attFollow(id);
   }
@@ -645,24 +673,46 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const from = BASE_ID.get(id);
     if (!from) return;
     const i = idxOf.get(id);
-    const at = i === undefined ? null : M[i];
+    const prop = PROP_ID.has(id);
+    const at = prop ? propNow.get(id) : i === undefined ? null : M[i];
     const turn = at ? at.rotY - from.rotY : 0;
-    const c = tmpV.set((from.b[0] + from.b[3]) / 2, 0, (from.b[2] + from.b[5]) / 2).multiply(tmpS.set(from.sx, 1, from.sz)).applyAxisAngle(UP, from.rotY);
+    const mid = (m: Machine) => tmpV.set((m.b[0] + m.b[3]) / 2, 0, (m.b[2] + m.b[5]) / 2).multiply(tmpS.set(m.sx, 1, m.sz)).applyAxisAngle(UP, m.rotY);
+    const c = mid(from);
     const [cx, cz] = [from.x + c.x, from.z + c.z];
+    const [tx, tz] = i !== undefined && !prop ? [wc[i].x, wc[i].z] : at ? [at.x + mid(at).x, at.z + mid(at).z] : [cx, cz];
+    const still = !!at && Math.abs(turn) + Math.abs(tx - cx) + Math.abs(tz - cz) < 1e-5;
     const [cs, sn] = [Math.cos(turn), Math.sin(turn)];
     for (const a of atts) {
-      const r = a.at.get(id);
+      if (a.ids ? !a.ids.has(id) : !a.at?.has(id)) continue;
+      if (still && !a.base.has(id)) continue; // never moved
+      const r = (a.at ??= groupByProp(a.geo!, a.own!, [...a.ids!])).get(id);
       if (!r) continue;
       const p = a.pos.array;
-      for (let k = r[0] * 3; k < (r[0] + r[1]) * 3; k += 3) {
+      const base = a.base.get(id) ?? (p.slice(r[0] * 3, (r[0] + r[1]) * 3) as Float32Array);
+      a.base.set(id, base);
+      const box = new THREE.Box3();
+      for (let n = 0, k = r[0] * 3; n < base.length; n += 3, k += 3) {
         // off the plant = every corner on one spot: nothing is drawn
-        const [x, z] = at ? [a.base[k] - cx, a.base[k + 2] - cz] : [0, 0];
-        p[k] = x * cs + z * sn + (i === undefined ? cx : wc[i].x);
-        p[k + 1] = at ? a.base[k + 1] : 0;
-        p[k + 2] = z * cs - x * sn + (i === undefined ? cz : wc[i].z);
+        const x = at ? base[n] - cx : 0;
+        const z = at ? base[n + 2] - cz : 0;
+        p[k] = x * cs + z * sn + tx;
+        p[k + 1] = at ? base[n + 1] : 0;
+        p[k + 2] = z * cs - x * sn + tz;
+        if (a.area) box.expandByPoint(tmpS.set(p[k], p[k + 1], p[k + 2]));
       }
-      a.pos.addUpdateRange(r[0] * 3, r[1] * 3);
+      if (!a.pos.updateRanges.some((u) => u.start === r[0] * 3)) a.pos.addUpdateRange(r[0] * 3, r[1] * 3); // the copy that is not on screen waits with one
       a.pos.needsUpdate = true;
+      if (!a.area || !a.geo?.boundingSphere || !a.ball) continue;
+      const { home, away } = a.area;
+      const key = `${id} ${a.geo.uuid}`; // a prop has parts in several meshes of its area
+      if (still || !at) away.delete(key);
+      else away.set(key, box);
+      a.area.box.copy(home);
+      a.geo.boundingSphere.copy(a.ball);
+      for (const b of away.values()) {
+        a.area.box.union(b);
+        a.geo.boundingSphere.union(b.getBoundingSphere(propBall));
+      }
     }
   }
   const loadAreas = (lod: "far" | "near") =>
@@ -678,7 +728,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
                 if (disposed) return;
                 top.traverse((o) => {
                   const src = o as THREE.Mesh;
-                  if (src.isMesh) addAreaMesh(top.name, lod, src.geometry, (src.material as THREE.Material).transparent);
+                  if (src.isMesh) addAreaMesh(top.name, lod, src.geometry, (src.material as THREE.Material).transparent, top.userData.props as string[] | undefined);
                 });
                 invalidate();
               });
@@ -696,7 +746,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     );
 
   /* ---------- proxies (far) + contact shadows ---------- */
-  const M: Machine[] = [...MACHINES, ...Array<Machine>(SPARE).fill(VOID)]; // slot -> machine, VOID = free
+  const M: Machine[] = [...MACHINES, ...Array<Machine>(SPARE + PROP_ID.size).fill(VOID)]; // slot -> machine, VOID = free
   const N = M.length;
   // xf = machine origin transform (position, rotY, scale) · lbox = GLB bbox in its own space (origin != centre) ·
   // wbox = world AABB (picking, markers, LOD distance, fly-to)
@@ -740,7 +790,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const UP = new THREE.Vector3(0, 1, 0);
   function writeProxy(i: number, hidden: boolean) {
     // oriented box = origin transform x (bbox centre offset, bbox size) - follows rotY / scale exactly
-    if (hidden) tmpM.makeScale(0, 0, 0);
+    if (hidden || !M[i].file) tmpM.makeScale(0, 0, 0); // no file = a prop: drawn by its area
     else tmpM.makeTranslation(lbox[i].getCenter(tmpV)).scale(lbox[i].getSize(tmpV)).premultiply(xf[i]);
     proxy.setMatrixAt(i, tmpM);
     proxy.instanceMatrix.needsUpdate = true;
@@ -754,7 +804,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   /** floor an item stands on: only equipment piles up (the box of a machine may start a little off the floor) */
   const liftOf = (i: number) => (M[i].cat === EQUIPMENT && wbox[i].min.y > 0.05 ? wbox[i].min.y : 0);
   function writeShadow(i: number) {
-    if (hid[i] || wsz[i].y < 0.05) tmpM.makeScale(0, 0, 0); // flat on the floor (painted frame): nothing to cast one
+    if (hid[i] || !M[i].file || wsz[i].y < 0.05) tmpM.makeScale(0, 0, 0); // flat on the floor (painted frame): nothing to cast one
     else if (liftOf(i)) tmpM.makeScale(wsz[i].x * 1.1, 1, wsz[i].z * 1.1).setPosition(wc[i].x, liftOf(i), wc[i].z); // on a pile: not past the edge of the lower one
     else tmpM.makeScale(wsz[i].x * 1.3 + 0.8, 1, wsz[i].z * 1.3 + 0.8).setPosition(wc[i].x, 0, wc[i].z);
     shadow.setMatrixAt(i, tmpM);
@@ -789,6 +839,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   hoverBox.visible = selBox.visible = ring.visible = false;
   scene.add(hoverBox, selBox, ring);
   function placeBox(o: THREE.Object3D, i: number, pad: number) {
+    if (!M[i].file) pad = 0.06; // props are small and stand close together
     const d = wsz[i];
     o.position.set(wc[i].x, wbox[i].min.y, wc[i].z);
     o.scale.set(d.x + pad, d.y + pad / 2, d.z + pad);
@@ -797,7 +848,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function placeRing(i: number) {
     ring.position.set(wc[i].x, liftOf(i) + 0.08, wc[i].z);
     ringT = reduce ? -1 : performance.now();
-    ring.userData.r = Math.hypot(wsz[i].x, wsz[i].z) / 2 + 0.6;
+    ring.userData.r = Math.hypot(wsz[i].x, wsz[i].z) / 2 + (M[i].file ? 0.6 : 0.15);
     ring.scale.setScalar(ring.userData.r);
   }
 
@@ -807,7 +858,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const cache = new Map<string, Entry>();
   let cacheTris = 0;
   const loading = new Set<number>();
-  const failed = new Set<string>();
+  const failed = new Set<string>([""]); // "" = props: nothing to load
   let queue: number[] = [];
   const shown = new Map<number, Shown>();
   let want = new Set<number>();
@@ -832,6 +883,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let farKick = false;
   let farLoading = 0;
   const unitsOn = new Map(FILES.map((f) => [f, unitsOf.get(f)!.length])); // units not hidden by the isolation: 0 = skip the draw call
+  unitsOf.set("", []); // props
+  unitsOn.set("", 0);
   function sync(i: number) {
     const detail = shown.has(i);
     const fm = farMesh.get(M[i].file);
@@ -1083,7 +1136,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function emitProgress() {
     // counter = far LODs (every GLB once); busy also while near detail models load
     const farBusy = !farStarted || farLoading > 0 || farQueue.length > 0 || jobs.length > 0;
-    emit("progress", { loaded: farMesh.size, total: FILES.length, busy: farBusy || inflight.size > 0 || queue.length > 0, failed: failed.size + farFailed.size });
+    emit("progress", { loaded: farMesh.size, total: FILES.length, busy: farBusy || inflight.size > 0 || queue.length > 0, failed: failed.size - 1 + farFailed.size });
   }
   function pump() {
     while (loading.size < 2 && queue.length) {
@@ -1948,6 +2001,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     emit("select", { id: M[sel].id, motion: e ? !!(e.mv || e.lt || e.mx || e.arm) || lines.lineOf(sel).length > 1 : failed.has(M[sel].file) ? false : null });
   }
   function setSel(i: number) {
+    if (i >= 0 && PROP_ID.has(M[i].id)) for (const a of atts) if (a.ids?.has(M[i].id)) a.at ??= groupByProp(a.geo!, a.own!, [...a.ids]); // now, not in the middle of the first drag
     if (i === sel) return;
     sel = i;
     applyShellVis();
@@ -1974,7 +2028,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const frustum = new THREE.Frustum();
   const viewProj = new THREE.Matrix4();
   let wasAnimating = false;
-  const lines = createPlay(scene, M, wbox, (i) => shown.get(i)?.play, (i) => runs(i) && (!liveOn || M[i].cat === "PRESS"), (i) => (liveOn ? (recs.get(i)?.press?.cyc.period ?? 0) : 0), equipment, matStatic);
+  const lines = createPlay(scene, M, wbox, (i) => shown.get(i)?.play, (i) => runs(i) && (!liveOn || M[i].cat === "PRESS"), (i) => (liveOn ? (recs.get(i)?.press?.cyc.period ?? 0) : 0), equipment, matStatic, propNow);
   const conveyor = createBoxes(scene, M, boxMat, equipment);
   const joints = newJoints();
   // returns true while something on screen still moves (keeps the frame loop alive)
@@ -2046,6 +2100,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let lost = false;
   let lastT = 0;
   let slow = 0;
+  let fast = 0;
+  let retried = false;
   function invalidate() {
     if (raf || disposed || offscreen || lost || document.hidden) return;
     raf = requestAnimationFrame(tick);
@@ -2074,6 +2130,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     stepScale();
     if (stepFlow(now)) active = true;
     if (stepHot(dt)) active = true;
+    if (stepCanopy(dt)) active = true;
     stepShape();
     placeTop();
     if (lodDirty) active = true; // more models waiting to be shown
@@ -2102,6 +2159,14 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       if (slow >= 20) {
         autoLevel = "LOW";
         slow = 0;
+        applyQuality();
+      }
+    } else if (quality === "AUTO" && autoLevel === "LOW" && !phone && !retried && dt < 100) {
+      // the slow frames were often only the loading: one way back, when 2 s of frames are fast
+      fast = dt < 14 ? fast + 1 : 0;
+      if (fast >= 120) {
+        retried = true;
+        autoLevel = "MID";
         applyQuality();
       }
     }
@@ -2536,7 +2601,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const site = [...Object.values(shellNode), ...[...areas.values()].flatMap((a) => [a.near, a.far])].flat().filter((m) => m.visible);
     const hits: { point: THREE.Vector3; distance: number }[] = ray.intersectObjects(site, false).filter((h) => open(h.point));
     for (let i = 0; i < N; i++) {
-      if (hid[i] || !ray.ray.intersectBox(wbox[i], hitPt)) continue;
+      if (hid[i] || !M[i].file || !ray.ray.intersectBox(wbox[i], hitPt)) continue; // a prop is hit in its area
       const near = shown.get(i);
       const far = farMesh.get(M[i].file);
       if (near) hits.push(...ray.intersectObject(near.group));
@@ -2874,6 +2939,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   /* ---------- layout ---------- */
   function placeSlot(i: number, m: Machine) {
     M[i] = m;
+    if (PROP_ID.has(m.id)) propNow.set(m.id, m);
     xf[i].compose(tmpV.set(m.x, m.y, m.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), m.rotY), new THREE.Vector3(m.sx, m.sy, m.sz));
     wbox[i].copy(lbox[i]).applyMatrix4(xf[i]);
     wbox[i].getCenter(wc[i]);
@@ -2960,7 +3026,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function aim(cx: number, cy: number, skip?: number[]) {
     const p = floorAt(cx, cy);
     const i = pickMachine(skip);
-    if (i < 0 || M[i].cat !== EQUIPMENT || !ray.ray.intersectBox(wbox[i], hitPt)) return p;
+    if (i < 0 || !M[i].file || M[i].cat !== EQUIPMENT || !ray.ray.intersectBox(wbox[i], hitPt)) return p;
     return { x: hitPt.x, z: hitPt.z, over: M[i].id };
   }
   function spotAt(cx: number, cy: number) {
@@ -3023,8 +3089,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     writeProxy(i, true);
     writeShadow(i);
   }
-  function setMachines(list: Machine[]) {
+  function setMachines(list: Machine[], props?: Machine[]) {
     endGrab(true);
+    const now = new Map((props ?? PROPS).map((p) => [p.id, p]));
+    if (props) list = [...list, ...props]; // only then they take slots: on the other pages nothing can pick or count them
     const ids = new Set(list.map((m) => m.id));
     let n = 0;
     M.forEach((m, i) => {
@@ -3044,6 +3112,15 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         M[i] = m; // only its name
         continue;
       }
+      n++;
+    }
+    for (const id of PROP_ID.keys()) {
+      const [a, b] = [propNow.get(id), now.get(id)];
+      if (a === b || (a && b && a.x === b.x && a.z === b.z && a.rotY === b.rotY)) continue;
+      if (b) propNow.set(id, b);
+      else propNow.delete(id);
+      attFollow(id);
+      lines.touch();
       n++;
     }
     if (!n) return;

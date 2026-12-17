@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import { letters } from "./model-line-equip.mjs";
 import { props } from "./model-line-props.mjs";
+import { steelBin as greenBin } from "./model-line-zonem.mjs";
 
 const ZONES = JSON.parse(fs.readFileSync(new URL("../src/app/(app)/model-line/zoneOut.json", import.meta.url), "utf8"));
 const [B, C] = ["B", "C"].map((n) => ZONES.find((z) => z.zone === n));
@@ -26,6 +27,40 @@ const PPE = [
   ["WEAR FOOT", "PROTECTION", [[0, 0.6, 0.45, 0.6, 0.45, -0.3, 0, -0.3], [-0.5, -0.3, 0.45, -0.3, 0.45, -0.52, -0.5, -0.52], [-0.45, 0.35, -0.12, 0.35, -0.12, -0.2, -0.45, -0.2]]],
   ["WEAR HEAD", "PROTECTION", [[-0.5, 0.12, 0.5, 0.12, 0.28, 0.6, -0.28, 0.6], [-0.62, 0, 0.62, 0, 0.62, 0.1, -0.62, 0.1], [-0.36, -0.06, 0.36, -0.06, 0.2, -0.6, -0.2, -0.6]]],
 ];
+
+// ---- what can be moved in LAYOUT (format: model-line-move.mjs) · ids are never renamed
+export const MOVE = [
+  { id: "FX-ZC-SIGN", name: "SIGN ZONE C", th: "ป้าย ZONE C", box: [118.35, 118.97, -16.83, -16.2], y: [1.98, 2.32] },
+  { id: "FX-ZC-BOARDS", name: "WHITE BOARD", th: "บอร์ดขาว", box: [116.55, 118.17, -16.29, -15.82], y: [0, 1.85] },
+  { id: "FX-ZC-TANK", name: "AIR TANK", th: "ถังลม", box: [118.15, 118.78, -16.27, -15.63], y: [0, 1.28] },
+  { id: "FX-ZC-NOTICE", name: "NOTICE ZONE C", th: "บอร์ดแจ้งงาน ZONE C", box: [118.86, 119.36, -16.29, -16.19], y: [1.2, 1.97] },
+  { id: "FX-ZC-CHUTER", name: "CHUTER K/B ZONE C", th: "ราง K/B ZONE C", box: [118.86, 120.64, -16.3, -16.08], y: [0.4, 1.52] },
+  { id: "FX-ZC-BELT", name: "BELT CONVEYOR + CHUTE", th: "สายพาน + รางลง ZONE C", box: [120.42, 121.81, -17.6, -14.68], y: [0, 1.2] },
+  { id: "FX-ZC-PARTTOTE", name: "TOTE UNDER THE CHUTE", th: "กล่องดำรับงาน ZONE C", box: [119.75, 120.5, -15.36, -14.5], y: [0, 0.6] },
+  { id: "FX-ZC-ORANGEBOX", name: "ORANGE BOX", th: "กล่องส้ม", box: [119.28, 119.64, -14.44, -14.2], y: [0, 1.05] },
+  { id: "FX-ZC-RACK", name: "PIPE RACK ZONE C", th: "ชั้นท่อ ZONE C", box: [117.97, 122.05, -15.56, -14.15] },
+  { id: "FX-ZC-PPE", name: "PPE SIGNS", th: "ป้าย PPE", box: [121.48, 123.3, -16.29, -16.2], y: [1.99, 2.5] },
+  { id: "FX-ZC-BUTTONS", name: "BUTTON BOX ZONE C", th: "กล่องปุ่มกด ZONE C", box: [122.2, 122.41, -16.33, -16.1], y: [1.1, 1.7] },
+  { id: "FX-ZC-INFO", name: "INFO BOARD ZONE C", th: "บอร์ดข้อมูล ZONE C", box: [122.36, 123.36, -16.29, -16.09], y: [0.28, 1.75] },
+  { id: "FX-ZC-TABLE", name: "GREEN TABLE", th: "โต๊ะเขียว", box: [122.14, 123.02, -15.98, -15.4], y: [0, 1] },
+  { id: "FX-ZC-COUNTER", name: "COUNTER STAND ZONE C", th: "ขาตั้งตัวนับ ZONE C", box: [123.02, 123.57, -16.1, -15.75] },
+  { id: "FX-ZC-GREENTOTES", name: "GREEN TOTES", th: "กล่องเขียวบนรถเข็น", box: [123.54, 124.3, -15.25, -14.65] },
+  { id: "FX-ZB-SIGN", name: "SIGN ZONE B", th: "ป้าย ZONE B", box: [124.6, 125.39, -16.84, -16.2], y: [1.98, 2.32] },
+  { id: "FX-ZB-COUNTER", name: "COUNTER STAND ZONE B", th: "ขาตั้งตัวนับ ZONE B", box: [124.91, 125.48, -15.92, -15.57] },
+  { id: "FX-ZB-CHUTER", name: "CHUTER K/B ZONE B", th: "ราง K/B ZONE B", box: [124.88, 127.04, -16.3, -16.06], y: [0.7, 1.55] },
+  { id: "FX-ZB-FAN", name: "WALL FAN", th: "พัดลมติดรั้ว", box: [126.1, 126.74, -16.3, -15.85], y: [1.4, 2.12] },
+  { id: "FX-ZB-TABLE", name: "STEEL TABLE", th: "โต๊ะเหล็ก", box: [126.15, 127.03, -16, -15.4], y: [0, 1] },
+  { id: "FX-ZB-SLIDE", name: "PART SLIDE ZONE B", th: "รางสไลด์ ZONE B", box: [126.94, 128.06, -17.6, -14.9], y: [0, 1.2] },
+  { id: "FX-ZB-STEELBIN", name: "RED BIN ON WHEELS", th: "กระบะแดงมีล้อ", box: [126.94, 128.06, -15.2, -13.78], y: [0, 1] },
+  { id: "FX-ZB-QPOINT", name: "Q-POINT SHEET", th: "ป้าย Q-POINT", box: [128.02, 128.62, -16.3, -16.22], y: [1.15, 1.55] },
+  { id: "FX-ZB-NCSTAND", name: "NC AND NG BOXES", th: "กล่อง NC / NG", box: [128.7, 129.5, -16.05, -15.5] },
+  { id: "FX-ZB-EMPTYRACK", name: "EMPTY BOX RACK", th: "ชั้นกล่องเปล่า", box: [129.52, 130.66, -15.95, -14.05] },
+  { id: "FX-ZB-TROLLEY", name: "STEEL FRAME", th: "โครงเหล็กเปล่า", box: [125.08, 126.42, -15.07, -14.05] },
+  { id: "FX-ZB-GREENBIN-1", name: "GREEN BIN WITH SHEETS", th: "กระบะเขียวใส่แผ่นงาน", box: [125.15, 126.64, -13.6, -12.5] },
+  { id: "FX-ZB-GREENBIN-2", name: "GREEN BINS", th: "กระบะเขียว 2 ชั้น", box: [127.8, 128.9, -13.5, -12] },
+  { id: "FX-ZB-PALLET", name: "STEEL PALLET", th: "พาเลทเหล็ก", box: [129.3, 130.7, -13.73, -12.27] },
+];
+// ---- end of the table
 
 export function zoneOut(k, far) {
   const { stack, pipe, joint } = props(k, far);
@@ -70,7 +105,7 @@ export function zoneOut(k, far) {
     k.box(ALU, x - h, x + h, y0, y1, z - h, z + h);
     if (far) return;
     card(GROOVE, x - 0.006, x + 0.006, y0 + 0.01, y1 - 0.01, z + h + 0.003);
-    for (const e of [-1, 1]) k.quad(GROOVE, [[y0, -0.006], [y0, 0.006], [y1, 0.006], [y1, -0.006]].map(([y, w]) => [x + e * (h + 0.003), y, z + w]));
+    for (const e of [-1, 1]) k.quad(GROOVE, [[y0, -0.006], [y0, 0.006], [y1, 0.006], [y1, -0.006]].map(([y, w]) => [x + e * (h + 0.005), y, z + w]));
   };
   /** sheet of paper with a coloured head and lines of print */
   const paper = (x0, x1, y0, y1, z, { c = WHITE, head = "", rows = 0, cols = 1 } = {}) => {
@@ -129,9 +164,9 @@ export function zoneOut(k, far) {
     paper(x - 0.25, x + 0.24, 0.79, 1.1, z + 0.122, { rows: 7, cols: 5 });
     card(WHITE, x - 0.16, x + 0.17, 0.6, 1.13, z + 0.137);
     const at = (y) => [x + pole, y, z - 0.02];
-    tube(ALU, at(1.42), at(1.8), 0.011, 8);
+    tube(ALU, at(1.416), at(1.804), 0.011, 8);
     tube("#e6e0cf", at(1.8), at(1.87), 0.028);
-    ["#1f8a55", "#e58a1d", "#cf2a2a"].forEach((c, i) => tube(c, at(1.87 + i * 0.065), at(1.93 + i * 0.065), 0.027));
+    ["#1f8a55", "#e58a1d", "#cf2a2a"].forEach((c, i) => tube(c, at(1.866 + i * 0.065), at(1.93 + i * 0.065), 0.027));
     if (far) return;
     // table of the day: four blocks of cells under coloured heads
     ["#e07a35", "#d8397f", "#2f9e74", "#b9c23a"].forEach((c, i) => {
@@ -214,7 +249,7 @@ export function zoneOut(k, far) {
     const [a, w, zb] = [za - 0.15, 0.3, zt + 0.17];
     const legs = [a + 0.15, FENCE + 0.16, zb - 0.1];
     k.box(RUBBER, x - w, x + w, y - 0.012, y, a, zb);
-    k.box("#1d2523", x - w, x + w, y - 0.092, y - 0.08, a, zb);
+    k.box("#1d2523", x - w + 0.004, x + w - 0.004, y - 0.092, y - 0.08, a, zb);
     for (const z of far ? [] : [a, zb]) tube(RUBBER, [x - w, y - 0.046, z], [x + w, y - 0.046, z], 0.046, 18);
     k.box(ALU, x - w + 0.01, x + w - 0.01, y - 0.06, y - 0.02, a + 0.06, zb - 0.06);
     for (const e of [-1, 1]) {
@@ -269,9 +304,9 @@ export function zoneOut(k, far) {
     if (far) return;
     k.box("#24282c", x - 0.035, x + 0.045, y + 0.17, y + 0.21, f, f + 0.004);
     k.box("#6c7173", x - 0.092, x + 0.092, y + 0.125, y + 0.129, f, f + 0.005);
-    tube(BLACK, [x - 0.04, y + 0.075, f], [x - 0.04, y + 0.075, f + 0.02], 0.022);
+    tube(BLACK, [x - 0.04, y + 0.075, f - 0.004], [x - 0.04, y + 0.075, f + 0.02], 0.022);
     k.box(WHITE, x - 0.043, x - 0.037, y + 0.06, y + 0.09, f + 0.02, f + 0.03);
-    tube("#e4bd2c", [x + 0.045, y + 0.075, f], [x + 0.045, y + 0.075, f + 0.028], 0.025);
+    tube("#e4bd2c", [x + 0.045, y + 0.075, f - 0.004], [x + 0.045, y + 0.075, f + 0.028], 0.025);
     pipe([x + 0.05, y, FENCE + 0.03], [x + 0.05, 0.3, FENCE + 0.03], 0.008, "#d88a1d");
   }
 
@@ -313,10 +348,10 @@ export function zoneOut(k, far) {
         pipe(a, part(t), 0.026, JOINT);
         pipe(part(1 - t), b, 0.026, JOINT);
       }
-      if (!far) for (const [x, y, z] of [p[0], p.at(-1)]) k.box(JOINT, x - 0.016, x + 0.016, y - 0.016, y + 0.016, z - 0.016, z + 0.016); // closes the open ends
+      if (!far) for (const [x, y, z] of [p[0], p.at(-1)]) k.box(JOINT, x - 0.011, x + 0.011, y - 0.011, y + 0.011, z - 0.011, z + 0.011); // closes the open ends
     };
     /** small black stop wheel on a lever */
-    const wheel = (x, y, z) => { tube(BLACK, [x, y, z - 0.014], [x, y, z + 0.014], 0.04); tube(CAST, [x, y, z + 0.014], [x, y, z + 0.02], 0.014, 8); };
+    const wheel = (x, y, z) => { tube(BLACK, [x, y, z - 0.014], [x, y, z + 0.014], 0.04); tube(CAST, [x, y, z + 0.01], [x, y, z + 0.02], 0.014, 8); };
 
     // posts
     for (const [x, z, h] of [[x0, z0, 1.1], [x0, z1, 1.08], [xm, z1, 0.66], [xp, z1, 1], [xm, z0, 0.98], [x1, z0, 0.98], [x1, z1, 1]]) {
@@ -469,7 +504,7 @@ export function zoneOut(k, far) {
     for (const [u, v, h, c] of [[0.43, 0.03, 0.06, "#d7a91e"], [0.5, 0.08, 0.11, "#7d8489"], [0.57, 0.02, 0.05, "#d7a91e"], [0.6, 0.12, 0.07, "#7d8489"]]) k.box(c, gx + u, gx + u + 0.035, y + 0.02, y + 0.02 + h, gz + v, gz + v + 0.05);
     k.box("#1f6fc0", gx + 0.3, gx + 0.46, y, y + 0.05, gz + 0.27, gz + 0.33);
     tube("#1f6fc0", [gx + 0.41, y + 0.07, gz + 0.275], [gx + 0.41, y + 0.07, gz + 0.325], 0.05);
-    tube("#e8eaea", [gx + 0.41, y + 0.07, gz + 0.325], [gx + 0.41, y + 0.07, gz + 0.331], 0.03);
+    tube("#e8eaea", [gx + 0.41, y + 0.07, gz + 0.321], [gx + 0.41, y + 0.07, gz + 0.331], 0.03);
   }
 
   function infoBoard(x0, x1) {
@@ -521,7 +556,7 @@ export function zoneOut(k, far) {
   }
 
   function roundFan(x, y, z, r) {
-    tube("#9aa0a3", [x, y, z - 0.16], [x, y, z - 0.02], 0.075);
+    tube("#9aa0a3", [x, y, z - 0.16], [x, y, z - 0.024], 0.075);
     k.box(CAST, x - 0.03, x + 0.03, y - 0.34, y - 0.04, z - 0.12, z - 0.08);
     k.box(CAST, x - 0.03, x + 0.03, y - 0.36, y - 0.34, FENCE, z - 0.08);
     if (far) return tube("#5b6165", [x, y, z - 0.02], [x, y, z + 0.08], r);
@@ -559,7 +594,7 @@ export function zoneOut(k, far) {
     const g = x0 + 0.16;
     k.box("#57b947", g, g + 0.14, y, y + 0.05, z1 - 0.2, z1 - 0.14);
     box("#57b947", g, g + 0.07, y + 0.05, y + 0.1, z1 - 0.19, z1 - 0.15, (x) => (g + 0.07 - x) * 0.3);
-    tube("#e9ece6", [g + 0.045, y + 0.08, z1 - 0.2], [g + 0.045, y + 0.08, z1 - 0.14], 0.04);
+    tube("#e9ece6", [g + 0.045, y + 0.08, z1 - 0.204], [g + 0.045, y + 0.08, z1 - 0.136], 0.04);
   }
 
   /** hood over the opening: white lamp on top, blue sheet leaning out */
@@ -611,6 +646,42 @@ export function zoneOut(k, far) {
     }
     write(WHITE, "PRESS 1", 0.055, x + 0.08, y - 0.066, z + b + 0.005);
     if (!far) for (const [u, v, l] of [[-0.3, -0.2, 0.5], [-0.1, 0.1, 0.36], [0.05, -0.35, 0.3], [-0.42, 0.3, 0.44]]) k.strip("#a4b0b6", [x + u, z + v], [x + u + l, z + v + 0.04], 0.012, y + 0.004);
+  }
+
+  /** empty dark steel frame, waits for a bin: square tubes on bell feet, pins at the corners */
+  function trolley(x, z, w, d) {
+    const [c, a, b] = ["#3d4345", w / 2, d / 2];
+    for (const e of [-1, 1]) {
+      k.box(c, x - a, x + a, 0.21, 0.27, ...span(z + e * b, z + e * (b - 0.06)));
+      k.box(c, ...span(x + e * a, x + e * (a - 0.06)), 0.21, 0.27, z - b + 0.06, z + b - 0.06);
+      for (const s of [-1, 1]) {
+        const [cx, cz] = [x + e * (a - 0.035), z + s * (b - 0.035)];
+        if (far) { k.box(c, cx - 0.04, cx + 0.04, 0, 0.21, cz - 0.04, cz + 0.04); continue; }
+        k.box("#4b5254", cx - 0.042, cx + 0.042, 0.14, 0.38, cz - 0.042, cz + 0.042);
+        const at = (o, h) => [[cx - o, h, cz - o], [cx + o, h, cz - o], [cx + o, h, cz + o], [cx - o, h, cz + o]];
+        sides("#4b5254", at(0.085, 0.02), at(0.045, 0.14));
+        k.box("#2c3133", cx - 0.09, cx + 0.09, 0, 0.02, cz - 0.09, cz + 0.09);
+      }
+    }
+    if (far) return;
+    k.box(c, x + 0.1, x + 0.15, 0.215, 0.262, z - b + 0.06, z + b - 0.06);
+    k.box(c, x - a + 0.06, x + 0.1, 0.22, 0.255, z - 0.02, z + 0.02);
+  }
+
+  /** three rows of arc shaped sheets in a green bin, one behind the other along x */
+  function arcSheets(x, z) {
+    if (far) return;
+    [[-0.262, 0.705, -0.02], [0, 0.735, 0.03], [0.262, 0.7, 0]].forEach(([v, y, o]) => {
+      const [x0, n, m, d] = [x + o - 0.54, 36, 8, 0.03];
+      const arc = (u, q) => Array.from({ length: m + 1 }, (_, i) => [u, y + q * Math.sin((i * Math.PI) / m), z + v + q * Math.cos((i * Math.PI) / m)]);
+      const skin = (c, a, b) => { for (let i = 0; i < m; i++) k.quad(c, [a[i], a[i + 1], b[i + 1], b[i]]); };
+      for (let i = 0; i < n; i++) skin(i % 3 ? "#b9bfc3" : "#989fa4", arc(x0 + i * d, 0.128), arc(x0 + (i + 1) * d, 0.118));
+      for (const u of [x0, x0 + n * d]) { // the open end: edge of the last sheet, dark behind it
+        skin("#d3d8da", arc(u, u === x0 ? 0.128 : 0.118), arc(u, 0.095));
+        skin("#5a6166", arc(u, 0.095), arc(u, 0));
+      }
+      k.box("#6a7175", x0, x0 + n * d, y - 0.3, y, z + v - 0.125, z + v + 0.125);
+    });
   }
 
   /** two lanes of white rollers for empty totes, portal with the sign at the walkway */
@@ -745,13 +816,18 @@ export function zoneOut(k, far) {
     k.box("#e3e4e0", 128.62, 128.72, y, y + 0.14, FENCE + 0.004, FENCE + 0.06);
     k.box(INK, 128.65, 128.69, y + 0.05, y + 0.09, FENCE + 0.06, FENCE + 0.064);
   }
-  ncStand(129, 129.9, -16, -15.6);
-  steelPallet(128.78, -14.2, 1.12, 1.2);
-  emptyBoxRack(129.58, 130.58, -15.3, -13.62);
-  k.frame(FLOOR, 128.11, 129.43, -14.9, -13.51, 0.06, 0.036);
-  k.frame(FLOOR, 129.5, 130.66, -15.42, -13.51, 0.06, 0.036);
-  // orange line around the working area: beside the cream edge of the walkway, 14 mm over the one along the cell
-  const turn = [[124.42, -18.4], [124.42, -13.8], [124.8, -13.42], [130.4, -13.42], [130.76, -13.75], [130.76, -16.3]];
+  ncStand(128.76, 129.46, -16, -15.6);
+  emptyBoxRack(129.58, 130.58, -15.85, -14.17);
+  k.frame(FLOOR, 129.5, 130.66, -15.99, -14.06, 0.06, 0.036);
+  // on the floor, about 0.7 m to walk between the groups
+  trolley(125.75, -14.55, 1.1, 0.8);
+  greenBin(k, far, 125.9, -13.05, { casters: false, discs: far });
+  arcSheets(125.9, -13.05);
+  for (const y of [0, 0.85]) greenBin(k, far, 128.35, -12.75, { along: "z", casters: false, y });
+  steelPallet(130, -13, 1.12, 1.2);
+  k.frame(FLOOR, 129.33, 130.65, -13.7, -12.3, 0.06, 0.036);
+  // orange line around the working area, beside the grey road · 14 mm over the one along the cell
+  const turn = [[124.42, -18.4], [124.42, -12.75], [125.25, -11.92], [130.4, -11.92], [130.76, -12.28], [130.76, -16.3]];
   for (let i = 1; i < turn.length; i++) k.strip(LINE, turn[i - 1], turn[i], 0.08, 0.044);
   return k.out("area_F5_zone_out", true);
 }

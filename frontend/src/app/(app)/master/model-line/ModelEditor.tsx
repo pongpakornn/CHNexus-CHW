@@ -54,7 +54,7 @@ export function ModelEditor({ tabs, active, layoutOn, startZone, onLayout, onAdd
   const [tryN, setTryN] = useState(0);
   const [noGl, setNoGl] = useState(false);
   const [bay, setBay] = useState<string | null>(null);
-  const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: false }); // cranes hide the floor being drawn on
+  const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: false, canopy: true }); // cranes hide the floor being drawn on
   const [areasOn, setAreasOn] = useState({ zones: true, subs: true });
 
   const [asked, setAsked] = useState(startZone); // ?zone=CODE, or a zone just added: opened as soon as it is in the data

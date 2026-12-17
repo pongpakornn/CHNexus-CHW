@@ -13,6 +13,19 @@ const roof = (x) => 2.42 + (0.1 * (x - WALL)) / (AISLE - WALL); // falls a littl
 const SECOND = 2.12; // pipe the sheets hang on
 const H = 0.205; // a tote in these photos: 8 of them + pallet = 1.75 m
 
+/** pipes and plastic of the canopy stay where they are */
+const canopyPart = (p) => /#(e6eef2|fbfdfd|efece3|e8e4d9|f3f1ea)/.test(p.mat) || (p.hi[1] > 1.7 && p.lo[2] > -54.9); // also its sheets over the door side
+/** what can be moved in LAYOUT (model-line-move.mjs), first box that fits wins · ids stay for ever, saved layouts use them */
+export const MOVE = [
+  { id: "FX-COAT-LANES", name: "COATING LANES", th: "รางกล่องงานรอ COATING 3 แถว", box: [79.3, 80.94, -58.85, -54.5], y: [0, 2.05], not: canopyPart },
+  { id: "FX-COAT-PALLET-1", name: "COATING PALLET 1", th: "พาเลทงานรอ COATING 1", box: [81.1, 82.36, -56.66, -55.48], y: [0, 2.05], not: canopyPart },
+  { id: "FX-COAT-PALLET-2", name: "COATING PALLET 2", th: "พาเลทงานรอ COATING 2", box: [81.1, 82.36, -57.8, -56.67], y: [0, 2.05], not: canopyPart },
+  { id: "FX-COAT-PALLET-3", name: "COATING PALLET 3", th: "พาเลทงานรอ COATING 3 เต็ม", box: [81.1, 82.38, -58.95, -57.81], y: [0, 2.05], not: canopyPart },
+  { id: "FX-COAT-TOTES-1", name: "COATING TOTES 1", th: "กล่องแคลมป์มุมทางเดิน 1", box: [81.92, 82.36, -59.84, -59.17], y: [0, 1] },
+  { id: "FX-COAT-TOTES-2", name: "COATING TOTES 2", th: "กล่องแคลมป์มุมทางเดิน 2", box: [81.46, 81.91, -59.76, -59.09], y: [0, 1] },
+  { id: "FX-COAT-KANBAN", name: "KANBAN POST HANGER", th: "เสาคัมบัง COATING (HANGER)", box: [81.1, 82.36, -55.48, -54.96], y: [0, 2.15], not: canopyPart },
+];
+
 export function coatingStore(k, far, P) {
   canopy(k, far, P);
   curtain(k, far, SOUTH - 0.035, 1.34, 25);

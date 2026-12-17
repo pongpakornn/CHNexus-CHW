@@ -15,6 +15,22 @@ const [LINE, STEEL, SLATE, BLUE, PAPER] = ["#ecece6", "#5f666a", "#6f7f88", "#1f
 const [GRANITE, DISC, HUB, WOOD, YELLOW, BLACK] = ["#1c1e21", "#a9b0b5", "#5b6268", "#b5682c", "#f2e03a", "#191a1c"];
 const [X0, LANE, FRONT] = [157.75, 1.45, -17.15];
 
+const around = (x, z, u, w) => [x - u, x + u, z - w, z + w];
+const no = (n) => String(n).padStart(2, "0");
+/** what can be moved in LAYOUT (model-line-move.mjs), first box that fits wins · ids stay for ever, saved layouts use them */
+export const MOVE = [
+  // numbers of the bins and blocks = their place in these lists: add new ones at the end only
+  ...[[158.475, -23.35], [158.475, -22.35], [158.475, -21.35], [159.925, -22.35], [159.925, -21.35], [159.925, -20.35], [159.925, -19.35], [161.375, -22.6], [162.825, -22.9], [162.825, -21.9], [161.9, -18.05], [163.35, -18.75]]
+    .map(([x, z], i) => ({ id: `FX-MF-BIN-${no(i + 1)}`, name: `STEEL BIN ${no(i + 1)}`, th: `กระบะเหล็ก BACK PLATE ${i + 1}`, box: around(x, z, 0.72, 0.5) })),
+  ...[...Array.from({ length: 7 }, (_, i) => [164.6, -18.75 - i * 0.76]), ...Array.from({ length: 4 }, (_, i) => [165.72, -20.6 - i * 0.76])]
+    .map(([x, z], i) => ({ id: `FX-MF-TOTES-${no(i + 1)}`, name: `TOTE BLOCK ${no(i + 1)}`, th: `กองลังบนฐานเหล็ก ${i + 1}`, box: around(x, z, 0.46, 0.36) })),
+  { id: "FX-MF-CONTROL-BOARD", name: "MEASURING TABLE AND BOARD", th: "โต๊ะแกรนิตและบอร์ดควบคุมการผลิต", box: [156.0, 157.5, -18.5, -16.8] },
+  { id: "FX-MF-DISC-RACK", name: "DISC PICTURE RACK", th: "ชั้นฟ้าภาพจานตัวอย่าง", box: [156.25, 157.55, -19.8, -19.15] },
+  { id: "FX-MF-CARD-BOARD", name: "CARD BOARD TROLLEY", th: "บอร์ดการ์ดบนรถเข็น", box: [166.5, 168.1, -20.25, -19.58] },
+  { id: "FX-MF-KANBAN", name: "KANBAN POST BACK PLATE", th: "เสาคัมบัง BACK PLATE 640A", box: [167.2, 168.5, -18.65, -18.05] },
+  { id: "FX-MF-PALLET-TRUCK", name: "PALLET TRUCK", th: "แฮนด์ลิฟท์", box: [164.15, 165.95, -17.92, -17.28] },
+];
+
 export function zoneMFloor(far) {
   const k = kit();
   const P = props(k, far);

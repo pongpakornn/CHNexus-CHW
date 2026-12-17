@@ -1,10 +1,16 @@
-// End of ZONE M (F6): roller line of cream pipes from the slide past PM-110-09 to the green bin, and what stands round it · drawn from นนท์'s photos (2026-12-17)
-//   Plant axes (+X, +Z north). The way of the parts and the bin they fall into = entry "M" of src/app/(app)/model-line/zoneOut.json.
+// Front of ZONE M (F6): slide -> spot welders -> rack -> PM-110-09 -> roller line along its north side -> green bin, and what stands round them · drawn from นนท์'s photos (2026-12-17)
+//   Plant axes (+X, +Z north), aisle already wide (plantWiden.json). The way of the parts and the bin they fall into = entry "M" of src/app/(app)/model-line/zoneOut.json.
 import fs from "node:fs";
 import { kit } from "./model-line-edits.mjs";
 import { props } from "./model-line-props.mjs";
 
 const { way: WAY, bin: BIN } = JSON.parse(fs.readFileSync(new URL("../src/app/(app)/model-line/zoneOut.json", import.meta.url), "utf8")).find((z) => z.zone === "M");
+
+/** where PLAY lays the parts down, underside of the part (Frontend of PLAY has the same numbers) */
+const JIG = [152.98, 0.92, -21.24];
+const RACK = [[151.65, 0.8, -20.3], [151.65, 0.76, -19.45]];
+/** everything round the line is placed for these: the line or the bin somewhere else = look at it again */
+const PLAN = "[[151.65,0.98,-18.95],[151.65,0.92,-17.35],[154.5,0.84,-17.35]] 155.35 -16.65 0";
 
 const [GREEN, GREEN2, INNER, WORN, RUST, STENCIL, CAST, TYRE] = ["#23755f", "#1a614e", "#15493b", "#93a09c", "#5a4a3d", "#d8dcd2", "#3b3836", "#191a1c"];
 const [PIPE, PIPE_END, TRACK, WHEEL, CYAN, STEEL, DARK] = ["#e9e0c4", "#1d1f22", "#83898d", "#e3e6e8", "#6fb9c9", "#6d7a7f", "#2b2f33"];
@@ -75,12 +81,9 @@ export function steelBin(k, far, x, z, { along = "x", casters = true, discs = fa
   }
 }
 
-export function zoneM(far) {
-  const k = kit();
-  const P = props(k, far);
-  const { pipe, joint, axes, card, solid, write } = P;
-  const front = (x, z) => axes(x, z, "+z");
-  const tube = (c, x, z, y0, y1, r = 0.018) => k.box(c, x - r, x + r, y0, y1, z - r, z + r);
+/** discs and pieces of the roller line (the ROLLER LINE of the toolbox is built with them as well) */
+export function rollers(k, far) {
+  const { pipe, joint } = props(k, far);
   /** pressed part: ring + deeper middle with a hole · e, f = its plane */
   const disc = (c, r, e = [1, 0, 0], f = [0, 0, -1]) => {
     const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
@@ -131,26 +134,85 @@ export function zoneM(far) {
       if (!far) pipe([l[0], 0.3, l[2]], [r[0], 0.3, r[2]]);
     }
   }
-  const [W0, W1, W2] = WAY;
-  const fall = (W1[1] - W0[1]) / (W1[2] - W0[2]);
-  const along = (z) => [W0[0], W0[1] + fall * (z - W0[2]), z];
-  const side = (W2[1] - W1[1]) / (W2[0] - W1[0]);
-  const across = (x) => [x, W1[1] + side * (x - W1[0]), W2[2]];
-  run([151.97, 0.71, -20.56], [151.97, 0.68, -19.62], 0.33, { legs: [0.05, 0.95] }); // parts of the slide wait here for the press
-  run(along(-19.56), along(-17.74), 0.33, { legs: [0.02, 0.5, 0.97], turn: 0.5 });
-  run(across(151.5), across(152.92), 0.33, { turn: 0, legs: [0.02, 0.93], slats: 0.62 });
-  const [a, c] = [across(151.49), 0.355];
-  pipe([a[0], a[1] + 0.055, a[2] - c], [a[0], a[1] + 0.055, a[2] + c]); // outside of the bend
-  for (const z of [-20.28, -19.86]) disc([151.97, 0.72 + (z + 20.56) * -0.03, z], 0.19);
-  if (!far) for (let i = 0; i < 6; i++) k.box(i % 2 ? SHEET : RED, 151.42 + i * 0.05, 151.47 + i * 0.05, 0.84, 0.876, -20.62, -20.584); // barrier pipe at the slide
-  if (!far) for (const y of [0.63, 0.85]) joint(151.42, y, -20.6);
-  pipe([151.42, 0, -20.6], [151.42, 0.86, -20.6]);
+  return { disc, run };
+}
 
-  // where the line ends + empty ones waiting on the left
+/** white hose and its tray hang on the fence of the robot cell: they stay */
+const duct = (p) => /#(eef0ee|c5cac9|79858a)/.test(p.mat);
+/** what can be moved in LAYOUT (model-line-move.mjs), first box that fits wins · ids stay for ever, saved layouts use them */
+export const MOVE = [
+  { id: "FX-M-WELD-RINGS", name: "RING TOTE WELDER", th: "ลังแหวนระหว่างเครื่องเชื่อม", box: [152.45, 153.1, -21.86, -21.5], y: [0, 1] },
+  { id: "FX-M-WELD-1", name: "WELDER 1 JIG", th: "จิ๊กและหัวเชื่อม เครื่องที่ 1", box: [152.45, 153.6, -21.45, -20.45] },
+  { id: "FX-M-WELD-2", name: "WELDER 2 JIG", th: "จิ๊กและหัวเชื่อม เครื่องที่ 2", box: [152.45, 153.9, -22.35, -21.48] },
+  { id: "FX-M-TOTE-RED", name: "RED TOTE UNDER RACK", th: "ลังแดงใต้ชั้นราง", box: [151.35, 151.95, -20.25, -19.45], y: [0, 0.3] },
+  { id: "FX-M-RACK", name: "SLOPED ROLLER RACK", th: "ชั้นรางลาดรอเข้าเครื่องปั๊ม", box: [151.22, 152.08, -20.6, -19.17], y: [0, 1.15] },
+  { id: "FX-M-JIG-STAND", name: "ROUND JIG STAND", th: "ขาตั้งจิ๊กกลม", box: [150.3, 151.12, -19.42, -18.6] },
+  { id: "FX-M-SHELF", name: "SAMPLE PARTS SHELF", th: "ชั้นตัวอย่างชิ้นงาน", box: [152.65, 153.37, -18.56, -18.02] },
+  { id: "FX-M-LAMP", name: "LINE LAMP", th: "โคมไฟเหนือรางลูกกลิ้ง", box: [152.65, 154.45, -17.96, -17.78] },
+  { id: "FX-M-DRUM", name: "DRUM", th: "ถังใต้รางลูกกลิ้ง", box: [153.55, 153.95, -17.55, -17.15], y: [0, 0.46] },
+  { id: "FX-M-ROLLER", name: "ROLLER LINE OUT", th: "รางลูกกลิ้งขาออกและบอร์ด Q-POINT", box: [150.7, 154.68, -19.2, -16.9] },
+  { id: "FX-M-BIN", name: "STEEL BIN PARTS", th: "กระบะเหล็กรับชิ้นงาน", box: [154.6, 156.1, -17.2, -16.1], y: [0, 0.9] },
+  { id: "FX-M-BIN-E1", name: "STEEL BIN EMPTY 1", th: "กระบะเหล็กเปล่า 1", box: [149.18, 150.68, -14.55, -13.45] },
+  { id: "FX-M-BIN-E2", name: "STEEL BIN EMPTY 2", th: "กระบะเหล็กเปล่า 2", box: [149.06, 150.56, -15.75, -14.65] },
+  { id: "FX-M-BIN-E3", name: "STEEL BIN EMPTY 3", th: "กระบะเหล็กเปล่า 3", box: [149.14, 150.64, -16.97, -15.87] },
+  { id: "FX-M-BIN-E4", name: "STEEL BIN OLD", th: "กระบะเหล็กเก่าข้างโต๊ะ", box: [149.3, 150.72, -20.52, -19.48], y: [0, 0.9] },
+  { id: "FX-M-RING-TABLE", name: "RING TABLE", th: "โต๊ะลังแหวน", box: [150.7, 151.18, -21.08, -20.2] },
+  { id: "FX-M-FAN", name: "FAN POST", th: "เสาพัดลมและโคมไฟ", box: [149.75, 152.15, -20.2, -19.84] },
+  { id: "FX-M-DISC-TABLE", name: "DISC TABLE", th: "โต๊ะวางจานท้ายราง", box: [150.98, 151.56, -21.75, -21.14] },
+  { id: "FX-M-LABEL-TABLE", name: "LABEL BOX TABLE", th: "โต๊ะเขียวกล่องป้าย", box: [149.12, 150.45, -22.41, -21.66], y: [0, 0.95] },
+  { id: "FX-M-CONTROL-BOARD", name: "PRODUCTION CONTROL BOARD", th: "บอร์ดควบคุมการผลิต", box: [149.0, 150.3, -22.48, -22.4], y: [0.98, 1.8] },
+  { id: "FX-M-SIGN", name: "ZONE M SIGN", th: "ป้าย ZONE M และไฟเตือน", box: [148.85, 149.8, -23.05, -22.36], y: [1.9, 2.75], not: duct },
+  { id: "FX-M-COUNTER", name: "COUNTER STAND", th: "ขาตั้งตัวนับ", box: [148.55, 149.1, -22.36, -21.88] },
+  { id: "FX-M-PIPE-RACK", name: "PIPE RACK", th: "ชั้นท่อวางลังน้ำเงิน", box: [148.6, 149.02, -22.92, -22.44], y: [0, 1.15] },
+  { id: "FX-M-WHITEBOARD", name: "WHITE BOARD", th: "ไวท์บอร์ดมุมรั้ว", box: [148.58, 148.98, -24.12, -22.98], y: [0, 2] },
+  { id: "FX-M-FIXTURE-STAND", name: "FIXTURE STAND", th: "แท่นวางฟิกซ์เจอร์และสแกนเนอร์", box: [149.28, 149.9, -18.56, -18.04] },
+  { id: "FX-M-NC-STAND", name: "NC / NG STAND", th: "ขาตั้งกล่องงาน NC / NG", box: [151.5, 152.4, -16.62, -15.98] },
+  { id: "FX-M-TOOL-TABLE", name: "TOOL TABLE", th: "โต๊ะเครื่องมือข้างกระบะ", box: [154.96, 156.1, -19.14, -18.38] },
+  { id: "FX-M-CART", name: "BOARD CART", th: "รถเข็นบอร์ดปลายราง", box: [155.1, 155.75, -17.98, -17.44], y: [0, 1.7] },
+  { id: "FX-M-TREND-BOARD", name: "TREND BOARD", th: "บอร์ดกราฟริมทางเดิน", box: [156.5, 157.8, -16.66, -16.04] },
+  { id: "FX-M-CABINET", name: "GREY CABINET", th: "ตู้ควบคุมสีเทาริมรั้ว", box: [154.3, 154.95, -22.4, -21.72] },
+];
+
+export function zoneM(far) {
+  if (`${JSON.stringify(WAY)} ${BIN.x} ${BIN.z} ${BIN.rot}` !== PLAN) throw new Error("ZONE M: way or bin in zoneOut.json moved: check what stands round them in model-line-zonem.mjs");
+  const k = kit();
+  const P = props(k, far);
+  const { pipe, joint, axes, card, solid, write } = P;
+  const { disc, run } = rollers(k, far);
+  const front = (x, z) => axes(x, z, "+z");
+  const tube = (c, x, z, y0, y1, r = 0.018) => k.box(c, x - r, x + r, y0, y1, z - r, z + r);
+  const [W0, W1, W2] = WAY;
+  // rack: parts from the welder wait here for the press · red and white pipe over it
+  const rack = (z) => [RACK[0][0], RACK[0][1] + ((RACK[1][1] - RACK[0][1]) / (RACK[1][2] - RACK[0][2])) * (z - RACK[0][2]), z];
+  run(rack(-20.53), rack(-19.2), 0.33, { legs: [0.04, 0.96] });
+  const [h0, h1] = [RACK[0][0] - 0.355, RACK[0][0] + 0.355];
+  for (const x of [h0, h1]) { pipe([x, rack(-20.05)[1] + 0.055, -20.05], [x, 1.08, -20.05]); joint(x, 1.08, -20.05); }
+  for (let i = 0; i < (far ? 1 : 7); i++) { const l = (h1 - h0 - 0.05) / (far ? 1 : 7); k.box(i % 2 ? SHEET : RED, h0 + 0.025 + i * l, h0 + 0.025 + (i + 1) * l, 1.06, 1.098, -20.069, -20.031); }
+  // out: along the front, round the corner over light blue rollers, down along the north side to the bin
+  const along = (z) => [W0[0], W0[1] + ((W1[1] - W0[1]) / (W1[2] - W0[2])) * (z - W0[2]), z];
+  const across = (x) => [x, W1[1] + ((W2[1] - W1[1]) / (W2[0] - W1[0])) * (x - W1[0]), W2[2]];
+  run(along(-19.16), along(W2[2] - 0.39), 0.33, { legs: [0.02, 0.5, 0.97], turn: 0.5 });
+  run(across(W0[0] - 0.35), across(153), 0.33, { turn: 0, legs: [0.02, 0.62], slats: 1.05 });
+  run(across(153), across(W2[0] + 0.1), 0.33, { legs: [0.03, 0.97] });
+  const [a, c] = [across(W0[0] - 0.36), 0.355];
+  pipe([a[0], a[1] + 0.055, a[2] - c], [a[0], a[1] + 0.055, a[2] + c]); // outside of the bend
+
+  // the bin the parts fall into, three empty ones waiting on the left, an old one by the tables
+  /** n silver rings standing in a tote one behind the other · at(across, up, along) = point round the middle of the first one */
+  const hoops = (n, step, r, at) => {
+    const G = far ? 6 : 14;
+    for (let j = 0; j < n; j++) {
+      const lean = 0.15 + (j % 4) * 0.05;
+      const p = (i, q, w) => { const v = q * Math.cos((i * 2 * Math.PI) / G); return at(q * Math.sin((i * 2 * Math.PI) / G), v * Math.cos(lean), j * step + v * Math.sin(lean) + w); };
+      for (let i = 0; i < G; i++) { k.quad(i % 4 ? "#9ba1a6" : "#d0d4d7", [p(i, r, 0), p(i + 1, r, 0), p(i + 1, r, 0.02), p(i, r, 0.02)]); if (!far) k.quad("#6c7278", [p(i, r, 0), p(i + 1, r, 0), p(i + 1, r - 0.017, 0), p(i, r - 0.017, 0)]); }
+    }
+  };
   steelBin(k, far, BIN.x, BIN.z);
-  steelBin(k, far, 150.25, -16.95);
-  steelBin(k, far, 150.08, -17.97);
-  steelBin(k, far, 149.95, -19, { casters: false });
+  steelBin(k, far, 149.93, -14);
+  steelBin(k, far, 149.82, -15.2);
+  steelBin(k, far, 149.9, -16.42);
+  steelBin(k, far, 150.02, -20, { casters: false });
+  welders();
 
   /** sheet of paper on a board: frame, title line, print · kind = table, bars, photos */
   const paper = (m, u0, u1, y0, y1, w, kind) => {
@@ -164,7 +226,7 @@ export function zoneM(far) {
   };
 
   // Q-POINT board at the corner of the line
-  const q = front(151.2, -18.02);
+  const q = front(151, -18.02);
   solid(BLUE, q, -0.22, 0.22, 0.66, 1.24, -0.008, 0.008);
   card(SHEET, q, -0.19, 0.19, 0.93, 1.21, 0.012);
   if (!far) {
@@ -174,10 +236,10 @@ export function zoneM(far) {
     for (const [u, y, c] of [[-0.13, 1.05, "#3f474f"], [0, 1.05, "#59636b"], [0.12, 1.05, "#3d6ea8"], [-0.13, 0.95, "#6a7279"], [0, 0.95, "#a5502f"], [0.12, 0.95, "#48525b"]]) card(c, q, u - 0.05, u + 0.05, y, y + 0.08, 0.015);
     for (const u of [-0.13, 0, 0.12]) card(RED, q, u - 0.05, u + 0.05, 1.035, 1.044, 0.015);
   }
-  for (const y of [0.74, 0.9]) pipe([151.41, y, -18.0], [151.54, y, -18.0]);
+  for (const y of [0.74, 0.9]) pipe([151.21, y, -18.0], [151.34, y, -18.0]);
 
   // NC / NG stand: yellow box on the step behind, dark red one in front
-  const [nx, nz] = [151.95, -16.68];
+  const [nx, nz] = [151.95, -16.3];
   const open = (c, dark, x0, x1, y0, y1, z0, z1) => {
     solid(c, front(0, 0), x0, x1, y0, y1, z0, z1, "FKLR");
     k.quad(dark, [[x0, y1 - 0.03, z1], [x1, y1 - 0.03, z1], [x1, y1 - 0.03, z0], [x0, y1 - 0.03, z0]]);
@@ -185,9 +247,9 @@ export function zoneM(far) {
     for (const [a, b, e, f] of [[x0 - 0.004, x1 + 0.004, z1 - 0.012, z1 + 0.004], [x0 - 0.004, x1 + 0.004, z0 - 0.004, z0 + 0.012], [x0 - 0.004, x0 + 0.012, z0 + 0.012, z1 - 0.012], [x1 - 0.012, x1 + 0.004, z0 + 0.012, z1 - 0.012]]) k.box(dark, a, b, y1 - 0.012, y1 + 0.006, e, f);
   };
   for (const x of [nx - 0.36, nx + 0.36]) {
-    tube(GREEN2, x, nz - 0.24, 0, 0.5);
-    tube(GREEN2, x, nz, 0.24, 0.5);
-    tube(GREEN2, x, nz + 0.24, 0, 0.24);
+    tube(GREEN2, x, nz - 0.24, 0, 0.5, 0.014); // thinner than the rails: no two colours on one plane
+    tube(GREEN2, x, nz, 0.24, 0.5, 0.014);
+    tube(GREEN2, x, nz + 0.24, 0, 0.24, 0.014);
     for (const [y, z1] of [[0.5, nz + 0.018], [0.24, nz + 0.258]]) k.box(GREEN, x - 0.018, x + 0.018, y - 0.002, y + 0.03, nz - 0.258, z1);
   }
   for (const [y, z] of [[0.5, nz - 0.24], [0.5, nz], [0.24, nz + 0.24], [0.24, nz - 0.24]]) k.box(GREEN, nx - 0.342, nx + 0.342, y, y + 0.028, z - 0.017, z + 0.017);
@@ -205,7 +267,7 @@ export function zoneM(far) {
   }
 
   // drum under the line
-  const [dx, dz, R, D] = [152.5, -18.28, 0.16, far ? 8 : 18];
+  const [dx, dz, R, D] = [153.75, -17.35, 0.16, far ? 8 : 18];
   const rim = (i, y, r = R) => [dx + r * Math.cos((i * 2 * Math.PI) / D), y, dz + r * Math.sin((i * 2 * Math.PI) / D)];
   for (let i = 0; i < D; i++) {
     for (const [c, y0, y1] of far ? [["#39474c", 0, 0.42]] : [["#1b2226", 0, 0.1], ["#56666a", 0.1, 0.2], ["#1f272b", 0.2, 0.26], ["#56666a", 0.26, 0.42]]) k.quad(c, [rim(i, y0), rim(i + 1, y0), rim(i + 1, y1), rim(i, y1)]);
@@ -224,14 +286,15 @@ export function zoneM(far) {
   };
 
   // table with tools beside the bin: tote, checking jig with lamp, tilted grey chutes with yellow tags, red box below
-  table(STEEL, DARK, [154.42, 155.44], [-17.66, -17.02], 0.74, true);
-  k.box(RED, 154.55, 154.95, 0.208, 0.4, -17.5, -17.16);
-  P.stack(154.75, -17.47, 0.742, 1, { w: 0.56, d: 0.34, h: 0.22, tags: false });
-  k.box("#2e4f86", 154.56, 154.82, 0.742, 0.8, -17.25, -17.08);
-  k.box("#8a959c", 154.6, 154.78, 0.8, 0.83, -17.22, -17.11);
-  k.box("#d8642a", 154.96, 155.02, 0.742, 0.82, -17.14, -17.08);
+  const [tx, tz] = [0.6, -1.42]; // behind the column
+  table(STEEL, DARK, [154.42 + tx, 155.44 + tx], [-17.66 + tz, -17.02 + tz], 0.74, true);
+  k.box(RED, 154.55 + tx, 154.95 + tx, 0.208, 0.4, -17.5 + tz, -17.16 + tz);
+  P.stack(154.75 + tx, -17.47 + tz, 0.742, 1, { w: 0.56, d: 0.34, h: 0.22, tags: false });
+  k.box("#2e4f86", 154.56 + tx, 154.82 + tx, 0.742, 0.8, -17.25 + tz, -17.08 + tz);
+  k.box("#8a959c", 154.6 + tx, 154.78 + tx, 0.8, 0.83, -17.22 + tz, -17.11 + tz);
+  k.box("#d8642a", 154.96 + tx, 155.02 + tx, 0.742, 0.82, -17.14 + tz, -17.08 + tz);
   for (const [i, x] of [155.14, 155.34].entries()) {
-    const m = (u, y, w) => [x + u, 0.8 + y + w * 0.42, -17.36 - w];
+    const m = (u, y, w) => [x + tx + u, 0.8 + y + w * 0.42, -17.36 + tz - w];
     k.quad("#78868b", [m(-0.09, 0, -0.26), m(0.09, 0, -0.26), m(0.09, 0, 0.24), m(-0.09, 0, 0.24)]);
     for (const e of [-0.09, 0.09]) k.quad("#8b999d", [m(e, 0, -0.26), m(e, 0, 0.24), m(e, 0.12, 0.24), m(e, 0.12, -0.26)]);
     k.quad("#6b797e", [m(-0.09, 0, -0.26), m(0.09, 0, -0.26), m(0.09, 0.12, -0.26), m(-0.09, 0.12, -0.26)]);
@@ -249,6 +312,8 @@ export function zoneM(far) {
   // over the end of the line: one post at the pipes, one beside the table
   for (const x of [152.72, 154.36]) tube(x < 153 ? PIPE : STEEL, x, -17.86, 0, 1.78);
   lamp(152.74, 154.34, 1.74, -17.86);
+  cart();
+  bigBoard();
 
   /** square fan in a frame, looks to the north · (x, y) = middle */
   const fan = (x, y, z, s, frame, blade) => {
@@ -285,6 +350,15 @@ export function zoneM(far) {
   solid(BLUE, s, -0.27, 0.27, 2.02, 2.24, -0.012, 0.004);
   card(SHEET, s, -0.245, 0.245, 2.045, 2.215, 0.008);
   if (!far) write("#16181b", s, "ZONE : M", 0.08, 0, 2.09, 0.011, 0.44);
+  const s2 = axes(149.02, -22.72, "-x"); // the other side of the corner
+  solid(BLUE, s2, -0.27, 0.27, 2.02, 2.24, -0.012, 0.004);
+  card(SHEET, s2, -0.245, 0.245, 2.045, 2.215, 0.008);
+  if (!far) write("#16181b", s2, "ZONE : M", 0.08, 0, 2.09, 0.011, 0.44);
+  // red beacon on its arm, small tower lamp beside the sign
+  const round = (c, x, z, r, y0, y1) => { const N = far ? 6 : 12, p = (i, y) => [x + r * Math.cos((i * 2 * Math.PI) / N), y, z + r * Math.sin((i * 2 * Math.PI) / N)]; for (let i = 0; i < N; i++) { k.quad(c, [p(i, y0), p(i + 1, y0), p(i + 1, y1), p(i, y1)]); k.tri(c, [p(i, y1), p(i + 1, y1), [x, y1, z]]); } };
+  tube(DARK, 149.0, F - 0.02, 1.98, 2.5, 0.02);
+  for (const [r, y0, y1, c] of [[0.075, 2.5, 2.54, DARK], [0.062, 2.54, 2.7, "#d8232a"]]) round(c, 149, F - 0.02, r, y0, y1);
+  for (const [i, c] of ["#e7e9e6", "#2c9c54", "#d8a21c", "#d8232a"].entries()) round(c, 149.68, F + 0.03, 0.026, 2 + i * 0.07, 2.07 + i * 0.07);
   const b = front(149.66, F);
   solid(BLUE, b, -0.58, 0.58, 1.02, 1.74, -0.012, 0.004);
   card(YELLOW, b, -0.3, 0.3, 1.69, 1.73, 0.008);
@@ -303,33 +377,251 @@ export function zoneM(far) {
     for (let n = 0; n < H; n++) if (far || n < 5 || n === 7) k.quad(i % 2 ? "#eef0ee" : "#c5cac9", [p(n, x), p(n, x + (far ? 3.8 : 0.05)), p(n + 1, x + (far ? 3.8 : 0.05)), p(n + 1, x)]);
   }
 
-  // in front of the fence: green table with yellow boxes, grey one with the tote of rings, stand with pegs
-  table(GREEN2, GREEN, [149.12, 150.06], [-22.34, -21.86], 0.78);
-  for (const x of [149.18, 149.4, 149.72]) {
-    k.box("#dfb91f", x, x + 0.19, 0.782, 0.86, -22.32, -22.14);
-    if (!far) card(SHEET, front(x + 0.095, -22.14), -0.07, 0.07, 0.8, 0.83, 0.003);
+  // second hose: from the duct above down to the welders in a loose bend
+  if (!far) {
+    const way = [[152.74, 2.41], [153.0, 2.3], [153.26, 2.22], [153.5, 2.32], [153.62, 2.6], [153.68, 3], [153.76, 3.5]];
+    const dots = [];
+    for (let i = 1; i < way.length; i++) for (let t = 0; t < 7; t++) dots.push([0, 1].map((c) => way[i - 1][c] + ((way[i][c] - way[i - 1][c]) * t) / 7));
+    const p = (j, n) => {
+      const [[x, y], [u, v]] = [dots[j], dots[Math.min(j + 1, dots.length - 1)].map((q, c) => q - dots[Math.max(j - 1, 0)][c])];
+      const [l, r, w] = [Math.hypot(u, v), j % 2 ? hr : hr - 0.009, (n * 2 * Math.PI) / H];
+      return [x - (v / l) * r * Math.sin(w), y + (u / l) * r * Math.sin(w), F - 0.01 + r * Math.cos(w)];
+    };
+    for (let j = 0; j < dots.length - 1; j++) for (let n = 0; n < H; n++) k.quad(j % 2 ? "#eef0ee" : "#c5cac9", [p(j, n), p(j + 1, n), p(j + 1, n + 1), p(j, n + 1)]);
   }
-  table(STEEL, "#8b9599", [150.14, 151.02], [-21.98, -21.44], 0.7);
-  P.stack(150.5, -21.7, 0.702, 1, { w: 0.6, d: 0.4, h: 0.22, tags: false, green: true });
-  const G = far ? 8 : 24;
-  for (let n = 0; n < (far ? 2 : 6); n++) {
-    const [cx, lean] = [150.34 + n * (far ? 0.2 : 0.05), 0.25 + n * 0.1];
-    const p = (i, r, w) => { const [u, v] = [r * Math.cos((i * 2 * Math.PI) / G), r * Math.sin((i * 2 * Math.PI) / G)]; return [cx + v * Math.sin(lean) + w, 0.96 + v * Math.cos(lean), -21.7 + u]; };
-    for (let i = 0; i < G; i++) {
-      k.quad(i % 5 ? "#8e9499" : "#c8cdd0", [p(i, 0.18, 0), p(i + 1, 0.18, 0), p(i + 1, 0.18, 0.022), p(i, 0.18, 0.022)]);
-      if (!far) k.quad("#5f656a", [p(i, 0.18, 0), p(i + 1, 0.18, 0), p(i + 1, 0.166, 0), p(i, 0.166, 0)]);
+
+  // in front of the board: green table with the four label boxes and discs, two more on its shelf
+  table(GREEN2, GREEN, [149.2, 150.38], [-22.36, -21.72], 0.78, true);
+  for (let i = 0; i < 4; i++) {
+    const x = 149.25 + i * 0.27;
+    k.box("#dfb91f", x, x + 0.24, 0.783, 0.86, -22.34, -22.16);
+    if (!far) card(SHEET, front(x + 0.12, -22.16), -0.09, 0.09, 0.8, 0.835, 0.003);
+  }
+  for (const [x, z, y] of [[149.45, -21.92, 0.8], [149.83, -21.95, 0.8], [150.18, -21.97, 0.8], [149.5, -22, 0.222], [150.05, -22.06, 0.222]]) disc([x, y, z], 0.17);
+  // dark table at the end of the slide: stack of four
+  table(DARK, "#31373b", [151.02, 151.52], [-21.7, -21.18], 0.76);
+  for (let i = 0; i < (far ? 1 : 4); i++) disc([151.27, 0.775 + (far ? 0.12 : i * 0.04), -21.44], 0.2);
+  // high stand with fixtures and the scanner
+  table("#6f7b80", DARK, [149.35, 149.85], [-18.5, -18.12], 1.02);
+  if (!far) {
+    for (const [x, z, c] of [[149.43, -18.4, PIPE_END], [149.55, -18.22, STEEL], [149.68, -18.4, PIPE_END], [149.78, -18.24, STEEL]]) { k.box(c, x - 0.04, x + 0.04, 1.022, 1.07, z - 0.035, z + 0.035); k.box(c, x - 0.018, x + 0.018, 1.07, 1.12, z - 0.015, z + 0.015); }
+    for (let i = 0; i < 2; i++) k.box(i ? "#3f9fc4" : PIPE_END, 149.5 + i * 0.14, 149.6 + i * 0.14, 1.022, 1.06, -18.33 + i * 0.05, -18.27 + i * 0.05);
+    k.wire(SHEET, [149.36, 1.03, -18.14], [149.33, 0.8, -18.1], 0.005);
+  }
+  corner();
+  shelf();
+  jigTable();
+  ringTable();
+  // plywood sheet in front of the legs at the corner of the line
+  k.box("#a97c58", 151.37, 151.83, 0.14, 0.78, -16.972, -16.958);
+  if (!far) for (const [x, y, l] of [[151.42, 0.68, 0.3], [151.5, 0.47, 0.26], [151.4, 0.3, 0.2]]) card("#8f6443", front(0, 0), x, x + l, y, y + 0.012, -16.954);
+
+  /** round dark blue plate with eight clamps on a steel stand, east of the rack */
+  function jigTable() {
+    const [x, z, y, N] = [150.72, -19, 0.86, far ? 6 : 16];
+    const p = (i, r, h) => [x + r * Math.cos((i * 2 * Math.PI) / N), h, z + r * Math.sin((i * 2 * Math.PI) / N)];
+    for (let i = 0; i < N; i++) { k.tri("#2a394e", [p(i, 0.35, y), p(i + 1, 0.35, y), [x, y, z]]); k.quad("#1a2433", [p(i, 0.35, y - 0.025), p(i + 1, 0.35, y - 0.025), p(i + 1, 0.35, y), p(i, 0.35, y)]); }
+    for (const u of [-0.21, 0.21]) for (const w of [-0.21, 0.21]) tube("#59666b", x + u, z + w, 0, y - 0.026, 0.018);
+    for (const w of [-0.21, 0.21]) k.box("#59666b", x - 0.19, x + 0.19, 0.2, 0.23, z + w - 0.014, z + w + 0.014);
+    for (const u of [-0.21, 0.21]) k.box("#59666b", x + u - 0.014, x + u + 0.014, 0.2, 0.23, z - 0.19, z + 0.19);
+    if (far) return;
+    const top = front(x, z);
+    for (let i = 0; i < 8; i++) {
+      const [c, n] = [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)];
+      const m = (u, h, w) => [x + c * (0.26 + w) - n * u, y + h, z + n * (0.26 + w) + c * u]; // w = outwards
+      solid("#1c2736", m, -0.045, 0.045, 0.004, 0.028, -0.045, 0.045, "FKLRT");
+      solid(i % 3 ? "#5d4335" : "#1c2736", m, -0.028, 0.028, 0.028, 0.08, -0.005, 0.035, "FKLRT");
     }
+    solid("#8d9397", top, -0.02, 0.02, 0.004, 0.014, -0.02, 0.02, "FKLRT");
+    for (const [u, w, l] of [[-0.1, 0.07, 0.07], [-0.04, 0.1, 0.06], [0.05, -0.1, 0.08]]) P.flat("#7c8794", top, u, u + l, y + 0.004, w, w + 0.006);
   }
-  table("#59666b", "#6f7c81", [151.1, 151.46], [-21.9, -21.5], 0.78);
-  if (!far) for (const x of [151.16, 151.28, 151.4]) for (const z of [-21.84, -21.56]) k.box(PIPE_END, x - 0.02, x + 0.02, 0.782, 0.84, z - 0.02, z + 0.02);
+
+  /** green tote full of rings on a low steel table, east of the slide */
+  function ringTable() {
+    const [x, z] = [150.94, -20.64];
+    table("#4f6b60", "#5d7168", [x - 0.2, x + 0.2], [z - 0.4, z + 0.4], 0.6, true);
+    P.stack(x, z, 0.602, 1, { along: "z", w: 0.74, d: 0.36, h: 0.2, tags: false, green: true });
+    hoops(far ? 3 : 18, far ? 0.2 : 0.034, 0.155, (a, up, w) => [x + a, 0.8 + up, z - 0.3 + w]);
+  }
+
+  /** corner outside the fence: alu stand with the black counter and the list, white board on a pipe stand, pipe rack with a blue tote */
+  function corner() {
+    const m = front(148.83, -22.12);
+    for (const u of [-0.17, 0.17]) { solid("#b4b9bb", m, u - 0.02, u + 0.02, 0, 1.36, -0.02, 0.02, "FKLR"); solid("#b4b9bb", m, u - 0.03, u + 0.03, 0, 0.04, -0.2, 0.2, "FKLRT"); }
+    solid("#b4b9bb", m, -0.15, 0.15, 0.3, 0.34, -0.02, 0.02, "FKTD");
+    solid("#17191b", m, -0.24, 0.24, 1.36, 1.66, -0.07, 0.07);
+    card("#33ff3d", m, -0.03, 0.09, 1.48, 1.535, 0.074);
+    paper(m, -0.18, 0.18, 0.78, 1.32, 0.03, 0);
+    if (!far) {
+      card("#4a4f53", m, -0.2, -0.1, 1.42, 1.6, 0.074);
+      for (const [u, c] of [[-0.23, "#5aa7d8"], [0.19, "#d8dde0"]]) card(c, m, u, u + 0.05, 0.95, 1.3, 0.027);
+    }
+    const w = axes(148.8, -23.55, "-x");
+    for (const u of [-0.5, 0.5]) { pipe(w(u, 0.06, 0), w(u, 1.92, 0)); pipe(w(u, 0.06, -0.12), w(u, 0.06, 0.16)); joint(...w(u, 1.92, 0)); joint(...w(u, 0.06, 0)); }
+    for (const y of [0.4, 1.92]) pipe(w(-0.5, y, 0), w(0.5, y, 0));
+    solid("#c3c8ca", w, -0.48, 0.48, 0.82, 1.82, 0.022, 0.036);
+    card("#eef1f0", w, -0.46, 0.46, 0.84, 1.8, 0.04);
+    if (!far) {
+      for (let i = 1; i < 7; i++) card("#8fa0b4", w, -0.46 + i * 0.131, -0.456 + i * 0.131, 0.84, 1.8, 0.043);
+      card("#8fa0b4", w, -0.46, 0.46, 1.68, 1.686, 0.043);
+      for (let i = 0; i < 9; i++) card("#4d6da0", w, -0.44 + (i % 5) * 0.17, -0.36 + (i % 5) * 0.17, 1.72 - Math.floor(i / 5) * 0.09, 1.732 - Math.floor(i / 5) * 0.09, 0.043);
+    }
+    if (far) return;
+    const t = "#70777a";
+    for (const x of [148.66, 148.96]) for (const z of [-22.86, -22.5]) tube(t, x, z, 0, 0.94, 0.014);
+    for (const y of [0.22, 0.6, 0.92]) { for (const z of [-22.86, -22.5]) k.box(t, 148.674, 148.946, y, y + 0.02, z - 0.01, z + 0.01); for (const x of [148.66, 148.96]) k.box(t, x - 0.01, x + 0.01, y, y + 0.02, -22.846, -22.514); }
+    k.box("#274f96", 148.68, 148.94, 0.942, 1.04, -22.84, -22.52);
+    k.box("#e6e8e6", 148.72, 148.9, 1.04, 1.08, -22.78, -22.6);
+  }
+
+  /** two spot welders side by side: double cylinders, hoses and electrodes in front of the machines SW-340-38 (A1 A2) and SW-340-58 (B1 B2), round jigs, panels, tote of rings */
+  function welders() {
+    const cyl = (c, x, z, r, y0, y1, top = c) => {
+      const N = far ? 5 : 12;
+      const p = (i, y) => [x + r * Math.cos((i * 2 * Math.PI) / N), y, z + r * Math.sin((i * 2 * Math.PI) / N)];
+      for (let i = 0; i < N; i++) { k.quad(c, [p(i, y0), p(i + 1, y0), p(i + 1, y1), p(i, y1)]); if (top) k.tri(top, [p(i, y1), p(i + 1, y1), [x, y1, z]]); if (top && y0 > 0.1) k.tri(c, [p(i, y0), p(i + 1, y0), [x, y0, z]]); }
+    };
+    for (const [zc, name] of [[JIG[2], "A"], [-22.12, "B"]]) {
+      const X = JIG[0] + 0.14;
+      k.box("#1b1e20", X + 0.07, X + 0.19, 1.38, 1.8, zc - 0.17, zc + 0.17);
+      k.box("#1b1e20", X - 0.075, X + 0.07, 1.765, 1.8, zc - 0.17, zc + 0.17);
+      for (const e of [-1, 1]) {
+        const z = zc + e * 0.08;
+        cyl("#b9bec1", X, z, 0.06, 1.42, 1.764);
+        cyl("#8d9397", X, z, 0.016, 1.28, 1.42, "");
+        k.box("#24282b", X - 0.055, X + 0.055, 1.22, 1.29, z - 0.06, z + 0.06);
+        cyl("#8a6a3c", X, z, 0.022, 1.15, 1.22);
+        cyl("#b07a3e", X, z, 0.011, 1.11, 1.15);
+        if (far) continue;
+        cyl("#2a2e31", X, z, 0.066, 1.4, 1.43);
+        const tag = axes(X - 0.055, z, "-x");
+        card(YELLOW, tag, -0.045, 0.045, 1.235, 1.277, 0.003);
+        write("#16181b", tag, name + (e < 0 ? 1 : 2), 0.026, 0, 1.243, 0.006);
+        // cream hoses: over the top down to the foot of the cylinder, and from the electrode back
+        const hose = (p, r) => { for (let i = 1; i < p.length; i++) k.wire("#e3d9b4", p[i - 1], p[i], r); };
+        hose([[X + 0.13, 1.8, z], [X + 0.1, 1.9, z], [X + 0.02, 1.93, z + e * 0.02], [X - 0.06, 1.87, z + e * 0.03], [X - 0.085, 1.72, z + e * 0.03], [X - 0.085, 1.5, z + e * 0.03], [X - 0.06, 1.455, z + e * 0.02]], 0.011);
+        hose([[X, 1.19, z + e * 0.022], [X + 0.03, 1.11, z + e * 0.09], [X + 0.1, 1.08, z + e * 0.1], [X + 0.18, 1.15, z + e * 0.06]], 0.009);
+      }
+      // jig on its post, brown casting and levelling plate below
+      const [jx, y] = [JIG[0], JIG[1]];
+      cyl("#6b7175", jx, zc, 0.045, 0.19, y - 0.06, "");
+      cyl("#3d4347", jx, zc, 0.11, y - 0.06, y - 0.03);
+      if (name === "A") cyl("#a9afb3", jx, zc, 0.17, y - 0.03, y - 0.004, "#868d92");
+      else {
+        for (let i = 0; i < 3; i++) { const [c, s] = [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)]; k.strip("#8d9499", [jx - c * 0.19, zc - s * 0.19], [jx + c * 0.19, zc + s * 0.19], 0.05, y - 0.008 - i * 0.004); }
+        const N = far ? 6 : 16, p = (i, r) => [jx + r * Math.cos((i * 2 * Math.PI) / N), y, zc + r * Math.sin((i * 2 * Math.PI) / N)];
+        for (let i = 0; i < N; i++) k.quad("#b4babe", [p(i, 0.19), p(i + 1, 0.19), p(i + 1, 0.155), p(i, 0.155)]);
+      }
+      k.box("#cdc5b0", jx - 0.2, jx + 0.2, 0.1, 0.13, zc - 0.17, zc + 0.17);
+      k.box("#5d5348", jx - 0.07, jx + 0.07, 0.13, 0.19, zc - 0.07, zc + 0.07);
+      // cream foot: two upright sheets with a slanted edge
+      if (!far) for (const z of [zc - 0.12, zc + 0.12]) for (const e of [-0.006, 0.006]) k.quad("#d6cfba", [[jx - 0.17, 0.13, z + e], [jx + 0.18, 0.13, z + e], [jx + 0.18, 0.4, z + e], [jx + 0.06, 0.4, z + e]]);
+      if (!far) for (const z of [zc - 0.12, zc + 0.12]) k.quad("#bdb59f", [[jx - 0.17, 0.13, z - 0.006], [jx - 0.17, 0.13, z + 0.006], [jx + 0.06, 0.4, z + 0.006], [jx + 0.06, 0.4, z - 0.006]]);
+      if (!far) for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) cyl("#8d9397", jx + u * 0.16, zc + v * 0.13, 0.022, 0, 0.1, "");
+    }
+    // panels look to who stands at the slide
+    const panel = (x, z, w, y0, y1, title) => {
+      const m = axes(x, z, "-x");
+      solid("#d3d1c6", m, -w / 2, w / 2, y0, y1, -0.13, 0);
+      tube("#c9c7bd", x + 0.07, z, 0, y0, 0.03);
+      k.box("#c9c7bd", x - 0.03, x + 0.17, 0, 0.014, z - 0.1, z + 0.1);
+      if (title) { card(SHEET, m, -0.12, 0.12, y1 - 0.09, y1 - 0.03, 0.003); if (!far) write("#16181b", m, title, 0.03, 0, y1 - 0.074, 0.006, 0.21); }
+      const t = y1 - (title ? 0.12 : 0.03);
+      card("#22262a", m, -w / 2 + 0.03, w / 2 - 0.03, y0 + 0.13, t, 0.003);
+      card(title ? "#3c2f33" : "#d8eef2", m, -w / 2 + 0.05, w / 2 - 0.05, y0 + 0.15, t - 0.02, 0.006);
+      if (far) return;
+      if (!title) for (let i = 0; i < 9; i++) card(["#3f78d0", "#55c46a", "#e8574a"][(i * 2 + (i > 4 ? 1 : 0)) % 3], m, -0.09 + (i % 3) * 0.065, -0.04 + (i % 3) * 0.065, y0 + 0.17 + Math.floor(i / 3) * 0.045, y0 + 0.2 + Math.floor(i / 3) * 0.045, 0.009);
+      for (const [i, c] of ["#1d1f22", "#e07a1c", "#2c9c54", "#1d1f22", RED].entries()) solid(c, m, -0.115 + i * 0.053, -0.085 + i * 0.053, y0 + 0.05, y0 + 0.08, 0, 0.018, "FLRTD");
+    };
+    panel(153.02, -20.75, 0.31, 1.2, 1.54);
+    panel(153.1, -21.69, 0.34, 1.28, 1.86, "SPOT WELDER");
+    // green tote full of rings on a frame between the welders
+    const [rx, rz] = [152.8, -21.68];
+    const [l, r, t, u] = [rx - 0.25, rx + 0.2, rz - 0.135, rz + 0.135];
+    for (const x of [l, r]) for (const z of [t, u]) { pipe([x, 0, z], [x, 0.575, z]); for (const y of [0.26, 0.54]) joint(x, y, z); }
+    for (const y of [0.26, 0.54]) { for (const z of [t, u]) pipe([l, y, z], [r, y, z]); if (!far) for (const x of [l, r]) pipe([x, y, t], [x, y, u]); }
+    P.stack(rx, rz, 0.58, 1, { w: 0.56, d: 0.32, h: 0.2, tags: false, green: true });
+    hoops(far ? 2 : 10, far ? 0.3 : 0.045, 0.145, (a, up, w) => [rx - 0.22 + w, 0.79 + up, rz + a]);
+    // two-hand buttons in front of the jigs, lower than the way of the parts: yellow post at A, cream one at B
+    for (const [z, c, foot] of [[JIG[2] + 0.06, "#d9a11c", "#a8843a"], [-22.18, "#d3cdb8", "#c4bda6"]]) {
+      const x = 152.6;
+      k.box(foot, x - 0.1, x + 0.1, 0, 0.014, z - 0.1, z + 0.1);
+      k.box(c, x - 0.03, x + 0.03, 0.014, 0.7, z - 0.035, z + 0.035);
+      k.box("#c9c8bf", x - 0.05, x + 0.05, 0.7, 0.78, z - 0.12, z + 0.12);
+      if (far) continue;
+      for (const e of [-1, 1]) { const q = axes(x, z + e * 0.036, e > 0 ? "+z" : "-z"); P.face(c, q, [[-0.028, 0.014, 0], [0.09 * e, 0.014, 0.004], [-0.028, 0.16, 0]]); }
+      for (const [e, b, h] of [[-0.085, "#1fa356", 0.014], [0.085, "#1fa356", 0.014], [0, RED, 0.026]]) { cyl("#22262a", x, z + e, 0.019, 0.78, 0.786); cyl(b, x, z + e, 0.015, 0.786, 0.786 + h); }
+      k.wire("#22262a", [x + 0.05, 0.73, z], [x + 0.14, 0.3, z], 0.006);
+      k.wire("#22262a", [x + 0.14, 0.3, z], [JIG[0] - 0.16, 0.175, z], 0.006);
+    }
+    // control cabinets of both welders with their blue labels, clear of the posts of the panels
+    for (const [x, z, w, d, y0, y1, name] of [[153.25, -20.65, 0.27, 0.28, 0.32, 1.14, "SW-340-59"], [153.42, -21.69, 0.28, 0.42, 0.06, 1.27, "SW-340-60"]]) {
+      const m = axes(x, z, "-x");
+      solid("#cfcbb8", m, -w / 2, w / 2, y0, y1, -d, 0);
+      for (const a of [-1, 1]) for (const b of [0.03, d - 0.03]) k.box("#6b7175", x + b - 0.015, x + b + 0.015, 0, y0, z + a * (w / 2 - 0.03) - 0.015, z + a * (w / 2 - 0.03) + 0.015);
+      card("#9fdcec", m, -0.045, 0.13, y1 - 0.2, y1 - 0.09, 0.004);
+      if (far) continue;
+      write("#16181b", m, name, 0.03, 0.043, y1 - 0.145, 0.007, 0.155);
+      for (const q of [0.162, 0.178]) card("#5f7f8c", m, -0.03, 0.08, y1 - q, y1 - q + 0.006, 0.007);
+      card("#a5a291", m, 0.1, 0.112, y0 + 0.3, y0 + 0.42, 0.004);
+    }
+    // grey cabinet at the fence, wine red tote with rings under the rack
+    const e = axes(154.38, -22.06, "-x");
+    solid("#c8c9c2", e, -0.28, 0.28, 0.06, 1.75, -0.5, 0, "FKLRT");
+    card("#9ea39f", e, 0.2, 0.22, 0.8, 1, 0.004);
+    card(YELLOW, e, -0.06, 0.04, 1.4, 1.5, 0.004);
+    k.box("#5f1720", 151.4, 151.9, 0, 0.2, -20.2, -19.5);
+    k.quad("#2a1013", [[151.42, 0.203, -19.52], [151.88, 0.203, -19.52], [151.88, 0.203, -20.18], [151.42, 0.203, -20.18]]);
+    if (!far) for (let i = 0; i < 3; i++) disc([151.6 + i * 0.05, 0.21 + i * 0.016, -19.72 - i * 0.13], 0.15);
+  }
+
+  /** inside of the bend: grey shelf with black totes and the board SAMPLE PARTS on its side to the front of the press */
+  function shelf() {
+    const [x0, x1, z0, z1] = [152.72, 153.32, -18.5, -18.08];
+    for (const x of [x0 + 0.02, x1 - 0.02]) for (const z of [z0 + 0.02, z1 - 0.02]) tube("#78858a", x, z, 0, 1.1, 0.018);
+    for (const y of [0.3, 0.72, 1.08]) k.box("#8a979c", x0, x1, y, y + 0.025, z0, z1);
+    for (const y of [0.326, 0.746]) P.stack((x0 + x1) / 2, (z0 + z1) / 2, y, 1, { w: 0.54, d: 0.36, h: 0.2, tags: false });
+    const m = axes(x0 - 0.01, (z0 + z1) / 2, "-x");
+    solid(BLUE, m, -0.22, 0.22, 1.02, 1.36, -0.012, 0.004);
+    card(YELLOW, m, -0.16, 0.16, 1.295, 1.34, 0.008);
+    if (!far) write("#16181b", m, "SAMPLE PARTS", 0.028, 0, 1.306, 0.011, 0.29);
+    for (const [u, c] of [[-0.1, "#7fd0a0"], [0.1, "#d86a6a"]]) { card(c, m, u - 0.08, u + 0.08, 1.06, 1.26, 0.008); card(BLUE, m, u - 0.07, u + 0.07, 1.07, 1.25, 0.011); if (!far) card("#4b5156", m, u - 0.035, u + 0.035, 1.11, 1.2, 0.014); }
+  }
+
+  /** trolley with the blue board at the end of the line */
+  function cart() {
+    const [x, z] = [155.42, -17.72];
+    for (const u of [-0.25, 0.25]) for (const w of [-0.17, 0.17]) { tube("#545c60", x + u, z + w, 0.1, w < 0 ? 1.42 : 0.9, 0.013); k.box(TYRE, x + u - 0.02, x + u + 0.02, 0, 0.1, z + w - 0.045, z + w + 0.045); }
+    for (const y of [0.25, 0.86]) k.box("#3a4145", x - 0.27, x + 0.27, y, y + 0.02, z - 0.19, z + 0.19);
+    P.stack(x, z + 0.01, 0.881, 1, { w: 0.48, d: 0.3, h: 0.14, tags: false });
+    const m = front(x, z - 0.155);
+    solid(BLUE, m, -0.24, 0.24, 1.08, 1.62, -0.012, 0.004);
+    for (const [u, y, n] of [[-0.21, 1.36, 1], [0.01, 1.36, 2], [-0.21, 1.11, 0], [0.01, 1.11, 1]]) paper(m, u, u + 0.2, y, y + 0.23, 0.008, n);
+  }
+
+  /** white board with the red grid on a pipe stand, looks to the aisle */
+  function bigBoard() {
+    const m = front(157.15, -16.35);
+    for (const u of [-0.55, 0.55]) { pipe(m(u, 0.03, 0), m(u, 1.98, 0)); pipe(m(u, 0.03, -0.25), m(u, 0.03, 0.25)); for (const y of [0.03, 0.75, 1.98]) joint(...m(u, y, 0)); }
+    for (const y of [0.75, 1.98]) pipe(m(-0.55, y, 0), m(0.55, y, 0));
+    solid("#c3c8ca", m, -0.6, 0.6, 1.08, 1.92, 0.022, 0.036);
+    card("#f6f7f5", m, -0.58, 0.58, 1.1, 1.9, 0.04);
+    solid(BLUE, m, -0.5, 0.5, 0.8, 1.04, 0.022, 0.03);
+    card("#e6dc6a", m, -0.46, 0, 0.81, 1.03, 0.034);
+    card("#9ec6e6", m, 0.03, 0.46, 0.81, 1.03, 0.034);
+    if (far) return;
+    for (let i = 0; i <= 12; i++) card("#c8394a", m, -0.5 + i * 0.087, -0.495 + i * 0.087, 1.13, 1.84, 0.044);
+    for (let i = 0; i <= 10; i++) card("#c8394a", m, -0.5, 0.549, 1.13 + i * 0.07, 1.135 + i * 0.07, 0.047);
+    for (let i = 0; i < 8; i++) card(["#e0574a", "#58a868", "#e8c94a", "#5a8fd0"][i % 4], m, -0.565, -0.51, 1.14 + i * 0.087, 1.2 + i * 0.087, 0.044);
+    for (let i = 0; i < 10; i++) card("#44597a", m, -0.48 + i * 0.087, -0.45 + i * 0.087, 1.58 + (i % 3) * 0.07, 1.595 + (i % 3) * 0.07, 0.044);
+  }
 
   // yellow corners on the floor: places of the stand and of the bin
-  if (!far) for (const [x0, x1, z0, z1] of [[151.48, 152.42, -17.0, -16.36], [152.86, 154.34, -17.84, -16.76]])
+  if (!far) for (const [x0, x1, z0, z1] of [[151.48, 152.42, -16.64, -15.94], [154.58, 156.12, -17.18, -16.12]])
     for (const [x, u] of [[x0, 1], [x1, -1]]) for (const [z, w] of [[z0, 1], [z1, -1]]) {
       const [a, c] = [(p, t) => [x + u * p, 0.031, z + w * t], "#e8d32c"];
       k.quad(c, [a(0, 0), a(0.12, 0), a(0.12, 0.045), a(0, 0.045)]);
       k.quad(c, [a(0, 0.045), a(0.045, 0.045), a(0.045, 0.12), a(0, 0.12)]);
     }
-  if (!far) k.dash("#d9742b", [148.95, -21.4], [148.95, -16.4], 0.07, 0.031, 0.14, 0.12); // worn edge of the zone
   return k.out("area_F6_zone_m", true);
 }

@@ -1,4 +1,4 @@
-// STORE COMPONENT รอประกอบ: north end of F7, along the blue walkway, drawn from นนท์'s two photos (2026-12-17) · used by model-line-edits.mjs
+// STORE COMPONENT รอประกอบ: north end of F7, along the blue walkway, drawn from นนท์'s two photos (2026-12-17) · used by model-line-edits.mjs · what stands behind the racks: model-line-store-side.mjs
 //   Own axes as one sees it from the walkway: u = to the right (0 = left end of the racks), v = away from the walkway (0 = front of the racks), y = up.
 import { letters } from "./model-line-equip.mjs";
 
@@ -6,8 +6,17 @@ import { letters } from "./model-line-equip.mjs";
 export const STORE_COMPONENT = [167.02, 178.7, -12.45, -1.6];
 const [X0, Z0, BAY, DEEP] = [178, -12.12, 1.325, 1.9];
 const [WOOD, STEEL, TRACK, ROLL, CREAM, BLACK] = ["#b59a72", "#6d7478", "#83898d", "#dfe2e4", "#e9e0c4", "#1d1f22"];
-const [GREEN, TEAL, BLUE, GREY, SIGN, LEAF] = ["#0f7a43", "#0b8f7c", "#1f57b0", "#8d8f8b", "#f4f5f2", "#1f9a4e"];
-const [LINE, BAG, SILVER, PALLET] = ["#f2f2ee", "#e4e6e4", "#b9bec3", "#c79d62"];
+const [GREEN, BLUE, GREY, SIGN, LEAF] = ["#0f7a43", "#1f57b0", "#8d8f8b", "#f4f5f2", "#1f9a4e"];
+const [LINE, BAG] = ["#f2f2ee", "#e4e6e4"];
+
+/** what can be moved in LAYOUT (model-line-move.mjs) · boxes as seen from the walkway, like everything below */
+const spot = (id, name, th, u0, u1, v0, v1, more) => ({ id: `FX-STORECOMP-${id}`, name, th, box: [X0 - u1, X0 - u0, Z0 + v0, Z0 + v1], ...more });
+export const MOVE = [
+  ...["RIVET", "RIVET", "RIVET SDC", "RIVET", "PLATE ANCHOR", "PLATE ANCHOR", "LOCATING", "LOCATING"].map((t, b) => spot(`RACK-${b + 1}`, `RACK ${b + 1} ${t}`, "ชั้นราง รอประกอบ", b * BAY, (b + 1) * BAY, 0, DEEP, { y: [0, 2.1], not: (p) => p.lo[2] > Z0 + DEEP - 0.015 })),
+  spot("SIGNS", "SIGN FRAME", "โครงป้าย STORE COMPONENT", -0.1, 8 * BAY + 0.1, -0.15, DEEP + 0.15),
+  spot("BOARD-1", "STOCK BOARD 1", "บอร์ด STOCK (เล็ก)", -0.7, -0.6, 1.2, 2.4),
+  spot("BOARD-2", "STOCK BOARD 2", "บอร์ด STOCK (ใหญ่)", -0.7, -0.6, 2.65, 5.35),
+];
 
 export function storeComponent(k, far) {
   const box = (c, u0, u1, y0, y1, v0, v1) => k.box(c, X0 - u1, X0 - u0, y0, y1, Z0 + v0, Z0 + v1);
@@ -119,7 +128,7 @@ export function storeComponent(k, far) {
     const u = Math.min(END - 0.03, Math.max(0.03, g * BAY));
     for (const v of [-0.03, DEEP + 0.03]) {
       box(CREAM, u - 0.025, u + 0.025, 0, TOP, v - 0.025, v + 0.025);
-      for (const y of [0, TOP - 0.04]) box(BLACK, u - 0.04, u + 0.04, y, y + 0.06, v - 0.04, v + 0.04);
+      for (const y of [0.004, TOP - 0.04]) box(BLACK, u - 0.043, u + 0.043, y, y + 0.06, v - 0.043, v + 0.043);
       if (g === 4) box(CREAM, u + 0.04, u + 0.09, 0, TOP, v - 0.025, v + 0.025);
       box("#c8342c", u - 0.028, u + 0.028, 1.02, 1.05, v - 0.028, v + 0.028);
     }
@@ -192,88 +201,8 @@ export function storeComponent(k, far) {
   board(1.25, 2.35, "STOCK");
   board(2.7, 5.3, "STOCK");
 
-  // behind the racks
-  const pallet = (u, v, w, d, c = PALLET) => {
-    for (const e of [-1, 0, 1]) box(c, u - w / 2, u + w / 2, 0, 0.1, v + e * (d / 2 - 0.05) - 0.05, v + e * (d / 2 - 0.05) + 0.05);
-    if (far) return box(c, u - w / 2, u + w / 2, 0.1, 0.14, v - d / 2, v + d / 2);
-    for (let i = 0; i < 6; i++) box(c, u - w / 2 + (i * (w - 0.1)) / 5, u - w / 2 + (i * (w - 0.1)) / 5 + 0.1, 0.1, 0.14, v - d / 2, v + d / 2);
-  };
-  const drum = (c, u, v, r, y0, y1) => {
-    const N = far ? 8 : 14;
-    const p = (n, y, q = r) => [u + q * Math.cos((n * 2 * Math.PI) / N), y, v + q * Math.sin((n * 2 * Math.PI) / N)];
-    for (let n = 0; n < N; n++) {
-      face(c, [p(n, y0), p(n + 1, y0), p(n + 1, y1), p(n, y1)]);
-      face("#2c9a5c", [p(n, y1), p(n + 1, y1), [u, y1, v]]);
-      if (!far) face("#0a5c33", [p(n, y1 - 0.05, r + 0.015), p(n + 1, y1 - 0.05, r + 0.015), p(n + 1, y1 + 0.01, r + 0.015), p(n, y1 + 0.01, r + 0.015)]);
-    }
-    if (far) return;
-    for (const e of [-0.45, 0.45]) { // straps
-      const w = r * Math.sqrt(1 - e * e) + 0.02;
-      for (const s of [-1, 1]) box(BLACK, u + e * r - 0.02, u + e * r + 0.02, y0, y1 + 0.02, v + s * w - 0.008, v + s * w + 0.008);
-      box(BLACK, u + e * r - 0.02, u + e * r + 0.02, y1 + 0.012, y1 + 0.022, v - w, v + w);
-    }
-  };
-  for (const v of [6.35, 8.5])
-    for (let i = 0; i < 4; i++) {
-      const u = 1.95 + i * 1.02;
-      pallet(u, v, 0.96, 0.96);
-      drum(GREEN, u, v, 0.46, 0.14, 0.82);
-      for (const e of [-0.4, 0.4]) box(PALLET, u - 0.48, u + 0.48, 0.84, 0.94, v + e - 0.05, v + e + 0.05); // frame between the two
-      drum(GREEN, u, v, 0.46, 0.94, 1.62);
-    }
-  const teal = { w: 0.6, d: 0.8, h: 0.215 };
-  for (const [u, n] of [[6.55, 9], [7.2, 9], [8.2, 8], [8.85, 8]])
-    for (const v of [6.1, 6.95]) totes(u, v, 0.14, of(n - (v > 6.5 ? 1 : 0), TEAL), { ...teal, mark: v < 6.5 ? "CHR" : "" });
-  for (const u of [6.875, 8.525]) pallet(u, 6.52, 1.28, 1.7);
-  // big blue bins
-  for (const [u, n] of [[5.75, 1], [6.95, 1]])
-    for (let i = 0; i < n; i++) {
-      pallet(u, 3.75, 1.1, 0.9);
-      totes(u, 3.75, 0.14, [BLUE], { w: 1.08, d: 0.86, h: 0.62, fill: "parts" });
-      write(LINE, "CHR", 0.15, u, 0.38, 3.75 - 0.43 + 0.012);
-    }
-  totes(6.1, 4.75, 0, [BLUE, BLUE], { w: 0.8, d: 0.7, h: 0.62, fill: "parts" });
-  // wooden crate + carton
-  box("#d8b98b", 2.75, 3.95, 0.12, 1.1, 3.3, 4.3);
-  for (const u of [2.73, 3.3, 3.89]) box("#b98f5a", u, u + 0.08, 0, 1.12, 3.28, 4.32);
-  for (const y of [0.12, 1.02]) box("#c39c68", 2.74, 3.96, y, y + 0.09, 3.27, 4.33);
-  box("#b7793f", 2.05, 2.6, 0, 0.5, 3.35, 3.95);
-  box("#d9b27a", 2.3, 2.36, 0.5, 0.51, 3.35, 3.95);
-  // black totes low on a pallet
-  pallet(4.75, 3.75, 1.05, 1.15);
-  for (const [u, v, n] of [[4.5, 3.45, 4], [5, 3.45, 3], [4.5, 4.05, 5], [5, 4.05, 5]]) totes(u, v, 0.14, of(n, BLACK), { ...flatBox, d: 0.54 });
-  // wrapped pallets: dark ones on the left, silver on the right
-  const wrapped = (u, v, tiers, c, edge) => {
-    for (let i = 0; i < tiers; i++) {
-      const y = i * 0.66;
-      if (!i) pallet(u, v, 1, 1);
-      else box(PALLET, u - 0.48, u + 0.48, y + 0.03, y + 0.14, v - 0.48, v + 0.48);
-      for (const a of [-1, 1]) for (const b of [-1, 1]) {
-        box(c, u + a * 0.235 - 0.225, u + a * 0.235 + 0.225, y + 0.14, y + 0.62, v + b * 0.235 - 0.225, v + b * 0.235 + 0.225);
-        if (!far) box(edge, u + a * 0.235 - 0.23, u + a * 0.235 + 0.23, y + 0.36, y + 0.385, v + b * 0.235 - 0.23, v + b * 0.235 + 0.23);
-      }
-      if (!far) face(LINE, [[u + 0.06, y + 0.42, v - 0.468], [u + 0.26, y + 0.42, v - 0.468], [u + 0.26, y + 0.54, v - 0.468], [u + 0.06, y + 0.54, v - 0.468]]);
-    }
-  };
-  wrapped(0.95, 3.8, 1, "#3a3d41", "#70757a");
-  wrapped(8.35, 3.7, 2, SILVER, "#8f959b");
-  wrapped(9.6, 3.7, 2, SILVER, "#8f959b");
-  wrapped(9.6, 4.8, 1, SILVER, "#8f959b");
-  wrapped(6.9, 8.6, 2, "#4a4e52", "#7d8287");
-  wrapped(8.15, 8.6, 2, SILVER, "#8f959b");
-  // brown flat packs with paper between
-  for (const [u, v] of [[10.1, 6.45], [9.5, 8.6]]) {
-    pallet(u, v, 1.05, 0.95);
-    for (let i = 0; i < (far ? 1 : 7); i++) box("#8d6444", u - 0.5 + (i % 2) * 0.02, u + 0.5, 0.14 + i * 0.13, far ? 1.03 : 0.25 + i * 0.13, v - 0.45, v + 0.45);
-    if (!far) for (let i = 0; i < 7; i++) box("#d8d2c4", u - 0.48, u + 0.48, 0.25 + i * 0.13, 0.27 + i * 0.13, v - 0.43, v + 0.43);
-  }
-  // green cabinet at the wall
-  box("#0d7a56", 0.15, 1.0, 0, 1.75, 7.2, 7.7);
-  for (const y of [0.45, 0.9, 1.35]) box("#0a5c41", 0.14, 1.01, y, y + 0.02, 7.19, 7.71);
-
   // floor: white lines inside (the orange edges of the walkway: editShell)
   line(-0.3, -0.2, 10.82, -0.2);
-  line(10.82, -0.2, 10.82, 9.6);
-  for (const v of [2.75, 5.35, 7.55, 9.6]) line(0.1, v, 10.82, v);
+  line(10.82, -0.2, 10.82, 2.1);
   return k.out("area_F7_component", true);
 }
