@@ -92,7 +92,7 @@ export function SidebarNav({ items, compact, onExpand, onNavigate }: { items: Me
     </>
   );
   const topCls = (active: boolean) =>
-    `group relative z-[1] flex w-full items-center gap-3 overflow-hidden py-2.5 pl-[26px] pr-4 text-left text-sm font-bold transition-all duration-300 ${
+    `group relative z-[1] flex w-full items-center gap-3 overflow-hidden py-2.5 pl-[26px] pr-2 text-left text-sm font-bold transition-all duration-300 ${
       active ? "sb-sheen text-white" : `text-white/65 hover:bg-white/[.06] hover:text-white ${compact ? "" : "hover:pl-[30px]"}`
     }`;
 

@@ -15,7 +15,7 @@ export type MenuItem = {
   stockType?: string; // เมนูย่อยเป็นรายชื่อคลังประเภทนี้ (โหลดจาก /master/menu)
 };
 
-export type SystemKey = "root" | "cims" | "edp" | "pp" | "chem" | "oee" | "mcs" | "pc" | "wof" | "mifc" | "mfg" | "lg" | "model-line";
+export type SystemKey = "root" | "cims" | "edp" | "chem" | "oee" | "mcs" | "pc" | "wof" | "mifc" | "mfg" | "lg" | "model-line";
 
 // การ์ดหน้าเลือกระบบ: name = ชื่อบนการ์ด · sub = คำอธิบายสั้น · art = ภาพประกอบการ์ด · color = สีแถบ/เงาการ์ด · desc = tooltip
 export type SystemDef = { key: string; label: string; name: string; sub: string; art: string; title: string; desc: string; icon: string; color: string; menu: MenuItem[]; soon?: boolean };
@@ -75,6 +75,8 @@ export const MASTER_ITEM: MenuItem = {
   title: "MASTER DATA",
   icon: "/icons/ProductControl.png",
   children: [
+    // 📦 FORECAST / ORDER / DELIVERY (ย้ายมาจาก CIMS): ข้อมูลกลางที่ CIMS (Max-Min) และ Production Plan (PCS) ใช้ร่วมกัน · นนท์ 2026-12-17: first item, no heading
+    { href: "/master/forecast", label: "Forecast / Order", title: "MASTER DATA • FORECAST / ORDER / DELIVERY", icon: "/icons/ForecastOrder.png", can: "forecast" },
     { href: "/master/customers", label: "Customer Information", title: "MASTER DATA • CUSTOMER INFORMATION", icon: "/icons/user.png", can: "masterData" },
     { href: "/master/suppliers", label: "Supplier Information", title: "MASTER DATA • SUPPLIER INFORMATION", icon: "/icons/StoreWarehouse.png", can: "masterData" },
     ...STOCK_TYPES.map((t, i) => ({
@@ -86,26 +88,23 @@ export const MASTER_ITEM: MenuItem = {
       stockType: t.type,
       caption: i === 0 ? "Product Control" : undefined,
     })),
-    // 📦 FORECAST / ORDER / DELIVERY (ย้ายมาจาก CIMS): ข้อมูลกลางที่ CIMS (Max-Min) และ Production Plan (PCS) ใช้ร่วมกัน
-    { href: "/master/forecast", label: "Forecast / Order", title: "MASTER DATA • FORECAST / ORDER / DELIVERY", icon: "/icons/ForecastOrder.png", can: "forecast", caption: "Planning" },
     // 📅 WORKDAYS (ย้ายมาจาก CIMS › Max-Min Calculator): ลูกค้า · บริษัท
     { href: "/master/workdays", label: "Customer Workdays", title: "MASTER DATA • CUSTOMER WORKDAYS", icon: "/icons/CalculatorMxMn.png", can: "maxMinCalc", caption: "Workdays" },
     { href: "/master/workdays/company", label: "Company Workdays", title: "MASTER DATA • COMPANY WORKDAYS", icon: "/icons/Dashboard.png", can: "maxMinCalc" },
-    // 🏭 MACHINE / MOLD INFORMATION (script 71): rights = MASTER DATA (same as Customer / Supplier)
-    { href: "/master/machines", label: "Machine Information", title: "PRODUCT CONTROL • MACHINE INFORMATION", icon: "/icons/64engine_motorFF.png", can: "equipment", caption: "Production" },
-    { href: "/master/molds", label: "Mold Information", title: "PRODUCT CONTROL • MOLD INFORMATION", icon: "/icons/Capacity.png", can: "equipment" },
     // 🏭 ZONE & WORKSTATION INFORMATION (script 74): production zones · workstations · line-side stores (used by Kanban Set Flow)
-    { href: "/master/model-line", label: "Model Line", title: "PRODUCT CONTROL • MODEL LINE (MASTER)", icon: "/icons/StoreWarehouse.png", can: "zone" },
+    { href: "/master/model-line", label: "Model Line", title: "PRODUCT CONTROL • MODEL LINE (MASTER)", icon: "/icons/StoreWarehouse.png", can: "zone", caption: "Production" },
+    { href: "/master/bom", label: "Product Structure (BOM)", title: "MASTER DATA • PRODUCT STRUCTURE (BOM)", icon: "/icons/ProductControl.png", can: "ppSetup" },
+    // 🏭 MACHINE / MOLD INFORMATION (script 71): rights = MASTER DATA (same as Customer / Supplier)
+    { href: "/master/machines", label: "Machine Information", title: "PRODUCT CONTROL • MACHINE INFORMATION", icon: "/icons/64engine_motorFF.png", can: "equipment" },
+    { href: "/master/molds", label: "Mold Information", title: "PRODUCT CONTROL • MOLD INFORMATION", icon: "/icons/Capacity.png", can: "equipment" },
     // 📋 KANBAN MANAGEMENT (ย้ายมาจาก Manufacturing): ข้อมูลกลางของการ์ด Kanban · สิทธิ์ MASTER DATA
     { href: "/master/kanban", label: "Kanban Management", title: "MASTER DATA • KANBAN MANAGEMENT", icon: "/icons/Kanban.png", can: "masterData" },
     { href: "/master/documents", label: "Document Control", title: "MASTER DATA • DOCUMENT CONTROL", icon: "/icons/Kanban.png", can: "masterData" },
+    // PROBLEM CHECK LIST (MFG_PROBLEMS, นนท์ 2026-12-06): reasons are set up here, หน้างาน reads them
+    { href: "/master/problems", label: "Problem Check List", title: "MASTER DATA • PROBLEM CHECK LIST", icon: "/icons/registration.png", can: "mfgProblems" },
     // 📈 PRODUCTION PLAN STD: เครื่องจักร + Target Eff + Plan SPH · ตาราง Product ของเครื่อง (PART A / PART B / Process)
     { href: "/master/production-plan", label: "Machine STD", title: "MASTER DATA • PRODUCTION PLAN STD", icon: "/icons/64engine_motorFF.png", can: "ppSetup", caption: "Production Plan" },
     { href: "/master/production-plan/products", label: "Machine Products", title: "MASTER DATA • MACHINE PRODUCTS", icon: "/icons/InventoryRegistration.png", can: "ppSetup" },
-    // moved from MANUFACTURING (นนท์ 2026-11-30): same Production Plan group
-    { href: "/master/bom", label: "Product Structure (BOM)", title: "MASTER DATA • PRODUCT STRUCTURE (BOM)", icon: "/icons/ProductControl.png", can: "ppSetup" },
-    // PROBLEM CHECK LIST (MFG_PROBLEMS, นนท์ 2026-12-06): reasons are set up here, หน้างาน reads them
-    { href: "/master/problems", label: "Problem Check List", title: "MASTER DATA • PROBLEM CHECK LIST", icon: "/icons/registration.png", can: "mfgProblems" },
     // PALLET MASTER (returnable pallets from CheckPallet): rights = PALLET CONTROL
     { href: "/master/pallets", label: "Pallet Master", title: "MASTER DATA • PALLET MASTER", icon: "/icons/StoreMaxMin.png", can: "palletControl", caption: "Pallet" },
   ],
@@ -193,6 +192,7 @@ const PP_DEPTS = [
   { slug: "qc", name: "QC" },
 ];
 
+// นนท์ 2026-12-17: shown inside the MANUFACTURING sidebar, no launcher card (SystemsPage HIDDEN) · still a system of its own for the MD LINE pins
 export const PP: SystemDef = {
   key: "pp",
   label: "PRODUCTION PLANNING",
@@ -204,14 +204,14 @@ export const PP: SystemDef = {
   icon: "/icons/DashboardChart.png",
   color: "#0d9488",
   menu: [
-    { href: "/pp/dashboard", label: "Dashboard", title: "PRODUCTION PLAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "ppDashboard" },
     {
       href: "/pp/capacity",
-      label: "Capacity",
+      label: "Capacity & Workload",
       title: "PRODUCTION PLAN • CAPACITY",
       icon: "/icons/Capacity.png",
       // WORKLOAD (สรุปอัตรากำลังคน แผน, ผล) ต่อจากหน่วยงานสุดท้าย · ดึง P1 / P9 / A1 จาก Capacity ทุกหน่วยงาน
       children: [
+        { href: "/pp/dashboard", label: "Dashboard", title: "PRODUCTION PLAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "ppDashboard" },
         ...PP_DEPTS.map((d) => ({ href: `/pp/capacity/${d.slug}`, label: d.name, title: `CAPACITY • ${d.name}`, icon: "/icons/Capacity.png", can: "ppCapacity" })),
         { href: "/pp/capacity/workload", label: "WORKLOAD", title: "PRODUCTION PLAN • WORKLOAD", icon: "/icons/management.png", can: "ppCapacity" },
       ],
@@ -345,6 +345,7 @@ export const MFG: SystemDef = {
   color: "#2563eb",
   menu: [
     { href: "/mfg/dashboard", label: "Dashboard", title: "MANUFACTURING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgDashboard" },
+    ...PP.menu, // CAPACITY & WORKLOAD
     // 🗓 PRODUCTION PLANNING SYSTEM (นนท์ 2026-11-30, was "Production Scheduling & Work Order"): group like Kanban · screens prepared, no data yet (PLAN-production-planning.md)
     {
       href: "#mfg-planning",
@@ -395,7 +396,6 @@ export const SYSTEMS: SystemDef[] = [CIMS, EDP, PP, CHEM, OEE, MCS, PC, LG, MFG,
 export const ROOT_MENU: MenuItem[] = [...TOP, MASTER_ITEM, USER_GROUP];
 export const CIMS_MENU: MenuItem[] = [...TOP, ...CIMS.menu];
 export const EDP_MENU: MenuItem[] = [...TOP, ...EDP.menu];
-export const PP_MENU: MenuItem[] = [...TOP, ...PP.menu];
 export const CHEM_MENU: MenuItem[] = [...TOP, ...CHEM.menu];
 export const OEE_MENU: MenuItem[] = [SYSTEMS_ITEM, ...OEE.menu]; // OEE stays as it was: no MD LINE - System (นนท์ 2026-12-16)
 export const MCS_MENU: MenuItem[] = [...TOP, ...MCS.menu];
@@ -406,15 +406,20 @@ export const MIFC_MENU: MenuItem[] = [...TOP, ...MIFC_ITEMS];
 export const MFG_MENU: MenuItem[] = [...TOP, ...MFG.menu];
 export const MODEL_LINE_MENU: MenuItem[] = [...TOP, ...MODEL_LINE.menu];
 // Sidebar ของแต่ละระบบ
-export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "pp" ? PP_MENU : sys === "chem" ? CHEM_MENU : sys === "oee" ? OEE_MENU : sys === "mcs" ? MCS_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : sys === "model-line" ? MODEL_LINE_MENU : ROOT_MENU);
+export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "chem" ? CHEM_MENU : sys === "oee" ? OEE_MENU : sys === "mcs" ? MCS_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : sys === "model-line" ? MODEL_LINE_MENU : ROOT_MENU);
 
 // เห็นเมนูไหนบ้างตามสิทธิ์ (กลุ่มที่ไม่มีเมนูย่อยเหลือ = ซ่อนทั้งกลุ่ม)
+//   หัวข้อกลุ่ม (caption) อยู่ที่รายการแรกของกลุ่ม: รายการแรกถูกซ่อน -> ส่งหัวข้อให้รายการถัดไปที่เห็น
 export function allowed(items: MenuItem[], can: Record<string, boolean>): MenuItem[] {
+  let caption: string | undefined;
   return items.flatMap((m) => {
+    caption = m.caption ?? caption;
     if (m.can && !can[m.can]) return [];
-    if (!m.children) return [m];
-    const kids = allowed(m.children, can);
-    return kids.length ? [{ ...m, children: kids }] : [];
+    const kids = m.children && allowed(m.children, can);
+    if (kids && !kids.length) return [];
+    const item = { ...m, ...(kids && { children: kids }), ...(caption && { caption }) };
+    caption = undefined;
+    return [item];
   });
 }
 
@@ -422,12 +427,12 @@ export const systemsFor = (can: Record<string, boolean>) => SYSTEMS.filter((s) =
 
 // ระบบของหน้าปัจจุบัน: /cims = CIMS · /master = คงระบบที่มา (ไม่ระบุ) · /admin และอื่น ๆ = ROOT
 export const systemOf = (path: string): SystemKey | null =>
-  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "pp" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "oee" : path.startsWith("/mcs") ? "mcs" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path === "/model-line" || path.startsWith("/model-line/") ? "model-line" : path.startsWith("/master") ? null : "root";
+  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "mfg" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "oee" : path.startsWith("/mcs") ? "mcs" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path === "/model-line" || path.startsWith("/model-line/") ? "model-line" : path.startsWith("/master") ? null : "root";
 
 // หน้า (รวมเมนูย่อย) ที่ตรงกับ URL ปัจจุบัน - เมนูที่มี ?type= ต้องตรง query ด้วย
 export function findItem(path: string, search: string): MenuItem | undefined {
   const flat = (m: MenuItem): MenuItem[] => [...(m.children ?? []).flatMap(flat), m]; // เมนูย่อยก่อน = ตรงที่สุด
-  const all = [...CIMS_MENU, ...EDP_MENU, ...PP_MENU, ...CHEM_MENU, ...OEE_MENU, ...MCS_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...MODEL_LINE.menu, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
+  const all = [...CIMS_MENU, ...EDP_MENU, ...CHEM_MENU, ...OEE_MENU, ...MCS_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...MODEL_LINE.menu, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
   const type = new URLSearchParams(search).get("type");
   // ตรงที่สุดก่อน: path ตรงเป๊ะ > path ยาวกว่า (เช่น /master/workdays/company ไม่ไปไฮไลต์ /master/workdays)
   let best: MenuItem | undefined;

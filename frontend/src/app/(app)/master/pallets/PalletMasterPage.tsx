@@ -8,6 +8,7 @@ import { Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { Modal } from "@/components/modals/Modal";
 import { useToast } from "@/components/notifications/Toasts";
 import { QrImage } from "@/components/print/QrImage";
+import { FilterBar, FilterChip, TABLE_BOX } from "@/components/tables/ListKit";
 import { Pager } from "@/components/tables/Pager";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -28,9 +29,6 @@ type CustRow = { customer: string; name: string | null };
 const PAGE = 50;
 const rk = (r: MRow) => r.palletCode; // primary key
 const dk = (r: MRow) => fk(rk(r));
-
-const chip = (on: boolean) =>
-  `inline-flex h-9 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold uppercase tracking-wide transition active:scale-95 ${on ? "text-white" : "bg-surface hover:bg-surface-2"}`;
 
 type RowAct = { tick: (k: string, v: boolean) => void };
 
@@ -149,19 +147,19 @@ export default function PalletMasterPage() {
         }
       />
 
-      <div className="relative z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-[#e2e4f0] bg-surface px-4 py-3 shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-24px_rgb(40_45_110/0.28)]">
+      <FilterBar>
         <SearchField value={key} onChange={(v) => (setKey(v), setPage(0))} placeholder="Search Customer, Type or Pallet Code..." />
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="FILTER BY CUSTOMER">
-          <button type="button" aria-pressed={!cust} className={chip(!cust)} style={!cust ? { background: "#2563eb", borderColor: "#2563eb" } : { borderColor: "#e2e4f0" }} onClick={() => (setCust(""), setPage(0))}>ALL {total.toLocaleString()}</button>
+          <FilterChip on={!cust} onClick={() => (setCust(""), setPage(0))}>ALL {total.toLocaleString()}</FilterChip>
           {(data?.customers ?? []).map((c) => (
-            <button key={c.customer} type="button" aria-pressed={cust === c.customer} className={chip(cust === c.customer)} style={cust === c.customer ? { background: "#2563eb", borderColor: "#2563eb" } : { borderColor: "#e2e4f0" }} onClick={() => (setCust(cust === c.customer ? "" : c.customer), setPage(0))}>
+            <FilterChip key={c.customer} on={cust === c.customer} onClick={() => (setCust(cust === c.customer ? "" : c.customer), setPage(0))}>
               {c.name || c.customer} {c.count.toLocaleString()}
-            </button>
+            </FilterChip>
           ))}
         </div>
-      </div>
+      </FilterBar>
 
-      <div className={mobile ? "mc-wrap" : "max-h-[calc(100dvh-330px)] min-h-[320px] overflow-auto rounded-2xl border border-line/60 bg-surface shadow-sm"}>
+      <div className={mobile ? "mc-wrap" : TABLE_BOX}>
         {!data ? (
           failed ? <Empty>โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง</Empty> : <Loading />
         ) : shown.length === 0 ? (

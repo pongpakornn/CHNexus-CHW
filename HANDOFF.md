@@ -93,3 +93,9 @@ Re-check items left undone: designer D6 (framer panels vs splash on cold load); 
 - Dashboard opens on NOW; running shift uses the LIVE rules (open state, P over reported hours). OeeSyncService / OeeLiveFeed / live pages not changed.
 - Checks: backend 649 tests, vitest, tsc, eslint, next build; compared per machine with LIVE NOW on real data (no feed locally: the :7008 feed path is only exercised on .56).
 - Open: the total P pools all machines, so pieces of a machine without a RUN row (Pipe Rb 053y) push it over 100 %.
+
+## 2026-12-17 · Menus rearranged + list look of Pallet Master (branch feature/menu-rearrange)
+- Master Data: Forecast / Order first (no heading); Production = Model Line, BOM, Machine, Mold, Kanban, Document Control, Problem Check List.
+- PRODUCTION PLAN (/pp/*) lives in the MANUFACTURING sidebar as CAPACITY & WORKLOAD; launcher card hidden (`HIDDEN` in SystemsPage), PP stays in SYSTEMS for the MD LINE pins. URLs and rights unchanged.
+- `components/tables/ListKit.tsx` (FilterBar, FilterChip, TABLE_BOX) used by Pallet Master, Customer, Supplier, Problem Check List.
+- Checks: tsc, eslint, vitest 498, next build; screens looked at with a stub API (no real data).
