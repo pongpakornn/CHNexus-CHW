@@ -46,7 +46,17 @@ export type DashRes = {
   ng: { byCode: { code: number; name: string; qty: number }[]; byMachine: { key: string; name: string; qty: number }[]; byJob: { order: string; partNo: string; qty: number }[]; trend: { day: string; qty: number }[] };
   ok: { byMachine: { key: string; name: string; qty: number }[]; byJob: { order: string; partNo: string; qty: number }[]; byPart: { partNo: string; partName: string; qty: number }[]; trend: { day: string; qty: number }[] };
   improve: Improve[];
+  // per-shift view (backend contract 2026-12-17)
+  range: { from: string; to: string; shift: ShiftSel; now: boolean };
+  shifts: ShiftDef[];
+  current: { date: string; shift: ShiftCode };
+  byShift: ShiftStat[];
+  trendShift: { day: string; shift: ShiftCode; oee: number | null; pcs: number; ng: number }[];
 };
+export type ShiftCode = "day" | "night";
+export type ShiftSel = "all" | ShiftCode;
+export type ShiftDef = { code: ShiftCode; name: string; start: string; end: string };
+export type ShiftStat = { shift: ShiftCode; name: string; a: number | null; p: number | null; q: number | null; oee: number | null; pcs: number; ok: number; ng: number; ngPct: number; runSec: number; plannedSec: number; lossSec: number; machines: number };
 export type DrillRow = { time: string; machine: string; job: string; partNo: string; code: number; name: string; qty: number; sec: number };
 export type DrillRes = { rows: DrillRow[] };
 
@@ -160,3 +170,17 @@ export function countReasons(ms: RM[]) {
   }
   return [...map.values()].sort((a, b) => b.count - a.count);
 }
+
+// ---------- dashboard shift filter (URL -> API query)
+/** no from / to / shift in the URL = NOW (server picks the current production day + shift); dates alone = all shifts */
+export function dashFilter(p: { from?: string | null; to?: string | null; shift?: string | null }, todayStr: string) {
+  const sh = p.shift === "all" || p.shift === "day" || p.shift === "night" ? p.shift : null;
+  if (!p.from && !p.to && !sh) return { now: true as const, shift: "all" as ShiftSel, from: todayStr, to: todayStr, query: { shift: "now" } as Record<string, string> };
+  const from = p.from || p.to || todayStr, to = p.to || from, shift: ShiftSel = sh ?? "all";
+  return { now: false as const, shift, from, to, query: { from, to, shift } as Record<string, string> };
+}
+/** "DAY 08:00-20:00" (all shifts = "ALL SHIFTS") */
+export const shiftText = (shift: string, shifts: ShiftDef[] | undefined) => {
+  const s = shifts?.find((x) => x.code === shift);
+  return shift === "all" ? "ALL SHIFTS" : s ? `${shift.toUpperCase()} ${s.start}-${s.end}` : shift.toUpperCase();
+};

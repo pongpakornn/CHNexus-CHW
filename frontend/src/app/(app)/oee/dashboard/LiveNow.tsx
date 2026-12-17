@@ -3,7 +3,7 @@
 import { memo, useMemo } from "react";
 import { Reveal } from "@/components/motion/Reveal";
 import { Panel } from "@/app/(app)/cims/stock-intel/IntelPanel";
-import { hhmm, isOffline, nf, stateColor, type Machine, type MState } from "@/lib/oee";
+import { currentShift, hhmm, isOffline, nf, stateColor, type Machine, type MState } from "@/lib/oee";
 import { Since } from "../_kit/clock";
 import { AreaChart, Columns, Count } from "../_kit/charts";
 import { OfflineNotice, ReasonBadges, ReasonChips, RingGrid, Section, useLiveData, useServerNow } from "../_kit/ui";
@@ -24,9 +24,11 @@ export function weigh(ms: Machine[]) {
 // ⚡ LIVE NOW: current shift, fed by the page's LiveProvider (/oee/live, topic "oee"). Every mark moves to its new value with transform transitions.
 export const LiveNow = memo(function LiveNow({ group, machine }: { group: string; machine: string }) {
   const { machines } = useLiveData();
+  const srv = useServerNow();
   const ms = useMemo(() => machines.filter((m) => (!group || String(m.group) === group) && (!machine || m.key === machine)), [machines, group, machine]);
+  const sh = srv ? (currentShift(new Date(srv)).shift === 1 ? "DAY" : "NIGHT") : ""; // LIVE always follows FiSMaC 08:00 / 20:00, whatever the filter says
   return (
-    <Section id="oee-live" title="LIVE NOW" hint="กะปัจจุบัน · อัพเดทเองทุกครั้งที่ข้อมูลเปลี่ยน">
+    <Section id="oee-live" title="LIVE NOW" hint={`กะปัจจุบัน${sh ? ` (${sh})` : ""} · อัพเดทเองทุกครั้งที่ข้อมูลเปลี่ยน`}>
       <OfflineNotice ms={ms} />
       <ReasonChips ms={ms} />
       <div className="grid items-start gap-4 lg:grid-cols-12">

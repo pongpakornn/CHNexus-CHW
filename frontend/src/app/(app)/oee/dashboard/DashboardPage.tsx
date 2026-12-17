@@ -15,13 +15,14 @@ import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/notifications/Toasts";
 import { today } from "@/lib/format";
 import { EASE } from "@/lib/motion";
-import { hm, nf, pc, pct1, stopOf, TARGET, toneOf, type DashRes, type Improve } from "@/lib/oee";
+import { dashFilter, hm, nf, pc, pct1, shiftText, stopOf, TARGET, toneOf, type DashRes, type Improve, type ShiftCode, type ShiftDef, type ShiftSel } from "@/lib/oee";
 import { AreaChart, BAD, Columns, Donut, FlashNum, GOOD, KpiTile, RankList, SERIES, Tree, ramp, toneColor } from "../_kit/charts";
 import { useOee } from "../_kit/useOee";
 import { AlertSettingsButton } from "../_kit/AlertSettings";
 import { Denied, ErrorCard, FilterChip, LagBadgeLive, LiveProvider, OeeValue, RingGrid, PageSkeleton, StaleGate, Tabs, TargetBars, useLiveData } from "../_kit/ui";
 import { HourlyAttain, LiveNow } from "./LiveNow";
 import { DrillHost, type DrillApi, type DrillTarget } from "./DrillDrawer";
+import { ShiftCompare } from "./ShiftCompare";
 import { StatusExport } from "./StatusExport";
 
 type View = "overview" | "improve" | "ng" | "ok";
@@ -51,8 +52,8 @@ export default function DashboardPage() {
   const [exporting, setExporting] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
 
-  const from = sp.get("from") || yesterday(); // default = yesterday -> today (นนท์ 2026-12-14)
-  const to = sp.get("to") || today();
+  // no from / to / shift in the URL = NOW: the server picks the current production day + shift on every refetch (so it moves on at 08:00 / 20:00 by itself)
+  const f = dashFilter({ from: sp.get("from"), to: sp.get("to"), shift: sp.get("shift") }, today());
   const group = sp.get("group") ?? "";
   const machine = sp.get("machine") ?? "";
   const view = (VIEWS.find((x) => x.v === sp.get("view"))?.v ?? "overview") as View;
@@ -65,10 +66,14 @@ export default function DashboardPage() {
     router.replace(`${path}?${n}`, { scroll: false });
   };
 
-  const dash = useOee<DashRes>("/oee/dashboard", { from, to, group, machine });
+  const dash = useOee<DashRes>("/oee/dashboard", { ...f.query, group, machine });
   const d = dash.data;
+  // what the numbers on screen really are (the previous answer stays up, dimmed, while new filters load): labels, drill and export follow it
+  const eff = d?.range ?? { from: f.from, to: f.to, shift: f.now ? "now" : f.shift, now: f.now };
+  const from = eff.from, to = eff.to;
+  const shifts = d?.shifts;
 
-  const open = (kind: DrillTarget["kind"], key: string, title: string, f = from, t = to) => drill.current?.open({ kind, key, title, from: f, to: t });
+  const open = (kind: DrillTarget["kind"], key: string, title: string, df = from, dt = to) => drill.current?.open({ kind, key, title, from: df, to: dt, shift: eff.shift });
   const go = (v: View, id: string) => {
     setQ({ view: v === "overview" ? null : v });
     requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })));
@@ -82,11 +87,11 @@ export default function DashboardPage() {
 
   if (!authLoading && ((me && !me.can.oee) || dash.denied)) return <Denied />;
 
-  const empty = !!d && !d.kpi?.pcs && !(d.byMachine ?? []).length && !(d.trend ?? []).length;
+  const empty = !!d && !d.range.now && !d.kpi?.pcs && !(d.byMachine ?? []).length && !(d.trend ?? []).length;
   const doExport = async () => {
     setExporting(true);
     try {
-      await download("/oee/export", { from, to, group, machine });
+      await download("/oee/export", { from, to, shift: eff.shift, group, machine });
       toast.show("EXCEL", "สร้างรายงาน OEE แล้ว", "ok");
     } catch (e) {
       toast.show("ERROR", (e as Error).message || "Export Excel ไม่สำเร็จ", "error");
@@ -106,7 +111,12 @@ export default function DashboardPage() {
       setExporting(false);
     }
   };
-  const clear = () => setQ({ from: null, to: null, group: null, machine: null });
+  const clear = () => setQ({ from: null, to: null, shift: null, group: null, machine: null });
+  const pickShift = (s: ShiftSel) => {
+    const day = d?.current.date ?? today(); // from NOW: the running production day
+    setQ(f.now ? { from: day, to: day, shift: s } : { shift: s });
+  };
+  const subtitle = eff.now ? `กะปัจจุบัน · ${from.slice(8, 10)}/${from.slice(5, 7)}/${from.slice(0, 4)} · ${shiftText(d?.current.shift ?? "", shifts)}` : `ช่วง ${from} ถึง ${to} · ${shiftText(eff.shift, shifts)}`;
 
   return (
     <LiveProvider>
@@ -115,14 +125,14 @@ export default function DashboardPage() {
           <PageHeader
             icon="/icons/DashboardChart.png"
             title="OEE • DASHBOARD"
-            subtitle={<span className="flex flex-wrap items-center gap-x-3">ช่วง {from} ถึง {to}<LagBadgeLive /></span>}
+            subtitle={<span className="flex flex-wrap items-center gap-x-3">{subtitle}<LagBadgeLive /></span>}
             actions={
               <div className="flex flex-wrap items-center gap-2">
               <AlertSettingsButton />
               <ActionMenu
                 caption={["EXCEL", "REPORT · STATUS DATA · CAPACITY ACTUAL"]}
                 actions={[
-                  { key: "report", title: exporting ? "EXPORTING…" : "EXPORT OEE REPORT", detail: `รายงาน OEE ช่วง ${from} ถึง ${to} (SUMMARY · MACHINES · LOSS · JOBS · NG)`, color: "#0284c7", icon: "export" as const, busy: exporting, onClick: doExport },
+                  { key: "report", title: exporting ? "EXPORTING…" : "EXPORT OEE REPORT", detail: `รายงาน OEE ช่วง ${from} ถึง ${to} · ${shiftText(eff.shift, shifts)} (SUMMARY · MACHINES · LOSS · JOBS · NG)`, color: "#0284c7", icon: "export" as const, busy: exporting, onClick: doExport },
                   { key: "status", title: "EXPORT STATUS DATA", detail: "ทุกสถานะเครื่องแบบ FiSMaC Machine Status › Data · เลือกวันที่ + เวลาเริ่ม / สิ้นสุด", color: "#0f766e", icon: "export" as const, busy: exporting, onClick: () => setStatusOpen(true) },
                   { key: "pp", title: `ACTUAL → CAPACITY (${ppMonth})`, detail: "ไฟล์พร้อม IMPORT ACTUAL หน้า PRODUCTION PLAN › CAPACITY · WORKING HOUR / STROKE / MAN รายวันจาก OEE (PRESS 1 / PRESS 2)", color: "#7c3aed", icon: "template" as const, busy: exporting, onClick: doPpActual },
                 ]}
@@ -130,7 +140,7 @@ export default function DashboardPage() {
               </div>
             }
           />
-          <FilterBar from={from} to={to} group={group} machine={machine} setQ={setQ} />
+          <FilterBar f={f.now ? { ...f, from, to } : f} shifts={shifts} group={group} machine={machine} setQ={setQ} pickShift={pickShift} />
           <StatusExport open={statusOpen} onClose={() => setStatusOpen(false)} group={group} machine={machine} scope={machine ? d?.byMachine?.find((x) => x.key === machine)?.name ?? machine : group ? `GROUP ${group}` : "ทุกเครื่อง"} />
 
           <StaleGate error={!!dash.error && !!d} />
@@ -147,7 +157,7 @@ export default function DashboardPage() {
             <div className={`grid gap-4 transition-opacity duration-300 ${dash.busy ? "opacity-60" : ""}`}>
               <Tabs value={view} onChange={(v) => setQ({ view: v === "overview" ? null : v })} options={VIEWS} label="VIEW" />
               <motion.div key={view} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE }} className="grid gap-4">
-                {view === "overview" && <Overview d={d} days={days} byDay={byDay} open={open} go={go} group={group} machine={machine} />}
+                {view === "overview" && <Overview d={d} days={days} byDay={byDay} open={open} go={go} group={group} machine={machine} pickShift={pickShift} />}
                 {view === "improve" && <ImproveView d={d} open={open} />}
                 {view === "ng" && <NgView d={d} days={days} byDay={byDay} open={open} />}
                 {view === "ok" && <OkView d={d} days={days} byDay={byDay} open={open} />}
@@ -161,13 +171,20 @@ export default function DashboardPage() {
   );
 }
 
-function FilterBar({ from, to, group, machine, setQ }: { from: string; to: string; group: string; machine: string; setQ: (p: Record<string, string | null>) => void }) {
+const SHIFT_SEL: ShiftSel[] = ["all", "day", "night"];
+const DEFAULT_SHIFTS: ShiftDef[] = [{ code: "day", name: "DAY", start: "08:00", end: "20:00" }, { code: "night", name: "NIGHT", start: "20:00", end: "08:00" }];
+function FilterBar({ f, shifts = DEFAULT_SHIFTS, group, machine, setQ, pickShift }: { f: ReturnType<typeof dashFilter>; shifts?: ShiftDef[]; group: string; machine: string; setQ: (p: Record<string, string | null>) => void; pickShift: (s: ShiftSel) => void }) {
   const data = useLiveData();
   const machines = data.machines.filter((m) => !group || String(m.group) === group);
   return (
     <Card clip={false} className="relative z-30" bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
-      <DateRange from={from} to={to} onChange={(f, t) => setQ({ from: f, to: t })} />
-      <FilterChip on={from === yesterday() && to === today()} onClick={() => setQ({ from: yesterday(), to: today() })}>YESTERDAY + TODAY</FilterChip>
+      <DateRange from={f.from} to={f.to} onChange={(a, b) => setQ(f.now ? { from: a, to: b, shift: "all" } : { from: a, to: b })} />
+      <FilterChip on={!f.now && f.from === yesterday() && f.to === today()} onClick={() => setQ({ from: yesterday(), to: today(), shift: "all" })}>YESTERDAY + TODAY</FilterChip>
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="SHIFT">
+        <span className="text-[11px] font-extrabold uppercase text-ink-soft">SHIFT</span>
+        <FilterChip on={f.now} onClick={() => setQ({ from: null, to: null, shift: null })}>NOW (กะปัจจุบัน)</FilterChip>
+        {SHIFT_SEL.map((s) => <FilterChip key={s} on={!f.now && f.shift === s} onClick={() => pickShift(s)}>{shiftText(s, shifts)}</FilterChip>)}
+      </div>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="GROUP">
         <span className="text-[11px] font-extrabold uppercase text-ink-soft">GROUP</span>
         <FilterChip on={!group} onClick={() => setQ({ group: null, machine: null })}>ALL</FilterChip>
@@ -188,30 +205,34 @@ type VP = { d: DashRes; days: string[]; byDay: ByDay; open: Open };
 
 const kpiGrid = (n: number) => `grid grid-cols-2 gap-3 md:grid-cols-3 ${n === 5 ? "xl:grid-cols-5" : "xl:grid-cols-6"}`;
 
-function Overview({ d, days, byDay, open, go, group, machine }: VP & { go: (v: View, id: string) => void; group: string; machine: string }) {
+const na = (v: number | null) => (v == null ? "-" : undefined); // no figure yet is not 0 %
+
+function Overview({ d, days, byDay, open, go, group, machine, pickShift }: VP & { go: (v: View, id: string) => void; group: string; machine: string; pickShift: (s: ShiftSel) => void }) {
   const k = d.kpi;
   const single = days.length === 1;
-  const isToday = single && days[0] === today();
-  const tone: KpiTone = TONE_KPI[toneOf(k.oee)];
+  // live hourly view: the range is the current production day (at 02:00 that is yesterday) and the picked shift includes the running one
+  const isToday = single && days[0] === d.current.date && (d.range.shift === "all" || d.range.shift === d.current.shift);
+  const tone: KpiTone = k.oee == null ? "info" : TONE_KPI[toneOf(k.oee)];
   const trend = (f: (x: DashRes["trend"][number]) => number) => byDay(d.trend, f);
   const oeeS = trend((x) => pc(x.oee)), aS = trend((x) => pc(x.a)), pS = trend((x) => pc(x.p)), qS = trend((x) => pc(x.q));
   // days with data only: today's production day (08:00 -> 08:00) may not have started yet, a 0 there is not a real drop
   const has = days.map((_, i) => i).filter((i) => oeeS[i] + aS[i] > 0);
   const on = (v: number[]) => has.map((i) => v[i]);
   const loss = [...(d.loss ?? [])].filter((l) => l.sec > 0).sort((a, b) => b.sec - a.sec);
-  const worst = [...(d.byMachine ?? [])].sort((a, b) => a.oee - b.oee);
+  const worst = [...(d.byMachine ?? [])].sort((a, b) => (a.oee ?? 9) - (b.oee ?? 9));
   const lossSlices = loss.map((l) => ({ key: String(l.code), label: l.name || stopOf(l.code).name, value: l.sec, color: stopOf(l.code).color }));
   return (
     <>
       <LiveNow group={group} machine={machine} />
       <div className={kpiGrid(6)}>
-        <KpiTile i={0} label="OEE" value={pc(k.oee)} fmt="pct" tone={tone} icon={IC} spark={on(oeeS)} hint={`เป้าหมาย ${TARGET}%`} onClick={() => go("overview", "oee-trend")} />
-        <KpiTile i={1} label="AVAILABILITY" value={pc(k.a)} fmt="pct" tone="info" icon={IC} spark={on(aS)} onClick={() => go("overview", "oee-trend")} />
-        <KpiTile i={2} label="PERFORMANCE" value={pc(k.p)} fmt="pct" tone="accent" icon={IC} spark={on(pS)} hint={k.p > 1 ? "CT ผิด? (Performance เกิน 100%)" : undefined} onClick={() => go("overview", "oee-trend")} />
-        <KpiTile i={3} label="QUALITY" value={pc(k.q)} fmt="pct" tone="primary" icon={IC} spark={on(qS)} onClick={() => go("ng", "oee-ng")} />
+        <KpiTile i={0} label="OEE" value={pc(k.oee)} text={na(k.oee)} fmt="pct" tone={tone} icon={IC} spark={on(oeeS)} hint={k.oee == null && d.range.now ? "รอยอดผลิตชั่วโมงแรกของกะ" : `เป้าหมาย ${TARGET}%`} onClick={() => go("overview", "oee-trend")} />
+        <KpiTile i={1} label="AVAILABILITY" value={pc(k.a)} text={na(k.a)} fmt="pct" tone="info" icon={IC} spark={on(aS)} onClick={() => go("overview", "oee-trend")} />
+        <KpiTile i={2} label="PERFORMANCE" value={pc(k.p)} text={na(k.p)} fmt="pct" tone="accent" icon={IC} spark={on(pS)} hint={k.p > 1 ? "CT ผิด? (Performance เกิน 100%)" : undefined} onClick={() => go("overview", "oee-trend")} />
+        <KpiTile i={3} label="QUALITY" value={pc(k.q)} text={na(k.q)} fmt="pct" tone="primary" icon={IC} spark={on(qS)} onClick={() => go("ng", "oee-ng")} />
         <KpiTile i={4} label="OK / NG PCS" value={k.ok} total={k.pcs} tone="success" icon={IC} hint={`NG ${nf(k.ng)} · ${pct1(k.ngPct)}`} onClick={() => go("ng", "oee-ng")} />
         <KpiTile i={5} label="LOSS TIME" value={k.lossSec} fmt="hm" tone="danger" icon={IC} hint="เวลาสูญเสียรวม (ชม:นาที)" onClick={() => go("overview", "oee-loss")} />
       </div>
+      <Reveal i={0} className="oee-up"><ShiftCompare d={d} days={days} sel={d.range.shift} onPick={(s: ShiftCode) => pickShift(s)} /></Reveal>
       <div className="grid items-start gap-4 lg:grid-cols-12">
         <Reveal i={0} className="oee-up lg:col-span-5">
           <Panel icon={IC} title="A · P · Q" subtitle="Availability × Performance × Quality = OEE">
@@ -220,7 +241,7 @@ function Overview({ d, days, byDay, open, go, group, machine }: VP & { go: (v: V
         </Reveal>
         <Reveal i={1} className="oee-up lg:col-span-7">
           <div id="oee-trend" className="scroll-mt-16 h-full">
-            <Panel icon={IC} title={single ? (isToday ? "HOURLY TREND (TODAY)" : "OEE OF THE DAY") : "OEE TREND"} subtitle={single ? (isToday ? "ทำได้เทียบแผนรายชั่วโมง (%)" : "OEE / A / P / Q ของวันที่เลือก (%)") : "รายวัน · OEE / A / P / Q (%)"} table={tbl(["DAY", "OEE", "A", "P", "Q"], days.map((x, i) => [x, oeeS[i].toFixed(1), aS[i].toFixed(1), pS[i].toFixed(1), qS[i].toFixed(1)]).filter((r) => Number(r[1]) + Number(r[2]) > 0))}>
+            <Panel icon={IC} title={single ? (isToday ? "HOURLY TREND (LIVE SHIFT)" : "OEE OF THE DAY") : "OEE TREND"} subtitle={single ? (isToday ? "ทำได้เทียบแผนรายชั่วโมง (%)" : "OEE / A / P / Q ของวันที่เลือก (%)") : "รายวัน · OEE / A / P / Q (%)"} table={tbl(["DAY", "OEE", "A", "P", "Q"], days.map((x, i) => [x, oeeS[i].toFixed(1), aS[i].toFixed(1), pS[i].toFixed(1), qS[i].toFixed(1)]).filter((r) => Number(r[1]) + Number(r[2]) > 0))}>
               {single || has.length < 2 ? (
                 single && isToday ? <HourlyAttain group={group} machine={machine} /> : <Columns labels={["OEE", "A", "P", "Q"]} height={220} showValues fmt={(v) => `${v.toFixed(1)}%`} series={[{ name: "%", color: SERIES.oee, values: [pc(k.oee), pc(k.a), pc(Math.min(k.p, 1)), pc(k.q)], colors: [toneColor(k.oee), toneColor(k.a), toneColor(k.p), toneColor(k.q)] }]} />
               ) : (
@@ -238,7 +259,7 @@ function Overview({ d, days, byDay, open, go, group, machine }: VP & { go: (v: V
         </Reveal>
         <Reveal i={1} className="oee-up lg:col-span-8">
           <Panel icon={IC} title="OEE BY MACHINE VS TARGET" subtitle={`แย่สุดก่อน · เส้นตั้ง = เป้าหมาย ${TARGET}% · กดไปหน้า MACHINE RESULT`} table={tbl(["MACHINE", "OEE %", "A %", "P %", "Q %"], worst.map((m) => [m.name, pc(m.oee).toFixed(1), pc(m.a).toFixed(1), pc(m.p).toFixed(1), pc(m.q).toFixed(1)]))}>
-            <LinkRows rows={worst.map((m) => ({ key: m.key, label: m.name, sub: String(m.group), v: pc(m.oee) }))} />
+            <LinkRows rows={worst.filter((m) => m.oee != null).map((m) => ({ key: m.key, label: m.name, sub: String(m.group), v: pc(m.oee) }))} />
           </Panel>
         </Reveal>
       </div>
@@ -259,7 +280,7 @@ function ImproveView({ d, open }: Pick<VP, "d" | "open">) {
   const tot = loss.reduce((a, l) => a + l.sec, 0);
   const cums = loss.reduce<number[]>((a, l) => [...a, (a.at(-1) ?? 0) + l.sec], []);
   const pareto = loss.map((l, i) => ({ key: String(l.code), label: l.name || stopOf(l.code).name, sub: `สะสม ${tot ? ((cums[i] / tot) * 100).toFixed(0) : 0}%`, text: hm(l.sec), value: l.sec, color: stopOf(l.code).color }));
-  const machines = [...(d.byMachine ?? [])].sort((a, b) => a.oee - b.oee);
+  const machines = [...(d.byMachine ?? [])].sort((a, b) => (a.oee ?? 9) - (b.oee ?? 9));
   return (
     <div className="grid items-start gap-4 lg:grid-cols-12">
       <Reveal i={0} className="oee-up lg:col-span-7">
@@ -333,7 +354,7 @@ function MachineTable({ rows }: { rows: DashRes["byMachine"] }) {
               <tr key={m.key} className="border-b border-line/50 transition-colors hover:bg-[#e8f0ff]">
                 <td className="px-3 py-2 font-bold"><Link href={`/oee/machine?m=${encodeURIComponent(m.key)}`} className="underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-accent">{m.name}</Link></td>
                 <td className="px-3 py-2 text-right font-extrabold"><OeeValue v={m.oee} /></td>
-                <td className="px-3 py-2 text-right"><FlashNum value={pc(m.a)} fmt="pct" /></td><td className="px-3 py-2 text-right"><FlashNum value={pc(m.p)} fmt="pct" /></td><td className="px-3 py-2 text-right"><FlashNum value={pc(m.q)} fmt="pct" /></td>
+                <td className="px-3 py-2 text-right"><FlashNum value={m.a == null ? null : pc(m.a)} fmt="pct" /></td><td className="px-3 py-2 text-right"><FlashNum value={m.p == null ? null : pc(m.p)} fmt="pct" /></td><td className="px-3 py-2 text-right"><FlashNum value={m.q == null ? null : pc(m.q)} fmt="pct" /></td>
                 <td className="px-3 py-2 text-right"><FlashNum value={m.pcs} /></td><td className="px-3 py-2 text-right"><FlashNum value={m.pcs ? (m.ng / m.pcs) * 100 : null} fmt="pct" /></td><td className="px-3 py-2 text-right"><FlashNum value={m.lossSec} fmt="hm" /></td>
               </tr>
             ))}
@@ -410,7 +431,7 @@ function OkView({ d, days, byDay, open }: VP) {
     <>
       <div className={kpiGrid(5)}>
         <KpiTile i={0} label="OK PCS" value={k.ok} tone="success" icon={IC} total={k.pcs} totalLabel="PCS" spark={byDay(d.trend, (x) => x.ok)} />
-        <KpiTile i={1} label="QUALITY" value={pc(k.q)} fmt="pct" tone="info" icon={IC} />
+        <KpiTile i={1} label="QUALITY" value={pc(k.q)} text={na(k.q)} fmt="pct" tone="info" icon={IC} />
         <KpiTile i={2} label="TOP MACHINE" value={0} text={mach[0]?.name ?? "-"} tone="accent" icon={IC} hint={mach[0] ? `${nf(mach[0].qty)} PCS` : undefined} onClick={mach[0] ? () => open("ok", mach[0].key, `OK - ${mach[0].name}`) : undefined} />
         <KpiTile i={3} label="TOP JOB" value={0} text={byJob[0]?.order ?? "-"} tone="info" icon={IC} hint={byJob[0] ? `${byJob[0].partNo} · ${nf(byJob[0].qty)} PCS` : undefined} onClick={byJob[0] ? () => open("ok", byJob[0].order, `OK - W/O ${byJob[0].order}`) : undefined} />
         <KpiTile i={4} label="TOP PART" value={0} text={byPart[0]?.partNo ?? "-"} tone="warning" icon={IC} hint={byPart[0]?.partName} />

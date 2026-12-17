@@ -256,6 +256,18 @@
   },
   "notes": "StartTime ต้องไม่เท่ากับ EndTime (ช่วงพักข้ามเที่ยงคืนได้)"
  },
+ "Master.CompanyShifts": {
+  "sys": "MASTER",
+  "desc": "เวลากะของบริษัท 1 แถว = 1 กะ (DAY / NIGHT) ใช้แบ่งกะบน OEE DASHBOARD",
+  "used": "COMPANY WORKDAYS > SHIFT TIMES (master/workdays/company) · ShiftTimeController.cs, OeeShifts.cs",
+  "cols": {
+   "ShiftCode": "DAY / NIGHT (PK)",
+   "ShiftName": "ชื่อกะที่แสดงบนหน้าจอ เช่น กะเช้า",
+   "StartTime": "เวลาเริ่มกะ (ชั่วโมงเต็ม) · เวลาเริ่มของ DAY = เวลาเริ่มวันผลิตของ OEE DASHBOARD",
+   "EndTime": "เวลาสิ้นสุดกะ (ชั่วโมงเต็ม) · น้อยกว่า StartTime = ข้ามเที่ยงคืน"
+  },
+  "notes": "StartTime ต้องไม่เท่ากับ EndTime (CHECK) · ชั่วโมงเต็มและสองกะไม่ทับกัน ตรวจใน API · ไม่มีตาราง/ค่าผิด = ใช้ 08-20 / 20-08 · OEE LIVE ไม่ใช้ตารางนี้ (ยึดกะของ FiSMaC)"
+ },
  "Master.LineSideStores": {
   "sys": "MASTER",
   "desc": "จุดเก็บของข้างไลน์ (line-side store) และ FINAL ที่เชื่อมเป็นสายส่งต่อ 1 แถว = 1 store",

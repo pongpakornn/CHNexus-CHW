@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { hhmm, hms, nf, stopOf, type DrillRes, type DrillRow } from "@/lib/oee";
 import { ErrorCard, Skel } from "../_kit/ui";
 
-export type DrillTarget = { kind: "ng" | "ok" | "loss"; key: string; title: string; from: string; to: string };
+export type DrillTarget = { kind: "ng" | "ok" | "loss"; key: string; title: string; from: string; to: string; shift?: string };
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])';
 const when = (t: string) => `${t.slice(5, 10).replace("-", "/")} ${hhmm(t)}`;
@@ -24,7 +24,7 @@ export function DrillHost({ ref }: { ref: Ref<DrillApi> }) {
   const load = useCallback(async (x: DrillTarget) => {
     const id = ++seq.current;
     try {
-      const r = await api<DrillRes>("/oee/drill", { query: { kind: x.kind, key: x.key, from: x.from, to: x.to } });
+      const r = await api<DrillRes>("/oee/drill", { query: { kind: x.kind, key: x.key, from: x.from, to: x.to, shift: x.shift } });
       if (id === seq.current) setRows(r.rows ?? []);
     } catch (e) {
       if (id === seq.current) setErr((e as Error).message || "โหลดรายการไม่สำเร็จ");
@@ -88,7 +88,7 @@ export function DrillHost({ ref }: { ref: Ref<DrillApi> }) {
         <div className="flex items-start gap-3 border-b border-line/60 p-4">
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-base font-extrabold uppercase text-primary">{kept.title}</h3>
-            <p className="text-xs font-semibold text-ink-soft">{kept.from === kept.to ? kept.from : `${kept.from} → ${kept.to}`}</p>
+            <p className="text-xs font-semibold text-ink-soft">{kept.from === kept.to ? kept.from : `${kept.from} → ${kept.to}`}{kept.shift && kept.shift !== "all" ? ` · ${kept.shift.toUpperCase()}` : ""}</p>
           </div>
           <button type="button" onClick={() => setT(null)} aria-label="ปิด" className="grid size-11 shrink-0 place-items-center rounded-xl border border-line/60 text-lg font-bold text-ink-soft transition hover:text-ink active:scale-95 focus-visible:outline-2 focus-visible:outline-accent">×</button>
         </div>

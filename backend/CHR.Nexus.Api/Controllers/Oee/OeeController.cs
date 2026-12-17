@@ -11,7 +11,8 @@ namespace CHR.Nexus.Api.Controllers;
 //   GET api/oee/live                                         : every machine now (state, job, current-shift A/P/Q/OEE, hourly) · cached 1 s
 //   GET api/oee/machine/{key}?date=yyyy-MM-dd&shift=1|2      : one machine, one shift (default = current)
 //   GET api/oee/group/{group}?date=&shift=                   : machines of a group (1 PRESS 1 · 2 PRESS 2 / PIPE · 3 ASSY) + timelines, default current shift
-//   GET api/oee/dashboard?from=&to=&group=&machine=          : production days (08:00 .. 08:00), max 93 days · cached 5 s (past ranges 60 s)
+//   GET api/oee/dashboard?from=&to=&shift=&group=&machine=   : production days (08:00 .. 08:00), max 93 days · cached 5 s (past ranges 60 s)
+//     shift = now (default without from: current production day + shift) | all | day | night · hours from Master.CompanyShifts (OeeShifts), also for export / drill
 //   GET api/oee/drill?kind=ng|ok|loss&key=&from=&to=         : detail rows, max 500
 //   GET / PUT api/oee/alert-settings                         : who gets the OEE chat alerts (positions + preview) · Admin only, PUT is logged (script 170)
 [Route("api/oee")]
@@ -59,6 +60,16 @@ public sealed class OeeController : AppController
         return null;
     }
 
+    // shift = now -> the current production day + shift (from / to ignored) · day | night = that shift of each production day · all = whole days
+    private IActionResult ShiftRange(string from, string to, string shift, string none, out DateTime f, out DateTime t, out string sh, out OeeShiftSet set, out bool now)
+    {
+        f = t = default; set = OeeShifts.Get(); now = false;
+        sh = string.IsNullOrWhiteSpace(shift) ? none : shift.Trim().ToLowerInvariant();
+        if (sh is not ("now" or "all" or "day" or "night")) return Fail("กะไม่ถูกต้อง (now / all / day / night)");
+        if (now = sh == "now") { (f, sh) = set.Current(DateTime.Now); t = f; return null; }
+        return Range(string.IsNullOrWhiteSpace(from) ? DateTime.Today.ToString("yyyy-MM-dd") : from, to, out f, out t);
+    }
+
     [HttpGet("live")]
     public IActionResult Live()
     {
@@ -88,33 +99,31 @@ public sealed class OeeController : AppController
     }
 
     [HttpGet("dashboard")]
-    public IActionResult Dashboard([FromQuery] string from, [FromQuery] string to, [FromQuery] int? group, [FromQuery] string machine)
+    public IActionResult Dashboard([FromQuery] string from, [FromQuery] string to, [FromQuery] string shift, [FromQuery] int? group, [FromQuery] string machine)
     {
         if (Guard(out var svc) is { } g) return g;
-        if (string.IsNullOrWhiteSpace(from)) from = DateTime.Today.ToString("yyyy-MM-dd");
-        if (Range(from, to, out var f, out var t) is { } bad) return bad;
+        if (ShiftRange(from, to, shift, string.IsNullOrWhiteSpace(from) ? "now" : "all", out var f, out var t, out var sh, out var set, out var now) is { } bad) return bad;
         if (group != null && !OeeAnalyticsService.Groups.ContainsKey(group.Value)) return Fail("กลุ่มเครื่องไม่ถูกต้อง");
         machine = string.IsNullOrWhiteSpace(machine) ? null : machine.Trim();
         if (machine != null && !MachineKey.IsMatch(machine)) return Fail("รหัสเครื่องไม่ถูกต้อง");
-        try { return Ok(svc.Dashboard(f, t, group, machine)); }
+        try { return Ok(svc.Dashboard(f, t, group, machine, sh, set, now)); }
         catch (Exception ex) { return Fail(ex, "โหลด DASHBOARD OEE ไม่สำเร็จ"); }
     }
 
-    // GET api/oee/export?from=&to=&group=&machine= : .xlsx report (SUMMARY, MACHINES, LOSS, JOBS, NG, HOURLY when <= 7 days) · same rights / validation as dashboard
+    // GET api/oee/export?from=&to=&shift=&group=&machine= : .xlsx report (SUMMARY, BY SHIFT, MACHINES, LOSS, JOBS, NG, HOURLY when <= 7 days) · same rights / validation as dashboard
     [HttpGet("export")]
-    public IActionResult Export([FromQuery] string from, [FromQuery] string to, [FromQuery] int? group, [FromQuery] string machine)
+    public IActionResult Export([FromQuery] string from, [FromQuery] string to, [FromQuery] string shift, [FromQuery] int? group, [FromQuery] string machine)
     {
         if (Guard(out var svc) is { } g) return g;
-        if (string.IsNullOrWhiteSpace(from)) from = DateTime.Today.ToString("yyyy-MM-dd");
-        if (Range(from, to, out var f, out var t) is { } bad) return bad;
+        if (ShiftRange(from, to, shift, "all", out var f, out var t, out var sh, out var set, out _) is { } bad) return bad;
         if (group != null && !OeeAnalyticsService.Groups.ContainsKey(group.Value)) return Fail("กลุ่มเครื่องไม่ถูกต้อง");
         machine = string.IsNullOrWhiteSpace(machine) ? null : machine.Trim();
         if (machine != null && !MachineKey.IsMatch(machine)) return Fail("รหัสเครื่องไม่ถูกต้อง");
         try
         {
-            var (bytes, rows) = svc.Export(f, t, group, machine);
-            LogService.WriteLog(Uid, "OEE_EXPORT", $"{f:yyyy-MM-dd} - {t:yyyy-MM-dd} | Group: {(group?.ToString() ?? "ALL")} | Machine: {machine ?? "ALL"} | Rows: {rows}", "OEE");
-            return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"OEE_{f:yyyy-MM-dd}_{t:yyyy-MM-dd}.xlsx");
+            var (bytes, rows) = svc.Export(f, t, group, machine, sh, set);
+            LogService.WriteLog(Uid, "OEE_EXPORT", $"{f:yyyy-MM-dd} - {t:yyyy-MM-dd} | Shift: {sh.ToUpperInvariant()} | Group: {(group?.ToString() ?? "ALL")} | Machine: {machine ?? "ALL"} | Rows: {rows}", "OEE");
+            return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"OEE_{f:yyyy-MM-dd}_{t:yyyy-MM-dd}{(sh == "all" ? "" : "_" + sh.ToUpperInvariant())}.xlsx");
         }
         catch (Exception ex) { return Fail(ex, "Export Excel OEE ไม่สำเร็จ"); }
     }
@@ -163,16 +172,15 @@ public sealed class OeeController : AppController
     }
 
     [HttpGet("drill")]
-    public IActionResult Drill([FromQuery] string kind, [FromQuery] string key, [FromQuery] string from, [FromQuery] string to)
+    public IActionResult Drill([FromQuery] string kind, [FromQuery] string key, [FromQuery] string from, [FromQuery] string to, [FromQuery] string shift)
     {
         if (Guard(out var svc) is { } g) return g;
         kind = kind?.Trim().ToLowerInvariant();
         if (kind is not ("ng" or "ok" or "loss")) return Fail("ประเภทไม่ถูกต้อง (ng / ok / loss)");
         key = string.IsNullOrWhiteSpace(key) ? null : key.Trim();
         if (key != null && !DrillKey.IsMatch(key)) return Fail("KEY ไม่ถูกต้อง");   // key is part of the cache key: keep it bounded
-        if (string.IsNullOrWhiteSpace(from)) from = DateTime.Today.ToString("yyyy-MM-dd");
-        if (Range(from, to, out var f, out var t) is { } bad) return bad;
-        try { return Ok(svc.Drill(kind, key, f, t)); }
+        if (ShiftRange(from, to, shift, "all", out var f, out var t, out var sh, out var set, out _) is { } bad) return bad;
+        try { return Ok(svc.Drill(kind, key, f, t, sh, set)); }
         catch (Exception ex) { return Fail(ex, "โหลดรายละเอียดไม่สำเร็จ"); }
     }
 

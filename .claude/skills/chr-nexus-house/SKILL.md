@@ -174,6 +174,9 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - A line that works through the shift change keeps its old shift in FiSMaC (field 42): its SHIFT ACTUAL includes last night, count this shift's hourly slots.
 - P = pcs x CT / pieces per stroke / RUN. CT is per stroke and per job + machine; pieces per stroke = GRAVITY, missing for some jobs -> part -> most frequent hour plan x CT / 3600. Check a formula change against FiSMaC's own PFM (30 days, per machine) before release.
 - Product picture of a W/O: ERP FPDCODE -> `Nexus.Parts` PartA / PartB -> `/api/images/part/{id}` (component `oee/_kit/PartImg`); live builds look it up in the background, never wait for ERP.
+- OEE shifts (2026-12-17): hours = Master.CompanyShifts (COMPANY WORKDAYS > SHIFT TIMES, script 181), read by `OeeShifts.Get()`; they only drive the OEE DASHBOARD filter / compare / export. FiSMaC rows and the live screens stay fixed 08 / 20. NIGHT belongs to the day it started; default view = NOW (current production day + shift, resolved by the server).
+- A figure of a shift that is still running needs the LIVE rules too: open state from `LiveItem` (status rows are written only when a state ends) and P only over RUN whose pieces landed (`Acc.Late`, pieces land hourly). No figure yet = "-", never a red 0 %. Check: dashboard row = LIVE row per machine.
+- Try an OEE API change locally from a temp copy with every AddHostedService off: a normal local run claims the real OEE notices (OEE.Notices) and the sync writes CHR-OEE.
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
