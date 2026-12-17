@@ -6,6 +6,8 @@ import fs from "node:fs";
 import { C, letters, lin, rollerSlide, windowFence } from "./model-line-equip.mjs";
 import { coatingStore } from "./model-line-coating.mjs";
 import { facade, SILL } from "./model-line-facade.mjs";
+import { DROP_P1, press1Front } from "./model-line-press1.mjs";
+import { press1Side } from "./model-line-press1-side.mjs";
 import { props } from "./model-line-props.mjs";
 import { storeComponent, STORE_COMPONENT } from "./model-line-store.mjs";
 import { zincStore } from "./model-line-zinc.mjs";
@@ -170,7 +172,7 @@ function fences(far) {
     return k.out(area, true);
   });
 }
-/** cream floor lines that are orange in the photos: [x0, x1, z0, z1, m² of line in there = self-check] */
+/** cream floor lines that are orange in the photos: [x0, x1, z0, z1, m² of line in there = self-check, colour (default: orange)] */
 const ORANGE = [
   [166.75, 178.86, -12.62, -12.51, 1.22], // walkway in front of STORE COMPONENT, both sides
   [166.75, 178.86, -13.32, -13.21, 1.09],
@@ -179,6 +181,8 @@ const ORANGE = [
   [41.99, 82.3, -46.01, -45.89, 4.02], // other side of the walkway
   [85.04, 85.16, -59.52, -46.59, 1.29], // main aisle, both sides
   [85.74, 85.86, -57.4, -39.99, 1.75],
+  // aisle beside the press row of F3: only the straight line, the corner at its north end stays cream
+  [60.74, 60.86, -42.61, -16.615, 2.6, "#e0772a"],
 ];
 /** convex polygon cut at c = at (c: 0 = x, 2 = z) -> [part above, part below] */
 const split = (poly, c, at) => [1, -1].map((s) => poly.flatMap((p, i) => {
@@ -191,12 +195,20 @@ function orangeEdges(raw) {
   const r = raw.find((p) => p.g === "floor_lanes" && p.mat.name === "web_M_LinePaint_Yellow");
   const keep = [];
   const add = { orange: [], cream: [] };
+  const gone = DROP_P1.map(() => [0, 0]); // triangles, m²
+  const area = (a, b, c) => Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) / 2;
   const found = ORANGE.map(() => 0);
   const fan = (list, poly) => {
     for (let i = 2; i < poly.length; i++) list.push(poly[0], poly[i - 1], poly[i]);
   };
   for (let k = 0; k < r.I.length; k += 3) {
     let t = [...r.I.slice(k, k + 3)].map((v) => [r.pos[v * 3], r.pos[v * 3 + 1], r.pos[v * 3 + 2]]);
+    const d = DROP_P1.findIndex(({ box: [x0, x1, z0, z1] }) => t.every(([x, , z]) => x > x0 && x < x1 && z > z0 && z < z1));
+    if (d >= 0) {
+      gone[d][0]++;
+      gone[d][1] += area(...t);
+      continue;
+    }
     const i = ORANGE.findIndex(([x0, x1, z0, z1]) => [[0, x0, x1], [2, z0, z1]].every(([c, a, b]) => Math.max(...t.map((v) => v[c])) > a && Math.min(...t.map((v) => v[c])) < b));
     if (i < 0) {
       keep.push(...r.I.slice(k, k + 3));
@@ -208,16 +220,19 @@ function orangeEdges(raw) {
       fan(add.cream, halves[1 - inner]);
       t = halves[inner];
     }
-    for (let n = 2; n < t.length; n++) found[i] += Math.abs((t[n - 1][0] - t[0][0]) * (t[n][2] - t[0][2]) - (t[n - 1][2] - t[0][2]) * (t[n][0] - t[0][0])) / 2;
-    fan(add.orange, t);
+    for (let n = 2; n < t.length; n++) found[i] += area(t[0], t[n - 1], t[n]);
+    fan((add[ORANGE[i][5] ?? "orange"] ??= []), t);
   }
+  DROP_P1.forEach(({ tris, m2 }, i) => {
+    if (gone[i][0] !== tris || Math.abs(gone[i][1] - m2) > 0.005) throw new Error(`floor line before PM-400-01: ${gone[i][0]} triangles ${gone[i][1].toFixed(3)} m2, not ${tris} / ${m2} (the plant file changed: update model-line-press1.mjs)`);
+  });
   ORANGE.forEach((o, i) => {
     if (Math.abs(found[i] - o[4]) > 0.05) throw new Error(`orange floor line ${i}: ${found[i].toFixed(2)} m2, not ${o[4]} (the plant file changed: update model-line-edits.mjs)`);
   });
   add.orange = add.orange.map(([x, y, z]) => [x > 81.7 && x < 82.3 && z < -46.59 ? x + 0.3 : x, y, z]); // STORE-OUTS reaches a bit further out than the friend's line
   r.I = Uint32Array.from(keep);
   for (const [c, v] of Object.entries(add))
-    raw.push({ g: "floor_lanes", pos: Float32Array.from(v.flat()), nor: Float32Array.from(v.flatMap(() => [0, 1, 0])), I: Uint32Array.from(v, (_, i) => i), mat: c === "cream" ? r.mat : { name: "NEW_orange", pbrMetallicRoughness: { baseColorFactor: [...COLOR.orange, 1] } } });
+    raw.push({ g: "floor_lanes", pos: Float32Array.from(v.flat()), nor: Float32Array.from(v.flatMap(() => [0, 1, 0])), I: Uint32Array.from(v, (_, i) => i), mat: c === "cream" ? r.mat : { name: `NEW_${c}`, pbrMetallicRoughness: { baseColorFactor: [...(c[0] === "#" ? lin(c) : COLOR.orange), 1] } } });
 }
 /** front of the TPS building: lower windows, the rest is drawn by model-line-facade.mjs · white X on the floor before its door */
 function buildingFront(raw) {
@@ -330,7 +345,7 @@ function roads() {
 export const ADD = { extras: (far) => {
   const k = kit();
   k.frame("white", 219.3, 232.1, -11.5, -2.3, 0.1, 0.028);
-  return [...k.out("area_F9_storage"), ...coilRacks(), ...storeWip(), ...storeOuts(far), ...robotExit(), ...fences(far), ...storeComponent(kit(), far), ...zoneOut(kit(), far), ...zoneJ(far), ...zoneM(far), ...zoneMFloor(far), ...zoneKM(far)];
+  return [...k.out("area_F9_storage"), ...coilRacks(), ...storeWip(), ...storeOuts(far), ...robotExit(), ...fences(far), ...storeComponent(kit(), far), ...zoneOut(kit(), far), ...zoneJ(far), ...zoneM(far), ...zoneMFloor(far), ...zoneKM(far), ...press1Front(far), ...press1Side(far)];
 }, site: roads };
 /** darker road so it stands out from the pale ground */
 export const RECOLOR = { web_asphalt: COLOR.asphalt };

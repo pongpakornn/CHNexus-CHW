@@ -23,6 +23,14 @@ const EXCLUDE = new Map([
 ]);
 const excluded = data.units.filter((u) => EXCLUDE.has(u.code));
 data.units = data.units.filter((u) => !EXCLUDE.has(u.code));
+// codes the friend put on the wrong press: placements.json stays untouched, the code goes to the press that really wears the sign
+const RENAME = new Map([
+  ["PM-110-08", "PM-110-03"], // press in FACTORY 6 (140.926, -17.8): its sign says PM-110-03, per นนท์ 2026-12-17
+  ["PM-110-03", "PM-110-08"], // press in FACTORY 4 (74.073, -3.971): takes the free code
+]);
+for (const u of data.units) u.code = RENAME.get(u.code) ?? u.code;
+// a newer plant file with the right codes would be swapped back to wrong ones
+if (data.units.find((u) => u.code === "PM-110-03")?.factory !== "F6") throw new Error("PM-110-03 is not in F6: check RENAME");
 
 // Category by GLB name / machine code (first match wins)
 const CATS = [

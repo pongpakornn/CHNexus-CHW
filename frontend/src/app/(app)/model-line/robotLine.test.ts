@@ -160,7 +160,7 @@ describe("robot lines", () => {
     expect(text).toContain("44 80 27 81 82 42 | PM-200-10 PM-200-11 PM-200-12 PM-200-13 PM-200-14");
     expect(text).toContain("48 49 50 51 52 53 | PM-110-13 PM-110-14 PM-110-15 PM-080-05 PM-080-02");
     expect(text).toContain("88 87 86 85 84 83 | PM-200-36 PM-200-26 PM-200-34 PM-200-35 PM-200-30");
-    expect(text).toContain("91 92 93 94 95 96 97 98 99 100 101 | PM-400-10 PM-400-11 PM-400-12 PM-400-13 PM-400-14 PM-400-15 PM-200-28 PM-150-04 PM-150-05 PM-200-15 PM-110-08");
+    expect(text).toContain("91 92 93 94 95 96 97 98 99 100 101 | PM-400-10 PM-400-11 PM-400-12 PM-400-13 PM-400-14 PM-400-15 PM-200-28 PM-150-04 PM-150-05 PM-200-15 PM-110-03");
     expect(text).toContain("102 103 104 105 106 107 108 79 76 | PM-400-03 PM-400-04 PM-400-05 PM-400-06 PM-400-07 PM-400-08 PM-200-17 PM-200-20 PM-110-09");
     for (const l of lines.filter((q) => q.robots.length > 2)) l.robots.forEach((r, k) => k && expect(MACHINES[r.i].z).toBeGreaterThan(MACHINES[l.robots[k - 1].i].z));
   });

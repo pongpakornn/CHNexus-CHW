@@ -1,6 +1,6 @@
 // ZONE B / ZONE C line ends (F5), drawn from นนท์'s photos (2026-12-17) · used by model-line-edits.mjs
 //   Plant metres. One looks at them from the walkway to -Z: left = low x, every front is +z.
-//   The way of the parts and the steel bins come from zoneOut.json (PLAY reads the same file).
+//   The way of the parts and the bin / tote they fall into come from zoneOut.json (PLAY reads the same file).
 import fs from "node:fs";
 import { letters } from "./model-line-equip.mjs";
 import { props } from "./model-line-props.mjs";
@@ -14,6 +14,7 @@ export const OPENINGS = [[120.74, 122.26, -16.295], [127.05, 128.6, -16.295]];
 
 const [BLUE, WHITE, INK, GREY, ALU, GROOVE] = ["#1c5fb8", "#f6f7f5", "#1b1e22", "#8a979c", "#b4b9bd", "#5d6367"];
 const [RED, RED_IN, RED_LIP, GREEN, TOTE, TOTE_LIP] = ["#7c1f23", "#561518", "#93302f", "#1f7a43", "#1d5f4c", "#267560"];
+const JOINT = "#1d1f22";
 const [CAST, BLACK, RUBBER, SHEET, EDGE, ORANGE, YELLOW] = ["#83888a", "#202327", "#26302d", "#a3abaf", "#8d969b", "#d9701c", "#eeb914"];
 const [LINE, FLOOR, PRINT, TIME, NIGHT, AM] = ["#e9791a", "#efefe9", "#9aa3ad", "#f2a02c", "#4b9bd8", "#3f9d4a"];
 const DAY = [["08:00-09:00", AM], ["09:00-10:00", AM], ["10:00-11:00", AM], ["11:00-12:00", AM], ["13:00-14:00", TIME], ["14:00-15:00", TIME], ["15:00-16:00", TIME], ["16:00-17:00", TIME]];
@@ -157,7 +158,7 @@ export function zoneOut(k, far) {
     ["#cf2a2a", "#e58a1d", "#1f8a55"].forEach((c, i) => card(c, u - 0.1, u - 0.08, 1.61 - i * 0.035, 1.63 - i * 0.035, z + 0.016));
   }
 
-  /** dark red bin on a frame with small wheels: the parts fall in here · rot is 90 degrees for both: long side along z */
+  /** dark red bin on a frame with small wheels: the parts of ZONE B fall in here · rot is 90 degrees: long side along z */
   function steelBin({ x, z, rim, floor }) {
     const [a, b, t] = [0.5, 0.6, 0.02];
     const [y0, y1] = [floor - 0.02, rim - 0.03];
@@ -208,9 +209,9 @@ export function zoneOut(k, far) {
     if (!far) for (const z of legs) for (const y of [0.22, lift(0, z) - 0.07]) k.box(ALU, x - w + 0.05, x + w - 0.05, y, y + 0.03, z - 0.012, z + 0.012);
   }
 
-  /** belt conveyor out of the opening + the sheet that turns the parts down into the bin on its left */
-  function beltAndSheet({ way: [[x, y, za], [, , zb], [xc, yc, zc]], bin }) {
-    const [a, w] = [za - 0.15, 0.3];
+  /** belt conveyor out of the opening; rods at its end turn the part to the left onto a short narrow chute down to the tote · way = robot, turn on the belt, left edge of the belt, end of the chute */
+  function beltAndChute({ way: [[x, y, za], [, , zt], [xs, ys], [xc, yc]] }) {
+    const [a, w, zb] = [za - 0.15, 0.3, zt + 0.17];
     const legs = [a + 0.15, FENCE + 0.16, zb - 0.1];
     k.box(RUBBER, x - w, x + w, y - 0.012, y, a, zb);
     k.box("#1d2523", x - w, x + w, y - 0.092, y - 0.08, a, zb);
@@ -227,39 +228,38 @@ export function zoneOut(k, far) {
       }
       if (far) continue;
       for (const q of [-0.082, -0.046]) k.quad(GROOVE, [[skin, y + q, a + 0.03], [skin, y + q, zb + 0.02], [skin, y + q + 0.012, zb + 0.02], [skin, y + q + 0.012, a + 0.03]]);
-      tube(BLACK, [x + e * (w + 0.042), y - 0.046, zb], [x + e * (w + 0.056), y - 0.046, zb], 0.018, 8);
+      k.box("#8b9196", ...span(x + e * (w + 0.004), x + e * (w + 0.048)), y - 0.104, y - 0.014, zb + 0.03, zb + 0.036); // end plate with its screws
+      for (const q of [-0.085, -0.06, -0.034]) card(BLACK, x + e * (w + 0.024) - 0.006, x + e * (w + 0.024) + 0.006, y + q, y + q + 0.012, zb + 0.04);
     }
     if (!far) for (const z of legs) k.box(ALU, x - w, x + w, 0.22, 0.255, z - 0.015, z + 0.015);
-    if (!far) { // sensors beside the belt, motor below it
-      for (const z of [zb - 0.35, FENCE + 0.3]) { k.box(BLACK, x + w + 0.046, x + w + 0.07, y - 0.05, y + 0.05, z - 0.015, z + 0.015); k.box("#d8b21a", x + w + 0.05, x + w + 0.066, y + 0.05, y + 0.065, z - 0.01, z + 0.01); }
-      k.box(CAST, x - 0.12, x + 0.12, y - 0.26, y - 0.1, a + 0.5, a + 0.75);
-    }
-    // red chute under the belt, red + yellow bin below
-    const fall = (_, z) => 0.5 + (z - zb + 0.62) * 0.9;
-    box(RED, x - 0.16, x + 0.16, 0, 0.015, zb - 0.62, zb - 0.16, fall);
-    if (!far) for (const e of [-0.16, 0.152]) box(RED, x + e, x + e + 0.008, 0.015, 0.06, zb - 0.62, zb - 0.16, fall);
-    crate("#9c2326", "#4a1416", x - 0.27, x + 0.27, 0.26, 0.5, zb - 0.72, zb - 0.18);
-    crate(YELLOW, "#8f7516", x - 0.27, x + 0.27, 0.26, 0.56, zb - 1.26, zb - 0.76);
+    // red chute under the belt, red + yellow box on the floor below
+    const fall = (_, z) => 0.42 + (z - zb + 0.56) * 0.9;
+    box(RED, x - 0.06, x + 0.2, 0, 0.015, zb - 0.56, zb - 0.06, fall);
+    if (!far) for (const e of [-0.06, 0.192]) box(RED, x + e, x + e + 0.008, 0.015, 0.07, zb - 0.56, zb - 0.06, fall);
+    crate("#9c2326", "#4a1416", x - 0.27, x + 0.27, 0.06, 0.36, zb - 0.72, zb - 0.14);
+    crate(YELLOW, "#8f7516", x - 0.27, x + 0.27, 0.06, 0.44, zb - 1.26, zb - 0.76);
 
-    // sheet: level where the parts leave the belt, then down along their way
-    const l = Math.hypot(xc - x, zc - zb);
-    const [dx, dz] = [(xc - x) / l, (zc - zb) / l];
-    const at = (u, v) => y - 0.004 - (Math.max(0, (u - x) * dx + (v - zb) * dz) * (y - yc)) / l;
-    const fold = (v) => x - (dz * (v - zb)) / dx;
-    const [x0, x1, z0, z1] = [bin.x + 0.46, x + w + 0.05, zb + 0.056, zb + 0.64];
-    const p = ([u, v], o = 0) => [u, at(u, v) + o, v];
-    const [f0, f1] = [[fold(z0), z0], [fold(z1), z1]];
-    for (const o of [0, -0.012]) for (const s of [[[x0, z0], [x0, z1], f1, f0], [f0, f1, [x1, z1], [x1, z0]]]) k.quad(SHEET, s.map((g) => p(g, o)));
-    // raised edges, bent over outwards
-    for (const [g, h, ou, ov] of [[[x0, z1], f1, 0, 0.02], [f1, [x1, z1], 0, 0.02], [[x1, z1], [x1, z0], 0.02, 0], [[x0, z0], [x - w - 0.06, z0], 0, -0.02]]) {
-      const out = ([u, yy, v]) => [u + ou, yy - 0.006, v + ov];
-      k.quad(EDGE, [p(g, -0.012), p(h, -0.012), p(h, 0.07), p(g, 0.07)]);
-      k.quad(SHEET, [p(g, 0.07), p(h, 0.07), out(p(h, 0.07)), out(p(g, 0.07))]);
+    // chute: the part lies on the edges of the channel, so it may be wider than the channel
+    const lift = (u) => ys - 0.004 + ((u - xs) * (ys - yc)) / (xs - xc);
+    const [l, r, n, f] = [xc - 0.07, x - w - 0.05, zt - 0.1, zt + 0.1];
+    box(SHEET, l, r, -0.052, -0.045, n, f, lift);
+    for (const z of [n, f - 0.006]) box(EDGE, l, r, -0.045, 0, z, z + 0.006, lift);
+    if (far) return;
+    box(CAST, r - 0.16, r + 0.004, -0.085, -0.052, zt - 0.02, zt + 0.02, lift); // bracket to the end of the belt
+    k.box(ALU, r - 0.1, r - 0.06, 0.62, lift(r - 0.08) - 0.05, n - 0.05, n - 0.02);
+    tube(BLACK, [r - 0.22, lift(r - 0.22) - 0.03, n - 0.05], [r - 0.22, lift(r - 0.22) - 0.03, n - 0.004], 0.03);
+    // rods that turn the part: along the right side, across the corner, along the left side up to the turn
+    const [rod, up, right, left] = ["#34383b", y + 0.03, x + w - 0.05, x - w + 0.045];
+    const line = [[right, zt - 0.95], [right, zt - 0.11], [x - 0.07, zt + 0.23]];
+    for (let i = 1; i < 3; i++) pipe([line[i - 1][0], up, line[i - 1][1]], [line[i][0], up, line[i][1]], 0.006, rod);
+    pipe([left, up, zt - 1.2], [left, up, zt - 0.34], 0.006, rod);
+    for (const [u, z, e] of [[right, zt - 0.8, 1], [right, zt - 0.2, 1], [left, zt - 1.05, -1], [left, zt - 0.42, -1]]) {
+      const o = x + e * (w + 0.055);
+      k.box(BLACK, o - 0.009, o + 0.009, y - 0.08, up + 0.035, z - 0.012, z + 0.012);
+      pipe([o, up + 0.014, z], [u, up + 0.014, z], 0.006, rod);
+      k.box(BLACK, u - 0.012, u + 0.012, up - 0.012, up + 0.026, z - 0.012, z + 0.012);
     }
-    const back = z1 - 0.04;
-    for (const u of [bin.x + 0.6, x1 - 0.04]) post(u, 0, at(u, back) - 0.014, back, 0.035);
-    k.box(ALU, bin.x + 0.62, x1 - 0.06, 0.4, 0.43, back - 0.012, back + 0.012);
-    k.box(ALU, x1 - 0.052, x1 - 0.028, 0.4, 0.43, zb - 0.08, back - 0.02);
+    k.box(BLACK, x - 0.095, x - 0.065, y - 0.06, up + 0.02, zt + 0.222, zt + 0.24);
   }
 
   /** grey button box on a fence post */
@@ -295,61 +295,156 @@ export function zoneOut(k, far) {
     for (let x = x0 + 0.04; x < x1 - 0.03; x += 0.056) for (const e of [-1, 1]) k.quad(e > 0 ? "#9ba1a5" : "#777d81", [[x + e * 0.022, -0.018, z - 0.02], [x + e * 0.022, -0.018, z + 0.02], [x, 0, z + 0.02], [x, 0, z - 0.02]].map(([u, y, v]) => [u, y + lift(u), v]));
   }
 
-  /** ZONE C: rack of cream pipes, rails falling to the right, levers at the right end */
-  function pipeRack(x0, x1, z0, z1) {
-    const xm = x1 - 0.72;
-    const mid = (x0 + xm) / 2;
-    const [top, up, low] = [(x) => 1.08 - (x - x0) * 0.075, (x) => 0.9 - (x - x0) * 0.1, (x) => 0.52 - (x - x0) * 0.05];
-    for (const z of [z0, z1]) {
-      for (const x of [x0, xm, x1]) {
-        pipe([x, 0, z], [x, top(x), z]);
-        for (const y of [top(x), low(x) - 0.07, 0.2]) joint(x, y, z);
+  /** ZONE C: rack of cream pipes, two bays · upper rails fall to the right, the lower ones (empty totes) back to the left · the right bay holds the tote, its middle stays free: the parts fall through there */
+  function pipeRack(x0, xm, x1, z0, z1) {
+    const between = (p, q) => (x) => p + ((q - p) * (x - x0)) / (xm - x0);
+    const [top, guard, up, low] = [between(1.08, 0.94), between(0.98, 0.84), between(0.86, 0.69), between(0.34, 0.46)];
+    const xp = xm + 0.075; // the second post of the middle
+    const run = (f, a, b, z, r) => pipe([a, f(a), z], [b, f(b), z], r);
+    /** black sleeves round the pipes: on a post, and at both ends of a pipe (two of them = an elbow) */
+    const knots = (x, z, ...ys) => !far && ys.forEach((y) => pipe([x, y - 0.034, z], [x, y + 0.034, z], 0.027, JOINT));
+    const path = (...p) => {
+      for (let i = 1; i < p.length; i++) {
+        const [a, b] = [p[i - 1], p[i]];
+        const part = (t) => a.map((v, c) => v + (b[c] - v) * t);
+        const t = Math.min(0.3, 0.055 / Math.hypot(...b.map((v, c) => v - a[c])));
+        pipe(a, b);
+        if (far) continue;
+        pipe(a, part(t), 0.026, JOINT);
+        pipe(part(1 - t), b, 0.026, JOINT);
       }
-      pipe([xm + 0.075, 0, z], [xm + 0.075, top(xm), z]);
-      for (const y of [0.22, 0.5, 0.8]) joint(xm + 0.075, y, z);
-      for (const f of [top, (x) => up(x) - 0.06, (x) => low(x) - 0.07, () => 0.2]) pipe([x0, f(x0), z], [x1, f(x1), z]);
-      if (!far) pipe([mid, 0.2, z], [mid, low(mid) - 0.07, z]);
-      joint(mid, 0.2, z);
-      joint(mid, low(mid) - 0.07, z);
+      if (!far) for (const [x, y, z] of [p[0], p.at(-1)]) k.box(JOINT, x - 0.016, x + 0.016, y - 0.016, y + 0.016, z - 0.016, z + 0.016); // closes the open ends
+    };
+    /** small black stop wheel on a lever */
+    const wheel = (x, y, z) => { tube(BLACK, [x, y, z - 0.014], [x, y, z + 0.014], 0.04); tube(CAST, [x, y, z + 0.014], [x, y, z + 0.02], 0.014, 8); };
+
+    // posts
+    for (const [x, z, h] of [[x0, z0, 1.1], [x0, z1, 1.08], [xm, z1, 0.66], [xp, z1, 1], [xm, z0, 0.98], [x1, z0, 0.98], [x1, z1, 1]]) {
+      pipe([x, 0, z], [x, h, z]);
+      knots(x, z, h, 0.14);
     }
-    for (const x of [x0, xm, x1]) for (const y of far ? [top(x)] : [top(x), up(x) - 0.1, low(x) - 0.11, 0.24]) {
-      pipe([x, y, z0], [x, y, z1]);
-      if (x === x1) joint(x, y, z1);
+    // left bay
+    path([x0, 1.08, z1], [xm - 0.06, top(xm - 0.06), z1]);
+    path([x0, 1.1, z0], [x1, 0.98, z0]);
+    run(guard, x0, xm - 0.02, z1 + 0.036);
+    run(guard, x0, xm, z0);
+    run((x) => low(x) + 0.07, x0, xm, z1);
+    run((x) => low(x) + 0.07, x0, x1, z0);
+    for (const z of [z0, z1]) pipe([x0, 0.14, z], [z === z0 ? x1 : xm, 0.14, z]);
+    for (const y of far ? [1.08, 0.14] : [0.8, low(x0) - 0.065, 0.14]) pipe([x0, y, z0], [x0, y, z1]);
+    for (const z of [z0 + 0.13, z1 - 0.14]) {
+      rail(x0 + 0.02, z < -15 ? x1 - 0.1 : xm - 0.03, z, up);
+      rail(x0 + 0.02, z < -15 ? x1 - 0.1 : xm - 0.03, z, low);
     }
-    for (const z of [z0 + 0.14, z1 - 0.14]) for (const f of [up, low]) rail(x0 + 0.03, x1 - 0.12, z, f);
     // black tote on the upper rails
-    const [a, b] = [x0 + 0.42, x0 + 1.02];
-    const s = (x) => up(x) + 0.004;
-    crate("#26292d", "#141619", a, b, 0, 0.235, z0 + 0.1, z1 - 0.1, s);
+    const [a, b, s] = [x0 + 0.74, x0 + 1.38, (x) => up(x) + 0.004];
+    crate("#26292d", "#141619", a, b, 0, 0.235, z0 + 0.05, z1 - 0.07, s);
+    // right bay: what one sees at the front + the end towards the belt
+    path([xm, 0.62, z1], [x1, 0.6, z1]);
+    path([xm, 0.16, z1 + 0.03], [x1, 0.14, z1 + 0.03]);
+    path([x1, 0.6, z0], [x1, 0.6, z1]);
     if (far) return;
-    for (const z of [z0 + 0.088, z1 - 0.12]) box("#33363b", a - 0.012, b + 0.012, 0.2, 0.239, z, z + 0.032, s);
-    for (const x of [a - 0.012, b - 0.02]) box("#33363b", x, x + 0.032, 0.2, 0.239, z0 + 0.12, z1 - 0.12, s);
-    // levers, stop wheels and loose ends of the right part
-    const f = z1 - 0.1;
-    for (const [p, q] of [
-      [[xm + 0.2, top(xm) + 0.12, f], [xm + 0.2, 0.42, f]], [[xm + 0.2, 0.42, f], [x1, 0.42, f]], [[xm + 0.2, 0.75, f], [x1 - 0.1, 0.9, z0 + 0.2]],
-      [[xm + 0.1, 0.98, f - 0.08], [xm + 0.32, 0.8, f - 0.08]], [[xm + 0.4, 0.3, f - 0.1], [xm + 0.4, 0.62, f - 0.1]], [[xm + 0.52, 0.3, f - 0.1], [xm + 0.52, 0.62, f - 0.1]],
-      [[xm + 0.075, 0.5, z1 - 0.06], [x1, 0.5, z1 - 0.06]], [[xm + 0.3, 0.55, z0 + 0.1], [xm + 0.3, 0.55, z1 + 0.02]], [[xm - 0.5, top(xm) + 0.06, z0], [xm + 0.1, top(xm) + 0.05, z0 + 0.25]],
-    ]) { pipe(p, q); joint(...p); joint(...q); }
-    for (const [x, y, z] of [[xm - 0.12, up(xm) + 0.13, z1 + 0.04], [xm + 0.4, 0.66, z1 - 0.17], [x1 - 0.2, 0.93, z0 + 0.15], [xm + 0.56, 0.5, z1 + 0.04]]) { tube(BLACK, [x, y, z - 0.014], [x, y, z + 0.014], 0.042); tube(CAST, [x, y, z + 0.014], [x, y, z + 0.02], 0.014, 8); }
-    box("#8f979c", xm + 0.36, x1 + 0.08, 0.78, 0.792, z1 - 0.3, z1 - 0.2, (x) => (x - xm - 0.36) * 0.45);
-    k.box("#2f3337", xm + 0.385, xm + 0.415, 0.22, 0.62, z1 - 0.165, z1 - 0.15);
+    for (const z of [z0 + 0.038, z1 - 0.09]) box("#33363b", a - 0.012, b + 0.012, 0.2, 0.239, z, z + 0.032, s);
+    for (const x of [a - 0.012, b - 0.02]) box("#33363b", x, x + 0.032, 0.2, 0.239, z0 + 0.07, z1 - 0.09, s);
+    box("#33363b", a + 0.14, b - 0.14, 0.1, 0.14, z1 - 0.07, z1 - 0.062, s);
+    run((x) => guard(x) - 0.048, x0 + 0.03, xm - 0.02, z1 + 0.044);
+    knots(x0, z1, guard(x0), 0.8, low(x0) + 0.07, low(x0) - 0.065);
+    knots(x0, z0, guard(x0), 0.8, low(x0) + 0.07, low(x0) - 0.065);
+    knots(xm, z1, 0.62, 0.5, 0.36);
+    knots(xp, z1, 0.84, 0.76, 0.62, 0.5, 0.36, 0.14);
+    knots(x1, z1, 0.6, 0.36);
+    knots(x1, z0, 0.84, 0.6, 0.36);
+    for (const y of [up(xm) - 0.065, low(xm) - 0.065]) pipe([xm, y, z0], [xm, y, z1]);
+    const mid = x0 + 0.72; // stub of the lower frame
+    path([mid, 0.14, z1], [mid, low(mid) - 0.05, z1], [mid, low(mid) - 0.05, z0]);
+    path([xm - 0.05, guard(xm - 0.05), z1 + 0.036], [xm, guard(xm) - 0.01, z1]);
+    // bow over the tote with a loose end, and the one that goes on to the back
+    const bow = xm - 0.42;
+    path([bow, top(bow), z1], [bow, top(bow) + 0.13, z1], [xm - 0.06, 1.1, z1 - 0.3], [xp + 0.4, 1.04, z0 + 0.12]);
+    path([xm - 0.06, 1.1, z1 - 0.3], [xm - 0.06, 0.93, z1 - 0.3]);
+    // lever on the middle post
+    path([xp, 1, z1], [xp + 0.02, 1.02, z1 + 0.045], [xp + 0.13, 0.85, z1 + 0.06], [xp + 0.03, 0.79, z1 + 0.09]);
+    // post inside, the bow from the right front post to it, the long one to the back
+    const xi = xp + 0.1;
+    pipe([xi, 0.5, z1 - 0.18], [xi, 1.06, z1 - 0.18]);
+    path([x1, 1, z1], [xi, 1.03, z1 - 0.18]);
+    path([xi, 0.72, z1 - 0.18], [xi, 0.84, z0], [x1 + 0.42, 0.8, z0]);
+    path([xi, 0.5, z1 - 0.18], [xi - 0.02, 0.5, z1 - 0.02]);
+    pipe([xp + 0.2, 1.02, z1 - 0.12], [xp + 0.13, 0.9, z1 - 0.06]);
+    // second line of the front with short stubs, all in front of the falling part
+    path([xp, 0.5, z1 - 0.05], [xp + 0.2, 0.48, z1 - 0.08], [x1, 0.48, z1 - 0.05]);
+    for (const u of [0.16, 0.3, 0.52, 0.6]) path([xp + u, 0.6, z1 - 0.04], [xp + u, 0.48, z1 - 0.06]);
+    path([xp + 0.08, 0.36, z1 - 0.1], [xp + 0.3, 0.35, z1 - 0.12]);
+    // lever with its flat bar down into the tote
+    k.box("#2f3337", xp + 0.345, xp + 0.372, 0.12, 0.66, z1 + 0.022, z1 + 0.03);
+    path([xp + 0.2, 0.655, z1 + 0.04], [xp + 0.44, 0.64, z1 + 0.04]);
+    wheel(xp + 0.36, 0.72, z1 + 0.05);
+    wheel(xp - 0.11, 0.74, z1 + 0.06);
+    wheel(xm - 0.3, top(xm - 0.3) + 0.055, z1 + 0.02);
+    wheel(xp + 0.3, 1.1, z0 + 0.2);
+    // end: stubs under the pipe, small frame on to the belt
+    for (const v of [0.14, 0.22, 0.6, 0.7]) path([x1, 0.6, z1 - v], [x1, 0.45, z1 - v]);
+    const o = x1 + 0.2;
+    for (const z of [z1 - 0.26, z0 + 0.12]) { pipe([o, 0.05, z], [o, 0.56, z]); path([x1, 0.36, z === z0 + 0.12 ? z0 : z1], [o, 0.36, z]); }
+    path([o, 0.54, z1 - 0.26], [o, 0.54, z0 + 0.12]);
+    path([x1, 0.6, z1 - 0.3], [o + 0.12, 0.57, z1 - 0.34]);
+    path([x1, 0.14, z1], [x1 + 0.02, 0.14, z1 - 0.2]);
     // round red number
-    const [nx, ny] = [xm - 0.33, up(xm - 0.33) + 0.07];
-    disc("#c9424a", nx, ny, z1 + 0.028, 0.045, 14);
-    write(WHITE, "6", 0.05, nx, ny - 0.025, z1 + 0.033);
+    const [nx, ny] = [bow - 0.2, top(bow - 0.2) - 0.05];
+    disc("#c9424a", nx, ny, z1 + 0.062, 0.045, 16);
+    write(WHITE, "6", 0.05, nx, ny - 0.025, z1 + 0.067);
   }
-  /** tapered box of orange sheet, hung on the rack with one hook */
+  /** pipes, clamps and cable that stick out of the rack under the end of the belt, grey control box hanging on them · (x, z) = corner of the rack */
+  function loosePipes(x, z) {
+    const p = (u, y, v) => [x + u, y, z + v];
+    pipe(p(0.1, 0.47, 0), p(1.42, 0.41, -0.02));
+    if (far) return k.box(CAST, x + 0.1, x + 0.34, 0.08, 0.28, z + 0.07, z + 0.27);
+    pipe(p(0.12, 0.425, -0.03), p(1.24, 0.365, -0.03));
+    pipe(p(0.06, 0.52, -0.035), p(1.2, 0.455, -0.05), 0.013, "#2b2f32");
+    pipe(p(0.12, 0.505, 0.005), p(1.16, 0.45, 0), 0.01, "#4a4f52");
+    for (const [a, b] of [[0.31, 0.26], [0.27, 0.3]]) pipe(p(b, a - 0.03, 0.035), p(0.78, a + 0.05, 0.02));
+    for (const [u, y] of [[0.5, 0.435], [0.8, 0.385], [1.02, 0.41]]) k.box(JOINT, x + u - 0.022, x + u + 0.022, y - 0.06, y + 0.055, z - 0.06, z + 0.028);
+    const cable = [[0.5, 0.48, 0.03], [0.46, 0.34, 0.05], [0.36, 0.27, 0.07], [0.42, 0.36, 0.07], [0.6, 0.35, 0.06], [0.82, 0.33, 0.06], [1, 0.36, 0.05], [1.12, 0.45, 0.03]];
+    for (let i = 1; i < cable.length; i++) k.wire("#c9ccc4", p(...cable[i - 1]), p(...cable[i]), 0.006);
+    // box turned about two axes
+    const [c, s, ct, st] = [Math.cos(0.5), Math.sin(0.5), Math.cos(0.55), Math.sin(0.55)];
+    const at = (u, y, v) => { const [m, q] = [u * ct - y * st, u * st + y * ct]; return p(0.2 + m * c + v * s, 0.215 - q, 0.2 - m * s + v * c); };
+    const cube = (col, u, h0, h1, v) => { const [a, b] = [h0, h1].map((h) => [at(-u, h, -v), at(u, h, -v), at(u, h, v), at(-u, h, v)]); k.quad(col, a); k.quad(col, b); sides(col, a, b); };
+    cube("#7c8081", 0.13, -0.05, 0.09, 0.085);
+    cube("#6b6f70", 0.134, -0.085, -0.052, 0.089);
+    pipe(p(0.2, 0.3, 0.16), p(0.16, 0.44, 0.02), 0.014, BLACK);
+  }
+  /** green tote on the floor inside the right bay: here the parts of the line fall in · hx, hz = inside, half */
+  function partTote({ x, z, rim, floor, hx, hz }) {
+    const [a, b] = [hx + 0.02, hz + 0.02];
+    if (far) { k.box(TOTE, x - a, x + a, 0, rim, z - b, z + b); return k.quad("#123c30", [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([u, v]) => [x + u, rim + 0.012, z + v])); }
+    for (const e of [-1, 1]) {
+      k.box(TOTE, ...span(x + e * a, x + e * hx), 0.004, rim, z - b, z + b);
+      k.box(TOTE, x - hx, x + hx, 0.004, rim, ...span(z + e * b, z + e * hz));
+      // lip, foot and ribs outside
+      for (const [y0, y1, o, c] of [[rim - 0.03, rim + 0.002, 0.014, TOTE_LIP], [rim - 0.075, rim - 0.062, 0.01, TOTE_LIP], [0.012, 0.03, 0.006, "#184f3f"]]) {
+        k.box(c, ...span(x + e * a, x + e * (a + o)), y0, y1, z - b - o, z + b + o);
+        k.box(c, x - a, x + a, y0, y1, ...span(z + e * b, z + e * (b + o)));
+      }
+      for (const v of [-0.4, -0.2, 0.2, 0.4]) k.box("#184f3f", ...span(x + e * a, x + e * (a + 0.008)), 0.03, rim - 0.075, z + v * b * 2 - 0.008, z + v * b * 2 + 0.008);
+      k.box("#184f3f", x - 0.15, x + 0.15, 0.09, 0.15, ...span(z + e * b, z + e * (b + 0.01)));
+    }
+    k.box("#123c30", x - hx, x + hx, 0.004, floor, z - hz, z + hz);
+    k.quad("#20508f", [[0.02, 0.06], [hx - 0.02, 0.04], [hx - 0.03, hz - 0.04], [0.03, hz - 0.02]].map(([u, v]) => [x + u, floor + 0.004, z + v])); // blue sheet on its floor
+    for (const tr of letters("CHR-PRODUCTION", 0.055, 0.36)) k.tri("#dfe7df", tr.map(([u, v]) => [x + a + 0.004, 0.09 + v, z - u]));
+  }
+  /** tapered box of orange sheet, leaning at the front of the rack · o = how far its foot stands to the right */
   function orangeBox(x, z) {
     const ring = (y, w, d, o) => [[x - w + o, y, z], [x + w + o, y, z], [x + w + o, y, z + d], [x - w + o, y, z + d]];
-    const [a, b] = [ring(0.13, 0.085, 0.13, 0.05), ring(0.98, 0.105, 0.17, 0)];
+    const [a, b] = [ring(0.12, 0.085, 0.13, 0.07), ring(0.92, 0.105, 0.17, 0)];
     sides(ORANGE, a, b);
     k.quad(ORANGE, a);
     if (far) return k.quad(ORANGE, b);
-    k.quad("#5f3212", ring(0.94, 0.096, 0.16, 0.002).map(([u, y, v]) => [u, y, v + 0.004]));
-    k.box("#8a4a17", x - 0.04, x + 0.04, 0.93, 1.02, z - 0.012, z - 0.004);
-    tube(BLACK, [x, 1.02, z - 0.03], [x, 1.02, z + 0.005], 0.035);
+    k.quad("#5f3212", ring(0.88, 0.096, 0.16, 0.002).map(([u, y, v]) => [u, y, v + 0.004]));
+    k.box("#b35f1c", x - 0.04, x + 0.04, 0.88, 0.98, z - 0.012, z - 0.004);
+    for (const [y, w] of [[0.3, 0.05], [0.55, 0.09]]) card("#b85d17", x - w / 2 + 0.03, x + w / 2 + 0.03, y, y + 0.012, z + 0.172);
   }
+
 
   function greenTable(x0, x1, z0, z1) {
     const [y, t] = [0.78, 0.035];
@@ -556,21 +651,29 @@ export function zoneOut(k, far) {
     for (const e of [-0.15, 0.15]) k.box(CAST, xm + e - 0.004, xm + e + 0.004, high - 0.052, high + 0.03, f, f + 0.006);
   }
 
-  /** board on legs for the cards of the day + air tank, left of ZONE C in front of the neighbour's fence */
+  /** big white board on legs + air tank, left of ZONE C in front of the neighbour's fence */
   function boardAndTank(x0, x1, z, tx) {
-    k.box(BLUE, x0, x1, 0.55, 1.85, z - 0.02, z);
-    card(WHITE, x0 + 0.025, x1 - 0.025, 0.85, 1.79, z + 0.006);
-    for (const x of [x0 + 0.05, x1 - 0.05]) { k.box("#3b4046", x - 0.018, x + 0.018, 0.03, 0.55, z - 0.018, z + 0.016); k.box("#3b4046", x - 0.018, x + 0.018, 0, 0.03, z - 0.12, z + 0.25); }
-    const tz = z + 0.08;
-    tube("#3b5a6b", [tx, 0.1, tz], [tx, 1.02, tz], 0.24, 20);
-    tube("#3b5a6b", [tx, 1.02, tz], [tx, 1.09, tz], 0.19, 20);
-    for (const e of [-1, 1]) k.box("#2c4452", tx + e * 0.17 - 0.02, tx + e * 0.17 + 0.02, 0, 0.1, tz - 0.02, tz + 0.02);
+    k.box(BLUE, x0, x1, 0.5, 1.8, z - 0.02, z);
+    card(WHITE, x0 + 0.025, x1 - 0.025, 0.74, 1.74, z + 0.006);
+    for (const x of [x0 + 0.05, x1 - 0.05]) { k.box("#3b4046", x - 0.018, x + 0.018, 0.03, 0.5, z - 0.018, z + 0.016); k.box("#3b4046", x - 0.018, x + 0.018, 0, 0.03, z - 0.12, z + 0.25); }
+    const tz = FENCE + 0.31;
+    const PAINT = "#41606f";
+    const [r, m] = [0.27, far ? 8 : 24];
+    const ring = (q, y) => Array.from({ length: m }, (_, i) => [tx + q * Math.cos((i * 2 * Math.PI) / m), y, tz + q * Math.sin((i * 2 * Math.PI) / m)]);
+    const skin = [[0.2, 0.1], [r, 0.16], [r, 1.08], ...(far ? [[0.16, 1.2]] : [[0.262, 1.12], [0.235, 1.16], [0.17, 1.2], [0.08, 1.222]])].map(([q, y]) => ring(q, y));
+    for (let i = 1; i < skin.length; i++) sides(PAINT, skin[i - 1], skin[i]);
+    skin.at(-1).forEach((p, i, l) => k.tri(PAINT, [[tx, 1.225, tz], p, l[(i + 1) % m]]));
+    for (const e of far ? [] : [-1, 1]) k.box("#2c4452", tx + e * 0.16 - 0.02, tx + e * 0.16 + 0.02, 0, 0.13, tz - 0.02, tz + 0.02);
     if (far) return;
-    tube("#3b5a6b", [tx, 1.09, tz], [tx, 1.125, tz], 0.1, 16);
-    const [n, f, w] = [5, z + 0.01, x1 - x0 - 0.05];
-    for (let i = 0; i <= n; i++) { const x = x0 + 0.025 + (w * i) / n; card("#cf4a68", x - 0.003, x + 0.003, 0.85, 1.79, f); }
-    for (const y of [0.85, 1.16, 1.47, 1.74, 1.785]) card("#cf4a68", x0 + 0.025, x1 - 0.025, y, y + 0.006, f + 0.004);
-    for (let i = 0; i < n; i++) for (let r = 0; r < 6; r++) { const [x, y, q] = [x0 + 0.05 + (w * i) / n, 0.9 + r * 0.14, (r * 37 + i * 13) % 7]; card("#c9a063", x + q * 0.008, x + 0.05 + q * 0.012, y, y + 0.012, f); }
+    tube("#385462", [tx, 1.075, tz], [tx, 1.085, tz], r + 0.004, 24); // weld seam
+    tube("#8d9498", [tx + 0.24, 0.98, tz + 0.15], [tx + 0.24, 0.98, tz + 0.18], 0.035); // gauge
+    disc(WHITE, tx + 0.24, 0.98, tz + 0.184, 0.028, 12);
+    const [f, w] = [z + 0.01, x1 - x0 - 0.05];
+    const cols = [0, 0.3, 0.48, 0.66, 0.83, 1];
+    for (const q of cols) card("#d04a78", x0 + 0.025 + w * q - 0.003, x0 + 0.025 + w * q + 0.003, 0.74, 1.74, f);
+    for (const y of [0.74, 1.08, 1.4, 1.7, 1.735]) card("#d04a78", x0 + 0.025, x1 - 0.025, y, y + 0.006, f + 0.004);
+    // rests of tape where cards were
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 9; j++) { const [x, y, q] = [x0 + 0.05 + w * cols[i], 0.79 + j * 0.102, (j * 37 + i * 13) % 7]; card(q % 3 ? "#c9a063" : "#ddd3ae", x + q * 0.012, x + 0.04 + q * 0.018, y, y + (q % 2 ? 0.02 : 0.012), f); }
   }
 
   /** top rail of an opening · low = mesh stays above that height: a part on the belt fits under it */
@@ -593,24 +696,23 @@ export function zoneOut(k, far) {
   card(WHITE, 118.97, 119.23, 1.25, 1.39, n + 0.006);
   write("#a03a6a", "Work Load Zone C", 0.025, 119.1, 1.35, n + 0.011, 0.23);
   write(INK, "3.79", 0.032, 119.1, 1.295, n + 0.011);
-  chutePlate(119.78, 0.97, [["CHUTER K/B", 0.048, INK], ["ZONE (C)", 0.03, INK]], chute([118.98, 0.95], [120.6, 1.21], 119.42, DAY));
-  chute([119.02, 0.85], [120.6, 0.53], 120.15, ["17:15-18:00", "18:00-19:00", "19:00-20:00"].map((t) => [t, TIME]));
-  strap(119.35, 0.81, 1);
-  strap(120.2, 0.65, 1.14);
-  boardAndTank(116.98, 118.02, FENCE + 0.14, 118.42);
-  pipeRack(117.2, 119.22, -15.5, -14.72);
-  orangeBox(118.36, -14.68);
-  const tilt = (x) => (119.2 - x) * 0.45; // control box hanging at the corner of the rack
-  box(CAST, 119.1, 119.36, 0.26, 0.43, -14.66, -14.52, tilt);
-  if (!far) {
-    box("#737879", 119.095, 119.365, 0.43, 0.455, -14.665, -14.515, tilt);
-    pipe([119.22, 0.5, -14.72], [119.22, 0.44, -14.6], 0.016, BLACK);
-    k.wire("#c9ccc9", [119.3, 0.4, -14.6], [119.3, 0.2, -14.72], 0.006);
-    k.wire("#c9ccc9", [119.3, 0.2, -14.72], [119.2, 0.5, -15.3], 0.006);
-  }
+  // the straps of the chutes stand in front of them: 23 % and 75 % of the length
+  chutePlate(119.78, 1.0, [["CHUTER K/B", 0.048, INK], ["ZONE (C)", 0.03, INK]], chute([118.98, 0.95], [120.6, 1.3], 119.42, DAY));
+  chute([119.02, 0.8], [120.6, 0.47], 120.15, ["17:15-18:00", "18:00-19:00", "19:00-20:00"].map((t) => [t, TIME]));
+  for (const [x, y0, y1] of far ? [] : [[119.34, 0.86, 1.07], [120.24, 0.68, 1.27]]) k.box("#7f8f95", x, x + 0.055, y0, y1, CHUTE + 0.004, CHUTE + 0.016);
+  boardAndTank(116.6, 118.12, FENCE + 0.14, 118.46);
+  const [end, near] = [C.bin.x + 0.4, C.bin.z + 0.47]; // right front corner of the rack: the tote stands in its right bay
+  pipeRack(end - 2.5, end - 0.78, end, near - 0.94, near);
+  partTote(C.bin);
+  orangeBox(end - 1.1, near + 0.075);
+  loosePipes(end, near - 0.2);
   header(OPENINGS[0], 1.46);
-  beltAndSheet(C);
-  steelBin(C.bin);
+  beltAndChute(C);
+  // yellow corner marks on the floor [x, z, arm to x, arm to z]
+  for (const [x, z, u, v] of [[120.75, -14.02, -1, -1], [121.85, -14.3, 1, -1], [122.35, -14.85, 1, -1], [122, -13.85, -1, -1], [119.75, -13.9, 1, 1]]) {
+    k.box(YELLOW, ...span(x, x + u * 0.16), 0.03, 0.034, ...span(z, z + v * 0.05));
+    k.box(YELLOW, ...span(x, x + u * 0.05), 0.03, 0.034, ...span(z + v * 0.05, z + v * 0.16));
+  }
   buttons(122.28, 1.36);
   infoBoard(122.42, 123.3);
   k.box("#eef0ee", 122.4, 123.26, 1.6, 1.64, FENCE + 0.004, FENCE + 0.06); // lamp over the board

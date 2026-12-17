@@ -42,7 +42,7 @@ const cli = (argv) =>
   );
 const q = (p) => `"${p}"`; // shell: true -> quote paths with spaces
 const fresh = (src, out, ...more) => !force && fs.existsSync(out) && [src, ...more].every((f) => fs.statSync(out).mtimeMs >= fs.statSync(f).mtimeMs);
-const EDITS = ["edits", "store", "props", "zinc", "coating", "facade", "equip", "zonebc", "zonej", "zonem", "zonem-floor", "zonekm", "lod"].map((n) => fileURLToPath(new URL(`./model-line-${n}.mjs`, import.meta.url)));
+const EDITS = ["edits", "store", "props", "zinc", "coating", "facade", "equip", "zonebc", "zonej", "zonem", "zonem-floor", "zonekm", "press1", "press1-side", "lod"].map((n) => fileURLToPath(new URL(`./model-line-${n}.mjs`, import.meta.url)));
 const PART_WAYS = ["lineExit", "zoneOut"].map((n) => path.join(root, "src", "app", "(app)", "model-line", `${n}.json`));
 
 // Everything the engine would otherwise bake on the main thread is baked here (smooth first): world positions, one
