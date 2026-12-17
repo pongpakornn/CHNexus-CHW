@@ -42,8 +42,8 @@ const cli = (argv) =>
   );
 const q = (p) => `"${p}"`; // shell: true -> quote paths with spaces
 const fresh = (src, out, ...more) => !force && fs.existsSync(out) && [src, ...more].every((f) => fs.statSync(out).mtimeMs >= fs.statSync(f).mtimeMs);
-const EDITS = ["edits", "store", "equip", "lod"].map((n) => fileURLToPath(new URL(`./model-line-${n}.mjs`, import.meta.url)));
-const LINE_EXIT = path.join(root, "src", "app", "(app)", "model-line", "lineExit.json");
+const EDITS = ["edits", "store", "props", "zinc", "coating", "facade", "equip", "zonebc", "zonej", "zonem", "zonem-floor", "zonekm", "lod"].map((n) => fileURLToPath(new URL(`./model-line-${n}.mjs`, import.meta.url)));
+const PART_WAYS = ["lineExit", "zoneOut"].map((n) => path.join(root, "src", "app", "(app)", "model-line", `${n}.json`));
 
 // Everything the engine would otherwise bake on the main thread is baked here (smooth first): world positions, one
 // geometry per part with per-vertex colour (COLOR_0 from the material), LODs merged to ONE primitive.
@@ -497,7 +497,7 @@ const build = async (src, out, lod, w, err) => {
   stats.flipped = stats.tris = 0; // bake() is synchronous: no other worker touches stats in between
   bake(a, b, lod, DROP[path.basename(src)], err, path.basename(src, ".glb"));
   if (stats.flipped) flippedBy.push(`${path.basename(src)} ${stats.flipped}/${stats.tris}`);
-  await cli(["draco", q(b), q(out)]);
+  await cli(["draco", q(b), q(out), ...(lod || err ? [] : ["--quantize-position", "16"])]); // factory.glb: nodes up to 260 m long, 14 bits = 16 mm steps (signs sank into the wall)
 };
 
 // 1) shell: baked per top node (walls, floor ...), Draco
@@ -505,13 +505,13 @@ const shellSrc = path.join(phase3, "factory_f1_f10_no_roof.glb");
 const shellOut = path.join(shellDir, "factory.glb");
 // extras takes the fence sheets from this file: one of them old = all again
 const extrasSrc = path.join(phase5, "extras.glb");
-const shellOld = !fresh(shellSrc, shellOut, ...EDITS, LINE_EXIT) || (fs.existsSync(extrasSrc) && ["", "-far"].some((t) => !fresh(extrasSrc, path.join(shellDir, `extras${t}.glb`), ...EDITS, LINE_EXIT)));
+const shellOld = !fresh(shellSrc, shellOut, ...EDITS, ...PART_WAYS) || (fs.existsSync(extrasSrc) && ["", "-far"].some((t) => !fresh(extrasSrc, path.join(shellDir, `extras${t}.glb`), ...EDITS, ...PART_WAYS)));
 if (shellOld) await build(shellSrc, shellOut, false, "shell");
 // the rest of the site: near (2 cm) + far (10 cm = half a pixel in the overview)
 for (const f of ["site", "extras"].filter((x) => fs.existsSync(path.join(phase5, `${x}.glb`))))
   for (const [tag, err] of [["", 0.02], ["-far", 0.1]]) {
     const out = path.join(shellDir, `${f}${tag}.glb`);
-    if (shellOld || !fresh(path.join(phase5, `${f}.glb`), out, ...EDITS, LINE_EXIT)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
+    if (shellOld || !fresh(path.join(phase5, `${f}.glb`), out, ...EDITS, ...PART_WAYS)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
     console.log(`${f}${tag}: ${(fs.statSync(out).size / 1048576).toFixed(2)} MB, ${trisOf(out).toLocaleString()} tris`);
   }
 

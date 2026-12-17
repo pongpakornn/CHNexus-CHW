@@ -519,10 +519,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let tagsNear = false;
   // a live machine in focus: the crane above it must not cover the stroke (back as soon as the focus is gone)
   const cranesOn = () => showPart.cranes && !(liveOn && sel >= 0);
+  // a machine in focus: the camera comes in from the aisle side, the office building there must not stand in front of it
+  const buildingsOn = () => showPart.buildings && sel < 0;
   function applyShellVis() {
     // WALLS / BUILDINGS buttons are separate (นนท์ 2026-12-16)
     for (const n of ["walls", "doors"]) for (const m of shellNode[n] ?? []) m.visible = showPart.walls;
-    for (const m of shellNode.buildings ?? []) m.visible = showPart.buildings;
+    for (const m of shellNode.buildings ?? []) m.visible = buildingsOn();
     for (const m of shellNode.beams ?? []) m.visible = cranesOn(); // crane rails
     for (const m of shellNode.column_tags ?? []) m.visible = showPart.columns && tagsNear && level() !== "LOW";
     for (const m of shellNode.columns ?? []) m.visible = showPart.columns;
@@ -589,7 +591,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   function applyAreaLod() {
     for (const [name, a] of areas) {
-      const on = name.startsWith("Crane_") ? cranesOn() : name === "area_walls" ? showPart.walls : showPart.buildings || !BUILDING_AREAS.has(name);
+      const on = name.startsWith("Crane_") ? cranesOn() : name === "area_walls" ? showPart.walls : buildingsOn() || !BUILDING_AREAS.has(name);
       const near = a.near.length > 0 && level() !== "LOW" && a.box.distanceToPoint(camera.position) < AREA_NEAR + (a.near[0].visible ? 10 : 0); // +10 = no flip-flop on the edge
       if (name === CONVEYOR_AREA) conveyor.show(on, invalidate);
       for (const m of a.near) m.visible = on && near;
@@ -1948,7 +1950,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function setSel(i: number) {
     if (i === sel) return;
     sel = i;
-    if (liveOn) applyShellVis();
+    applyShellVis();
     selBox.visible = ring.visible = i >= 0;
     if (i >= 0) {
       placeBox(selBox, i, 0.3);

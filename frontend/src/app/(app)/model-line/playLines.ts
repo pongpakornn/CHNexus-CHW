@@ -5,13 +5,14 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Machine } from "./catalog";
 import { buildCoils, fedAt, partAt, stripAt, type CoilPlan } from "./coilLine";
 import EXIT from "./lineExit.json";
+import OUTS from "./zoneOut.json";
 import DATA from "./playData.json";
 import { pins, riders, slideBox, stripePlate, isSeyi } from "./pressRig";
 import { phaseAt, retime, rhythm, type Clock } from "./pressSim";
-import { BIN, buildLines, dieAt, dropAt, exitAt, handAt, pileAt, RIM, slideAt, slot, toolAt, type Line, type PlayData } from "./robotLine";
+import { BIN, buildLines, dieAt, dropAt, exitAt, handAt, outAt, pileAt, RIM, slideAt, slot, toolAt, type Line, type Pile, type PlayData } from "./robotLine";
 import { ARM_BONE, BONES, newJoints, pieces, pose, rigOf, skin, solve, toolGeometry, type Joints, type Part, type Pose, type Rig } from "./robotRig";
 
-const data = { ...DATA, exit: EXIT } as unknown as PlayData;
+const data = { ...DATA, exit: EXIT, outs: OUTS } as unknown as PlayData;
 const ease = (k: number) => k * k * (3 - 2 * k);
 
 /** what a near machine gives to the player (made in engine.ts show()) */
@@ -148,9 +149,15 @@ export function cutPress(parts: Part[]) {
   return out;
 }
 
-/** pk = per press: 0 stands open (the part only passes) .. 1 strokes · pace = seconds per stroke asked for · epoch = another number whenever the clock starts anew · ids = its machines, box = around them */
-type Run = { line: Line; k: number; on: boolean; seen: boolean; pk: Map<number, number>; pace: number; clock: Clock; epoch: number; ids: number[]; box: THREE.Box3 };
+/** pk = per press: 0 stands open (the part only passes) .. 1 strokes · pace = seconds per stroke asked for · epoch = another number whenever the clock starts anew · ids = its machines, box = around them
+ *  lag = seconds from the start of a cycle until the last robot lets go · gone = seconds at which part `last` and the ones before it were let go, written down when the pace changes */
+type Run = { line: Line; k: number; on: boolean; seen: boolean; pk: Map<number, number>; pace: number; clock: Clock; epoch: number; ids: number[]; box: THREE.Box3; lag: number; gone: number[]; last: number };
 const COIL_MARKS = 6;
+const lagOf = (l: Line, period: number, move: number) => (l.out ? period * retime({ period: 1, move: 1, off: l.out.at, soft: true }, 0, period, move).off : 0);
+/** most parts on a way out at once (0.6: rhythm() is never faster) */
+const mostOf = (l: Line) => (l.out ? Math.ceil(l.out.time / (l.period * 0.6)) + 1 : 0);
+/** second part n of the line was let go · long ago = -Infinity */
+const goneAt = (r: Run, n: number) => (n > r.last ? (n - r.clock.off) * r.clock.period + r.lag : (r.gone[r.last - n] ?? -Infinity));
 const FILLED = 0.6; // so full is the bin when the line starts; every die has its part
 
 export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], actor: (i: number) => Actor | undefined, wants: (i: number) => boolean, paceOf: (i: number) => number, model: (file: string) => Promise<THREE.BufferGeometry | undefined>, paint: THREE.Material) {
@@ -189,7 +196,17 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
   const at = new Float32Array(3);
   const way = new Float32Array(6);
   const pile = { n: 0, scale: 1 };
+  const at3 = new THREE.Vector3();
+  /** phase for pileAt: into the bin at the end of a way out the part falls later than the robot lets it go */
+  const pileT = (r: Run, p: Pile, t: number, now: number) => {
+    const e = r.line.out;
+    if (!e || r.line.piles[e.pile] !== p) return t;
+    let n = Math.floor(t - e.at), s = 0;
+    for (let k = mostOf(r.line); k >= 0 && (s = now / 1000 - goneAt(r, n) - e.time) < 0; k--) n--;
+    return n + e.at + Math.min(0.999, Math.max(0, s) / r.line.period);
+  };
 
+  const fallOf = (r: Run, p: Pile, t: number) => (r.line.out && r.line.piles[r.line.out.pile] === p ? 0 : dropAt(p, t, r.clock.move)); // outAt lets it fall
   let asked = false, epochs = 0;
   const all = () => [parts, lying, bins, stands, sheets, lines];
   const members = (l: Line) => [...l.robots.map((p) => p.i), ...l.presses.map((p) => p.i), ...(l.coil?.feeders ?? [])];
@@ -205,7 +222,10 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
       const was = old.get(line.key);
       const ids = members(line), round = new THREE.Box3();
       for (const i of ids) round.union(box[i]);
-      const r: Run = { k: 0, on: false, seen: false, pk: new Map(), pace: 0, clock: { period: 1, move: 1, off: 0, soft: !line.coil }, epoch: 0, ...was, line, ids, box: round.expandByScalar(2) };
+      const bin = line.out && line.piles[line.out.pile];
+      if (bin) round.expandByPoint(at3.set(bin.x, 0, bin.z));
+      const r: Run = { k: 0, on: false, seen: false, pk: new Map(), pace: 0, clock: { period: 1, move: 1, off: 0, soft: !line.coil }, epoch: 0, lag: 0, gone: [], last: -Infinity, ...was, line, ids, box: round.expandByScalar(2) };
+      r.lag = lagOf(line, r.clock.period, r.clock.move);
       for (const i of ids) of.set(i, r);
       return r;
     });
@@ -215,7 +235,7 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
     });
     const n = { parts: 0, lying: 0, bins: 0, stands: 0, sheets: 0, lines: 0 };
     for (const { line } of runs) {
-      n.parts += line.robots.length + line.presses.length + 1;
+      n.parts += line.robots.length + line.presses.length + 1 + mostOf(line);
       for (const p of line.piles) {
         n.lying += p.cap;
         n[p.kind === "raw" ? "stands" : "bins"]++;
@@ -314,10 +334,19 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
         // phase 0: every arm of the line goes to its part at once
         const [period, move] = rhythm(r.line.period, pace, !!r.line.coil);
         r.clock = { ...r.clock, period, move, off: Math.round(FILLED * (r.line.piles.find((p) => p.kind === "bin")?.cap ?? 9)) - t / period };
+        r.lag = lagOf(r.line, period, move);
+        r.last = -Infinity;
         r.epoch = ++epochs;
         r.pace = pace;
       } else if (on && pace !== r.pace) {
-        r.clock = retime(r.clock, t, ...rhythm(r.line.period, pace, !!r.line.coil));
+        const [period, move] = rhythm(r.line.period, pace, !!r.line.coil);
+        if (r.line.out) {
+          const n = Math.floor(phaseAt(r.clock, t) - r.line.out.at);
+          r.gone = Array.from({ length: mostOf(r.line) }, (_, k) => goneAt(r, n - k));
+          r.last = n;
+          r.lag = lagOf(r.line, period, move);
+        }
+        r.clock = retime(r.clock, t, period, move);
         r.pace = pace;
       }
       r.on = on;
@@ -400,14 +429,21 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
           if (d) put(parts, p.x, p.y, p.z, (p.r0 + (p.r1 - p.r0) * (d - 1)) * K, (p.d0 + (p.d1 - p.d0) * (d - 1)) * K);
         }
         if (K > 0 && line.exit && actor(line.presses[line.exit.press].i) && exitAt(line, t, way)) put(parts, way[0], way[1], way[2], way[3] * K * way[5], way[4] * K * way[5]);
+        if (K > 0 && line.out && actor(line.piles[line.out.pile].mach)) {
+          const e = line.out;
+          for (let n = Math.floor(t - e.at), k = mostOf(line); k > 0 && outAt(line, n, Math.max(0, now / 1000 - goneAt(r, n)), way); n--, k--) {
+            const f = Math.hypot(way[3], way[5]);
+            beam(parts, way[0], way[1], way[2], way[3], way[4], way[5], -way[5] / f, way[3] / f, e.r * K, e.d * K, e.r * K);
+          }
+        }
         if (line.coil && K > 0 && (actor(line.coil.feeders[0]) || actor(line.presses[0].i))) {
           runCoil(line.coil, line.presses[0].y, t, K, lines, sheets);
           if (partAt(line, t, way)) put(parts, way[0], way[1], way[2], line.presses[0].r1 * K, line.presses[0].d1 * K);
         }
         for (const p of line.piles) {
           if (K === 0 || !actor(p.mach)) continue;
-          pileAt(p, t, pile);
-          sum = (sum * 31 + pile.n * 1009 + Math.round(pile.scale * K * 1000) + Math.round(dropAt(p, t, r.clock.move) * 1000) * 31 + p.mach + 1) % 1e12;
+          pileAt(p, pileT(r, p, t, now), pile);
+          sum = (sum * 31 + pile.n * 1009 + Math.round(pile.scale * K * 1000) + Math.round(fallOf(r, p, t) * 1000) * 31 + p.mach + 1) % 1e12;
         }
       }
       if (sum !== seen) {
@@ -419,11 +455,11 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
           const t = phaseAt(r.clock, now / 1000);
           for (const p of r.line.piles) {
             if (!actor(p.mach)) continue;
-            pileAt(p, t, pile);
+            pileAt(p, pileT(r, p, t, now), pile);
             const s = pile.scale * K;
             if (p.kind === "raw") put(stands, p.x, p.y, p.z, p.size * K, K, p.rot);
             else if (!p.own) put(bins, p.x, 0, p.z, K, K, p.rot);
-            const fall = dropAt(p, t, r.clock.move);
+            const fall = fallOf(r, p, t);
             // raw: the taken ones are the first slots (the top) · bin: the first slots are filled first, the last one is still falling
             for (let n = 0; n < pile.n; n++) {
               slot(p, p.kind === "raw" ? p.cap - 1 - n : n, at);

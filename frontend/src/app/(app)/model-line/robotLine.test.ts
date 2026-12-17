@@ -6,15 +6,16 @@ import { describe, expect, it, vi } from "vitest";
 import { MACHINES } from "./catalog";
 import { buildCoils, fedAt, measureFeed, partAt } from "./coilLine";
 import EXIT from "./lineExit.json";
+import OUTS from "./zoneOut.json";
 import DATA from "./playData.json";
 import { boxesAt, CONVEYOR, FULL, REST_N } from "./conveyor";
 import { isSeyi, measure, riders, slideBox, stripePlate } from "./pressRig";
-import { buildLines, dieAt, exitAt, handAt, pileAt, slideAt, slot, STROKE, toolAt, type Line, type PlayData } from "./robotLine";
+import { buildLines, dieAt, exitAt, handAt, outAt, pileAt, slideAt, slot, STROKE, toolAt, type Line, type PlayData } from "./robotLine";
 import { BONES, idle, jointsOf, newJoints, pieces, pose, rigOf, skin, solve, type Part, type Pose } from "./robotRig";
 
 vi.setConfig({ testTimeout: 20000 }); // thousands of poses per line: slow on a busy computer
 
-const data = { ...DATA, exit: EXIT } as unknown as PlayData;
+const data = { ...DATA, exit: EXIT, outs: OUTS } as unknown as PlayData;
 const root = process.cwd();
 const dir = path.join(root, "public", "model-line");
 
@@ -62,7 +63,7 @@ const files = (cat: string) => [...new Set(MACHINES.filter((m) => m.cat === cat)
 
 // new or changed GLB: run once with WRITE_PLAY=1 to measure it again
 if (process.env.WRITE_PLAY) {
-  const out: Omit<PlayData, "exit"> = { press: {}, rig: {}, feed: {} };
+  const out: Omit<PlayData, "exit" | "outs"> = { press: {}, rig: {}, feed: {} };
   for (const f of files("PRESS")) {
     const d = measure(load(f));
     if (d) out.press[f] = d;
@@ -183,7 +184,7 @@ describe("robot lines", () => {
     }
     expect(min).toBeGreaterThan(0.6);
   });
-  it.each(lines.map((l) => [l.key + (l.exit ? " + slide" : ""), l] as const))("%s: parts, presses and arms agree", (_, l) => {
+  it.each(lines.map((l) => [l.key + (l.exit ? " + slide" : l.out ? " + way out" : ""), l] as const))("%s: parts, presses and arms agree", (_, l) => {
     const N = 2400;
     let was = parts(l, 33);
     const total = was.length;
@@ -232,6 +233,75 @@ describe("robot lines", () => {
       expect(r.hands.at(-1)!.to).toBeCloseTo(l.robots[0].hands.at(-1)!.to, 6);
     }
   });
+  const outs = lines.filter((l) => l.out);
+  it("the last robots of ZONE B, C and J lay (ZONE M: the press it feeds gives) the part on the way out, moved or gone: the bin beside it stays", () => {
+    expect(outs.map((l) => id(l.robots.at(-1)!.i)).sort()).toEqual(OUTS.map((e) => e.robot).sort());
+    for (const l of outs) {
+      const e = OUTS.find((q) => q.robot === id(l.robots.at(-1)!.i))!, bins = l.piles.filter((p) => p.kind === "bin");
+      expect(bins).toHaveLength(1);
+      expect(bins[0]).toMatchObject({ own: true, x: e.bin.x, z: e.bin.z, rot: e.bin.rot, y: e.bin.floor });
+      const a = parts(l, l.out!.at - 1e-6).find((p) => p.at === (e.press ? "die" + l.presses.at(-1)!.i : "hand" + l.robots.at(-1)!.i))!;
+      if (!e.press) expect(Math.hypot(a.x - e.way[0][0], a.y - e.way[0][1], a.z - e.way[0][2])).toBeLessThan(0.01); // the hand opens where the way starts
+      const off = buildLines(MACHINES.map((m) => (m.id === e.robot ? { ...m, x: m.x + 5 } : m)), data);
+      const gone = buildLines(MACHINES.filter((m) => m.id !== e.robot), data);
+      for (const q of [...off, ...gone]) expect(q.out && q.key === l.key).toBeFalsy();
+      const plain = buildLines(MACHINES, { ...data, outs: [] }).find((q) => q.key === l.key)!;
+      expect(plain.piles.filter((p) => p.kind === "bin" && !p.own)).toHaveLength(1);
+      expect(plain.period).toBe(l.period); // the way out does not slow the line down
+    }
+  });
+  it("a robot right on the start of its way out: the line still has a rhythm", () => {
+    for (const e of OUTS.filter((q) => !q.press))
+      for (const dx of [0, 0.001]) {
+        const l = buildLines(MACHINES.map((m) => (m.id === e.robot ? { ...m, x: e.way[0][0] + dx, z: e.way[0][2] } : m)), data).find((q) => q.robots.some((r) => id(r.i) === e.robot));
+        expect(l === undefined || Number.isFinite(l.period), e.zone).toBe(true);
+        for (const r of l?.robots ?? []) expect(r.path.every(Number.isFinite), e.zone).toBe(true);
+      }
+  });
+  it.each(outs.map((l) => [l.key, l] as const))("%s: the part flows out, never jumps and lands where it lies in the bin", (_, l) => {
+    const e = l.out!, p = l.piles[e.pile], rim = OUTS.find((q) => q.robot === id(l.robots.at(-1)!.i))!.bin.rim;
+    const o = new Float32Array(6), a = new Float32Array(3), dt = 1 / 240;
+    const at = (s: number) => { expect(outAt(l, 7, s, o)).toBe(true); return [...o]; };
+    let was = at(0), v0 = 0;
+    const d = l.presses[e.press];
+    for (let c = 0; c < 3; c++) expect(was[c]).toBeCloseTo(d ? [d.x, d.y, d.z][c] : e.way[c], 4);
+    expect(e.r).toBeCloseTo(d ? d.r1 : l.presses.at(-1)!.r1, 9);
+    for (let s = dt; s < e.time; s += dt) {
+      const q = at(s), v = Math.hypot(q[0] - was[0], q[1] - was[1], q[2] - was[2]) / dt;
+      expect(v, `${s}`).toBeLessThan(5);
+      expect(Math.hypot(q[3], q[4], q[5])).toBeCloseTo(1, 5);
+      expect(Math.abs(q[4] - was[4]), `tilt ${s}`).toBeLessThan(0.06);
+      if (e.hop && s > 0.2) {
+        // out of the die and on without a stop, the speed does not step
+        expect(v, `speed ${s}`).toBeGreaterThan(0.45);
+        if (s < e.hop + e.run) expect(Math.abs(v - v0), `speed ${s}`).toBeLessThan(0.05);
+      }
+      if (s < e.belt / 0.4) expect(v).toBeCloseTo(0.4, 2);
+      else if (s > e.hop + dt && s < e.hop + e.run) expect(v).toBeGreaterThan(v0 - 0.02); // faster and faster
+      v0 = v;
+      was = q;
+    }
+    slot(p, 7, a);
+    expect(Math.hypot(was[0] - p.x - a[0], was[1] - p.y - a[1], was[2] - p.z - a[2])).toBeLessThan(0.03);
+    expect(Math.abs(was[4])).toBeLessThan(0.02);
+    expect(outAt(l, 7, e.time, o)).toBe(false);
+    for (let n = 0; n < p.cap; n++) {
+      slot(p, n, a);
+      expect(p.y + a[1] + p.d).toBeLessThan(rim - 0.05);
+    }
+    // several on the way at once (0.6 = fastest rhythm): never closer than a part
+    const gap = l.period * 0.6;
+    let many = 0;
+    for (let s = 0; s < gap; s += 0.05) {
+      let k = 0, q: number[] | null = null;
+      for (; outAt(l, 7 - k, s + k * gap, o); k++) {
+        if (q) expect(Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2])).toBeGreaterThan(2 * e.r + 0.1);
+        q = [...o];
+      }
+      many = Math.max(many, k);
+    }
+    console.log(l.key, "run", (e.hop + e.run).toFixed(2), "time", e.time.toFixed(2), "cap", p.cap, "on the way", Math.ceil(e.time / l.period), "most", many);
+  });
   it("piles: the part leaves the stack where the hand takes it, a full bin starts over", () => {
     const l = lines.find((q) => q.key === "RB-340-44")!;
     const o = { n: 0, scale: 1 }, a = new Float32Array(3);
@@ -275,20 +345,32 @@ describe("steel bins", () => {
       for (let n = 0; n < p.cap; n++) {
         slot(p, n, a);
         const c = Math.cos(p.rot), s = Math.sin(p.rot);
-        expect(Math.abs(c * a[0] - s * a[2]) + p.r, key).toBeLessThan(0.59);
-        expect(Math.abs(s * a[0] + c * a[2]) + p.r, key).toBeLessThan(0.49);
+        expect(Math.abs(c * a[0] - s * a[2]) + p.r, key).toBeLessThan((p.hx ?? 0.6) - 0.01);
+        expect(Math.abs(s * a[0] + c * a[2]) + p.r, key).toBeLessThan((p.hz ?? 0.5) - 0.01);
         expect(p.y + a[1] + p.d, key).toBeLessThan(0.95);
       }
   });
-  it("the bin of PM-110-09 stands on the right of its front", () => {
-    const m = MACHINES.find((q) => q.id === EXIT.press)!, p = lines.find((q) => q.exit)!.piles.at(-1)!;
+  const plain = { ...data, outs: [] };
+  it("PM-110-09 fills the bin at the end of its rollers, robot or press gone or moved: not", () => {
+    const e = OUTS.find((q) => q.zone === "M")!, l = lines.find((q) => q.exit)!;
+    expect(l.piles.filter((p) => p.kind === "bin")).toHaveLength(1);
+    expect(l.piles.at(-1)).toMatchObject({ own: true, x: e.bin.x, z: e.bin.z, mach: l.presses.at(-1)!.i });
+    const o = new Float32Array(6), p = l.presses.at(-1)!;
+    expect(exitAt(l, p.tout + 0.03, o)).toBe(false); // no hop into a green bin any more
+    for (const gone of [e.robot, e.press!]) {
+      for (const M of [MACHINES.filter((m) => m.id !== gone), MACHINES.map((m) => (m.id === gone ? { ...m, x: m.x + 5 } : m))])
+        expect(buildLines(M, data).some((q) => q.piles.some((b) => b.x === e.bin.x && b.z === e.bin.z) || (q.out && q.key === l.key))).toBe(false);
+    }
+  });
+  it("without the rollers its bin stands on the right of its front", () => {
+    const m = MACHINES.find((q) => q.id === EXIT.press)!, p = buildLines(MACHINES, plain).find((q) => q.exit)!.piles.at(-1)!;
     expect(Math.abs(p.x - m.x)).toBeLessThan(0.3); // not behind (+X), the front looks to -X
     expect(p.z - m.z).toBeGreaterThan(1.7);
   });
   it("a bin of the plant near the place is used", () => {
-    const l = lines.find((q) => q.exit)!, p = l.piles.at(-1)!;
+    const l = buildLines(MACHINES, plain).find((q) => q.exit)!, p = l.piles.at(-1)!;
     const own = { ...MACHINES[0], id: "EQ1", file: "EQ_SteelBin.glb", cat: "EQUIPMENT", x: p.x + 0.4, y: 0, z: p.z + 0.3, rotY: 0.3, sx: 1, sy: 1, sz: 1, b: [-0.6, 0, -0.5, 0.6, 0.95, 0.5] } as (typeof MACHINES)[number];
-    const q = buildLines([...MACHINES, own], data).find((x) => x.exit)!.piles.at(-1)!;
+    const q = buildLines([...MACHINES, own], plain).find((x) => x.exit)!.piles.at(-1)!;
     expect(q).toMatchObject({ own: true, x: own.x, z: own.z, rot: 0.3 });
   });
 });

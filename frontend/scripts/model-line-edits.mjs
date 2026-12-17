@@ -3,8 +3,18 @@
 //   Boxes = [x0, x1, z0, z1] in plant metres (+X west, +Z north). A part goes when it lies completely inside the box.
 //   Boxes / pallets taken out here can be put back one by one: MASTER DATA > MODEL LINE > LAYOUT > toolbox (PALLET, BOX).
 import fs from "node:fs";
-import { C, letters, lin, rollerRack, rollerSlide, windowFence } from "./model-line-equip.mjs";
+import { C, letters, lin, rollerSlide, windowFence } from "./model-line-equip.mjs";
+import { coatingStore } from "./model-line-coating.mjs";
+import { facade, SILL } from "./model-line-facade.mjs";
+import { props } from "./model-line-props.mjs";
 import { storeComponent, STORE_COMPONENT } from "./model-line-store.mjs";
+import { zincStore } from "./model-line-zinc.mjs";
+import { OPENINGS, zoneOut } from "./model-line-zonebc.mjs";
+// these four import kit() from here: read their constants inside functions only, never at load
+import { OPENINGS_J, zoneJ } from "./model-line-zonej.mjs";
+import { zoneKM } from "./model-line-zonekm.mjs";
+import { zoneM } from "./model-line-zonem.mjs";
+import { DROP_M, zoneMFloor } from "./model-line-zonem-floor.mjs";
 
 const EXIT = JSON.parse(fs.readFileSync(new URL("../src/app/(app)/model-line/lineExit.json", import.meta.url), "utf8"));
 const TOTES = /^M_(F5N_(Tote|CardGrey|Tag|TextWorn|News|BoxParts)|STM_Box(Parts|Green|Black))/;
@@ -19,7 +29,7 @@ export const DROP = [
   { area: "area_F5_north_store", mat: TOTES, box: [106.7, 121, -12.8, 0.1] }, // STORE-WIP: racks stay, boxes go
   { area: "area_F5_north_store", mat: /^M_F5N_TarpTan$/, box: [106, 121, -13, 0.2] }, // second skin on the blue sheet: the two flickered through each other
   { area: "area_F8_coil_store", mat: /^M_EDL_PipeGreen$/, box: [205, 211.6, -35.6, -23] }, // round pipes -> square steel (below)
-  { area: "area_F4_gate_tents", mat: /^(?!M_STM_(Pipe|Joint)$|M_F4G_T(arp|apeBrown)$)/, box: [79.5, 82, -51.85, -49.9] }, // STORE-OUTS: shelf, black boxes and signs under the white cloth -> roller racks (storeOuts)
+  { area: "area_F4_gate_tents", mat: /./, box: [78.9, 82.5, -59.9, -48.2] }, // STORE-OUTS: both white cloths with all below them -> area_F4_store_outs (storeOuts)
   ...[[3.4, 3.95], [-64, -63.4]].map(([z0, z1]) => ({ area: "site_Site", mat: /^web_road_line$/, box: [-60, 270, z0, z1] })), // thin centre dashes: replaced by the wide ones in roads()
 ];
 /** labels, papers and cards stuck on a part that went */
@@ -32,7 +42,7 @@ export const COPY = [
 
 const COLOR = { white: [0.7, 0.7, 0.67], steel: [0.012, 0.235, 0.12], sign: [0.95, 0.95, 0.95], orange: [0.92, 0.24, 0.012], asphalt: [0.035, 0.036, 0.04], line: [0.95, 0.95, 0.95], yellow: [0.95, 0.6, 0.02], verge: [0.2, 0.36, 0.12], alu: [0.5, 0.5, 0.52], green: [0.02, 0.35, 0.13], kerb: [0.6, 0.6, 0.58] };
 const FACES = [[1, 2, 6, 5], [0, 4, 7, 3], [3, 7, 6, 2], [0, 1, 5, 4], [4, 5, 6, 7], [0, 3, 2, 1]];
-function kit() {
+export function kit() {
   const parts = new Map();
   const quad = (c, list) => {
     const p = parts.get(c) ?? { pos: [], I: [] };
@@ -80,10 +90,10 @@ function kit() {
     strip(c, [x0, z0 + w / 2], [x0, z1 - w / 2], w, y);
     strip(c, [x1, z0 + w / 2], [x1, z1 - w / 2], w, y);
   };
-  /** exact = keep every box (thin rails and wires would be simplified away) · eq_ = a colour of the toolbox, #rrggbb = itself */
+  /** exact = keep every box (thin rails and wires would be simplified away) · eq_ = a colour of the toolbox, #rrggbb = itself, #rrggbbaa = see-through (the page draws all of it at 35 %) */
   const out = (g, exact = false) => [...parts].map(([c, p]) => {
     const pos = Float32Array.from(p.pos);
-    return { g, pos, nor: null, exact, I: Uint32Array.from(p.I), mat: { name: `NEW_${c}`, pbrMetallicRoughness: { baseColorFactor: [...(c[0] === "#" ? lin(c) : c.startsWith("eq_") ? lin(C[c.slice(3)]) : COLOR[c]), 1] } } };
+    return { g, pos, nor: null, exact, I: Uint32Array.from(p.I), mat: { name: `NEW_${c}`, pbrMetallicRoughness: { baseColorFactor: [...(c[0] === "#" ? lin(c) : c.startsWith("eq_") ? lin(C[c.slice(3)]) : COLOR[c]), c[0] === "#" && c.length === 9 ? 0.35 : 1] } } };
   });
   return { quad, tri, wire, put, box, strip, dash, frame, out };
 }
@@ -126,13 +136,13 @@ function storeWip() {
   k.box("green", 106.92, 106.93, 1.68, 1.86, -10.25, -10.15);
   return k.out("area_F5_north_store");
 }
-/** STORE-OUTS (F4, next to the office stairs): five roller lanes between the posts of the white cloth, signs to the walkway (+Z)
- *  The third post of the cloth (x 81.13, z -50.08) would stand in a lane of a full-depth rack: the racks end just in front of it. */
-function storeOuts() {
+/** STORE-OUTS (F4, beside the TPS building) from นนท์'s photos: store after ZINC + canopy of the parts waiting for COATING */
+function storeOuts(far) {
   const k = kit();
-  const [x0, x1, z0, z1] = [79.12, 82.04, -50.02, -48.35];
-  k.put(rollerRack(1, 5, x1 - x0, z1 - z0), (x0 + x1) / 2, (z0 + z1) / 2);
-  return k.out("area_F4_gate_tents", true);
+  const P = props(k, far);
+  zincStore(k, far, P);
+  coatingStore(k, far, P);
+  return k.out("area_F4_store_outs", true);
 }
 /** F6: mesh fence between the robot cell and the press outside, window with a yellow frame and the slide through it */
 function robotExit() {
@@ -160,37 +170,106 @@ function fences(far) {
     return k.out(area, true);
   });
 }
-/** walkway in front of STORE COMPONENT: its two cream edges (x 166.8..178.86) are orange, as in the photo */
+/** cream floor lines that are orange in the photos: [x0, x1, z0, z1, m² of line in there = self-check] */
+const ORANGE = [
+  [166.75, 178.86, -12.62, -12.51, 1.22], // walkway in front of STORE COMPONENT, both sides
+  [166.75, 178.86, -13.32, -13.21, 1.09],
+  // STORE-OUTS: whole lines from corner to corner, never a part of one
+  [41.99, 82.3, -59.62, -46.59, 5.43], // along the store, round the corner and along the walkway
+  [41.99, 82.3, -46.01, -45.89, 4.02], // other side of the walkway
+  [85.04, 85.16, -59.52, -46.59, 1.29], // main aisle, both sides
+  [85.74, 85.86, -57.4, -39.99, 1.75],
+];
+/** convex polygon cut at c = at (c: 0 = x, 2 = z) -> [part above, part below] */
+const split = (poly, c, at) => [1, -1].map((s) => poly.flatMap((p, i) => {
+  const q = poly[(i + 1) % poly.length];
+  const [a, b] = [s * (p[c] - at), s * (q[c] - at)];
+  const on = a >= 0 ? [p] : [];
+  return a * b < 0 ? [...on, p.map((v, n) => v + ((q[n] - v) * a) / (a - b))] : on;
+}));
 function orangeEdges(raw) {
-  const [x0, x1] = [166.75, 178.9];
   const r = raw.find((p) => p.g === "floor_lanes" && p.mat.name === "web_M_LinePaint_Yellow");
   const keep = [];
   const add = { orange: [], cream: [] };
+  const found = ORANGE.map(() => 0);
+  const fan = (list, poly) => {
+    for (let i = 2; i < poly.length; i++) list.push(poly[0], poly[i - 1], poly[i]);
+  };
   for (let k = 0; k < r.I.length; k += 3) {
-    const t = [...r.I.slice(k, k + 3)].map((v) => [r.pos[v * 3], r.pos[v * 3 + 1], r.pos[v * 3 + 2]]);
-    const edge = [[-12.62, -12.51], [-13.32, -13.21]].some(([a, b]) => t.every((v) => v[2] > a && v[2] < b)) && Math.min(...t.map((v) => v[0])) > x0 && Math.min(...t.map((v) => v[0])) < x1 - 0.1 && Math.max(...t.map((v) => v[0])) - Math.min(...t.map((v) => v[0])) > 1;
-    if (!edge) {
+    let t = [...r.I.slice(k, k + 3)].map((v) => [r.pos[v * 3], r.pos[v * 3 + 1], r.pos[v * 3 + 2]]);
+    const i = ORANGE.findIndex(([x0, x1, z0, z1]) => [[0, x0, x1], [2, z0, z1]].every(([c, a, b]) => Math.max(...t.map((v) => v[c])) > a && Math.min(...t.map((v) => v[c])) < b));
+    if (i < 0) {
       keep.push(...r.I.slice(k, k + 3));
       continue;
     }
-    const cut = 178.86;
-    const long = t.some((v) => v[0] > x1);
-    add.orange.push(...t.map((v) => [Math.min(v[0], cut), v[1], v[2]]));
-    if (long) add.cream.push(...t.map((v) => [Math.max(v[0], cut), v[1], v[2]]));
+    const [x0, x1, z0, z1] = ORANGE[i];
+    for (const [c, at, inner] of [[0, x0, 0], [0, x1, 1], [2, z0, 0], [2, z1, 1]]) {
+      const halves = split(t, c, at);
+      fan(add.cream, halves[1 - inner]);
+      t = halves[inner];
+    }
+    for (let n = 2; n < t.length; n++) found[i] += Math.abs((t[n - 1][0] - t[0][0]) * (t[n][2] - t[0][2]) - (t[n - 1][2] - t[0][2]) * (t[n][0] - t[0][0])) / 2;
+    fan(add.orange, t);
   }
-  if (add.orange.length !== 18) throw new Error("walkway edges of STORE COMPONENT not found");
+  ORANGE.forEach((o, i) => {
+    if (Math.abs(found[i] - o[4]) > 0.05) throw new Error(`orange floor line ${i}: ${found[i].toFixed(2)} m2, not ${o[4]} (the plant file changed: update model-line-edits.mjs)`);
+  });
+  add.orange = add.orange.map(([x, y, z]) => [x > 81.7 && x < 82.3 && z < -46.59 ? x + 0.3 : x, y, z]); // STORE-OUTS reaches a bit further out than the friend's line
   r.I = Uint32Array.from(keep);
   for (const [c, v] of Object.entries(add))
     raw.push({ g: "floor_lanes", pos: Float32Array.from(v.flat()), nor: Float32Array.from(v.flatMap(() => [0, 1, 0])), I: Uint32Array.from(v, (_, i) => i), mat: c === "cream" ? r.mat : { name: "NEW_orange", pbrMetallicRoughness: { baseColorFactor: [...COLOR.orange, 1] } } });
 }
-/** factory.glb: the fence round the press outside the robot cell of F6 goes (x 149..155, north of the window), the sheets of all others become mesh */
+/** front of the TPS building: lower windows, the rest is drawn by model-line-facade.mjs · white X on the floor before its door */
+function buildingFront(raw) {
+  let n = 0;
+  for (const r of raw.filter((p) => p.g === "doors" || p.g === "walls")) {
+    const keep = [];
+    for (const p of looseParts(r)) {
+      const here = p.lo[0] > 78.74 && p.hi[0] < 78.97 && p.lo[2] > -60 && p.hi[2] < -48.2;
+      if (here && p.hi[2] - p.lo[2] < 0.1 && Math.abs(p.lo[1] - 1.3) < 0.01) n++; // the friend's two window posts
+      else keep.push(...p.idx);
+      if (here && p.hi[2] - p.lo[2] > 1)
+        for (const v of new Set(p.idx))
+          if (Math.abs(r.pos[v * 3 + 1] - 1.275) < 0.03) {
+            r.pos[v * 3 + 1] -= 1.3 - SILL;
+            n++;
+          }
+    }
+    r.I = Uint32Array.from(keep);
+  }
+  if (n !== 102) throw new Error("windows of the TPS building not found (the plant file changed: update model-line-edits.mjs)");
+  const [k, floor] = [kit(), kit()];
+  facade(k);
+  for (const [a, b] of [[[79.15, -54.45], [82.4, -52.3]], [[79.15, -52.3], [82.4, -54.45]]]) floor.strip("sign", a, b, 0.1, 0.036);
+  for (const p of [...k.out("buildings"), ...floor.out("floor_lanes")]) {
+    // the shell is drawn from one side with smooth normals: every face brings its own
+    const s = p.g === "floor_lanes" ? -1 : 1; // strip() winds downwards
+    const nor = new Float32Array(p.pos.length);
+    for (let t = 0; t < p.I.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((i) => p.pos.slice(p.I[t + i] * 3, p.I[t + i] * 3 + 3));
+      const [u, v] = [b, c].map((q) => [0, 1, 2].map((i) => q[i] - a[i]));
+      const m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const l = s * Math.hypot(...m) || 1;
+      for (let i = 0; i < 3; i++) nor.set(m.map((q) => q / l), p.I[t + i] * 3);
+      if (s < 0) [p.I[t + 1], p.I[t + 2]] = [p.I[t + 2], p.I[t + 1]];
+    }
+    raw.push({ ...p, nor });
+  }
+}
+/** factory.glb: the fence round the press outside the robot cell of F6 goes (x 149..155, north of the window) and the gate leaves where the parts of ZONE B / C / J come out, the sheets of all others become mesh */
 export function editShell(raw) {
   panes.length = 0;
   const Z = EXIT.window.z;
+  const gates = [...OPENINGS, ...OPENINGS_J];
   let gone = 0;
+  let leaf = 0;
   for (const r of raw.filter((p) => p.g === "fences")) {
     const keep = [];
     for (const p of looseParts(r)) {
+      if (gates.some(([x0, x1, z]) => p.lo[0] > x0 && p.hi[0] < x1 && Math.abs((p.lo[2] + p.hi[2]) / 2 - z) < 0.1)) {
+        leaf++;
+        continue;
+      }
       if (p.lo[0] > 148.9 && p.hi[0] < 155.1 && p.hi[2] > Z && p.hi[2] < -16.2) {
         if (p.hi[1] - p.lo[1] > 1.9 || p.lo[2] > Z - 0.1) {
           gone++;
@@ -210,8 +289,10 @@ export function editShell(raw) {
     r.I = Uint32Array.from(keep);
   }
   orangeEdges(raw);
+  buildingFront(raw);
+  if (leaf !== gates.length * 7) throw new Error(`gate leaves of ZONE B / C / J: ${leaf} parts, not ${gates.length * 7} (the plant file changed: update model-line-edits.mjs)`);
   if (!gone || !panes.length) throw new Error("fences not found (the plant file changed: update model-line-edits.mjs)");
-  console.log(`fences: ${gone} parts of the F6 press cell out, ${panes.length} sheets -> mesh`);
+  console.log(`fences: ${gone} parts of the F6 press cell + ${leaf} of the gates out, ${panes.length} sheets -> mesh`);
 }
 /** "CHR" on both long sides of the black boxes that stay in the plant, in place of the stickers there */
 function nameBoxes(area, pieces, keep, far) {
@@ -249,7 +330,7 @@ function roads() {
 export const ADD = { extras: (far) => {
   const k = kit();
   k.frame("white", 219.3, 232.1, -11.5, -2.3, 0.1, 0.028);
-  return [...k.out("area_F9_storage"), ...coilRacks(), ...storeWip(), ...storeOuts(), ...robotExit(), ...fences(far), ...storeComponent(kit(), far)];
+  return [...k.out("area_F9_storage"), ...coilRacks(), ...storeWip(), ...storeOuts(far), ...robotExit(), ...fences(far), ...storeComponent(kit(), far), ...zoneOut(kit(), far), ...zoneJ(far), ...zoneM(far), ...zoneMFloor(far), ...zoneKM(far)];
 }, site: roads };
 /** darker road so it stands out from the pale ground */
 export const RECOLOR = { web_asphalt: COLOR.asphalt };
@@ -288,17 +369,18 @@ const inside = (p, [x0, x1, z0, z1]) => p.lo[0] >= x0 && p.hi[0] <= x1 && p.lo[2
 export function applyEdits(file, raw, far = false) {
   const log = [];
   for (const r of raw) if (RECOLOR[r.mat.name]) r.mat = { ...r.mat, pbrMetallicRoughness: { baseColorFactor: [...RECOLOR[r.mat.name], 1] } };
-  for (const area of new Set([...DROP, ...COPY].map((e) => e.area))) {
+  const drops = [...DROP, ...DROP_M];
+  for (const area of new Set([...drops, ...COPY].map((e) => e.area))) {
     const pieces = raw.filter((r) => r.g === area);
     if (!pieces.length) continue;
     const loose = pieces.map((r) => looseParts(r));
     const gone = []; // bounds of what went
     const cut = new Set();
-    for (const e of DROP.filter((d) => d.area === area)) {
+    for (const e of drops.filter((d) => d.area === area)) {
       let n = 0;
       pieces.forEach((r, i) => e.mat.test(r.mat.name ?? "") && loose[i].forEach((p) => inside(p, e.box) && !cut.has(p) && (cut.add(p), gone.push(p), n++)));
       log.push(`${area} ${e.mat}: ${n} parts`);
-      if (!n) throw new Error(`edit finds nothing: ${area} ${e.mat} ${e.box} (the plant file changed: update model-line-edits.mjs)`);
+      if (!n || (e.n && n !== e.n)) throw new Error(`edit finds ${n} parts: ${area} ${e.mat} ${e.box} (the plant file changed: update model-line-edits.mjs)`);
     }
     // riders: look up the removed parts by 1 m floor cell
     const G = 0.04;
