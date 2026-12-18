@@ -102,3 +102,10 @@ Nexus.* 1294 of 2283 total real-table sites (all schemas). Core 252, CIMS.Stock 
 6. New systems (OEE copy of CHR-OEE, MCS) get `OEE.*` / `MCS.*` PascalCase from the start; map snake_case -> PascalCase in the copy (`status_data` -> `OEE.StatusData`, columns `INDEX_NO` -> `IndexNo`).
 7. Drop the 40 `Bak_*` only with approval once each fix is confirmed; verify Main job list on .56 (SQL Agent) before any rename.
 8. Update docs/db-dictionary (desc/*.json, meta.sql, build.py) and scripts.json on every slice, and republish the DB artifact.
+
+## Decisions by นนท์ (2026-12-18)
+- OEE: schema `OEE.*` (e.g. OEE.StatusData), PascalCase columns. CHR-OEE kept, not dropped. -> PLAN-oee-into-nexus.md
+- CIMS tables (Nexus.* used by CIMS WPF): ON HOLD, do not move or rename until นนท์ says which systems.
+- EDP UPPER_SNAKE columns: ON HOLD, keep as is so EDP keeps working.
+- Other renames (20 SAFE Nexus tables, 4 singular names): ON HOLD with CIMS, wait for นนท์.
+- 40 Bak_ tables: dropped (script 185, Main + Local). 4 Local-only Master.Bak_*_20261217 kept.
