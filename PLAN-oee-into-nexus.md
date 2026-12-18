@@ -24,7 +24,7 @@ Zero OEE downtime beyond one normal API restart. Screens and numbers must not ch
 - Poller reads dest columns from INFORMATION_SCHEMA by table name and uses the SAME names to SELECT from MySQL (`OeeSyncService.cs:242`, `:235`, `:230`); keys hard-coded `INDEX_NO` / `Index` (`:81`, `:85`, `:137`, `:159`, `:166`).
 - Readers hit 13 tables in ~25 SQL sites: `OeeAnalyticsService.cs:190-485`, `.PpActual.cs:59,62`, `.StatusExport.cs:37-49`, `.Wo.cs:40` (+ `dbo.SyncState` at `:485`). `image_map` has no reader.
 - OEE.Notices: `database/oee/02_OEE_Notices.sql:24-37` + Kind 'CT' (`03_OEE_Notices_CT.sql:25`). Script guard `DB_NAME() <> 'CHR-OEE'`.
-- Next free script no. = 185 (`database/nexus/184_Widen_Main_Aisle.sql` is last).
+- Next free script no. = 186 (185 = drop Bak_ tables) (`database/nexus/184_Widen_Main_Aisle.sql` is last).
 
 ## Naming map
 Table names (source MySQL/dbo -> OEE.*):
@@ -75,18 +75,18 @@ Resulting columns per table (types/nullability copied 1:1 from 01_CHR-OEE_schema
 - UncRecords: IndexNo, MachineIP, MachineID, MachineName, StartTime, PartNo, PartName, JobOrder, LotOrder, NcCode, NcDetail, NcQty, UncCode, UncDetail, SyncedAt
 - PartCodes / OpCodes / JobCodes / ProcessCodes: ID (PK), Code, Description, SyncedAt · NgCodes: same + IndexReport
 - SyncStates: TableName (PK, new OEE name), LastIndexNo BIGINT, LastSyncAt · Notices: unchanged columns/CHECK/index from 02+03.
-- ColumnMaps (new): SourceTable, SourceColumn (PK pair), TableName, ColumnName, IsKey BIT, IsBit BIT, CreatedDate. Seeded by script 185 = the single truth for the poller.
+- ColumnMaps (new): SourceTable, SourceColumn (PK pair), TableName, ColumnName, IsKey BIT, IsBit BIT, CreatedDate. Seeded by script 186 = the single truth for the poller.
 Keys/indexes: PK names `PK_Oee<Table>`, defaults `DF_Oee<Table>_SyncedAt`. Before writing 185, run a SELECT on CHR-OEE `sys.indexes` (non-PK) and recreate any found with `IX_Oee<Table>_<Cols>` (unsure if backfill added any - not checked).
 
 ## Slices (each shippable alone; order = top to bottom)
 | # | what | files | who |
 |---|---|---|---|
-| 1 | Script 185: schema OEE + 29 tables + ColumnMaps seed, Main + Local, dry-run counts | `database/nexus/185_OEE_Into_Nexus_Schema.sql` + rollback | backend |
-| 2 | Script 186: history copy CHR-OEE -> OEE.* (Main only, same server) | `database/nexus/186_OEE_Copy_From_CHR_OEE.sql` + rollback (DELETE copied rows) | backend |
+| 1 | Script 186: schema OEE + 29 tables + ColumnMaps seed, Main + Local, dry-run counts | `database/nexus/186_OEE_Into_Nexus_Schema.sql` + rollback | backend |
+| 2 | Script 187: history copy CHR-OEE -> OEE.* (Main only, same server) | `database/nexus/187_OEE_Copy_From_CHR_OEE.sql` + rollback (DELETE copied rows) | backend |
 | 3 | Local history copy (decision below) | `database/oee/recovery-scripts/` reuse (py SqlBulkCopy pattern) or none | backend |
 | 4 | Code cutover: poller map layer + readers rename + conn switch + tests | `Services/Oee/OeeSyncService.cs`, `OeeAnalyticsService*.cs`, `OeeAlertService.cs`, `Controllers/Oee/OeeController.cs`, `Program.cs:95` comment, `CHR.Nexus.Api.Tests` | backend, tester |
 | 5 | Parity + release + soak 14 days | - | tester, devops |
-| 6 | Docs: DB dictionary desc json for 29 tables, scripts.json 185/186/187, handbook 09 row, skill + memory `oee-fis-system` | `docs/db-dictionary/desc/*.json`, `scripts.json` | docs |
+| 6 | Docs: DB dictionary desc json for 29 tables, scripts.json 186/187, handbook 09 row, skill + memory `oee-fis-system` | `docs/db-dictionary/desc/*.json`, `scripts.json` | docs |
 | 7 | ~~Retire CHR-OEE~~ CANCELLED by นนท์: CHR-OEE kept | - | - |
 
 ### Slice 2 - copy method
@@ -97,7 +97,7 @@ Keys/indexes: PK names `PK_Oee<Table>`, defaults `DF_Oee<Table>_SyncedAt`. Befor
 - Old poller keeps writing CHR-OEE during the copy: fine, see cutover.
 
 ### Slice 3 - Local (DESKTOP SQLEXPRESS, 10 GB data limit per DB)
-- Cross-server INSERT...SELECT not possible -> schema always (script 185); data = decision for นนท์:
+- Cross-server INSERT...SELECT not possible -> schema always (script 186); data = decision for นนท์:
   a) full history (+~0.8 GB) if Local data file + 0.8 GB < ~8 GB (check `sys.database_files` size on Local first, not checked), or
   b) last 3 months only, or c) none: a dev poller pointed at Local refills from MySQL whatever FiSMaC still holds.
 - Default if no answer: (b).
@@ -122,13 +122,13 @@ Verification (tester, SELECT only):
 
 ### Rollback
 - Before DROP: revert release (old build uses OeeDest = CHR-OEE). Old poller catches up from its own watermarks (MySQL still has the rows). Lost: Notices claimed after cutover -> possible one duplicate alert.
-- Scripts: 185_rollback drops OEE.* (only before slice 4 release), 186_rollback deletes copied rows.
+- Scripts: 186_rollback drops OEE.* (only before slice 4 release), 187_rollback deletes copied rows.
 - After DROP: restore the COPY_ONLY .bak.
 
 ## Approval Sheet
 | # | what | why | risk | undo |
 |---|---|---|---|---|
-| - | (no approval, additive) Script 185 new schema/tables, script 186 INSERT into new empty tables, Main + Local | move OEE into CHR-Nexus | log growth / disk on .56 | 185/186 rollback |
+| - | (no approval, additive) Script 186 new schema/tables, script 187 INSERT into new empty tables, Main + Local | move OEE into CHR-Nexus | log growth / disk on .56 | 186/187 rollback |
 | 1 | Code cutover: OEE stops writing to CHR-OEE (changes where users' OEE data comes from) | the move itself | number drift if a column is mis-mapped | revert release (old DB intact) |
 | 2 | CHR-OEE: `BACKUP DATABASE ... COPY_ONLY` + `RESTORE VERIFYONLY`, then `ALTER DATABASE [CHR-OEE] SET OFFLINE` after 14-day soak | prove nothing still reads it | a forgotten reader breaks (recovery-scripts py, other tools) | `SET ONLINE` |
 | 3 | `DROP DATABASE [CHR-OEE]` on .56 (+ Local copy if one exists - not checked) after 7 days offline | นนท์'s request; free ~1 GB+ | history loss if .bak bad | restore .bak (keep it 90 days) |
