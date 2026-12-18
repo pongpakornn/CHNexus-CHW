@@ -100,6 +100,7 @@ public sealed class OeeSyncService : BackgroundService
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { _tickErr = Describe("cycle", ex); Warn("cycle", ex); }   // e.g. dest down: retry next tick
+            if (_tickErr == null && _skip.Count > 0) _tickErr = "skipped (no column map): " + string.Join(",", _skip);   // a skipped table must not look healthy
             LastError = _tickErr; LastTickUtc = DateTime.UtcNow;
             if (_tickErr == null) LastOkUtc = LastTickUtc;
             if (wrote > 0) { LastChangeUtc = LastTickUtc; LiveBus.Publish("oee"); }
