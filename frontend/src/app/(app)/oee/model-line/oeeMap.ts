@@ -5,16 +5,31 @@ import { isOffline, lampOf, pct1, stateColor, stopOf, type Machine } from "@/lib
 
 export { isOffline };
 
-/** EDIT BY HAND: OEE machine key -> model id ("PM-200-19") or a list for a line (["PM-080-02", "PM-080-03"], in line order: the last one shows the +PCS); wins over the name rule.
- *  Add the Zone / Pipe / NBT machines here once confirmed (candidates: docs/oee-model-map-candidates.md). */
-export const MANUAL: Record<string, string | string[]> = {};
+/** EDIT BY HAND: OEE machine NAME (trimmed, case-insensitive; the key also matches) -> model id or a list (line order, last shows the +PCS). CONFIRMED by นนท์ 2026-12-18: docs/oee-model-map-candidates.md.
+ *  Not used any more (stay unmapped): Press 1 NBT(Robot), Press 1 Assy NBT, Press 2 Zone CP-TEK, Press 2 Zone Ring Common. */
+export const MANUAL: Record<string, string | string[]> = {
+  "Press 2 Zone C": "PM-080-02",
+  "Press 2 Zone B": "PM-200-14",
+  "Press 2 Zone M": "PM-110-09",
+  "Press 2 Zone A": "PM-110-10",
+  "Press 2 Robot Bracket Tilt": "PM-080-10",
+  "Pipe Rb 053y": "RB-340-37",
+  "Pipe Rb 112y": "RB-340-38",
+};
+/** no model position on purpose (นนท์ 2026-12-18: not used any more) -> no "no position" hint */
+export const UNUSED = new Set(["press 1 nbt(robot)", "press 1 assy nbt", "press 2 zone cp-tek", "press 2 zone ring common"]);
+export const isUnused = (name: string) => UNUSED.has(name.trim().toLowerCase());
+const handOf = (m: { key: string; name: string }) => {
+  const n = m.name.trim().toLowerCase();
+  return MANUAL[m.key] ?? Object.entries(MANUAL).find(([k]) => k.trim().toLowerCase() === n)?.[1];
+};
 
 /** PRODUCTION AUTO group = progressive (Prg) and transfer presses */
 export const isAuto = (name: string) => /\b(Prg|Transfer)\b/i.test(name);
 
 /** model machines of an OEE record: MANUAL (a line = several), else "Press 2 Prg 80-08" -> ["PM-080-08"] when it is in the model; every other name = [] (never guessed) */
 export function modelIdsOf(m: { key: string; name: string }): string[] {
-  const hand = MANUAL[m.key];
+  const hand = handOf(m);
   if (hand) return (Array.isArray(hand) ? hand : [hand]).filter((id) => PLACES.has(id));
   const one = autoIdOf(m);
   return one ? [one] : [];

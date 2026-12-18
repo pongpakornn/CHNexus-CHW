@@ -7,7 +7,7 @@ import { Since } from "../_kit/clock";
 import { PartImg } from "../_kit/PartImg";
 import { Count, FlashNum, MiniHourly, toneColor, useFlash } from "../_kit/charts";
 import { Num, ReasonBadges, Ring, StateChip, UpdatedAt, useLiveData, useServerNow } from "../_kit/ui";
-import { isAuto, isOffline, liveColor, liveItems, modelIdOf, modelIdsOf, oeeInk, pcsOf } from "./oeeMap";
+import { isAuto, isOffline, liveColor, liveItems, modelIdOf, isUnused, modelIdsOf, oeeInk, pcsOf } from "./oeeMap";
 import type { LiveItem } from "@/app/(app)/model-line/engine";
 
 // HUD pieces of OEE › MODEL LINE. Each one reads the live data itself, so a refresh never re-renders the page around it.
@@ -53,7 +53,7 @@ const Row = memo(function Row({ m, stale, i, onPick }: RowP) {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-extrabold text-ink">{m.name}</span>
         <span className="block truncate text-[11px] font-semibold text-ink-soft">{why}</span>
-        {!id && <span className="block truncate text-[10.5px] font-semibold text-ink-soft/80">ยังไม่มีตำแหน่งในโมเดล</span>}
+        {!id && !isUnused(m.name) && <span className="block truncate text-[10.5px] font-semibold text-ink-soft/80">ยังไม่มีตำแหน่งในโมเดล</span>}
       </span>
       <span className="grid shrink-0 justify-items-end">
         <OeeText m={m} />
@@ -147,7 +147,7 @@ const InfoBody = memo(function InfoBody({ m, stale, now }: { m: Machine; stale: 
         </div>
         <div className="flex items-baseline gap-2">
           <b className="text-2xl font-extrabold leading-tight" style={{ color: m.state === "STOP" ? "var(--danger)" : "var(--ink)" }}><Since since={m.since} /></b>
-          <span className="min-w-0 truncate text-[11px] font-semibold text-ink-soft">{isOffline(m) ? "ขาดการเชื่อมต่อ · " : ""}{m.name}</span>
+          <span className="min-w-0 truncate text-[13px] font-extrabold text-ink">{isOffline(m) ? "ขาดการเชื่อมต่อ · " : ""}{m.name}</span>
         </div>
         <UpdatedAt upAt={m.upAt} />
       </R>

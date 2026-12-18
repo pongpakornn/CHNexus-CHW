@@ -20,10 +20,15 @@ describe("OEE machine -> 3D model", () => {
 
   it("never guesses the others", () => {
     expect(id("Press 2 Prg 200-99")).toBeNull(); // not in the 3D model
-    expect(id("Press 2 Zone B")).toBeNull();
-    expect(id("Pipe Rb 053y")).toBeNull();
     expect(id("Press 1 200-19")).toBeNull(); // no Prg / Transfer
     expect(id("Press 1 Prg 200-19 / 200-31")).toBeNull(); // two codes
+  });
+
+  it("MANUAL (confirmed 2026-12-18): 7 names -> one model machine, 4 unused stay unmapped", () => {
+    const want: Record<string, string> = { "Press 2 Zone C": "PM-080-02", "Press 2 Zone B": "PM-200-14", "Press 2 Zone M": "PM-110-09", "Press 2 Zone A": "PM-110-10", "Press 2 Robot Bracket Tilt": "PM-080-10", "Pipe Rb 053y": "RB-340-37", "Pipe Rb 112y": "RB-340-38" };
+    for (const [n, v] of Object.entries(want)) expect(modelIdsOf({ key: "x|1", name: n })).toEqual([v]);
+    expect(modelIdsOf({ key: "x|1", name: "  press 2 zone c " })).toEqual(["PM-080-02"]);
+    for (const n of ["Press 1 NBT(Robot)", "Press 1 Assy NBT", "Press 2 Zone CP-TEK", "Press 2 Zone Ring Common"]) expect(modelIdsOf({ key: "x|1", name: n })).toEqual([]);
   });
 
   it("MANUAL: one OEE record -> several model machines, only the last shows the +PCS, unknown ids dropped", () => {
@@ -49,7 +54,7 @@ describe("OEE machine -> 3D model", () => {
     const m = (p: object) => ({ key: "1", name: "Press 1 Prg 200-19", state: "STOP", shift: { oee: null }, ...p }) as unknown as Machine;
     expect(liveItems([m({ reason: { code: 2, name: "SET UP" } })])[0]).toMatchObject({ id: "PM-200-19", state: "STOP", color: "#ffff00", text: "-" });
     expect(liveItems([m({ state: "RUN", offline: true, shift: { oee: 0.875 } })])[0]).toMatchObject({ state: "OFF", text: "87.5%" });
-    expect(liveItems([m({ name: "Press 2 Zone B" })])).toEqual([]);
+    expect(liveItems([m({ name: "Press 2 Zone CP-TEK" })])).toEqual([]);
   });
 
   it("count: real actual, else the pieces we counted, else unknown (never 0)", () => {
@@ -58,5 +63,14 @@ describe("OEE machine -> 3D model", () => {
     expect(liveItems([m({ job })])[0]).toMatchObject({ job: "W1", ct: 6, cav: 1, count: 12, target: 3400, fis: false });
     expect(liveItems([m({ job: { ...job, actual: 2813 }, fis: { cavity: 4 } })])[0]).toMatchObject({ count: 2813, cav: 4, fis: true });
     expect(liveItems([m({ job: null })])[0]).toMatchObject({ job: "", count: null, target: null });
+  });
+});
+
+describe("unused OEE records", () => {
+  it("are flagged, case-insensitive; mapped ones are not", async () => {
+    const { isUnused } = await import("./oeeMap");
+    expect(isUnused(" Press 2 Zone CP-TEK ")).toBe(true);
+    expect(isUnused("press 1 assy nbt")).toBe(true);
+    expect(isUnused("Press 2 Zone C")).toBe(false);
   });
 });

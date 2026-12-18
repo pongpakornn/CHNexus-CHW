@@ -1,15 +1,16 @@
-# PLAN: OEE data store into CHR-Nexus, then retire CHR-OEE
+# PLAN: OEE data store into CHR-Nexus (CHR-OEE kept as a frozen archive)
 
 ## Goal
 นนท์ (2026-12-18): move the OEE mirror from the separate DB `CHR-OEE` into the main `CHR-Nexus` DB, schema `OEE`,
 CHR-Nexus naming (PascalCase plural tables, PascalCase columns), then DROP `CHR-OEE` "because it works now".
+**Changed by นนท์ 2026-12-18 (later):** do NOT drop CHR-OEE - keep it as it is. Realtime data goes ONLY to CHR-Nexus after cutover (the poller stops writing CHR-OEE; CHR-OEE stays as the frozen copy up to cutover). Slice 7 and approvals #2/#3 are cancelled. Approval #1 (cutover) = given ("อยากให้ข้อมูลอัพเดท Real-time ที่ CHR-Nexus ก้อนเดียว"). Still open: schema name (OEE.* recommended, นนท์ wrote "Manufacturing.OEE-Dashboard" as an example) and the 17.8 GB log on Main (log backup vs SIMPLE).
 Zero OEE downtime beyond one normal API restart. Screens and numbers must not change.
 
 ## In scope
 - New schema `OEE` in CHR-Nexus: 26 mirror tables + `OEE.SyncStates` + `OEE.Notices` + `OEE.ColumnMaps` (Main + Local).
 - One-time history copy `[CHR-OEE].dbo.*` -> `[CHR-Nexus].OEE.*` (same SQL Server .56).
 - Poller (`OeeSyncService.cs`) writes to OEE.* via the map table; readers (`OeeAnalyticsService*.cs`, `OeeAlertService.cs`, `OeeController.cs:27`) read OEE.* on ConnectionStrings:Main.
-- Remove `ConnectionStrings:OeeDest` use. Soak, backup, then DROP CHR-OEE (approval).
+- Remove `ConnectionStrings:OeeDest` use from the API. CHR-OEE stays (no drop).
 - DB dictionary + script library + handbook history + skill/memory update.
 
 ## Out of scope (do NOT build)
@@ -86,7 +87,7 @@ Keys/indexes: PK names `PK_Oee<Table>`, defaults `DF_Oee<Table>_SyncedAt`. Befor
 | 4 | Code cutover: poller map layer + readers rename + conn switch + tests | `Services/Oee/OeeSyncService.cs`, `OeeAnalyticsService*.cs`, `OeeAlertService.cs`, `Controllers/Oee/OeeController.cs`, `Program.cs:95` comment, `CHR.Nexus.Api.Tests` | backend, tester |
 | 5 | Parity + release + soak 14 days | - | tester, devops |
 | 6 | Docs: DB dictionary desc json for 29 tables, scripts.json 185/186/187, handbook 09 row, skill + memory `oee-fis-system` | `docs/db-dictionary/desc/*.json`, `scripts.json` | docs |
-| 7 | Retire CHR-OEE: COPY_ONLY .bak, OFFLINE 7 days, then DROP (approval #2/#3) | `database/nexus/187_Drop_CHR_OEE.sql` (no rollback = restore .bak) | backend (script), นนท์ runs |
+| 7 | ~~Retire CHR-OEE~~ CANCELLED by นนท์: CHR-OEE kept | - | - |
 
 ### Slice 2 - copy method
 - Per table: `INSERT OEE.<T> WITH (TABLOCK) (<new cols>) SELECT <old cols> FROM [CHR-OEE].dbo.<t> WHERE INDEX_NO > @done AND INDEX_NO <= @done + 100000 ORDER BY INDEX_NO`, loop, COMMIT per batch, print progress. Resumable: `@done` = MAX(IndexNo) already in target.
