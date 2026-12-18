@@ -197,11 +197,6 @@ namespace Nexus.Models
         // ⚙️ OEE (Overall Equipment Effectiveness · data mirrored from G'TEK FiSMaC into CHR-OEE)
         public bool CanViewOee => P("OeeView", p => p.CanView);
 
-        // 🧾 MCS (Material & Costing System): Admin (Level 1 / master admin) OR the SystemID row (McsView / McsEdit / McsAdmin) - no department check; enforced here, not only in the UI
-        private bool McsGate(string sysId) => Nexus.Services.McsRules.Allowed(!IsStation && (UserLevel == 1 || IsMasterAdmin), P(sysId, p => p.CanView));
-        public bool CanViewMcs => McsGate("McsView");
-        public bool CanEditMcs => CanViewMcs && McsGate("McsEdit");
-        public bool CanAdminMcs => CanViewMcs && McsGate("McsAdmin");
 
         // 📍 LAYOUT SETUP (ตำแหน่งจัดเก็บ) อยู่ที่ User Management › SETUP = Admin Level 1 (P() ให้ Level 1 ผ่านเสมอ · ไม่มีแถวสิทธิ์แยก)
         public bool CanViewLayout => P("LayoutSetup", p => p.CanView);

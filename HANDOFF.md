@@ -99,3 +99,9 @@ Re-check items left undone: designer D6 (framer panels vs splash on cold load); 
 - PRODUCTION PLAN (/pp/*) lives in the MANUFACTURING sidebar as CAPACITY & WORKLOAD; launcher card hidden (`HIDDEN` in SystemsPage), PP stays in SYSTEMS for the MD LINE pins. URLs and rights unchanged.
 - `components/tables/ListKit.tsx` (FilterBar, FilterChip, TABLE_BOX) used by Pallet Master, Customer, Supplier, Problem Check List.
 - Checks: tsc, eslint, vitest 498, next build; screens looked at with a stub API (no real data).
+
+## 2026-12-18 · MCS removed (branch feature/remove-mcs)
+- Management decision: costing is not part of CHR-Nexus. Code moved to the private repo pongpakornn/Finance-Cost-Management (paths kept, README lists the host pieces it needs).
+- Removed here: /mcs pages, lib/mcs.ts, launcher card + picture, api/mcs, McsErpSyncService (no more ERP .10 reads for MCS), SystemIDs McsView / Edit / Admin from code and ACCESS CONTROL, tests, PLAN-mcs.md.
+- Kept: schema MCS tables (7, ~8,400 rows on Main) and the old Nexus.Permissions rows (unused). Drop the tables only when นนท์ says so (backup Bak_ first, new script).
+- On .56 the removed files were moved to `_removed_mcs_20261218` (outside the build).
