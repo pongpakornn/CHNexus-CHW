@@ -105,7 +105,7 @@ describe("MANUFACTURING round 1207 (station accounts, problem check list, kanban
 
 describe("menu rearranged (2026-12-17)", () => {
   it("PRODUCTION PLAN lives in the MANUFACTURING sidebar, between Dashboard and Production Planning System", () => {
-    expect(MFG_MENU.slice(2).map((m) => m.label)).toEqual(["Dashboard", "Capacity & Workload", "Production Planning System"]);
+    expect(MFG_MENU.slice(2).map((m) => m.label)).toEqual(["Dashboard", "Capacity & Workload", "OEE - Real Time", "Production Planning System"]);
     expect(systemOf("/pp/capacity/press1")).toBe("mfg");
     expect(menuOf("mfg")).toBe(MFG_MENU);
     expect(findItem("/pp/capacity/workload", "")?.title).toBe("PRODUCTION PLAN • WORKLOAD");

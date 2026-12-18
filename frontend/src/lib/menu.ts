@@ -15,7 +15,7 @@ export type MenuItem = {
   stockType?: string; // เมนูย่อยเป็นรายชื่อคลังประเภทนี้ (โหลดจาก /master/menu)
 };
 
-export type SystemKey = "root" | "cims" | "edp" | "chem" | "oee" | "pc" | "wof" | "mifc" | "mfg" | "lg" | "model-line";
+export type SystemKey = "root" | "cims" | "edp" | "chem" | "pc" | "wof" | "mifc" | "mfg" | "lg" | "model-line";
 
 // การ์ดหน้าเลือกระบบ: name = ชื่อบนการ์ด · sub = คำอธิบายสั้น · art = ภาพประกอบการ์ด · color = สีแถบ/เงาการ์ด · desc = tooltip
 export type SystemDef = { key: string; label: string; name: string; sub: string; art: string; title: string; desc: string; icon: string; color: string; menu: MenuItem[]; soon?: boolean };
@@ -239,6 +239,7 @@ export const CHEM: SystemDef = {
 };
 
 // ⚙️ OEE: Overall Equipment Effectiveness (Availability × Performance × Quality) · data = CHR-OEE (mirror of G'TEK FiSMaC)
+// นนท์ 2026-12-18: shown inside the MANUFACTURING sidebar after CAPACITY & WORKLOAD, no launcher card (SystemsPage HIDDEN) · kept in SYSTEMS for the MD LINE pins
 export const OEE: SystemDef = {
   key: "oee",
   label: "OEE - Real Time",
@@ -250,10 +251,18 @@ export const OEE: SystemDef = {
   icon: "/icons/DashboardChart.png",
   color: "#1d4ed8",
   menu: [
-    { href: "/oee/dashboard", label: "Dashboard", title: "OEE • DASHBOARD", icon: "/icons/DashboardChart.png", can: "oee" },
-    { href: "/oee/model-line", label: "Model Line", title: "OEE • MODEL LINE", icon: "/icons/StoreWarehouse.png", can: "oee" },
-    { href: "/oee/machine", label: "Machine Result", title: "OEE • MACHINE RESULT", icon: "/icons/64engine_motorFF.png", can: "oee" },
-    { href: "/oee/group", label: "Group Monitor", title: "OEE • GROUP MONITOR", icon: "/icons/Capacity.png", can: "oee" },
+    {
+      href: "#oee",
+      label: "OEE - Real Time",
+      title: "OEE • REAL TIME",
+      icon: "/icons/DashboardChart.png",
+      children: [
+        { href: "/oee/dashboard", label: "Dashboard", title: "OEE • DASHBOARD", icon: "/icons/DashboardChart.png", can: "oee" },
+        { href: "/oee/model-line", label: "Model Line", title: "OEE • MODEL LINE", icon: "/icons/StoreWarehouse.png", can: "oee" },
+        { href: "/oee/machine", label: "Machine Result", title: "OEE • MACHINE RESULT", icon: "/icons/64engine_motorFF.png", can: "oee" },
+        { href: "/oee/group", label: "Group Monitor", title: "OEE • GROUP MONITOR", icon: "/icons/Capacity.png", can: "oee" },
+      ],
+    },
   ],
 };
 
@@ -322,6 +331,7 @@ export const MFG: SystemDef = {
   menu: [
     { href: "/mfg/dashboard", label: "Dashboard", title: "MANUFACTURING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgDashboard" },
     ...PP.menu, // CAPACITY & WORKLOAD
+    ...OEE.menu, // OEE - REAL TIME
     // 🗓 PRODUCTION PLANNING SYSTEM (นนท์ 2026-11-30, was "Production Scheduling & Work Order"): group like Kanban · screens prepared, no data yet (PLAN-production-planning.md)
     {
       href: "#mfg-planning",
@@ -373,7 +383,6 @@ export const ROOT_MENU: MenuItem[] = [...TOP, MASTER_ITEM, USER_GROUP];
 export const CIMS_MENU: MenuItem[] = [...TOP, ...CIMS.menu];
 export const EDP_MENU: MenuItem[] = [...TOP, ...EDP.menu];
 export const CHEM_MENU: MenuItem[] = [...TOP, ...CHEM.menu];
-export const OEE_MENU: MenuItem[] = [SYSTEMS_ITEM, ...OEE.menu]; // OEE stays as it was: no MD LINE - System (นนท์ 2026-12-16)
 export const PC_MENU: MenuItem[] = [...TOP, PC.menu[1]];
 export const LG_MENU: MenuItem[] = [...TOP, LG.menu[1]];
 export const WOF_MENU: MenuItem[] = [...TOP, ...WOF_ITEMS];
@@ -381,7 +390,7 @@ export const MIFC_MENU: MenuItem[] = [...TOP, ...MIFC_ITEMS];
 export const MFG_MENU: MenuItem[] = [...TOP, ...MFG.menu];
 export const MODEL_LINE_MENU: MenuItem[] = [...TOP, ...MODEL_LINE.menu];
 // Sidebar ของแต่ละระบบ
-export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "chem" ? CHEM_MENU : sys === "oee" ? OEE_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : sys === "model-line" ? MODEL_LINE_MENU : ROOT_MENU);
+export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "chem" ? CHEM_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : sys === "model-line" ? MODEL_LINE_MENU : ROOT_MENU);
 
 // เห็นเมนูไหนบ้างตามสิทธิ์ (กลุ่มที่ไม่มีเมนูย่อยเหลือ = ซ่อนทั้งกลุ่ม)
 //   หัวข้อกลุ่ม (caption) อยู่ที่รายการแรกของกลุ่ม: รายการแรกถูกซ่อน -> ส่งหัวข้อให้รายการถัดไปที่เห็น
@@ -402,12 +411,12 @@ export const systemsFor = (can: Record<string, boolean>) => SYSTEMS.filter((s) =
 
 // ระบบของหน้าปัจจุบัน: /cims = CIMS · /master = คงระบบที่มา (ไม่ระบุ) · /admin และอื่น ๆ = ROOT
 export const systemOf = (path: string): SystemKey | null =>
-  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "mfg" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "oee" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path === "/model-line" || path.startsWith("/model-line/") ? "model-line" : path.startsWith("/master") ? null : "root";
+  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "mfg" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "mfg" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path === "/model-line" || path.startsWith("/model-line/") ? "model-line" : path.startsWith("/master") ? null : "root";
 
 // หน้า (รวมเมนูย่อย) ที่ตรงกับ URL ปัจจุบัน - เมนูที่มี ?type= ต้องตรง query ด้วย
 export function findItem(path: string, search: string): MenuItem | undefined {
   const flat = (m: MenuItem): MenuItem[] => [...(m.children ?? []).flatMap(flat), m]; // เมนูย่อยก่อน = ตรงที่สุด
-  const all = [...CIMS_MENU, ...EDP_MENU, ...CHEM_MENU, ...OEE_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...MODEL_LINE.menu, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
+  const all = [...CIMS_MENU, ...EDP_MENU, ...CHEM_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...MODEL_LINE.menu, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
   const type = new URLSearchParams(search).get("type");
   // ตรงที่สุดก่อน: path ตรงเป๊ะ > path ยาวกว่า (เช่น /master/workdays/company ไม่ไปไฮไลต์ /master/workdays)
   let best: MenuItem | undefined;

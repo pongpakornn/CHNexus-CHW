@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { CIMS_MENU, MFG_MENU, OEE, OEE_MENU, ROOT_MENU, findItem, menuOf, systemOf, startPage, stationOnly } from "./menu";
+import { CIMS_MENU, MFG_MENU, OEE, ROOT_MENU, allowed, findItem, menuOf, systemOf, startPage, stationOnly } from "./menu";
 
 describe("MD LINE - System / ZONE VIEW menu items", () => {
   it("sits right after Systems in every menu that has Systems", () => {
     for (const m of [ROOT_MENU, CIMS_MENU, MFG_MENU]) expect(m.slice(0, 2).map((i) => i.href)).toEqual(["/systems", "/systems/model-line"]);
   });
-  it("the OEE sidebar stays Systems + its own pages", () => {
-    expect(OEE_MENU.map((i) => i.href)).toEqual(["/systems", ...OEE.menu.map((i) => i.href)]);
+  it("OEE - Real Time is a MANUFACTURING group right after Capacity & Workload (2026-12-18)", () => {
+    expect(MFG_MENU.slice(2).map((m) => m.label)).toEqual(["Dashboard", "Capacity & Workload", "OEE - Real Time", "Production Planning System"]);
+    expect(OEE.menu[0].children!.map((i) => i.href)).toEqual(["/oee/dashboard", "/oee/model-line", "/oee/machine", "/oee/group"]);
+    expect(menuOf(systemOf("/oee/machine")!)).toBe(MFG_MENU);
+    expect(findItem("/oee/group", "")?.title).toBe("OEE • GROUP MONITOR");
+    expect(allowed(MFG_MENU, { oee: true }).slice(2).map((m) => m.label)).toEqual(["OEE - Real Time"]);
   });
   it("only one of Systems / MD LINE - System and one of MODEL LINE / ZONE VIEW matches a page", () => {
     expect(findItem("/systems", "")?.title).toBe("SELECT SYSTEM");
@@ -26,7 +30,7 @@ describe("MD LINE - System / ZONE VIEW menu items", () => {
     expect(systemOf("/model-line/zones")).toBe("model-line");
     expect(menuOf("model-line").map((i) => i.href)).toEqual(["/systems", "/systems/model-line", "/model-line", "/model-line/zones"]);
     expect(systemOf("/master/model-line")).toBeNull();
-    expect(systemOf("/oee/model-line")).toBe("oee");
+    expect(systemOf("/oee/model-line")).toBe("mfg");
     expect(systemOf("/systems/model-line")).toBe("root");
   });
 });

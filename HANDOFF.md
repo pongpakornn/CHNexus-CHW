@@ -105,3 +105,6 @@ Re-check items left undone: designer D6 (framer panels vs splash on cold load); 
 - Removed here: /mcs pages, lib/mcs.ts, launcher card + picture, api/mcs, McsErpSyncService (no more ERP .10 reads for MCS), SystemIDs McsView / Edit / Admin from code and ACCESS CONTROL, tests, PLAN-mcs.md.
 - Kept: schema MCS tables (7, ~8,400 rows on Main) and the old Nexus.Permissions rows (unused). Drop the tables only when นนท์ says so (backup Bak_ first, new script).
 - On .56 the removed files were moved to `_removed_mcs_20261218` (outside the build).
+
+## 2026-12-18 · OEE - Real Time moved into MANUFACTURING (branch feature/oee-into-mfg)
+- OEE pages are a dropdown group "OEE - Real Time" in the MANUFACTURING sidebar, right after Capacity & Workload (same pattern as PP). OEE launcher card hidden (SystemsPage HIDDEN), OEE kept in SYSTEMS for MD LINE pins. Rights unchanged (oee).
