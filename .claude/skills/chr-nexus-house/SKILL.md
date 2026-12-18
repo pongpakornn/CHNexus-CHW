@@ -200,3 +200,4 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Try-out before release: own web :3100 + own API on the Local DB (no ERP / OEE / .56), นนท์ tests there, SAVE never reaches Main. Data he drew on Local must be copied to Main or drawn again: ask.
 - `/systems/model-line` (MD LINE - System): `engine.lockAngle()` = fixed tilted view; pins in Master.SystemPins (script 172); systems come from `systems/launch.ts`, shared with the card launcher.
 - A PLAN-*.md named in a comment but missing = finished and deleted; read it with `git log --all -- <file>` then `git show`.
+- 2026-12-18: OEE moved into MANUFACTURING the same way as PP: wrap the system menu in one `#key` group, spread it into MFG.menu, systemOf -> "mfg", add key to SystemsPage HIDDEN, keep the SystemDef in SYSTEMS for MD LINE pins.
