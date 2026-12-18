@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OEE_SENDER, OEE_TOKEN, isOeeSender, oeeHref, oeeParts, oeeToast } from "./oeeNotice";
+import { oeeGoPath, OEE_SENDER, OEE_TOKEN, isOeeSender, oeeHref, oeeParts, oeeToast } from "./oeeNotice";
 
 describe("oee chat tokens", () => {
   it("one button per machine, text before it", () => {
@@ -26,5 +26,19 @@ describe("oee chat tokens", () => {
     expect(isOeeSender("OEE")).toBe(true);
     expect(isOeeSender("SYSTEM")).toBe(true); // history sent before the rename
     expect(isOeeSender("U001")).toBe(false);
+  });
+
+  it("go token: only /master/production-plan paths, label by kind", () => {
+    const enc = encodeURIComponent;
+    const add = "/master/production-plan/products?dept=PRESS1&m=12&add=K3421P02601&ct=3&pcs=2";
+    const p = oeeParts(`need CT\n[[OEE:go:${enc(add)}]]\n[[OEE:go:${enc("/master/production-plan/products?edit=345")}]]\n[[OEE:go:${enc("/master/production-plan?add=X")}]]`);
+    expect(p.map((x) => x.label)).toEqual(["➕ ADD CT", "✏ EDIT CT", "➕ ADD MACHINE"]);
+    expect(p[0].href).toBe(add);
+    expect(oeeGoPath(enc("https://evil.com/master/production-plan"))).toBeNull();
+    expect(oeeGoPath(enc("//evil.com"))).toBeNull();
+    expect(oeeGoPath(enc("/master/production-planX"))).toBeNull();
+    expect(oeeGoPath(enc("/admin"))).toBeNull();
+    expect(oeeGoPath("%E0%A4%A")).toBeNull();
+    expect(oeeParts(`[[OEE:go:${enc("/admin")}]]`)).toEqual([]);
   });
 });

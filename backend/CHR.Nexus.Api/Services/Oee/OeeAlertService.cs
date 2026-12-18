@@ -13,6 +13,7 @@ namespace CHR.Nexus.Api.Web;
 //   RELEASE + SYNC only from a Production API (SYNC keys come from this process's poller clock, so only one process may own them; and only where the poller runs)
 //   warm-up: right after a restart a machine alerts only once its pieces were seen moving (OeeAlertRules.IsWarm / Seen) - no false BREAK DOWN after deploy
 //   a claim that reached nobody is deleted again -> the next round retries
+//   CT = what to update in MASTER DATA › PRODUCTION PLAN for a right P (Admins only, own message with go buttons) · needs database/oee/03_OEE_Notices_CT.sql
 //   no OeeDest / no OEE.Notices table (script database/oee/02_OEE_Notices.sql) / no chat = does nothing
 public sealed class OeeAlertService : BackgroundService
 {
@@ -63,7 +64,7 @@ public sealed class OeeAlertService : BackgroundService
         try
         {
             foreach (var e in OeeAlertRules.Detect(a, Warm))
-                if (Claim(OeeAlertRules.KeyOf(e.Kind, e.MachineKey, e.Start), e.Kind, e.MachineKey, e.Start, e.Line) != null) claimed.Add(e);
+                if (Claim(OeeAlertRules.KeyOf(e), e.Kind, e.MachineKey, e.Start, e.Line) != null) claimed.Add(e);
         }
         finally   // a later claim failing never strands the ones already won: send them (or release them) now
         {
@@ -71,6 +72,8 @@ public sealed class OeeAlertService : BackgroundService
                 Send(OeeAlertRules.MachineBody(claimed, a.Now), claimed.Select(e => OeeAlertRules.KeyOf(e.Kind, e.MachineKey, e.Start)).ToList(),
                      string.Join(",", claimed.Select(e => e.Kind).Distinct()), string.Join(" | ", claimed.Select(e => $"{e.Kind} {e.Name}")));
         }
+
+        RunCt(a);
 
         // SYNC: start = last good tick of THIS process (stable while failing -> one key per outage)
         if (!_prod || OeeSyncService.LastOkUtc is not { } okUtc) return;
@@ -90,6 +93,39 @@ public sealed class OeeAlertService : BackgroundService
         foreach (var st in open)
             if (Claim(OeeAlertRules.KeyOf(OeeAlertRules.SyncOk, null, st), OeeAlertRules.SyncOk, null, st, $"OEE SYNC กลับมาปกติ (ค้างตั้งแต่ {st:HH:mm})") is { } ok)
                 Send(OeeAlertRules.RecoveredBody(st, DateTime.Now), new[] { ok }, OeeAlertRules.SyncOk, $"since {st:yyyy-MM-dd HH:mm:ss}");
+    }
+
+    // CT: what an Admin must fix in MASTER DATA › PRODUCTION PLAN (OeeAlertRules.DetectCt) · Admins only, own message, max one batch per round
+    //   keys this process already saw claimed are skipped (no INSERT attempt every 45 s) · OEE.Notices without 'CT' in its CHECK (script 03 not run) = CT alerts off, logged once
+    private readonly HashSet<string> _ctDone = new();
+    private bool _ctOff;
+
+    private void RunCt(OeeLiveAlerts a)
+    {
+        if (_ctOff) return;
+        if (_ctDone.Count > 5000) _ctDone.Clear();   // shortcut: memory only; a cleared key just costs one INSERT attempt that the claim refuses
+        var claimed = new List<OeeEvent>();
+        try
+        {
+            foreach (var e in OeeAlertRules.DetectCt(a, Warm))
+            {
+                var key = OeeAlertRules.KeyOf(e);
+                if (_ctDone.Contains(key)) continue;
+                if (OeeAlertRules.CtBatch(claimed.Append(e)).Count <= claimed.Count) break;   // message full: the rest next round
+                if (Claim(key, e.Kind, e.MachineKey, e.Start, e.Line) != null) claimed.Add(e);
+                _ctDone.Add(key);
+            }
+        }
+        catch (SqlException ex) when (ex.Number == 547) { _ctOff = true; _log.LogWarning("OEE CT alerts off: run database/oee/03_OEE_Notices_CT.sql (OEE.Notices CHECK has no 'CT')"); }
+        finally
+        {
+            if (claimed.Count > 0)
+            {
+                var keys = claimed.Select(OeeAlertRules.KeyOf).ToList();
+                if (Send(OeeAlertRules.CtBody(claimed, a.Now), keys, OeeAlertRules.Ct, string.Join(" | ", claimed.Select(e => $"{e.Name} {e.Key}")), adminOnly: true) == 0)
+                    foreach (var k in keys) _ctDone.Remove(k);   // released: try again next round
+            }
+        }
     }
 
     private bool TableReady()
@@ -116,13 +152,14 @@ public sealed class OeeAlertService : BackgroundService
     }
 
     /// <summary>chat to every recipient; returns how many got it · 0 = the claims are released (deleted) so the next round tries again</summary>
-    private int Send(string body, IReadOnlyList<string> keys, string kind, string detail)
+    private int Send(string body, IReadOnlyList<string> keys, string kind, string detail, bool adminOnly = false)
     {
         int n = 0;
         try
         {
             var chat = new ChatService();
-            foreach (var to in OeeAlertRecipients.Recipients().Select(u => u.UserId))
+            var users = adminOnly ? OeeAlertRecipients.Users().Where(u => u.Level == 1 || u.IsMaster) : OeeAlertRecipients.Recipients();
+            foreach (var to in users.Select(u => u.UserId))
                 try { chat.Send(Sender, to, body); n++; }
                 catch (Exception ex) { _log.LogDebug(ex, "OeeAlert chat to {User}", to); }   // one bad row never stops the rest
         }
