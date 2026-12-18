@@ -2770,5 +2770,17 @@
   "what": "นนท์อนุมัติลบตาราง Bak_ สำรองเก่า 40 ตาราง (ล้าง Kanban 16 ธ.ค., Model Line 182 / 184) · DROP เฉพาะชื่อในรายการ @List ที่ขึ้นต้น Bak_ · ตาราง Bak_ อื่นไม่ถูกแตะ · จด SystemLogs 1 แถว", 
   "how": "แก้รายการ @List แล้วรัน · @Commit = 0 = dry-run ดูรายการและจำนวนแถว, 1 = ลบจริง · รันทั้งฐานหลักและ Local · ย้อนกลับจากสคริปต์ไม่ได้: กู้จาก full backup รายคืน (ขั้นตอนอยู่ในไฟล์ rollback)", 
   "tables": [] 
+ },
+ {
+  "no": 188,
+  "file": "188_Log_Simple_Shrink.sql",
+  "rollback": "188_Log_Simple_Shrink_rollback.sql",
+  "date": "2026-12-18",
+  "kind": "SETTING",
+  "sys": "ALL",
+  "title": "เปลี่ยนเป็น RECOVERY SIMPLE แล้วย่อไฟล์ log",
+  "what": "นนท์อนุมัติ: ไฟล์ log ของ CHR-Nexus โตถึง 17.9 GB (เต็ม 99.8% รอสำรอง log ที่ไม่เคยมี) บนไดรฟ์ C: · เปลี่ยนเป็น SIMPLE ให้ SQL ล้าง log เอง แล้วย่อไฟล์เหลือ 1 GB · ข้อมูลไม่ถูกแตะ · จด SystemLogs",
+  "how": "รันซ้ำได้ทุกเมื่อที่ log โต · @Commit = 0 = ดูขนาดก่อน, 1 = ทำจริง · รันนอก transaction · ย้อนกลับ = rollback (กลับเป็น FULL)",
+  "tables": []
  }
 ]
