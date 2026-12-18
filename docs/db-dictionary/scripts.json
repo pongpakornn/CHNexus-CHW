@@ -2806,5 +2806,25 @@
   "what": "คัดลอกประวัติทุกตารางจาก CHR-OEE (dbo.*) เข้า OEE.* ของ CHR-Nexus ตามชื่อใน OEE.ColumnMaps · ทีละ 100,000 แถว COMMIT ทุกชุด ทำต่อได้ · OEE.Notices คัดลอกเฉพาะแถวที่ยังไม่มี · ไม่คัดลอก SyncStates · CHR-OEE อ่านอย่างเดียว ไม่ลบ ไม่แก้",
   "how": "ฐานหลัก (.56): รันสคริปต์นี้ · @Commit = 0 = dry-run (นับ + ทดลอง 1,000 แถว rollback), 1 = คัดลอกจริง · หยุดกลางทางแล้วรันซ้ำ = คัดลอกต่อเฉพาะที่ยังไม่มี · ฐาน Local (คนละ server): py -3 187_OEE_Copy_To_Local.py (ไม่ใส่ --commit = dry-run) · ย้อนกลับ = rollback (ใช้ได้ก่อน poller ใหม่เริ่มเขียน)",
   "tables": ["OEE.StatusData", "OEE.ActualHrData", "OEE.ShiftOeeData", "OEE.ShiftOeeAllData", "OEE.StopByDayData", "OEE.Notices"]
+ },
+ {
+  "no": 189,
+  "file": "189_Drop_Mcs_Tables.sql",
+  "rollback": "189_Drop_Mcs_Tables_rollback.sql",
+  "date": "2026-12-18",
+  "kind": "DROP",
+  "sys": "MCS",
+  "title": "ลบตารางระบบ MCS (Material & Costing) ออกจาก CHR-Nexus",
+  "what": "นนท์ขอ: ผู้บริหารให้เอาระบบ MCS ออก (โค้ดย้ายไป repo Finance-Cost-Management แล้ว) · copy ทั้ง 7 ตารางไว้เป็น dbo.Bak_Mcs_<Table>_20261218 ก่อน แล้วลบตาราง MCS.* + schema MCS · ระบบอื่นไม่อ้างถึง MCS · สิทธิ์ McsView/Edit/Admin เดิมไม่แตะ",
+  "how": "@Commit = 0 = dry-run (นับแถวต้นทาง/สำรอง แล้ว ROLLBACK), 1 = ทำจริง · หยุดเองถ้าจำนวนแถวสำรองไม่ตรง · รันทั้งฐานหลักและ Local · ย้อนกลับ = รัน 168 + 169 แล้ว rollback (เติมข้อมูลจาก Bak_Mcs_*) · ลบ Bak_Mcs_* ทิ้งเมื่อแน่ใจ",
+  "tables": [
+   "MCS.Materials",
+   "MCS.MaterialUses",
+   "MCS.Settings",
+   "MCS.ErpPoLines",
+   "MCS.ErpPrices",
+   "MCS.ErpBalances",
+   "MCS.ErpMoves"
+  ]
  }
 ]

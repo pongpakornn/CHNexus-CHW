@@ -13948,7 +13948,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 20805,
+"rows": 20809,
 "created": "2026-10-01",
 "cols": [
 {
@@ -15463,7 +15463,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 75237,
+"rows": 75241,
 "created": "2026-10-01",
 "cols": [
 {
@@ -19383,7 +19383,7 @@
 {
 "s": "OEE",
 "n": "StatusData",
-"rows": 1452287,
+"rows": 1452289,
 "created": "2026-12-18",
 "cols": [
 {
@@ -19685,7 +19685,7 @@
 {
 "s": "OEE",
 "n": "StatusDataTemp",
-"rows": 1284498,
+"rows": 1284500,
 "created": "2026-12-18",
 "cols": [
 {

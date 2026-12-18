@@ -69,7 +69,6 @@ export default function SystemsPage() {
       <span className="sys-tx">
         <b>
           {s.name}
-          {s.soon && <em className="sys-soon"> ON PLAN</em>}
         </b>
         <span>{s.sub}</span>
       </span>
@@ -96,7 +95,7 @@ export default function SystemsPage() {
       </span>
       <span className="sys-tx">
         <b>
-          {s.name} <em className="sys-soon">ON PLAN</em>
+          {s.name}
         </b>
         <span>{s.sub}</span>
       </span>

@@ -8,8 +8,8 @@ export const firstHref = (menu: MenuItem[], can: Record<string, boolean>): strin
 
 // 🚧 ระบบที่กำลังพัฒนา: แสดงการ์ดไว้ก่อน (ทุกคนเห็น) กดแล้วแจ้งว่าอยู่ระหว่างการอัพเดทระบบ · เปิดใช้จริง = ย้ายไปเพิ่มใน lib/menu.ts (SYSTEMS)
 export const SOON: { key: string; name: string; sub: string; art: string; color: string }[] = [
-  // นนท์ 2026-12-01: New Model -> NPI + new icon · DMS added (all ON PLAN) · MCS removed 2026-12-18
-  { key: "newmodel", name: "NPI", sub: "New Product Introduction Management System", art: "/images/systems/npi.webp", color: "#7c3aed" },
+  // นนท์ 2026-12-01: New Model -> NPI + new icon · DMS added (all ON PLAN) · MCS removed 2026-12-18 · ON PLAN badge removed + formal NPI name (New Model = SPTT at the sister company) 2026-12-18
+  { key: "newmodel", name: "NPI", sub: "New Product Introduction System · New Model (SPTT)", art: "/images/systems/npi.webp", color: "#7c3aed" },
   { key: "dms", name: "DMS", sub: "Die Management System", art: "/images/systems/dms.webp", color: "#2563eb" },
 ];
 
