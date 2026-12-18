@@ -2758,5 +2758,17 @@
    "Master.SystemPins",
    "Master.ZoneModels"
   ]
+ },
+ { 
+  "no": 185, 
+  "file": "185_Drop_Backup_Tables.sql", 
+  "rollback": "185_Drop_Backup_Tables_rollback.sql", 
+  "date": "2026-12-18", 
+  "kind": "DATA", 
+  "sys": "ALL", 
+  "title": "ลบตารางสำรอง Bak_ ที่ยืนยันผลแล้ว", 
+  "what": "นนท์อนุมัติลบตาราง Bak_ สำรองเก่า 40 ตาราง (ล้าง Kanban 16 ธ.ค., Model Line 182 / 184) · DROP เฉพาะชื่อในรายการ @List ที่ขึ้นต้น Bak_ · ตาราง Bak_ อื่นไม่ถูกแตะ · จด SystemLogs 1 แถว", 
+  "how": "แก้รายการ @List แล้วรัน · @Commit = 0 = dry-run ดูรายการและจำนวนแถว, 1 = ลบจริง · รันทั้งฐานหลักและ Local · ย้อนกลับจากสคริปต์ไม่ได้: กู้จาก full backup รายคืน (ขั้นตอนอยู่ในไฟล์ rollback)", 
+  "tables": [] 
  }
 ]
