@@ -108,3 +108,7 @@ Re-check items left undone: designer D6 (framer panels vs splash on cold load); 
 
 ## 2026-12-18 · OEE - Real Time moved into MANUFACTURING (branch feature/oee-into-mfg)
 - OEE pages are a dropdown group "OEE - Real Time" in the MANUFACTURING sidebar, right after Capacity & Workload (same pattern as PP). OEE launcher card hidden (SystemsPage HIDDEN), OEE kept in SYSTEMS for MD LINE pins. Rights unchanged (oee).
+
+## 2026-12-18 · Launcher: no ON PLAN badge, formal NPI name · MCS tables dropped (script 189)
+- /systems cards no longer show ON PLAN (cards still only show the "in progress" message). NPI sub = "New Product Introduction System · New Model (SPTT)".
+- Script 189 ran on Main + Local: MCS.* (7 tables) + schema MCS dropped, rows kept in dbo.Bak_Mcs_<Table>_20261218 (drop those once sure). Rollback tested on Local (168 + 169 + rollback dry-run). Scripts also in the Finance-Cost-Management repo.
