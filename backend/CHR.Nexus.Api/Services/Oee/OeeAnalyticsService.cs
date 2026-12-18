@@ -6,7 +6,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Nexus.Services;
 
-// OEE - Real Time (PLAN-oee-realtime.md slice 2) - read-only analytics over CHR-OEE (ConnectionStrings:OeeDest), SELECT only.
+// OEE - Real Time (PLAN-oee-realtime.md slice 2) - read-only analytics over CHR-Nexus OEE.* (ConnectionStrings:Main, script 186), SELECT only.
 //   OUR efficiency, never FiSMaC's AVA / PFM / QUA / OEE columns (they are not even read):
 //     A = RUN sec / planned sec (known time - PLAN DOWNTIME 15 - BREAK TIME 17 - POWER OFF 18) · P = pcs x CT / pcs per stroke / RUN (cap 1.5, ctWarn when > 1)
 //     Q = (pcs - NG) / pcs · OEE = A x P x Q · group / plant = sums of seconds and pieces, never an average of %.
@@ -187,18 +187,18 @@ public sealed partial class OeeAnalyticsService
         using var c = Conn();
         var d = new Dim();
         d.Machines = c.Query<(int Ix, int No, string Name)>(
-            "SELECT [Index], SCI_NO, PDT_NAME FROM dbo.sys_sci WHERE Enable = 1 AND LTRIM(RTRIM(ISNULL(PDT_NAME, ''))) NOT IN ('', '-', '\"-\"') ORDER BY [Index]")
+            "SELECT IndexNo, SciNo, ProductionName FROM OEE.SysSci WHERE IsEnabled = 1 AND LTRIM(RTRIM(ISNULL(ProductionName, ''))) NOT IN ('', '-', '\"-\"') ORDER BY IndexNo")
             .Select(r => (ip: (r.Ix - 1) / 12 + 1, r))
             .Where(x => Groups.ContainsKey(x.ip))
             .Select(x => new Mach(MKey(x.ip, x.r.No), x.ip, x.r.No, OeeMath.FixThai(x.r.Name), x.ip)).ToList();
         d.ByKey = d.Machines.ToDictionary(m => m.Key);
-        d.Breaks = c.Query<(int Ip, int Id, int S, int E)>("SELECT PDT_IP, PDT_ID, START_BREAK, STOP_BREAK FROM dbo.bk_data WHERE BK_ON = 1 AND STOP_BREAK > START_BREAK")
+        d.Breaks = c.Query<(int Ip, int Id, int S, int E)>("SELECT ProductionIP, ProductionID, BreakStart, BreakEnd FROM OEE.BkData WHERE BreakOn = 1 AND BreakEnd > BreakStart")
             .GroupBy(r => MKey(r.Ip, r.Id)).ToDictionary(g => g.Key, g => g.Select(r => (r.S, r.E)).ToList());
-        d.Stops = c.Query<(int Code, string Name, int Color)>("SELECT CODE, DESC_FULL, ISNULL(COLOR_ON, 0) FROM dbo.stop_map")
+        d.Stops = c.Query<(int Code, string Name, int Color)>("SELECT Code, DescFull, ISNULL(ColorOn, 0) FROM OEE.StopMap")
             .ToDictionary(r => r.Code, r => (OeeMath.FixThai(r.Name)?.ToUpperInvariant(), OeeMath.BgrHex(r.Color)));
-        d.NgNames = c.Query<(string Code, string Name)>("SELECT LTRIM(RTRIM(CODE)), [DESC] FROM dbo.ng_map WHERE CODE IS NOT NULL")
+        d.NgNames = c.Query<(string Code, string Name)>("SELECT LTRIM(RTRIM(Code)), Description FROM OEE.NgMap WHERE Code IS NOT NULL")
             .GroupBy(r => r.Code, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => OeeMath.FixThai(g.Last().Name), StringComparer.OrdinalIgnoreCase);
-        d.Parts = c.Query<(string Code, string Name)>("SELECT LTRIM(RTRIM(CODE)), [DESC] FROM dbo.part_map WHERE CODE IS NOT NULL")
+        d.Parts = c.Query<(string Code, string Name)>("SELECT LTRIM(RTRIM(Code)), Description FROM OEE.PartMap WHERE Code IS NOT NULL")
             .GroupBy(r => r.Code, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => OeeMath.FixThai(g.Last().Name), StringComparer.OrdinalIgnoreCase);
 
         // closed jobs (~6k rows, whole table): one job can have several rows -> min start, max end, sums
@@ -207,7 +207,7 @@ public sealed partial class OeeAnalyticsService
         d.JobCt = new(StringComparer.OrdinalIgnoreCase);
         d.Cav = new(StringComparer.OrdinalIgnoreCase);
         foreach (var r in c.Query<JbRow>(
-            "SELECT LTRIM(RTRIM(JOB_ORDER)) Ord, PDT_IP Ip, PDT_ID Id, LTRIM(RTRIM(PART_NUMBER)) Part, TIME_START S, TIME_END E, TARGET Target, ACTUAL Actual, NG Ng, CT Ct FROM dbo.jb_data ORDER BY INDEX_NO"))
+            "SELECT LTRIM(RTRIM(JobOrder)) Ord, ProductionIP Ip, ProductionID Id, LTRIM(RTRIM(PartNo)) Part, StartTime S, EndTime E, Target, Actual, Ng, CycleTime Ct FROM OEE.JbData ORDER BY IndexNo"))
         {
             double? ct = r.Ct > 0 ? r.Ct / 100.0 : null;   // jb_data.CT is 1/100 s (1000 = 10 s, matches shift_oee_all_data.CYCLE_TIME)
             if (ct != null) d.LastCt[MKey(r.Ip, r.Id)] = ct.Value;
@@ -220,9 +220,9 @@ public sealed partial class OeeAnalyticsService
 
         // per job + machine: pieces per stroke, and CT while the job is not closed on this machine yet (~3k rows, 50 ms)
         foreach (var r in c.Query<(string Ord, int Ip, int Id, int Cav, int Ct, string Part)>(@"
-            SELECT LTRIM(RTRIM(a.JOB_ORDER)), a.PDT_IP, a.PDT_ID, a.GRAVITY, ISNULL(a.CYCLE_TIME, 0), LTRIM(RTRIM(a.PART_NO))
-            FROM dbo.shift_oee_all_data a JOIN (SELECT MAX(INDEX_NO) ix FROM dbo.shift_oee_all_data WHERE JOB_ORDER > '' AND GRAVITY > 0
-                 GROUP BY JOB_ORDER, PDT_IP, PDT_ID) x ON x.ix = a.INDEX_NO ORDER BY a.INDEX_NO"))
+            SELECT LTRIM(RTRIM(a.JobOrder)), a.ProductionIP, a.ProductionID, a.PcsPerStroke, ISNULL(a.CycleTime, 0), LTRIM(RTRIM(a.PartNo))
+            FROM OEE.ShiftOeeAllData a JOIN (SELECT MAX(IndexNo) ix FROM OEE.ShiftOeeAllData WHERE JobOrder > '' AND PcsPerStroke > 0
+                 GROUP BY JobOrder, ProductionIP, ProductionID) x ON x.ix = a.IndexNo ORDER BY a.IndexNo"))
         {
             var k = JobKey(r.Ord, MKey(r.Ip, r.Id));
             d.Cav[k] = r.Cav;
@@ -234,10 +234,10 @@ public sealed partial class OeeAnalyticsService
         d.Current = new();
         var since = DateTime.Now.AddDays(-2);
         foreach (var r in c.Query<SnapRow>(@"
-            SELECT PDT_IP Ip, PDT_ID Id, TIME_START [At], LTRIM(RTRIM(JOB_ORDER)) Ord, LTRIM(RTRIM(PART_NO)) Part, PART_NAME PName, CYCLE_TIME Ct,
-                   JOB_TARGET Target, JOB_ACTUAL Actual, JOB_NG Ng, JOB_START_TIME Start, OPERATER Op
-            FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY PDT_IP, PDT_ID ORDER BY INDEX_NO DESC) rn
-                  FROM dbo.shift_oee_all_data WHERE INDEX_NO > (SELECT MAX(INDEX_NO) FROM dbo.shift_oee_all_data) - 3000) x
+            SELECT ProductionIP Ip, ProductionID Id, StartTime [At], LTRIM(RTRIM(JobOrder)) Ord, LTRIM(RTRIM(PartNo)) Part, PartName PName, CycleTime Ct,
+                   JobTarget Target, JobActual Actual, JobNg Ng, JobStartTime Start, Operator Op
+            FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY ProductionIP, ProductionID ORDER BY IndexNo DESC) rn
+                  FROM OEE.ShiftOeeAllData WHERE IndexNo > (SELECT MAX(IndexNo) FROM OEE.ShiftOeeAllData) - 3000) x
             WHERE rn = 1"))
         {
             if (string.IsNullOrEmpty(r.Ord) || r.At < since) continue;
@@ -318,7 +318,7 @@ public sealed partial class OeeAnalyticsService
     }
 
     private static readonly string HrValues = string.Join(",", Enumerable.Range(1, 13).Select(k => $"({k},T{k},TP{k})"));
-    private static readonly string SciValues = string.Join(",", Enumerable.Range(1, 24).Select(n => $"({n},ACT_{n},ACTT_{n},PLAN_{n})"));
+    private static readonly string SciValues = string.Join(",", Enumerable.Range(1, 24).Select(n => $"({n},Act{n},ActTime{n},Plan{n})"));
 
     private Win LoadWin(Dim dim, DateTime from, DateTime to, int dayStart = 8) => Cached("win", $"{from:yyyyMMddHH}|{to:yyyyMMddHH}|{dayStart}", to <= DateTime.Now ? 60 : 1, () => BuildWin(dim, from, to, dayStart));
 
@@ -329,11 +329,11 @@ public sealed partial class OeeAnalyticsService
         var w = new Win { From = from, To = to, DayStart = dayStart };
         var p = new { from, to, f2 = from.AddDays(-2), t2 = to.AddDays(2), d0 = from.AddHours(-20).Date, d1 = to.Date };
         foreach (var r in c.Query<St>(@"
-            DECLARE @lo int = ISNULL((SELECT TOP 1 INDEX_NO FROM dbo.status_data WHERE TIME_START < @f2 ORDER BY INDEX_NO DESC), 0);
-            DECLARE @hi int = ISNULL((SELECT TOP 1 INDEX_NO FROM dbo.status_data WHERE INDEX_NO > @lo AND TIME_START > @t2 ORDER BY INDEX_NO), 2147483647);
-            SELECT PDT_IP Ip, PDT_ID Id, TIME_START S, ISNULL(TIME_END, TIME_START) E, STOP_CODE Code, LTRIM(RTRIM(ISNULL(JOB_ORDER, ''))) Job, STOP_USER U
-            FROM dbo.status_data WHERE INDEX_NO > @lo AND INDEX_NO < @hi AND TIME_START < @to AND TIME_END > @from
-            ORDER BY PDT_IP, PDT_ID, TIME_START", p, commandTimeout: 60))
+            DECLARE @lo int = ISNULL((SELECT TOP 1 IndexNo FROM OEE.StatusData WHERE StartTime < @f2 ORDER BY IndexNo DESC), 0);
+            DECLARE @hi int = ISNULL((SELECT TOP 1 IndexNo FROM OEE.StatusData WHERE IndexNo > @lo AND StartTime > @t2 ORDER BY IndexNo), 2147483647);
+            SELECT ProductionIP Ip, ProductionID Id, StartTime S, ISNULL(EndTime, StartTime) E, StopCode Code, LTRIM(RTRIM(ISNULL(JobOrder, ''))) Job, StopUser U
+            FROM OEE.StatusData WHERE IndexNo > @lo AND IndexNo < @hi AND StartTime < @to AND EndTime > @from
+            ORDER BY ProductionIP, ProductionID, StartTime", p, commandTimeout: 60))
         {
             var k = MKey(r.Ip, r.Id);
             if (!dim.ByKey.ContainsKey(k)) continue;
@@ -343,11 +343,11 @@ public sealed partial class OeeAnalyticsService
         // hourly pieces: actual_hr_data (latest row per machine x shift; T13 of a shift = T1 of the next -> MAX of both), then sys_sci live slots
         var hrSynced = new Dictionary<(string, DateTime), DateTime?>();
         foreach (var r in c.Query<(int Ip, int Id, DateTime D, int Sh, DateTime? Synced, DateTime? E, int K, int? A, int? P)>($@"
-            SELECT h.PDT_IP, h.PDT_ID, h.PDT_DATE, h.PDT_SHIFT, h.SyncedAt, h.TIME_END, v.K, v.A, v.P
-            FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY PDT_IP, PDT_ID, PDT_DATE, PDT_SHIFT ORDER BY INDEX_NO DESC) rn
-                  FROM dbo.actual_hr_data WHERE PDT_DATE >= @d0 AND PDT_DATE <= @d1) h
+            SELECT h.ProductionIP, h.ProductionID, h.ProductionDate, h.ProductionShift, h.SyncedAt, h.EndTime, v.K, v.A, v.P
+            FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY ProductionIP, ProductionID, ProductionDate, ProductionShift ORDER BY IndexNo DESC) rn
+                  FROM OEE.ActualHrData WHERE ProductionDate >= @d0 AND ProductionDate <= @d1) h
             CROSS APPLY (VALUES {HrValues}) v(K, A, P) WHERE h.rn = 1
-            ORDER BY h.PDT_IP, h.PDT_ID, h.PDT_DATE, h.PDT_SHIFT, v.K", p))
+            ORDER BY h.ProductionIP, h.ProductionID, h.ProductionDate, h.ProductionShift, v.K", p))
         {
             var start = OeeMath.ShiftWindow(r.D, r.Sh).From.AddHours(r.K - 1);
             var key = (MKey(r.Ip, r.Id), start);
@@ -360,7 +360,7 @@ public sealed partial class OeeAnalyticsService
         // sys_sci ACT_n = latest count of the hour ending ACTT_n: used only for the last 24 h and when it was synced after the actual_hr_data row
         var dayAgo = DateTime.Now.AddHours(-24);
         foreach (var r in c.Query<(int Ix, DateTime? Synced, int N, int? A, DateTime? T, int? P)>($@"
-            SELECT s.[Index], s.SyncedAt, v.N, v.A, v.T, v.P FROM dbo.sys_sci s CROSS APPLY (VALUES {SciValues}) v(N, A, T, P) WHERE s.Enable = 1", p))
+            SELECT s.IndexNo, s.SyncedAt, v.N, v.A, v.T, v.P FROM OEE.SysSci s CROSS APPLY (VALUES {SciValues}) v(N, A, T, P) WHERE s.IsEnabled = 1", p))
         {
             if (r.T is not { } end || end < dayAgo) continue;
             var start = end.AddHours(-1);
@@ -371,8 +371,8 @@ public sealed partial class OeeAnalyticsService
             w.Slots[key] = (r.P ?? 0, r.A ?? 0, null);
         }
 
-        w.Ng = c.Query<NgRow>(@"SELECT PDT_IP Ip, PDT_ID Id, TIME_START T, LTRIM(RTRIM(ISNULL(JOB_ORDER, ''))) Job, LTRIM(RTRIM(NG_CODE)) Code, ISNULL(NG_QTY, 0) Qty
-            FROM dbo.ng_data WHERE TIME_START >= @from AND TIME_START < @to", p).Where(n => dim.ByKey.ContainsKey(n.M)).ToList();
+        w.Ng = c.Query<NgRow>(@"SELECT ProductionIP Ip, ProductionID Id, StartTime T, LTRIM(RTRIM(ISNULL(JobOrder, ''))) Job, LTRIM(RTRIM(NgCode)) Code, ISNULL(NgQty, 0) Qty
+            FROM OEE.NgData WHERE StartTime >= @from AND StartTime < @to", p).Where(n => dim.ByKey.ContainsKey(n.M)).ToList();
 
         BuildFacts(dim, w);
         return w;
@@ -474,15 +474,15 @@ public sealed partial class OeeAnalyticsService
     private sealed class Last { public int Ip { get; set; } public int Id { get; set; } public DateTime E { get; set; } public int Code { get; set; } public string Job { get; set; } }
 
     private Dictionary<string, Last> LastStates(SqlConnection c) => c.Query<Last>(@"
-        SELECT PDT_IP Ip, PDT_ID Id, TIME_END E, STOP_CODE Code, LTRIM(RTRIM(ISNULL(JOB_ORDER, ''))) Job
-        FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY PDT_IP, PDT_ID ORDER BY TIME_END DESC, INDEX_NO DESC) rn
-              FROM dbo.status_data WHERE INDEX_NO > (SELECT MAX(INDEX_NO) FROM dbo.status_data) - 20000 AND TIME_END IS NOT NULL) x
+        SELECT ProductionIP Ip, ProductionID Id, EndTime E, StopCode Code, LTRIM(RTRIM(ISNULL(JobOrder, ''))) Job
+        FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY ProductionIP, ProductionID ORDER BY EndTime DESC, IndexNo DESC) rn
+              FROM OEE.StatusData WHERE IndexNo > (SELECT MAX(IndexNo) FROM OEE.StatusData) - 20000 AND EndTime IS NOT NULL) x
         WHERE rn = 1").ToDictionary(r => MKey(r.Ip, r.Id));
 
     private static (DateTime? At, int? Lag) Sync(SqlConnection c)
     {
-        // last error-free sync tick in this process; fallback (sync not running here) = last data change written to CHR-OEE
-        var utc = CHR.Nexus.Api.Web.OeeSyncService.LastOkUtc ?? c.ExecuteScalar<DateTime?>("SELECT MAX(LastSyncAt) FROM dbo.SyncState");
+        // last error-free sync tick in this process; fallback (sync not running here) = last data change written to OEE.*
+        var utc = CHR.Nexus.Api.Web.OeeSyncService.LastOkUtc ?? c.ExecuteScalar<DateTime?>("SELECT MAX(LastSyncAt) FROM OEE.SyncStates");
         if (utc is not { } u) return (null, null);
         return (DateTime.SpecifyKind(u, DateTimeKind.Utc).ToLocalTime(), (int)Math.Max(0, (DateTime.UtcNow - u).TotalSeconds));
     }

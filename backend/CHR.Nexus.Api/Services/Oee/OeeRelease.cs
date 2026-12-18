@@ -1,6 +1,6 @@
 namespace Nexus.Services;
 
-// 🆕 OEE release notice: change Version + Lines on every OEE release -> each Admin gets ONE chat card per version (claimed in CHR-OEE OEE.Notices)
+// 🆕 OEE release notice: change Version + Lines on every OEE release -> each Admin gets ONE chat card per version (claimed in CHR-Nexus OEE.Notices)
 //   sent only by a Production API (the .56 pm2 build), never by a dev server, so the notice lands when the release is really live
 public static class OeeRelease
 {

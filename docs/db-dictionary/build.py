@@ -29,6 +29,7 @@ SYSTEMS = [
     ("MIFC", "MIFC", "แผนผัง Material & Information Flow Chart, ประวัติ และเครื่องมือ", "", "#1d4ed8", '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/>'),
     ("BOM", "BOM / ROUTING", "โครงสร้างสินค้า (BOM) และขั้นตอนการผลิตของแต่ละสินค้า", "", "#9333ea", '<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M12 12H5v5M12 12h7v5"/>'),
     ("MCS", "MCS MATERIAL & COSTING", "รายงาน MRP / ต้นทุนวัสดุของฝ่ายจัดซื้อ: ทะเบียนวัสดุ 7 กลุ่ม, FG ที่ใช้วัสดุ และค่าคงที่", "MCS.Materials = วัสดุ · MaterialUses = FG ใช้เท่าไร · Settings = ค่าคงที่ · Erp* = สำเนา ERP .10 อ่านอย่างเดียว (PO / ราคา / คงเหลือ / รับ-จ่าย) · ยอด STOCK จาก ERP หรือคลัง CHR-Nexus ตาม StockSource", "#0369a1", '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6M4 20h16"/>'),
+    ("OEE", "OEE / FISMAC", "ข้อมูล OEE จากเครื่อง FiSMaC (สำเนา real-time): สถานะเครื่อง, ยอดรายชั่วโมง, ผล OEE ต่อกะ, รหัสหยุด / NG และการแจ้งเตือน", "OEE.* ถูก sync จาก FiSMaC (MySQL) โดย poller · ประวัติคัดลอกจาก CHR-OEE (สคริปต์ 187) · OEE.ColumnMaps = ชื่อเดิม -> ชื่อใหม่", "#0e7490", '<path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/><circle cx="19" cy="6" r="2"/>'),
     ("LG", "LG DELIVERY SCHEDULE", "ไฟล์แผนส่งของลูกค้า LG ที่นำเข้า แยกเป็นรายการและช่องรายวัน", "", "#0369a1", '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>'),
 ]
 
@@ -91,7 +92,7 @@ def main():
         d = desc.get(full) or {}
         if not d: missing.append(full)
         notes = d.get("cols") or {}
-        sysk = d.get("sys") if d.get("sys") in keys else {"Kanban": "KANBAN", "EDP": "EDP", "PC": "PCWOF", "ProductionPlan": "PP", "Pallet": "PALLET", "ChemControl": "CHEM", "Mifc": "MIFC", "Bom": "BOM", "LG": "LG", "Master": "MASTER"}.get(t["s"], "MASTER")
+        sysk = d.get("sys") if d.get("sys") in keys else {"Kanban": "KANBAN", "EDP": "EDP", "PC": "PCWOF", "ProductionPlan": "PP", "Pallet": "PALLET", "ChemControl": "CHEM", "Mifc": "MIFC", "Bom": "BOM", "LG": "LG", "OEE": "OEE", "Master": "MASTER"}.get(t["s"], "MASTER")
         out.append(dict(s=t["s"], n=t["n"], sys=sysk, rows=t["rows"], created=t["created"], desc=d.get("desc", ""), used=d.get("used", ""), notes=d.get("notes", ""),
                         cols=[[c["n"], c["t"], c["nl"], c["id"], c["cp"], c["df"], c["pk"], notes.get(c["n"], "")] for c in t["cols"]],
                         fk=[[f["c"], f["ref"], f["rc"]] for f in t["fk"]], idx=[[x["n"], x["u"], x["cols"], x["flt"]] for x in t["idx"]],

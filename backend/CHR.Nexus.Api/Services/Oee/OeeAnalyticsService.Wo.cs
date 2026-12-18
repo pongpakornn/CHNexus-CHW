@@ -37,7 +37,7 @@ public sealed partial class OeeAnalyticsService
     private FirstSeen JobFirstSeen(Mach m, string order) => Cached("jobstart", $"{m.Key}|{order}", 600, () =>
     {
         using var c = Conn();
-        return new FirstSeen { At = c.ExecuteScalar<DateTime?>("SELECT MIN(TIME_START) FROM dbo.status_data WHERE PDT_IP = @ip AND PDT_ID = @id AND JOB_ORDER = @order", new { ip = m.Ip, id = m.Id, order }) };
+        return new FirstSeen { At = c.ExecuteScalar<DateTime?>("SELECT MIN(StartTime) FROM OEE.StatusData WHERE ProductionIP = @ip AND ProductionID = @id AND JobOrder = @order", new { ip = m.Ip, id = m.Id, order }) };
     });
 
     private object WoDetail(Dim dim, Mach m, string order, FeedMachine fm = null)

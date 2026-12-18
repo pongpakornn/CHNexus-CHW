@@ -194,7 +194,7 @@ namespace Nexus.Models
         public bool CanEditChemSetup => CanViewChemSetup && P("ChemSetup", p => p.CanEdit);
         public bool CanDeleteChemSetup => CanViewChemSetup && P("ChemSetup", p => p.CanDelete);
 
-        // ⚙️ OEE (Overall Equipment Effectiveness · data mirrored from G'TEK FiSMaC into CHR-OEE)
+        // ⚙️ OEE (Overall Equipment Effectiveness · data mirrored from G'TEK FiSMaC into CHR-Nexus OEE.*)
         public bool CanViewOee => P("OeeView", p => p.CanView);
 
 

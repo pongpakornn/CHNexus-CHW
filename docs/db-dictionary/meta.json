@@ -529,19 +529,14 @@
 ],
 "fk": [
 {
-"c": "KanbanID",
-"ref": "Kanban.Kanbans",
-"rc": "KanbanID"
+"c": "BomID",
+"ref": "Bom.Products",
+"rc": "BomID"
 },
 {
 "c": "ItemPartID",
 "ref": "Nexus.Parts",
 "rc": "PartID"
-},
-{
-"c": "StockID",
-"ref": "Nexus.Stocks",
-"rc": "StockID"
 },
 {
 "c": "ZoneID",
@@ -554,9 +549,14 @@
 "rc": "StationID"
 },
 {
-"c": "BomID",
-"ref": "Bom.Products",
-"rc": "BomID"
+"c": "KanbanID",
+"ref": "Kanban.Kanbans",
+"rc": "KanbanID"
+},
+{
+"c": "StockID",
+"ref": "Nexus.Stocks",
+"rc": "StockID"
 }
 ],
 "idx": [
@@ -3754,14 +3754,14 @@
 ],
 "fk": [
 {
-"c": "KanbanType",
-"ref": "Kanban.KanbanTypes",
-"rc": "Code"
-},
-{
 "c": "FormulaID",
 "ref": "Kanban.Formulas",
 "rc": "FormulaID"
+},
+{
+"c": "KanbanType",
+"ref": "Kanban.KanbanTypes",
+"rc": "Code"
 },
 {
 "c": "BomID",
@@ -5384,1023 +5384,6 @@
 "trg": []
 },
 {
-"s": "MCS",
-"n": "ErpBalances",
-"rows": 322,
-"created": "2026-12-15",
-"cols": [
-{
-"i": 1,
-"n": "PdCode",
-"t": "nvarchar(60)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": true
-},
-{
-"i": 2,
-"n": "OnHand",
-"t": "decimal(18,4)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((0))",
-"pk": false
-},
-{
-"i": 3,
-"n": "Unit",
-"t": "nvarchar(20)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 4,
-"n": "SyncedAt",
-"t": "datetime",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "(getdate())",
-"pk": false
-}
-],
-"fk": [],
-"idx": [],
-"chk": [],
-"trg": []
-},
-{
-"s": "MCS",
-"n": "ErpMoves",
-"rows": 4186,
-"created": "2026-12-15",
-"cols": [
-{
-"i": 1,
-"n": "PdCode",
-"t": "nvarchar(60)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": true
-},
-{
-"i": 2,
-"n": "MonthRef",
-"t": "date",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": true
-},
-{
-"i": 3,
-"n": "RecQty",
-"t": "decimal(18,4)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((0))",
-"pk": false
-},
-{
-"i": 4,
-"n": "IssueQty",
-"t": "decimal(18,4)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((0))",
-"pk": false
-},
-{
-"i": 5,
-"n": "EndQty",
-"t": "decimal(18,4)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((0))",
-"pk": false
-},
-{
-"i": 6,
-"n": "SyncedAt",
-"t": "datetime",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "(getdate())",
-"pk": false
-}
-],
-"fk": [],
-"idx": [],
-"chk": [],
-"trg": []
-},
-{
-"s": "MCS",
-"n": "ErpPoLines",
-"rows": 2014,
-"created": "2026-12-15",
-"cols": [
-{
-"i": 1,
-"n": "PoNo",
-"t": "varchar(20)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": true
-},
-{
-"i": 2,
-"n": "ItemNo",
-"t": "varchar(10)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": true
-},
-{
-"i": 3,
-"n": "PdCode",
-"t": "nvarchar(60)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 4,
-"n": "PoDate",
-"t": "date",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 5,
-"n": "DueDate",
-"t": "date",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 6,
-"n": "SupplierCode",
-"t": "nvarchar(20)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 7,
-"n": "Qty",
-"t": "decimal(18,4)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((0))",
-"pk": false
-},
-{
-"i": 8,
-"n": "VoidQty",
-"t": "decimal(18,4)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((0))",
-"pk": false
-},
-{
-"i": 9,
-"n": "ReceivedQty",
-"t": "decimal(18,4)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((0))",
-"pk": false
-},
-{
-"i": 10,
-"n": "OpenQty",
-"t": "decimal(18,4)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((0))",
-"pk": false
-},
-{
-"i": 11,
-"n": "UnitPrice",
-"t": "decimal(18,6)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 12,
-"n": "Currency",
-"t": "varchar(5)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 13,
-"n": "ExRate",
-"t": "decimal(18,6)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 14,
-"n": "Unit",
-"t": "nvarchar(20)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 15,
-"n": "SyncedAt",
-"t": "datetime",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "(getdate())",
-"pk": false
-}
-],
-"fk": [],
-"idx": [
-{
-"n": "IX_MCS_ErpPoLines_Pd",
-"u": false,
-"cols": "PdCode,DueDate",
-"flt": ""
-}
-],
-"chk": [],
-"trg": []
-},
-{
-"s": "MCS",
-"n": "ErpPrices",
-"rows": 322,
-"created": "2026-12-15",
-"cols": [
-{
-"i": 1,
-"n": "PdCode",
-"t": "nvarchar(60)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": true
-},
-{
-"i": 2,
-"n": "StdPrice",
-"t": "decimal(18,6)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 3,
-"n": "LastPoPrice",
-"t": "decimal(18,6)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 4,
-"n": "LastPoCurrency",
-"t": "varchar(5)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 5,
-"n": "LastPoExRate",
-"t": "decimal(18,6)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 6,
-"n": "LastPoDate",
-"t": "date",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 7,
-"n": "LeadDays",
-"t": "decimal(9,1)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 8,
-"n": "SyncedAt",
-"t": "datetime",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "(getdate())",
-"pk": false
-}
-],
-"fk": [],
-"idx": [],
-"chk": [],
-"trg": []
-},
-{
-"s": "MCS",
-"n": "MaterialUses",
-"rows": 1212,
-"created": "2026-12-15",
-"cols": [
-{
-"i": 1,
-"n": "UseID",
-"t": "int",
-"nl": false,
-"id": true,
-"cp": false,
-"df": "",
-"pk": true
-},
-{
-"i": 2,
-"n": "MaterialID",
-"t": "int",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 3,
-"n": "FgPartID",
-"t": "int",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 4,
-"n": "FgCode",
-"t": "nvarchar(60)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 5,
-"n": "QtyPerFg",
-"t": "decimal(18,6)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((1))",
-"pk": false
-},
-{
-"i": 6,
-"n": "BlankKg",
-"t": "decimal(18,6)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 7,
-"n": "LengthMm",
-"t": "decimal(18,3)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 8,
-"n": "LifetimeQty",
-"t": "decimal(18,3)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 9,
-"n": "SortNo",
-"t": "int",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((0))",
-"pk": false
-},
-{
-"i": 10,
-"n": "IsActive",
-"t": "bit",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((1))",
-"pk": false
-},
-{
-"i": 11,
-"n": "CreatedBy",
-"t": "nvarchar(50)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 12,
-"n": "CreatedDate",
-"t": "datetime",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "(getdate())",
-"pk": false
-},
-{
-"i": 13,
-"n": "UpdatedBy",
-"t": "nvarchar(50)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 14,
-"n": "UpdatedDate",
-"t": "datetime",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-}
-],
-"fk": [
-{
-"c": "FgPartID",
-"ref": "Nexus.Parts",
-"rc": "PartID"
-},
-{
-"c": "MaterialID",
-"ref": "MCS.Materials",
-"rc": "MaterialID"
-}
-],
-"idx": [
-{
-"n": "UQ_MCS_MaterialUses",
-"u": true,
-"cols": "MaterialID,FgCode",
-"flt": ""
-},
-{
-"n": "IX_MCS_MaterialUses_FgPart",
-"u": false,
-"cols": "FgPartID",
-"flt": "([FgPartID] IS NOT NULL)"
-}
-],
-"chk": [
-{
-"n": "CK_MCS_MaterialUses_Qty",
-"d": "([QtyPerFg]>=(0) AND isnull([BlankKg],(0))>=(0) AND isnull([LengthMm],(0))>=(0) AND isnull([LifetimeQty],(0))>=(0))"
-}
-],
-"trg": []
-},
-{
-"s": "MCS",
-"n": "Materials",
-"rows": 351,
-"created": "2026-12-15",
-"cols": [
-{
-"i": 1,
-"n": "MaterialID",
-"t": "int",
-"nl": false,
-"id": true,
-"cp": false,
-"df": "",
-"pk": true
-},
-{
-"i": 2,
-"n": "Family",
-"t": "varchar(6)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 3,
-"n": "PartID",
-"t": "int",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 4,
-"n": "MaterialCode",
-"t": "nvarchar(60)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 5,
-"n": "MaterialName",
-"t": "nvarchar(200)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 6,
-"n": "Spec",
-"t": "nvarchar(100)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 7,
-"n": "Unit",
-"t": "nvarchar(20)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 8,
-"n": "OD",
-"t": "decimal(9,3)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 9,
-"n": "ID",
-"t": "decimal(9,3)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 10,
-"n": "T",
-"t": "decimal(9,3)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 11,
-"n": "WidthMm",
-"t": "decimal(9,2)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 12,
-"n": "StickLengthMm",
-"t": "decimal(9,1)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 13,
-"n": "KgPerStick",
-"t": "decimal(12,4)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 14,
-"n": "Category",
-"t": "nvarchar(30)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 15,
-"n": "Origin",
-"t": "varchar(6)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 16,
-"n": "SupplierCode",
-"t": "nvarchar(50)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 17,
-"n": "PriceTHB",
-"t": "decimal(18,4)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 18,
-"n": "PriceUSD",
-"t": "decimal(18,4)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 19,
-"n": "LotSize",
-"t": "decimal(18,3)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 20,
-"n": "BoxQty",
-"t": "decimal(18,3)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 21,
-"n": "MinLotKg",
-"t": "decimal(18,3)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 22,
-"n": "StockDays",
-"t": "decimal(6,1)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 23,
-"n": "StorageMonths",
-"t": "decimal(6,1)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 24,
-"n": "LeadDays",
-"t": "decimal(6,1)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 25,
-"n": "GroupName",
-"t": "nvarchar(100)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 26,
-"n": "SortNo",
-"t": "int",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((0))",
-"pk": false
-},
-{
-"i": 27,
-"n": "Remark",
-"t": "nvarchar(500)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 28,
-"n": "IsActive",
-"t": "bit",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "((1))",
-"pk": false
-},
-{
-"i": 29,
-"n": "CreatedBy",
-"t": "nvarchar(50)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 30,
-"n": "CreatedDate",
-"t": "datetime",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "(getdate())",
-"pk": false
-},
-{
-"i": 31,
-"n": "UpdatedBy",
-"t": "nvarchar(50)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 32,
-"n": "UpdatedDate",
-"t": "datetime",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-}
-],
-"fk": [
-{
-"c": "PartID",
-"ref": "Nexus.Parts",
-"rc": "PartID"
-}
-],
-"idx": [
-{
-"n": "UQ_MCS_Materials_Code",
-"u": true,
-"cols": "Family,MaterialCode",
-"flt": ""
-},
-{
-"n": "IX_MCS_Materials_Part",
-"u": false,
-"cols": "PartID",
-"flt": "([PartID] IS NOT NULL)"
-}
-],
-"chk": [
-{
-"n": "CK_MCS_Materials_Family",
-"d": "([Family]='GSUP' OR [Family]='FSUP' OR [Family]='SUBCON' OR [Family]='SUS' OR [Family]='PIPE' OR [Family]='COIL' OR [Family]='CPN')"
-},
-{
-"n": "CK_MCS_Materials_Origin",
-"d": "([Origin] IS NULL OR ([Origin]='LOCAL' OR [Origin]='IMPORT'))"
-},
-{
-"n": "CK_MCS_Materials_Qty",
-"d": "(isnull([PriceTHB],(0))>=(0) AND isnull([PriceUSD],(0))>=(0) AND isnull([LotSize],(0))>=(0) AND isnull([BoxQty],(0))>=(0) AND isnull([MinLotKg],(0))>=(0) AND isnull([StockDays],(0))>=(0) AND isnull([StorageMonths],(0))>=(0) AND isnull([LeadDays],(0))>=(0))"
-}
-],
-"trg": []
-},
-{
-"s": "MCS",
-"n": "Settings",
-"rows": 17,
-"created": "2026-12-15",
-"cols": [
-{
-"i": 1,
-"n": "SettingKey",
-"t": "nvarchar(50)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": true
-},
-{
-"i": 2,
-"n": "Value",
-"t": "decimal(18,6)",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 3,
-"n": "Description",
-"t": "nvarchar(200)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 4,
-"n": "CreatedBy",
-"t": "nvarchar(50)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 5,
-"n": "CreatedDate",
-"t": "datetime",
-"nl": false,
-"id": false,
-"cp": false,
-"df": "(getdate())",
-"pk": false
-},
-{
-"i": 6,
-"n": "UpdatedBy",
-"t": "nvarchar(50)",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-},
-{
-"i": 7,
-"n": "UpdatedDate",
-"t": "datetime",
-"nl": true,
-"id": false,
-"cp": false,
-"df": "",
-"pk": false
-}
-],
-"fk": [],
-"idx": [],
-"chk": [
-{
-"n": "CK_MCS_Settings_Value",
-"d": "([Value]>=(0))"
-}
-],
-"trg": []
-},
-{
 "s": "Master",
 "n": "CompanyBreaks",
 "rows": 2,
@@ -7857,6 +6840,11 @@
 ],
 "fk": [
 {
+"c": "ZoneID",
+"ref": "Master.ProductionZones",
+"rc": "ZoneID"
+},
+{
 "c": "StoreID",
 "ref": "Master.LineSideStores",
 "rc": "StoreID"
@@ -7868,11 +6856,6 @@
 },
 {
 "c": "NextZoneID",
-"ref": "Master.ProductionZones",
-"rc": "ZoneID"
-},
-{
-"c": "ZoneID",
 "ref": "Master.ProductionZones",
 "rc": "ZoneID"
 }
@@ -9743,7 +8726,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 3958,
+"rows": 4157,
 "created": "2026-10-24",
 "cols": [
 {
@@ -12393,7 +11376,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 1077,
+"rows": 1080,
 "created": "2026-11-05",
 "cols": [
 {
@@ -12578,7 +11561,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 6997,
+"rows": 7000,
 "created": "2026-11-14",
 "cols": [
 {
@@ -13819,14 +12802,14 @@
 ],
 "fk": [
 {
-"c": "PartID",
-"ref": "Nexus.Parts",
-"rc": "PartID"
-},
-{
 "c": "StockID",
 "ref": "Nexus.Stocks",
 "rc": "StockID"
+},
+{
+"c": "PartID",
+"ref": "Nexus.Parts",
+"rc": "PartID"
 }
 ],
 "idx": [
@@ -14965,7 +13948,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 20638,
+"rows": 20805,
 "created": "2026-10-01",
 "cols": [
 {
@@ -15131,14 +14114,14 @@
 ],
 "fk": [
 {
-"c": "PartID",
-"ref": "Nexus.Parts",
-"rc": "PartID"
-},
-{
 "c": "UserID",
 "ref": "Nexus.Users",
 "rc": "UserID"
+},
+{
+"c": "PartID",
+"ref": "Nexus.Parts",
+"rc": "PartID"
 }
 ],
 "idx": [
@@ -16480,7 +15463,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 75059,
+"rows": 75237,
 "created": "2026-10-01",
 "cols": [
 {
@@ -17091,6 +16074,6383 @@
 ]
 },
 {
+"s": "OEE",
+"n": "ActualHrData",
+"rows": 49724,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "EndTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "T1",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "T2",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "T3",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "T4",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "T5",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "T6",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "T7",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "T8",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "T9",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "T10",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "T11",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "T12",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "T13",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "TP1",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "TP2",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "TP3",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "TP4",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 26,
+"n": "TP5",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 27,
+"n": "TP6",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 28,
+"n": "TP7",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 29,
+"n": "TP8",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 30,
+"n": "TP9",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 31,
+"n": "TP10",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 32,
+"n": "TP11",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 33,
+"n": "TP12",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 34,
+"n": "TP13",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 35,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "BkData",
+"rows": 1920,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "BreakNo",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "BreakStart",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "BreakEnd",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "BreakOn",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "ColumnMaps",
+"rows": 558,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "SourceTable",
+"t": "varchar(64)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "SourceColumn",
+"t": "varchar(64)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 3,
+"n": "TableName",
+"t": "nvarchar(64)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ColumnName",
+"t": "nvarchar(64)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "IsKey",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 6,
+"n": "CreatedDate",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [
+{
+"n": "UQ_OeeColumnMaps_Column",
+"u": true,
+"cols": "TableName,ColumnName",
+"flt": ""
+}
+],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "HoldData",
+"rows": 0,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Process",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "JobOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "LotOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "Qty",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "ImageMap",
+"rows": 20,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Image",
+"t": "varbinary(MAX)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Image2",
+"t": "varbinary(MAX)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "JbData",
+"rows": 10907,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "JobOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "PartNo",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "EndTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "BreakTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "Target",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "Actual",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "Ng",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "NgNew",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "OkNew",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "CycleTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "Lot",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "PHold",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "TT0",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "TT1",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "TT2",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "TT3",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "TT4",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "TT5",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "TT6",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "TT7",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 26,
+"n": "TT8",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 27,
+"n": "TT9",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 28,
+"n": "TT10",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 29,
+"n": "TT11",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 30,
+"n": "TT12",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 31,
+"n": "TT13",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 32,
+"n": "TT14",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 33,
+"n": "TT15",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 34,
+"n": "TT16",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 35,
+"n": "TT17",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 36,
+"n": "TT18",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 37,
+"n": "Ng1",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 38,
+"n": "Ng2",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 39,
+"n": "Ng3",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 40,
+"n": "Ng4",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 41,
+"n": "Ng5",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 42,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 43,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 44,
+"n": "JobStatus",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 45,
+"n": "LineName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 46,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "JbMap",
+"rows": 1,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "ID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Code",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Description",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "LtData",
+"rows": 17,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "JobOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "LotOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "PartNo",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "EndTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "BreakTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "Target",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "Actual",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "Ng",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "Lot",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "PHold",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "TT0",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "TT1",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "TT2",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "TT3",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "TT4",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "TT5",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "TT6",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "TT7",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "TT8",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "TT9",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 26,
+"n": "TT10",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 27,
+"n": "TT11",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 28,
+"n": "TT12",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 29,
+"n": "TT13",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 30,
+"n": "TT14",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 31,
+"n": "TT15",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 32,
+"n": "TT16",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 33,
+"n": "TT17",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 34,
+"n": "TT18",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 35,
+"n": "Ng1",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 36,
+"n": "Ng2",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 37,
+"n": "Ng3",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 38,
+"n": "Ng4",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 39,
+"n": "Ng5",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 40,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 41,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 42,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "NcData",
+"rows": 0,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Process",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "ProcessDetail",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "JobOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "LotOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "NcCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "NcDetail",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "NcQty",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "NgData",
+"rows": 16343,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Process",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "ProcessDetail",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "JobOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "LotOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "NgCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "NgDetail",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "NgQty",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "StopCode",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "StopSubCode",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "LineName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "LineIndex",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "NgMap",
+"rows": 43,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "ID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Code",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Description",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "IndexReport",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "Notices",
+"rows": 286,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "NoticeKey",
+"t": "varchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Kind",
+"t": "varchar(20)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "MachineKey",
+"t": "varchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "EventStart",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Title",
+"t": "nvarchar(400)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Recipients",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedBy",
+"t": "varchar(20)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "('SYSTEM')",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedDate",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [
+{
+"n": "IX_OeeNotices_Kind",
+"u": false,
+"cols": "Kind,CreatedDate",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_OeeNotices_Kind",
+"d": "([Kind]='CT' OR [Kind]='SYNCOK' OR [Kind]='SYNC' OR [Kind]='STOP' OR [Kind]='BREAKDOWN' OR [Kind]='RELEASE')"
+}
+],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "OpData",
+"rows": 11154,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "StopUser",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "EndTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "StatusCode",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "OpJbData",
+"rows": 0,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "StopUser",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "EndTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "StatusCode",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "JobOrder",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "LotNo",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "PartNo",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "ActualIn",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "ActualOut",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "OpMap",
+"rows": 216,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "ID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Code",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Description",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "PartMap",
+"rows": 227,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "ID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Code",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Description",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "ProcessMap",
+"rows": 0,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "ID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Code",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Description",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "ShiftOeeAllData",
+"rows": 441942,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "EndTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "TotalTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "RunTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "PlanCycleTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "Actual",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "OkQty",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "Ng",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "Nc",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "Availability",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "Performance",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "Quality",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "Oee",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "JobOrder",
+"t": "nvarchar(32)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "Model",
+"t": "nvarchar(32)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "PartNo",
+"t": "nvarchar(32)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "PartName",
+"t": "nvarchar(32)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "JobStartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "CycleTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "PcsPerStroke",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "JobTarget",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 26,
+"n": "JobActual",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 27,
+"n": "JobNg",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 28,
+"n": "JobNc",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 29,
+"n": "LotNo",
+"t": "nvarchar(32)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 30,
+"n": "Operator",
+"t": "nvarchar(32)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 31,
+"n": "LotStartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 32,
+"n": "LotTarget",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 33,
+"n": "LotActual",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 34,
+"n": "LotNg",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 35,
+"n": "LotNc",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 36,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 37,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 38,
+"n": "PlanRunTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 39,
+"n": "Overtime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 40,
+"n": "Target",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 41,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "ShiftOeeData",
+"rows": 49328,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "EndTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "TotalTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "RunTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "PlanCycleTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "Actual",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "OkQty",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "Ng",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "Hold",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "Unhold",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "Availability",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "Performance",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "Quality",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "Oee",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "PlanRunTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "Overtime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "Target",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "StatusData",
+"rows": 1452287,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "EndTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "BreakTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "StopCode",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "StopSubCode",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "StopSubCodeX",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "StopUser",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "JobOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "LotNo",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "RpName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "RpStartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "RpCase1",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "RpCase2",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "RpCase3",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "RpCase4",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "RpCase5",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "RpCase6",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "RpCase7",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "RpCase8",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 26,
+"n": "RpCase9",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 27,
+"n": "RpCase10",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 28,
+"n": "LineName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 29,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "StatusDataTemp",
+"rows": 1284498,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "EndTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "BreakTime",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "StopCode",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "StopSubCode",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "StopSubCodeX",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "StopUser",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "JobOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "LotNo",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "StopByDayData",
+"rows": 49328,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "EndTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "TT0",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "TT1",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "TT2",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "TT3",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "TT4",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "TT5",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "TT6",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "TT7",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "TT8",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "TT9",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "TT10",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "TT11",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "TT12",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "TT13",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "TT14",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "TT15",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "TT16",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "TT17",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "TT18",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 26,
+"n": "ProductionShift",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 27,
+"n": "ProductionDate",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 28,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "StopMap",
+"rows": 19,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "Code",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "DescFull",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "DescShort",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ColorOn",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "ColorOff",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "ColorText",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "DescSub1",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "DescSub2",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "DescSub3",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "DescSub4",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "DescSub5",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "DescSub6",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "DescSub7",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "DescSub8",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "DescSub9",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "DescSub10",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "DescSub11",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "DescSub12",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "DescSub13",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "DescSub14",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "DescSub15",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "DescSub16",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "DescSub17",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "DescSub18",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "DescSub19",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 26,
+"n": "DescSub20",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 27,
+"n": "DescSub21",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 28,
+"n": "DescSub22",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 29,
+"n": "DescSub23",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 30,
+"n": "DescSub24",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 31,
+"n": "DescSub25",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 32,
+"n": "DescSub26",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 33,
+"n": "DescSub27",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 34,
+"n": "DescSub28",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 35,
+"n": "DescSub29",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 36,
+"n": "DescSub30",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 37,
+"n": "DescSub31",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 38,
+"n": "DescSub32",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 39,
+"n": "DescSub33",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 40,
+"n": "DescSub34",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 41,
+"n": "DescSub35",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 42,
+"n": "DescSub36",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 43,
+"n": "DescSub37",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 44,
+"n": "DescSub38",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 45,
+"n": "DescSub39",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 46,
+"n": "DescSub40",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 47,
+"n": "DescSub41",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 48,
+"n": "DescSub42",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 49,
+"n": "DescSub43",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 50,
+"n": "DescSub44",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 51,
+"n": "DescSub45",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 52,
+"n": "DescSub46",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 53,
+"n": "DescSub47",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 54,
+"n": "DescSub48",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 55,
+"n": "DescSub49",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 56,
+"n": "DescSub50",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 57,
+"n": "DescSub51",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 58,
+"n": "DescSub52",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 59,
+"n": "DescSub53",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 60,
+"n": "DescSub54",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 61,
+"n": "DescSub55",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 62,
+"n": "DescSub56",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 63,
+"n": "DescSub57",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 64,
+"n": "DescSub58",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 65,
+"n": "DescSub59",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 66,
+"n": "DescSub60",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 67,
+"n": "DescSub61",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 68,
+"n": "DescSub62",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 69,
+"n": "DescSub63",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 70,
+"n": "DescSub64",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 71,
+"n": "DescSub65",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 72,
+"n": "DescSub66",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 73,
+"n": "DescSub67",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 74,
+"n": "DescSub68",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 75,
+"n": "DescSub69",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 76,
+"n": "DescSub70",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 77,
+"n": "DescSub71",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 78,
+"n": "DescSub72",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 79,
+"n": "DescSub73",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 80,
+"n": "DescSub74",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 81,
+"n": "DescSub75",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 82,
+"n": "DescSub76",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 83,
+"n": "DescSub77",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 84,
+"n": "DescSub78",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 85,
+"n": "DescSub79",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 86,
+"n": "DescSub80",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 87,
+"n": "DescSub81",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 88,
+"n": "DescSub82",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 89,
+"n": "DescSub83",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 90,
+"n": "DescSub84",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 91,
+"n": "DescSub85",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 92,
+"n": "DescSub86",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 93,
+"n": "DescSub87",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 94,
+"n": "DescSub88",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 95,
+"n": "DescSub89",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 96,
+"n": "DescSub90",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 97,
+"n": "DescSub91",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 98,
+"n": "DescSub92",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 99,
+"n": "DescSub93",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 100,
+"n": "DescSub94",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 101,
+"n": "DescSub95",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 102,
+"n": "DescSub96",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 103,
+"n": "DescSub97",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 104,
+"n": "DescSub98",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 105,
+"n": "DescSub99",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 106,
+"n": "DescSub100",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 107,
+"n": "ImageNo",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 108,
+"n": "ImageNo2",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 109,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "SyncStates",
+"rows": 0,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "TableName",
+"t": "nvarchar(64)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "LastIndexNo",
+"t": "bigint",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "LastSyncAt",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "SysClient",
+"rows": 1,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ClientNo",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "SysSci",
+"rows": 120,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "SciNo",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "IsEnabled",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "IsEnabled2",
+"t": "bit",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Act1",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Act2",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Act3",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "Act4",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "Act5",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "Act6",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "Act7",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "Act8",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "Act9",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "Act10",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "Act11",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "Act12",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "Act13",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "Act14",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "Act15",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "Act16",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "Act17",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "Act18",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "Act19",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "Act20",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "Act21",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 26,
+"n": "Act22",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 27,
+"n": "Act23",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 28,
+"n": "Act24",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 29,
+"n": "ActTime1",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 30,
+"n": "ActTime2",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 31,
+"n": "ActTime3",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 32,
+"n": "ActTime4",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 33,
+"n": "ActTime5",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 34,
+"n": "ActTime6",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 35,
+"n": "ActTime7",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 36,
+"n": "ActTime8",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 37,
+"n": "ActTime9",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 38,
+"n": "ActTime10",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 39,
+"n": "ActTime11",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 40,
+"n": "ActTime12",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 41,
+"n": "ActTime13",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 42,
+"n": "ActTime14",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 43,
+"n": "ActTime15",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 44,
+"n": "ActTime16",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 45,
+"n": "ActTime17",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 46,
+"n": "ActTime18",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 47,
+"n": "ActTime19",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 48,
+"n": "ActTime20",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 49,
+"n": "ActTime21",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 50,
+"n": "ActTime22",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 51,
+"n": "ActTime23",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 52,
+"n": "ActTime24",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 53,
+"n": "ProductionName",
+"t": "nvarchar(255)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 54,
+"n": "Plan1",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 55,
+"n": "Plan2",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 56,
+"n": "Plan3",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 57,
+"n": "Plan4",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 58,
+"n": "Plan5",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 59,
+"n": "Plan6",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 60,
+"n": "Plan7",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 61,
+"n": "Plan8",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 62,
+"n": "Plan9",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 63,
+"n": "Plan10",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 64,
+"n": "Plan11",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 65,
+"n": "Plan12",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 66,
+"n": "Plan13",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 67,
+"n": "Plan14",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 68,
+"n": "Plan15",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 69,
+"n": "Plan16",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 70,
+"n": "Plan17",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 71,
+"n": "Plan18",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 72,
+"n": "Plan19",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 73,
+"n": "Plan20",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 74,
+"n": "Plan21",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 75,
+"n": "Plan22",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 76,
+"n": "Plan23",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 77,
+"n": "Plan24",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 78,
+"n": "X",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 79,
+"n": "Y",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 80,
+"n": "MapStatus",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 81,
+"n": "LineCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 82,
+"n": "LineName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 83,
+"n": "OperatorIn",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 84,
+"n": "OperatorOut",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 85,
+"n": "LineIndex",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 86,
+"n": "LbData",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 87,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "SysStatus",
+"rows": 1,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "TimeLine",
+"t": "nvarchar(MAX)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "SysTcp",
+"rows": 10,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "IsEnabled",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "TcpName",
+"t": "nvarchar(255)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "OEE",
+"n": "UncData",
+"rows": 0,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "IndexNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProductionIP",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ProductionID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProductionName",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StartTime",
+"t": "datetime2",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "PartNo",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "PartName",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "JobOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "LotOrder",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "NcCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "NcDetail",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "NcQty",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "UncCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "UncDetail",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "SyncedAt",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysutcdatetime())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
 "s": "PC",
 "n": "Flows",
 "rows": 0,
@@ -17551,14 +22911,14 @@
 ],
 "fk": [
 {
-"c": "PartID",
-"ref": "Nexus.Parts",
-"rc": "PartID"
-},
-{
 "c": "PlanID",
 "ref": "PC.WoPlans",
 "rc": "PlanID"
+},
+{
+"c": "PartID",
+"ref": "Nexus.Parts",
+"rc": "PartID"
 }
 ],
 "idx": [
@@ -19357,6 +24717,950 @@
 "id": false,
 "cp": false,
 "df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_Mcs_ErpBalances_20261218",
+"rows": 322,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "PdCode",
+"t": "nvarchar(60)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "OnHand",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Unit",
+"t": "nvarchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "SyncedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_Mcs_ErpMoves_20261218",
+"rows": 4186,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "PdCode",
+"t": "nvarchar(60)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "MonthRef",
+"t": "date",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "RecQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "IssueQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "EndQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "SyncedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_Mcs_ErpPoLines_20261218",
+"rows": 2014,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "PoNo",
+"t": "varchar(20)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "ItemNo",
+"t": "varchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "PdCode",
+"t": "nvarchar(60)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "PoDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "DueDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "SupplierCode",
+"t": "nvarchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Qty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "VoidQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "ReceivedQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "OpenQty",
+"t": "decimal(18,4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "UnitPrice",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "Currency",
+"t": "varchar(5)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "ExRate",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "Unit",
+"t": "nvarchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "SyncedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_Mcs_ErpPrices_20261218",
+"rows": 322,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "PdCode",
+"t": "nvarchar(60)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "StdPrice",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "LastPoPrice",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "LastPoCurrency",
+"t": "varchar(5)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "LastPoExRate",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "LastPoDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "LeadDays",
+"t": "decimal(9,1)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "SyncedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_Mcs_MaterialUses_20261218",
+"rows": 1212,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "UseID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "MaterialID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "FgPartID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "FgCode",
+"t": "nvarchar(60)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "QtyPerFg",
+"t": "decimal(18,6)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "BlankKg",
+"t": "decimal(18,6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "LengthMm",
+"t": "decimal(18,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "LifetimeQty",
+"t": "decimal(18,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "IsActive",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_Mcs_Materials_20261218",
+"rows": 351,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "MaterialID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "Family",
+"t": "varchar(6)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "PartID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "MaterialCode",
+"t": "nvarchar(60)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "MaterialName",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Spec",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Unit",
+"t": "nvarchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "OD",
+"t": "decimal(9,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "ID",
+"t": "decimal(9,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "T",
+"t": "decimal(9,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "WidthMm",
+"t": "decimal(9,2)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "StickLengthMm",
+"t": "decimal(9,1)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "KgPerStick",
+"t": "decimal(12,4)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "Category",
+"t": "nvarchar(30)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "Origin",
+"t": "varchar(6)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "SupplierCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "PriceTHB",
+"t": "decimal(18,4)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "PriceUSD",
+"t": "decimal(18,4)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "LotSize",
+"t": "decimal(18,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "BoxQty",
+"t": "decimal(18,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "MinLotKg",
+"t": "decimal(18,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "StockDays",
+"t": "decimal(6,1)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "StorageMonths",
+"t": "decimal(6,1)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "LeadDays",
+"t": "decimal(6,1)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "GroupName",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 26,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 27,
+"n": "Remark",
+"t": "nvarchar(500)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 28,
+"n": "IsActive",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 29,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 30,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 31,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 32,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_Mcs_Settings_20261218",
+"rows": 17,
+"created": "2026-12-18",
+"cols": [
+{
+"i": 1,
+"n": "SettingKey",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "Value",
+"t": "decimal(18,6)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Description",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
 "pk": false
 }
 ],

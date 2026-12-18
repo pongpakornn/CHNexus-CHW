@@ -2782,5 +2782,29 @@
   "what": "นนท์อนุมัติ: ไฟล์ log ของ CHR-Nexus โตถึง 17.9 GB (เต็ม 99.8% รอสำรอง log ที่ไม่เคยมี) บนไดรฟ์ C: · เปลี่ยนเป็น SIMPLE ให้ SQL ล้าง log เอง แล้วย่อไฟล์เหลือ 1 GB · ข้อมูลไม่ถูกแตะ · จด SystemLogs",
   "how": "รันซ้ำได้ทุกเมื่อที่ log โต · @Commit = 0 = ดูขนาดก่อน, 1 = ทำจริง · รันนอก transaction · ย้อนกลับ = rollback (กลับเป็น FULL)",
   "tables": []
+ },
+ {
+  "no": 186,
+  "file": "186_OEE_Into_Nexus_Schema.sql",
+  "rollback": "186_OEE_Into_Nexus_Schema_rollback.sql",
+  "date": "2026-12-18",
+  "kind": "SCHEMA",
+  "sys": "OEE",
+  "title": "สร้าง schema OEE ใน CHR-Nexus (29 ตาราง)",
+  "what": "นนท์ขอให้ข้อมูล OEE (FiSMaC) อัพเดท real-time ที่ CHR-Nexus ก้อนเดียว · สร้าง schema OEE + ตาราง mirror 26 ตาราง (ชนิดเหมือน CHR-OEE, ชื่อ PascalCase เช่น OEE.StatusData, ชื่อคอลัมน์ไม่มีขีดล่าง) + OEE.SyncStates + OEE.Notices + OEE.ColumnMaps (จับคู่ชื่อเดิม -> ชื่อใหม่ทุกคอลัมน์) · ตารางว่าง ไม่ย้ายข้อมูล ฐาน CHR-OEE ไม่ถูกแตะ",
+  "how": "รันได้ทั้งฐานหลักและ Local · รันซ้ำได้ (มีแล้วข้าม) · @Commit = 0 = dry-run แสดงจำนวนตาราง / แถว map, 1 = สร้างจริง · ย้อนกลับ = rollback (ลบได้เฉพาะตอนตารางยังว่าง) · รายการคอลัมน์ + ความหมาย: docs/oee-column-map.md",
+  "tables": ["OEE.ColumnMaps", "OEE.Notices", "OEE.SyncStates", "OEE.StatusData", "OEE.ActualHrData", "OEE.ShiftOeeData", "OEE.StopMap"]
+ },
+ {
+  "no": 187,
+  "file": "187_OEE_Copy_From_CHR_OEE.sql",
+  "rollback": "187_OEE_Copy_From_CHR_OEE_rollback.sql",
+  "date": "2026-12-18",
+  "kind": "DATA",
+  "sys": "OEE",
+  "title": "คัดลอกประวัติ OEE จาก CHR-OEE เข้า OEE.*",
+  "what": "คัดลอกประวัติทุกตารางจาก CHR-OEE (dbo.*) เข้า OEE.* ของ CHR-Nexus ตามชื่อใน OEE.ColumnMaps · ทีละ 100,000 แถว COMMIT ทุกชุด ทำต่อได้ · OEE.Notices คัดลอกเฉพาะแถวที่ยังไม่มี · ไม่คัดลอก SyncStates · CHR-OEE อ่านอย่างเดียว ไม่ลบ ไม่แก้",
+  "how": "ฐานหลัก (.56): รันสคริปต์นี้ · @Commit = 0 = dry-run (นับ + ทดลอง 1,000 แถว rollback), 1 = คัดลอกจริง · หยุดกลางทางแล้วรันซ้ำ = คัดลอกต่อเฉพาะที่ยังไม่มี · ฐาน Local (คนละ server): py -3 187_OEE_Copy_To_Local.py (ไม่ใส่ --commit = dry-run) · ย้อนกลับ = rollback (ใช้ได้ก่อน poller ใหม่เริ่มเขียน)",
+  "tables": ["OEE.StatusData", "OEE.ActualHrData", "OEE.ShiftOeeData", "OEE.ShiftOeeAllData", "OEE.StopByDayData", "OEE.Notices"]
  }
 ]

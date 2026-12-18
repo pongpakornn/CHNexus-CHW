@@ -3,7 +3,7 @@ using Dapper;
 namespace Nexus.Services;
 
 // STATUS DATA export = FiSMaC "Machine Status - Data" grid / Export to CSV layout (one row per completed state), as .xlsx.
-//   Source: CHR-OEE mirror of status_data (read-only), names from stop_map (DESC_SUB{n}) and op_map.
+//   Source: CHR-Nexus OEE.StatusData (mirror of FiSMaC status_data, read-only), names from OEE.StopMap (DescSub{n}) and OEE.OpMap.
 public static class OeeStatusRules
 {
     /// <summary>FiSMaC columns: BREAK TIME row = whole length is break, others = TIME_BK; TOTAL = length - break; repair / waiting only when a technician logged in</summary>
@@ -34,21 +34,21 @@ public sealed partial class OeeAnalyticsService
         using var c = Conn();
         c.Open();
         var subs = new Dictionary<(int, int), string>();
-        foreach (IDictionary<string, object> r in c.Query("SELECT * FROM dbo.stop_map"))
+        foreach (IDictionary<string, object> r in c.Query("SELECT * FROM OEE.StopMap"))
         {
-            int code = Convert.ToInt32(r["CODE"]);
+            int code = Convert.ToInt32(r["Code"]);
             for (int i = 1; i <= 100; i++)
-                if (r.TryGetValue($"DESC_SUB{i}", out var v) && v is string sv && !string.IsNullOrWhiteSpace(sv)) subs[(code, i)] = OeeMath.FixThai(sv.Trim());
+                if (r.TryGetValue($"DescSub{i}", out var v) && v is string sv && !string.IsNullOrWhiteSpace(sv)) subs[(code, i)] = OeeMath.FixThai(sv.Trim());
         }
-        var ops = c.Query<(string Code, string Name)>("SELECT LTRIM(RTRIM(CODE)), [DESC] FROM dbo.op_map WHERE CODE IS NOT NULL")
+        var ops = c.Query<(string Code, string Name)>("SELECT LTRIM(RTRIM(Code)), Description FROM OEE.OpMap WHERE Code IS NOT NULL")
             .GroupBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => OeeMath.FixThai(g.Last().Name)?.Trim(), StringComparer.OrdinalIgnoreCase);
         var rows = c.Query<SdRow>(@"
-            SELECT PDT_IP Ip, PDT_ID Id, PDT_NAME Name, LTRIM(RTRIM(ISNULL(JOB_ORDER, ''))) Job, LTRIM(RTRIM(ISNULL(LOT_NUMBER, ''))) Lot,
-                   TIME_START S, TIME_END E, ISNULL(TIME_BK, 0) Bk, STOP_CODE Code, ISNULL(STOP_SUB_CODE, 0) Sub,
-                   LTRIM(RTRIM(ISNULL(STOP_USER, ''))) U, LTRIM(RTRIM(ISNULL(RP_NAME, ''))) Rp, START_TIME_RP RpAt
-            FROM dbo.status_data WITH (NOLOCK)
-            WHERE TIME_START >= @from AND TIME_START < @to AND TIME_END IS NOT NULL
-            ORDER BY PDT_IP, PDT_ID, TIME_START, INDEX_NO", new { from, to }, commandTimeout: 120)
+            SELECT ProductionIP Ip, ProductionID Id, ProductionName Name, LTRIM(RTRIM(ISNULL(JobOrder, ''))) Job, LTRIM(RTRIM(ISNULL(LotNo, ''))) Lot,
+                   StartTime S, EndTime E, ISNULL(BreakTime, 0) Bk, StopCode Code, ISNULL(StopSubCode, 0) Sub,
+                   LTRIM(RTRIM(ISNULL(StopUser, ''))) U, LTRIM(RTRIM(ISNULL(RpName, ''))) Rp, RpStartTime RpAt
+            FROM OEE.StatusData WITH (NOLOCK)
+            WHERE StartTime >= @from AND StartTime < @to AND EndTime IS NOT NULL
+            ORDER BY ProductionIP, ProductionID, StartTime, IndexNo", new { from, to }, commandTimeout: 120)
             .Where(r => dim.ByKey.TryGetValue(MKey(r.Ip, r.Id), out var m) && (group == null || m.Group == group) && (machine == null || m.Key == machine))
             .ToList();
 
