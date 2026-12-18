@@ -5,10 +5,12 @@ using MySqlConnector;
 
 namespace CHR.Nexus.Api.Web;
 
-// OEE poller: G'TEK FiSMaC MySQL (read-only SELECT) -> SQL Server CHR-OEE. Near-realtime (1 s tick).
+// OEE poller: G'TEK FiSMaC MySQL (read-only SELECT) -> SQL Server CHR-Nexus schema OEE.* (script 186). Near-realtime (1 s tick).
+//   Names: MySQL is read with its own names; OEE.ColumnMaps (source table/column -> OEE table/column) is the single truth for where each lands.
+//   Startup self-check: a MySQL column with no map row = that table is logged and skipped (never written to a wrong column).
 //   Every tick: ONE probe (MAX(INDEX_NO) of the hot tables) -> sync only tables that moved. Cold tables every 60 s.
-//   Mutable rows (actual_hr_data / op_data tails, sys_sci) are compared by in-memory row text -> only changed rows are rewritten (CHR-OEE is FULL recovery: no churn).
-//   DIMENSION: full replace every 5 min. Connections come from config only: ConnectionStrings:OeeSource (MySQL) / OeeDest (CHR-OEE). Missing = service idles.
+//   Mutable rows (actual_hr_data / op_data tails, sys_sci) are compared by in-memory row text -> only changed rows are rewritten (no churn).
+//   DIMENSION: full replace every 5 min. Connections come from config only: ConnectionStrings:OeeSource (MySQL) / Main (CHR-Nexus). Missing = service idles.
 public sealed class OeeSyncService : BackgroundService
 {
     private static readonly string[] Hot =
@@ -30,8 +32,14 @@ public sealed class OeeSyncService : BackgroundService
 
     private readonly ILogger<OeeSyncService> _log;
     private readonly string _src, _dst;
-    private readonly Dictionary<string, (string[] Cols, HashSet<string> Bits)> _meta = new();   // dest columns per table (cached)
-    private readonly Dictionary<string, long> _wm = new();                                       // in-memory watermarks (truth = dbo.SyncState)
+    // per source table (cached): OEE table name, source columns (MySQL names, SELECT order), OEE column per source column, BIT source columns
+    private sealed record Map(string Table, string[] Cols, Dictionary<string, string> Dst, HashSet<string> Bits)
+    {
+        public string Dest => $"OEE.[{Table}]";
+    }
+    private readonly Dictionary<string, Map> _meta = new();
+    private readonly HashSet<string> _skip = new();                                              // tables that failed the startup self-check
+    private readonly Dictionary<string, long> _wm = new();                                       // in-memory watermarks by source table (truth = OEE.SyncStates)
     private readonly Dictionary<string, Dictionary<long, string>> _seen = new();                 // row text per key, for change detection
     private readonly Dictionary<string, DateTime> _warned = new();
     private string _tickErr;
@@ -40,7 +48,7 @@ public sealed class OeeSyncService : BackgroundService
     {
         _log = log;
         var s = cfg.GetConnectionString("OeeSource");
-        _dst = cfg.GetConnectionString("OeeDest");
+        _dst = cfg.GetConnectionString("Main");
         if (!string.IsNullOrWhiteSpace(s))
         {
             // zero dates ('0000-00-00') would throw; read-only + no pooling surprises on the FIS box
@@ -51,7 +59,7 @@ public sealed class OeeSyncService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        if (_src == null || string.IsNullOrWhiteSpace(_dst)) { _log.LogInformation("OeeSync disabled: ConnectionStrings:OeeSource / OeeDest not set"); return; }
+        if (_src == null || string.IsNullOrWhiteSpace(_dst)) { _log.LogInformation("OeeSync disabled: ConnectionStrings:OeeSource / Main not set"); return; }
         await Task.Yield();   // do not block host startup
         LastOkUtc = DateTime.UtcNow;   // lag counts from start: a fresh process is not "stale" before its first tick, a failing one goes stale after it
         DateTime lastDim = DateTime.MinValue, lastCold = DateTime.MinValue, lastTail = DateTime.MinValue;
@@ -67,26 +75,26 @@ public sealed class OeeSyncService : BackgroundService
                 await using var dst = new SqlConnection(_dst); await dst.OpenAsync(ct);
 
                 var max = await ProbeAsync(src, ct);
-                foreach (var t in Hot)
+                foreach (var t in Hot.Where(Live))
                     if (max.GetValueOrDefault(t) > _wm.GetValueOrDefault(t)) wrote += await Guard(t, () => SyncIncrementalAsync(t, src, dst, ct));
 
-                if (t0 - lastCold >= ColdEvery) { lastCold = t0; foreach (var t in Cold) wrote += await Guard(t, () => SyncIncrementalAsync(t, src, dst, ct)); }
+                if (t0 - lastCold >= ColdEvery) { lastCold = t0; foreach (var t in Cold.Where(Live)) wrote += await Guard(t, () => SyncIncrementalAsync(t, src, dst, ct)); }
 
                 if (t0 - lastTail >= TailEvery)
                 {
                     lastTail = t0;
-                    foreach (var t in Mutable)
+                    foreach (var t in Mutable.Where(Live))
                     {
                         long wm = _wm.GetValueOrDefault(t);
                         wrote += await Guard(t + " tail", () => SyncChangedAsync(t, "INDEX_NO", $"`INDEX_NO` > {Math.Max(0, wm - TailRows)} AND `INDEX_NO` <= {wm}", wm - 2 * TailRows, src, dst, ct));
                     }
                 }
 
-                wrote += await Guard("sys_sci", () => SyncChangedAsync("sys_sci", "Index", null, long.MinValue, src, dst, ct));   // live hourly counters
+                if (Live("sys_sci")) wrote += await Guard("sys_sci", () => SyncChangedAsync("sys_sci", "Index", null, long.MinValue, src, dst, ct));   // live hourly counters
 
                 if (t0 - lastDim >= DimEvery)
                 {
-                    foreach (var t in Dimension) await Guard(t, () => ReplaceAsync(t, null, ct));
+                    foreach (var t in Dimension.Where(Live)) await Guard(t, () => ReplaceAsync(t, null, ct));
                     lastDim = t0;
                 }
             }
@@ -126,34 +134,60 @@ public sealed class OeeSyncService : BackgroundService
         return r;
     }
 
-    // create dbo.SyncState if missing + seed watermark from MAX(INDEX_NO) already in dest (so backfilled rows are never re-pulled); load watermarks into memory
+    private bool Live(string table) => !_skip.Contains(table);
+
+    // self-check (every MySQL column of every synced table has an OEE.ColumnMaps row, else skip that table) +
+    // seed OEE.SyncStates from MAX(IndexNo) already in OEE.* (so copied history is never re-pulled); load watermarks into memory
     private async Task EnsureStateAsync(CancellationToken ct)
     {
+        var all = Hot.Concat(Cold).Concat(Dimension).Append("sys_sci").ToArray();
+        var srcCols = new Dictionary<string, List<string>>();
+        await using (var s = new MySqlConnection(_src))
+        {
+            await s.OpenAsync(ct);
+            await using var cmd = new MySqlCommand("SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE()", s);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) { var t = r.GetString(0); if (!srcCols.TryGetValue(t, out var l)) srcCols[t] = l = new(); l.Add(r.GetString(1)); }
+        }
+        _skip.Clear();
+        foreach (var t in all)
+        {
+            Map m;
+            try { m = await MetaAsync(t, ct); }
+            catch (InvalidOperationException ex) { _skip.Add(t); _log.LogError("OeeSync: table {Table} skipped - {Reason}", t, ex.Message); continue; }
+            var unmapped = srcCols.GetValueOrDefault(t)?.Where(col => !m.Dst.ContainsKey(col)).ToList() ?? new();
+            if (unmapped.Count == 0) continue;
+            _skip.Add(t);
+            _log.LogError("OeeSync: table {Table} skipped - MySQL column(s) {Cols} have no row in OEE.ColumnMaps", t, string.Join(",", unmapped));
+        }
+
         await using var c = new SqlConnection(_dst);
         await c.OpenAsync(ct);
-        await Exec(c, @"IF OBJECT_ID('dbo.SyncState','U') IS NULL CREATE TABLE dbo.SyncState(
-            TableName NVARCHAR(64) NOT NULL CONSTRAINT PK_SyncState PRIMARY KEY, LastIndexNo BIGINT NOT NULL, LastSyncAt DATETIME2(0) NULL)", ct);
-        foreach (var t in Hot.Concat(Cold))
-            await Exec(c, $"IF NOT EXISTS(SELECT 1 FROM dbo.SyncState WHERE TableName=@t) INSERT dbo.SyncState(TableName,LastIndexNo,LastSyncAt) SELECT @t, ISNULL(MAX([INDEX_NO]),0), NULL FROM dbo.[{t}]", ct, ("@t", t));
-        await using var cmd = new SqlCommand("SELECT TableName, LastIndexNo FROM dbo.SyncState", c);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) _wm[r.GetString(0)] = r.GetInt64(1);
+        var byTable = new Dictionary<string, string>();   // OEE table -> source table
+        foreach (var t in Hot.Concat(Cold).Where(Live))
+        {
+            var m = _meta[t]; byTable[m.Table] = t;
+            await Exec(c, $"IF NOT EXISTS(SELECT 1 FROM OEE.SyncStates WHERE TableName=@t) INSERT OEE.SyncStates(TableName,LastIndexNo,LastSyncAt) SELECT @t, ISNULL(MAX([{m.Dst["INDEX_NO"]}]),0), NULL FROM {m.Dest}", ct, ("@t", m.Table));
+        }
+        await using var q = new SqlCommand("SELECT TableName, LastIndexNo FROM OEE.SyncStates", c);
+        await using var rd = await q.ExecuteReaderAsync(ct);
+        while (await rd.ReadAsync(ct)) if (byTable.TryGetValue(rd.GetString(0), out var src)) _wm[src] = rd.GetInt64(1);
     }
 
     private async Task<int> SyncIncrementalAsync(string table, MySqlConnection src, SqlConnection dst, CancellationToken ct)
     {
-        var (cols, bits) = await MetaAsync(table, ct);
+        var m = await MetaAsync(table, ct);
         long wm = _wm.GetValueOrDefault(table);
-        string sel = SelectList(cols, bits);
+        string sel = SelectList(m);
         int total = 0; bool moved = false;   // moved = the other API wrote rows: nothing to insert, but our open screens must still refresh
         for (int i = 0; i < MaxBatchesPerCycle; i++)
         {
-            // more than one API (server + dev PC) may sync into the same CHR-OEE: lock the watermark row and start from it, else a row
+            // more than one API (server + dev PC) may sync into the same CHR-Nexus: lock the watermark row and start from it, else a row
             // the other one already wrote fails on the PK at every tick and the screens stay on DELAY until a restart
             await using var tx = (SqlTransaction)await dst.BeginTransactionAsync(ct);
-            await using (var lk = new SqlCommand("SELECT LastIndexNo FROM dbo.SyncState WITH (UPDLOCK, HOLDLOCK) WHERE TableName=@t", dst, tx) { CommandTimeout = 5 })
+            await using (var lk = new SqlCommand("SELECT LastIndexNo FROM OEE.SyncStates WITH (UPDLOCK, HOLDLOCK) WHERE TableName=@t", dst, tx) { CommandTimeout = 5 })
             {
-                lk.Parameters.AddWithValue("@t", table);
+                lk.Parameters.AddWithValue("@t", m.Table);
                 if (await lk.ExecuteScalarAsync(ct) is long stored) { moved |= stored > wm; _wm[table] = wm = stored; }
             }
             await using var cmd = new MySqlCommand($"SELECT {sel} FROM `{table}` WHERE `INDEX_NO` > @wm ORDER BY `INDEX_NO` LIMIT {Batch}", src);
@@ -161,14 +195,14 @@ public sealed class OeeSyncService : BackgroundService
             await using var rd = await cmd.ExecuteReaderAsync(ct);
             // watermark moves in the same transaction as the rows -> crash-safe, no dup
             long max = wm; int n = 0;
-            using (var bc = NewBulk(dst, tx, table, cols))
+            using (var bc = NewBulk(dst, tx, m))
             {
-                var wrap = new CountingReader(rd, cols.ToList().IndexOf("INDEX_NO"));
+                var wrap = new CountingReader(rd, Array.IndexOf(m.Cols, "INDEX_NO"));
                 await bc.WriteToServerAsync(wrap, ct);
                 n = wrap.Rows; max = n > 0 ? wrap.MaxKey : wm;
             }
             if (n == 0) { await tx.RollbackAsync(ct); break; }
-            await Exec(dst, "UPDATE dbo.SyncState SET LastIndexNo=@m, LastSyncAt=SYSUTCDATETIME() WHERE TableName=@t", ct, tx, ("@m", max), ("@t", table));
+            await Exec(dst, "UPDATE OEE.SyncStates SET LastIndexNo=@m, LastSyncAt=SYSUTCDATETIME() WHERE TableName=@t", ct, tx, ("@m", max), ("@t", m.Table));
             await tx.CommitAsync(ct);
             wm = _wm[table] = max; total += n;
             if (n < Batch) break;
@@ -180,11 +214,11 @@ public sealed class OeeSyncService : BackgroundService
     // seen = row text per key (first pass: everything is "new" -> one rewrite after restart). Keys < pruneBelow are forgotten.
     private async Task<int> SyncChangedAsync(string table, string keyCol, string where, long pruneBelow, MySqlConnection src, SqlConnection dst, CancellationToken ct)
     {
-        var (cols, bits) = await MetaAsync(table, ct);
+        var m = await MetaAsync(table, ct);
         if (!_seen.TryGetValue(table, out var seen)) _seen[table] = seen = new();
         var dt = new DataTable();
         var texts = new List<(long Key, string Text)>();
-        await using (var cmd = new MySqlCommand($"SELECT {SelectList(cols, bits)} FROM `{table}`" + (where == null ? "" : " WHERE " + where), src))
+        await using (var cmd = new MySqlCommand($"SELECT {SelectList(m)} FROM `{table}`" + (where == null ? "" : " WHERE " + where), src))
         await using (var rd = await cmd.ExecuteReaderAsync(ct))
         {
             for (int i = 0; i < rd.FieldCount; i++) dt.Columns.Add(rd.GetName(i), rd.GetFieldType(i));
@@ -202,8 +236,8 @@ public sealed class OeeSyncService : BackgroundService
         if (pruneBelow != long.MinValue) foreach (var key in seen.Keys.Where(x => x < pruneBelow).ToList()) seen.Remove(key);
         if (dt.Rows.Count == 0) return 0;
         await using var tx = (SqlTransaction)await dst.BeginTransactionAsync(ct);
-        await Exec(dst, $"DELETE FROM dbo.[{table}] WHERE [{keyCol}] IN ({string.Join(",", texts.Select(x => x.Key))})", ct, tx);   // keys are longs read from the source
-        using (var bc = NewBulk(dst, tx, table, cols)) await bc.WriteToServerAsync(dt, ct);
+        await Exec(dst, $"DELETE FROM {m.Dest} WHERE [{m.Dst[keyCol]}] IN ({string.Join(",", texts.Select(x => x.Key))})", ct, tx);   // keys are longs read from the source
+        using (var bc = NewBulk(dst, tx, m)) await bc.WriteToServerAsync(dt, ct);
         await tx.CommitAsync(ct);
         foreach (var (key, text) in texts) seen[key] = text;
         return dt.Rows.Count;
@@ -212,40 +246,50 @@ public sealed class OeeSyncService : BackgroundService
     // full replace in one transaction (readers never see an empty table)
     private async Task<int> ReplaceAsync(string table, string where, CancellationToken ct)
     {
-        var (cols, bits) = await MetaAsync(table, ct);
+        var m = await MetaAsync(table, ct);
         await using var dst = new SqlConnection(_dst); await dst.OpenAsync(ct);
         await using var src = new MySqlConnection(_src); await src.OpenAsync(ct);
-        await using var cmd = new MySqlCommand($"SELECT {SelectList(cols, bits)} FROM `{table}`" + (where == null ? "" : " WHERE " + where), src);
+        await using var cmd = new MySqlCommand($"SELECT {SelectList(m)} FROM `{table}`" + (where == null ? "" : " WHERE " + where), src);
         await using var rd = await cmd.ExecuteReaderAsync(ct);
         await using var tx = (SqlTransaction)await dst.BeginTransactionAsync(ct);
-        await Exec(dst, $"DELETE FROM dbo.[{table}]", ct, tx);   // DELETE not TRUNCATE: works under FK / limited rights
-        using (var bc = NewBulk(dst, tx, table, cols)) await bc.WriteToServerAsync(rd, ct);
+        await Exec(dst, $"DELETE FROM {m.Dest}", ct, tx);   // DELETE not TRUNCATE: works under FK / limited rights
+        using (var bc = NewBulk(dst, tx, m)) await bc.WriteToServerAsync(rd, ct);
         await tx.CommitAsync(ct);
         return 0;   // dimensions are not counted as "change" (no live publish every 5 min)
     }
 
-    private static SqlBulkCopy NewBulk(SqlConnection c, SqlTransaction tx, string table, string[] cols)
+    private static SqlBulkCopy NewBulk(SqlConnection c, SqlTransaction tx, Map m)
     {
-        var bc = new SqlBulkCopy(c, SqlBulkCopyOptions.Default, tx) { DestinationTableName = $"dbo.[{table}]", BatchSize = Batch, BulkCopyTimeout = 120 };
-        foreach (var col in cols) bc.ColumnMappings.Add(col, col);   // by name; SyncedAt left to its default
+        var bc = new SqlBulkCopy(c, SqlBulkCopyOptions.Default, tx) { DestinationTableName = m.Dest, BatchSize = Batch, BulkCopyTimeout = 120 };
+        foreach (var col in m.Cols) bc.ColumnMappings.Add(col, m.Dst[col]);   // MySQL name -> OEE name; SyncedAt left to its default
         return bc;
     }
 
     // BIT columns are read as number (c+0) so SqlBulkCopy converts to bit regardless of driver mapping
-    private static string SelectList(string[] cols, HashSet<string> bits) =>
-        string.Join(",", cols.Select(c => bits.Contains(c) ? $"(`{c}`+0) AS `{c}`" : $"`{c}`"));
+    private static string SelectList(Map m) =>
+        string.Join(",", m.Cols.Select(c => m.Bits.Contains(c) ? $"(`{c}`+0) AS `{c}`" : $"`{c}`"));
 
-    private async Task<(string[] Cols, HashSet<string> Bits)> MetaAsync(string table, CancellationToken ct)
+    // map rows of one source table joined to the real OEE columns (type for BIT, order for SELECT); a map row whose OEE column is missing = error
+    private async Task<Map> MetaAsync(string table, CancellationToken ct)
     {
         if (_meta.TryGetValue(table, out var m)) return m;
         await using var c = new SqlConnection(_dst); await c.OpenAsync(ct);
-        await using var cmd = new SqlCommand("SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME=@t AND COLUMN_NAME<>'SyncedAt' ORDER BY ORDINAL_POSITION", c);
+        await using var cmd = new SqlCommand(@"SELECT m.SourceColumn, m.TableName, m.ColumnName, c.DATA_TYPE
+            FROM OEE.ColumnMaps m
+            LEFT JOIN INFORMATION_SCHEMA.COLUMNS c ON c.TABLE_SCHEMA = 'OEE' AND c.TABLE_NAME = m.TableName AND c.COLUMN_NAME = m.ColumnName
+            WHERE m.SourceTable = @t ORDER BY c.ORDINAL_POSITION", c);
         cmd.Parameters.AddWithValue("@t", table);
-        var cols = new List<string>(); var bits = new HashSet<string>();
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) { cols.Add(r.GetString(0)); if (r.GetString(1) == "bit") bits.Add(r.GetString(0)); }
-        if (cols.Count == 0) throw new InvalidOperationException($"dest table dbo.{table} not found");
-        return _meta[table] = (cols.ToArray(), bits);
+        var cols = new List<string>(); var dst = new Dictionary<string, string>(); var bits = new HashSet<string>(); string name = null;
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct))
+            {
+                string sc = r.GetString(0); name = r.GetString(1);
+                if (r.IsDBNull(3)) throw new InvalidOperationException($"OEE.{name}.{r.GetString(2)} (map of {table}.{sc}) does not exist");
+                cols.Add(sc); dst[sc] = r.GetString(2);
+                if (r.GetString(3) == "bit") bits.Add(sc);
+            }
+        if (cols.Count == 0) throw new InvalidOperationException($"no OEE.ColumnMaps rows for {table}");
+        return _meta[table] = new Map(name, cols.ToArray(), dst, bits);
     }
 
     private static async Task Exec(SqlConnection c, string sql, CancellationToken ct, params (string, object)[] p) => await Exec(c, sql, ct, null, p);

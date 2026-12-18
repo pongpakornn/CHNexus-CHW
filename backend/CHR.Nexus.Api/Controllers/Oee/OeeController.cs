@@ -7,7 +7,7 @@ using Nexus.Services;
 
 namespace CHR.Nexus.Api.Controllers;
 
-// OEE - Real Time (PLAN-oee-realtime.md slice 2, read-only) - right: CanViewOee (OeeView), enforced on every action · data: CHR-OEE (ConnectionStrings:OeeDest), SELECT only
+// OEE - Real Time (PLAN-oee-realtime.md slice 2, read-only) - right: CanViewOee (OeeView), enforced on every action · data: CHR-Nexus OEE.* (ConnectionStrings:Main), SELECT only
 //   GET api/oee/live                                         : every machine now (state, job, current-shift A/P/Q/OEE, hourly) · cached 1 s
 //   GET api/oee/machine/{key}?date=yyyy-MM-dd&shift=1|2      : one machine, one shift (default = current)
 //   GET api/oee/group/{group}?date=&shift=                   : machines of a group (1 PRESS 1 · 2 PRESS 2 / PIPE · 3 ASSY) + timelines, default current shift
@@ -24,8 +24,8 @@ public sealed class OeeController : AppController
     {
         svc = null;
         if (Me?.CanViewOee != true) return Deny();
-        var cs = HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetConnectionString("OeeDest");
-        if (string.IsNullOrWhiteSpace(cs)) return Fail("ยังไม่ได้ตั้งค่าฐานข้อมูล OEE (ConnectionStrings:OeeDest) กรุณาติดต่อ Admin");
+        var cs = HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetConnectionString("Main");
+        if (string.IsNullOrWhiteSpace(cs)) return Fail("ยังไม่ได้ตั้งค่าฐานข้อมูล (ConnectionStrings:Main) กรุณาติดต่อ Admin");
         svc = new OeeAnalyticsService(cs);
         return null;
     }

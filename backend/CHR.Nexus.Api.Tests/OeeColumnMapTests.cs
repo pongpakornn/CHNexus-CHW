@@ -52,4 +52,23 @@ public class OeeColumnMapTests
         foreach (var m in Map)
             Assert.Matches(new Regex(@"CREATE TABLE OEE\." + m.T + @" \([^;]*?\b" + m.C + @" [A-Z]"), S186);
     }
+
+    // slice 4: OEE code reads / writes only CHR-Nexus OEE.* (no CHR-OEE dbo.* names, no OeeDest) and every OEE.<Table> it names exists
+    [Fact]
+    public void OeeCodeUsesOnlyOeeSchema()
+    {
+        var api = Path.Combine(Repo(), "backend", "CHR.Nexus.Api");
+        var code = Directory.GetFiles(Path.Combine(api, "Services", "Oee"), "*.cs")
+            .Concat(Directory.GetFiles(Path.Combine(api, "Controllers", "Oee"), "*.cs"))
+            .ToDictionary(f => Path.GetFileName(f), File.ReadAllText);
+        var oldTables = string.Join("|", Map.Select(m => m.St).Distinct()) + "|SyncState";
+        foreach (var (file, text) in code)
+        {
+            Assert.DoesNotMatch(new Regex(@"dbo\.\[?(" + oldTables + @")\b"), text);
+            Assert.DoesNotContain("\"OeeDest\"", text);
+            var known = Map.Select(m => m.T).Concat(new[] { "SyncStates", "Notices", "ColumnMaps" }).ToHashSet();
+            foreach (Match m in Regex.Matches(text, @"\bOEE\.\[?(\w+)"))
+                Assert.True(known.Contains(m.Groups[1].Value), $"{file}: OEE.{m.Groups[1].Value} is not a script-186 table");
+        }
+    }
 }

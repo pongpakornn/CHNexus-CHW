@@ -7,14 +7,14 @@ using Nexus.Services;
 namespace CHR.Nexus.Api.Web;
 
 // 🔔 OEE -> Admin alerts (chat card + Toast via ChatFeed + bell), checked every 45 s
-//   reads the SAME 1 s live build the OEE screens use (no extra FIS / CHR-OEE load) · rules = OeeAlertRules (unit-tested)
-//   once only: every alert is CLAIMED first by INSERT into CHR-OEE OEE.Notices (PK NoticeKey) -> two API instances (dev + .56) never double-send
+//   reads the SAME 1 s live build the OEE screens use (no extra FIS / OEE.* load) · rules = OeeAlertRules (unit-tested)
+//   once only: every alert is CLAIMED first by INSERT into CHR-Nexus OEE.Notices (PK NoticeKey) -> two API instances (dev + .56) never double-send
 //   recipients = OeeAlertRecipients: Admin (UserLevel 1 / IsMasterAdmin) + chosen positions (default every head) that have the OEE right · sender "OEE" · every send -> SystemLogs OEE_NOTIFY
 //   RELEASE + SYNC only from a Production API (SYNC keys come from this process's poller clock, so only one process may own them; and only where the poller runs)
 //   warm-up: right after a restart a machine alerts only once its pieces were seen moving (OeeAlertRules.IsWarm / Seen) - no false BREAK DOWN after deploy
 //   a claim that reached nobody is deleted again -> the next round retries
 //   CT = what to update in MASTER DATA › PRODUCTION PLAN for a right P (Admins only, own message with go buttons) · needs database/oee/03_OEE_Notices_CT.sql
-//   no OeeDest / no OEE.Notices table (script database/oee/02_OEE_Notices.sql) / no chat = does nothing
+//   no ConnectionStrings:Main / no OEE.Notices table (script database/nexus/186) / no chat = does nothing
 public sealed class OeeAlertService : BackgroundService
 {
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(45);
@@ -33,7 +33,7 @@ public sealed class OeeAlertService : BackgroundService
 
     public OeeAlertService(IConfiguration cfg, IHostEnvironment env, ILogger<OeeAlertService> log)
     {
-        _cs = cfg.GetConnectionString("OeeDest");
+        _cs = cfg.GetConnectionString("Main");
         _prod = env.IsProduction();
         _log = log;
     }

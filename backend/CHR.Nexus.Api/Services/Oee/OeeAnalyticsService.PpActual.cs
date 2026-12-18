@@ -56,11 +56,11 @@ public sealed partial class OeeAnalyticsService
         Dictionary<(string M, DateTime D), int> ops;
         using (var c = Conn())
         {
-            cav = c.Query<(string Job, int Cav)>(@"SELECT JOB_ORDER, MAX(GRAVITY) FROM dbo.shift_oee_all_data
-                     WHERE PDT_DATE >= @a AND PDT_DATE <= @b AND JOB_ORDER IS NOT NULL AND GRAVITY > 0 GROUP BY JOB_ORDER", new { a = m1.AddDays(-7), b = last })
+            cav = c.Query<(string Job, int Cav)>(@"SELECT JobOrder, MAX(PcsPerStroke) FROM OEE.ShiftOeeAllData
+                     WHERE ProductionDate >= @a AND ProductionDate <= @b AND JobOrder IS NOT NULL AND PcsPerStroke > 0 GROUP BY JobOrder", new { a = m1.AddDays(-7), b = last })
                    .ToDictionary(x => x.Job, x => x.Cav, StringComparer.OrdinalIgnoreCase);
-            ops = c.Query<(int Ip, int Id, DateTime D, int N)>(@"SELECT PDT_IP, PDT_ID, PDT_DATE, COUNT(DISTINCT STOP_USER) FROM dbo.op_data
-                     WHERE PDT_DATE >= @a AND PDT_DATE <= @b AND STOP_USER IS NOT NULL AND LTRIM(STOP_USER) <> '' GROUP BY PDT_IP, PDT_ID, PDT_DATE", new { a = m1, b = last })
+            ops = c.Query<(int Ip, int Id, DateTime D, int N)>(@"SELECT ProductionIP, ProductionID, ProductionDate, COUNT(DISTINCT StopUser) FROM OEE.OpData
+                     WHERE ProductionDate >= @a AND ProductionDate <= @b AND StopUser IS NOT NULL AND LTRIM(StopUser) <> '' GROUP BY ProductionIP, ProductionID, ProductionDate", new { a = m1, b = last })
                    .ToDictionary(x => (MKey(x.Ip, x.Id), x.D.Date), x => x.N);
         }
 
