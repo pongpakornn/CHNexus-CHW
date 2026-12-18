@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LiveBridge, LiveChips, LiveInfo, LiveList, LiveStatus, pushSim } from "@/app/(app)/oee/model-line/LiveParts";
+import { LiveBridge, LiveChips, LiveInfo, LiveList, LiveStatus } from "@/app/(app)/oee/model-line/LiveParts";
 import { SearchBox } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { MACHINES, type Machine } from "./catalog";
@@ -82,7 +82,6 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const [play, setPlay] = useState(() => (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? STOPPED : PLAYING));
   const [legendOpen, setLegendOpen] = useState(false);
   const [say, setSay] = useState("");
-  const [sim, setSim] = useState(false); // live page: SIMULATOR mode (counts simulated in the browser only)
 
   // สร้างตัววาด 3D ครั้งเดียว (ลองใหม่ = tryN) · ออกจากหน้า = คืนหน่วยความจำการ์ดจอ
   useEffect(() => {
@@ -96,8 +95,6 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     engRef.current = eng;
     if (qualityRef.current !== "AUTO") eng.setQuality(qualityRef.current); // a new engine starts on AUTO
     if (live) {
-      eng.setSim(sim);
-      eng.on("count", pushSim); // before setLive: the first simulated counts come with it
       eng.setLive(...liveRef.current);
       // the PRODUCTION AUTO card always covers the right side: frame the plant in the free part from the first frame
       if (!window.matchMedia(PHONE).matches) {
@@ -174,12 +171,6 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     engRef.current?.focusMachine(id, true);
     focusTitle();
   }, []);
-
-  const pickMode = (on: boolean) => {
-    setSim(on);
-    engRef.current?.setSim(on);
-    setSay(on ? "โหมดจำลอง ยอดผลิตเป็นค่าจำลอง" : "โหมดข้อมูลจริง");
-  };
 
   // ESC: ปิดรายการค้นหา -> ปิดแผงข้อมูล -> ล้างตัวกรองหมวด -> กลับมาเห็นทุกอาคาร
   useEffect(() => {
@@ -289,16 +280,6 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
     </div>
   );
 
-  const modeSwitch = live && (
-    <div role="radiogroup" aria-label="DATA MODE" title="LIVE = ข้อมูลจริง · SIMULATOR = จำลองการเดินเครื่อง PRESS จาก CT ของงาน" className={cx(hud, "pointer-events-auto flex shrink-0 items-center gap-0.5 p-1", phone ? "flex-col" : "h-10")}>
-      {([false, true] as const).map((v) => (
-        <button key={String(v)} type="button" role="radio" aria-checked={sim === v} aria-label={v ? "SIMULATOR" : "LIVE"} onClick={() => pickMode(v)} className={cx("mln-chip", "h-7 rounded-lg px-2 text-[11px] font-extrabold uppercase", sim !== v ? "text-ink-soft hover:bg-surface-2" : v ? "bg-[#7c3aed] text-white" : "bg-accent text-white")}>
-          {v ? (phone ? "SIM" : "SIMULATOR") : "LIVE"}
-        </button>
-      ))}
-    </div>
-  );
-
   const playAll = play.all;
   const playing = !!pm && isPlaying(play, pm.id);
   const none = !!pm && sel?.id === pm.id && sel.motion === false;
@@ -317,7 +298,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
         </button>
       </div>
       <div key={pm.id} className={cx("mln-fade", "grid gap-3 px-4 pb-4 pt-3")}>
-        {live && <LiveInfo id={pm.id} sim={sim} />}
+        {live && <LiveInfo id={pm.id} />}
         <dl className={cx("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4", live ? "gap-y-1 border-t border-line/60 pt-3 text-xs" : "gap-y-1.5 text-sm")}>
           {(
             [
@@ -451,7 +432,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
             <h1 className={cx(hud, "flex h-10 items-center gap-2 px-3 text-sm font-extrabold uppercase tracking-wide text-ink")}>
               {live ? "OEE • MODEL LINE" : "MODEL LINE INTERACTIVE"}
               {live ? (
-                <LiveStatus sim={sim} short={tablet} />
+                <LiveStatus />
               ) : (
                 <span className="rounded-full bg-[#0f766e] px-2 py-0.5 text-[10px] font-extrabold text-white" title="PREVIEW · ข้อมูลตำแหน่งยังเป็นค่าจำลอง">
                   PREVIEW
@@ -459,7 +440,6 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
               )}
             </h1>
           )}
-          {!phone && modeSwitch}
           <div className={cx("ms relative", searchOpen && q.trim() && "is-open", phone ? (live ? "min-w-0 flex-1" : "w-full") : live ? "min-w-[150px] max-w-[280px] flex-1" : "w-[280px]")}>
             <div
               onFocus={() => setSearchOpen(true)}
@@ -498,7 +478,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
               ))}
             </ul>
           </div>
-          {live && phone && <LiveStatus sim={sim} short className="h-9" />}
+          {live && phone && <LiveStatus className="h-9" />}
         </div>
         <AreaChips engine={engRef} tryN={tryN} zones={mz} bay={bay} go={goBay} className={cx("-mx-1 px-1", phone && "pr-12")} />
       </div>
@@ -521,7 +501,6 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
             {!phone && (playAll ? "PAUSE" : "PLAY")}
           </button>
         )}
-        {phone && modeSwitch}
         <div role="radiogroup" aria-label="QUALITY" title={`คุณภาพภาพ (AUTO ปรับเอง) · ตอนนี้ ${qLabel}`} className={cx(hud, "pointer-events-auto flex items-center gap-0.5 p-1", phone && "flex-col")}>
           {(["AUTO", "HIGH", "LOW"] as const).map((v) => (
             <button key={v} type="button" role="radio" aria-checked={quality === v} onClick={() => setQ2(v)} className={cx("mln-chip", "h-7 rounded-lg px-2 text-[11px] font-extrabold uppercase", quality === v ? "bg-accent text-white" : "text-ink-soft hover:bg-surface-2")}>
@@ -579,7 +558,7 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
 
       {/* live data of OEE › MODEL LINE: feed for the engine + PRODUCTION AUTO card (same spot as the info panel) */}
       {live && <LiveBridge onLive={onLive} />}
-      {live && !phone && <LiveList open={!open} sim={sim} onPick={pickLive} className={cx(sideCls, "z-20")} />}
+      {live && !phone && <LiveList open={!open} onPick={pickLive} className={cx(sideCls, "z-20")} />}
 
       {/* INFO PANEL: side panel (desktop / tablet) · bottom sheet (phone) */}
       {pm &&

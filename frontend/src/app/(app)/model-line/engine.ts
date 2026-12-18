@@ -29,8 +29,8 @@ export type SelectInfo = { id: string; motion: boolean | null } | null; // motio
 export type Progress = { loaded: number; total: number; busy: boolean; failed: number };
 /** live state of one machine (OEE page) · color = state / stop reason · text = OEE % ("-" = no data) · ink = its readable colour */
 export type LiveItem = { id: string; state: "RUN" | "STOP" | "IDLE" | "OFF"; color: string; text: string; ink: string } & PressData;
-/** production of the running W/O · ct = seconds per piece, cav = pieces per stroke · count = last real figure (null = unknown) · fis = count is live, piece by piece */
-type PressData = { job: string; ct: number; cav: number; count: number | null; target: number | null; fis: boolean };
+/** production of the running W/O · ct = seconds per STROKE (Machine Products CT), cav = pieces per stroke · count = last real figure (null = unknown) · fis = count is live, piece by piece · quiet = one OEE record drives several machines: only the last floats "+PCS" */
+type PressData = { job: string; ct: number; cav: number; count: number | null; target: number | null; fis: boolean; quiet?: boolean };
 type Events = {
   select: (s: SelectInfo) => void;
   hover: (id: string | null, x: number, y: number) => void;
@@ -38,7 +38,6 @@ type Events = {
   progress: (p: Progress) => void;
   quality: (label: string) => void;
   context: (lost: boolean) => void;
-  count: (id: string, n: number) => void; // simulated pieces of one press, at stroke time
   zone: (id: string, sub?: string) => void; // label of a setZones zone clicked: with a listener the page decides, without one it is isolated like any zone · sub = it was the label of this sub zone (an id for focusBay)
   mark: (i: number) => void; // pin i of setMarks clicked
   move: (id: string, x: number, z: number, at?: Pose) => void; // setEdit: machine dropped, x / z = its centre · at = where setSettle let it stand
@@ -62,9 +61,8 @@ export type Engine = {
   setQuality: (q: Quality) => void;
   focusBay: (id: string | null, isolate?: boolean) => void; // isolate false = only fly there · factory id (BAYS), zone id (setZones) or sub zone id (subKey): fly there and show only that area · null = whole plant
   focusMachine: (id: string, isolate?: boolean) => void; // isolate = also show only its factory
-  setLive: (list: LiveItem[] | null, stale?: boolean) => void; // real states instead of the simulated ones · stale = nothing moves, badges grey
+  setLive: (list: LiveItem[] | null, stale?: boolean) => void; // real states (live page) · stale = nothing moves, badges grey
   select: (id: string | null) => void;
-  setSim: (on: boolean) => void; // live page: presses run at their CT and count from the last real figure (never leaves the browser)
   setPlaying: (all: boolean, ids: string[]) => void; // playState.ts: all = everything plays (near machines, conveyor), ids = the machines that do the opposite
   lineOf: (id: string) => string[]; // every machine of its robot / coil line, itself included
   setFilter: (cats: string[]) => void; // [] = all
@@ -159,8 +157,8 @@ type Level = keyof typeof Q;
 const STATUS_HEX: Record<Status, number> = { RUN: 0x2ecc71, IDLE: 0xf5a623, STOP: 0xe74c3c };
 const ACCENT = 0x6750a4;
 const LIVE_GREY = "#94a3b8"; // live mode: machine without data / delayed data
-const VIOLET = "#7c3aed"; // everything simulated on the live page
 const nf0 = new Intl.NumberFormat("en-US");
+const STROKE_FLOAT_HOLD = 30000; // ms: real count after strokes showed "+pcs" adds no big "+N" on top (FiSMaC polls every ~20-25 s)
 const FAR = 1e5; // clipping planes out of the way (no isolation)
 const FOV = 35;
 const EL = (48 * Math.PI) / 180; // overview / bay pitch
@@ -1467,10 +1465,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     from: number;
     at: number; // tween start, -1 = none
     epoch: number; // clock the hits were counted with
+    fl: number; // last stroke "+PCS" shown (ms), 0 = none: a real count that arrives soon after adds no second "+N"
     line: HTMLElement;
     num: HTMLElement;
     bar: HTMLElement;
-    sim: HTMLElement;
     two: boolean; // badge shows its count line
   };
   // it null = no data any more · seen = real model on screen at the last frame · resize = measure the badge again
@@ -1535,7 +1533,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     val.style.cssText = "position:relative;font-weight:800;font-variant-numeric:tabular-nums;pointer-events:none";
     row.append(dot, code, val);
     lb.el.append(row);
-    const r: Rec = { i, slot: recs.size, it: null, lb, dot, ping, val, press: M[i].cat === "PRESS" ? addPress(i, lb.el, row) : null, seen: false, resize: true };
+    const r: Rec = { i, slot: recs.size, it: null, lb, dot, ping, val, press: M[i].cat === "PRESS" ? addPress(i, lb.el) : null, seen: false, resize: true };
     recs.set(i, r);
     pads.count = recs.size;
     return r;
@@ -1580,7 +1578,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       writePad(r);
       paintLight(i);
       if (r.press) pressData(r, r.press, it, o);
-      else if (!liveStale && it.fis && r.seen && o?.job === it.job && it.count !== null && o.count !== null && it.count > o.count) floatUp(r, it.count - o.count); // welders, pipes ... show their real +PCS too
+      else if (!liveStale && it.fis && !it.quiet && r.seen && o?.job === it.job && it.count !== null && o.count !== null && it.count > o.count) floatUp(r, it.count - o.count); // welders, pipes ... show their real +PCS too
     }
     for (const r of recs.values()) {
       if (!r.it || seen.has(r.i)) continue;
@@ -1595,18 +1593,14 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     invalidate();
   }
 
-  /* ---------- presses: stroke, count (real, or simulated from the job's CT) ---------- */
-  let simOn = false;
+  /* ---------- presses: stroke at the real CT, "+pcs" per stroke, real count ---------- */
   const plus: { el: HTMLElement; tx: HTMLElement; r: Rec | null; end: number }[] = [];
-  function addPress(i: number, el: HTMLElement, row: HTMLElement): Press {
+  function addPress(i: number, el: HTMLElement): Press {
     const div = (css: string) => {
       const d = document.createElement("div");
       d.style.cssText = css;
       return d;
     };
-    const sim = div(`${simOn ? "" : "display:none;"}background:${VIOLET};color:#fff;font-size:9px;line-height:1.5;padding:0 5px;border-radius:999px`);
-    sim.textContent = "SIM";
-    row.append(sim);
     const line = div("display:none;pointer-events:none;padding-bottom:2px");
     const num = div("font-variant-numeric:tabular-nums;font-size:12px;line-height:1.35;letter-spacing:0");
     const track = div("height:3px;border-radius:999px;background:#e3e1e8;overflow:hidden");
@@ -1614,7 +1608,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     track.append(bar);
     line.append(num, track);
     el.append(line);
-    return { cyc: cycleOf(0, 1, hash01(M[i].id)), hits: 0, count: null, disp: null, from: 0, at: -1, epoch: 0, line, num, bar, sim, two: false };
+    return { cyc: cycleOf(0, 1, hash01(M[i].id)), hits: 0, count: null, disp: null, from: 0, at: -1, epoch: 0, fl: 0, line, num, bar, two: false };
   }
   function pressData(r: Rec, p: Press, it: LiveItem, o: LiveItem | null) {
     const c = cycleOf(it.ct, it.cav, p.cyc.off);
@@ -1623,37 +1617,12 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       p.cyc = c;
       p.hits = hitsNow(r, p, performance.now() / 1000);
     }
-    if (simOn) {
-      // real figures keep coming but never touch the simulated count; only another W/O starts it again
-      if (!o || o.job !== it.job) startSim(r, p);
-      else paintCount(r, p);
-      return;
-    }
     const up = !liveStale && o && o.job === it.job && it.count !== null && o.count !== null ? it.count - o.count : 0;
     setCount(r, p, it.count, up > 0);
-    if (up > 0 && it.fis && r.seen) floatUp(r, up);
-  }
-  function startSim(r: Rec, p: Press) {
-    p.hits = hitsNow(r, p, performance.now() / 1000);
-    setCount(r, p, r.it?.count ?? 0, false);
-  }
-  function setSim(on: boolean) {
-    if (on === simOn) return;
-    simOn = on;
-    for (const r of recs.values()) {
-      const p = r.press;
-      if (!p) continue;
-      p.sim.style.display = on ? "" : "none";
-      r.resize = true;
-      if (!r.it) continue;
-      if (on) startSim(r, p);
-      else setCount(r, p, r.it.count, false);
-    }
-    invalidate();
+    if (up > 0 && it.fis && r.seen && !it.quiet && performance.now() - p.fl > STROKE_FLOAT_HOLD) floatUp(r, up); // strokes already showed these pieces
   }
   function setCount(r: Rec, p: Press, n: number | null, tween: boolean) {
     p.count = n;
-    if (simOn && n !== null) emit("count", M[r.i].id, n);
     if (tween && !reduce && r.lb.shown > 0 && p.two && p.disp !== null) {
       p.from = p.disp;
       p.at = performance.now();
@@ -1700,7 +1669,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         f.end = now + 1100;
         f.tx.textContent = `+${nf0.format(total)}`;
         f.tx.style.fontSize = near ? "20px" : "14px"; // whole-plant view: smaller, still readable
-        f.tx.style.color = simOn ? VIOLET : "#0b7a01";
+        f.tx.style.color = "#0b7a01";
         f.el.style.visibility = "visible";
         f.tx.animate([{ transform: "translateY(8px)", opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.65 }, { transform: "translateY(-34px)", opacity: 0 }], { duration: 1100, easing: "ease-out" });
       }
@@ -1715,9 +1684,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     p.epoch = l?.epoch ?? 0;
     return n;
   }
-  /** SIMULATOR: hits since the last call (frame or timer) are the count; from the clock, so nothing is lost or counted twice */
+  /** hits of the slide since the last call (frame or timer), from the clock, so none is lost or counted twice: each one of a RUN press floats "+pcs per stroke" */
   function stepHits(now: number) {
-    if (!simOn) return;
+    if (!liveOn) return;
     lines.tempo(now);
     for (const r of recs.values()) {
       const p = r.press;
@@ -1726,8 +1695,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const add = n - p.hits;
       if (add <= 0) continue;
       p.hits = n;
-      setCount(r, p, (p.count ?? 0) + add * p.cyc.cav, false);
-      if (add === 1 && r.seen) floatUp(r, p.cyc.cav); // back from a hidden tab: only the number catches up
+      // the badge number stays the real figure (never invented); back from a hidden tab (add > 1) nothing floats
+      if (add === 1 && r.seen && r.it?.state === "RUN" && !liveStale && !r.it.quiet && r.it.ct > 0) {
+        floatUp(r, p.cyc.cav);
+        p.fl = now;
+      }
     }
   }
   // number tween · true = something still moves on screen
@@ -1788,7 +1760,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       r.lb.x = -1e4; // place it again with the new size
     }
   }
-  // no frame loop running: one timer to the next thing that happens (stroke of a press on screen, or a simulated hit)
+  // no frame loop running: one timer to the next thing that happens (stroke of a press on screen)
   let wakeT = 0;
   function schedWake() {
     clearTimeout(wakeT);
@@ -1801,7 +1773,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       if (!p || !r.it) continue;
       const line = lines.clockOf(r.i);
       if (r.seen && !line && runs(r.i)) d = Math.min(d, untilStroke(p.cyc, t));
-      if (simOn) d = Math.min(d, line ? 0.5 : untilHit(p.cyc, t)); // a line off screen: the number may come half a second late
+      if (r.seen && runs(r.i)) d = Math.min(d, line ? 0.5 : untilHit(p.cyc, t)); // a line off screen: the number may come half a second late
     }
     if (d < Infinity) wakeT = window.setTimeout(wake, d * 1000 + 6);
   }
@@ -2027,11 +1999,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     return playAll !== playOne.has(i);
   }
   // live mode: only machines that really RUN move (data late = we do not know, so nothing moves)
-  const runs = (i: number) => (liveOn ? !reduce && (simOn && recs.get(i)?.press ? !!recs.get(i)?.it : !liveStale && recs.get(i)?.it?.state === "RUN") : wants(i));
+  const runs = (i: number) => (liveOn ? !reduce && !liveStale && recs.get(i)?.it?.state === "RUN" : wants(i));
   const frustum = new THREE.Frustum();
   const viewProj = new THREE.Matrix4();
   let wasAnimating = false;
-  const lines = createPlay(scene, M, wbox, (i) => shown.get(i)?.play, (i) => runs(i) && (!liveOn || M[i].cat === "PRESS"), (i) => (liveOn ? (recs.get(i)?.press?.cyc.period ?? 0) : 0), equipment, matStatic, propNow);
+  const lines = createPlay(scene, M, wbox, (i) => shown.get(i)?.play, (i) => runs(i) && (!liveOn || M[i].cat === "PRESS"), (i) => (liveOn ? (recs.get(i)?.press?.cyc.period ?? 0) : 0), equipment, matStatic, propNow, () => liveOn);
   const conveyor = createBoxes(scene, M, boxMat, equipment);
   const joints = newJoints();
   // returns true while something on screen still moves (keeps the frame loop alive)
@@ -3455,7 +3427,6 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       if (i !== undefined) goMachine(i, isolate);
     },
     setLive,
-    setSim,
     select(id) {
       setSel(id ? (idxOf.get(id) ?? -1) : -1);
     },

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { cycleOf, hitsAt, inStroke, phaseAt, retime, rhythm, strokeAt, untilHit, untilStroke, type Clock } from "./pressSim";
 
 describe("press simulator", () => {
-  it("period = CT x cavity, 0.3 s at least, 5 s without a job", () => {
+  it("period = CT (sec per stroke, cavity does not stretch it), 1 s at least, 5 s without a job", () => {
     expect(cycleOf(6, null, 0)).toMatchObject({ period: 6, cav: 1 });
-    expect(cycleOf(3, 4, 0)).toMatchObject({ period: 12, cav: 4 });
-    expect(cycleOf(0.2, 0, 0).period).toBe(0.3);
+    expect(cycleOf(3, 4, 0)).toMatchObject({ period: 3, cav: 4 });
+    expect(cycleOf(0.2, 0, 0).period).toBe(1);
     expect(cycleOf(60, 1, 0).period).toBe(60); // slow jobs count at their real pace
     expect(cycleOf(null, null, 0).period).toBe(5);
   });
@@ -21,7 +21,7 @@ describe("press simulator", () => {
   });
 
   it("counts cavity pieces per hit, at the bottom of the stroke", () => {
-    const c = cycleOf(2.5, 2, 0); // 5 s, bottom at 0.396 s
+    const c = cycleOf(5, 2, 0); // 5 s per stroke, bottom at 0.396 s
     const pcs = (t: number) => 100 + (hitsAt(c, t) - hitsAt(c, 0)) * c.cav;
     expect(pcs(0.39)).toBe(100);
     expect(pcs(0.4)).toBe(102);
@@ -75,6 +75,8 @@ describe("clock of a line", () => {
   it("arms are not hurried beyond reason, slow jobs wait", () => {
     expect(rhythm(8, 0, false)).toEqual([8, 8]);
     expect(rhythm(8, 2, false)).toEqual([4.8, 4.8]);
+    expect(rhythm(8, 3, false, true)).toEqual([3, 3]); // OEE live: exactly the real CT, not held back to 0.6 x own
+    expect(rhythm(8, 0.4, false, true)[0]).toBe(1);
     expect(rhythm(8, 30, false)).toEqual([30, 12]);
     expect(rhythm(3, 0.4, true)).toEqual([0.8, 0.8]);
     expect(rhythm(3, 7, true)).toEqual([7, 3]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Machine } from "@/lib/oee";
-import { isAuto, liveItems, modelIdOf } from "./oeeMap";
+import { MANUAL, isAuto, liveItems, modelIdOf, modelIdsOf } from "./oeeMap";
 
 const id = (name: string) => modelIdOf({ key: name, name });
 
@@ -24,6 +24,19 @@ describe("OEE machine -> 3D model", () => {
     expect(id("Pipe Rb 053y")).toBeNull();
     expect(id("Press 1 200-19")).toBeNull(); // no Prg / Transfer
     expect(id("Press 1 Prg 200-19 / 200-31")).toBeNull(); // two codes
+  });
+
+  it("MANUAL: one OEE record -> several model machines, only the last shows the +PCS, unknown ids dropped", () => {
+    MANUAL.zc = ["PM-200-19", "PM-200-31", "PM-999-99"];
+    try {
+      const m = { key: "zc", name: "Press 2 Zone C", state: "RUN", shift: { oee: 0.5 }, job: { order: "W1", ct: 3, cavity: 2, target: null, actual: 10 } } as unknown as Machine;
+      expect(modelIdsOf(m)).toEqual(["PM-200-19", "PM-200-31"]);
+      expect(modelIdOf(m)).toBe("PM-200-19");
+      const it = liveItems([m]);
+      expect(it.map((x) => [x.id, x.quiet, x.ct, x.cav, x.count])).toEqual([["PM-200-19", true, 3, 2, 10], ["PM-200-31", false, 3, 2, 10]]);
+    } finally {
+      delete MANUAL.zc;
+    }
   });
 
   it("PRODUCTION AUTO = Prg / Transfer", () => {

@@ -163,7 +163,7 @@ const goneAt = (r: Run, n: number) => (n > r.last ? (n - r.clock.off) * r.clock.
 const FILLED = 0.6; // so full is the bin when the line starts; every die has its part
 
 /** props = the movable things of the plant as they stand now, by id (hidden: not in it) */
-export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], actor: (i: number) => Actor | undefined, wants: (i: number) => boolean, paceOf: (i: number) => number, model: (file: string) => Promise<THREE.BufferGeometry | undefined>, paint: THREE.Material, props?: ReadonlyMap<string, Machine>) {
+export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], actor: (i: number) => Actor | undefined, wants: (i: number) => boolean, paceOf: (i: number) => number, model: (file: string) => Promise<THREE.BufferGeometry | undefined>, paint: THREE.Material, props?: ReadonlyMap<string, Machine>, exactPace: () => boolean = () => false) {
   let runs: Run[] = [];
   const of = new Map<number, Run>();
   let dirty = true;
@@ -448,14 +448,14 @@ export function createPlay(scene: THREE.Scene, M: Machine[], box: THREE.Box3[], 
       if (on) for (const p of r.line.presses) if (wants(p.i)) pace = Math.max(pace, paceOf(p.i)); // the slowest one leads
       if (on && !r.on && r.k === 0) {
         // phase 0: every arm of the line goes to its part at once
-        const [period, move] = rhythm(r.line.period, pace, !!r.line.coil);
+        const [period, move] = rhythm(r.line.period, pace, !!r.line.coil, exactPace());
         r.clock = { ...r.clock, period, move, off: Math.round(FILLED * (r.line.piles.find((p) => p.kind === "bin")?.cap ?? 9)) - t / period };
         r.lag = lagOf(r.line, period, move);
         r.last = -Infinity;
         r.epoch = ++epochs;
         r.pace = pace;
       } else if (on && pace !== r.pace) {
-        const [period, move] = rhythm(r.line.period, pace, !!r.line.coil);
+        const [period, move] = rhythm(r.line.period, pace, !!r.line.coil, exactPace());
         if (r.line.out) {
           const n = Math.floor(phaseAt(r.clock, t) - r.line.out.at);
           r.gone = Array.from({ length: mostOf(r.line) }, (_, k) => goneAt(r, n - k));

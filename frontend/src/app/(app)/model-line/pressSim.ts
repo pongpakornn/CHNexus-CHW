@@ -5,10 +5,10 @@ export type Cycle = { period: number; cav: number; off: number }; // off 0..1 = 
 const DOWN = 0.36; // part of the stroke going down (fast) .. HIT = short dwell at the bottom, then slower up
 const HIT = 0.44;
 
-/** ct = seconds per piece (no job = 5) · cavity = pieces per stroke */
+/** ct = seconds per STROKE (our Machine Products CT: P = pcs x CT / cavity / RUN, so one stroke = one CT; no job = 5; 1 s at least, same floor as a line) · cavity = pieces per stroke */
 export const cycleOf = (ct: number | null | undefined, cavity: number | null | undefined, off: number): Cycle => {
   const cav = cavity && cavity > 0 ? cavity : 1;
-  return { period: Math.max(0.3, (ct && ct > 0 ? ct : 5) * cav), cav, off };
+  return { period: Math.max(1, ct && ct > 0 ? ct : 5), cav, off };
 };
 const strokeSec = (c: Cycle) => Math.min(1.1, c.period);
 /** seconds since the current stroke started (0 .. period) */
@@ -40,9 +40,10 @@ export function retime(c: Clock, t: number, period: number, move: number): Clock
   }
   return { ...c, period, move, off: n + (q * move) / period - t / period };
 }
-/** rhythm of a line at `pace` seconds per stroke (0 = its own, own = period it looks natural with) · an arm is never hurried beyond reason, a slow job makes it wait */
-export const rhythm = (own: number, pace: number, coil: boolean): [period: number, move: number] => {
-  const period = pace ? Math.max(pace, coil ? 0.8 : own * 0.6) : own;
+/** rhythm of a line at `pace` seconds per stroke (0 = its own, own = period it looks natural with) · an arm is never hurried beyond reason, a slow job makes it wait
+ *  exact (OEE live): the line strokes at the real CT, only a CT under 1 s is held back */
+export const rhythm = (own: number, pace: number, coil: boolean, exact = false): [period: number, move: number] => {
+  const period = pace ? Math.max(pace, exact ? 1 : coil ? 0.8 : own * 0.6) : own;
   return [period, Math.min(period, coil ? own : own * 1.5)];
 };
 

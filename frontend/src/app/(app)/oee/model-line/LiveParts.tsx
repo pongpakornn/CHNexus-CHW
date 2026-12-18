@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { memo, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { hhmm, hms, nf, pct1, reasonLabel, STATE_TH, type Machine } from "@/lib/oee";
+import { memo, useEffect, useMemo, type ReactNode } from "react";
+import { hhmm, hms, pct1, reasonLabel, STATE_TH, type Machine } from "@/lib/oee";
 import { Since } from "../_kit/clock";
 import { PartImg } from "../_kit/PartImg";
 import { Count, FlashNum, MiniHourly, toneColor, useFlash } from "../_kit/charts";
 import { Num, ReasonBadges, Ring, StateChip, UpdatedAt, useLiveData, useServerNow } from "../_kit/ui";
-import { isAuto, isOffline, isPress, liveColor, liveItems, modelIdOf, oeeInk, pcsOf } from "./oeeMap";
+import { isAuto, isOffline, liveColor, liveItems, modelIdOf, modelIdsOf, oeeInk, pcsOf } from "./oeeMap";
 import type { LiveItem } from "@/app/(app)/model-line/engine";
 
 // HUD pieces of OEE › MODEL LINE. Each one reads the live data itself, so a refresh never re-renders the page around it.
@@ -15,24 +15,6 @@ import type { LiveItem } from "@/app/(app)/model-line/engine";
 const HOUR = 3600000;
 const resultHref = (m: Machine) => `/oee/machine?m=${encodeURIComponent(m.key)}`;
 const byName = (a: Machine, b: Machine) => a.name.localeCompare(b.name, undefined, { numeric: true });
-
-// simulated pieces (SIMULATOR mode): written by the engine at stroke time, read only by the small numbers below -> nothing else re-renders
-const simPcs = new Map<string, number>();
-const simSubs = new Set<() => void>();
-export const pushSim = (id: string, n: number) => {
-  simPcs.set(id, n);
-  simSubs.forEach((f) => f());
-};
-const subSim = (f: () => void) => {
-  simSubs.add(f);
-  return () => void simSubs.delete(f);
-};
-/** simulated pieces, or pieces - target */
-function SimNum({ id, minus }: { id: string; minus?: number }) {
-  const n = useSyncExternalStore(subSim, () => simPcs.get(id) ?? null, () => null);
-  const v = n === null ? null : n - (minus ?? 0);
-  return <span className="tabular-nums" style={{ color: minus !== undefined && v !== null ? tone(v) : undefined }}>{minus !== undefined && v !== null && v > 0 ? "+" : ""}{nf(v)}</span>;
-}
 
 /** live data -> 3D engine (renders nothing) */
 export function LiveBridge({ onLive }: { onLive: (items: LiveItem[], stale: boolean) => void }) {
@@ -43,9 +25,8 @@ export function LiveBridge({ onLive }: { onLive: (items: LiveItem[], stale: bool
 }
 
 /** LIVE / DELAY (look of the GROUP MONITOR clock chip) */
-export function LiveStatus({ sim, short, className = "" }: { sim: boolean; short?: boolean; className?: string }) {
+export function LiveStatus({ className = "" }: { className?: string }) {
   const { machines, stale } = useLiveData();
-  if (sim) return <span role="status" title="ยอดผลิตในโหมดนี้เป็นค่าจำลอง ไม่ใช่ข้อมูลจริง" className={`inline-flex shrink-0 items-center rounded-full bg-[#7c3aed] px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm ${className}`}>{short ? "SIM" : "SIMULATOR"} · ค่าจำลอง</span>;
   const wait = !stale && machines.length === 0;
   return (
     <span role="status" title={stale ? "ข้อมูลไม่เป็นปัจจุบัน แสดงค่าล่าสุดที่ได้รับ" : undefined} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line/70 bg-surface px-2.5 py-0.5 text-[11px] font-extrabold shadow-sm ${className}`}>
@@ -61,8 +42,8 @@ const OeeText = ({ m }: { m: Machine }) => {
   return <b ref={fl} className="shrink-0 rounded text-[13px] font-extrabold tabular-nums" style={{ color: oeeInk(m.shift.oee) }}>{pct1(m.shift.oee)}</b>;
 };
 
-type RowP = { m: Machine; stale: boolean; sim: boolean; i: number; onPick: (id: string) => void };
-const Row = memo(function Row({ m, stale, sim, i, onPick }: RowP) {
+type RowP = { m: Machine; stale: boolean; i: number; onPick: (id: string) => void };
+const Row = memo(function Row({ m, stale, i, onPick }: RowP) {
   const id = modelIdOf(m);
   const why = m.state === "RUN" ? (m.job ? m.job.order : STATE_TH.RUN) : reasonLabel(m); // offline -> "DISCONNECT" (reasonBadges)
   const body = (
@@ -76,7 +57,7 @@ const Row = memo(function Row({ m, stale, sim, i, onPick }: RowP) {
       </span>
       <span className="grid shrink-0 justify-items-end">
         <OeeText m={m} />
-        {id && <span className={`text-[11px] font-bold tabular-nums ${sim ? "text-[#7c3aed]" : "text-ink-soft"}`}>{sim ? <SimNum id={id} /> : <FlashNum value={pcsOf(m)} />}</span>}
+        {id && <span className="text-[11px] font-bold tabular-nums text-ink-soft"><FlashNum value={pcsOf(m)} /></span>}
       </span>
     </>
   );
@@ -93,7 +74,7 @@ const Row = memo(function Row({ m, stale, sim, i, onPick }: RowP) {
 });
 
 /** right card: PRODUCTION AUTO (Prg / Transfer) first, then every other OEE machine · slides away while the info panel is open */
-export const LiveList = memo(function LiveList({ open, sim, onPick, className }: { open: boolean; sim: boolean; onPick: (id: string) => void; className: string }) {
+export const LiveList = memo(function LiveList({ open, onPick, className }: { open: boolean; onPick: (id: string) => void; className: string }) {
   const { machines, stale } = useLiveData();
   const [auto, rest] = useMemo(() => {
     const s = [...machines].sort(byName);
@@ -107,11 +88,11 @@ export const LiveList = memo(function LiveList({ open, sim, onPick, className }:
         <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-extrabold tabular-nums text-ink-soft">RUN {auto.filter((m) => m.state === "RUN" && !isOffline(m)).length}/{auto.length}</span>
       </div>
       {machines.length === 0 && <p className="px-4 py-3 text-sm font-semibold text-ink-soft">ยังไม่ได้รับข้อมูล OEE กำลังพยายามเชื่อมต่อ…</p>}
-      <ul className="px-2 pb-2">{auto.map((m, i) => <Row key={m.key} m={m} stale={stale} sim={sim && isPress(modelIdOf(m))} i={i} onPick={onPick} />)}</ul>
+      <ul className="px-2 pb-2">{auto.map((m, i) => <Row key={m.key} m={m} stale={stale} i={i} onPick={onPick} />)}</ul>
       {rest.length > 0 && (
         <>
           <h3 className="border-t border-line/60 px-4 pb-1 pt-3 text-[11px] font-extrabold tracking-wide text-ink-soft">เครื่องอื่นในระบบ OEE</h3>
-          <ul className="px-2 pb-3">{rest.map((m, i) => <Row key={m.key} m={m} stale={stale} sim={sim && isPress(modelIdOf(m))} i={auto.length + i} onPick={onPick} />)}</ul>
+          <ul className="px-2 pb-3">{rest.map((m, i) => <Row key={m.key} m={m} stale={stale} i={auto.length + i} onPick={onPick} />)}</ul>
         </>
       )}
     </section>
@@ -149,15 +130,13 @@ const RingOr = ({ v, label }: { v: number | null | undefined; label: string }) =
   );
 
 /** same figures and field rules as MachineCard (GROUP MONITOR) */
-const InfoBody = memo(function InfoBody({ m, id, stale, sim, now }: { m: Machine; id: string; stale: boolean; sim: boolean; now: number }) {
+const InfoBody = memo(function InfoBody({ m, stale, now }: { m: Machine; stale: boolean; now: number }) {
   const j = m.job;
   const s = m.shift;
   const known = j?.target != null && j.actual != null;
   const diff = known ? j.actual! - j.target! : 0;
   // where ACTUAL comes from, whenever it is not FiSMaC's own live figure
-  const note = sim
-    ? j && j.ct > 0 ? "ยอดจำลองจาก CT จริงของงาน" : "ยอดจำลองที่ CT 5 วินาที (ไม่มีงาน / ไม่มี CT)"
-    : m.fis || pcsOf(m) === null ? null : `${j?.actual == null ? "ยอดที่ระบบนับได้" : "ยอดล่าสุด"}${m.pcsAt ? ` · นับถึง ${hhmm(m.pcsAt)}` : ""}`;
+  const note = m.fis || pcsOf(m) === null ? null : `${j?.actual == null ? "ยอดที่ระบบนับได้" : "ยอดล่าสุด"}${m.pcsAt ? ` · นับถึง ${hhmm(m.pcsAt)}` : ""}`;
   const plan = m.hourly.length && now ? m.hourly.reduce((x, h) => (Date.parse(h.end) - HOUR <= now ? x + h.plan : x), 0) : null;
   return (
     <>
@@ -187,9 +166,9 @@ const InfoBody = memo(function InfoBody({ m, id, stale, sim, now }: { m: Machine
       </R>
       <R i={3} className="grid grid-cols-3 gap-x-2 gap-y-2.5 rounded-xl bg-surface-2/70 px-2 py-2.5">
         <Num k="TARGET"><OrDash v={j?.target} /></Num>
-        <Num k="ACTUAL" col={sim ? "#7c3aed" : undefined}>{sim ? <SimNum id={id} /> : <OrDash v={pcsOf(m)} />}</Num>
-        {sim ? <Num k="DIFF">{j?.target != null ? <SimNum id={id} minus={j.target} /> : "-"}</Num> : <Num k="DIFF" col={known ? tone(diff) : undefined}>{known ? <Count value={diff} fmt="signed" /> : "-"}</Num>}
-        {note && <p className={`col-span-3 -mt-1 text-center text-[11px] font-bold ${sim ? "text-[#7c3aed]" : "text-ink-soft"}`}>{note}</p>}
+        <Num k="ACTUAL"><OrDash v={pcsOf(m)} /></Num>
+        <Num k="DIFF" col={known ? tone(diff) : undefined}>{known ? <Count value={diff} fmt="signed" /> : "-"}</Num>
+        {note && <p className="col-span-3 -mt-1 text-center text-[11px] font-bold text-ink-soft">{note}</p>}
         <Num k="SHIFT PLAN"><OrDash v={plan} /></Num>
         <Num k="SHIFT ACTUAL"><OrDash v={s.pcs} /></Num>
         <Num k="STOP TIME">{hms(m.fis?.totalStopSec)}</Num>
@@ -210,10 +189,10 @@ const InfoBody = memo(function InfoBody({ m, id, stale, sim, now }: { m: Machine
 });
 
 /** OEE part of the info panel for one 3D machine */
-export function LiveInfo({ id, sim }: { id: string; sim: boolean }) {
+export function LiveInfo({ id }: { id: string }) {
   const { machines, stale } = useLiveData();
   const srv = useServerNow();
-  const m = useMemo(() => machines.find((x) => modelIdOf(x) === id), [machines, id]);
+  const m = useMemo(() => machines.find((x) => modelIdsOf(x).includes(id)), [machines, id]);
   if (!m) return <R i={0}><p className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-bold text-ink-soft">ยังไม่เชื่อมข้อมูล OEE</p></R>;
-  return <InfoBody m={m} id={id} stale={stale} sim={sim && isPress(id)} now={srv ? Math.floor(srv / 60000) * 60000 : 0} />;
+  return <InfoBody m={m} stale={stale} now={srv ? Math.floor(srv / 60000) * 60000 : 0} />;
 }
