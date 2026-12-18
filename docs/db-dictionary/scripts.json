@@ -2782,5 +2782,25 @@
   "what": "นนท์อนุมัติ: ไฟล์ log ของ CHR-Nexus โตถึง 17.9 GB (เต็ม 99.8% รอสำรอง log ที่ไม่เคยมี) บนไดรฟ์ C: · เปลี่ยนเป็น SIMPLE ให้ SQL ล้าง log เอง แล้วย่อไฟล์เหลือ 1 GB · ข้อมูลไม่ถูกแตะ · จด SystemLogs",
   "how": "รันซ้ำได้ทุกเมื่อที่ log โต · @Commit = 0 = ดูขนาดก่อน, 1 = ทำจริง · รันนอก transaction · ย้อนกลับ = rollback (กลับเป็น FULL)",
   "tables": []
+ },
+ {
+  "no": 189,
+  "file": "189_Drop_Mcs_Tables.sql",
+  "rollback": "189_Drop_Mcs_Tables_rollback.sql",
+  "date": "2026-12-18",
+  "kind": "DROP",
+  "sys": "MCS",
+  "title": "ลบตารางระบบ MCS (Material & Costing) ออกจาก CHR-Nexus",
+  "what": "นนท์ขอ: ผู้บริหารให้เอาระบบ MCS ออก (โค้ดย้ายไป repo Finance-Cost-Management แล้ว) · copy ทั้ง 7 ตารางไว้เป็น dbo.Bak_Mcs_<Table>_20261218 ก่อน แล้วลบตาราง MCS.* + schema MCS · ระบบอื่นไม่อ้างถึง MCS · สิทธิ์ McsView/Edit/Admin เดิมไม่แตะ",
+  "how": "@Commit = 0 = dry-run (นับแถวต้นทาง/สำรอง แล้ว ROLLBACK), 1 = ทำจริง · หยุดเองถ้าจำนวนแถวสำรองไม่ตรง · รันทั้งฐานหลักและ Local · ย้อนกลับ = รัน 168 + 169 แล้ว rollback (เติมข้อมูลจาก Bak_Mcs_*) · ลบ Bak_Mcs_* ทิ้งเมื่อแน่ใจ",
+  "tables": [
+   "MCS.Materials",
+   "MCS.MaterialUses",
+   "MCS.Settings",
+   "MCS.ErpPoLines",
+   "MCS.ErpPrices",
+   "MCS.ErpBalances",
+   "MCS.ErpMoves"
+  ]
  }
 ]
