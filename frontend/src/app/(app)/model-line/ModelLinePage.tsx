@@ -6,7 +6,7 @@ import { SearchBox } from "@/components/layout/Page";
 import { useToast } from "@/components/notifications/Toasts";
 import { MACHINES, type Machine } from "./catalog";
 import { CAT_COLOR, bayOf, createEngine, statusOf, type Engine, type LiveItem, type Part, type Progress, type Quality, type SelectInfo, type Status, type ZonePart } from "./engine";
-import { isPlaying, STOPPED, toggleAll, toggleLine } from "./playState";
+import { isPlaying, PLAYING, STOPPED, toggleAll, toggleLine } from "./playState";
 // next.config turbopack rule "*.css" (tailwind loader, as "*.css") also catches *.module.css -> no hashed class map, the
 // rules come out global. So the HUD uses the plain "mln-*" names (all prefixed, no clash). Was s["mln-*"] = undefined.
 import "./ModelLine.module.css";
@@ -78,7 +78,8 @@ export default function ModelLinePage({ live = false }: { live?: boolean }) {
   const [qLabel, setQLabel] = useState("AUTO");
   const [prog, setProg] = useState<Progress>({ loaded: 0, total: new Set(MACHINES.map((m) => m.file)).size, busy: true, failed: 0 });
   const [parts, setParts] = useState<Record<Part | ZonePart, boolean>>({ walls: true, columns: true, buildings: true, cranes: true, canopy: true, zones: true, subs: true });
-  const [play, setPlay] = useState(STOPPED);
+  // opens at work; reduced motion starts still (PLAY still works)
+  const [play, setPlay] = useState(() => (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? STOPPED : PLAYING));
   const [legendOpen, setLegendOpen] = useState(false);
   const [say, setSay] = useState("");
   const [sim, setSim] = useState(false); // live page: SIMULATOR mode (counts simulated in the browser only)

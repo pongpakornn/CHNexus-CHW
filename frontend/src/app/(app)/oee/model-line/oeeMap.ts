@@ -37,5 +37,5 @@ export const liveItems = (ms: Machine[]): LiveItem[] =>
     const id = modelIdOf(m);
     if (!id) return [];
     const j = m.job;
-    return [{ id, state: isOffline(m) ? ("OFF" as const) : m.state, color: liveColor(m), text: pct1(m.shift.oee), ink: oeeInk(m.shift.oee), job: j?.order ?? "", ct: j?.ct ?? 0, cav: m.fis?.cavity ?? 1, count: pcsOf(m), target: j?.target ?? null, fis: !!m.fis }];
+    return [{ id, state: isOffline(m) ? ("OFF" as const) : m.state, color: liveColor(m), text: pct1(m.shift.oee), ink: oeeInk(m.shift.oee), job: j?.order ?? "", ct: j?.ct ?? 0, cav: j?.cavity ?? m.fis?.cavity ?? 1, count: pcsOf(m), target: j?.target ?? null, fis: !!m.fis }];
   });

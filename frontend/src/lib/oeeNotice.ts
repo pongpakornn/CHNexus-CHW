@@ -4,12 +4,27 @@
 export const OEE_SENDER = "OEE";
 /** OEE_SENDER, or SYSTEM = the older cards (history is never rewritten) */
 export const isOeeSender = (from?: string) => from === OEE_SENDER || from === "SYSTEM";
-export const OEE_TOKEN = /\[\[OEE:(m|dash|release)(?::([^\]\s]+))?\]\]/;
+export const OEE_TOKEN = /\[\[OEE:(m|dash|release|go)(?::([^\]\s]+))?\]\]/;
 const OEE_ALL = new RegExp(OEE_TOKEN.source, "g");
 
 export type OeePart = { text: string; href: string | null; label: string };
 
+/** [[OEE:go:<encoded path>]] -> the path, only when it stays inside /master/production-plan (no external URL, no other page) */
+export function oeeGoPath(arg?: string): string | null {
+  try {
+    const p = decodeURIComponent(arg ?? "");
+    return /^\/master\/production-plan(\/|\?|$)/.test(p) && !p.includes("//") && !/[\s\\]/.test(p) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+function goLabel(path: string) {
+  return /[?&]edit=/.test(path) ? "✏ EDIT CT" : path.split("?")[0].endsWith("/products") ? "➕ ADD CT" : "➕ ADD MACHINE";
+}
+
 export function oeeHref(kind: string, arg?: string): string {
+  if (kind === "go") return oeeGoPath(arg) ?? "/oee/dashboard";
   return kind === "m" && arg ? `/oee/machine?m=${encodeURIComponent(arg)}` : "/oee/dashboard";
 }
 
@@ -18,7 +33,12 @@ export function oeeParts(body: string): OeePart[] {
   const parts: OeePart[] = [];
   let at = 0;
   for (const m of body.matchAll(OEE_ALL)) {
-    parts.push({ text: body.slice(at, m.index).trim(), href: oeeHref(m[1], m[2]), label: m[1] === "m" ? "👁 เปิดดูเครื่องนี้" : "📊 เปิดดู OEE DASHBOARD" });
+    const path = m[1] === "go" ? oeeGoPath(m[2]) : null;
+    if (m[1] === "go" && !path) {
+      at = (m.index ?? 0) + m[0].length; // bad path: drop the button
+      continue;
+    }
+    parts.push({ text: body.slice(at, m.index).trim(), href: oeeHref(m[1], m[2]), label: path ? goLabel(path) : m[1] === "m" ? "👁 เปิดดูเครื่องนี้" : "📊 เปิดดู OEE DASHBOARD" });
     at = (m.index ?? 0) + m[0].length;
   }
   const tail = body.slice(at).trim();

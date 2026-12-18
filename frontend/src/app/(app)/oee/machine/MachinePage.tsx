@@ -8,7 +8,7 @@ import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { DateField } from "@/components/forms/DateField";
 import { Card, Empty, PageBody, PageHeader } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
-import { currentShift, hhmm, hm, hms, isOffline, nf, pc, reasonLabel, shiftWindow, stateColor, stopOf, type Fis, type Job, type Machine, type MachineRes } from "@/lib/oee";
+import { currentShift, hhmm, hm, hms, isOffline, nf, pc, reasonLabel, shiftWindow, stateColor, stopOf, type CtSrc, type Fis, type Job, type Machine, type MachineRes } from "@/lib/oee";
 import { MonthChart, type MonthPoint } from "@/components/charts/Charts";
 import { Since } from "../_kit/clock";
 import { BAD, Count, Donut, FlashNum, RankList, SERIES } from "../_kit/charts";
@@ -142,6 +142,14 @@ function Hero({ lm, d, stale }: { lm: Machine | null; d: MachineRes; stale: bool
   );
 }
 
+/** where the CT behind P comes from (MASTER = Machine Products of CHR-Nexus) */
+const CtTag = ({ src }: { src?: CtSrc }) =>
+  src ? (
+    <span className={`ml-1 align-middle text-[9px] font-extrabold tracking-wide ${src === "NEXUS" ? "text-accent" : "text-ink-soft"}`} title={src === "NEXUS" ? "CT + ชิ้นต่อครั้ง จาก MASTER DATA › MACHINE PRODUCTS" : "ยังไม่มี CT ใน MACHINE PRODUCTS: ใช้ CT ของ FiSMaC"}>
+      CT · {src === "NEXUS" ? "MASTER" : "FISMAC"}
+    </span>
+  ) : null;
+
 const Kv = ({ k, v, c }: { k: string; v: React.ReactNode; c?: string }) => (
   <div className="rounded-xl bg-surface-2 px-3 py-2">
     <div className="text-[10px] font-extrabold uppercase tracking-wide text-ink-soft">{k}</div>
@@ -182,7 +190,7 @@ const JobCard = memo(function JobCard({ wo, job, operator, past, shiftPcs }: { w
             <Kv k="START TIME" v={<span className="text-sm">{tms(wo.start)}</span>} />
             <Kv k="END" v={<span className="text-sm">{wo.end ? `${dmy(wo.end)} ${tms(wo.end).slice(0, 5)}` : past ? "-" : "กำลังผลิต"}</span>} c={wo.end ? undefined : "#0ea5e9"} />
           </div>
-          <div className="grid grid-cols-2 gap-2"><Kv k="CYCLE TIME (SEC)" v={ct ? <>{ct}{cav > 1 && <span className="text-xs text-ink-soft"> / {cav} ชิ้นต่อครั้ง</span>}</> : "-"} /><Kv k="OPERATOR" v={operator || "-"} /></div>
+          <div className="grid grid-cols-2 gap-2"><Kv k="CYCLE TIME (SEC)" v={ct ? <>{ct}{cav > 1 && <span className="text-xs text-ink-soft"> / {cav} ชิ้นต่อครั้ง</span>}<CtTag src={job?.ctSrc} /></> : "-"} /><Kv k="OPERATOR" v={operator || "-"} /></div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Kv k="TARGET" v={target != null ? <><Count value={target} /><Tag t={job?.target != null ? null : wo.targetBy} /></> : "-"} />
             <Kv k="ACTUAL" v={actual != null ? <Count value={actual} /> : "-"} />
@@ -362,7 +370,7 @@ const JobsPanel = memo(function JobsPanel({ jobs }: { jobs: MachineRes["jobs"] }
                 {jobs.map((j, i) => (
                   <tr key={`${j.order}-${i}`} className="border-b border-line/50 hover:bg-[#e8f0ff]">
                     <td className="px-3 py-2 font-bold">{j.order}</td><td className="px-3 py-2">{j.partNo}<div className="text-[11px] text-ink-soft">{j.partName}</div></td>
-                    <td className="px-3 py-2 text-right">{j.ct}</td><td className="px-3 py-2 text-right"><FlashNum value={j.target} /></td><td className="px-3 py-2 text-right"><FlashNum value={j.actual} /></td><td className="px-3 py-2 text-right"><FlashNum value={j.ng} /></td>
+                    <td className="px-3 py-2 text-right">{j.ct}<CtTag src={j.ctSrc} /></td><td className="px-3 py-2 text-right"><FlashNum value={j.target} /></td><td className="px-3 py-2 text-right"><FlashNum value={j.actual} /></td><td className="px-3 py-2 text-right"><FlashNum value={j.ng} /></td>
                     <td className="px-3 py-2">{hhmm(j.start)}</td><td className="px-3 py-2">{j.end ? hhmm(j.end) : "กำลังผลิต"}</td>
                   </tr>
                 ))}
@@ -374,7 +382,7 @@ const JobsPanel = memo(function JobsPanel({ jobs }: { jobs: MachineRes["jobs"] }
               <li key={`${j.order}-${i}`} className="rounded-xl border border-line/60 p-3 text-xs font-semibold">
                 <div className="flex justify-between"><b className="text-sm">W/O {j.order}</b><span className="text-ink-soft">{hhmm(j.start)}–{j.end ? hhmm(j.end) : "…"}</span></div>
                 <div className="text-ink-soft">{j.partNo} · {j.partName}</div>
-                <div>TARGET {nf(j.target)} · ACTUAL {nf(j.actual)} · NG {nf(j.ng)} · CT {j.ct}</div>
+                <div>TARGET {nf(j.target)} · ACTUAL {nf(j.actual)} · NG {nf(j.ng)} · CT {j.ct}<CtTag src={j.ctSrc} /></div>
               </li>
             ))}
           </ul>

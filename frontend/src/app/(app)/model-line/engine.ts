@@ -1580,6 +1580,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       writePad(r);
       paintLight(i);
       if (r.press) pressData(r, r.press, it, o);
+      else if (!liveStale && it.fis && r.seen && o?.job === it.job && it.count !== null && o.count !== null && it.count > o.count) floatUp(r, it.count - o.count); // welders, pipes ... show their real +PCS too
     }
     for (const r of recs.values()) {
       if (!r.it || seen.has(r.i)) continue;
@@ -1682,7 +1683,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   function floatUp(r: Rec, total: number) {
     if (reduce) return;
     const now = performance.now();
-    if (r.lb.shown > 0 && camera.position.distanceTo(wc[r.i]) < 45) {
+    if (r.lb.shown > 0) {
+      const near = camera.position.distanceTo(wc[r.i]) < 45;
       let f = plus.find((x) => !x.r);
       if (!f && plus.length < 8) {
         const el = document.createElement("div");
@@ -1697,6 +1699,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         f.r = r;
         f.end = now + 1100;
         f.tx.textContent = `+${nf0.format(total)}`;
+        f.tx.style.fontSize = near ? "20px" : "14px"; // whole-plant view: smaller, still readable
         f.tx.style.color = simOn ? VIOLET : "#0b7a01";
         f.el.style.visibility = "visible";
         f.tx.animate([{ transform: "translateY(8px)", opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.65 }, { transform: "translateY(-34px)", opacity: 0 }], { duration: 1100, easing: "ease-out" });

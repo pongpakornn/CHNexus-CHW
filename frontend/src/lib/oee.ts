@@ -6,7 +6,9 @@ export const TARGET = 85; // OEE target line (percent)
 
 export type Hourly = { end: string; plan: number; actual: number; brk?: number }; // brk = break minutes in the hour (FiSMaC bk_data)
 // target / actual null = FiSMaC keeps them only in its own memory (not in MySQL) · counted = pieces of the W/O we counted since countedFrom (only then)
-export type Job = { order: string; partNo: string; partName: string; ct: number; cavity?: number /* pcs per stroke */; target: number | null; actual: number | null; start: string | null; counted?: number | null; countedFrom?: string | null; imageUrl?: string | null /* product picture, same-origin, may 404 */ };
+/** where CT + pcs per stroke behind P come from: NEXUS = MASTER DATA › MACHINE PRODUCTS, FIS = FiSMaC (no master row) */
+export type CtSrc = "NEXUS" | "FIS";
+export type Job = { order: string; partNo: string; partName: string; ct: number; cavity?: number /* pcs per stroke */; ctSrc?: CtSrc; target: number | null; actual: number | null; start: string | null; counted?: number | null; countedFrom?: string | null; imageUrl?: string | null /* product picture, same-origin, may 404 */ };
 export type Shift = { a: number; p: number; q: number; oee: number; runSec: number; plannedSec: number; pcs: number; ng: number };
 export type MState = "RUN" | "STOP" | "IDLE";
 export type Machine = {
@@ -32,7 +34,7 @@ export type MachineRes = {
   breaks?: { from: string; to: string }[]; // break schedule of this shift
   // W/O running at the end of the shift / now: FiSMaC first, missing fields from the ERP W/O (target, part name) and our first status row (start)
   wo?: { order: string; partNo: string | null; partName: string | null; erpCode: string | null; start: string | null; startBy: "FISMAC" | "OEE" | null; end: string | null; target: number | null; targetBy: "FISMAC" | "ERP" | null; actual?: number | null; ng: number | null; planEnd: string | null; erpStatus: string | null; erpClosed: string | null; imageUrl?: string | null } | null;
-  jobs: { order: string; partNo: string; partName: string; ct: number; target: number; actual: number; ng: number; start: string; end: string | null; pcs?: number; ngShift?: number }[];
+  jobs: { order: string; partNo: string; partName: string; ct: number; ctSrc?: CtSrc; target: number; actual: number; ng: number; start: string; end: string | null; pcs?: number; ngShift?: number }[];
   ng: { code: number; name: string; qty: number }[];
 };
 export type Improve = { level: "group" | "machine" | "job"; key: string; name: string; score: number; oee: number; topLoss: { code: number; name: string; sec: number } | null; ngPct: number; reason: string };

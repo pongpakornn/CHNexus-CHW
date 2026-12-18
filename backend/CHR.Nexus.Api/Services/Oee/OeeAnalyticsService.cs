@@ -12,6 +12,7 @@ namespace Nexus.Services;
 //     Q = (pcs - NG) / pcs · OEE = A x P x Q · group / plant = sums of seconds and pieces, never an average of %.
 //   time = status_data rows clipped to the window; live views (current shift) also count the OPEN state after the last TIME_END up to now (OpenSegment)
 //   pcs  = hourly counts: actual_hr_data (1 row / machine / shift, mutable at the source) overridden by sys_sci ACT_n (latest values, slot end = ACTT_n)
+//   CT + pcs per stroke = MACHINE PRODUCTS of CHR-Nexus first (OeeAnalyticsService.StdCt.cs, ctSrc NEXUS); the FiSMaC chain below only when it has no row (ctSrc FIS)
 //   job of an hour = JOB_ORDER of the status row that covers most of that hour; CT = jb_data.CT / 100 -> shift_oee_all_data.CYCLE_TIME -> last CT of the machine
 //   CT is per STROKE and belongs to job + machine (one W/O runs on several presses at different CT); pcs per stroke = GRAVITY (FiSMaC PFM divides by it too) of the job -> of the part -> from FiSMaC's hourly plan
 //   status_data has only PK INDEX_NO and rows arrive in time order: a window = 2 index seeks for the INDEX_NO bounds (2-day margin) then a range read
@@ -424,6 +425,7 @@ public sealed partial class OeeAnalyticsService
         }
         var slots = w.Slots.Select(x => (x.Key.M, x.Key.Start, V: x.Value with { Job = x.Value.Job ?? JobAt(w.States.GetValueOrDefault(x.Key.M), x.Key.Start, x.Key.Start.AddHours(1)) })).ToList();
         // hour plans per job + machine in this window: tell pieces per stroke when FiSMaC stored none
+        var std = StdIndex(dim);
         var hourPlans = w.HourPlans ??= slots.GroupBy(x => JobKey(x.V.Job, x.M), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Where(x => x.V.Act > 0).Select(x => x.V.Plan).ToList(), StringComparer.OrdinalIgnoreCase);
         foreach (var (m, start, v) in slots)
         {
@@ -432,7 +434,8 @@ public sealed partial class OeeAnalyticsService
             if (v.Act <= 0) continue;
             var a = Fact(w, m, OeeMath.ProdDay(start, w.DayStart), job);
             a.Pcs += v.Act;
-            if (CtOf(dim, job, m) is { } ct) a.Ideal += v.Act * OeeMath.PieceCt(ct, CavOf(dim, job, m) ?? OeeMath.CavityFromPlan(hourPlans[JobKey(job, m)], ct)); else a.PcsNoCt += v.Act;
+            var sc = StdCt(std, dim, job, m, start);
+            if (sc.Ct is { } ct) a.Ideal += v.Act * OeeMath.PieceCt(ct, sc.Cav ?? OeeMath.CavityFromPlan(hourPlans[JobKey(job, m)], ct)); else a.PcsNoCt += v.Act;
         }
         foreach (var n in w.Ng) Fact(w, n.M, OeeMath.ProdDay(n.T, w.DayStart), n.Job).Ng += n.Qty;
         foreach (var g in w.Facts.GroupBy(f => (f.Key.M, f.Key.Day)))
@@ -488,7 +491,7 @@ public sealed partial class OeeAnalyticsService
     private static void AddOpen(Acc a, St o) { if (o != null) a.Sec[o.Code] = a.Sec.GetValueOrDefault(o.Code) + (long)(o.E - o.S).TotalSeconds; }
 
     // Open = the running state since the last completed row (null = none) · PerfRun = RUN sec the pcs cover (null = past window, all RUN)
-    private (object Item, int? Why, St Open, long? PerfRun) LiveItem(Mach m, Dim dim, Win w, Dictionary<string, Last> last, DateTime now, bool timeline, bool track)
+    private (object Item, int? Why, St Open, long? PerfRun, OeeCtJob Ct) LiveItem(Mach m, Dim dim, Win w, Dictionary<string, Last> last, DateTime now, bool timeline, bool track)
     {
         var acc = Acc.Sum(w.Facts.Where(f => f.Key.M == m.Key).Select(f => f.Value));
         var ls = last.GetValueOrDefault(m.Key);
@@ -525,11 +528,12 @@ public sealed partial class OeeAnalyticsService
         DateTime? pcsAt = w.PcsAt.TryGetValue(m.Key, out var pa) ? pa : w.PcsAt.Count > 0 ? w.PcsAt.Values.Max() : null;
         if (pcsAt > now) pcsAt = now;
         bool blank = OeeFeedParser.Blank(fm);   // FiSMaC restarted while the box was silent: its counts are empty, not 0 -> MySQL tells this shift
+        var fc = fm != null ? FeedCt(StdIndex(dim), dim, fm, m.Key, now) : null;   // CT behind P of the running job (Machine Products, else FiSMaC)
         if (fm != null)
         {
             // FiSMaC counts the shift live: pieces not yet in MySQL (the running hour) join at the job's CT, P runs up to now
             long extra = fm.ShiftActual - acc.Pcs;
-            if (extra > 0) { acc.Pcs += extra; if (fm.PlanCt is { } fct) acc.Ideal += extra * OeeMath.PieceCt(fct, fm.Cavity); else acc.PcsNoCt += extra; }
+            if (extra > 0) { acc.Pcs += extra; if (fc.Ct is { } fct) acc.Ideal += extra * OeeMath.PieceCt(fct, fc.Cav ?? 1); else acc.PcsNoCt += extra; }
             pcsAt = blank ? pcsAt : fm.Offline ? fm.LastUp : now;
         }
         long? perfRun = now < w.To ? OeeMath.RunUntil(rows.Select(r => (r.S, r.E, r.Code)), w.From, pcsAt) : null;
@@ -552,20 +556,27 @@ public sealed partial class OeeAnalyticsService
             }
         }
         int? jobActual = blank ? info?.Actual : (int?)fm?.JobActual;
+        var sc = fm == null && !string.IsNullOrEmpty(order) ? StdCt(StdIndex(dim), dim, order, m.Key, now, info?.PartNo) : null;
         object job = string.IsNullOrEmpty(order) ? null : fm != null ? new
         {
-            order, partNo = fm.PartNo ?? info?.PartNo, partName = fm.PartName ?? info?.PartName, ct = fm.PlanCt ?? CtOf(dim, order, m.Key), cavity = Math.Max(1, fm.Cavity),
+            order, partNo = fm.PartNo ?? info?.PartNo, partName = fm.PartName ?? info?.PartName, ct = fc.Ct ?? CtOf(dim, order, m.Key), cavity = fc.Cav ?? 1, ctSrc = fc.Ct != null ? fc.Src : "FIS",
             target = fm.Target > 0 ? fm.Target : info?.Target > 0 ? info.Target : null, actual = jobActual, start = Iso(fm.JobStart ?? info?.Start),
             counted = ourPcs, countedFrom = Iso(ourFirst),   // null unless blank
             imageUrl = ProductImageLive(order, fm.PartNo ?? info?.PartNo)
         } : new
         {
-            order, partNo = info?.PartNo, partName = info?.PartName, ct = CtOf(dim, order, m.Key), cavity = CavOf(dim, order, m.Key) ?? 1,
+            order, partNo = info?.PartNo, partName = info?.PartName, ct = sc.Ct, cavity = sc.Cav ?? 1, ctSrc = sc.Src,
             target = info?.Target > 0 ? info.Target : null, actual = info?.Actual, start = Iso(info?.Start),
             counted = ourPcs, countedFrom = Iso(ourFirst), imageUrl = ProductImageLive(order, info?.PartNo)   // only when FiSMaC's figure is missing: pieces we counted for this W/O since countedFrom
         };
         string op = fm != null ? fm.Operator : cur?.Op ?? rows.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.U))?.U?.Trim();
         var k = Kpi(acc, perfRun);
+        // CT alert input (OeeAlertRules.DetectCt): the running job with the same CT / P the card shows
+        var pick = fm != null ? fc : sc;
+        var kp = OeeMath.Calc(acc.Run, acc.Planned, acc.IdealSec, acc.Pcs, acc.Ng, perfRun);
+        var ctJob = pick == null || string.IsNullOrEmpty(order) ? null : new OeeCtJob(m.Key, m.Name, order, fm?.PartNo ?? info?.PartNo, pick.Pp?.Code, kp.P, kp.CtWarn,
+            fm != null ? pick.Ct ?? CtOf(dim, order, m.Key) : pick.Ct, pick.Cav ?? 1, pick.Ct != null ? pick.Src : "FIS", pick.Std?.Untouched == true, acc.Pcs,
+            mv.At > DateTime.MinValue, pick.Std?.Fraction == true, m.Group, pick.Pp?.Dept, pick.Pp?.Id ?? 0, pick.Std?.ItemId ?? 0, OeeStdCt.PartCode(StdIndex(dim), fm?.PartNo ?? info?.PartNo));
         int? why = OeeMath.WhyCode(state, fm?.Code ?? ls?.Code);
         return (new
         {
@@ -587,7 +598,7 @@ public sealed partial class OeeAnalyticsService
             pcsAt = Iso(pcsAt),   // pieces are known up to here (FIS hour counts)
             hourly = Hourly(w, m.Key, BreaksOf(dim, m.Key, w.From, w.To), fm, now),
             timeline = timeline ? Timeline(rows, w.From, w.To) : null
-        }, why, open, perfRun);
+        }, why, open, perfRun, ctJob);
     }
 
     // pieces / NG / first production day per W/O over the 62 days before the current shift. A 62-day window takes ~10 s (and loads the DB), so it is built once per shift in the
@@ -733,7 +744,7 @@ public sealed partial class OeeAnalyticsService
             groups = Groups.Select(g => new { id = g.Key, name = g.Value }),
             reasons = Reasons(dim, items.Select(x => x.Why)),
             machines = items.Select(x => x.Item).ToList()
-        }, new OeeLiveAlerts(now, lag, stops));
+        }, new OeeLiveAlerts(now, lag, stops, items.Select(x => x.Ct).Where(x => x != null).ToList()));
     });
 
     public object Group(int group, DateTime? date, int? shift) => Cached("group", $"{group}|{date:yyyyMMdd}|{shift}", 1, () =>
@@ -773,9 +784,10 @@ public sealed partial class OeeAnalyticsService
             {
                 var info = dim.Jobs.GetValueOrDefault(j);
                 var ja = Acc.Sum(facts.Where(f => string.Equals(f.Key.Job, j, StringComparison.OrdinalIgnoreCase)).Select(f => f.Value));
+                var sc = StdCt(StdIndex(dim), dim, j, key, from);
                 return new
                 {
-                    order = j, partNo = info?.PartNo, partName = info?.PartName, ct = CtOf(dim, j, key),
+                    order = j, partNo = info?.PartNo, partName = info?.PartName, ct = sc.Ct, ctSrc = sc.Src,
                     target = info?.Target, actual = info?.Actual, ng = info?.Ng, start = Iso(info?.Start), end = Iso(info?.End),
                     pcs = ja.Pcs, ngShift = ja.Ng   // pieces / NG of this job inside the shift
                 };
@@ -791,7 +803,7 @@ public sealed partial class OeeAnalyticsService
                 if (li.Open != null) { rows = rows.Append(li.Open).ToList(); AddOpen(acc, li.Open); }   // acc is a fresh Sum, rows a copy
                 fm = FeedOf(m, from, nowDb.Value);
                 // same live pieces as LiveItem: FiSMaC's shift count includes the running hour that MySQL has not got yet
-                if (fm != null && fm.ShiftActual - acc.Pcs is > 0 and var extra) { acc.Pcs += extra; if (fm.PlanCt is { } fct) acc.Ideal += extra * OeeMath.PieceCt(fct, fm.Cavity); else acc.PcsNoCt += extra; }
+                if (fm != null && fm.ShiftActual - acc.Pcs is > 0 and var extra) { acc.Pcs += extra; var fc = FeedCt(StdIndex(dim), dim, fm, key, nowDb.Value); if (fc.Ct is { } fct) acc.Ideal += extra * OeeMath.PieceCt(fct, fc.Cav ?? 1); else acc.PcsNoCt += extra; }
             }
             return new
             {
