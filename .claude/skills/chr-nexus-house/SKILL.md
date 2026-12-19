@@ -176,6 +176,9 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Toolbox tools reuse the plant models: equip.mjs turns `kit()` output into tool parts (trucks) or `toolParts()` (pallet / box), so a dragged tool looks exactly like the one standing in the plant. After `model-line-equip.mjs` + `model-line-thumb.mjs`, restore every other EQ_* / thumb file that changed byte-wise (backup first).
 - One engine + one set of files for every Model Line page (model-line, OEE, Master, zones, CIMS Layout 3D): change the model once, all pages show it (นนท์ 2026-12-19). Keep a prop id when you swap what it shows (FX-SHIP-TRUCK box truck -> crane truck).
 
+- One look per thing (2026-12-19): every steel coil = `model-line-coil.mjs`, every black CHR box = `model-line-box.mjs` (1 / stack 5); a new look goes into that one file, never a second copy. Toolbox vehicles without a length are centred on their floor print in equip.mjs.
+- A catalog machine we rebuild ourselves (SH-340-02 = `model-line-machine-shear.mjs`): add its GLB to `OWN` in model-line-catalog.mjs or the next catalog run copies the old one back, and Draco it (robotLine.test.ts and the page read catalog GLBs as Draco).
+- LAYOUT is meant to let นนท์ change the plant himself: floor frames / lines (size, colour), IMPORT GLB tools, COPY + SAVE AS TOOL of any prop (script 194). Prefer making a thing a movable prop / tool over baking it into the floor. DB script numbers: list database/nexus first, parallel sessions take numbers too (190 clashed with NPI -> 194).
 ## OEE live truth (2026-12-16)
 - FiSMaC feed: one missed poll is normal (keep the last record), no answer > 2 min = DISCONNECT with its last counts. Never fill a gap with a guessed RUN. FiSMaC asks each box only every ~20-25 s: show the box's own last-update time.
 - A line that works through the shift change keeps its old shift in FiSMaC (field 42): its SHIFT ACTUAL includes last night, count this shift's hourly slots.
