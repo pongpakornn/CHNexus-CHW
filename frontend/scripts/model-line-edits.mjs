@@ -21,6 +21,7 @@ import { OPENINGS_J, zoneJ } from "./model-line-zonej.mjs";
 import { zoneKM } from "./model-line-zonekm.mjs";
 import { zoneM } from "./model-line-zonem.mjs";
 import { backPlate } from "./model-line-backplate.mjs";
+import { DROP_F8, storeComponent as storeF8 } from "./model-line-store-component.mjs";
 import { DROP_KAIZEN, kaizen } from "./model-line-kaizen.mjs";
 import { DROP_STOP, stops } from "./model-line-stop.mjs";
 import { storeSide } from "./model-line-store-side.mjs";
@@ -45,6 +46,7 @@ import * as tZoneK from "./model-line-zonek.mjs";
 import * as tZoneKM from "./model-line-zonekm.mjs";
 import * as tZoneM from "./model-line-zonem.mjs";
 import * as tBackPlate from "./model-line-backplate.mjs";
+import * as tStoreF8 from "./model-line-store-component.mjs";
 import * as tZoneMFloor from "./model-line-zonem-floor.mjs";
 
 const EXIT = JSON.parse(fs.readFileSync(new URL("../src/app/(app)/model-line/lineExit.json", import.meta.url), "utf8"));
@@ -431,6 +433,7 @@ export const MODULES = {
   zonem: { draw: zoneM, MOVE: moves(tZoneM) },
   "zonem-floor": { draw: zoneMFloor, MOVE: moves(tZoneMFloor) },
   backplate: { draw: backPlate, MOVE: moves(tBackPlate) },
+  "store-component": { draw: storeF8, MOVE: moves(tStoreF8) },
   zonekm: { draw: zoneKM, MOVE: moves(tZoneKM) },
   press1: { draw: press1Front, MOVE: moves(tPress1) },
   "press1-side": { draw: press1Side, MOVE: moves(tPress1Side) },
@@ -504,7 +507,7 @@ function cutTanks(raw) {
 export function applyEdits(file, raw, far = false, machines = [], follows = new Set()) {
   const log = [];
   for (const r of raw) if (RECOLOR[r.mat.name]) r.mat = { ...r.mat, pbrMetallicRoughness: { baseColorFactor: [...RECOLOR[r.mat.name], 1] } };
-  const drops = [...DROP, ...DROP_M, ...DROP_KAIZEN, ...DROP_STOP, DROP_SIDE];
+  const drops = [...DROP, ...DROP_M, ...DROP_KAIZEN, ...DROP_STOP, ...DROP_F8, DROP_SIDE];
   for (const area of new Set([...drops, ...COPY].map((e) => e.area))) {
     const pieces = raw.filter((r) => r.g === area);
     if (!pieces.length) continue;
@@ -513,7 +516,7 @@ export function applyEdits(file, raw, far = false, machines = [], follows = new 
     const cut = new Set();
     for (const e of drops.filter((d) => d.area === area)) {
       let n = 0;
-      pieces.forEach((r, i) => e.mat.test(r.mat.name ?? "") && loose[i].forEach((p) => inside(p, e.box) && !cut.has(p) && (cut.add(p), gone.push(p), n++)));
+      pieces.forEach((r, i) => e.mat.test(r.mat.name ?? "") && loose[i].forEach((p) => inside(p, e.box) && !(p.hi[1] > (e.y ?? Infinity)) && !cut.has(p) && (cut.add(p), gone.push(p), n++)));
       log.push(`${area} ${e.mat}: ${n} parts`);
       if (!n || (e.n && n !== e.n)) throw new Error(`edit finds ${n} parts: ${area} ${e.mat} ${e.box} (the plant file changed: update model-line-edits.mjs)`);
     }
