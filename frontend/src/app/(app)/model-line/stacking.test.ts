@@ -6,8 +6,10 @@ const [PALLET, BOX, FENCE] = ["EQ_Pallet.glb", "EQ_Box.glb", "EQ_Fence2m.glb"];
 const tool = (f: string) => EQUIP_TOOLS.find((t) => t.file === f)!;
 beforeAll(() => {
   // the numbers of these tests, whatever equipment.json says
-  Object.assign(tool(PALLET), { stack: 0.155 });
-  Object.assign(tool(BOX), { stack: 0.278 });
+  // plain piles here: sizes of the first pallet, no levels / decks (those: "levels and decks" below)
+  const plain = { kind: undefined, maxLevels: undefined, decks: undefined };
+  Object.assign(tool(PALLET), { stack: 0.155, b: [-0.576, 0, -0.551, 0.576, 0.156, 0.551], w: 1.15, h: 0.16, d: 1.1, ...plain });
+  Object.assign(tool(BOX), { stack: 0.278, ...plain });
 });
 /** drop a new item like the page does */
 function drop(items: Item[], file: string, x: number, z: number, rotY = 0, heights = true) {
@@ -126,5 +128,46 @@ describe("stacking", () => {
     const t = performance.now();
     for (let i = 0; i < 200; i++) settle(list, { ...list[0], id: "me" }, { x: i / 10, z: -5, rotY: 0 });
     expect((performance.now() - t) / 200).toBeLessThan(2);
+  });
+});
+
+describe("levels and decks (PLAN-model-line-flex2.md)", () => {
+  const pallet: Solid = { id: "P", x: 0, y: 0, z: 0, rotY: 0, hw: 0.6, hd: 0.4, stack: 0.15, h: 0.15, kind: "pallet", max: 4, decks: [0.15] };
+  const box = (id: string): Solid => ({ id, x: 0, y: 0, z: 0, rotY: 0, hw: 0.3, hd: 0.2, stack: 0.28, h: 0.28, kind: "box", max: 5 });
+  const bin = (id: string, y = 0): Solid => ({ id, x: 5, y, z: 5, rotY: 0, hw: 0.68, hd: 0.48, stack: 0.78, h: 0.85, kind: "bin", max: 4 });
+
+  it("the same kind stops at maxLevels", () => {
+    const list = [0, 1, 2].map((n) => bin(`B${n}`, n * 0.78));
+    expect(settle(list, bin("me"), { x: 5.1, z: 5, rotY: 0 })).toMatchObject({ x: 5, y: 2.34, z: 5 }); // the 4th
+    expect(settle([...list, bin("B3", 2.34)], bin("me"), { x: 5.1, z: 5, rotY: 0 })).toBeNull(); // a 5th: no
+    expect(settle(list, { ...bin("me"), lv: 2 }, { x: 5.1, z: 5, rotY: 0 })).toBeNull(); // two in the hand on three
+  });
+  it("boxes on a pallet: 2 x 2 columns of 5 = 20, the 21st finds no room", () => {
+    const list: Solid[] = [pallet];
+    const cells = new Set<string>();
+    for (let n = 0; n < 20; n++) {
+      const at = settle(list, box("me"), { x: 0.2, z: 0.1, rotY: 0, over: "P" })!;
+      expect(at).not.toBeNull();
+      expect(Math.abs(at.x)).toBeCloseTo(0.3);
+      expect(Math.abs(at.z)).toBeCloseTo(0.2);
+      expect(at.y).toBeLessThan(0.15 + 5 * 0.28 - 0.1);
+      cells.add(`${Math.sign(at.x)},${Math.sign(at.z)}`);
+      list.push({ ...box(`b${n}`), ...at });
+    }
+    expect(cells.size).toBe(4);
+    expect(list.filter((s) => s.kind === "box" && Math.abs(s.y - (0.15 + 4 * 0.28)) < 0.01)).toHaveLength(4); // 4 columns, each 5 high
+    expect(settle(list, box("me"), { x: 0.2, z: 0.1, rotY: 0, over: "P" })).toBeNull();
+    expect(ridersOf(list, "P")).toHaveLength(20); // the pallet takes all of them along
+  });
+  it("a rack: the deck nearest to the pointer, never through the deck above", () => {
+    const rack: Solid = { id: "R", x: 0, y: 0, z: 0, rotY: 0, hw: 0.9, hd: 0.3, stack: 1.8, h: 1.8, decks: [0.2, 0.6, 1.0] };
+    const low = settle([rack], box("me"), { x: 0, z: 0, rotY: 0, over: "R", y: 0.55 })!;
+    expect(low.y).toBeCloseTo(0.6);
+    expect(settle([rack], box("me"), { x: 0, z: 0, rotY: 0, over: "R" })!.y).toBeCloseTo(1.0); // no height: the top deck
+    const list = [rack, { ...box("b0"), ...low }];
+    const next = settle(list, box("me"), { x: low.x, z: low.z, rotY: 0, over: "R", y: 0.6 })!;
+    expect(next.y).toBeCloseTo(0.6); // 0.6 + 2 x 0.28 would go through the deck at 1.0: the cell beside it
+    expect(Math.hypot(next.x - low.x, next.z - low.z)).toBeGreaterThan(0.3);
+    expect(ridersOf(list, "R")).toEqual(["b0"]);
   });
 });

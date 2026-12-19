@@ -16,12 +16,13 @@ public sealed class ModelItemController : AppController
 
     private object Dto(bool ready, List<ModelItem> items) => new
     {
-        ready, canEdit = Me.CanEditZone, heights = ready && DbSchema.HasItemHeight, flex = ready && DbSchema.HasModelFlex, models = new EquipmentService().ModelList(),
+        ready, canEdit = Me.CanEditZone, heights = ready && DbSchema.HasItemHeight, flex = ready && DbSchema.HasModelFlex, group = ready && DbSchema.HasModelGroup, models = new EquipmentService().ModelList(),
         tools = ready && DbSchema.HasModelFlex ? _tools.All().Select(ToolDto).ToList() : new(),
-        items = items.Select(m => new { modelId = m.ModelId, fileName = m.FileName, name = m.Name, x = m.X, y = m.Y, z = m.Z, rotY = m.RotY, hidden = m.Hidden, revision = m.Revision, w = m.W, d = m.D, lineW = m.LineW, color = m.Color })
+        items = items.Select(m => new { modelId = m.ModelId, fileName = m.FileName, name = m.Name, x = m.X, y = m.Y, z = m.Z, rotY = m.RotY, hidden = m.Hidden, revision = m.Revision, w = m.W, d = m.D, lineW = m.LineW, color = m.Color, groupId = m.GroupId, locked = m.Locked, label = m.Label })
     };
 
     private readonly ModelToolService _tools = new();
+    private const string NoGroup = "ฐานข้อมูลยังไม่รองรับกลุ่ม / ล็อก / ป้าย / สี BLACK GREY (database/nexus/195_Model_Line_Group_Lock.sql)";
     private const string NoFlex = "ฐานข้อมูลยังไม่รองรับกรอบบนพื้นและเครื่องมือที่เพิ่มเอง (database/nexus/194_Model_Line_Flex.sql)";
     private bool Mine(ModelTool t) => Me.UserLevel == 1 || Me.IsMasterAdmin || string.Equals(t.CreatedBy, Uid, StringComparison.OrdinalIgnoreCase);
     /// <summary>a broken Bounds row = no box (the page skips that tool) instead of a 500 for the whole list</summary>
@@ -30,10 +31,17 @@ public sealed class ModelItemController : AppController
         try { return s == null ? null : System.Text.Json.JsonSerializer.Deserialize<double[]>(s); }
         catch (System.Text.Json.JsonException) { return null; }
     }
+    /// <summary>?v = file time so a new upload is not hidden by the browser cache · null = no thumbnail yet</summary>
+    private static string Thumb(int id)
+    {
+        var f = new FileInfo(MachineModelFiles.ThumbPath(id));
+        return f.Exists ? $"/api/master/model-items/tools/{id}/thumb?v={f.LastWriteTimeUtc.Ticks}" : null;
+    }
     private object ToolDto(ModelTool t) => new
     {
         toolId = t.ToolId, name = t.Name, th = t.NameTh, file = t.File, sourceId = t.SourceId, tris = t.Tris, mine = Me.CanEditZone && Mine(t),
         url = t.SourceId == null ? $"/api/master/model-items/tools/{t.ToolId}/file" : null,
+        thumb = Thumb(t.ToolId),
         b = BoundsOf(t.Bounds)
     };
 
@@ -56,6 +64,7 @@ public sealed class ModelItemController : AppController
         if (!DbSchema.HasModelItems) return Fail(NoDb);
         if (ModelItemRules.Clean(req) is { } e) return Fail(e);
         if (!DbSchema.HasModelFlex && req.Items.Any(i => ModelItemRules.IsFloor(i.FileName))) return Fail(NoFlex);
+        if (!DbSchema.HasModelGroup && req.Items.Any(ModelItemRules.NeedsGroup)) return Fail(NoGroup);
         if (!DbSchema.HasItemHeight && req.Items.Any(i => i.Y > 0)) return Fail("ฐานข้อมูลยังไม่รองรับการวางซ้อน (database/nexus/179_Model_Item_Height.sql)");
         try
         {
@@ -115,6 +124,48 @@ public sealed class ModelItemController : AppController
         }
         catch (ZoneModelException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
         catch (Exception ex) { return Fail(ex, "ลบเครื่องมือไม่สำเร็จ"); }
+    }
+
+    // toolbox thumbnail (PNG <= 300 KB, checked by its bytes) · same right as deleting the tool: the one who added it or an admin
+    [HttpPost("tools/{id:int}/thumb"), RequestSizeLimit(ModelItemRules.MaxThumbBytes + 100_000)]
+    public async Task<IActionResult> SaveThumb(int id, IFormFile file)
+    {
+        if (Me == null || Me.IsStation || !Me.CanEditZone) return Deny();
+        if (!DbSchema.HasModelItems || !DbSchema.HasModelFlex) return Fail(NoFlex);
+        if (file == null || file.Length == 0) return Fail("กรุณาเลือกรูป .PNG");
+        if (file.Length > ModelItemRules.MaxThumbBytes) return Fail("รูปใหญ่เกิน 300 KB");   // before reading it into memory
+        try
+        {
+            var t = _tools.One(id);
+            if (t == null) return NotFound(new { message = "ไม่พบเครื่องมือนี้ (อาจถูกลบไปแล้ว)" });
+            if (!Mine(t)) return StatusCode(403, new { message = "แก้ได้เฉพาะเครื่องมือที่คุณเพิ่มเอง" });
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms);
+            byte[] data = ms.ToArray();
+            if (!ModelItemRules.IsPng(data)) return Fail("รองรับเฉพาะรูป .PNG ไม่เกิน 300 KB");
+            await MachineModelFiles.SaveThumbAsync(id, data);
+            LogService.WriteLog(Uid, "MASTER_MODEL_TOOL", $"MODEL TOOL: THUMBNAIL {t.Name} '{t.NameTh}' {t.File} ({data.Length:N0} bytes)", "MODEL");
+            return Ok(Dto(true, _svc.All()));
+        }
+        catch (Exception ex) { return Fail(ex, "บันทึกรูปเครื่องมือไม่สำเร็จ"); }
+    }
+
+    [HttpGet("tools/{id:int}/thumb")]
+    public IActionResult ToolThumb(int id)
+    {
+        if (Me == null || Me.IsStation) return Deny();
+        string f = MachineModelFiles.ThumbPath(id);
+        if (!System.IO.File.Exists(f)) return NotFound(new { message = "ไม่พบรูปของเครื่องมือนี้" });
+        return PhysicalFile(f, "image/png", new DateTimeOffset(System.IO.File.GetLastWriteTimeUtc(f)), null);
+    }
+
+    // box label picker (CHR-<CustomerCode>): active customers of the CHR-Nexus master (Master.Customers), read-only · same readers as the list
+    [HttpGet("customers")]
+    public IActionResult Customers()
+    {
+        if (Me == null || Me.IsStation) return Deny();
+        try { return Ok(new WorkOrderFollowService().Customers().Select(c => new { code = c.Code, name = c.Name })); }
+        catch (Exception ex) { return Fail(ex, "โหลดรายชื่อลูกค้าไม่สำเร็จ"); }
     }
 
     // the plant pages draw it: same readers as the list

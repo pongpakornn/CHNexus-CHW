@@ -36,8 +36,13 @@ export const MOVE = [
   { id: "FX-SHIP-TRUCK", name: "6-WHEEL CRANE TRUCK", th: "รถหกล้อ HINO 500 ติดเครน UNIC บรรทุกคอยล์ จอดรับ / ส่งงาน", box: [203.65, 206.65, -4.3, 4.5] },
   { id: "FX-SHIP-FORKLIFT", name: "FORKLIFT 10", th: "รถโฟล์คลิฟท์ LPG เบอร์ 10", box: [216.7, 217.95, 0.6, 4.3] },
   { id: "FX-SHIP-PALLET-STACK", name: "BLUE PALLET STACK", th: "กองพาเลทฟ้า CHR1-A ข้างประตู", box: [201.1, 202.3, 3.2, 4.3] },
-  { id: "FX-SHIP-DESK-1", name: "SHIPPING DESK 1", th: "โต๊ะคอมพิวเตอร์จุดติดต่อรับ / ส่ง", box: [208.22, 209.43, 3.1, 4.56] },
-  { id: "FX-SHIP-DESK-2", name: "SHIPPING DESK 2", th: "โต๊ะทำงานจุดติดต่อรับ / ส่ง", box: [207.05, 208.22, 3.1, 4.56] },
+  // the desk sets are single things (one group each by default, LAYOUT can ungroup): what stands on / at a desk first, the desk itself takes the rest
+  { id: "FX-SHIP-CHAIR-1", name: "SHIPPING CHAIR 1", th: "เก้าอี้โต๊ะคอมพิวเตอร์ จุดติดต่อรับ / ส่ง", box: [208.48, 209.12, 3.22, 3.88], group: "FX-SHIP-DESK-1" },
+  { id: "FX-SHIP-CHAIR-2", name: "SHIPPING CHAIR 2", th: "เก้าอี้โต๊ะทำงาน จุดติดต่อรับ / ส่ง", box: [207.33, 207.97, 3.22, 3.88], group: "FX-SHIP-DESK-2" },
+  { id: "FX-SHIP-MONITOR-1", name: "SHIPPING MONITOR", th: "จอคอมพิวเตอร์ + คีย์บอร์ด จุดติดต่อรับ / ส่ง", box: [208.56, 209.14, 4.02, 4.42], y: [0.77, 1.2], group: "FX-SHIP-DESK-1" },
+  { id: "FX-SHIP-PC-1", name: "SHIPPING PC CASE", th: "เคสคอมพิวเตอร์ จุดติดต่อรับ / ส่ง", box: [209.16, 209.4, 4.02, 4.48], y: [0.77, 1.2], group: "FX-SHIP-DESK-1" },
+  { id: "FX-SHIP-DESK-1", name: "SHIPPING DESK 1", th: "โต๊ะคอมพิวเตอร์จุดติดต่อรับ / ส่ง", box: [208.22, 209.43, 3.9, 4.56], group: "FX-SHIP-DESK-1" },
+  { id: "FX-SHIP-DESK-2", name: "SHIPPING DESK 2", th: "โต๊ะทำงานจุดติดต่อรับ / ส่ง", box: [207.05, 208.22, 3.9, 4.56], group: "FX-SHIP-DESK-2" },
   { id: "FX-SHIP-CABINET", name: "DOCUMENT CABINET", th: "ตู้เอกสารเหล็กสีเทา", box: [209.43, 209.92, 3.9, 4.56] },
   { id: "FX-SHIP-BIN", name: "RED BIN", th: "ถังแดง", box: [209.95, 210.55, 3.75, 4.45] },
   // parking bays = floor paint as props of their own (y: only what lies flat on the floor), after the vehicles so they take nothing from them
@@ -106,13 +111,13 @@ export function shipping(far) {
   craneTruck(k, { x: 205.15, z: 4.3, dir: "+z", far });
   forklift(k, { x: 217.32, z: 2.45, dir: "-z", far });
 
-  // ---- office corner at the door: two desks with chairs + PC, grey cabinet, red bin
+  // ---- office corner at the door: two desks with chairs + PC, grey cabinet, red bin (desk / chair / monitor / PC case = props of their own, see MOVE)
   const chair = (x, z) => {
     for (let i = 0; i < 5; i++) { const t = (i * 2 * Math.PI) / 5; P.pipe([x, 0.08, z], [x + 0.28 * Math.cos(t), 0.04, z + 0.28 * Math.sin(t)], 0.015, BLACK); }
     P.pipe([x, 0.08, z], [x, 0.45, z], 0.025, GREY);
     blk(BLACK, x - 0.23, x + 0.23, 0.45, 0.52, z - 0.22, z + 0.22);
-    blk(BLACK, x - 0.2, x + 0.2, 0.6, 1.0, z + 0.2, z + 0.25);
-    P.pipe([x, 0.5, z + 0.22], [x, 0.62, z + 0.22], 0.015, GREY);
+    blk(BLACK, x - 0.2, x + 0.2, 0.6, 1.0, z - 0.25, z - 0.2); // back to the room: one sits facing the desk (north)
+    P.pipe([x, 0.5, z - 0.22], [x, 0.62, z - 0.22], 0.015, GREY);
   };
   table(k, far, 207.1, 208.2, 3.95, 4.5, 0.76, [0.2], "#4a4c4e");
   table(k, far, 208.25, 209.4, 3.95, 4.5, 0.76, [0.2], "#4a4c4e");

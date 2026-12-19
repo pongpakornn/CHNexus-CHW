@@ -61,7 +61,16 @@ export const MOVE = [
   ...LOFT.map(([x, z], i) => ({ id: `FX-F8S-LOFT-STACK-${i + 1}`, name: `LOFT CARTON STACK ${i + 1}`, th: `กองกล่องกระดาษห่อฟิล์มบนชั้นลอย ${i + 1}`, box: around(x, z, 0.56, 0.56), y: [2.69, 4.6] })),
   { id: "FX-F8S-LOFT-SIGNS", name: "STORE PACKING SIGNS", th: "ป้าย STORE PACKING / CUSTOMER / ไฟไซเรน", box: [192.1, 200.32, -2.9, -2.55], y: [1.9, 4.2] },
   { id: "FX-F8S-STAIRS", name: "LOFT STAIRS", th: "บันไดขึ้นชั้นลอย", box: [200.22, 201.0, -1.45, 3.4] },
-  { id: "FX-F8N-FAN-FENCE-1", name: "STORE BOARD FENCE", th: "รั้วหน้า Store + บอร์ด CHANGING POINT + บอร์ดฟ้า", box: [192.1, 200.5, -8.05, -5.85] },
+  // the fence set in front of the Store = single pieces (one group by default, LAYOUT can ungroup): boards / posters before the spans they hang on · the old id stays with the first span behind the PC desk
+  ...[["IPS", 198.27, 198.74], ["SAFETY CULTURE", 197.79, 198.26], ["SAFETY GUIDERS", 197.31, 197.78]].map(([t, x0, x1], i) => ({ id: `FX-F8S-POSTER-${i + 1}`, name: `${t} POSTER`, th: `โปสเตอร์ ${t} บนรั้วหลังโต๊ะ PC`, box: [x0, x1, -6.9, -6.879], y: [0.65, 1.47], group: "FX-F8N-FAN-FENCE-1" })),
+  ...[[198.8, 200.42], [197.23, 198.8]].map((x, i) => ({ id: `FX-F8S-BLUE-BOARD-${i + 1}`, name: `BLUE BOARD ${i + 1}`, th: `บอร์ดฟ้าเหนือรั้ว แผ่นที่ ${i + 1}`, box: [...x, -6.95, -6.84], y: [1.45, 2.45], group: "FX-F8N-FAN-FENCE-1" })),
+  { id: "FX-F8S-CHANGING-BOARD", name: "CHANGING POINT BOARD", th: "บอร์ด CHANGING POINT MANAGEMENT", box: [192.28, 195.02, -7.97, -7.924], y: [0.5, 2.0], group: "FX-F8N-FAN-FENCE-1" },
+  { id: "FX-F8S-MATERIAL-SIGN", name: "MATERIAL AREA SIGN", th: "ป้ายพื้นที่วางงาน MATERIAL, COMPONENT PART", box: [192.13, 192.172, -7.42, -6.48], y: [1.45, 2.02], group: "FX-F8N-FAN-FENCE-1" },
+  { id: "FX-F8N-FAN-FENCE-1", name: "STORE FENCE BACK 1", th: "รั้วเขียวหลังโต๊ะ PC ช่วงที่ 1", box: [198.825, 200.45, -6.88, -6.82], kind: "fence", group: "FX-F8N-FAN-FENCE-1" },
+  { id: "FX-F8S-FENCE-BACK-2", name: "STORE FENCE BACK 2", th: "รั้วเขียวหลังโต๊ะ PC ช่วงที่ 2", box: [197.2, 198.825, -6.88, -6.82], kind: "fence", group: "FX-F8N-FAN-FENCE-1" },
+  { id: "FX-F8S-FENCE-FRONT-1", name: "STORE FENCE FRONT 1", th: "รั้วเขียวหน้า Store ช่วงที่ 1", box: [193.65, 195.15, -7.93, -7.87], kind: "fence", group: "FX-F8N-FAN-FENCE-1" },
+  { id: "FX-F8S-FENCE-FRONT-2", name: "STORE FENCE FRONT 2", th: "รั้วเขียวหน้า Store ช่วงที่ 2", box: [192.17, 193.65, -7.93, -7.87], kind: "fence", group: "FX-F8N-FAN-FENCE-1" },
+  { id: "FX-F8S-FENCE-SIDE-1", name: "STORE FENCE SIDE", th: "รั้วเขียวด้านข้าง Store", box: [192.17, 192.23, -7.9, -5.97], kind: "fence", group: "FX-F8N-FAN-FENCE-1" },
   // bays = floor paint as props of their own (y: only what lies flat on the floor), last so they take nothing from the things above
   { id: "FX-F8S-INCOMING-BAY", name: "INCOMING AREA BAY", th: "ช่อง INCOMING AREA กรอบขาว + ตัวอักษรบนพื้น", box: [200.99, 202.46, -7.06, -1.39], y: [0, 0.06] },
   { id: "FX-F8S-TRUCK-LANE", name: "TRUCK LANE LINES", th: "เส้นส้ม / ขาว ขอบช่องจอดรถบรรทุกฝั่ง INCOMING", box: [202.46, 202.66, -8.13, 4.46], y: [0, 0.06] },
@@ -159,14 +168,19 @@ export function storeComponent(far) {
   // ---- front along the walkway (photos 111-114, west -> east): KANBAN POST cabinet + PC desk under the blue boards, the grey IN / OUT roller rack (the way in),
   //      CHANGING POINT MANAGEMENT board on the green fence, tote / crate pallets at the brick wall
   const [ZF, ZB] = [-7.9, -6.85]; // front fence line, fence set back behind the desk
+  /** green bar fence, every span a prop of its own (MOVE): its rails end 3 mm before the next span and it has a post just inside each end, so two posts stand side by side */
   const bars = (ax, az, bx, bz, y1 = 1.5) => {
     const l = Math.hypot(bx - ax, bz - az);
     const at = (t) => [ax + ((bx - ax) * t) / l, az + ((bz - az) * t) / l];
     const bar = (t, s, y0, y, c = FENCE) => { const [x, z] = at(t); blk(c, x - s, x + s, y0, y, z - s, z + s, "FKLR"); };
-    for (const y of [0.12, y1]) { const [x0, z0] = at(0); const [x1, z1] = at(l); blk(FENCE, Math.min(x0, x1) - 0.02, Math.max(x0, x1) + 0.02, y - 0.04, y, Math.min(z0, z1) - 0.02, Math.max(z0, z1) + 0.02, "FKLRT"); }
-    const posts = Math.max(1, Math.round(l / 1.3));
-    for (let i = 0; i <= posts; i++) bar((i * l) / posts, 0.025, 0, y1 + 0.02, "#26845a");
-    for (let t = 0.13, i = 0; t < l - 0.06; t += 0.13, i++) if (!far || i % 3 === 0) bar(t, 0.015, 0.08, y1 - 0.04);
+    const wide = (a, b) => (Math.abs(a - b) < 1e-6 ? 0.02 : 0); // only across the fence
+    const n = Math.max(1, Math.round(l / 1.3));
+    for (let i = 0; i < n; i++) {
+      const [t0, t1] = [(i * l) / n, ((i + 1) * l) / n];
+      for (const y of [0.12, y1]) { const [x0, z0] = at(t0 + 0.003); const [x1, z1] = at(t1 - 0.003); blk(FENCE, Math.min(x0, x1) - wide(x0, x1), Math.max(x0, x1) + wide(x0, x1), y - 0.04, y, Math.min(z0, z1) - wide(z0, z1), Math.max(z0, z1) + wide(z0, z1), "FKLRT"); }
+      for (const t of [t0 + 0.028, t1 - 0.028]) bar(t, 0.025, 0, y1 + 0.02, "#26845a");
+      for (let t = t0 + 0.13, j = 0; t < t1 - 0.1; t += 0.13, j++) if (!far || j % 3 === 0) bar(t, 0.015, 0.08, y1 - 0.04);
+    }
   };
   bars(195.1, ZF, 192.2, ZF, 1.0);
   bars(200.4, ZB, 197.25, ZB);
@@ -174,7 +188,7 @@ export function storeComponent(far) {
   // blue boards on the set-back fence, IPS / safety posters behind the desk (look to the walkway)
   const f = axes(198.825, ZB - 0.02, "-z");
   for (const [u0, u1] of [[-1.55, 0.0], [0.05, 1.55]]) { solid(BOARD, f, u0, u1, 1.6, 2.4, -0.01, 0.01, "FKLRT"); if (!far) for (const u of [u0 + 0.02, u1 - 0.02]) card("#7a5a3a", f, u - 0.02, u + 0.02, 1.6, 2.4, 0.012); }
-  solid("#e8dfb8", f, -1.5, 1.5, 1.5, 1.6, -0.01, 0.06, "FLRT");
+  for (const [u0, u1] of [[-1.5, 0.02], [0.03, 1.5]]) solid("#e8dfb8", f, u0, u1, 1.5, 1.6, -0.01, 0.06, "FLRT"); // the ledge in two: each half goes with its board
   for (const [u0, head, title] of [[0.1, "#c4262c", "IPS"], [0.58, "#1f8a55", "SAFETY CULTURE"], [1.06, "#2f7fc4", "SAFETY GUIDERS"]]) {
     card("#f6f3e6", f, u0, u0 + 0.44, 0.7, 1.45, 0.012);
     card(head, f, u0 + 0.03, u0 + 0.41, 1.33, 1.42, 0.015);

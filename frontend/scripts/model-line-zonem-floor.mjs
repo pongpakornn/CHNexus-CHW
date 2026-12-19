@@ -14,6 +14,8 @@ export const DROP_M = [
 const [LINE, STEEL, SLATE, BLUE, PAPER] = ["#ecece6", "#5f666a", "#6f7f88", "#1f62c4", "#f1f3f2"];
 const [GRANITE, DISC, HUB, WOOD, YELLOW, BLACK] = ["#1c1e21", "#a9b0b5", "#5b6268", "#b5682c", "#f2e03a", "#191a1c"];
 const [X0, LANE, FRONT] = [157.75, 1.45, -17.15];
+/** where each lane line ends: before the booth (z -24.1) and the light table (159.25, z -23) */
+const LINE_END = [-23.95, -22.9, -24.9, -24.9, -24.9, -24.9, -24.9];
 
 const around = (x, z, u, w) => [x - u, x + u, z - w, z + w];
 const no = (n) => String(n).padStart(2, "0");
@@ -21,7 +23,7 @@ const no = (n) => String(n).padStart(2, "0");
 export const MOVE = [
   // numbers of the bins and blocks = their place in these lists: add new ones at the end only
   ...[[158.475, -23.35], [158.475, -22.35], [158.475, -21.35], [159.925, -22.35], [159.925, -21.35], [159.925, -20.35], [159.925, -19.35], [161.375, -22.6], [162.825, -22.9], [162.825, -21.9], [161.9, -18.05], [163.35, -18.75]]
-    .map(([x, z], i) => ({ id: `FX-MF-BIN-${no(i + 1)}`, name: `STEEL BIN ${no(i + 1)}`, th: `กระบะเหล็ก BACK PLATE ${i + 1}`, box: around(x, z, 0.72, 0.5) })),
+    .map(([x, z], i) => ({ id: `FX-MF-BIN-${no(i + 1)}`, name: `STEEL BIN ${no(i + 1)}`, th: `กระบะเหล็ก BACK PLATE ${i + 1}`, box: around(x, z, 0.72, 0.5), kind: "bin", maxLevels: 4 })),
   ...[...Array.from({ length: 7 }, (_, i) => [164.6, -18.75 - i * 0.76]), ...Array.from({ length: 4 }, (_, i) => [165.72, -20.6 - i * 0.76])]
     .map(([x, z], i) => ({ id: `FX-MF-TOTES-${no(i + 1)}`, name: `TOTE BLOCK ${no(i + 1)}`, th: `กองลังบนฐานเหล็ก ${i + 1}`, box: around(x, z, 0.46, 0.36) })),
   { id: "FX-MF-CONTROL-BOARD", name: "MEASURING TABLE AND BOARD", th: "โต๊ะแกรนิตและบอร์ดควบคุมการผลิต", box: [156.0, 157.5, -18.5, -16.8] },
@@ -29,6 +31,9 @@ export const MOVE = [
   { id: "FX-MF-CARD-BOARD", name: "CARD BOARD TROLLEY", th: "บอร์ดการ์ดบนรถเข็น", box: [166.5, 168.1, -20.25, -19.58] },
   { id: "FX-MF-KANBAN", name: "KANBAN POST BACK PLATE", th: "เสาคัมบัง BACK PLATE 640A", box: [167.2, 168.5, -18.65, -18.05] },
   { id: "FX-MF-PALLET-TRUCK", name: "PALLET TRUCK", th: "แฮนด์ลิฟท์", box: [164.15, 165.95, -17.92, -17.28] },
+  // white lines of the BACK PLATE 640A bays = floor paint, every line a flat prop of its own (y: only what lies on the floor): LAYOUT drags them to fit the bins · the words on the floor stay
+  ...LINE_END.map((z, i) => ({ id: `FX-MF-LINE-${no(i + 1)}`, name: `BAY LINE ${no(i + 1)}`, th: `เส้นขาวแบ่งช่อง BACK PLATE 640A เส้นที่ ${i + 1}`, box: [X0 + i * LANE - 0.04, X0 + i * LANE + 0.04, z - 0.01, FRONT + 0.04], y: [0, 0.06] })),
+  ...Array.from({ length: 6 }, (_, i) => ({ id: `FX-MF-LINE-F${i + 1}`, name: `BAY FRONT LINE ${i + 1}`, th: `เส้นขาวหน้าช่อง BACK PLATE 640A ช่องที่ ${i + 1}`, box: [X0 + i * LANE + 0.03, X0 + (i + 1) * LANE - 0.03, FRONT - 0.04, FRONT + 0.04], y: [0, 0.06] })),
 ];
 
 export function zoneMFloor(far) {
@@ -54,9 +59,9 @@ export function zoneMFloor(far) {
 
 function floor(k, far) {
   const y = 0.03;
-  // the ends stop before the booth (z -24.1) and the light table (159.25, z -23)
-  [-23.95, -22.9, -24.9, -24.9, -24.9, -24.9, -24.9].forEach((z, i) => k.strip(LINE, [X0 + i * LANE, FRONT + 0.035], [X0 + i * LANE, z], 0.07, y));
-  for (let i = 0; i < 6; i++) k.strip(LINE, [X0 + i * LANE + 0.035, FRONT], [X0 + (i + 1) * LANE - 0.035, FRONT], 0.07, y);
+  // every line a piece of its own (FX-MF-LINE-*): the front pieces end 4 mm before the lane lines, so none shares a corner
+  LINE_END.forEach((z, i) => k.strip(LINE, [X0 + i * LANE, FRONT + 0.035], [X0 + i * LANE, z], 0.07, y));
+  for (let i = 0; i < 6; i++) k.strip(LINE, [X0 + i * LANE + 0.039, FRONT], [X0 + (i + 1) * LANE - 0.039, FRONT], 0.07, y);
   if (far) return;
   const { write } = props(k, false);
   ["LH", "LH", "RH", "RH"].forEach((side, i) => {

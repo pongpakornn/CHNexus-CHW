@@ -10,12 +10,12 @@ const [PINK, IVORY, TEAL] = ["#f0a0b0", "#efcdb6", "#14664f"];
 
 /** what can be moved in LAYOUT (model-line-move.mjs) */
 export const MOVE = [
-  { id: "FX-KM-TOTE-PALLET", name: "TOTE PALLET", th: "พาเลทกล่องลูกค้า", box: [145.9, 147.3, -21.2, -19.9] },
+  { id: "FX-KM-TOTE-PALLET", name: "TOTE PALLET", th: "พาเลทกล่องลูกค้า", box: [145.9, 147.3, -21.2, -19.9], kind: "pallet", maxLevels: 4, decks: [0.13] },
   { id: "FX-KM-TOTE-RACK", name: "TOTE RACK", th: "ชั้นวางกล่องดำ", box: [143.6, 144.45, -22.05, -21.25] },
-  { id: "FX-KM-NBT-STACK", name: "NBT PALLET 62 + 31", th: "พาเลทเหล็ก NBT ซ้อนกัน", box: [143.85, 145.45, -25.55, -24.35] },
-  { id: "FX-KM-NBT-104", name: "NBT PALLET 104", th: "พาเลทเหล็ก NBT", box: [145.8, 147.4, -25.4, -24.2] },
-  { id: "FX-KM-NBT-85", name: "NBT PALLET 85", th: "พาเลทเหล็ก NBT (เปล่า)", box: [145.8, 147.4, -24.05, -22.85] },
-  { id: "FX-KM-NBT-67", name: "NBT PALLET 6 7", th: "พาเลทเหล็ก NBT (เปล่า)", box: [145.8, 147.4, -22.75, -21.55] },
+  { id: "FX-KM-NBT-STACK", name: "NBT PALLET 62 + 31", th: "พาเลทเหล็ก NBT ซ้อนกัน", box: [143.85, 145.45, -25.55, -24.35], kind: "nbt" },
+  { id: "FX-KM-NBT-104", name: "NBT PALLET 104", th: "พาเลทเหล็ก NBT", box: [145.8, 147.4, -25.4, -24.2], kind: "nbt" },
+  { id: "FX-KM-NBT-85", name: "NBT PALLET 85", th: "พาเลทเหล็ก NBT (เปล่า)", box: [145.8, 147.4, -24.05, -22.85], kind: "nbt", decks: [0.27] },
+  { id: "FX-KM-NBT-67", name: "NBT PALLET 6 7", th: "พาเลทเหล็ก NBT (เปล่า)", box: [145.8, 147.4, -22.75, -21.55], kind: "nbt", decks: [0.27] },
   { id: "FX-KM-PLATE-SLIDE", name: "PLATE SLIDE", th: "รางวางจานเบรก", box: [144.75, 145.45, -21.8, -19.9], not: (p) => p.hi[1] < 0.141 },
   { id: "FX-KM-BLACK-TRAY", name: "BLACK TRAY", th: "ถาดดำใต้ราง", box: [144.8, 145.4, -20.8, -20.1], y: [0, 0.15] },
   { id: "FX-KM-CART-NG", name: "NG CART", th: "รถเข็นงาน NG", box: [143.6, 144.45, -21.15, -20.42] },

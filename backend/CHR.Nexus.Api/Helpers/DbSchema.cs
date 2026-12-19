@@ -335,6 +335,9 @@ namespace Nexus.Helpers
         // script 194: Master.ModelItems.W / D / LineW / Color (floor frames and lines) + Master.ModelTools (imported / saved toolbox tools)
         private static bool _modelFlex;
         public static bool HasModelFlex => _modelFlex || (_modelFlex = ColumnIn("Master.ModelItems", "LineW") == true && TableExists("Master.ModelTools") == true);
+        // script 195: Master.ModelItems.GroupID / IsLocked / Label + Color BLACK / GREY
+        private static bool _modelGroup;
+        public static bool HasModelGroup => _modelGroup || (_modelGroup = HasModelFlex && ColumnIn("Master.ModelItems", "IsLocked") == true);
         // script 82: Master.ProductionZones.Division (แผนก of the Workload unit) + SortNo
         private static bool? _zoneDivision;
         public static bool HasZoneDivision => _zoneDivision ?? (_zoneDivision = ColumnIn("Master.ProductionZones", "Division")) ?? false;

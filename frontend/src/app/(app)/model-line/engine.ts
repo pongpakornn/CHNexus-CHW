@@ -13,7 +13,7 @@ import { HIT } from "./robotLine";
 import { createBoxes } from "./playBoxes";
 import { idle, newJoints, onArm, type Part as RigPart } from "./robotRig";
 import { cycleOf, hitsAt, inStroke, phaseAt, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
-import { BASE_ID, type Drag, FLOOR_LIMIT, floorSpec, floorStrips, PROP_ID, propOfMade, PROPS } from "./plantLayout";
+import { BASE_ID, type Drag, type Dress, dressOf, FLOOR_LIMIT, floorSpec, floorStrips, PROP_ID, propOfMade, PROPS } from "./plantLayout";
 import { groupByProp, type Range } from "./propGeo";
 import { carry, type Pose } from "./stacking";
 import { bandTris, dragShape, type Handle, innerTris, inset, type ShapeMode, snapDeg, topEdge } from "./handles";
@@ -42,6 +42,7 @@ type Events = {
   mark: (i: number) => void; // pin i of setMarks clicked
   move: (id: string, x: number, z: number, at?: Pose) => void; // setEdit: machine dropped, x / z = its centre · at = where setSettle let it stand
   turn: (id: string, rotY: number) => void; // setEdit: machine turned by its knob, degrees
+  also: (id: string) => void; // setEdit: another item tapped with Shift (or setMulti) while one is selected: the page adds it to / takes it out of the selection
   size: (id: string, w: number, d: number) => void; // setEdit: a floor frame / line pulled by a size handle, metres (a line: d = its paint)
   shape: (key: string, shape: Shape, done: boolean) => void; // setShapeEdit: the area while it is dragged (once per frame) · done = let go (or taken back)
   area: (key: string | null) => void; // tap on an area / sub zone of the `always` zone or on its label, no pick tool on · null = beside all of them
@@ -82,6 +83,9 @@ export type Engine = {
   setMachines: (list: Machine[], props?: Machine[]) => void; // layout changed: moves, adds and removes only what differs · props = those of a draft, they can be picked then; none = the saved ones, not to be picked
   setEdit: (on: boolean) => void; // layout mode: tap = select (no fly), the SELECTED machine moves by its body or its gizmo (pad, X / Z arrows, turn knob), any other drag = camera
   setShapeEdit: (e: ShapeEdit | null) => void; // handles on one area of the `always` zone, see the events shape + area · the same key during a drag keeps what the hand holds
+  setFixed: (ids: ReadonlySet<string>) => void; // setEdit: locked items - selected like any other, but no gizmo and no drag
+  setMulti: (on: boolean) => void; // setEdit: every tap on another item means "also" (touch screens have no Shift)
+  snapshot: (file: string, size?: number) => Promise<Blob | null>; // PNG picture of a model (Machine.file) from the corner, clear background · null = it has no model
   setSettle: (fn: ((id: string) => Drag | null) | null) => void; // setEdit: asked once when a machine is taken in the hand: what moves with it and where it may stand
   spotAt: (cx: number, cy: number) => { x: number; z: number; over?: string } | null; // plant under a point of the screen, over = the item there · null = something else is there (panel, button)
   setGhost: (group: Machine[] | null, from?: Pose) => void; // pale copies of what is dragged in from the page, hidden until ghostAt · from = pose of the first one
@@ -855,6 +859,16 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   /* ---------- GLB loading + cache ---------- */
   const draco = new DRACOLoader().setDecoderPath("/draco/").setWorkerLimit(2);
   const loader = new GLTFLoader().setDRACOLoader(draco);
+  // a dressed model (plantLayout dressOf): its GLB is read once, every colour / text is made from that copy
+  const rawOf = new Map<string, Promise<{ scene: THREE.Object3D }>>();
+  const loadModel = (f: string, lod = false): Promise<{ scene: THREE.Object3D }> => {
+    const d = dressOf(f);
+    if (!d) return loader.loadAsync(f[0] === "/" ? f : (lod ? "/model-line/lod/" : "/model-line/") + encodeURIComponent(f));
+    let p = rawOf.get(d.url);
+    if (!p) rawOf.set(d.url, (p = loader.loadAsync(d.url)));
+    p.catch(() => rawOf.delete(d.url)); // the next one tries again
+    return p;
+  };
   const cache = new Map<string, Entry>();
   let cacheTris = 0;
   const loading = new Set<number>();
@@ -889,6 +903,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   /* ---------- made models (file "/~...", plantLayout.ts): no GLB · a floor frame / line is built from its name, a copy of a prop takes the triangles of that prop out of its area ---------- */
   // drawn as their far model at any distance: no detail model, nothing to load
   const isMade = (f: string) => f.startsWith("/~");
+  const isDressed = (f: string) => f.includes("#c=");
   const noDetail = (f: string) => failed.has(f) || isMade(f);
   const madeOf = (pos: number[], col: number[], idx: number[]) => {
     const g = new THREE.BufferGeometry();
@@ -1005,9 +1020,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     // detail models first: far LODs only use free slots (max 2 loads in flight in total)
     while (farStarted && !disposed && loading.size + farLoading < 2 && queue.length === 0 && farQueue.length) {
       const f = farQueue.shift()!;
+      if (!unitsOf.has(f)) continue; // a colour / text nothing uses any more
       farLoading++;
-      loader
-        .loadAsync(f[0] === "/" ? f : "/model-line/lod/" + encodeURIComponent(f)) // uploaded model (Machine Information): no LOD file
+      loadModel(f, true) // uploaded model (Machine Information): no LOD file
         .then((gltf) =>
           later(() => {
             // LOD file = ONE baked primitive (world positions + vertex colours, model-line-lod.mjs): no main-thread bake
@@ -1016,7 +1031,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
               if (disposed) return;
               if (f[0] === "/") {
                 // shortcut: the full model is its own far copy, above 40k triangles it stays a block from far away; bake a LOD on upload if that ever matters
-                const e = buildEntry(gltf.scene, null);
+                const e = buildEntry(gltf.scene, null, undefined, dressOf(f));
                 if (e.st && e.tris <= 40_000) {
                   g = e.st;
                   e.gl?.dispose();
@@ -1030,7 +1045,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
             } catch {
               farFailed.add(f);
             } finally {
-              disposeGltf(gltf.scene, farMesh.get(f)?.geometry);
+              if (!isDressed(f)) disposeGltf(gltf.scene, farMesh.get(f)?.geometry);
               if (!disposed) {
                 emitProgress();
                 invalidate();
@@ -1064,7 +1079,62 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     pumpFar();
   }
 
-  function buildEntry(root: THREE.Object3D, kind: Kind, drop?: string[]): Entry {
+  /** letters as small flat boxes on a label quad (no texture: a dressed model stays one vertex-coloured mesh, near, far and in the hand) · g = the quad in model space with its uv */
+  function textGeo(g: THREE.BufferGeometry, uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, text: string, ink: string) {
+    const P = g.attributes.position;
+    const pt = (k: number) => new THREE.Vector3().fromBufferAttribute(P, k);
+    // corner + the two edges of the quad from three of its points: p = o + u * U + v * V
+    let c = 2;
+    const det = (k: number) => (uv.getX(1) - uv.getX(0)) * (uv.getY(k) - uv.getY(0)) - (uv.getX(k) - uv.getX(0)) * (uv.getY(1) - uv.getY(0));
+    while (c < P.count && Math.abs(det(c)) < 1e-6) c++;
+    if (P.count < 3 || c >= P.count) return null;
+    const [u1, v1, u2, v2, dt] = [uv.getX(1) - uv.getX(0), uv.getY(1) - uv.getY(0), uv.getX(c) - uv.getX(0), uv.getY(c) - uv.getY(0), det(c)];
+    const [e1, e2] = [pt(1).sub(pt(0)), pt(c).sub(pt(0))];
+    const U = e1.clone().multiplyScalar(v2 / dt).addScaledVector(e2, -v1 / dt);
+    const V = e2.clone().multiplyScalar(u1 / dt).addScaledVector(e1, -u2 / dt);
+    const n = new THREE.Vector3().fromBufferAttribute(g.attributes.normal, 0).normalize();
+    const o = pt(0).addScaledVector(U, -uv.getX(0)).addScaledVector(V, -uv.getY(0)).addScaledVector(n, 0.002); // a little in front of the plate
+    const H = 22;
+    const W = Math.round(clamp((H * U.length()) / Math.max(1e-4, V.length()), H, 320));
+    const cv = document.createElement("canvas");
+    [cv.width, cv.height] = [W, H];
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.font = `800 ${H * 0.8}px Arial, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const fit = Math.min(1, (W * 0.9) / Math.max(1, ctx.measureText(text).width));
+    ctx.translate(W / 2, H / 2 + 1);
+    ctx.scale(fit, Math.max(fit, 0.6));
+    ctx.fillText(text, 0, 0);
+    const px = ctx.getImageData(0, 0, W, H).data;
+    const pos: number[] = [];
+    const idx: number[] = [];
+    const flip = new THREE.Vector3().crossVectors(U, V).dot(n) > 0; // uv v goes down: the corners are turned so the face looks out
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (px[(y * W + x) * 4 + 3] < 110) continue;
+        let x1 = x;
+        while (x1 < W && px[(y * W + x1) * 4 + 3] >= 110) x1++;
+        const k = pos.length / 3;
+        for (const [a, b] of [[x, y], [x1, y], [x1, y + 1], [x, y + 1]]) {
+          tmpV.copy(o).addScaledVector(U, a / W).addScaledVector(V, b / H);
+          pos.push(tmpV.x, tmpV.y, tmpV.z);
+        }
+        if (flip) idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+        else idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
+        x = x1;
+      }
+    if (!idx.length) return null;
+    tmpC.set(ink);
+    const t = new THREE.BufferGeometry();
+    t.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    t.setAttribute("normal", new THREE.Float32BufferAttribute(pos.flatMap((_, k) => (k % 3 ? [] : [n.x, n.y, n.z])), 3));
+    t.setAttribute("color", new THREE.Float32BufferAttribute(pos.flatMap((_, k) => (k % 3 ? [] : [tmpC.r, tmpC.g, tmpC.b])), 3));
+    t.setIndex(idx);
+    return t;
+  }
+  function buildEntry(root: THREE.Object3D, kind: Kind, drop?: string[], dress?: Dress | null): Entry {
     root.updateMatrixWorld(true);
     const buckets: Record<"st" | "mv" | "lt" | "gl", THREE.BufferGeometry[]> = { st: [], mv: [], lt: [], gl: [] };
     const baseBox = new THREE.Box3();
@@ -1075,6 +1145,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
       const src = mesh.geometry;
       if (drop && tokensOf(mesh.name || mesh.parent?.name || "").some((t) => drop.includes(t))) return; // fixes.json dropNodes
+      // PLAN-model-line-flex2.md: material `tint` takes the colour, quads `label` the text (the baked `labelText` goes then)
+      const tag = dress ? [mesh.name, mesh.parent?.name ?? "", mat.name].find((s) => /^label/i.test(s)) : undefined;
+      const plate = !!tag && !/^labelText/i.test(tag) && !!dress!.text;
+      if (tag && !plate && dress!.text) return;
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", src.attributes.position.clone());
       if (src.attributes.normal) g.setAttribute("normal", src.attributes.normal.clone());
@@ -1097,7 +1171,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const isLight = toks.some((t) => LIGHT.test(t));
       const isMover = !isLight && kind !== null && toks.some((t) => MOVER[kind].test(t));
       const isGlass = !isLight && !isMover && (mat.transparent || mat.opacity < 1 || /glass/i.test(mat.name));
-      const col = mat.color ?? new THREE.Color(0xaaaaaa);
+      const col = plate && dress!.number ? new THREE.Color("#1f4fa0") : dress?.color && mat.name === "tint" ? new THREE.Color(dress.color) : (mat.color ?? new THREE.Color(0xaaaaaa)); // an NBT plate: white on blue
+      const text = plate && src.attributes.uv ? textGeo(g, src.attributes.uv, dress!.text, dress!.number ? "#ffffff" : "#16181b") : null;
+      if (text) parts.push({ name: "label", geo: text, to: "st" });
       let r = col.r,
         gg = col.g,
         b = col.b;
@@ -1236,20 +1312,19 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         emitProgress();
         invalidate();
       };
-      loader
-        .loadAsync(f[0] === "/" ? f : "/model-line/" + encodeURIComponent(f))
+      loadModel(f)
         .then((gltf) =>
           // bake (clone, transform, merge) in an idle work slice, not in the load callback
           later(() => {
             try {
               if (disposed) return;
-              const e = buildEntry(gltf.scene, kind, DROP[f]);
+              const e = buildEntry(gltf.scene, kind, DROP[f], dressOf(f));
               cache.set(f, e);
               cacheTris += e.tris;
             } catch {
               failed.add(f);
             } finally {
-              disposeGltf(gltf.scene);
+              if (!isDressed(f)) disposeGltf(gltf.scene);
               done();
             }
           }),
@@ -2912,7 +2987,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   /** before the render: sizes follow the camera · nothing to do while neither is on */
   function placeTop() {
     dressGhost();
-    const on = edit && sel >= 0;
+    const on = edit && sel >= 0 && !held();
     if (on) gizmo ??= makeGizmo();
     if (gizmo) gizmo.root.visible = on;
     if (!on && !se && !topDirty) return;
@@ -3107,12 +3182,87 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       mesh.matrixWorldNeedsUpdate = true;
     }
   }
+  /** picture of one model for the toolbox: drawn alone into its own target, the plant on the screen is not touched */
+  async function snapshot(file: string, size = 256): Promise<Blob | null> {
+    const made = isMade(file);
+    const parts: [THREE.BufferGeometry, THREE.Material][] = [];
+    try {
+      if (made) {
+        const id = propOfMade(file);
+        const g = id ? propGeo(id) : floorGeo(file);
+        if (g) parts.push([g, madeMat]);
+      } else {
+        const gltf = await loadModel(file);
+        if (disposed) return null;
+        const e = buildEntry(gltf.scene, null, undefined, dressOf(file));
+        if (!isDressed(file)) disposeGltf(gltf.scene);
+        for (const g of [e.mv, e.lt, e.arm?.geo, e.la, e.mx, e.pin]) g?.dispose();
+        if (e.st) parts.push([e.st, madeMat]);
+        if (e.gl) parts.push([e.gl, matGlass]);
+      }
+      if (!parts.length || disposed) return null;
+      const box = new THREE.Box3();
+      const sc = new THREE.Scene();
+      sc.add(new THREE.HemisphereLight(0xffffff, 0x9aa0a8, 2.2));
+      const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+      sun.position.set(0.4, 1, 0.7);
+      sc.add(sun);
+      for (const [g, m] of parts) {
+        g.computeBoundingBox();
+        box.union(g.boundingBox!);
+        sc.add(new THREE.Mesh(g, m));
+      }
+      const ball = box.getBoundingSphere(new THREE.Sphere());
+      const r = Math.max(0.05, ball.radius);
+      const cam = new THREE.PerspectiveCamera(30, 1, r * 0.2, r * 12);
+      cam.position.copy(ball.center).addScaledVector(new THREE.Vector3(1, 0.75, 1).normalize(), (r / Math.sin(THREE.MathUtils.degToRad(15))) * 1.04);
+      cam.lookAt(ball.center);
+      const out = size;
+      size *= 2; // drawn twice as large, then made smaller: smooth edges without a multisample target
+      const rt = new THREE.WebGLRenderTarget(size, size);
+      const px = new Uint8Array(size * size * 4);
+      const [old, oldC, oldA] = [renderer.getRenderTarget(), renderer.getClearColor(new THREE.Color()), renderer.getClearAlpha()];
+      renderer.setRenderTarget(rt);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear();
+      renderer.render(sc, cam);
+      renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
+      renderer.setRenderTarget(old);
+      renderer.setClearColor(oldC, oldA);
+      rt.dispose();
+      invalidate();
+      // the target holds linear light, bottom row first: to sRGB, top row first
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = size;
+      const ctx = cv.getContext("2d");
+      if (!ctx) return null;
+      const img = ctx.createImageData(size, size);
+      const srgb = Uint8Array.from({ length: 256 }, (_, v) => Math.round(255 * (v / 255 <= 0.0031308 ? (v / 255) * 12.92 : 1.055 * (v / 255) ** (1 / 2.4) - 0.055)));
+      for (let y = 0; y < size; y++)
+        for (let x = 0; x < size; x++) {
+          const [a, b] = [((size - 1 - y) * size + x) * 4, (y * size + x) * 4];
+          img.data[b] = srgb[px[a]];
+          img.data[b + 1] = srgb[px[a + 1]];
+          img.data[b + 2] = srgb[px[a + 2]];
+          img.data[b + 3] = px[a + 3];
+        }
+      ctx.putImageData(img, 0, 0);
+      const small = document.createElement("canvas");
+      small.width = small.height = out;
+      small.getContext("2d")?.drawImage(cv, 0, 0, out, out);
+      return await new Promise<Blob | null>((done) => small.toBlob(done, "image/png"));
+    } catch {
+      return null;
+    } finally {
+      for (const [g] of parts) g.dispose();
+    }
+  }
   /** plant under the pointer · on an item: the spot that was hit, so the side of a pile counts as the pile */
   function aim(cx: number, cy: number, skip?: number[]) {
     const p = floorAt(cx, cy);
     const i = pickMachine(skip);
-    if (i < 0 || !M[i].file || M[i].cat !== EQUIPMENT || !ray.ray.intersectBox(wbox[i], hitPt)) return p;
-    return { x: hitPt.x, z: hitPt.z, over: M[i].id };
+    if (i < 0 || (!M[i].file && !PROP_ID.has(M[i].id)) || M[i].cat !== EQUIPMENT || !ray.ray.intersectBox(wbox[i], hitPt)) return p; // a prop too: a rack / pallet of the plant carries boxes
+    return { x: hitPt.x, y: hitPt.y, z: hitPt.z, over: M[i].id };
   }
   function spotAt(cx: number, cy: number) {
     const el = document.elementFromPoint(cx, cy);
@@ -3134,6 +3284,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       unitsOf.set(f, []);
       unitsOn.set(f, 0);
       FILES.push(f);
+      farFailed.delete(f);
       if (farStarted && !isMade(f)) farQueue.push(f);
     }
     unitsOf.get(f)!.push(i);
@@ -3165,7 +3316,15 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     unitsOf.set(f, unitsOf.get(f)!.filter((k) => k !== i));
     const fm = farMesh.get(f);
-    if (isMade(f) && !unitsOf.get(f)!.length && !ghost.some((g) => g.m.file === f)) dropMade(f);
+    if ((isMade(f) || isDressed(f)) && !unitsOf.get(f)!.length && !ghost.some((g) => g.m.file === f)) {
+      dropMade(f); // every colour / text is its own, like every size of a frame
+      const e = cache.get(f);
+      if (e) {
+        disposeEntry(e);
+        cache.delete(f);
+        cacheTris -= e.tris;
+      }
+    }
     else if (fm) farBuild(f, fm.geometry);
     idxOf.delete(id);
     M[i] = VOID;
@@ -3224,6 +3383,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   let edit = false;
   let grab: { id: number; i: number; grip: Grip | "body"; from: Machine; cx: number; cz: number; dx: number; dz: number; e: PointerEvent; moved: boolean; y: number; drag: Drag | null; all: [number, Machine][]; at?: Pose } | null = null; // all = it and what stands on it, as they were
   let settleOf: ((id: string) => Drag | null) | null = null;
+  let fixed: ReadonlySet<string> = new Set();
+  let multi = false;
+  const held = () => sel >= 0 && fixed.has(M[sel].id);
   function endGrab(back: boolean) {
     const g = grab;
     if (!g) return null;
@@ -3251,7 +3413,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (first || e.button !== 0 || fingers.size) return;
     const grip = gripAt(e.clientX, e.clientY, e.pointerType);
     castFrom(e.clientX, e.clientY);
-    const body = !grip && edit && sel >= 0 && pickMachine() === sel;
+    const body = !grip && edit && sel >= 0 && !held() && pickMachine() === sel;
     const h = grip || body ? null : shapeGripAt(e.clientX, e.clientY, e.pointerType);
     const y = grip || body ? liftOf(sel) : 0;
     const p = grip || body || h ? floorAt(e.clientX, e.clientY, y) : null;
@@ -3288,7 +3450,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const want = { ...was, x: g.grip === "z" ? g.cx : at(p.x + g.dx), z: g.grip === "x" ? g.cz : at(p.z + g.dz) };
     if (!g.drag) return to(want);
     const up = g.grip === "body" || g.grip === "pad" ? pickMachine(g.all.map(([i]) => i)) : -1; // held over a pile: on it, also when its foot is further away
-    const spot = g.drag.settle({ ...want, over: up >= 0 ? M[up].id : undefined });
+    const spot = g.drag.settle({ ...want, over: up >= 0 ? M[up].id : undefined, y: up >= 0 && ray.ray.intersectBox(wbox[up], hitPt) ? hitPt.y : undefined });
     if (!spot) return; // the pile would be too high: it waits where it last fitted
     g.at = spot;
     to(spot);
@@ -3372,7 +3534,9 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     if (edit) {
       if (e.button !== 0 || pinch) return;
       castFrom(e.clientX, e.clientY);
-      return setSel(pickMachine());
+      const i = pickMachine();
+      if ((e.shiftKey || multi) && i >= 0 && sel >= 0) return i === sel ? undefined : emit("also", M[i].id);
+      return setSel(i);
     }
     const tapArea = e.button === 0 && !pinch && !!listeners.get("area")?.size;
     if (lb) {
@@ -3606,6 +3770,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     setSettle(fn) {
       settleOf = fn;
     },
+    setFixed(ids) {
+      fixed = ids;
+      if (grab && held()) endGrab(true);
+      invalidate();
+    },
+    setMulti: (on) => void (multi = on),
+    snapshot,
     spotAt,
     setGhost,
     ghostAt,

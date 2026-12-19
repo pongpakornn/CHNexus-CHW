@@ -201,7 +201,7 @@ const TOOLS = [
   ["EQ_Slide.glb", "SLIDE", "สไลด์ลูกกลิ้งลาดเอียง สอดผ่านช่องหน้าต่างรั้วได้", rollerSlide({ from: [0, EXIT.slide.from[1], -LEN], to: [0, EXIT.slide.to[1], LEN], w: EXIT.slide.w })],
   ["EQ_Column.glb", "COLUMN", "เสาเหล็ก สูง 8 เมตร", column()],
   ["EQ_Office.glb", "OFFICE ROOM", "ห้องออฟฟิศ 4 × 3 เมตร", office()],
-  ["EQ_Pallet.glb", "PALLET", "พาเลทพลาสติกดำ 1.15 × 1.1 เมตร", [], 0.155],
+  ["EQ_Pallet.glb", "PALLET", "พาเลทพลาสติกดำ 1.2 × 0.8 เมตร วางกล่องได้ 4 ตั้ง ตั้งละ 5 ใบ", [], 0.15],
   ["EQ_Box.glb", "BOX", "กล่องดำ 1 ใบ 60 × 40 ซม.", [], 0.28],
   ["EQ_BoxStack.glb", "BOX STACK", "กล่องดำซ้อน 5 ใบ", [], 1.4],
   ["EQ_TruckIsuzu.glb", "TRUCK ISUZU BOX", "รถหกล้อตู้ทึบ ISUZU FTR CH.RADIATOR", []],
@@ -225,17 +225,17 @@ function glb(parts) {
     json.bufferViews.push({ buffer: 0, byteOffset: off, byteLength: b.length, target });
     off += b.length;
     bins.push(b);
-    return json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: arr instanceof Float32Array ? 5126 : 5125, count: arr.length / (type === "VEC3" ? 3 : 1), type, ...extra }) - 1;
+    return json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: arr instanceof Float32Array ? 5126 : 5125, count: arr.length / ({ VEC3: 3, VEC2: 2 }[type] ?? 1), type, ...extra }) - 1;
   };
   for (const [c, list] of Object.entries(parts)) {
-    const P = [], N = [], I = [];
+    const P = [], N = [], I = [], UV = []; // UV only matters on "label" quads: the engine draws runtime text there
     for (const p of list) {
       if (Array.isArray(p[0])) {
         const [a, b, d] = p;
         const [u, w] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - a[0], d[1] - a[1], d[2] - a[2]]];
         const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
         const [l, s] = [Math.hypot(...n), P.length / 3];
-        for (const q of p) { P.push(...q); N.push(...n.map((x) => x / l)); }
+        p.forEach((q, i) => { P.push(...q); N.push(...n.map((x) => x / l)); UV.push(...[[0, 1], [1, 1], [1, 0], [0, 0]][i % 4]); });
         for (let i = 2; i < p.length; i++) I.push(s, s + i - 1, s + i);
         continue;
       }
@@ -244,16 +244,16 @@ function glb(parts) {
       const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
       for (const [n, q] of FACES) {
         const s = P.length / 3;
-        for (const i of q) { P.push(...v[i]); N.push(...n); }
+        for (const i of q) { P.push(...v[i]); N.push(...n); UV.push(0, 0); }
         I.push(s, s + 1, s + 2, s, s + 2, s + 3);
       }
     }
     const min = [0, 1, 2].map((a) => Math.min(...P.filter((_, i) => i % 3 === a))), max = [0, 1, 2].map((a) => Math.max(...P.filter((_, i) => i % 3 === a)));
     for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], min[a]); hi[a] = Math.max(hi[a], max[a]); }
     tris += I.length / 3;
-    json.materials.push({ name: c, pbrMetallicRoughness: { baseColorFactor: [...lin(C[c] ?? c), c === "glass" ? 0.35 : 1], metallicFactor: 0.1, roughnessFactor: 0.7 }, ...(c === "glass" ? { alphaMode: "BLEND" } : {}) });
-    json.meshes.push({ primitives: [{ attributes: { POSITION: add(Float32Array.from(P), "VEC3", 34962, { min, max }), NORMAL: add(Float32Array.from(N), "VEC3", 34962) }, indices: add(Uint32Array.from(I), "SCALAR", 34963), material: json.materials.length - 1 }] });
-    json.scenes[0].nodes.push(json.nodes.push({ name: `EQ_${c}`, mesh: json.meshes.length - 1 }) - 1);
+    json.materials.push({ name: c, pbrMetallicRoughness: { baseColorFactor: [...lin(C[c] ?? (c === "label" ? "#ffffff" : c)), c === "glass" ? 0.35 : 1], metallicFactor: 0.1, roughnessFactor: 0.7 }, ...(c === "glass" ? { alphaMode: "BLEND" } : {}) });
+    json.meshes.push({ primitives: [{ attributes: { POSITION: add(Float32Array.from(P), "VEC3", 34962, { min, max }), NORMAL: add(Float32Array.from(N), "VEC3", 34962), ...(c === "label" && { TEXCOORD_0: add(Float32Array.from(UV), "VEC2", 34962) }) }, indices: add(Uint32Array.from(I), "SCALAR", 34963), material: json.materials.length - 1 }] });
+    json.scenes[0].nodes.push(json.nodes.push({ name: c === "label" || c === "labelText" ? c : `EQ_${c}`, mesh: json.meshes.length - 1 }) - 1);
   }
   json.buffers.push({ byteLength: off });
   const js = Buffer.from(JSON.stringify(json));
@@ -265,15 +265,22 @@ function glb(parts) {
 }
 async function main() {
   const { plantTools } = await import("./model-line-tools.mjs"); // here and not on top: the zone modules import this file
-  TOOLS.splice(-1, 0, ...plantTools());
+  TOOLS.splice(-1, 0, ...plantTools(), ...(await import("./model-line-office.mjs")).officeTools(), ...(await import("./model-line-racks.mjs")).rackTools());
   const { toolParts } = await import("./model-line-veh-loads.mjs"); // same pallet / crate as the shipping loads (veh-loads imports props -> this file)
-  for (const [f, kind] of [["EQ_Pallet.glb", "pallet"], ["EQ_Box.glb", "box"], ["EQ_BoxStack.glb", "boxStack"]]) TOOLS.find((t) => t[0] === f)[3] = toolParts(kind);
+  for (const [f, kind] of [["EQ_Box.glb", "box"], ["EQ_BoxStack.glb", "boxStack"]]) TOOLS.find((t) => t[0] === f)[3] = toolParts(kind);
+  const box = await import("./model-line-box.mjs");
+  Object.assign(C, box.TOOL_COLORS); // label plate = box colour so the baked CHR still reads; the engine swaps in its own text material
+  const meta = (f, m, parts) => { const t = TOOLS.find((r) => r[0] === f); t[5] = m; if (parts) t[3] = parts; };
+  meta("EQ_Pallet.glb", box.BLACK_PALLET_META, box.blackPalletParts());
+  meta("EQ_Box.glb", box.BOX_META);
+  meta("EQ_BoxStack.glb", { tint: true, label: "box" });
   // trucks = the same models as in the plant, drawn with the real kit and turned into triangles · cab looks to +z, middle of the truck at 0
   const { kit } = await import("./model-line-edits.mjs");
   const trucks = { "EQ_TruckIsuzu.glb": [(await import("./model-line-veh-truck.mjs")).truckFtr, 8.45], "EQ_TruckCrane.glb": [(await import("./model-line-veh-crane.mjs")).craneTruck, 8.4], "EQ_Truck10.glb": [(await import("./model-line-veh-truck10.mjs")).truck10, 9.6],
     "EQ_TruckFrr.glb": [(await import("./model-line-veh-truck-frr.mjs")).truckFrr], "EQ_Pickup.glb": [(await import("./model-line-veh-pickup.mjs")).pickup],
     "EQ_Forklift.glb": [(await import("./model-line-veh-forklift.mjs")).forklift] };
-  TOOLS.find((t) => t[0] === "EQ_BinB.glb")[3] = (await import("./model-line-bin.mjs")).binParts();
+  const bin = await import("./model-line-bin.mjs");
+  meta("EQ_BinB.glb", bin.BIN_B_META, bin.binParts());
   for (const [f, [draw, len]] of Object.entries(trucks)) {
     const k = kit();
     draw(k, { x: 0, z: len ? len / 2 : 0, dir: "+z" });
@@ -289,10 +296,10 @@ async function main() {
     }
     TOOLS.find((t) => t[0] === f)[3] = parts;
   }
-  const out = TOOLS.map(([file, name, th, parts, stack]) => {
+  const out = TOOLS.map(([file, name, th, parts, stack, meta]) => {
     const g = glb(parts);
     fs.writeFileSync(path.join(root, "public/model-line", file), g.bin);
-    return { file, name, th, b: g.b, tris: g.tris, stack };
+    return { file, name, th, b: g.b, tris: g.tris, stack, ...meta }; // meta = kind / maxLevels / decks / tint / label (PLAN-model-line-flex2.md)
   });
   fs.writeFileSync(path.join(root, "src/app/(app)/model-line/equipment.json"), "[\n" + out.map((o) => "  " + JSON.stringify(o)).join(",\n") + "\n]\n");
   console.table(out.map(({ file, b, tris }) => ({ file, size: [b[3] - b[0], b[5] - b[2], b[4] - b[1]].map((v) => v.toFixed(2)).join(" x "), tris })));
