@@ -40,6 +40,9 @@ export const MOVE = [
   { id: "FX-SHIP-DESK-2", name: "SHIPPING DESK 2", th: "โต๊ะทำงานจุดติดต่อรับ / ส่ง", box: [207.05, 208.22, 3.1, 4.56] },
   { id: "FX-SHIP-CABINET", name: "DOCUMENT CABINET", th: "ตู้เอกสารเหล็กสีเทา", box: [209.43, 209.92, 3.9, 4.56] },
   { id: "FX-SHIP-BIN", name: "RED BIN", th: "ถังแดง", box: [209.95, 210.55, 3.75, 4.45] },
+  // parking bays = floor paint as props of their own (y: only what lies flat on the floor), after the vehicles so they take nothing from them
+  { id: "FX-SHIP-TRUCK-BAY", name: "TRUCK PARKING BAY", th: "ช่องจอดรถบรรทุก กรอบส้ม + ตัวอักษร TRUCK บนพื้น", box: [203.74, 206.56, -4.76, 4.51], y: [0, 0.06] },
+  { id: "FX-SHIP-FORKLIFT-BAY", name: "FORKLIFT PARKING BAY", th: "ช่องจอดรถโฟล์คลิฟท์ กรอบเหลือง + ตัวอักษรบนพื้น", box: [216.49, 218.16, -0.36, 4.46], y: [0, 0.06] },
 ];
 
 export function shipping(far) {
@@ -55,8 +58,10 @@ export function shipping(far) {
   const floorText = (c, str, size, x, z) => { for (const t of letters(str, size)) k.tri(c, t.map(([u, v]) => [x - u, 0.042, z + v])); };
 
   // ---- floor: orange parking box from the door, black / orange hatched band, numbered pallet places
-  frame(ORANGE, 203.75, 206.55, -4.75, 4.5, 0.12);
+  frame(ORANGE, 203.75, 206.55, -4.75, 4.5, 0.12); // FX-SHIP-TRUCK-BAY
   if (!far) floorText(WHITE, "TRUCK", 0.32, 205.15, -4.62);
+  frame(YELLOW, 216.5, 218.15, -0.35, 4.45, 0.1); // FX-SHIP-FORKLIFT-BAY, text in front of the fork tips
+  if (!far) { floorText(WHITE, "FORKLIFT", 0.2, 217.325, 0.2); floorText(WHITE, "PARKING", 0.2, 217.325, -0.12); }
   {
     const [a0, a1, b0, b1] = [[213.05, 4.5], [216.05, 4.5], [214.0, -8.0], [217.0, -8.0]]; // wall end, aisle end
     const at = (s, t) => { const f = s / 12.5; const [p, q] = [[a0[0] + (b0[0] - a0[0]) * f, a0[1] + (b0[1] - a0[1]) * f], [a1[0] + (b1[0] - a1[0]) * f, a1[1] + (b1[1] - a1[1]) * f]]; return [p[0] + (q[0] - p[0]) * t, 0.034, p[1] + (q[1] - p[1]) * t]; };

@@ -2897,5 +2897,20 @@
   "tables": [
    "NPI.ResponsePool"
   ]
+ },
+ {
+  "no": 194,
+  "file": "194_Model_Line_Flex.sql",
+  "rollback": "194_Model_Line_Flex_rollback.sql",
+  "date": "2026-12-19",
+  "kind": "SCHEMA",
+  "sys": "MASTER",
+  "title": "MODEL LINE: กรอบ / เส้นบนพื้นปรับขนาดเปลี่ยนสีได้ + เครื่องมือที่เพิ่มเอง (IMPORT GLB / SAVE AS TOOL)",
+  "what": "นนท์ขอ: (1) กรอบสี่เหลี่ยม / เส้นบนพื้น (เช่น ที่จอดรถ) สร้างเอง ย้าย ขยาย เปลี่ยนสี ปรับความหนาเส้นได้ (2) เพิ่มเครื่องมือใหม่ด้วยไฟล์ .glb (3) ของที่วางในโรงงาน (พาเลท คอยล์ ถัง) บันทึกเป็นเครื่องมือได้ · เพิ่ม 4 คอลัมน์ NULL ได้ใน Master.ModelItems (W กว้าง / ความยาวเส้น, D ลึก, LineW ความหนาเส้น, Color สี) + สร้างตารางใหม่ Master.ModelTools (ว่างตอนสร้าง) · add-only ไม่แตะแถวเดิม",
+  "how": "@Commit = 0 = dry-run (เพิ่มแล้ว ROLLBACK แสดงจำนวน), 1 = เพิ่มจริง · รันหลัง 174 · รันซ้ำได้ · รันทั้งฐานหลักและ Local · ยังไม่รัน = หน้า LAYOUT ใช้ได้เหมือนเดิม แต่ FLOOR FRAME / FLOOR LINE / IMPORT GLB / SAVE AS TOOL ถูกซ่อน · ย้อนกลับ = 190_Model_Line_Flex_rollback.sql",
+  "tables": [
+   "Master.ModelItems",
+   "Master.ModelTools"
+  ]
  }
 ]

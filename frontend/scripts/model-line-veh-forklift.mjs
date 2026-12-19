@@ -206,6 +206,105 @@ export function forklift(k, { x, z, dir = "-z", far = false }) {
     if (!far) for (const u of [u0, u1]) for (let i = 1; i < blade.length - 1; i++) face(BLACK, [[u, blade[0][1], blade[0][0]], [u, blade[i][1], blade[i][0]], [u, blade[i + 1][1], blade[i + 1][0]]]);
   }
 
+  // ---- WI boards on the rear post of the driver's right side (-u, photos 132 / 133): 5 laminated cards one under another on a green strap
+  {
+    const [U, C, HW] = [-0.545, -1.0, 0.15]; // printed face, middle of the cards along w, half width
+    const [INK, BLUE, LINE, SKIN, GREEN, STRAP] = ["#1b1e22", "#2b3f9e", "#b9c0c6", "#d9a57c", "#27b38a", "#2e9b63"];
+    if (far) box(WHITE, U, U + 0.005, 1.14, 1.99, C - HW, C + HW, "LR");
+    else {
+      // a = along the card (to the forks), d = layer over the sheet
+      const rect = (c, a0, a1, y0, y1, d = 1) => box(c, U - d * 0.002, U - d * 0.002 + 0.001, y0, y1, C + a0, C + a1, "L");
+      const note = (c, str, size, a, y, width) => letters(str, size, width).forEach((t) => face(c, t.map(([p, q]) => [U - 0.006, y + q, C + a + p])));
+      box(STRAP, U + 0.004, U + 0.007, 1.12, 2.0, C - 0.04, C + 0.04, "LR");
+      box(STRAP, -0.541, -0.459, 1.97, 2.0, C - 0.041, C + 0.041); // loop round the post
+      const b = [0, 1, 2, 3, 4].map((i) => 1.828 - i * 0.172); // foot of each card, 16.2 cm high
+      for (const y of b) {
+        box("#dfe7ea", U + 0.001, U + 0.004, y, y + 0.162, C - HW, C + HW, "LR"); // pouch
+        rect(WHITE, -0.142, 0.142, y + 0.008, y + 0.154, 0);
+      }
+      // 1 who is responsible for the truck: 2 portraits (names left out)
+      note(BLUE, "CT17D-69235 GP25NT NO.16", 0.014, 0, b[0] + 0.134, 0.26);
+      rect(BLUE, -0.12, 0.12, b[0] + 0.116, b[0] + 0.122); // Thai lines = bars: a Thai letter costs about 70 triangles
+      rect(LINE, -0.142, 0.142, b[0] + 0.108, b[0] + 0.109);
+      for (const j of [0, 1]) {
+        const y = b[0] + 0.06 - j * 0.049;
+        rect("#cfd8e6", -0.135, -0.085, y, y + 0.044);
+        rect("#7f93b8", -0.128, -0.092, y + 0.002, y + 0.018, 2);
+        rect(SKIN, -0.118, -0.102, y + 0.02, y + 0.036, 2);
+        rect(INK, -0.118, -0.102, y + 0.036, y + 0.04, 2);
+        rect(BLUE, -0.03, 0.09 - j * 0.01, y + 0.026, y + 0.033);
+        rect("#8f9bc9", -0.04, 0.1, y + 0.008, y + 0.013);
+      }
+      // 2 PPE standard: figure with helmet + vest, 5 rows
+      rect("#bfe3cf", -0.142, 0.142, b[1] + 0.132, b[1] + 0.154);
+      rect(BLUE, -0.136, -0.118, b[1] + 0.136, b[1] + 0.15, 2);
+      note(INK, "PPE", 0.011, 0.02, b[1] + 0.138);
+      for (const [c, a0, a1, y0, y1, d] of [["#2fb5a0", -0.112, -0.088, 0.108, 0.122], [SKIN, -0.109, -0.091, 0.092, 0.108], [ORANGE, -0.112, -0.088, 0.058, 0.09], ["#d8e84a", -0.112, -0.088, 0.07, 0.075, 2], ["#4a78c2", -0.108, -0.092, 0.022, 0.058], [INK, -0.11, -0.09, 0.014, 0.022], [LINE, -0.07, -0.0692, 0.012, 0.13], [LINE, -0.035, -0.0342, 0.012, 0.13]]) rect(c, a0, a1, b[1] + y0, b[1] + y1, d);
+      for (const [r, c] of ["#3f8fe0", "#55595d", "#e8731c", "#efcd2b", "#1d1f22"].entries()) {
+        const y = b[1] + 0.108 - r * 0.02;
+        rect(LINE, -0.07, 0.142, y, y + 0.0008);
+        rect(c, -0.06, -0.045, y - 0.015, y - 0.004);
+        rect("#6f7780", -0.025, 0.13, y - 0.008, y - 0.0065);
+        rect(RED, -0.025, 0.1, y - 0.014, y - 0.0125);
+      }
+      // 3 work instruction sheet: table on the left, 6 photos on the right
+      rect("#e6e9ee", -0.142, 0.142, b[2] + 0.13, b[2] + 0.154);
+      note(INK, "WI", 0.012, -0.11, b[2] + 0.136);
+      for (let r = 0; r < 9; r++) {
+        const y = b[2] + 0.118 - r * 0.012;
+        rect(LINE, -0.138, 0.035, y, y + 0.0007);
+        rect("#2fa866", -0.136, -0.131, y + 0.003, y + 0.008);
+        rect(r % 4 === 3 ? RED : "#7b828a", -0.125, -0.03 - (r % 3) * 0.015, y + 0.004, y + 0.0055);
+      }
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) rect((r + c) % 2 ? YELLOW : "#7fb2dc", 0.045 + c * 0.048, 0.088 + c * 0.048, b[2] + 0.092 - r * 0.036, b[2] + 0.122 - r * 0.036);
+      // 4 driving rules: 8 blue lines, green OK column
+      rect("#2a62b8", -0.026, 0.026, b[3] + 0.129, b[3] + 0.152);
+      rect(YELLOW, -0.022, 0.022, b[3] + 0.132, b[3] + 0.149, 2);
+      rect(INK, -0.1, -0.084, b[3] + 0.134, b[3] + 0.148);
+      rect(GREEN, 0.058, 0.074, b[3] + 0.138, b[3] + 0.144);
+      rect(GREEN, 0.063, 0.069, b[3] + 0.133, b[3] + 0.149);
+      rect(GREEN, -0.08, 0.08, b[3] + 0.113, b[3] + 0.121);
+      for (let r = 0; r < 8; r++) {
+        const y = b[3] + 0.097 - r * 0.0115;
+        rect("#2a62b8", -0.125, 0.07 - (r % 3) * 0.022, y, y + 0.0045);
+        note("#2fbf7a", "OK", 0.007, 0.118, y - 0.001);
+      }
+      // 5 load limit: red ring 2.5 TON, red plate
+      const [cy, n] = [b[4] + 0.102, 20];
+      const at = (r, i) => [U - 0.002, cy + r * Math.sin((i * 2 * Math.PI) / n), C + r * Math.cos((i * 2 * Math.PI) / n)];
+      for (let i = 0; i < n; i++) face(RED, [at(0.036, i), at(0.045, i), at(0.045, i + 1), at(0.036, i + 1)]);
+      note(INK, "2.5", 0.024, 0, cy + 0.001, 0.055);
+      note(INK, "TON", 0.011, 0, cy - 0.02, 0.055);
+      rect(RED, -0.075, 0.075, b[4] + 0.012, b[4] + 0.05);
+      note(WHITE, "จำกัดน้ำหนัก", 0.011, 0, b[4] + 0.034, 0.13);
+      note(WHITE, "2.5 TON", 0.011, 0, b[4] + 0.017, 0.13);
+    }
+  }
+
+  // ---- red / white plastic chain across the side opening on the same side: rear post to front post, sagging
+  {
+    const pt = (t) => [-0.5, 1.38 - 0.08 * t - 0.52 * t * (1 - t), -0.968 + 1.288 * t]; // sag 13 cm
+    if (far) for (const t of [0, 0.5]) pipe(RED, pt(t), pt(t + 0.5), 0.012);
+    else {
+      const [N, n] = [30, 6];
+      for (let i = 0; i < N; i++) {
+        const [p0, p1, p] = [pt(i / N), pt((i + 1) / N), pt((i + 0.5) / N)];
+        const l = Math.hypot(p1[1] - p0[1], p1[2] - p0[2]);
+        const t = [0, (p1[1] - p0[1]) / l, (p1[2] - p0[2]) / l];
+        const up = [0, t[2], -t[1]];
+        // oval links, every second one lying flat: e1 long, e2 wide, e3 = e1 x e2 thick
+        const [e2, e3] = i % 2 ? [[1, 0, 0], up] : [up, [-1, 0, 0]];
+        const at = (q, r, s) => { const a = (q * 2 * Math.PI) / n; return p.map((v, j) => v + t[j] * Math.cos(a) * (l * 0.62 - r) + e2[j] * Math.sin(a) * (0.016 - r) + e3[j] * s * 0.004); };
+        const c = Math.floor(i / 2) % 2 ? WHITE : RED;
+        for (let q = 0; q < n; q++) {
+          face(c, [at(q, 0.007, 1), at(q, 0, 1), at(q + 1, 0, 1), at(q + 1, 0.007, 1)]);
+          face(c, [at(q + 1, 0.007, -1), at(q + 1, 0, -1), at(q, 0, -1), at(q, 0.007, -1)]);
+          face(c, [at(q, 0, 1), at(q, 0, -1), at(q + 1, 0, -1), at(q + 1, 0, 1)]);
+        }
+      }
+    }
+  }
+
   // ---- number 10 on both sides and the back of the counterweight, 25LF-7 badge under the seat
   if (!far) {
     text(BLACK, "10", 0.22, (a, b) => [0.577, 0.66 + b, -1.3 - a]);

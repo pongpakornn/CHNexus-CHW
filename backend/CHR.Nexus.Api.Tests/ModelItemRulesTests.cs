@@ -95,4 +95,52 @@ public class ModelItemRulesTests
         r.Removed[0].Revision = 2;
         Assert.Null(ModelItemRules.Clean(r));
     }
+
+    // script 194: floor frames / lines + names of own tools
+    private static ModelItemIn Frame() => new() { ModelId = "NEW-1", FileName = ModelItemRules.FloorFrame, Name = "FLOOR FRAME #1", X = 1, Z = 2, RotY = 0, W = 2.5, D = 4, LineW = 0.1, Color = "YELLOW" };
+    private static string FloorErr(Action<ModelItemIn> change) { var i = Frame(); change(i); return ModelItemRules.Clean(Req(i)); }
+
+    [Fact]
+    public void Floor_items_need_a_size_and_a_known_colour()
+    {
+        Assert.Null(ModelItemRules.Clean(Req(Frame())));
+        Assert.NotNull(FloorErr(i => i.W = null));
+        Assert.NotNull(FloorErr(i => i.W = 61));
+        Assert.NotNull(FloorErr(i => i.D = 0.1));
+        Assert.NotNull(FloorErr(i => i.D = null));
+        Assert.NotNull(FloorErr(i => i.LineW = 2));
+        Assert.NotNull(FloorErr(i => i.LineW = double.NaN));
+        Assert.NotNull(FloorErr(i => i.Color = "PINK"));
+        Assert.NotNull(FloorErr(i => i.Color = null));
+        Assert.Null(FloorErr(i => { i.FileName = ModelItemRules.FloorLine; i.D = null; i.Color = "HAZARD"; }));
+        Assert.NotNull(FloorErr(i => i.FileName = ModelItemRules.FloorLine));   // a line has no depth
+    }
+
+    [Fact]
+    public void Only_floor_items_keep_a_size()
+    {
+        var r = Req(Added());
+        r.Items[0].W = 3; r.Items[0].D = 3; r.Items[0].LineW = 0.1; r.Items[0].Color = "<script>";
+        Assert.Null(ModelItemRules.Clean(r));
+        Assert.Null(r.Items[0].W); Assert.Null(r.Items[0].D); Assert.Null(r.Items[0].LineW); Assert.Null(r.Items[0].Color);
+    }
+
+    [Fact]
+    public void Tool_names_are_upper_case_english_and_props_are_ids_of_the_plant()
+    {
+        Assert.Equal("PALLET CHR-B (200)", ModelItemRules.ToolName("  pallet   chr-b (200) "));
+        Assert.Null(ModelItemRules.ToolName(""));
+        Assert.Null(ModelItemRules.ToolName("พาเลท"));
+        Assert.Null(ModelItemRules.ToolName("A<B>"));
+        Assert.Null(ModelItemRules.ToolName("../X"));
+        Assert.Null(ModelItemRules.ToolName(new string('A', 41)));
+        Assert.Equal("พาเลท", ModelItemRules.ToolNameTh(" พาเลท "));
+        Assert.Null(ModelItemRules.ToolNameTh(" "));
+        Assert.Null(ModelItemRules.ToolNameTh("a\nb"));
+        Assert.Null(ModelItemRules.ToolNameTh(new string('ก', 101)));
+        Assert.True(ModelItemRules.IsProp("FX-WIP-ROLLER-A-1"));
+        Assert.False(ModelItemRules.IsProp("PM-200-19"));
+        Assert.False(ModelItemRules.IsProp("FX-../../x"));
+        Assert.False(ModelItemRules.IsProp(null));
+    }
 }

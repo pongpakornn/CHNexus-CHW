@@ -207,6 +207,10 @@ const TOOLS = [
   ["EQ_TruckIsuzu.glb", "TRUCK ISUZU BOX", "รถหกล้อตู้ทึบ ISUZU FTR CH.RADIATOR", []],
   ["EQ_TruckCrane.glb", "TRUCK CRANE", "รถหกล้อ HINO 500 ติดเครน UNIC บรรทุกคอยล์", []],
   ["EQ_Truck10.glb", "TRUCK 10-WHEEL", "รถสิบล้อแต่ง ตู้ลาย", []],
+  ["EQ_TruckFrr.glb", "TRUCK ISUZU FRR", "รถหกล้อตู้ทึบ ISUZU FRR สีขาว", []],
+  ["EQ_Pickup.glb", "PICKUP BOX", "รถกระบะ ISUZU D-MAX ตู้ทึบ", []],
+  ["EQ_Forklift.glb", "FORKLIFT", "รถโฟล์คลิฟท์ LPG 2.5 ตัน มี WI + โซ่กั้น", []],
+  ["EQ_BinB.glb", "BIN CHR PRODUCTION B", "ถังเหล็กเขียว CHR PRODUCTION B มีงาน 200 ชิ้น", [], 0.78],
   ["EQ_WhiteFrame.glb", "WHITE FRAME", "กรอบขาวบนพื้น 1.36 × 1.30 เมตร", floorFrame()],
 ];
 
@@ -266,14 +270,22 @@ async function main() {
   for (const [f, kind] of [["EQ_Pallet.glb", "pallet"], ["EQ_Box.glb", "box"], ["EQ_BoxStack.glb", "boxStack"]]) TOOLS.find((t) => t[0] === f)[3] = toolParts(kind);
   // trucks = the same models as in the plant, drawn with the real kit and turned into triangles · cab looks to +z, middle of the truck at 0
   const { kit } = await import("./model-line-edits.mjs");
-  const trucks = { "EQ_TruckIsuzu.glb": [(await import("./model-line-veh-truck.mjs")).truckFtr, 8.45], "EQ_TruckCrane.glb": [(await import("./model-line-veh-crane.mjs")).craneTruck, 8.4], "EQ_Truck10.glb": [(await import("./model-line-veh-truck10.mjs")).truck10, 9.6] };
+  const trucks = { "EQ_TruckIsuzu.glb": [(await import("./model-line-veh-truck.mjs")).truckFtr, 8.45], "EQ_TruckCrane.glb": [(await import("./model-line-veh-crane.mjs")).craneTruck, 8.4], "EQ_Truck10.glb": [(await import("./model-line-veh-truck10.mjs")).truck10, 9.6],
+    "EQ_TruckFrr.glb": [(await import("./model-line-veh-truck-frr.mjs")).truckFrr], "EQ_Pickup.glb": [(await import("./model-line-veh-pickup.mjs")).pickup],
+    "EQ_Forklift.glb": [(await import("./model-line-veh-forklift.mjs")).forklift] };
+  TOOLS.find((t) => t[0] === "EQ_BinB.glb")[3] = (await import("./model-line-bin.mjs")).binParts();
   for (const [f, [draw, len]] of Object.entries(trucks)) {
     const k = kit();
-    draw(k, { x: 0, z: len / 2, dir: "+z" });
+    draw(k, { x: 0, z: len ? len / 2 : 0, dir: "+z" });
     const parts = {};
-    for (const { pos, I, mat } of k.out("tool")) {
+    const out = k.out("tool");
+    // no len = put the middle of the model's floor print at 0, wherever the draw function keeps its origin
+    const ext = [1e9, -1e9, 1e9, -1e9];
+    if (!len) for (const { pos } of out) for (let i = 0; i < pos.length; i += 3) { ext[0] = Math.min(ext[0], pos[i]); ext[1] = Math.max(ext[1], pos[i]); ext[2] = Math.min(ext[2], pos[i + 2]); ext[3] = Math.max(ext[3], pos[i + 2]); }
+    const [dx, dz] = len ? [0, 0] : [(ext[0] + ext[1]) / 2, (ext[2] + ext[3]) / 2];
+    for (const { pos, I, mat } of out) {
       const list = (parts[mat.name.slice(4, 11)] ??= []);
-      for (let i = 0; i < I.length; i += 3) list.push([I[i], I[i + 1], I[i + 2]].map((j) => [pos[3 * j], pos[3 * j + 1], pos[3 * j + 2]]));
+      for (let i = 0; i < I.length; i += 3) list.push([I[i], I[i + 1], I[i + 2]].map((j) => [pos[3 * j] - dx, pos[3 * j + 1], pos[3 * j + 2] - dz]));
     }
     TOOLS.find((t) => t[0] === f)[3] = parts;
   }

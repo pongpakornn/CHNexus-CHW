@@ -2568,7 +2568,7 @@
 {
 "s": "EDP",
 "n": "PlanTimeFixLogs",
-"rows": 1084,
+"rows": 1097,
 "created": "2026-11-09",
 "cols": [
 {
@@ -6005,7 +6005,7 @@
 {
 "s": "Master",
 "n": "ModelItems",
-"rows": 3,
+"rows": 73,
 "created": "2026-12-16",
 "cols": [
 {
@@ -6147,6 +6147,46 @@
 "cp": false,
 "df": "((0))",
 "pk": false
+},
+{
+"i": 15,
+"n": "W",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "D",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "LineW",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "Color",
+"t": "nvarchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
 }
 ],
 "fk": [],
@@ -6178,6 +6218,150 @@
 {
 "n": "CK_ModelItems_Pos",
 "d": "([X]>=(-200) AND [X]<=(500) AND ([Z]>=(-200) AND [Z]<=(500)) AND [RotY]>=(0) AND [RotY]<(360))"
+},
+{
+"n": "CK_ModelItems_W",
+"d": "([W]>=(0.2) AND [W]<=(60))"
+},
+{
+"n": "CK_ModelItems_D",
+"d": "([D]>=(0.2) AND [D]<=(60))"
+},
+{
+"n": "CK_ModelItems_LineW",
+"d": "([LineW]>=(0.03) AND [LineW]<=(1))"
+},
+{
+"n": "CK_ModelItems_Color",
+"d": "([Color]=N'HAZARD' OR [Color]=N'GREEN' OR [Color]=N'BLUE' OR [Color]=N'RED' OR [Color]=N'WHITE' OR [Color]=N'ORANGE' OR [Color]=N'YELLOW')"
+}
+],
+"trg": []
+},
+{
+"s": "Master",
+"n": "ModelTools",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "ToolID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ToolName",
+"t": "nvarchar(40)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ToolNameTh",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "SourceID",
+"t": "nvarchar(80)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Bounds",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Tris",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 9,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [
+{
+"n": "UX_ModelTools_Name",
+"u": true,
+"cols": "ToolName",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_ModelTools_Name",
+"d": "(len([ToolName])>(0) AND len([ToolNameTh])>(0))"
+},
+{
+"n": "CK_ModelTools_File",
+"d": "([SourceID] IS NOT NULL OR [Bounds] IS NOT NULL)"
 }
 ],
 "trg": []
@@ -7712,7 +7896,7 @@
 {
 "s": "Mifc",
 "n": "ChartHistories",
-"rows": 47,
+"rows": 48,
 "created": "2026-12-01",
 "cols": [
 {
@@ -9405,7 +9589,7 @@
 {
 "s": "NPI",
 "n": "ProjectMembers",
-"rows": 1,
+"rows": 4,
 "created": "2026-12-19",
 "cols": [
 {
@@ -9443,7 +9627,7 @@
 {
 "s": "NPI",
 "n": "Projects",
-"rows": 1,
+"rows": 2,
 "created": "2026-12-19",
 "cols": [
 {
@@ -10128,7 +10312,7 @@
 {
 "s": "NPI",
 "n": "Tasks",
-"rows": 142,
+"rows": 284,
 "created": "2026-12-19",
 "cols": [
 {
@@ -10944,7 +11128,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 4820,
+"rows": 4875,
 "created": "2026-10-24",
 "cols": [
 {
@@ -11370,7 +11554,7 @@
 {
 "s": "Nexus",
 "n": "CoilMoves",
-"rows": 6982,
+"rows": 6987,
 "created": "2026-10-08",
 "cols": [
 {
@@ -11555,7 +11739,7 @@
 {
 "s": "Nexus",
 "n": "Coils",
-"rows": 2841,
+"rows": 2843,
 "created": "2026-10-08",
 "cols": [
 {
@@ -13594,7 +13778,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 1097,
+"rows": 1105,
 "created": "2026-11-05",
 "cols": [
 {
@@ -13779,7 +13963,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 7253,
+"rows": 7261,
 "created": "2026-11-14",
 "cols": [
 {
@@ -13932,7 +14116,7 @@
 {
 "s": "Nexus",
 "n": "PRDetails",
-"rows": 934,
+"rows": 937,
 "created": "2026-10-01",
 "cols": [
 {
@@ -14017,7 +14201,7 @@
 {
 "s": "Nexus",
 "n": "PRHeaders",
-"rows": 934,
+"rows": 937,
 "created": "2026-10-01",
 "cols": [
 {
@@ -16166,7 +16350,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 21348,
+"rows": 21429,
 "created": "2026-10-01",
 "cols": [
 {
@@ -16634,7 +16818,7 @@
 {
 "s": "Nexus",
 "n": "StockTransfers",
-"rows": 613,
+"rows": 616,
 "created": "2026-10-01",
 "cols": [
 {
@@ -17681,7 +17865,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 76428,
+"rows": 76569,
 "created": "2026-10-01",
 "cols": [
 {
@@ -18991,7 +19175,7 @@
 {
 "s": "OEE",
 "n": "JbData",
-"rows": 10911,
+"rows": 10912,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20109,7 +20293,7 @@
 {
 "s": "OEE",
 "n": "NgData",
-"rows": 16359,
+"rows": 16361,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20373,7 +20557,7 @@
 {
 "s": "OEE",
 "n": "Notices",
-"rows": 328,
+"rows": 332,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20927,7 +21111,7 @@
 {
 "s": "OEE",
 "n": "ShiftOeeAllData",
-"rows": 442377,
+"rows": 442419,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21601,7 +21785,7 @@
 {
 "s": "OEE",
 "n": "StatusData",
-"rows": 1453018,
+"rows": 1453074,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21903,7 +22087,7 @@
 {
 "s": "OEE",
 "n": "StatusDataTemp",
-"rows": 1285199,
+"rows": 1285255,
 "created": "2026-12-18",
 "cols": [
 {
