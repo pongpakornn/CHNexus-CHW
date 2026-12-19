@@ -184,6 +184,9 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Try an OEE API change locally from a temp copy with every AddHostedService off: a normal local run claims the real OEE notices (OEE.Notices) and the sync writes OEE.* in Main.
 - DB log: CHR-Nexus is RECOVERY SIMPLE (script 188, นนท์ 2026-12-18); rerun 188 if the log grows again. Nightly COPY_ONLY backups are made by another tool on .56 (D:), SQL Agent is off - do not rely on Agent jobs.
 
+- Sign / approval flows for a new system copy Min Report: chat card token `[[XXX:id]]` sent as the real actor to the approvers (never self), bell kinds XXX / XXXDONE, a SignHost that only polls for users with the right, debounces live events ~2 s and keeps its seen-set on fetch errors (else a toast storm), modal preview of current-revision files; strip `[[...]]` from free-text remarks before they go into chat.
+- Rights VIEW / ADD / EDIT / DELETE per system: DELETE of shared records also needs ownership (leader / creator / member) server-side, not just the flag; a leader rule based on Nexus.Users.Position is re-checked only when the leader changes.
+- Status symbols / milestone headings that users must tune live in tables + a SETUP page (per-heading override, else global), seeded from the source Excel.
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
 - A PLAN-*.md is deleted in the release that finishes it (นนท์ does not want them piling up).

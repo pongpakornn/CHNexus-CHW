@@ -1,3 +1,13 @@
+# HANDOFF — NPI • New Product Introduction (SPTT) (2026-12-19)
+
+Released: merge `f140516` (feature/npi) on main, pushed, 88 files copied to .56 (cmp OK). DB scripts 190/191/192 already run on Main + Local. Routes: `NPI-API.md`.
+- Waiting for นนท์: deploy-pm2.cmd + real test (sign flow chat/bell/toast, uploads, 3D, TOOLING SETUP save, deletes).
+- Open questions: profile Position is self-editable -> anyone can make themselves a leader candidate (fix A: admin-only Position, or B: pick from list); drop `dbo.Bak_NPI_StatusSymbols_20261219` once the new symbols are confirmed.
+- Next: VIEW/ADD/EDIT/DELETE rights for the other systems (PC_WOF, LG_DELIVERY, Pallet, OEE, PpCapacity, PP_ORDER, ChemRecord, ForecastOrder, MAXMINCALC, EDP).
+- `NPI Files` folder under ImagesRoot is created on first upload.
+
+---
+
 # HANDOFF — audit fixes (2026-11-15)
 
 Branch `worktree-audit-fixes`, base 27b12fb, 8 commits (not pushed). Plan: PLAN.md.
