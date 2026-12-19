@@ -7,10 +7,11 @@ import { frame } from "./model-line-veh-frame.mjs";
 
 const [COIL, COIL2, EYE, BAND, WOOD] = ["#c6ccd1", "#9aa1a8", "#2e3135", "#26292c", "#8a6440"];
 
-/** coil in a local frame g = { face, solid } (from frame()): axis along u, centre (u, y, w) · R outer, r0 eye radius, W width, skid = wooden runners + chocks under it */
-export function coilOn(g, { u: uc = 0, y: yc, w: wc = 0, W, R, r0 = R * 0.38, far = false, skid = false }) {
+/** coil in a local frame g = { face, solid } (from frame()): axis along u, centre (u, y, w) · R outer, r0 eye radius, W width, skid = wooden runners + chocks under it
+ *  lite = fewer sides and face rings: for the hundreds of narrow coils on the STORE-MAT racks */
+export function coilOn(g, { u: uc = 0, y: yc, w: wc = 0, W, R, r0 = R * 0.38, far = false, skid = false, lite = false }) {
   const { face, solid } = g;
-  const n = far ? 8 : 24;
+  const n = far ? 8 : lite ? 16 : 24;
   const at = (r, u, a) => [uc + u, yc + r * Math.sin(a), wc + r * Math.cos(a)];
   const axis = [uc, yc, wc];
   const ring = (c, ra, ua, rb, ub, inward = false, a0 = 0, a1 = 2 * Math.PI, m = n) => {
@@ -32,7 +33,7 @@ export function coilOn(g, { u: uc = 0, y: yc, w: wc = 0, W, R, r0 = R * 0.38, fa
     ring(COIL, R, -W / 2 + B, R, W / 2 - B);
     ring(EYE, r0, -W / 2, r0, W / 2, true);
     const d = R - r0; // rings of the face: thin dark lip at the eye, then wide light / grey bands
-    const rs = [r0, r0 + 0.1 * d, r0 + 0.3 * d, r0 + 0.55 * d, r0 + 0.8 * d, R - B];
+    const rs = lite ? [r0, r0 + 0.3 * d, r0 + 0.7 * d, R - B] : [r0, r0 + 0.1 * d, r0 + 0.3 * d, r0 + 0.55 * d, r0 + 0.8 * d, R - B];
     for (const e of [-1, 1]) {
       ring(COIL, R, e * (W / 2 - B), R - B, (e * W) / 2);
       rs.slice(1).forEach((r, j) => ring(j % 2 ? COIL : COIL2, rs[j], (e * W) / 2, r, (e * W) / 2));
@@ -69,8 +70,8 @@ export function coilOn(g, { u: uc = 0, y: yc, w: wc = 0, W, R, r0 = R * 0.38, fa
 }
 
 /** plant coil lying on its side: centre (x, y, z), eye axis along "x" or "z" */
-export function steelCoil(k, { x, y, z, along = "x", R, W, r0, far = false, skid = false }) {
-  coilOn(frame(k, x, z, along === "x" ? "+z" : "+x"), { y, W, R, r0, far, skid });
+export function steelCoil(k, { x, y, z, along = "x", R, W, r0, far = false, skid = false, lite = false }) {
+  coilOn(frame(k, x, z, along === "x" ? "+z" : "+x"), { y, W, R, r0, far, skid, lite });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
@@ -81,4 +82,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.log(far ? "far" : "near", tris);
     if (tris > (far ? 200 : 3000)) throw new Error("coil too heavy");
   }
+  const k = kit();
+  steelCoil(k, { x: 0, y: 0.5, z: 0, R: 0.45, W: 0.15, lite: true });
+  const lite = k.out("t").reduce((s, p) => s + p.I.length / 3, 0);
+  console.log("lite", lite);
+  if (lite > 450) throw new Error("lite coil too heavy");
 }

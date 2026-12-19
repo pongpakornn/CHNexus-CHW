@@ -24,6 +24,7 @@ export const MOVE = [
   { id: "FX-COAT-TOTES-1", name: "COATING TOTES 1", th: "กล่องแคลมป์มุมทางเดิน 1", box: [81.92, 82.36, -59.84, -59.17], y: [0, 1] },
   { id: "FX-COAT-TOTES-2", name: "COATING TOTES 2", th: "กล่องแคลมป์มุมทางเดิน 2", box: [81.46, 81.91, -59.76, -59.09], y: [0, 1] },
   { id: "FX-COAT-KANBAN", name: "KANBAN POST HANGER", th: "เสาคัมบัง COATING (HANGER)", box: [81.1, 82.36, -55.48, -54.96], y: [0, 2.15], not: canopyPart },
+  { id: "FX-COAT-CANOPY", name: "COATING CANOPY", th: "เต็นท์ท่อ STORE งานรอ COATING พร้อมม่านและป้าย", box: [79.15, 82.55, -59.55, -54.55] }, // last: takes what the goods above left
 ];
 
 export function coatingStore(k, far, P) {

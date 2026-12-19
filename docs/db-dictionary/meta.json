@@ -2568,7 +2568,7 @@
 {
 "s": "EDP",
 "n": "PlanTimeFixLogs",
-"rows": 1097,
+"rows": 1099,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2739,7 +2739,7 @@
 {
 "s": "EDP",
 "n": "ShiftOperators",
-"rows": 59,
+"rows": 60,
 "created": "2026-11-17",
 "cols": [
 {
@@ -6005,7 +6005,7 @@
 {
 "s": "Master",
 "n": "ModelItems",
-"rows": 114,
+"rows": 115,
 "created": "2026-12-16",
 "cols": [
 {
@@ -6239,7 +6239,7 @@
 },
 {
 "n": "CK_ModelItems_Color",
-"d": "([Color]=N'GREY' OR [Color]=N'BLACK' OR [Color]=N'HAZARD' OR [Color]=N'GREEN' OR [Color]=N'BLUE' OR [Color]=N'RED' OR [Color]=N'WHITE' OR [Color]=N'ORANGE' OR [Color]=N'YELLOW')"
+"d": "([Color]=N'WALKWAY' OR [Color]=N'GREY' OR [Color]=N'BLACK' OR [Color]=N'HAZARD' OR [Color]=N'GREEN' OR [Color]=N'BLUE' OR [Color]=N'RED' OR [Color]=N'WHITE' OR [Color]=N'ORANGE' OR [Color]=N'YELLOW')"
 },
 {
 "n": "CK_ModelItems_Y",
@@ -6559,7 +6559,7 @@
 {
 "s": "Master",
 "n": "ProductionZones",
-"rows": 2,
+"rows": 9,
 "created": "2026-11-24",
 "cols": [
 {
@@ -7111,7 +7111,7 @@
 {
 "s": "Master",
 "n": "ZoneAreas",
-"rows": 16,
+"rows": 31,
 "created": "2026-12-16",
 "cols": [
 {
@@ -7555,7 +7555,7 @@
 {
 "s": "Master",
 "n": "ZoneMachines",
-"rows": 175,
+"rows": 177,
 "created": "2026-12-16",
 "cols": [
 {
@@ -7696,7 +7696,7 @@
 {
 "s": "Master",
 "n": "ZoneModels",
-"rows": 2,
+"rows": 9,
 "created": "2026-12-16",
 "cols": [
 {
@@ -8426,7 +8426,7 @@
 {
 "s": "NPI",
 "n": "AccuracyChecks",
-"rows": 0,
+"rows": 5,
 "created": "2026-12-19",
 "cols": [
 {
@@ -8792,7 +8792,7 @@
 {
 "s": "NPI",
 "n": "Parts",
-"rows": 0,
+"rows": 1,
 "created": "2026-12-19",
 "cols": [
 {
@@ -9230,7 +9230,7 @@
 {
 "s": "NPI",
 "n": "PrepItems",
-"rows": 0,
+"rows": 77,
 "created": "2026-12-19",
 "cols": [
 {
@@ -11166,7 +11166,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 4917,
+"rows": 4980,
 "created": "2026-10-24",
 "cols": [
 {
@@ -14001,7 +14001,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 7268,
+"rows": 7512,
 "created": "2026-11-14",
 "cols": [
 {
@@ -16388,7 +16388,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 21486,
+"rows": 21492,
 "created": "2026-10-01",
 "cols": [
 {
@@ -17903,7 +17903,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 76669,
+"rows": 76782,
 "created": "2026-10-01",
 "cols": [
 {
@@ -18516,7 +18516,7 @@
 {
 "s": "OEE",
 "n": "ActualHrData",
-"rows": 49756,
+"rows": 49772,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20595,7 +20595,7 @@
 {
 "s": "OEE",
 "n": "Notices",
-"rows": 335,
+"rows": 338,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21149,7 +21149,7 @@
 {
 "s": "OEE",
 "n": "ShiftOeeAllData",
-"rows": 442461,
+"rows": 442524,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21571,7 +21571,7 @@
 {
 "s": "OEE",
 "n": "ShiftOeeData",
-"rows": 49358,
+"rows": 49374,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21823,7 +21823,7 @@
 {
 "s": "OEE",
 "n": "StatusData",
-"rows": 1453099,
+"rows": 1453151,
 "created": "2026-12-18",
 "cols": [
 {
@@ -22125,7 +22125,7 @@
 {
 "s": "OEE",
 "n": "StatusDataTemp",
-"rows": 1285280,
+"rows": 1285316,
 "created": "2026-12-18",
 "cols": [
 {
@@ -22277,7 +22277,7 @@
 {
 "s": "OEE",
 "n": "StopByDayData",
-"rows": 49358,
+"rows": 49374,
 "created": "2026-12-18",
 "cols": [
 {

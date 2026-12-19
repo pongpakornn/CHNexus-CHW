@@ -145,7 +145,7 @@ export const MOVE = [
   { id: "FX-M-WELD-1", name: "WELDER 1 JIG", th: "จิ๊กและหัวเชื่อม เครื่องที่ 1", box: [152.45, 153.6, -21.45, -20.45] },
   { id: "FX-M-WELD-2", name: "WELDER 2 JIG", th: "จิ๊กและหัวเชื่อม เครื่องที่ 2", box: [152.45, 153.9, -22.35, -21.48] },
   { id: "FX-M-TOTE-RED", name: "RED TOTE UNDER RACK", th: "ลังแดงใต้ชั้นราง", box: [151.35, 151.95, -20.25, -19.45], y: [0, 0.3] },
-  { id: "FX-M-RACK", name: "SLOPED ROLLER RACK", th: "ชั้นรางลาดรอเข้าเครื่องปั๊ม", box: [151.22, 152.08, -20.6, -19.17], y: [0, 1.15] },
+  { id: "FX-M-RACK", name: "SLOPED ROLLER RACK", th: "ชั้นรางลาดรอเข้าเครื่องปั๊ม", box: [151.22, 152.08, -20.6, -19.17], y: [0, 1.15], kind: "rack", decks: [0.32, 0.74] },
   { id: "FX-M-JIG-STAND", name: "ROUND JIG STAND", th: "ขาตั้งจิ๊กกลม", box: [150.3, 151.12, -19.42, -18.6] },
   { id: "FX-M-SHELF", name: "SAMPLE PARTS SHELF", th: "ชั้นตัวอย่างชิ้นงาน", box: [152.65, 153.37, -18.56, -18.02] },
   { id: "FX-M-LAMP", name: "LINE LAMP", th: "โคมไฟเหนือรางลูกกลิ้ง", box: [152.65, 154.45, -17.96, -17.78] },

@@ -7,8 +7,10 @@ const [BLUE, GREEN] = ["#397fc5", "#148a3a"]; // digits = the floor showing thro
 const EDGE = "#f9e759"; // edge lines of the plant file
 const B = 0.61; // width of the blue walkways
 const DIR = { N: [0, 1], S: [0, -1], W: [1, 0], E: [-1, 0] }; // way the reader walks
+const TH = (i) => `เครื่องหมาย STOP ชี้นิ้ว จุดที่ ${i + 1}`;
 
-/** [x, z of the edge of the crossing on the middle of the arm, way the reader walks, width of the arm, free floor before the edge = 0.5] */
+/** [x, z of the edge of the crossing on the middle of the arm, way the reader walks, width of the arm, free floor before the edge = 0.5]
+ *  APPEND ONLY: the place in this list is the number of the prop FX-STOP-n (saved layouts use it) */
 const ARMS = [
   // main walkway z -8.415: both sides of every zebra
   ...[[17.66, 18.81, 16.37], [37.86, 42.61], [53.65, 54.8], [64.02, 65.17], [81.19, 83.24], [99.3, 103.15], [120.43, 122.48], [135.09, 136.24], [163.3, 166.8], [171.14, 172.29], [237.31, 238.46]]
@@ -63,18 +65,24 @@ function bars(str, size) {
   return [...str].flatMap((ch, i) => BARS[ch].map(([a, b, c, d]) => [[a, b], [c, b], [c, d], [a, d]].map(([u, v]) => [(x0 + i * 0.82 + u) * size, v * size])));
 }
 
+/** one mark: at(u, v) = floor point u right and v ahead of the reader, box = its floor print */
+const MARKS = ARMS.map(([x, z, way, width, gap = 0.5]) => {
+  const [fx, fz] = DIR[way];
+  const s = Math.min(1, width / 1.07); // hands reach from edge to edge
+  const back = gap + 1.25 * s; // foot of the letters, measured from the crossing
+  const at = (u, v) => [x - fx * back - fz * u * s + fx * v * s, z - fz * back + fx * u * s + fz * v * s];
+  const [a, b] = [at(-0.535, 0), at(0.535, 1.25)];
+  return { at, ink: width === B ? BLUE : GREEN, box: [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])] };
+});
+/** every mark can be moved in LAYOUT (model-line-move.mjs): paint on the fixed node floor_point_calls, taken by name (area) */
+export const MOVE = MARKS.map(({ box }, i) => ({ id: `FX-STOP-${i + 1}`, name: `STOP MARK ${i + 1}`, th: TH(i), area: "floor_point_calls", box: [box[0] - 0.02, box[1] + 0.02, box[2] - 0.02, box[3] + 0.02], y: [0, 0.07] }));
+
 export function stops(far) {
   if (far) return []; // half a metre of paint: not one pixel in the overview
   const k = kit();
   const boxes = [];
-  for (const [x, z, way, width, gap = 0.5] of ARMS) {
-    const [fx, fz] = DIR[way];
-    const s = Math.min(1, width / 1.07); // hands reach from edge to edge
-    const back = gap + 1.25 * s; // foot of the letters, measured from the crossing
-    const at = (u, v) => [x - fx * back - fz * u * s + fx * v * s, z - fz * back + fx * u * s + fz * v * s];
-    stopMark(k, at, 0.045, 0.05, width === B ? BLUE : GREEN, bars);
-    const [a, b] = [at(-0.535, 0), at(0.535, 1.25)];
-    const box = [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+  for (const { at, ink, box } of MARKS) {
+    stopMark(k, at, 0.045, 0.05, ink, bars);
     const hit = boxes.find((q) => q[0] < box[1] && q[1] > box[0] && q[2] < box[3] && q[3] > box[2]);
     if (hit) throw new Error(`two STOP marks on top of each other: ${box} and ${hit}`);
     boxes.push(box);

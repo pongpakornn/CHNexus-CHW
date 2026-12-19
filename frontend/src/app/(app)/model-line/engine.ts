@@ -13,7 +13,8 @@ import { HIT } from "./robotLine";
 import { createBoxes } from "./playBoxes";
 import { idle, newJoints, onArm, type Part as RigPart } from "./robotRig";
 import { cycleOf, hitsAt, inStroke, phaseAt, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
-import { BASE_ID, type Drag, type Dress, dressOf, FLOOR_LIMIT, floorSpec, floorStrips, PROP_ID, propOfMade, PROPS } from "./plantLayout";
+import { BASE_ID, type Drag, type Dress, dressOf, FLOOR_LIMIT, floorSpec, floorStrips, PROP_ID, propOfMade, PROPS, type Rules } from "./plantLayout";
+import { innerPick } from "./snapping";
 import { groupByProp, type Range } from "./propGeo";
 import { carry, type Pose } from "./stacking";
 import { bandTris, dragShape, type Handle, innerTris, inset, type ShapeMode, snapDeg, topEdge } from "./handles";
@@ -75,6 +76,7 @@ export type Engine = {
   setZones: (zones: EngineZone[] | null) => void; // zones of the MODEL LINE master: label (sub zones too) + focus + isolate · frame + tint only under the pointer (touch: on the isolated zone) or with always · null = none
   setPick: {
     (mode: "area", cb: (b: Box) => void): void; // drag on the floor = a box; the camera only moves with two fingers / right button / wheel
+    (mode: "line", cb: (a: XZ, b: XZ | null, done: boolean, free: boolean) => void): void; // drag on the floor = a straight run from a to b: called on every move, then once with done (b null = given up) · free = Shift is held · the page draws it (setGhost)
     (mode: "point", cb: (p: PickHit) => void): void; // tap; a drag still moves the camera
     (mode: "surface", cb: (p: SurfaceHit) => void): void; // tap; a drag still moves the camera
     (mode: null): void;
@@ -87,7 +89,7 @@ export type Engine = {
   setMulti: (on: boolean) => void; // setEdit: every tap on another item means "also" (touch screens have no Shift)
   snapshot: (file: string, size?: number) => Promise<Blob | null>; // PNG picture of a model (Machine.file) from the corner, clear background · null = it has no model
   setSettle: (fn: ((id: string) => Drag | null) | null) => void; // setEdit: asked once when a machine is taken in the hand: what moves with it and where it may stand
-  spotAt: (cx: number, cy: number) => { x: number; z: number; over?: string } | null; // plant under a point of the screen, over = the item there · null = something else is there (panel, button)
+  spotAt: (cx: number, cy: number) => { x: number; z: number; y?: number; over?: string; top?: number } | null; // plant under a point of the screen, over = the item there (y = where it was hit, top = its level surface there: stacking Aim) · null = something else is there (panel, button)
   setGhost: (group: Machine[] | null, from?: Pose) => void; // pale copies of what is dragged in from the page, hidden until ghostAt · from = pose of the first one
   ghostAt: (at: Pose | null) => void;
   viewCentre: () => { x: number; z: number }; // floor spot in the middle of the free view
@@ -946,7 +948,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const col: number[] = [];
     const idx: number[] = [];
     floorStrips(spec).forEach((q, k) => {
-      pos.push(q.x0, 0.03, q.z0, q.x0, 0.03, q.z1, q.x1, 0.03, q.z1, q.x1, 0.03, q.z0);
+      const y = 0.03 + (q.y ?? 0);
+      pos.push(q.x0, y, q.z0, q.x0, y, q.z1, q.x1, y, q.z1, q.x1, y, q.z0);
       tmpC.set(q.c);
       for (let v = 0; v < 4; v++) col.push(tmpC.r, tmpC.g, tmpC.b);
       idx.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3); // faces up
@@ -1080,56 +1083,70 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
 
   /** letters as small flat boxes on a label quad (no texture: a dressed model stays one vertex-coloured mesh, near, far and in the hand) · g = the quad in model space with its uv */
-  function textGeo(g: THREE.BufferGeometry, uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, text: string, ink: string) {
+  function textGeo(g: THREE.BufferGeometry, uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, text: string, ink: string, step: 4 | 6) {
     const P = g.attributes.position;
-    const pt = (k: number) => new THREE.Vector3().fromBufferAttribute(P, k);
-    // corner + the two edges of the quad from three of its points: p = o + u * U + v * V
-    let c = 2;
-    const det = (k: number) => (uv.getX(1) - uv.getX(0)) * (uv.getY(k) - uv.getY(0)) - (uv.getX(k) - uv.getX(0)) * (uv.getY(1) - uv.getY(0));
-    while (c < P.count && Math.abs(det(c)) < 1e-6) c++;
-    if (P.count < 3 || c >= P.count) return null;
-    const [u1, v1, u2, v2, dt] = [uv.getX(1) - uv.getX(0), uv.getY(1) - uv.getY(0), uv.getX(c) - uv.getX(0), uv.getY(c) - uv.getY(0), det(c)];
-    const [e1, e2] = [pt(1).sub(pt(0)), pt(c).sub(pt(0))];
-    const U = e1.clone().multiplyScalar(v2 / dt).addScaledVector(e2, -v1 / dt);
-    const V = e2.clone().multiplyScalar(u1 / dt).addScaledVector(e1, -u2 / dt);
-    const n = new THREE.Vector3().fromBufferAttribute(g.attributes.normal, 0).normalize();
-    const o = pt(0).addScaledVector(U, -uv.getX(0)).addScaledVector(V, -uv.getY(0)).addScaledVector(n, 0.002); // a little in front of the plate
+    // model-line-equip.mjs puts every label quad of a model into ONE mesh (a box: both long sides, a stack: 10): the text goes on each of them · step = points of one quad: 4 with an index, 6 (two triangles) without
+    const quads = P.count >= step * 2 && P.count % step === 0 ? P.count / step : 1;
     const H = 22;
-    const W = Math.round(clamp((H * U.length()) / Math.max(1e-4, V.length()), H, 320));
-    const cv = document.createElement("canvas");
-    [cv.width, cv.height] = [W, H];
-    const ctx = cv.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return null;
-    ctx.font = `800 ${H * 0.8}px Arial, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const fit = Math.min(1, (W * 0.9) / Math.max(1, ctx.measureText(text).width));
-    ctx.translate(W / 2, H / 2 + 1);
-    ctx.scale(fit, Math.max(fit, 0.6));
-    ctx.fillText(text, 0, 0);
-    const px = ctx.getImageData(0, 0, W, H).data;
     const pos: number[] = [];
+    const nor: number[] = [];
     const idx: number[] = [];
-    const flip = new THREE.Vector3().crossVectors(U, V).dot(n) > 0; // uv v goes down: the corners are turned so the face looks out
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        if (px[(y * W + x) * 4 + 3] < 110) continue;
-        let x1 = x;
-        while (x1 < W && px[(y * W + x1) * 4 + 3] >= 110) x1++;
-        const k = pos.length / 3;
-        for (const [a, b] of [[x, y], [x1, y], [x1, y + 1], [x, y + 1]]) {
-          tmpV.copy(o).addScaledVector(U, a / W).addScaledVector(V, b / H);
-          pos.push(tmpV.x, tmpV.y, tmpV.z);
-        }
-        if (flip) idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
-        else idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
-        x = x1;
+    let px: Uint8ClampedArray | null = null;
+    let pw = 0;
+    for (let q = 0; q < quads; q++) {
+      const k0 = q * step;
+      const end = quads > 1 ? step : P.count;
+      const pt = (k: number) => new THREE.Vector3().fromBufferAttribute(P, k0 + k);
+      const [ux, uy] = [(k: number) => uv.getX(k0 + k) - uv.getX(k0), (k: number) => uv.getY(k0 + k) - uv.getY(k0)];
+      // corner + the two edges of the quad from three of its points: p = o + u * U + v * V
+      let c = 2;
+      const det = (k: number) => ux(1) * uy(k) - ux(k) * uy(1);
+      while (c < end && Math.abs(det(c)) < 1e-6) c++;
+      if (end < 3 || c >= end) continue;
+      const [u1, v1, u2, v2, dt] = [ux(1), uy(1), ux(c), uy(c), det(c)];
+      const [e1, e2] = [pt(1).sub(pt(0)), pt(c).sub(pt(0))];
+      const U = e1.clone().multiplyScalar(v2 / dt).addScaledVector(e2, -v1 / dt);
+      const V = e2.clone().multiplyScalar(u1 / dt).addScaledVector(e1, -u2 / dt);
+      const n = new THREE.Vector3().fromBufferAttribute(g.attributes.normal, k0).normalize();
+      const o = pt(0).addScaledVector(U, -uv.getX(k0)).addScaledVector(V, -uv.getY(k0)).addScaledVector(n, 0.004); // in front of the plate: 2 mm flickered into the wall from far away
+      const W = Math.round(clamp((H * U.length()) / Math.max(1e-4, V.length()), H, 320));
+      if (!px || pw !== W) {
+        const cv = document.createElement("canvas");
+        [cv.width, cv.height] = [W, H];
+        const ctx = cv.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return null;
+        ctx.font = `800 ${H * 0.8}px Arial, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const fit = Math.min(1, (W * 0.9) / Math.max(1, ctx.measureText(text).width));
+        ctx.translate(W / 2, H / 2 + 1);
+        ctx.scale(fit, Math.max(fit, 0.6));
+        ctx.fillText(text, 0, 0);
+        px = ctx.getImageData(0, 0, W, H).data;
+        pw = W;
       }
+      const flip = new THREE.Vector3().crossVectors(U, V).dot(n) > 0; // uv v goes down: the corners are turned so the face looks out
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+          if (px[(y * W + x) * 4 + 3] < 110) continue;
+          let x1 = x;
+          while (x1 < W && px[(y * W + x1) * 4 + 3] >= 110) x1++;
+          const k = pos.length / 3;
+          for (const [a, b] of [[x, y], [x1, y], [x1, y + 1], [x, y + 1]]) {
+            tmpV.copy(o).addScaledVector(U, a / W).addScaledVector(V, b / H);
+            pos.push(tmpV.x, tmpV.y, tmpV.z);
+            nor.push(n.x, n.y, n.z);
+          }
+          if (flip) idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+          else idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
+          x = x1;
+        }
+    }
     if (!idx.length) return null;
     tmpC.set(ink);
     const t = new THREE.BufferGeometry();
     t.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    t.setAttribute("normal", new THREE.Float32BufferAttribute(pos.flatMap((_, k) => (k % 3 ? [] : [n.x, n.y, n.z])), 3));
+    t.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     t.setAttribute("color", new THREE.Float32BufferAttribute(pos.flatMap((_, k) => (k % 3 ? [] : [tmpC.r, tmpC.g, tmpC.b])), 3));
     t.setIndex(idx);
     return t;
@@ -1172,7 +1189,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const isMover = !isLight && kind !== null && toks.some((t) => MOVER[kind].test(t));
       const isGlass = !isLight && !isMover && (mat.transparent || mat.opacity < 1 || /glass/i.test(mat.name));
       const col = plate && dress!.number ? new THREE.Color("#1f4fa0") : dress?.color && mat.name === "tint" ? new THREE.Color(dress.color) : (mat.color ?? new THREE.Color(0xaaaaaa)); // an NBT plate: white on blue
-      const text = plate && src.attributes.uv ? textGeo(g, src.attributes.uv, dress!.text, dress!.number ? "#ffffff" : "#16181b") : null;
+      // ink against its plate: white on the black box (photo 159: dark ink on the body-coloured plate was not to be seen), dark on a light plate
+      const text = plate && src.attributes.uv ? textGeo(g, src.attributes.uv, dress!.text, dress!.number || 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b < 0.2 ? "#ffffff" : "#16181b", src.index ? 4 : 6) : null;
       if (text) parts.push({ name: "label", geo: text, to: "st" });
       let r = col.r,
         gg = col.g,
@@ -2679,7 +2697,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
 
   // pick = the page asks for a floor area or a spot
   type AnyHit = Box & PickHit & SurfaceHit;
-  let pick: { mode: "area" | "point" | "surface"; cb: (v: AnyHit) => void } | null = null;
+  let pick: { mode: "area" | "line" | "point" | "surface"; cb: (v: AnyHit, b?: XZ | null, done?: boolean, free?: boolean) => void } | null = null;
+  const drawing = () => pick?.mode === "area" || pick?.mode === "line";
   let drawFrom: { x: number; z: number; id: number } | null = null;
   const fingers = new Set<number>();
   const idleCursor = () => (pick ? "crosshair" : "");
@@ -2697,9 +2716,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     fillTiles(drawRim, t.flatMap((x) => rimOf(x, Math.min(lineW * 0.6, (x.b.x1 - x.b.x0) / 2, (x.b.z1 - x.b.z0) / 2))), 0.13);
   }
   function stopDraw() {
-    if (!drawFrom) return;
+    const from = drawFrom;
+    if (!from) return;
     drawFrom = null;
     drawBox(null);
+    if (pick?.mode === "line") pick.cb(from as XZ as AnyHit, null, true, false); // given up
   }
   function pinAt(cx: number, cy: number) {
     const r = canvas.getBoundingClientRect();
@@ -2750,10 +2771,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const r2 = (v: number) => Math.round(v * 100) / 100;
     return { x: r2(clamp(p.x, OPEN[0], OPEN[1])), y: r2(clamp(p.y, 0, 60)), z: r2(clamp(p.z, OPEN[2], OPEN[3])) };
   }
-  const setPick = ((mode: "area" | "point" | "surface" | null, cb?: (v: AnyHit) => void) => {
+  const setPick = ((mode: "area" | "line" | "point" | "surface" | null, cb?: (v: AnyHit) => void) => {
     stopDraw();
     pick = mode && cb ? { mode, cb } : null;
-    const area = pick?.mode === "area";
+    const area = drawing();
     controls.mouseButtons.LEFT = area ? null : locked ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     controls.touches.ONE = area ? null : locked ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
     canvas.style.cursor = idleCursor();
@@ -2771,20 +2792,21 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     ray.setFromCamera(ndc, camera);
   }
   // machine hit = ray vs machine bounding boxes (cheap: no triangle raycast on 2M-tri models)
-  function pickMachine(skip?: number[]): number {
+  // outer = the box the ray enters first, whatever stands in it · else, in the layout editor, a thing inside that box wins (a box on a shelf of a rack could not be taken off again: the rack was always picked)
+  const pickHit = (i: number, skip?: number[]) => (dimmed(i) || hid[i] || !mem[i] || skip?.includes(i) || !ray.ray.intersectBox(wbox[i], hitPt) ? Infinity : hitPt.distanceToSquared(ray.ray.origin));
+  const volOf = (i: number) => wsz[i].x * wsz[i].y * wsz[i].z;
+  const pickInside = (o: number, i: number) => volOf(i) < volOf(o) * 0.5 && wbox[o].containsPoint(wc[i]);
+  function pickMachine(skip?: number[], outer = false): number {
     let best = -1;
     let bestD = Infinity;
     for (let i = 0; i < N; i++) {
-      if (dimmed(i) || hid[i] || !mem[i] || skip?.includes(i)) continue;
-      if (ray.ray.intersectBox(wbox[i], hitPt)) {
-        const dd = hitPt.distanceToSquared(ray.ray.origin);
-        if (dd < bestD) {
-          bestD = dd;
-          best = i;
-        }
+      const dd = pickHit(i, skip);
+      if (dd < bestD) {
+        bestD = dd;
+        best = i;
       }
     }
-    return best;
+    return edit && !outer ? innerPick(best, N, (i) => pickHit(i, skip), pickInside) : best;
   }
   let tapZones = false;
   function pickBay(): Bay | undefined {
@@ -2816,7 +2838,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       hover = i;
       hoverBox.visible = i >= 0;
       if (i >= 0) placeBox(hoverBox, i, 0.15);
-      canvas.style.cursor = i >= 0 && pick?.mode !== "area" ? (edit && i === sel ? "move" : "pointer") : idleCursor();
+      canvas.style.cursor = i >= 0 && !drawing() ? (edit && i === sel ? "move" : "pointer") : idleCursor();
       invalidate();
     }
     emit("hover", i >= 0 ? M[i].id : null, hx, hy);
@@ -2827,11 +2849,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     fly = null;
     fingers.add(e.pointerId);
     pinch = fingers.size > 1;
-    if (pick?.mode !== "area") return;
+    if (!drawing()) return;
     stopDraw(); // a second finger moves the camera instead
     if (fingers.size > 1 || e.button !== 0) return;
     const p = floorAt(e.clientX, e.clientY);
-    if (p) drawFrom = { ...p, id: e.pointerId };
+    if (!p) return;
+    drawFrom = { ...p, id: e.pointerId };
+    canvas.setPointerCapture?.(e.pointerId); // let go beside the canvas: the draw still ends (or is given up), no ghost is left
   };
   /* ---------- handles: gizmo of the selected machine (setEdit) + the area being shaped (setShapeEdit) · always on top, same size on the screen ---------- */
   const topMat = () => keep(new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide }));
@@ -3139,6 +3163,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const ghostBox = keep(new THREE.MeshLambertMaterial({ color: ACCENT, transparent: true, opacity: 0.35 })); // until its model is here
   function setGhost(group: Machine[] | null, from?: Pose) {
     for (const g of ghost) scene.remove(g.mesh);
+    if (!group) dropTopGeo();
     ghostFrom = from ?? null;
     ghost = (group ?? []).map((m) => {
       const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(proxyGeo, ghostBox);
@@ -3257,12 +3282,54 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       for (const [g] of parts) g.dispose();
     }
   }
+  // triangles of the props a box was held over (made once, gone when the hand lets go)
+  const topGeo = new Map<number, THREE.BufferGeometry | null>();
+  const topWas = { i: -1, x: 0, z: 0, t: 0, y: undefined as number | undefined }; // last answer of topAt
+  function dropTopGeo() {
+    for (const g of topGeo.values()) g?.dispose();
+    topGeo.clear();
+    topWas.i = -1;
+  }
+  /** equipment i has no `decks` (a pipe rack, a table): the height of its level surface the ray hits first, so a box can be put on any shelf · the ray is set */
+  function topAt(i: number, x: number, z: number): number | undefined {
+    const m = M[i] as Machine & Rules;
+    if (m.cat !== EQUIPMENT || m.decks?.length || m.stack || floorSpec(m.file)) return; // floor paint carries nothing
+    // a ray against every triangle of a large prop on each pointer move would stutter: the same item, and the pointer went under 5 cm or the last ray is under 50 ms old = the last answer
+    const now = performance.now();
+    if (topWas.i === i && (now - topWas.t < 50 || (Math.abs(x - topWas.x) < 0.05 && Math.abs(z - topWas.z) < 0.05))) return topWas.y;
+    topWas.i = i;
+    topWas.x = x;
+    topWas.z = z;
+    topWas.t = now;
+    topWas.y = undefined;
+    const near = m.file ? shown.get(i) : undefined;
+    let hits: THREE.Intersection[];
+    if (near) hits = ray.intersectObject(near.group);
+    else {
+      let g = m.file ? farMesh.get(m.file)?.geometry : topGeo.get(i);
+      if (g === undefined && !m.file) topGeo.set(i, (g = propGeo(m.id)));
+      if (!g) return;
+      probe.geometry = g;
+      probe.material = madeMat; // both sides: triangles of a prop can be wound either way
+      probe.matrixWorld.copy(xf[i]);
+      hits = ray.intersectObject(probe);
+      probe.material = farMat;
+    }
+    // nearest first already · the normal of the face as it stands on the plant (a turned node)
+    for (const h of hits)
+      if (h.face && Math.abs(tmpV.copy(h.face.normal).transformDirection(h.object.matrixWorld).y) > 0.7) {
+        topWas.y = h.point.y;
+        break;
+      }
+    return topWas.y;
+  }
   /** plant under the pointer · on an item: the spot that was hit, so the side of a pile counts as the pile */
   function aim(cx: number, cy: number, skip?: number[]) {
     const p = floorAt(cx, cy);
-    const i = pickMachine(skip);
+    const i = pickMachine(skip, true);
     if (i < 0 || (!M[i].file && !PROP_ID.has(M[i].id)) || M[i].cat !== EQUIPMENT || !ray.ray.intersectBox(wbox[i], hitPt)) return p; // a prop too: a rack / pallet of the plant carries boxes
-    return { x: hitPt.x, y: hitPt.y, z: hitPt.z, over: M[i].id };
+    const { x, y, z } = hitPt;
+    return { x, y, z, over: M[i].id, top: topAt(i, x, z) };
   }
   function spotAt(cx: number, cy: number) {
     const el = document.elementFromPoint(cx, cy);
@@ -3390,6 +3457,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const g = grab;
     if (!g) return null;
     grab = null;
+    dropTopGeo();
     grabbing(false);
     lodDirty = true;
     if (back && g.moved) moveSlots(g.all);
@@ -3449,8 +3517,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const at = (v: number) => Math.round(v * 10) / 10; // 10 cm steps
     const want = { ...was, x: g.grip === "z" ? g.cx : at(p.x + g.dx), z: g.grip === "x" ? g.cz : at(p.z + g.dz) };
     if (!g.drag) return to(want);
-    const up = g.grip === "body" || g.grip === "pad" ? pickMachine(g.all.map(([i]) => i)) : -1; // held over a pile: on it, also when its foot is further away
-    const spot = g.drag.settle({ ...want, over: up >= 0 ? M[up].id : undefined, y: up >= 0 && ray.ray.intersectBox(wbox[up], hitPt) ? hitPt.y : undefined });
+    const up = g.grip === "body" || g.grip === "pad" ? pickMachine(g.all.map(([i]) => i), true) : -1; // held over a pile: on it, also when its foot is further away
+    const spot = g.drag.settle({ ...want, over: up >= 0 ? M[up].id : undefined, y: up >= 0 && ray.ray.intersectBox(wbox[up], hitPt) ? hitPt.y : undefined, top: up >= 0 ? topAt(up, want.x, want.z) : undefined });
     if (!spot) return; // the pile would be too high: it waits where it last fitted
     g.at = spot;
     to(spot);
@@ -3476,7 +3544,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     }
     if (drawFrom?.id === e.pointerId) {
       const p = floorAt(e.clientX, e.clientY);
-      if (p) drawBox(normBox(drawFrom, p));
+      if (p && pick?.mode === "line") pick.cb(drawFrom as XZ as AnyHit, p, false, e.shiftKey);
+      else if (p) drawBox(normBox(drawFrom, p));
       return;
     }
     if (e.buttons || e.pointerType === "touch") return;
@@ -3510,6 +3579,13 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const g = endHold(false)!;
       if (e.pointerType !== "mouse") setHandleHot(null);
       if (g.moved || g.h.k !== "move") return; // a tap inside the area goes on: it can mean a sub zone in it
+    }
+    if (pick?.mode === "line") {
+      const from = drawFrom?.id === e.pointerId ? drawFrom : null;
+      if (!from) return stopDraw();
+      drawFrom = null;
+      pick.cb(from as XZ as AnyHit, floorAt(e.clientX, e.clientY), true, e.shiftKey);
+      return;
     }
     if (pick?.mode === "area") {
       const from = drawFrom?.id === e.pointerId ? drawFrom : null;

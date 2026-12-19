@@ -25,7 +25,7 @@ import { shipping } from "./model-line-shipping.mjs";
 import { DROP_MAT, storeMat } from "./model-line-storemat.mjs";
 import { DROP_F8, storeComponent as storeF8 } from "./model-line-store-component.mjs";
 import { DROP_KAIZEN, kaizen } from "./model-line-kaizen.mjs";
-import { DROP_STOP, stops } from "./model-line-stop.mjs";
+import { DROP_STOP, MOVE as STOP_MOVE, stops } from "./model-line-stop.mjs";
 import { storeSide } from "./model-line-store-side.mjs";
 import { DROP_M, zoneMFloor } from "./model-line-zonem-floor.mjs";
 // the same modules again, for their tables of what can be moved (MOVE, see model-line-move.mjs)
@@ -452,7 +452,7 @@ export const MODULES = {
   "p200-north": { draw: (far) => tNorth.p200North(far), MOVE: moves(tNorth) },
   "p200-south": { draw: (far) => tSouth.p200South(far), MOVE: moves(tSouth) },
   "p200-yard": { draw: (far) => tYard.p200Yard(far), MOVE: moves(tYard) },
-  stop: { draw: stops, MOVE: () => [] },
+  stop: { draw: stops, MOVE: () => STOP_MOVE },
 };
 const drawn = (far, old) => Object.entries(MODULES).filter(([, m]) => m.draw && !!m.old === old).flatMap(([from, m]) => m.draw(far).map((p) => ({ ...p, from })));
 export const ADD = { extras: (far) => {

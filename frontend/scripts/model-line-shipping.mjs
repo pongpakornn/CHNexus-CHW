@@ -48,6 +48,7 @@ export const MOVE = [
   // parking bays = floor paint as props of their own (y: only what lies flat on the floor), after the vehicles so they take nothing from them
   { id: "FX-SHIP-TRUCK-BAY", name: "TRUCK PARKING BAY", th: "ช่องจอดรถบรรทุก กรอบส้ม + ตัวอักษร TRUCK บนพื้น", box: [203.74, 206.56, -4.76, 4.51], y: [0, 0.06] },
   { id: "FX-SHIP-FORKLIFT-BAY", name: "FORKLIFT PARKING BAY", th: "ช่องจอดรถโฟล์คลิฟท์ กรอบเหลือง + ตัวอักษรบนพื้น", box: [216.49, 218.16, -0.36, 4.46], y: [0, 0.06] },
+  { id: "FX-SHIP-HAZARD-BAND", name: "HAZARD BAND", th: "แถบพื้นส้มดำ เขตอันตรายข้างช่องจอดโฟล์คลิฟท์", box: [213.04, 216.06, -8.01, 4.51], y: [0, 0.06] },
 ];
 
 export function shipping(far) {
@@ -68,9 +69,8 @@ export function shipping(far) {
   frame(YELLOW, 216.5, 218.15, -0.35, 4.45, 0.1); // FX-SHIP-FORKLIFT-BAY, text in front of the fork tips
   if (!far) { floorText(WHITE, "FORKLIFT", 0.2, 217.325, 0.2); floorText(WHITE, "PARKING", 0.2, 217.325, -0.12); }
   {
-    const [a0, a1, b0, b1] = [[213.05, 4.5], [216.05, 4.5], [214.0, -8.0], [217.0, -8.0]]; // wall end, aisle end
+    const [a0, a1, b0, b1] = [[213.05, 4.5], [216.05, 4.5], [213.05, -8.0], [216.05, -8.0]]; // wall end, aisle end: square to the walls (it leaned 0.95 m to the west, 2026-12-20) = FX-SHIP-HAZARD-BAND
     const at = (s, t) => { const f = s / 12.5; const [p, q] = [[a0[0] + (b0[0] - a0[0]) * f, a0[1] + (b0[1] - a0[1]) * f], [a1[0] + (b1[0] - a1[0]) * f, a1[1] + (b1[1] - a1[1]) * f]]; return [p[0] + (q[0] - p[0]) * t, 0.034, p[1] + (q[1] - p[1]) * t]; };
-    k.quad(ORANGE, [at(0, 0), at(0, 1), at(12.5, 1), at(12.5, 0)]);
     // stripes at 45 degrees: each parallelogram (s, t) cut at both ends of the band (s = 0 and 12.5), then laid down as a fan
     const cut = (poly, keep, edge) => poly.flatMap((p, i) => {
       const q = poly[(i + 1) % poly.length];
@@ -78,11 +78,13 @@ export function shipping(far) {
       if (keep(p) !== keep(q)) { const f = (edge - p[0]) / (q[0] - p[0]); out.push([edge, p[1] + (q[1] - p[1]) * f]); }
       return out;
     });
-    for (let s = -3; s < 12.5; s += 0.75) {
-      const poly = cut(cut([[s, 0], [s + 0.38, 0], [s + 3.38, 1], [s + 3, 1]], (p) => p[0] >= 0, 0), (p) => p[0] <= 12.5, 12.5);
-      const pts = poly.map(([u, t]) => { const p = at(u, t); p[1] = 0.036; return p; });
-      for (let i = 1; i < pts.length - 1; i++) k.tri(BLACK, [pts[0], pts[i], pts[i + 1]]);
-    }
+    // black and orange side by side in one layer (no orange sheet under the black: the two flickered from far away)
+    for (let s = -3.75; s < 12.5; s += 0.75)
+      for (const [c, s0, s1] of [[BLACK, s, s + 0.38], [ORANGE, s + 0.38, s + 0.75]]) {
+        const poly = cut(cut([[s0, 0], [s1, 0], [s1 + 3, 1], [s0 + 3, 1]], (p) => p[0] >= 0, 0), (p) => p[0] <= 12.5, 12.5);
+        const pts = poly.map(([u, t]) => at(u, t));
+        for (let i = 1; i < pts.length - 1; i++) k.tri(c, [pts[0], pts[i], pts[i + 1]]);
+      }
   }
   for (const p of PLACES) {
     frame(WHITE, p.x - 0.65, p.x + 0.65, p.z - 0.65, p.z + 0.65);

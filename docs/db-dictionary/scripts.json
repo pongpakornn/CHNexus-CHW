@@ -2926,5 +2926,19 @@
   "tables": [
    "Master.ModelItems"
   ]
+ },
+ {
+  "no": 196,
+  "file": "196_Model_Line_Floor_Fill.sql",
+  "rollback": "196_Model_Line_Floor_Fill_rollback.sql",
+  "date": "2026-12-20",
+  "kind": "SCHEMA",
+  "sys": "MASTER",
+  "title": "MODEL LINE: พื้นที่ระบายสีเอง (FLOOR FILL) + สีทางเดิน WALKWAY",
+  "what": "นนท์ขอ: ระบายพื้นที่บนพื้นโรงงานเองได้ (เหมือนทางเดินสีฟ้าขอบครีม) ปรับกว้าง x ยาว เลือกสี เลือกขอบหนาหรือไม่มีขอบ · ขยาย CK_ModelItems_Color ให้รับ WALKWAY (ฟ้าขอบครีม ใช้กับของบนพื้นเท่านั้น) ค่าเดิม 9 ค่าใช้ได้ทั้งหมด · ไม่มีคอลัมน์ใหม่: พื้นที่ = แถว FileName = FLOOR_FILL.glb ใช้ W / D / LineW (ขอบ หรือ NULL = ไม่มีขอบ) / Color · add-only ไม่แตะแถวเดิม",
+  "how": "@Commit = 0 = dry-run (เพิ่มแล้ว ROLLBACK แสดงจำนวน), 1 = เพิ่มจริง · รันหลัง 195 · รันซ้ำได้ · รันทั้งฐานหลักและ Local · ยังไม่รัน = หน้า LAYOUT ใช้ได้เหมือนเดิม แต่บันทึกสี WALKWAY ไม่ได้ · ย้อนกลับ = 196_Model_Line_Floor_Fill_rollback.sql",
+  "tables": [
+   "Master.ModelItems"
+  ]
  }
 ]
