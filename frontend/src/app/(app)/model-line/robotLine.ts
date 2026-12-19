@@ -12,12 +12,13 @@ export type Mach = Pick<Machine, "id" | "file" | "cat" | "x" | "y" | "z" | "rotY
 export type Exit = { robot: string; press: string; slide: { from: number[]; to: number[]; w: number }; prop?: string };
 /** zoneOut.json: the last robot lays the part on a belt / slide through the fence, at its end it falls into a steel bin of the plant (way: y = surface under the part, its first `belt` stretches are a belt; rim, floor: heights in the bin, hx, hz: half its inside, default = steel bin)
  *  press (ZONE K, M) = behind the robot the part goes on to this press and from there into the bin: [slide of lineExit.json ->] [spot welders ->] rack with a queue -> press -> rollers -> bin
+ *  no robot (BACK PLATE ASSY): the same way worked by hand, the part comes in over `feed` (rollers to the first welder) and the press leads the line
  *  weld: at = middle of the jig, via = [x, z] the part comes in and leaves over (low, under the electrodes), tips = electrodes at rest (lower end), ring = here it takes the ring it welds on · turn = turned over once before the rack
  *  part = look of the flat plate it is from the last robot press on (PAD, SLOTS: playLines.ts)
  *  rack, out = rollers before / behind the press; where they are missing `way` is that one (the models of the zones read `way`) · rows = the parts stand upright in so many rows along z of the bin
  *  props = which movable prop of the plant (props.json) each of them stands on: follow()
  *  row (goes before a bin): so many parts wait one behind the other on the way, the first one with its middle on the last point; when the next one is laid down the first one leaves and the others slide on */
-export type Out = { zone: string; robot: string; press?: string; part?: string; weld?: Weld[]; turn?: boolean; rack?: number[][]; out?: number[][]; way: number[][]; belt: number; row?: number; bin?: { x: number; z: number; rot: number; rim: number; floor: number; hx?: number; hz?: number; rows?: number }; props?: { way?: string; rack?: string; out?: string; bin?: string } };
+export type Out = { zone: string; robot?: string; feed?: Exit["slide"]; press?: string; part?: string; weld?: Weld[]; turn?: boolean; rack?: number[][]; out?: number[][]; way: number[][]; belt: number; row?: number; bin?: { x: number; z: number; rot: number; rim: number; floor: number; hx?: number; hz?: number; rows?: number }; props?: { way?: string; rack?: string; out?: string; bin?: string; feed?: string } };
 export type Weld = { at: number[]; via: number[]; tips: number[][]; ring?: number[]; prop?: string; ringProp?: string };
 export type Prop = { id: string; x: number; z: number }; // props.json: its place in the file, not turned
 type Pose2 = Pick<Machine, "x" | "z" | "rotY">;
@@ -130,10 +131,10 @@ export function follow(data: PlayData, base: readonly Prop[], now: ReadonlyMap<s
     ...data,
     exit: x && slide ? { ...x, slide: { ...x.slide, from: slide.at(x.slide.from), to: slide.at(x.slide.to) } } : null,
     outs: data.outs?.flatMap((e): Out[] => {
-      const way = of(e.props?.way), rack = of(e.props?.rack), out = of(e.props?.out), b = of(e.props?.bin), weld = e.weld?.map((w) => of(w.prop)), rings = e.weld?.map((w) => of(w.ringProp));
-      if (!way || !rack || !out || !b || weld?.includes(null) || rings?.includes(null) || (x && !slide && e.robot === x.robot)) return [];
+      const way = of(e.props?.way), rack = of(e.props?.rack), out = of(e.props?.out), b = of(e.props?.bin), feed = of(e.props?.feed), weld = e.weld?.map((w) => of(w.prop)), rings = e.weld?.map((w) => of(w.ringProp));
+      if (!way || !rack || !out || !b || !feed || weld?.includes(null) || rings?.includes(null) || (x && !slide && e.robot === x.robot)) return [];
       const to: Out = {
-        ...e, way: e.way.map(way.at), rack: e.rack?.map(rack.at), out: e.out?.map(out.at), bin: e.bin && bin(e.bin, b),
+        ...e, way: e.way.map(way.at), rack: e.rack?.map(rack.at), feed: e.feed && { ...e.feed, from: feed.at(e.feed.from), to: feed.at(e.feed.to) }, out: e.out?.map(out.at), bin: e.bin && bin(e.bin, b),
         weld: e.weld?.map((w, k) => ({ ...w, at: weld![k]!.at(w.at), via: weld![k]!.at(w.via), tips: w.tips.map(weld![k]!.at), ring: w.ring && rings![k]!.at(w.ring) })),
       };
       return !e.press && apart(e, to, GAP) ? [] : [to];
@@ -154,7 +155,7 @@ type Ends = { robot: number; press: number; slide?: Exit["slide"]; out?: Out };
 /** last robots that hand on to a press which has no robot: over the slide of lineExit.json and / or along the stations of zoneOut.json · not when the robot or the press is gone or was moved away */
 function exitsOf(M: readonly Mach[], data: PlayData): Ends[] {
   const far = (m: Mach, p: number[]) => Math.hypot(m.x - p[0], m.z - p[p.length - 1]);
-  const find = (e: { robot: string; press?: string }) => ({ robot: M.findIndex((m) => m.id === e.robot && data.rig[m.file]), press: M.findIndex((m) => m.id === e.press && data.press[m.file]) });
+  const find = (e: { robot?: string; press?: string }) => ({ robot: M.findIndex((m) => m.id === e.robot && data.rig[m.file]), press: M.findIndex((m) => m.id === e.press && data.press[m.file]) });
   const ends: Ends[] = [], x = data.exit;
   if (x) {
     const q = find(x);
@@ -251,8 +252,8 @@ function dirOf(q: Mach): [number, number] {
 }
 
 export function buildLines(M: readonly Mach[], data: PlayData): Line[] {
-  const ends = exitsOf(M, data);
-  const bots = pairs(M, data, ends.map((e) => e.press));
+  const ends = exitsOf(M, data), hand = handOf(M, data);
+  const bots = pairs(M, data, [...ends, ...hand].map((e) => e.press));
   // a way out beside the last press: the robot lays there and does not feed that press, it is worked by hand
   for (const b of bots) if (b.a >= 0 && b.b >= 0 && !bots.some((q) => q.a === b.b) && outOf(M, data, b.i)) b.b = -1;
   const inOf = new Map(bots.filter((b) => b.b >= 0).map((b) => [b.b, b]));
@@ -266,7 +267,15 @@ export function buildLines(M: readonly Mach[], data: PlayData): Line[] {
       const end = chain[chain.length - 1];
       const ex = (end.b < 0 && ends.find((e) => e.robot === end.i)) || null;
       return makeLine(M, data, chain, taken, ex, end.b < 0 ? (ex ? (ex.out ?? null) : outOf(M, data, end.i)) : null);
-    });
+    })
+    .concat(hand.map((h) => makeLine(M, data, [], taken, h, h.out!)));
+}
+/** lines without a robot (zoneOut.json entry with a press and no robot): the press is still there, near the start of its rollers */
+function handOf(M: readonly Mach[], data: PlayData): Ends[] {
+  return (data.outs ?? []).flatMap((e) => {
+    const press = e.robot || !e.press ? -1 : M.findIndex((m) => m.id === e.press && data.press[m.file]);
+    return press >= 0 && Math.hypot(M[press].x - (e.out ?? e.way)[0][0], M[press].z - (e.out ?? e.way)[0][2]) < 3.5 ? [{ robot: -1, press, out: e }] : [];
+  });
 }
 
 /** a place an arm goes to: robot-centred target, the way in, and what it is */
@@ -275,7 +284,7 @@ type Spot = { x: number; z: number; y: number; fx: number; fz: number; press: bo
 function makeLine(M: readonly Mach[], data: PlayData, chain: Bot[], taken: Pile[], exit: Ends | null, out: Out | null): Line {
   const lay = exit?.slide?.from ?? (out?.rack ?? out?.way)?.[0]; // the last robot lays the part here instead of into a bin beside it
   const order: number[] = [];
-  if (chain[0].a >= 0) order.push(chain[0].a);
+  if (chain.length && chain[0].a >= 0) order.push(chain[0].a);
   for (const b of chain) if (b.b >= 0) order.push(b.b);
   const last = order.length; // presses the robots serve
   if (exit) order.push(exit.press);
@@ -310,7 +319,7 @@ function makeLine(M: readonly Mach[], data: PlayData, chain: Bot[], taken: Pile[
   const piles: Pile[] = [];
 
   // a robot with two trips empties its second press late: then the whole line lays down late
-  const double = chain[0].a >= 0 || chain[chain.length - 1].b >= 0;
+  const double = chain.length > 0 && (chain[0].a >= 0 || chain[chain.length - 1].b >= 0);
   const robots = chain.map((b, n): RobotPlan => {
     const m = M[b.i], rig = data.rig[m.file];
     const A = b.a >= 0 ? order.indexOf(b.a) : -1;
@@ -391,7 +400,7 @@ function makeLine(M: readonly Mach[], data: PlayData, chain: Bot[], taken: Pile[
   });
 
   // phases the parts change hands
-  let into0 = 0;
+  let into0 = chain.length ? 0 : PLACE; // by hand: the part is put on the feed when a robot would lay it, never at a whole phase
   chain.forEach((b, n) => {
     const A = b.a >= 0 ? order.indexOf(b.a) : -1, B = b.b >= 0 ? order.indexOf(b.b) : -1;
     const p = robots[n];
@@ -414,7 +423,7 @@ function makeLine(M: readonly Mach[], data: PlayData, chain: Bot[], taken: Pile[
     p.tout = 0.03;
     if (exit.slide) plan = { way: [...exit.slide.from, ...exit.slide.to, p.x, p.y, p.z], at: into0, press: last, pile: piles.length, r: rad(last), d: dep(last) };
   }
-  const rest = !out ? {} : exit ? { flow: flowPlan(out, exit.slide, presses[last], last, into0, piles, taken) } : { out: outPlan(out, chain[chain.length - 1].i, rad(last), dep(last), into0, piles, taken) };
+  const rest = !out ? {} : exit ? { flow: flowPlan(out, exit.slide ?? out.feed, presses[last], last, into0, piles, taken) } : { out: outPlan(out, chain[chain.length - 1].i, rad(last), dep(last), into0, piles, taken) };
   if (exit && !out) {
     const p = presses[last], th = M[exit.press].rotY;
     // the bin stands on the right hand of who looks at the front of the press
@@ -423,7 +432,7 @@ function makeLine(M: readonly Mach[], data: PlayData, chain: Bot[], taken: Pile[
     piles.push(pile);
     pile.at = p.tout + HOP;
   }
-  return { key: M[chain[0].i].id, period, robots, presses, piles, exit: plan, ...rest };
+  return { key: M[chain.length ? chain[0].i : exit!.press].id, period, robots, presses, piles, exit: plan, ...rest };
 }
 
 /** the bin of the plant at the end of a way out */

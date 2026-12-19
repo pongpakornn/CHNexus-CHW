@@ -20,6 +20,7 @@ import { OPENINGS, zoneOut } from "./model-line-zonebc.mjs";
 import { OPENINGS_J, zoneJ } from "./model-line-zonej.mjs";
 import { zoneKM } from "./model-line-zonekm.mjs";
 import { zoneM } from "./model-line-zonem.mjs";
+import { backPlate } from "./model-line-backplate.mjs";
 import { DROP_KAIZEN, kaizen } from "./model-line-kaizen.mjs";
 import { DROP_STOP, stops } from "./model-line-stop.mjs";
 import { storeSide } from "./model-line-store-side.mjs";
@@ -43,6 +44,7 @@ import * as tZoneJ from "./model-line-zonej.mjs";
 import * as tZoneK from "./model-line-zonek.mjs";
 import * as tZoneKM from "./model-line-zonekm.mjs";
 import * as tZoneM from "./model-line-zonem.mjs";
+import * as tBackPlate from "./model-line-backplate.mjs";
 import * as tZoneMFloor from "./model-line-zonem-floor.mjs";
 
 const EXIT = JSON.parse(fs.readFileSync(new URL("../src/app/(app)/model-line/lineExit.json", import.meta.url), "utf8"));
@@ -428,6 +430,7 @@ export const MODULES = {
   zonej: { draw: zoneJ, MOVE: moves(tZoneJ) },
   zonem: { draw: zoneM, MOVE: moves(tZoneM) },
   "zonem-floor": { draw: zoneMFloor, MOVE: moves(tZoneMFloor) },
+  backplate: { draw: backPlate, MOVE: moves(tBackPlate) },
   zonekm: { draw: zoneKM, MOVE: moves(tZoneKM) },
   press1: { draw: press1Front, MOVE: moves(tPress1) },
   "press1-side": { draw: press1Side, MOVE: moves(tPress1Side) },

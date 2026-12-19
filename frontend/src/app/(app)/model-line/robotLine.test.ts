@@ -334,11 +334,13 @@ describe("robot lines", () => {
     console.log(l.key, "run", e.run.toFixed(2), "time", e.time.toFixed(2), "cap", p.cap, "on the way", Math.ceil(e.time / l.period), "most", many);
   });
   const flows = lines.filter((q) => q.flow);
-  it("ZONE M and K go on to a press behind the last robot", () => {
-    expect(flows.map((l) => [id(l.robots.at(-1)!.i), id(l.presses.at(-1)!.i)]).sort()).toEqual(OUTS.filter((e) => e.press).map((e) => [e.robot, e.press]).sort());
-    for (const l of flows) expect(l.period).toBeLessThanOrEqual(buildLines(MACHINES, { ...data, outs: [] }).find((q) => q.key === l.key)!.period); // nothing behind it makes the robot wait
+  it("ZONE M and K go on to a press behind the last robot, BACK PLATE ASSY is the same way without a robot", () => {
+    const bots = flows.filter((l) => l.robots.length);
+    expect(bots.map((l) => [id(l.robots.at(-1)!.i), id(l.presses.at(-1)!.i)]).sort()).toEqual(OUTS.filter((e) => e.press && e.robot).map((e) => [e.robot, e.press]).sort());
+    expect(flows.filter((l) => !l.robots.length).map((l) => [l.key, l.presses.length, l.exit])).toEqual(OUTS.filter((e) => e.press && !e.robot).map((e) => [e.press, 1, null]));
+    for (const l of bots) expect(l.period).toBeLessThanOrEqual(buildLines(MACHINES, { ...data, outs: [] }).find((q) => q.key === l.key)!.period); // nothing behind it makes the robot wait
   });
-  describe.each(flows.map((l) => [OUTS.find((q) => q.robot === id(l.robots.at(-1)!.i))!.zone, l] as const))("ZONE %s: [slide, welders,] rack, press, rollers, bin", (zone, l) => {
+  describe.each(flows.map((l) => [OUTS.find((q) => q.press === id(l.presses[l.flow!.press].i))!.zone, l] as const))("ZONE %s: [slide, welders,] rack, press, rollers, bin", (zone, l) => {
     const e = l.flow!, p = l.presses[e.press], bin = l.piles[e.pile], E = OUTS.find((q) => q.zone === zone)!, rack = E.rack ?? E.way, out = E.out ?? E.way;
     const o = new Float32Array(8), N = 1000;
     type Q = { n: number; q: number[] };
@@ -360,7 +362,7 @@ describe("robot lines", () => {
       return false;
     };
     it("one part goes through all stations in order, without a jump, and is turned over as often as it should", () => {
-      const stops = [...(zone === "M" ? [EXIT.slide.from, EXIT.slide.to] : []), ...(E.weld ?? []).map((w) => w.at), rack.at(-1)!, [p.x, p.y, p.z], out[0], out.at(-1)!];
+      const stops = [...(zone === "M" ? [EXIT.slide.from, EXIT.slide.to] : E.feed ? [E.feed.from, E.feed.to] : []), ...(E.weld ?? []).map((w) => w.at), rack.at(-1)!, [p.x, p.y, p.z], out[0], out.at(-1)!];
       let next = 0, was: number[] | null = null, top = 0;
       for (let t = e.at; t < e.done - 1e-9; t += 1 / N) {
         expect(flowAt(l, 0, t, o)).toBe(true);
@@ -423,7 +425,7 @@ describe("robot lines", () => {
           if (far < 0.12) expect(o[1] + p.d0 + p.r0 * Math.hypot(o[3], o[5]), `${t}`).toBeLessThan(w.tips[0][1]);
           if (Math.floor(t) === k + 1 && tipAt(t) > 0) {
             expect(near([...o], w.at)).toBeLessThan(1e-4);
-            expect(o[6]).toBe(w.ring ? 1 : 0);
+            expect(o[6]).toBe(e.ring >= 0 && k >= e.ring ? 1 : 0); // the ring stays on once it is put on
             if (tipAt(t) === 1) down += l.period / N;
           }
         }
@@ -513,10 +515,10 @@ describe("steel bins", () => {
   });
   const plain = { ...data, outs: [] };
   it.each(OUTS.filter((q) => q.press).map((e) => [e.press!, e] as const))("%s fills the bin at the end of its rollers, robot or press gone or moved: not", (_, e) => {
-    const l = lines.find((q) => q.flow && id(q.robots.at(-1)!.i) === e.robot)!;
+    const l = lines.find((q) => q.flow && id(q.presses[q.flow.press].i) === e.press)!;
     expect(l.piles.filter((p) => p.kind === "bin")).toHaveLength(1);
     expect(l.piles.at(-1)).toMatchObject({ own: true, x: e.bin!.x, z: e.bin!.z, mach: l.presses.at(-1)!.i });
-    for (const gone of [e.robot, e.press!]) {
+    for (const gone of [e.robot, e.press!].filter(Boolean)) {
       for (const M of [MACHINES.filter((m) => m.id !== gone), MACHINES.map((m) => (m.id === gone ? { ...m, x: m.x + 5 } : m))])
         expect(buildLines(M, data).some((q) => q.piles.some((b) => b.x === e.bin!.x && b.z === e.bin!.z) || (q.flow && q.key === l.key))).toBe(false);
     }
@@ -632,6 +634,7 @@ describe("stations on movable props", () => {
     add(e.props?.rack, e.rack?.[0][0] ?? 0, e.rack?.[0][2] ?? 0);
     add(e.props?.out, e.out?.[0][0] ?? 0, e.out?.[0][2] ?? 0);
     add(e.props?.bin, e.bin?.x ?? 0, e.bin?.z ?? 0);
+    add(e.props?.feed, e.feed?.from[0] ?? 0, e.feed?.from[2] ?? 0);
     for (const w of e.weld ?? []) {
       add(w.prop, w.at[0], w.at[2]);
       add(w.ringProp, w.ring?.[0] ?? 0, w.ring?.[2] ?? 0);
@@ -675,10 +678,11 @@ describe("stations on movable props", () => {
   it.each([null, { x: 5 }])("station hidden or far away (%o): an ordinary bin, every line still works", (to) => {
     for (const p of base) {
       const d = moved({ [p.id]: to }), L = buildLines(MACHINES, d), C = buildCoils(MACHINES, d, L);
-      expect(L, p.id).toHaveLength(lines.length);
-      expect(C, p.id).toHaveLength(coils.length);
       const gone = OUTS.find((e) => Object.values(e.props ?? {}).includes(p.id) || e.weld?.some((w) => w.prop === p.id || w.ringProp === p.id));
-      if (gone) {
+      expect(L, p.id).toHaveLength(lines.length - (gone && !gone.robot ? 1 : 0)); // a line without a robot stops without its stations
+      expect(C, p.id).toHaveLength(coils.length);
+      if (gone && !gone.robot) expect(L.some((q) => q.key === gone.press), p.id).toBe(false);
+      else if (gone) {
         expect(out(d, gone.zone), p.id).toBeUndefined();
         const l = L.find((q) => q.robots.some((r) => id(r.i) === gone.robot))!;
         expect([l.out, l.flow, l.piles.at(-1)!.kind], p.id).toEqual([undefined, undefined, "bin"]);
