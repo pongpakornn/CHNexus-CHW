@@ -6005,7 +6005,7 @@
 {
 "s": "Master",
 "n": "ModelItems",
-"rows": 73,
+"rows": 114,
 "created": "2026-12-16",
 "cols": [
 {
@@ -6187,6 +6187,36 @@
 "cp": false,
 "df": "",
 "pk": false
+},
+{
+"i": 19,
+"n": "GroupID",
+"t": "nvarchar(40)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "IsLocked",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 21,
+"n": "Label",
+"t": "nvarchar(40)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
 }
 ],
 "fk": [],
@@ -6199,6 +6229,18 @@
 }
 ],
 "chk": [
+{
+"n": "CK_ModelItems_GroupID",
+"d": "(NOT [GroupID] like N'%[^A-Za-z0-9_.-]%')"
+},
+{
+"n": "CK_ModelItems_Label",
+"d": "(len([Label])>=(1) AND NOT [Label] like N'%[^A-Za-z0-9 ./#()_-]%')"
+},
+{
+"n": "CK_ModelItems_Color",
+"d": "([Color]=N'GREY' OR [Color]=N'BLACK' OR [Color]=N'HAZARD' OR [Color]=N'GREEN' OR [Color]=N'BLUE' OR [Color]=N'RED' OR [Color]=N'WHITE' OR [Color]=N'ORANGE' OR [Color]=N'YELLOW')"
+},
 {
 "n": "CK_ModelItems_Y",
 "d": "([Y]>=(0) AND [Y]<=(20))"
@@ -6230,10 +6272,6 @@
 {
 "n": "CK_ModelItems_LineW",
 "d": "([LineW]>=(0.03) AND [LineW]<=(1))"
-},
-{
-"n": "CK_ModelItems_Color",
-"d": "([Color]=N'HAZARD' OR [Color]=N'GREEN' OR [Color]=N'BLUE' OR [Color]=N'RED' OR [Color]=N'WHITE' OR [Color]=N'ORANGE' OR [Color]=N'YELLOW')"
 }
 ],
 "trg": []
@@ -6241,7 +6279,7 @@
 {
 "s": "Master",
 "n": "ModelTools",
-"rows": 0,
+"rows": 1,
 "created": "2026-12-19",
 "cols": [
 {
@@ -11128,7 +11166,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 4875,
+"rows": 4917,
 "created": "2026-10-24",
 "cols": [
 {
@@ -13778,7 +13816,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 1105,
+"rows": 1112,
 "created": "2026-11-05",
 "cols": [
 {
@@ -13963,7 +14001,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 7261,
+"rows": 7268,
 "created": "2026-11-14",
 "cols": [
 {
@@ -16350,7 +16388,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 21429,
+"rows": 21486,
 "created": "2026-10-01",
 "cols": [
 {
@@ -17865,7 +17903,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 76569,
+"rows": 76669,
 "created": "2026-10-01",
 "cols": [
 {
@@ -20557,7 +20595,7 @@
 {
 "s": "OEE",
 "n": "Notices",
-"rows": 332,
+"rows": 335,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21111,7 +21149,7 @@
 {
 "s": "OEE",
 "n": "ShiftOeeAllData",
-"rows": 442419,
+"rows": 442461,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21785,7 +21823,7 @@
 {
 "s": "OEE",
 "n": "StatusData",
-"rows": 1453074,
+"rows": 1453099,
 "created": "2026-12-18",
 "cols": [
 {
@@ -22087,7 +22125,7 @@
 {
 "s": "OEE",
 "n": "StatusDataTemp",
-"rows": 1285255,
+"rows": 1285280,
 "created": "2026-12-18",
 "cols": [
 {

@@ -23,8 +23,8 @@ const [YELLOW, AMBER, RED, WINE, GREEN, FRAME, BLUE] = ["#f3cf1d", "#e08a12", "#
 /** what can be moved in LAYOUT (model-line-move.mjs) · ids stay for ever, saved layouts use them */
 export const MOVE = [
   { id: "FX-K-ANDON", name: "ANDON POLE PM-110-03", th: "เสาไฟสัญญาณ PM-110-03", box: [139, 139.4, -18.235, -17.9] },
-  { id: "FX-K-FENCE-W", name: "FENCE WEST OF THE PRESS", th: "รั้วตาข่าย + บอร์ด หน้าหุ่นยนต์", box: [137, 140, -19.02, -18.195] },
-  { id: "FX-K-FENCE-E", name: "FENCE EAST OF THE PRESS", th: "รั้วตาข่าย ข้างเครื่อง", box: [141.85, 143.5, -18.68, -18.52] },
+  { id: "FX-K-FENCE-W", name: "FENCE WEST OF THE PRESS", th: "รั้วตาข่าย + บอร์ด หน้าหุ่นยนต์", box: [137, 140, -19.02, -18.195], kind: "fence" },
+  { id: "FX-K-FENCE-E", name: "FENCE EAST OF THE PRESS", th: "รั้วตาข่าย ข้างเครื่อง", box: [141.85, 143.5, -18.68, -18.52], kind: "fence" },
   { id: "FX-K-TOTE-RACK", name: "TOTE RACK", th: "ชั้นวางกล่องดำ", box: [137.07, 137.76, -18.235, -17.67] },
   { id: "FX-K-EXIT-RACK", name: "EXIT RACK", th: "รางชิ้นงานออก", box: [137.8, 138.41, -20, -17.1] },
   { id: "FX-K-RED-BIN", name: "RED BIN", th: "ถังแดง", box: [137.1, 137.74, -17.69, -17.36] },
@@ -40,7 +40,7 @@ export const MOVE = [
   { id: "FX-K-FINAL-CHECK", name: "FINAL CHECK BOARD", th: "บอร์ด FINAL CHECK PACKING", box: [140.85, 142.1, -16.6, -16.48] },
   { id: "FX-K-SHELF-TABLE", name: "PACKING TABLE", th: "โต๊ะแพ็คงาน", box: [140.8, 142.02, -16.47, -15.3] },
   { id: "FX-K-BAGS", name: "WHITE SACKS", th: "ถุงขาว", box: [142.02, 142.78, -16.7, -15.9] },
-  { id: "FX-K-NBT-136", name: "NBT PALLET 136", th: "พาเลทเหล็ก NBT (เปล่า)", box: [141.75, 143.35, -15.65, -14.45] },
+  { id: "FX-K-NBT-136", name: "NBT PALLET 136", th: "พาเลทเหล็ก NBT (เปล่า)", box: [141.75, 143.35, -15.65, -14.45], kind: "nbt", decks: [0.27] },
   { id: "FX-K-CARRIER", name: "STEEL CARRIER", th: "ฐานเหล็กวางงาน", box: [136.85, 138.5, -15.45, -14.1] },
   { id: "FX-K-CABINET", name: "GREY CABINET", th: "ตู้ไฟสีเทา", box: [142.15, 142.78, -18.35, -17.74] },
 ];

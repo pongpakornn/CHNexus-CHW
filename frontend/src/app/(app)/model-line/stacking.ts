@@ -1,10 +1,11 @@
 // 📦 LAYOUT piles: what stands on what, worked out from the positions (nothing extra is saved) · pure, tested in stacking.test.ts
 /** middle of an item on the plant, y = its underside above the floor (metres), rotY in degrees */
 export type Pose = { x: number; y: number; z: number; rotY: number };
-/** hw / hd = half its size in its own axes · stack = height of the next item on top · h = its full height */
-export type Solid = Pose & { id: string; hw: number; hd: number; stack: number; h: number };
-/** where the pointer is · over = the item under it */
-export type Aim = { x: number; z: number; rotY: number; over?: string };
+/** hw / hd = half its size in its own axes · stack = height of the next item on top · h = its full height
+ *  kind + max = at most `max` of that kind on each other · lv = how many of them are in the hand · decks = heights above its underside where things are put (shelf levels, pallet top) */
+export type Solid = Pose & { id: string; hw: number; hd: number; stack: number; h: number; kind?: string; max?: number; lv?: number; decks?: number[] };
+/** where the pointer is · over = the item under it · y = how high the pointer hit it (picks the shelf level) */
+export type Aim = { x: number; z: number; rotY: number; y?: number; over?: string };
 
 export const STACK_MAX = 8; // metres, the whole pile
 const SNAP = 0.35; // same size and this close: lines up
@@ -13,6 +14,9 @@ const SAME = 0.08; // half sizes this close = the same footprint
 const EPS = 0.02;
 const rad = (d: number) => (d * Math.PI) / 180;
 const topOf = (s: Solid) => s.y + s.stack;
+/** every height where something can stand on it */
+const tops = (s: Solid) => [topOf(s), ...(s.decks ?? []).map((d) => s.y + d)];
+const carries = (s: Solid, y: number) => tops(s).some((t) => Math.abs(t - y) < 0.03);
 const inside = (v: number, r: number) => Math.min(r, Math.max(-r, v));
 
 type Foot = { x: number; z: number; rotY: number; hw: number; hd: number };
@@ -47,7 +51,15 @@ function turnOn(a: Foot, b: Foot): number | null {
   return null;
 }
 
-/** where `me` comes to stand at p: on the floor, in line on a pile, or where it was dropped on something larger · me.h = height of all that is moved · exact = keeps x / z / rotY (typed numbers, arrow keys) · null = the pile would be too high */
+/** how many of `kind` stand right under y there, one on the other */
+function levels(list: Solid[], at: Foot, y: number, kind: string) {
+  for (let n = 0; ; n++) {
+    const o = list.find((q) => q.kind === kind && Math.abs(topOf(q) - y) < 0.03 && deep(at, q));
+    if (!o || n > 99) return n;
+    y = o.y;
+  }
+}
+/** where `me` comes to stand at p: on the floor, in line on a pile, or where it was dropped on something larger · me.h = height of all that is moved · exact = keeps x / z / rotY (typed numbers, arrow keys) · on decks: the level nearest to p.y (none = the top one), a box goes into the nearest free cell of a grid of its size · null = the pile would be too high, has too many levels, or the deck is full */
 export function settle(list: Solid[], me: Solid, p: Aim, exact = false): Pose | null {
   const at = { ...me, x: p.x, z: p.z, rotY: p.rotY, y: 0 };
   let best: { c: Solid; rotY: number; line: boolean; rank: number[] } | null = null;
@@ -68,7 +80,38 @@ export function settle(list: Solid[], me: Solid, p: Aim, exact = false): Pose | 
   const { c } = best;
   at.rotY = best.rotY;
   at.y = topOf(c);
-  if (best.line) Object.assign(at, { x: c.x, z: c.z });
+  let cap = Infinity; // underside of the next deck above
+  let cell = false;
+  const full = (y: number) => !!me.max && !!me.kind && levels(list, at, y, me.kind) + (me.lv ?? 1) > me.max;
+  if (!best.line && c.decks?.length) {
+    const ys = c.decks.map((d) => c.y + d).sort((a, b) => a - b);
+    const k = p.y === undefined ? ys.length - 1 : ys.reduce((b, y, i) => (Math.abs(y - p.y!) < Math.abs(ys[b] - p.y!) ? i : b), 0);
+    at.y = ys[k];
+    cap = ys[k + 1] ?? Infinity;
+    if (!exact && me.kind === "box") {
+      const l = seen(at, c);
+      const row = (half: number, mine: number) => {
+        const n = Math.max(1, Math.floor((half + HANG) / mine + 1e-6));
+        return Array.from({ length: n }, (_, i) => ((i - (n - 1) / 2) * 2 * half) / n);
+      };
+      const spots = row(c.hw, l.hw)
+        .flatMap((x) => row(c.hd, l.hd).map((z) => ({ x, z })))
+        .sort((a, b) => Math.hypot(a.x - l.x, a.z - l.z) - Math.hypot(b.x - l.x, b.z - l.z));
+      for (const q of spots) {
+        Object.assign(at, spot(c, q.x, q.z));
+        let y = ys[k];
+        for (const o of list) if (o !== c && o.y > ys[k] - EPS && o.y < cap - EPS && deep(at, o)) y = Math.max(y, topOf(o)); // top of the column in that cell
+        if (y + me.h > cap + EPS || full(y)) continue;
+        at.y = y;
+        cell = true;
+        break;
+      }
+      if (!cell) return null;
+    }
+  }
+  if (cell) {
+    // it stands in its cell
+  } else if (best.line) Object.assign(at, { x: c.x, z: c.z });
   else if (!exact) {
     const l = seen(at, c);
     const room = [Math.max(0, c.hw + HANG - l.hw), Math.max(0, c.hd + HANG - l.hd)];
@@ -93,8 +136,8 @@ export function settle(list: Solid[], me: Solid, p: Aim, exact = false): Pose | 
       else if (peer) Object.assign(at, { x: peer.x, z: peer.z, rotY: turnOn(at, peer) });
     }
   }
-  for (const o of list) if (o.y > at.y - EPS && topOf(o) > at.y && deep(at, o)) at.y = topOf(o); // to the top of the pile
-  return at.y + me.h > STACK_MAX + 1e-6 ? null : { x: at.x, y: at.y, z: at.z, rotY: at.rotY };
+  if (!cell) for (const o of list) if (o !== c && o.y > at.y - EPS && o.y < cap - EPS && topOf(o) > at.y && deep(at, o)) at.y = topOf(o); // to the top of the pile
+  return at.y + me.h > Math.min(STACK_MAX, cap) + 1e-6 || full(at.y) ? null : { x: at.x, y: at.y, z: at.z, rotY: at.rotY };
 }
 
 const byHeight = (a: Solid, b: Solid) => a.y - b.y;
@@ -103,7 +146,7 @@ export function ridersOf(list: Solid[], id: string): string[] {
   const group = new Set([id]);
   for (const s of list.filter((o) => o.y > EPS).sort(byHeight)) {
     if (group.has(s.id)) continue;
-    const under = list.filter((o) => o !== s && Math.abs(topOf(o) - s.y) < 0.03 && overlap(s, o));
+    const under = list.filter((o) => o !== s && carries(o, s.y) && overlap(s, o));
     if (under.length && under.every((o) => group.has(o.id))) group.add(s.id);
   }
   return [...group].slice(1);
@@ -115,7 +158,7 @@ export function fall(list: Solid[], ids: string[]): Map<string, number> {
   const now = list.map((s) => ({ ...s }));
   for (const s of now.filter((o) => wait.has(o.id)).sort(byHeight)) {
     const from = s.y;
-    s.y = Math.max(0, ...now.filter((o) => !wait.has(o.id) && topOf(o) < from + EPS && deep(s, o)).map(topOf));
+    s.y = Math.max(0, ...now.filter((o) => !wait.has(o.id) && deep(s, o)).flatMap(tops).filter((t) => t < from + EPS));
     wait.delete(s.id);
     out.set(s.id, s.y);
   }

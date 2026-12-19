@@ -26,7 +26,7 @@ export const MOVE = [
   { id: "FX-J-TABLE", name: "WORK TABLE", th: "โต๊ะตรวจงาน", box: [133.55, 134.22, -16, -14.95], y: [0, 1.1] },
   { id: "FX-J-FAN", name: "FAN", th: "พัดลมตั้งพื้น", box: [134.3, 135, -16.3, -15.7], not: (p) => p.lo[2] > -15.9 && p.hi[1] < 1.6 },
   { id: "FX-J-CHUTER", name: "CHUTER K/B", th: "รางใส่คัมบัง", box: [134.15, 135.5, -16.05, -15.6] },
-  { id: "FX-J-TOTE-PALLET", name: "TOTE PALLET", th: "พาเลทกล่องเขียว / ดำ", box: [134.2, 135.85, -15.52, -14.3] },
+  { id: "FX-J-TOTE-PALLET", name: "TOTE PALLET", th: "พาเลทกล่องเขียว / ดำ", box: [134.2, 135.85, -15.52, -14.3], kind: "pallet", maxLevels: 4, decks: [0.13] },
   { id: "FX-J-STEEL-PALLET", name: "STEEL PALLET", th: "พาเลทเหล็กเปล่า", box: [134.1, 135.6, -13.36, -12.2] },
   { id: "FX-J-EMPTY-BOX", name: "EMPTY BOX RACK", th: "ชั้นกล่องเปล่า", box: [131.9, 133.2, -14.1, -11.97] },
   { id: "FX-J-STEEL-BIN", name: "STEEL BIN", th: "ถังเศษเหล็กดำ", box: [130.9, 131.85, -13.6, -12.2] },

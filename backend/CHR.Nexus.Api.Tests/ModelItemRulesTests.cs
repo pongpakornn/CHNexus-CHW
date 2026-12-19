@@ -120,9 +120,79 @@ public class ModelItemRulesTests
     public void Only_floor_items_keep_a_size()
     {
         var r = Req(Added());
-        r.Items[0].W = 3; r.Items[0].D = 3; r.Items[0].LineW = 0.1; r.Items[0].Color = "<script>";
+        r.Items[0].W = 3; r.Items[0].D = 3; r.Items[0].LineW = 0.1; r.Items[0].Color = "";
         Assert.Null(ModelItemRules.Clean(r));
         Assert.Null(r.Items[0].W); Assert.Null(r.Items[0].D); Assert.Null(r.Items[0].LineW); Assert.Null(r.Items[0].Color);
+    }
+
+    // script 195: any item may be coloured, grouped, locked and labelled
+    [Fact]
+    public void Any_item_takes_a_known_colour_only()
+    {
+        Assert.Null(Err(i => i.Color = "BLACK"));
+        Assert.Null(Err(i => i.Color = "GREY"));
+        Assert.Null(FloorErr(i => i.Color = "GREY"));
+        Assert.NotNull(Err(i => i.Color = "<script>"));
+        Assert.NotNull(Err(i => i.Color = "black"));
+        Assert.True(ModelItemRules.NeedsGroup(new ModelItemIn { Color = "BLACK" }));
+        Assert.False(ModelItemRules.NeedsGroup(new ModelItemIn { Color = "YELLOW", Locked = false }));
+        Assert.True(ModelItemRules.NeedsGroup(new ModelItemIn { Locked = true }));
+        Assert.True(ModelItemRules.NeedsGroup(new ModelItemIn { GroupId = "" }));
+    }
+
+    [Fact]
+    public void Missing_group_and_label_mean_keep_explicit_null_means_clear()
+    {
+        var web = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var old = System.Text.Json.JsonSerializer.Deserialize<ModelItemIn>("""{"modelId":"A","x":1,"z":1,"rotY":0}""", web);
+        Assert.False(old.GroupIdSent); Assert.False(old.LabelSent); Assert.False(old.ColorSent);
+        Assert.Null(ModelItemRules.Clean(Req(old)));
+        Assert.False(old.LabelSent); Assert.False(old.ColorSent);   // Clean does not mark them as sent
+        var clear = System.Text.Json.JsonSerializer.Deserialize<ModelItemIn>("""{"modelId":"A","x":1,"z":1,"rotY":0,"groupId":null,"label":null,"color":""}""", web);
+        Assert.True(clear.GroupIdSent); Assert.True(clear.LabelSent); Assert.True(clear.ColorSent);
+        Assert.Null(ModelItemRules.Clean(Req(clear)));
+        Assert.Null(clear.Color);
+        var ungroup = System.Text.Json.JsonSerializer.Deserialize<ModelItemIn>("""{"modelId":"A","x":1,"z":1,"rotY":0,"groupId":""}""", web);
+        Assert.Null(ModelItemRules.Clean(Req(ungroup)));
+        Assert.Equal("", ungroup.GroupId);
+    }
+
+    [Fact]
+    public void Group_and_label_are_checked()
+    {
+        Assert.Null(Err(i => i.GroupId = ""));
+        Assert.Null(Err(i => i.GroupId = "G-1734_a.b"));
+        Assert.NotNull(Err(i => i.GroupId = "a b"));
+        Assert.NotNull(Err(i => i.GroupId = "<x>"));
+        Assert.NotNull(Err(i => i.GroupId = new string('a', 41)));
+        var r = Req(Added()); r.Items[0].Label = "  chr-cha  ";
+        Assert.Null(ModelItemRules.Clean(r));
+        Assert.Equal("CHR-CHA", r.Items[0].Label);
+        r = Req(Added()); r.Items[0].Label = "   ";
+        Assert.Null(ModelItemRules.Clean(r));
+        Assert.Null(r.Items[0].Label);
+        Assert.Null(Err(i => i.Label = "No.136"));
+        Assert.NotNull(Err(i => i.Label = "<b>"));
+        Assert.NotNull(Err(i => i.Label = "ลูกค้า"));
+        Assert.NotNull(Err(i => i.Label = "-X"));
+        Assert.NotNull(Err(i => i.Label = new string('A', 41)));
+    }
+
+    [Fact]
+    public void Thumbnail_must_be_a_small_png()
+    {
+        // signature + IHDR chunk header + width 256 + height 256
+        byte[] png = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 0, 0, 0, 1, 0 };
+        Assert.True(ModelItemRules.IsPng(png));
+        var huge = (byte[])png.Clone(); huge[17] = 0x40;   // width 16640 px
+        Assert.False(ModelItemRules.IsPng(huge));
+        Assert.False(ModelItemRules.IsPng(null));
+        Assert.False(ModelItemRules.IsPng(png[..8]));
+        Assert.False(ModelItemRules.IsPng(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0 }));   // JPEG
+        Assert.False(ModelItemRules.IsPng(System.Text.Encoding.ASCII.GetBytes("<svg onload=x>")));
+        var big = new byte[ModelItemRules.MaxThumbBytes + 1]; png.CopyTo(big, 0);
+        Assert.False(ModelItemRules.IsPng(big));
+        Assert.True(ModelItemRules.IsPng(big[..ModelItemRules.MaxThumbBytes]));
     }
 
     [Fact]

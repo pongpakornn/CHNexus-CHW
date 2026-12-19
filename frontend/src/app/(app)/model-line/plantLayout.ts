@@ -3,17 +3,20 @@
 import { BAYS, MACHINES, type Machine } from "./catalog";
 import EQUIP from "./equipment.json";
 import PROP_ROWS from "./props.json";
+import { nextSpot, type Rail, snapEnd } from "./snapping";
 import { carry, fall, type Pose, ridersOf, settle, type Aim, type Solid } from "./stacking";
 import { EQUIPMENT, PLACES, placeOf } from "./zoneModel";
 
 /** fileName null = a catalog machine that was moved or hidden · set = an added item · y = height it stands at (missing = on the floor, script 179) · rotY in degrees · revision 0 = not saved yet */
-export type Item = { modelId: string; fileName: string | null; name: string | null; x: number; y?: number; z: number; rotY: number; hidden: boolean; revision: number } & Partial<FloorSize>;
+export type Item = { modelId: string; fileName: string | null; name: string | null; x: number; y?: number; z: number; rotY: number; hidden: boolean; revision: number } & Partial<FloorSize> & ItemMore;
+/** script 195 · groupId: items that move as one ("" = taken out of the group its prop ships with) · locked = cannot be moved / changed · label = customer code on a box, number on an NBT pallet · (color of FloorSize = its paint too) */
+export type ItemMore = { groupId?: string | null; locked?: boolean; label?: string | null };
 /** only a floor frame / line has them (script 194): w = width or length, d = depth (a line has none), lineW = width of the paint, all in metres */
 export type FloorSize = { w: number | null; d: number | null; lineW: number | null; color: string | null };
 /** flex = script 194 ran: floor frames / lines and own tools · tools = what the users added to the toolbox */
-export type LayoutRes = { ready: boolean; canEdit: boolean; heights?: boolean; flex?: boolean; items: Item[]; models?: ModelFile[]; tools?: ToolRow[] };
+export type LayoutRes = { ready: boolean; canEdit: boolean; heights?: boolean; flex?: boolean; group?: boolean; items: Item[]; models?: ModelFile[]; tools?: ToolRow[] };
 /** an own tool: url + b = an imported GLB · sourceId = a prop of the plant saved as a tool · mine = this user may delete it */
-export type ToolRow = { toolId: number; name: string; th: string; file: string; sourceId: string | null; url: string | null; b: number[] | null; tris: number; mine: boolean };
+export type ToolRow = { toolId: number; name: string; th: string; file: string; sourceId: string | null; url: string | null; b: number[] | null; tris: number; mine: boolean; thumb?: string | null };
 /** a model uploaded in Machine Information: file = its name in a saved item, url = where it is (with a version), b = its box in metres */
 export type ModelFile = { code: string; name: string | null; type: string | null; file: string; url: string; b: number[]; tris: number };
 export const MAX_ADDED = 500; // same limit as the API · the engine keeps this many free slots
@@ -21,8 +24,12 @@ export const MAX_ADDED = 500; // same limit as the API · the engine keeps this 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const BASE: Machine[] = [...MACHINES]; // before any saved layout
 /** a thing that stands in the plant model itself: moved, turned, hidden like a machine, but none: in no list, count, zone or search · file "" = it has no model of its own */
-export type Prop = Machine & { th: string };
-const BASE_PROPS: Prop[] = (PROP_ROWS as { id: string; name: string; th: string; x: number; z: number; rotY: number; b: number[] }[]).map((p) => ({
+export type Prop = Machine & { th: string; group?: string } & Rules;
+/** PLAN-model-line-flex2.md: what a tool / prop is and may do · kind + maxLevels = so many of that kind on each other · decks = heights (above its underside) where boxes are put · tint = its material `tint` takes a colour · label = it has `label` quads for a text */
+export type Rules = { stack?: number; kind?: string; maxLevels?: number; decks?: number[]; tint?: boolean; label?: "box" | "number" };
+const rulesOf = ({ stack, kind, maxLevels, decks, tint, label }: Rules): Rules => ({ stack, kind, maxLevels, decks, tint, label });
+const BASE_PROPS: Prop[] = (PROP_ROWS as ({ id: string; name: string; th: string; x: number; z: number; rotY: number; b: number[]; group?: string } & Rules)[]).map((p) => ({
+  ...rulesOf(p), group: p.group,
   id: p.id, file: "", name: p.name, th: p.th, model: p.name, cat: EQUIPMENT, ton: 0, factory: null, bay: bayAt(p.x, p.z), placeholder: false, x: p.x, y: 0, z: p.z, rotY: p.rotY, sx: 1, sy: 1, sz: 1,
   b: p.b, w: r2(p.b[3] - p.b[0]), h: r2(p.b[4] - p.b[1]), d: r2(p.b[5] - p.b[2]), tris: 0,
 }));
@@ -33,9 +40,9 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const deg = (rad: number) => r2((((rad * 180) / Math.PI) % 360) + (rad < -1e-4 ? 360 : 0)) % 360;
 
 /** what can be added: the equipment, then every machine model of the plant (one per GLB) */
-export type Tool = Machine & { th?: string; stack?: number }; // stack = can pile up: height of the next item on top
-export const EQUIP_TOOLS: Tool[] = (EQUIP as { file: string; name: string; th: string; b: number[]; tris: number; stack?: number }[]).map((e) => ({
-  stack: e.stack,
+export type Tool = Machine & { th?: string } & Rules; // stack = can pile up: height of the next item on top
+export const EQUIP_TOOLS: Tool[] = (EQUIP as ({ file: string; name: string; th: string; b: number[]; tris: number } & Rules)[]).map((e) => ({
+  ...rulesOf(e),
   id: e.file, file: e.file, name: e.name, th: e.th, model: e.name, cat: EQUIPMENT, ton: 0, factory: null, bay: "OTHER", placeholder: false, x: 0, y: 0, z: 0, rotY: 0, sx: 1, sy: 1, sz: 1,
   b: e.b, w: r2(e.b[3] - e.b[0]), h: r2(e.b[4] - e.b[1]), d: r2(e.b[5] - e.b[2]), tris: e.tris,
 }));
@@ -95,6 +102,28 @@ function propTool(file: string, row?: ToolRow): Tool | undefined {
   return p && { ...p, id: file, file: `/~prop/${p.id}`, name: row?.name ?? p.name, th: row?.th ?? p.th, model: row?.name ?? p.name, bay: "OTHER", x: 0, y: 0, z: 0, rotY: 0 };
 }
 
+/* ---------- dressed models: the same GLB with another colour / text, the engine makes each one once from the name "<url>#c=<COLOR>&l=<text>&k=<b|n>" ---------- */
+/** colours of a tool with `tint` (Master.ModelItems.Color) */
+export const TINTS: Record<string, string> = { BLACK: "#1b1d20", GREY: "#8a8f98", BLUE: "#2f6fd6", GREEN: "#2e9e57", RED: "#d63a32", YELLOW: "#f2c81d", ORANGE: "#f08a24", WHITE: "#f4f4f1" };
+export type Dress = { url: string; color: string | null; text: string; number: boolean };
+export function dressOf(file: string): Dress | null {
+  const m = /^(\/[^#]+)#c=([A-Z]*)&l=([^&]*)&k=([bn])$/.exec(file);
+  return m && { url: m[1], color: TINTS[m[2]] ?? null, text: decodeURIComponent(m[3]), number: m[4] === "n" };
+}
+/** text on its label: CHR or CHR-<customer> on a box · on an NBT pallet the saved number, else no = its place in the row of all of them */
+export const labelOf = (t: Rules | undefined, it: Pick<Item, "label">, no?: number) => (t?.label === "box" ? (it.label ? `CHR-${it.label}` : "CHR") : t?.label === "number" ? (it.label ?? (no ? String(no) : "")) : "");
+function dressed(t: Tool, it: Item, no?: number): Tool {
+  const c = t.tint && it.color && TINTS[it.color] ? it.color : "";
+  const l = labelOf(t, it, no);
+  if ((!c && !l) || t.file.startsWith("/~")) return t;
+  return { ...t, file: `${t.file[0] === "/" ? t.file.split("#")[0] : `/model-line/${encodeURIComponent(t.file)}`}#c=${c}&l=${encodeURIComponent(l)}&k=${t.label === "number" ? "n" : "b"}` };
+}
+/** running numbers of the items with a number label (NBT pallets): 1..N by their id, so moving one never renumbers the others */
+export function numbersOf(items: Item[]): Map<string, number> {
+  const list = items.filter((i) => i.fileName && !i.hidden && toolOf(i.fileName)?.label === "number").sort((a, b) => (a.modelId < b.modelId ? -1 : a.modelId > b.modelId ? 1 : 0));
+  return new Map(list.map((i, n) => [i.modelId, n + 1]));
+}
+
 export const MACHINE_TOOLS: Tool[] = [...new Map(BASE.filter((m) => !m.placeholder).map((m) => [m.file, m])).values()];
 const TOOL = new Map([...MACHINE_TOOLS, ...EQUIP_TOOLS].map((t) => [t.file, t]));
 /** model of a machine number that ships with the app (Machine Information shows it) */
@@ -149,10 +178,10 @@ const ownModel = (m: Machine): Machine => {
   return { ...n, x: m.x + was.x - now.x, z: m.z + was.z - now.z };
 };
 /** an item as it stands on the plant · null = its GLB is gone */
-export function machineOf(it: Item): Machine | null {
+export function machineOf(it: Item, no?: number): Machine | null {
   if (!it.fileName) return BASE_ID.has(it.modelId) ? ownModel(atItem(BASE_ID.get(it.modelId)!, it)) : null;
   const t = modelOf(it);
-  return t ? atItem({ ...t, id: it.modelId, name: it.name || t.name }, it) : null;
+  return t ? atItem({ ...dressed(t, it, no), id: it.modelId, name: it.name || t.name }, it) : null;
 }
 /** machines of the plant with the layout on top */
 export function layoutMachines(items: Item[]): Machine[] {
@@ -161,8 +190,9 @@ export function layoutMachines(items: Item[]): Machine[] {
     const it = by.get(m.id);
     return !it ? [ownModel(m)] : it.hidden ? [] : [ownModel(atItem(m, it))];
   });
+  const nos = numbersOf(items);
   for (const it of items) {
-    const m = it.fileName && machineOf(it); // a GLB that is gone is skipped, its row stays
+    const m = it.fileName && machineOf(it, nos.get(it.modelId)); // a GLB that is gone is skipped, its row stays
     if (m) out.push(m);
   }
   return out;
@@ -192,14 +222,16 @@ export const itemOf = (items: Item[], id: string): Item | undefined => {
   return it ?? (m && { modelId: id, fileName: null, name: null, x: m.x, z: m.z, rotY: deg(m.rotY), hidden: false, revision: 0 });
 };
 const put = (items: Item[], it: Item) => (items.some((i) => i.modelId === it.modelId) ? items.map((i) => (i.modelId === it.modelId ? it : i)) : [...items, it]);
-export function editItem(items: Item[], id: string, p: Partial<Pick<Item, "x" | "y" | "z" | "rotY" | "name" | "hidden"> & FloorSize>): Item[] {
+export function editItem(items: Item[], id: string, p: Partial<Pick<Item, "x" | "y" | "z" | "rotY" | "name" | "hidden"> & FloorSize & ItemMore>): Item[] {
   const old = itemOf(items, id);
   if (!old) return items;
   const it = { ...old, ...p };
   const f = isFloor(it.fileName) ? floorOf(it) : null; // its middle is its origin: a new size never moves it
   return put(items, { ...it, x: r2(it.x), y: Math.max(0, r3(it.y ?? 0)), z: r2(it.z), rotY: r2(((it.rotY % 360) + 360) % 360), ...(f && { w: f.w, d: f.line ? null : f.d, lineW: f.lineW, color: f.color }) });
 }
-const toolFor = (it: Item) => (it.fileName ? modelOf(it) : BASE_ID.get(it.modelId));
+const toolFor = (it: Item): Tool | undefined => (it.fileName ? modelOf(it) : BASE_ID.get(it.modelId));
+/** what an item is and may do (kind, tint, label ...) */
+export const rulesFor = (it: Item): Rules => toolFor(it) ?? {};
 /** centre on the floor of an item (its GLB origin can be off the middle) */
 export function centreOf(it: Item) {
   const t = toolFor(it);
@@ -250,17 +282,78 @@ const poseOf = (it: Item): Pose | null => {
   return c && { x: c.x, y: it.y ?? 0, z: c.z, rotY: it.rotY };
 };
 function solidOf(it: Item): Solid | null {
-  const t = it.fileName ? toolOf(it.fileName) : undefined;
-  if (!t?.stack) return null;
+  const t = it.hidden ? undefined : it.fileName ? toolOf(it.fileName) : PROP_ID.get(it.modelId);
+  if (!t || (!t.stack && !t.decks?.length)) return null; // stack = it can stand on others · only decks = it only carries
   const { x, z } = placeOf({ ...t, x: it.x, z: it.z, rotY: (it.rotY * Math.PI) / 180 });
-  return { id: it.modelId, x, y: it.y ?? 0, z, rotY: it.rotY, hw: t.w / 2, hd: t.d / 2, stack: t.stack, h: t.h };
+  return { id: it.modelId, x, y: it.y ?? 0, z, rotY: it.rotY, hw: t.w / 2, hd: t.d / 2, stack: t.stack ?? t.h, h: t.h, kind: t.kind, max: t.maxLevels, decks: t.decks };
 }
-const solids = (items: Item[]) => items.map(solidOf).filter((s) => s !== null);
+const piles = (it: Item) => !!(it.fileName ? toolOf(it.fileName) : PROP_ID.get(it.modelId))?.stack;
+/** props that carry or pile up, where they stand without a layout */
+let propSolids: Solid[] | null = null;
+function solids(items: Item[]): Solid[] {
+  propSolids ??= BASE_PROPS.map((p) => solidOf(itemOf([], p.id)!)).filter((s) => s !== null);
+  const rows = new Set(items.map((i) => i.modelId));
+  return [...items.map(solidOf).filter((s) => s !== null), ...propSolids.filter((s) => !rows.has(s.id))];
+}
 function pileOf(items: Item[], id: string): Item[] {
   const it = itemOf(items, id);
-  return it ? [it, ...ridersOf(solids(items), id).map((r) => items.find((i) => i.modelId === r)!)] : [];
+  return it ? [it, ...ridersOf(solids(items), id).map((r) => itemOf(items, r)!)] : [];
 }
-export const groupOf = (items: Item[], id: string): Item[] => [...pileOf(items, id), ...matesOf(id).map((k) => itemOf(items, k)!)];
+
+/* ---------- user groups (Ctrl+G): items that move as one · a prop can ship in one (props.json `group`: the spans of one rail) ---------- */
+export const groupIdOf = (it: Item) => it.groupId ?? (PROP_ID.get(it.modelId) as Prop | undefined)?.group ?? "";
+/** the others of its group that stand on the plant */
+export function membersOf(items: Item[], id: string): string[] {
+  const me = itemOf(items, id);
+  const g = me && groupIdOf(me);
+  if (!g) return [];
+  const rows = new Set(items.map((i) => i.modelId));
+  return [...items.filter((i) => !i.hidden && groupIdOf(i) === g).map((i) => i.modelId), ...BASE_PROPS.filter((p) => p.group === g && !rows.has(p.id)).map((p) => p.id)].filter((k) => k !== id);
+}
+/** ids and their groups, each once */
+export const withMembers = (items: Item[], ids: string[]) => [...new Set(ids.flatMap((id) => [id, ...membersOf(items, id)]))];
+const groupKey = () => `G-${crypto.getRandomValues(new Uint32Array(2)).join("-")}`;
+/** one new group of ids and the groups they were in */
+export function groupItems(items: Item[], ids: string[], gid = groupKey()): Item[] {
+  return withMembers(items, ids).reduce((l, id) => editItem(l, id, { groupId: gid }), items);
+}
+/** every group of ids falls apart ("" = also out of the group its prop ships with) */
+export function ungroupItems(items: Item[], ids: string[]): Item[] {
+  return withMembers(items, ids).reduce((l, id) => (groupIdOf(itemOf(l, id)!) ? editItem(l, id, { groupId: (PROP_ID.get(id) as Prop | undefined)?.group ? "" : null }) : l), items);
+}
+/** what moves with id: its group, `also` (the other selected ones) and their groups, then of each its pile and its feeder / press · [0] = id · one of them locked = the page moves none of them */
+export function groupOf(items: Item[], id: string, also: string[] = []): Item[] {
+  const out = new Map<string, Item>();
+  for (const h of withMembers(items, [id, ...also]))
+    for (const g of [...pileOf(items, h), ...matesOf(h).map((k) => itemOf(items, k))]) if (g && !out.has(g.modelId)) out.set(g.modelId, g);
+  return [...out.values()];
+}
+
+/* ---------- rows of fences / rails (snapping.ts): only equipment, the same model or both `kind: "fence"` ---------- */
+const railKey = (it: Item) => {
+  const t = it.fileName && !isFloor(it.fileName) ? toolOf(it.fileName) : PROP_ID.get(it.modelId);
+  return !t ? null : t.kind === "fence" ? "fence" : (it.fileName ?? `P:${t.name}`);
+};
+function railOf(it: Item): Rail | null {
+  const c = centreOf(it);
+  return c && { x: c.x, z: c.z, rotY: it.rotY, hw: c.hw, hd: c.hd };
+}
+/** the others of its kind on the plant, without `skip` */
+function railsOf(items: Item[], it: Item, skip: string[]): Rail[] {
+  const key = railKey(it);
+  if (!key) return [];
+  const rows = new Set(items.map((i) => i.modelId));
+  return [...items.filter((i) => !i.hidden), ...BASE_PROPS.filter((p) => !rows.has(p.id)).map((p) => itemOf([], p.id)!)]
+    .filter((i) => !skip.includes(i.modelId) && railKey(i) === key)
+    .map(railOf)
+    .filter((r) => r !== null);
+}
+/** ADD NEXT: where one more of it goes, flush at its end (its height) */
+export function nextOf(items: Item[], id: string): Pose | null {
+  const it = itemOf(items, id);
+  const me = it && railOf(it);
+  return it && me ? { ...nextSpot(me, railsOf(items, it, [id])), y: it.y ?? 0 } : null;
+}
 /** b, shifted so that no middle of the group leaves the site while it goes from a to b */
 function fit<T extends Omit<Pose, "y">>(mids: Pose[], a: Pose, b: T): T {
   const at = mids.map((m) => carry(m, a, { ...b, y: 0 }));
@@ -274,22 +367,28 @@ export function dragOf(items: Item[], group: Item[], heights: boolean): Drag | n
   const from = group[0] && poseOf(group[0]);
   if (!from) return null;
   const ids = group.map((i) => i.modelId);
-  const me = heights ? solidOf(group[0]) : null;
+  const me = heights && piles(group[0]) ? solidOf(group[0]) : null;
   const list = me ? solids(items).filter((s) => !ids.includes(s.id)) : [];
   const mids = midsOf(group);
-  const h = Math.max(0, ...solids(group).map((s) => s.y + s.h)) - from.y;
+  const mine = group.map(solidOf).filter((s) => s !== null);
+  const h = Math.max(0, ...mine.map((s) => s.y + s.h)) - from.y;
+  const lv = Math.max(1, mine.filter((s) => me?.kind && s.kind === me.kind).length);
+  const rail = railOf(group[0]);
+  const rails = rail ? railsOf(items, group[0], ids) : [];
   return {
     from,
     ids,
     settle: (p, exact) => {
-      const q = fit(mids, from, p);
-      return me ? settle(list, { ...me, h }, q, exact) : { x: q.x, y: from.y, z: q.z, rotY: q.rotY };
+      let q = fit(mids, from, p);
+      const s = !exact && rails.length ? snapEnd({ ...rail!, x: q.x, z: q.z, rotY: q.rotY }, rails) : null;
+      if (s) q = fit(mids, from, { ...q, ...s });
+      return me ? settle(list, { ...me, h, lv }, q, exact) : { x: q.x, y: from.y, z: q.z, rotY: q.rotY };
     },
   };
 }
-/** placeItem + its feeder / press and everything that stands on it */
-export function moveItem(items: Item[], id: string, at: Partial<Pose>): Item[] {
-  const group = groupOf(items, id);
+/** placeItem + its group, `also`, its feeder / press and everything that stands on them */
+export function moveItem(items: Item[], id: string, at: Partial<Pose>, also: string[] = []): Item[] {
+  const group = groupOf(items, id, also);
   const a = group[0] && poseOf(group[0]);
   if (!a) return items;
   const out = placeItem(items, id, fit(midsOf(group), a, { ...a, ...at }));
@@ -310,13 +409,13 @@ export function putGroup(items: Item[], group: Item[], b: Pose, code?: string): 
   for (const g of group) {
     const n = addItem(items, g.fileName!, 0, 0, 0, code);
     const { x, y, z, rotY } = carry(g, a, b);
-    items = editItem(n.items, n.id, { x, y, z, rotY, ...(isFloor(g.fileName) && { w: g.w, d: g.d, lineW: g.lineW, color: g.color }) });
+    items = editItem(n.items, n.id, { x, y, z, rotY, color: g.color, label: g.label, ...(isFloor(g.fileName) && { w: g.w, d: g.d, lineW: g.lineW }) });
     first ||= n.id;
   }
   return { items, id: first };
 }
 
-const same = (a: Item, b: Item) => a.x === b.x && (a.y ?? 0) === (b.y ?? 0) && a.z === b.z && a.rotY === b.rotY && a.hidden === b.hidden && (a.name ?? "") === (b.name ?? "") && (a.w ?? null) === (b.w ?? null) && (a.d ?? null) === (b.d ?? null) && (a.lineW ?? null) === (b.lineW ?? null) && (a.color ?? null) === (b.color ?? null);
+const same = (a: Item, b: Item) => a.x === b.x && (a.y ?? 0) === (b.y ?? 0) && a.z === b.z && a.rotY === b.rotY && a.hidden === b.hidden && (a.name ?? "") === (b.name ?? "") && (a.w ?? null) === (b.w ?? null) && (a.d ?? null) === (b.d ?? null) && (a.lineW ?? null) === (b.lineW ?? null) && (a.color ?? null) === (b.color ?? null) && (a.groupId ?? null) === (b.groupId ?? null) && !!a.locked === !!b.locked && (a.label ?? null) === (b.label ?? null);
 /** somebody else saved meanwhile: the same edits on top of the newest rows (their rows this draft did not touch are kept) */
 export function rebase(base: Item[], draft: Item[], fresh: Item[]): Item[] {
   const d = layoutDiff(base, draft);

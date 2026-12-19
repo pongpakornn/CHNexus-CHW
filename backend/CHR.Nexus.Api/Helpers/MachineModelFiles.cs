@@ -171,6 +171,16 @@ public static class MachineModelFiles
         File.Move(tmp, ToolPath(id), overwrite: true);
     }
 
+    // toolbox thumbnails (script 195 round): TL_<ToolID>.png beside the tool, data must have passed ModelItemRules.IsPng
+    public static string ThumbPath(int id) => Path.Combine(Storage.MachineModels, $"TL_{id}.png");
+    public static async Task SaveThumbAsync(int id, byte[] png)
+    {
+        Directory.CreateDirectory(Storage.MachineModels);
+        string tmp = ThumbPath(id) + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        await File.WriteAllBytesAsync(tmp, png);
+        File.Move(tmp, ThumbPath(id), overwrite: true);
+    }
+
     public static void Delete(int id)
     {
         File.Delete(GlbPath(id));

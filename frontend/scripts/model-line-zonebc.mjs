@@ -56,8 +56,8 @@ export const MOVE = [
   { id: "FX-ZB-NCSTAND", name: "NC AND NG BOXES", th: "กล่อง NC / NG", box: [128.7, 129.5, -16.05, -15.5] },
   { id: "FX-ZB-EMPTYRACK", name: "EMPTY BOX RACK", th: "ชั้นกล่องเปล่า", box: [129.52, 130.66, -15.95, -14.05] },
   { id: "FX-ZB-TROLLEY", name: "STEEL FRAME", th: "โครงเหล็กเปล่า", box: [125.08, 126.42, -15.07, -14.05] },
-  { id: "FX-ZB-GREENBIN-1", name: "GREEN BIN WITH SHEETS", th: "กระบะเขียวใส่แผ่นงาน", box: [125.15, 126.64, -13.6, -12.5] },
-  { id: "FX-ZB-GREENBIN-2", name: "GREEN BINS", th: "กระบะเขียว 2 ชั้น", box: [127.8, 128.9, -13.5, -12] },
+  { id: "FX-ZB-GREENBIN-1", name: "GREEN BIN WITH SHEETS", th: "กระบะเขียวใส่แผ่นงาน", box: [125.15, 126.64, -13.6, -12.5], kind: "bin", maxLevels: 4 },
+  { id: "FX-ZB-GREENBIN-2", name: "GREEN BINS", th: "กระบะเขียว 2 ชั้น", box: [127.8, 128.9, -13.5, -12], kind: "bin", maxLevels: 2 },
   { id: "FX-ZB-PALLET", name: "STEEL PALLET", th: "พาเลทเหล็ก", box: [129.3, 130.7, -13.73, -12.27] },
 ];
 // ---- end of the table

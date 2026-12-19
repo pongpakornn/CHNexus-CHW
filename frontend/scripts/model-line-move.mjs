@@ -30,7 +30,9 @@ export function checkTable(table, from, seen = new Map()) {
     seen.set(e.id, from);
     if (!e.name || e.name !== e.name.toUpperCase()) bad("needs a name in capitals");
     if (!/[฀-๿]/.test(e.th ?? "")) bad("needs a Thai name (th)");
-    if (e.box?.length !== 4 || !(e.box[0] < e.box[1] && e.box[2] < e.box[3]) || (e.y && !(e.y[0] < e.y[1]))) bad("needs box: [x0, x1, z0, z1] (and y: [y0, y1]) with the smaller number first");
+    if (e.kind != null && !KINDS.includes(e.kind)) bad(`has an unknown kind (${KINDS.join(" / ")})`);
+    if (e.decks != null && !(Array.isArray(e.decks) && e.decks.length && e.decks.every((d) => d >= 0 && d < 6))) bad("needs decks: [metres above its underside, ...]");
+    if (e.box?.length !== 4 ||!(e.box[0] < e.box[1] && e.box[2] < e.box[3]) || (e.y && !(e.y[0] < e.y[1]))) bad("needs box: [x0, x1, z0, z1] (and y: [y0, y1]) with the smaller number first");
   }
   return table;
 }
@@ -70,10 +72,16 @@ export function splitProps(raw, entriesOf) {
   }
   return { props, left };
 }
+/** optional fields of a table row that go to props.json as they are (data contract of LAYOUT): kind = which rules (box / pallet / bin / rack / fence / nbt), maxLevels = how many pile up,
+ *  decks = heights above its underside where boxes can stand, group = default group of the pieces cut from one set, tint / label = the model has such a material / mesh */
+const EXTRA = ["kind", "maxLevels", "decks", "group", "tint", "label"];
+const KINDS = ["box", "pallet", "bin", "rack", "fence", "nbt"];
 /** row of props.json: a machine without a model, its origin = the middle of its box on the floor */
 export const propRow = ({ e, lo, hi, tris }) => {
   const [x, z] = [r2((lo[0] + hi[0]) / 2), r2((lo[2] + hi[2]) / 2)];
-  return { id: e.id, name: e.name, th: e.th, x, z, rotY: 0, b: [lo[0] - x, Math.max(0, lo[1]), lo[2] - z, hi[0] - x, hi[1], hi[2] - z].map(r3), tris };
+  const row = { id: e.id, name: e.name, th: e.th, x, z, rotY: 0, b: [lo[0] - x, Math.max(0, lo[1]), lo[2] - z, hi[0] - x, hi[1], hi[2] - z].map(r3), tris };
+  for (const f of EXTRA) if (e[f] != null) row[f] = e[f]; // only where the table says so: the other rows stay as they were
+  return row;
 };
 /** entry written in the coordinates of the plant file -> today, its own test still sees the old ones */
 const widened = (e) => {

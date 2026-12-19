@@ -14,9 +14,10 @@ const [WOOD, FOAM, CARTON, TEAL, NAVY, ORANGE, FLOOR] = ["#8a8371", "#c9bd74", "
 
 /** what can be moved in LAYOUT (model-line-move.mjs) · ids stay for ever, saved layouts use them */
 export const MOVE = [
-  { id: "FX-KZ-FENCE-1", name: "PIPE RAIL SOUTH", th: "ราวท่อครีม ด้านใต้", box: [157.9, 161.6, -7.8, -7.64] },
-  { id: "FX-KZ-FENCE-2", name: "PIPE RAIL WEST", th: "ราวท่อครีม ด้านตะวันตก", box: [163.02, 163.2, -4.48, -1.74] },
-  { id: "FX-KZ-FENCE-3", name: "PIPE RAIL NORTH", th: "ราวท่อครีม ด้านเหนือ", box: [161.82, 163.12, -1.88, -1.76] },
+  // every span of a rail is a prop of its own (one group by default, LAYOUT can ungroup): the old id stays with span 1
+  ...[0, 1, 2].map((i) => ({ id: `FX-KZ-FENCE-1${i ? `-${i + 1}` : ""}`, name: `PIPE RAIL SOUTH ${i + 1}`, th: `ราวท่อครีม ด้านใต้ ช่วงที่ ${i + 1}`, box: [i ? 158 + (3.5 * i) / 3 : 157.9, i < 2 ? 158 + (3.5 * (i + 1)) / 3 : 161.6, -7.8, -7.64], kind: "fence", group: "FX-KZ-FENCE-1" })),
+  ...[0, 1, 2].map((i) => ({ id: `FX-KZ-FENCE-2${i ? `-${i + 1}` : ""}`, name: `PIPE RAIL WEST ${i + 1}`, th: `ราวท่อครีม ด้านตะวันตก ช่วงที่ ${i + 1}`, box: [163.02, 163.2, i ? -4.4 + 0.86 * i : -4.48, i < 2 ? -4.4 + 0.86 * (i + 1) : -1.74], kind: "fence", group: "FX-KZ-FENCE-2" })),
+  { id: "FX-KZ-FENCE-3", name: "PIPE RAIL NORTH", th: "ราวท่อครีม ด้านเหนือ", box: [161.82, 163.12, -1.88, -1.76], kind: "fence" },
   { id: "FX-KZ-CABINET-1", name: "GREY CABINET 1", th: "ตู้เทา 1", box: [157.9, 159.28, -7.41, -6.07] },
   { id: "FX-KZ-CABINET-2", name: "GREY CABINET 2", th: "ตู้เทา 2", box: [157.9, 159.28, -6.08, -4.74] },
   { id: "FX-KZ-CABINET-3", name: "GREY CABINET 3", th: "ตู้เทา 3", box: [157.9, 159.28, -4.75, -3.41] },
@@ -95,7 +96,7 @@ function fence(far, P) {
     const at = (t, y) => [a[0] + (b[0] - a[0]) * t, y, a[1] + (b[1] - a[1]) * t];
     const e = 0.04 / Math.hypot(b[0] - a[0], b[1] - a[1]);
     for (const t of [e, 1 - e]) P.pipe(at(t, 0), at(t, 1), 0.015);
-    for (const y of [0.5, 0.95]) P.pipe(at(0, y), at(1, y), 0.015);
+    for (const y of [0.5, 0.95]) P.pipe(at(e / 10, y), at(1 - e / 10, y), 0.015); // 4 mm short of the next span: each span is a prop of its own (MOVE)
     if (far) return;
     P.pipe(at(0.5, 0.5), at(0.5, 0.95), 0.015);
     for (const y of [0.5, 0.95]) for (const t of [e, 0.5, 1 - e]) P.joint(...at(t, y));
