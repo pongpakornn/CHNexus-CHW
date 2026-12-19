@@ -181,6 +181,14 @@ namespace Nexus.Models
         public bool CanEditProblems => ProblemsOld || (CanViewProblems && P("MFG_PROBLEMS", p => p.CanEdit));
         public bool CanDeleteProblems => ProblemsOld || (CanViewProblems && P("MFG_PROBLEMS", p => p.CanDelete));
 
+        // NPI (schema NPI, PLAN-npi) - NpiProject VIEW/ADD/EDIT · NpiApprove VIEW · NpiAdmin VIEW
+        public bool CanViewNpi => P("NpiProject", p => p.CanView);
+        public bool CanAddNpi => CanViewNpi && P("NpiProject", p => p.CanAdd);
+        public bool CanEditNpi => CanViewNpi && P("NpiProject", p => p.CanEdit);
+        public bool CanDeleteNpi => CanViewNpi && P("NpiProject", p => p.CanDelete);
+        public bool CanApproveNpi => P("NpiApprove", p => p.CanView);
+        public bool CanAdminNpi => P("NpiAdmin", p => p.CanView);
+
         // 🧪 CHEMICAL CONTROL (schema ChemControl · ควบคุมคุณภาพน้ำยาเคมี)
         //    ChemRecord : VIEW = Dashboard / แผนภูมิควบคุม / Export · ADD = บันทึกผลการตรวจวัด + บันทึกการแก้ไข + ส่งอนุมัติ
         //                 EDIT = แก้ / ลบผลการตรวจวัดของผู้อื่น + แก้ / ลบบันทึกการแก้ไข

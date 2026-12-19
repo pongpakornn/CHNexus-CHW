@@ -27,6 +27,7 @@ export const GROUPS: Grp[] = [
   { key: "OEE", title: "OEE", sub: "Overall Equipment Effectiveness · Dashboard", color: "#1d4ed8", icon: "/icons/DashboardChart.png", ids: ["OeeView"] },
   { key: "PC", title: "PC DIGITAL WORKSPACE", sub: "Work Order Follow · Dashboard · Setup Flow (อนุมัติ) · MIFC", color: "#4f46e5", icon: "/icons/ForecastOrder.png", ids: ["PC_WOF", "PC_MIFC"] },
   { key: "LG", title: "DELIVERY & LOGISTICS", sub: "Delivery Schedule", color: "#0369a1", icon: "/icons/ForecastOrder.png", ids: ["LG_DELIVERY"] },
+  { key: "NPI", title: "NPI • NEW PRODUCT INTRODUCTION", sub: "NpiProject (VIEW = ดู · ADD = สร้างโครงการ / งาน / ชิ้นงาน · EDIT = แก้ไข + อัปโหลด + SEND · DEL = ลบโครงการ / ชิ้นงาน / ปัญหา / ไฟล์) · NpiApprove (VIEW = อนุมัติ / ไม่อนุมัติ) · NpiAdmin (VIEW = SETUP + TOOLING SETUP)", color: "#7c3aed", icon: "/icons/registration.png", ids: ["NpiProject", "NpiApprove", "NpiAdmin"] },
   { key: "MFG", title: "MANUFACTURING", sub: "Production Planning · หน้างาน · สร้างเครื่องหน้างาน · หัวหน้า Control · Kanban · Kanban Board · สะสมยอด / รับยอด · Production Dashboard", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_DASHBOARD", "MFG_PLANNING", "MFG_WORKSTATION", "MFG_STATION", "MFG_KANBAN_ASSIGN", "MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC"] },
   { key: "ADMIN", title: "USER MANAGEMENT", sub: "ผู้ใช้ · สิทธิ์ · Activity Log", color: "#4f46e5", icon: "/icons/management.png", ids: ["UserManagement", "ActivityLog"] },
   { key: "OTHER", title: "OTHER", sub: "ระบบอื่น ๆ", color: "#71717a", icon: "/icons/Systems.png" },

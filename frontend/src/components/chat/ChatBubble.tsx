@@ -5,6 +5,7 @@ import { DotsMenu, type DotsItem } from "@/components/menus/DotsMenu";
 import { Icon } from "@/components/icons";
 import { wofHref, wofTokenOf } from "@/lib/pcwof";
 import { LOCKS_TOKEN, LOCKS_URL, minTokenOf, openMinSign } from "@/lib/minSign";
+import { npiTokenOf, openNpiSign } from "@/lib/npiSign";
 import { OEE_TOKEN, isOeeSender, oeeParts } from "@/lib/oeeNotice";
 
 // 💬 กล่องข้อความของแชท (แบบ IG)
@@ -55,6 +56,7 @@ export function ChatBubble({
   // ✍ เอกสาร MIN REPORT ที่ส่งมาในแชท ([[MINREPORT:id]]) = ปุ่มเปิดเอกสาร / ลงลายเซ็น
   const minDoc = text ? minTokenOf(text) : null;
   const wofDoc = text ? wofTokenOf(text) : null; // [[WOF:id]] = WORK ORDER FOLLOW sign request
+  const npiDoc = text ? npiTokenOf(text) : null; // [[NPISIGN:taskId]] = NPI review / decision card
   const oee = text && isOeeSender(from) && OEE_TOKEN.test(text) ? oeeParts(text) : null; // [[OEE:...]] = OEE alert / release from SYSTEM: a button per machine
 
   async function save() {
@@ -190,6 +192,13 @@ export function ChatBubble({
                     <a href={wofHref(wofDoc.id, wofDoc.month, wofDoc.seq)} className="mr-chat-doc mt-1.5 block text-center">
                       ✍ เปิดแผ่นงาน WORK ORDER FOLLOW
                     </a>
+                  </>
+                ) : npiDoc ? (
+                  <>
+                    {npiDoc.text}
+                    <button type="button" className="mr-chat-doc" onClick={() => openNpiSign(npiDoc.id)}>
+                      👁 เปิดเอกสาร NPI · ตรวจ / อนุมัติ
+                    </button>
                   </>
                 ) : minDoc ? (
                   <>
