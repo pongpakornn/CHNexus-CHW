@@ -78,6 +78,11 @@ body {
   background: linear-gradient(180deg, #55515e 0%, #3f3c47 100%);
   box-shadow: inset 0 -3px 0 var(--accent);
 }
+.th-dark {
+  color: #fff;
+  background: linear-gradient(180deg, #55515e 0%, #3f3c47 100%); /* same as .data-table th */
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
 .data-table td {
   padding: 10px 14px;
   font-size: 0.875rem;
@@ -2339,10 +2344,6 @@ div.swap-in:has(> .show-strip) {
   opacity: 0;
   pointer-events: none;
   transition: clip-path 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s var(--ease-drop);
-}
-.dp.is-right .dp-pop {
-  left: auto;
-  right: 0;
 }
 .dp.is-open .dp-pop {
   clip-path: inset(0 0 0 0 round 18px);
@@ -12755,7 +12756,7 @@ table.lqp code {
 }
 .cmb-list li {
   animation: cmb-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(0.08s + var(--i, 0) * 0.04s);
+  animation-delay: calc(0.12s + var(--i, 0) * 0.06s);
   transition: background-color 0.2s var(--ease-drop), color 0.2s var(--ease-drop), translate 0.25s var(--ease-drop);
 }
 .cmb-list li + li {
@@ -12764,7 +12765,7 @@ table.lqp code {
 @keyframes cmb-rise {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(26px);
   }
   to {
     opacity: 1;
@@ -14643,3 +14644,39 @@ main {
 @media (prefers-reduced-motion:reduce){.rg-card{animation:none}.rg-mv,.rg-stocks button,.mr-groups button{transition:none}}
 
 /* EMPLOYEE CARD (User Management > PRINT EMPLOYEE CARD): Packing Card family - logo, centred QR, ID, name, label rows */
+
+/* ===== SlidingTabs (components/tabs/SlidingTabs.tsx): folder tabs, one indicator glides ===== */
+.st { --bar: var(--accent); --active: #fff; --text: rgb(255 255 255 / 0.8); --text-hover: #fff; --text-active: #3b2a73; --pad: 0.6rem; --ease: cubic-bezier(0.65, 0, 0.35, 1); position: relative; display: flex; box-sizing: border-box; width: 100%; padding: var(--pad) var(--pad) 0; background: var(--bar); border-radius: 0.75rem 0.75rem 0 0; font-size: 12px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.st::-webkit-scrollbar { display: none; }
+.st-item { position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 40px; padding: 0 1.15rem; border: 0; background: none; cursor: pointer; font: inherit; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; color: var(--text); transition: color 0.3s var(--ease); }
+.st-item:hover { color: var(--text-hover); }
+.st-item[aria-selected="true"] { color: var(--text-active); }
+.st-item:focus-visible { outline: 2px solid var(--text-active); outline-offset: -4px; border-radius: 0.6rem; }
+/* width animates here on purpose: one small absolutely-positioned element, no layout of siblings affected */
+.st-ind { position: absolute; z-index: 0; top: var(--pad); bottom: 0; left: 0; width: var(--w, 0px); transform: translateX(var(--x, 0px)); background: var(--active); border-radius: 0.6rem 0.6rem 0 0; will-change: transform, width; pointer-events: none; }
+.st.is-ready .st-ind { transition: transform 0.55s var(--ease), width 0.55s var(--ease); }
+.st-ind::before, .st-ind::after { content: ""; position: absolute; bottom: 0; width: 10px; height: 10px; background: var(--bar); }
+.st-ind::before { left: -10px; border-bottom-right-radius: 10px; box-shadow: 3px 3px 0 3px var(--active); }
+.st-ind::after { right: -10px; border-bottom-left-radius: 10px; box-shadow: -3px 3px 0 3px var(--active); }
+.st--sm { --bar: #ece8f8; --text: #6b5a9e; --text-hover: #3b2a73; --pad: 0.4rem; width: fit-content; max-width: 100%; font-size: 11px; }
+.st--sm .st-item { min-height: 36px; padding: 0 0.9rem; }
+.st-badge { padding: 0.1rem 0.5rem; border-radius: 999px; background: #fff; color: var(--accent); font-size: 10px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.st:not(.st--sm) .st-badge { background: rgb(255 255 255 / 0.2); color: #fff; }
+.st-item[aria-selected="true"] .st-badge { background: var(--accent-soft); color: #3b2a73; }
+@media (prefers-reduced-motion: reduce) { .st.is-ready .st-ind, .st-item { transition: none; } }
+
+/* 📅 DateField compact: ช่องเตี้ยสำหรับแถวตาราง / ฟอร์มแน่น (ค่าเริ่มต้นไม่เปลี่ยน) */
+.dp-compact .df {
+  height: 34px;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 0 10px 0 4px;
+}
+.dp-compact .df-ic {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+.dp-compact .df-cap {
+  display: none;
+}

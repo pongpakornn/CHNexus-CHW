@@ -112,11 +112,11 @@ export default function PrepTab({ projectId }: { projectId: number }) {
             <div className="hidden max-h-[70vh] overflow-auto rounded-xl border border-slate-200 bg-white md:block">
               <table className="border-collapse text-[13px]">
                 <thead className="sticky top-0 z-10 text-xs uppercase tracking-wide">
-                  <tr className="bg-slate-700 text-white">
-                    <th rowSpan={3} className="sticky left-0 z-20 min-w-44 bg-slate-700 px-3 py-2 text-left">PART</th>
-                    {MILESTONES.map((m) => { const n = cols.filter((c) => c.m === m).length; return n ? <th key={m} colSpan={n} className="border-l border-slate-500 px-2 py-1.5 text-center">{m}</th> : null; })}
+                  <tr>
+                    <th rowSpan={3} className="th-dark sticky left-0 z-20 min-w-44 px-3 py-2 text-left">PART</th>
+                    {MILESTONES.map((m) => { const n = cols.filter((c) => c.m === m).length; return n ? <th key={m} colSpan={n} className="th-dark border-l border-white/20 px-2 py-1.5 text-center">{m}</th> : null; })}
                   </tr>
-                  <tr className="bg-slate-600 text-white">{spans((c) => c.group).map((g, i) => <th key={i} colSpan={g.n} className="border-l border-slate-500 px-2 py-1 text-center text-[11px] font-semibold">{g.t || "·"}</th>)}</tr>
+                  <tr>{spans((c) => c.group).map((g, i) => <th key={i} colSpan={g.n} className="th-dark border-l border-white/20 px-2 py-1 text-center text-[11px] font-semibold">{g.t || "·"}</th>)}</tr>
                   <tr>{cols.map((c) => <th key={c.m + c.key} className="min-w-16 border-l border-white/60 px-1.5 py-1.5 text-center text-[11px] font-bold text-slate-900" style={{ background: c.color ?? "#e2e8f0" }}>{c.label}</th>)}</tr>
                 </thead>
                 <tbody>

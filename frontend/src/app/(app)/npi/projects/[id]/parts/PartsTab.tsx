@@ -4,6 +4,7 @@
 import { useMemo, useRef, useState } from "react";
 import { api, upload } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { MenuSelect } from "@/components/dropdowns/MenuSelect";
 import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
@@ -102,8 +103,8 @@ export default function PartsTab({ projectId }: { projectId: number }) {
         {rows.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">ยังไม่มีชิ้นงาน{canAdd ? " — กด ADD PART เพื่อเริ่ม" : ""}</p> : (
           <Reveal i={0}>
             <div className="hidden overflow-auto rounded-xl border border-slate-200 bg-white md:block">
-              <table className="w-full text-[13px]">
-                <thead><tr className="bg-slate-700 text-left text-xs uppercase tracking-wide text-white"><th className="px-3 py-2">IMAGE</th><th className="px-3 py-2">PART NO</th><th className="px-3 py-2">NAME</th><th className="px-3 py-2">TYPE</th><th className="px-3 py-2 text-right">VOLUME / MONTH</th><th className="px-3 py-2" /></tr></thead>
+              <table className="data-table w-full text-[13px]">
+                <thead><tr><th>IMAGE</th><th>PART NO</th><th>NAME</th><th>TYPE</th><th style={{ textAlign: "right" }}>VOLUME / MONTH</th><th /></tr></thead>
                 <tbody>{rows.map((p) => (
                   <tr key={p.NpiPartID} data-key={p.NpiPartID} className="border-t border-slate-100">
                     <td className="px-3 py-1.5"><Thumb fileId={latest.get(`IMAGE${p.NpiPartID}`)} /></td><td className="px-3 font-semibold">{p.PartNo}</td><td className="px-3">{p.PartName}</td><td className="px-3">{p.PartType}</td>
@@ -126,7 +127,7 @@ export default function PartsTab({ projectId }: { projectId: number }) {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-bold text-slate-600">PART NO*<input className={inp} value={edit.d.partNo} onChange={(e) => setEdit({ ...edit, d: { ...edit.d, partNo: e.target.value } })} />{errs.partNo && <span role="alert" className="text-xs font-normal text-rose-600">{errs.partNo}</span>}</label>
               <label className="text-xs font-bold text-slate-600">PART NAME<input className={inp} value={edit.d.partName} onChange={(e) => setEdit({ ...edit, d: { ...edit.d, partName: e.target.value } })} /></label>
-              <label className="text-xs font-bold text-slate-600">TYPE<select className={inp} value={edit.d.partType} onChange={(e) => setEdit({ ...edit, d: { ...edit.d, partType: e.target.value as PartType } })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
+              <div className="text-xs font-bold text-slate-600">TYPE<MenuSelect ariaLabel="TYPE" compact value={edit.d.partType} onChange={(v) => setEdit({ ...edit, d: { ...edit.d, partType: v as PartType } })} options={TYPES.map((t) => ({ value: t, label: t }))} /></div>
               <label className="text-xs font-bold text-slate-600">VOLUME / MONTH<input inputMode="numeric" className={inp} value={edit.d.volume} onChange={(e) => setEdit({ ...edit, d: { ...edit.d, volume: e.target.value } })} />{errs.volume && <span role="alert" className="text-xs font-normal text-rose-600">{errs.volume}</span>}</label>
               <label className="text-xs font-bold text-slate-600">IMAGE<input type="file" accept="image/*" className={inp + " py-1.5"} onChange={(e) => pick("image", e.target.files?.[0])} />{errs.image && <span role="alert" className="text-xs font-normal text-rose-600">{errs.image}</span>}</label>
               <label className="text-xs font-bold text-slate-600">3D MODEL (.glb)<input type="file" accept=".glb" className={inp + " py-1.5"} onChange={(e) => pick("glb", e.target.files?.[0])} />{errs.glb && <span role="alert" className="text-xs font-normal text-rose-600">{errs.glb}</span>}</label>

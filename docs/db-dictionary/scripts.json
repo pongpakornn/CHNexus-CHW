@@ -2883,5 +2883,19 @@
    "NPI.PrepItems",
    "NPI.StatusSymbols"
   ]
+ },
+ {
+  "no": 193,
+  "file": "193_Npi_Response_Pool.sql",
+  "rollback": "193_Npi_Response_Pool_rollback.sql",
+  "date": "2026-12-19",
+  "kind": "SCHEMA",
+  "sys": "NPI",
+  "title": "NPI: กลุ่มผู้ที่เลือกเป็น RESPONSE (ผู้รับผิดชอบ / ผู้รับเซ็นงาน SPTT) ได้",
+  "what": "นนท์ขอ: ตั้งค่าได้ว่า ฝ่าย / แผนก / หน่วย และตำแหน่งไหนเลือกเป็นผู้รับผิดชอบงาน SPTT (คนที่รับเซ็นต์) ได้ ช่องเลือกจะกรองเฉพาะกลุ่มนี้ · สร้าง NPI.ResponsePool (Kind DIVISION / SECTION / UNIT / POSITION + Value) · ค่าเริ่ม = ทุกฝ่ายที่มีคำว่าวิศวกรรม + ตำแหน่งที่มี หัวหน้า / ผู้จัดการ (ใส่เฉพาะตอนตารางว่าง) · ไม่แก้ข้อมูลเดิม งานที่มีผู้รับผิดชอบอยู่แล้วใช้ต่อได้",
+  "how": "@Commit = 0 = dry-run, 1 = ทำจริง · รันหลัง 190 · รันซ้ำได้ · รันทั้งฐานหลักและ Local · แก้กลุ่มที่ NPI › SETUP › RESPONSE POOL · ย้อนกลับ = 193 rollback (ลบตาราง -> กลับไปกฎเดิม หัวหน้า / ผู้จัดการทุกฝ่าย)",
+  "tables": [
+   "NPI.ResponsePool"
+  ]
  }
 ]

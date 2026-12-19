@@ -15,6 +15,7 @@ export const MOCK_LOOKUPS: Lookups = {
     { userID: "U001", fullName: "สมชาย ใจดี", position: "หัวหน้าแผนก" },
     { userID: "U002", fullName: "สมหญิง รักงาน", position: "หัวหน้าส่วน" },
   ],
+  responders: [{ userID: "U001", fullName: "สมชาย ใจดี", position: "หัวหน้าแผนก" }],
   positions: ["หัวหน้าแผนก", "หัวหน้าส่วน"],
   depts: ["RD", "MKT", "PE", "DIE", "ENG", "PRESS", "QC", "QA", "PD", "ASSY", "PC", "MT"],
   symbols: MOCK_SYMBOLS,

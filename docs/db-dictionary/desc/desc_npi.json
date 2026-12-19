@@ -175,5 +175,15 @@
       "Shape": "CIRCLE / TRIANGLE / SQUARE / DIAMOND / CROSS / PILL",
       "Color": "สี #rrggbb"
     }
+  },
+  "NPI.ResponsePool": {
+    "sys": "NPI",
+    "desc": "กลุ่มผู้ที่เลือกเป็น RESPONSE (ผู้รับผิดชอบ / ผู้รับเซ็นงาน SPTT) ได้ · 1 แถว = 1 เงื่อนไข · ไม่มีแถวฝ่าย/แผนก/หน่วย = ทุกหน่วยงาน · ไม่มีแถวตำแหน่ง = หัวหน้า / ผู้จัดการ · ไม่ลบ ใช้ IsActive 0",
+    "used": "NPI › SETUP › RESPONSE POOL, ช่อง RESPONSE ในงาน SPTT · NpiResponsePoolService.cs, NpiService.cs",
+    "cols": {
+      "Kind": "DIVISION = ฝ่าย (Nexus.Users.Division) / SECTION = แผนก (Section) / UNIT = หน่วย (Department) / POSITION = ตำแหน่ง",
+      "Value": "ค่าที่เลือก (เทียบแบบไม่สนช่องว่าง และ เเ = แ)",
+      "IsActive": "0 = เอาออกจากกลุ่มแล้ว"
+    }
   }
 }

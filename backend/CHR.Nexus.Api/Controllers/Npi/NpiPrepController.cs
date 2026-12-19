@@ -15,6 +15,7 @@ public sealed class NpiPrepController : AppController
     private readonly NpiProblemsService _prob = new();
     private readonly NpiDashboardService _dash = new();
     private readonly NpiToolingService _tool = new();
+    private readonly NpiResponsePoolService _pool = new();
 
     private IActionResult Guard(bool can) => Me == null || !can ? Deny() : !DbSchema.HasNpi ? Fail("ฐานข้อมูลยังไม่มีตาราง NPI (database/nexus/190_NPI_Schema.sql) กรุณาแจ้ง Admin") : null;
     private IActionResult Run(Func<IActionResult> f, string msg = "บันทึกไม่สำเร็จ") { try { return f(); } catch (Exception ex) { return Fail(ex, msg); } }
@@ -70,6 +71,13 @@ public sealed class NpiPrepController : AppController
     public IActionResult DeleteProblem(int id, int pid) { var g = Guard(Me?.CanDeleteNpi == true) ?? Work(id, Me?.CanDeleteNpi == true); if (g != null) return g; return Run(() => { _prob.Delete(id, pid, Uid); return Done("PROBLEM_DELETE", $"project {id} problem {pid}", id.ToString()); }); }
 
     // ---- TOOLING SETUP (NpiAdmin)
+    // ---- RESPONSE POOL SETUP (NpiAdmin, script 193)
+    [HttpGet("setup/response-pool")]
+    public IActionResult ResponsePool() { var g = Guard(Me?.CanAdminNpi == true); if (g != null) return g; return Run(() => Ok(_pool.Get()), "โหลดข้อมูลไม่สำเร็จ"); }
+
+    [HttpPut("setup/response-pool")]
+    public IActionResult SaveResponsePool([FromBody] NpiPoolBody b) { var g = Guard(Me?.CanAdminNpi == true); if (g != null) return g; return Run(() => { var d = _pool.Save(b?.Items, Uid); return Done("RESPONSE_POOL_SETUP", d, "response-pool", _pool.Get()); }); }
+
     [HttpGet("setup/tooling")]
     public IActionResult Tooling() { var g = Guard(Me?.CanAdminNpi == true); if (g != null) return g; return Run(() => Ok(_tool.Get()), "โหลดข้อมูลไม่สำเร็จ"); }
 

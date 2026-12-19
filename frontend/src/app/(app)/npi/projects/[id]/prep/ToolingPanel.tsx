@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { MenuSelect } from "@/components/dropdowns/MenuSelect";
+import { DateField } from "@/components/forms/DateField";
 import { useToast } from "@/components/notifications/Toasts";
 import AddProblemForm from "../../../_kit/AddProblemForm";
 import { NpiSymbol } from "../../../_kit/NpiSymbol";
@@ -9,7 +11,6 @@ import { listOpt, msg, problemBody, useNpiData, type PrepItemRow, type PrepPart,
 import { PROBLEM_STATUS_LABEL, PROGRESS_STEPS, type ProblemStatus } from "@/lib/npi";
 
 const fmt = (d: string | null) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(2, 4) : "-");
-const inp = "h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
 const LABEL: Record<string, string> = { DIE: "DIE", JIG: "JIG", CF: "C/F", LAYOUT: "LINE LAYOUT", MAT: "MATERIAL" };
 const RES = ["", "PASS", "NOT_PASS"] as const;
 
@@ -68,9 +69,9 @@ export default function ToolingPanel({ projectId, part, milestone, canEdit, canA
                             className={`h-9 flex-1 rounded-lg text-xs font-bold focus-visible:ring-2 focus-visible:ring-indigo-500 ${it.progress === p ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>{p}</button>
                         ))}
                       </div>
-                      <input type="date" className={inp} value={it.planStart?.slice(0, 10) ?? ""} onChange={(e) => void patch(it, { planStart: e.target.value || null })} aria-label={`${l} START`} />
-                      {it.hasResult && <select aria-label={`${l} RESULT`} className={inp} value={it.result ?? ""} onChange={(e) => void patch(it, { result: (e.target.value || null) as PrepItemRow["result"] })}>{RES.map((r) => <option key={r} value={r}>{r ? r.replace("_", " ") : "RESULT"}</option>)}</select>}
-                      <input type="date" className={inp} value={it.planFinish?.slice(0, 10) ?? ""} onChange={(e) => void patch(it, { planFinish: e.target.value || null })} aria-label={`${l} FINISH`} />
+                      <DateField compact label={`${l} START`} value={it.planStart?.slice(0, 10) ?? ""} onChange={(v) => void patch(it, { planStart: v || null })} />
+                      {it.hasResult && <MenuSelect ariaLabel={`${l} RESULT`} compact value={it.result ?? ""} onChange={(v) => void patch(it, { result: (v || null) as PrepItemRow["result"] })} options={RES.map((r) => ({ value: r, label: r ? r.replace("_", " ") : "RESULT" }))} />}
+                      <DateField compact label={`${l} FINISH`} value={it.planFinish?.slice(0, 10) ?? ""} onChange={(v) => void patch(it, { planFinish: v || null })} />
                     </div>
                   )}
                 </div>
@@ -86,9 +87,7 @@ export default function ToolingPanel({ projectId, part, milestone, canEdit, canA
                   <span className="min-w-0 flex-1">{p.title}</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${p.isDelay ? "bg-rose-100 text-rose-800" : p.status === "COMPLETED" ? "bg-emerald-100 text-emerald-800" : "bg-blue-100 text-blue-800"}`}>{p.isDelay ? "DELAY" : PROBLEM_STATUS_LABEL[p.status].en}</span>
                   {canEdit && (
-                    <select aria-label="สถานะปัญหา" className={inp} value={p.status} onChange={(e) => void setStatus(p, e.target.value as ProblemStatus)}>
-                      {(Object.keys(PROBLEM_STATUS_LABEL) as ProblemStatus[]).map((s) => <option key={s} value={s}>{PROBLEM_STATUS_LABEL[s].en}</option>)}
-                    </select>
+                    <MenuSelect ariaLabel="สถานะปัญหา" compact value={p.status} onChange={(v) => void setStatus(p, v as ProblemStatus)} options={(Object.keys(PROBLEM_STATUS_LABEL) as ProblemStatus[]).map((s) => ({ value: s, label: PROBLEM_STATUS_LABEL[s].en }))} />
                   )}
                 </li>
               ))}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ComponentType } from "react";
 import { Reveal } from "@/components/motion/Reveal";
+import { SlidingTabs } from "@/components/tabs/SlidingTabs";
 import { ProjectHeader } from "./ProjectHeader";
 import { StatCards, type CardFilter } from "./StatCards";
 import { useProject } from "./useProject";
@@ -25,6 +26,7 @@ const TABS = [
   { k: "parts", label: "PARTS", C: PartsTab },
   { k: "issues", label: "ISSUES", C: IssuesTab },
 ] as const;
+const TAB_ITEMS = TABS.map(t => ({ value: t.k, label: t.label }));
 
 export function ProjectPage({ id }: { id: number }) {
   const { data, state, reload } = useProject(id);
@@ -73,19 +75,17 @@ export function ProjectPage({ id }: { id: number }) {
         onBar={(g, key) => go(g === "sptt" ? { tab: "sptt", sptt: key } : { tab: g })}
       />
       </ProjectHeader>
-      <div role="tablist" aria-label="PROJECT SECTIONS" className="sticky top-0 z-10 -mx-1 flex gap-1.5 overflow-x-auto bg-surface px-1 py-1.5">
-        {TABS.map(t => (
-          <button key={t.k} role="tab" type="button" id={`npi-tab-${t.k}`} aria-selected={tab === t.k} aria-controls="npi-tabpanel" onClick={() => go({ tab: t.k })}
-            className={`min-h-[36px] shrink-0 rounded-full px-4 text-[12px] font-bold tracking-wide transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366f1] ${tab === t.k ? "bg-[#6366f1] text-white" : "bg-[#eef0fb] text-[#3b3f8f] hover:bg-[#e0e3f8]"}`}>
-            {t.label}
-          </button>
-        ))}
+      <div>
+        <div className="sticky top-0 z-10 bg-surface pt-1.5">
+          <SlidingTabs ariaLabel="PROJECT SECTIONS" idPrefix="npi-tab" controls="npi-tabpanel" items={TAB_ITEMS} value={tab} onChange={k => go({ tab: k })} />
+        </div>
+        <div id="npi-tabpanel" role="tabpanel" aria-labelledby={`npi-tab-${tab}`} className="rounded-b-2xl border border-t-0 border-[#e2e4f0] bg-white p-3 sm:p-4">
+          <Reveal key={tab}>
+            <Active projectId={id} filter={filter} />
+          </Reveal>
+        </div>
       </div>
-      <div id="npi-tabpanel" role="tabpanel" aria-labelledby={`npi-tab-${tab}`}>
-        <Reveal key={tab}>
-          <Active projectId={id} filter={filter} />
-        </Reveal>
-      </div>
+
     </div>
   );
 }

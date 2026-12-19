@@ -7,7 +7,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { Card, Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { Reveal } from "@/components/motion/Reveal";
-import { Select } from "@/components/dropdowns/Select";
+import { MenuSelect } from "@/components/dropdowns/MenuSelect";
 import { useToast } from "@/components/notifications/Toasts";
 import { useAuth } from "@/lib/auth";
 import { useLive } from "@/lib/live";
@@ -54,7 +54,7 @@ function SymbolRows({ h, onChange }: { h: Heading; onChange: (s: HSymbol[] | nul
               <span className="text-xs text-ink-soft">{differs ? "OVERRIDE" : "GLOBAL"}</span>
               {differs && g && <button className="ml-auto text-xs font-bold underline" onClick={() => patch(code, { shape: g.shape, color: g.color })}>RESET</button>}
             </div>
-            <Select ariaLabel={`SHAPE ${code}`} value={o?.shape ?? "CIRCLE"} onChange={(v) => patch(code, { shape: v as HShape })} options={SHAPES.map((s) => ({ value: s, label: s }))} />
+            <MenuSelect ariaLabel={`SHAPE ${code}`} compact label={`SHAPE ${code}`} value={o?.shape ?? "CIRCLE"} onChange={(v) => patch(code, { shape: v as HShape })} options={SHAPES.map((s) => ({ value: s, label: s }))} />
             <div className="flex items-center gap-2">
               <input type="color" aria-label={`COLOR ${code}`} className="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-line/60 bg-surface p-1" value={HEX.test(o?.color ?? "") ? o!.color : "#000000"} onChange={(e) => patch(code, { color: e.target.value })} />
               <input className="field font-mono" maxLength={7} aria-label={`HEX ${code}`} value={o?.color ?? ""} placeholder="#rrggbb" onChange={(e) => patch(code, { color: e.target.value })} />

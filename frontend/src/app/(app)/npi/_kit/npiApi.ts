@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { getLookups } from "@/lib/npiApi";
-import { useLive } from "@/lib/live";
+import { sameData, useLive } from "@/lib/live";
 import { changedKeys, flashKeys, mergeByKey } from "@/lib/liveRows";
 import type { Lookups, ProblemArea, ProblemStatus, StatusSymbol, SymbolDef, SymbolShape } from "@/lib/npi";
 
@@ -85,16 +85,14 @@ export function useBlobUrl(id: number | null | undefined) {
   return id != null && s?.id === id ? s.url : null;
 }
 
-// lookups (users, symbols) via lib/npiApi getLookups, one shared request per page load
-let lookP: Promise<Lookups | null> | null = null;
+// lookups (users, symbols, responders) via lib/npiApi getLookups (shared cache); a live "npi" event refetches (force) and swaps in place, old value stays meanwhile
 export function useLookups(): Lookups | null {
   const [s, setS] = useState<Lookups | null>(null);
-  useEffect(() => {
-    lookP ??= getLookups().catch(() => { lookP = null; return null; });
-    let dead = false;
-    void lookP.then((x) => { if (!dead) setS(x); });
-    return () => { dead = true; };
-  }, []);
+  const last = useRef("");
+  const dead = useRef(false);
+  const load = useCallback((force: boolean) => getLookups(force).then((x) => { if (!dead.current && !sameData(last, x)) setS(x); }).catch(() => undefined), []);
+  useEffect(() => { dead.current = false; void load(false); return () => { dead.current = true; }; }, [load]);
+  useLive(["npi"], () => load(true));
   return s;
 }
 export const useSymbols = (): SymbolDef[] | null => useLookups()?.symbols ?? null;

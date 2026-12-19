@@ -7,13 +7,14 @@ import { CSS } from "@dnd-kit/utilities";
 import { Card, Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
 import { Reveal } from "@/components/motion/Reveal";
 import { Modal } from "@/components/modals/Modal";
-import { Select } from "@/components/dropdowns/Select";
+import { MenuSelect } from "@/components/dropdowns/MenuSelect";
 import { RowAction } from "@/components/button-action/RowAction";
 import { useToast } from "@/components/notifications/Toasts";
 import { useAuth } from "@/lib/auth";
 import { useLive } from "@/lib/live";
 import { DEPTS, STAGES, SYMBOL_LABEL, type SymbolDef, type SymbolShape } from "@/lib/npi";
 import { NpiSymbol } from "../_kit/NpiSymbol";
+import { ResponsePool } from "./ResponsePool";
 import { loadSymbols, loadTemplate, saveSymbols, saveTemplate, type TemplateRow } from "./data";
 
 // NPI > SETUP (npiAdmin): SPTT TASK TEMPLATE editor (drag to sort, active toggle) + STATUS SYMBOLS editor (UI copied from mfg PLAN STATUS)
@@ -51,7 +52,7 @@ function TplModal({ row, sections, onSave, onClose }: { row: TemplateRow; sectio
     <Modal open onClose={onClose} title={row.templateID < 0 ? "NEW TEMPLATE TASK" : "EDIT TEMPLATE TASK"} footer={<div className="ml-auto flex gap-2"><button className="btn-ghost" onClick={onClose}>CANCEL</button><button className="btn bg-accent" onClick={save}>SAVE</button></div>}>
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1"><span className={lbl}>STAGE</span>
-          <Select ariaLabel="STAGE" value={String(f.stage)} onChange={(v) => setF({ ...f, stage: Number(v) as TemplateRow["stage"] })} options={STAGES.map((s) => ({ value: String(s.n), label: s.label }))} />
+          <MenuSelect ariaLabel="STAGE" compact label="STAGE" value={String(f.stage)} onChange={(v) => setF({ ...f, stage: Number(v) as TemplateRow["stage"] })} options={STAGES.map((s) => ({ value: String(s.n), label: s.label }))} />
         </label>
         <label className="flex flex-col gap-1"><span className={lbl}>SECTION</span>
           <input className="field" list="npi-sections" maxLength={200} value={f.sectionName} onChange={(e) => setF({ ...f, sectionName: e.target.value })} />
@@ -88,7 +89,7 @@ function SymModal({ s, onSave, onClose }: { s: SymbolDef; onSave: (s: SymbolDef)
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1"><span className={lbl}>LABEL</span><input className="field" maxLength={30} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></label>
         <label className="flex flex-col gap-1"><span className={lbl}>THAI LABEL</span><input className="field" maxLength={60} value={f.labelTh} onChange={(e) => setF({ ...f, labelTh: e.target.value })} />{tried && errL && <span className="text-xs font-bold text-danger">{errL}</span>}</label>
-        <label className="flex flex-col gap-1"><span className={lbl}>SHAPE</span><Select ariaLabel="SHAPE" value={f.shape} onChange={(v) => setF({ ...f, shape: v as SymbolShape })} options={SHAPES.map((x) => ({ value: x, label: x }))} /></label>
+        <label className="flex flex-col gap-1"><span className={lbl}>SHAPE</span><MenuSelect ariaLabel="SHAPE" compact label="SHAPE" value={f.shape} onChange={(v) => setF({ ...f, shape: v as SymbolShape })} options={SHAPES.map((x) => ({ value: x, label: x }))} /></label>
         <div className="flex flex-col gap-1"><span className={lbl}>COLOR</span>
           <div className="flex items-center gap-2">
             <input type="color" aria-label="COLOR PICKER" className="h-10 w-14 shrink-0 cursor-pointer rounded-lg border border-line/60 bg-surface p-1" value={HEX.test(f.color) ? f.color : "#000000"} onChange={(e) => setF({ ...f, color: e.target.value })} />
@@ -224,6 +225,7 @@ export default function SetupPage() {
           </table>
         </Card>
       </Reveal>
+      <Reveal i={2}><ResponsePool /></Reveal>
       {edTpl && <TplModal key={edTpl.templateID} row={edTpl} sections={sections} onSave={upsert} onClose={() => setEdTpl(null)} />}
       {edSym && <SymModal key={edSym.code} s={edSym} onSave={saveSym} onClose={() => setEdSym(null)} />}
     </PageBody>

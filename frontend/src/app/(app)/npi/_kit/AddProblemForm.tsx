@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { MenuSelect } from "@/components/dropdowns/MenuSelect";
 import { DateField } from "@/components/forms/DateField";
 import { useLookups } from "./npiApi";
 
@@ -27,7 +28,7 @@ export default function AddProblemForm({ onAdd, lead, placeholder = "ปัญ�
       {lead}
       <input className={`${f} min-w-40 flex-1`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={placeholder} aria-label="ปัญหาใหม่" />
       <input className={`${f} min-w-40 flex-1`} value={action} onChange={(e) => setAction(e.target.value)} placeholder="ACTION" aria-label="ACTION" />
-      <select className={f} value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="OWNER"><option value="">OWNER</option>{users.map((u) => <option key={u.userID} value={u.userID}>{u.fullName}</option>)}</select>
+      <MenuSelect ariaLabel="OWNER" compact value={owner} onChange={setOwner} options={[{ value: "", label: "OWNER" }, ...users.map((u) => ({ value: u.userID, label: u.fullName }))]} />
       <DateField label="DUE DATE" value={due} onChange={setDue} />
       <button type="submit" disabled={!title.trim() || busy} className="h-9 rounded-full bg-indigo-600 px-4 text-xs font-extrabold text-white disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">ADD</button>
     </form>

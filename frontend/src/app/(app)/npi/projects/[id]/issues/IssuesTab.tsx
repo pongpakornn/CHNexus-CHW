@@ -4,13 +4,13 @@ import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useDialogs } from "@/components/modals/Dialogs";
+import { MenuSelect } from "@/components/dropdowns/MenuSelect";
 import { useToast } from "@/components/notifications/Toasts";
 import { LiveReveal, Reveal } from "@/components/motion/Reveal";
 import { PROBLEM_STATUS_LABEL, type ProblemArea, type ProblemStatus } from "@/lib/npi";
 import AddProblemForm from "../../../_kit/AddProblemForm";
 import { listOpt, msg, problemBody, useNpiData, useProjectInfo, type ProblemRow } from "../../../_kit/npiApi";
 
-const sel = "h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
 const STATUSES = Object.keys(PROBLEM_STATUS_LABEL) as ProblemStatus[];
 const AREAS: ProblemArea[] = ["SPTT", "PREP", "ACCURACY"];
 const fmt = (d: string | null) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(2, 4) : "-");
@@ -51,7 +51,7 @@ export default function IssuesTab({ projectId }: { projectId: number }) {
       className={`h-9 rounded-full px-3 text-xs font-bold focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default ${p.isTopIssue ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600"}`}>{p.isTopIssue ? "★ TOP" : "☆ TOP"}</button>
   );
   const status = (p: ProblemRow) => canEdit
-    ? <select aria-label="สถานะ" className={sel} value={p.status} onChange={(e) => void put(p, { status: e.target.value as ProblemStatus })}>{STATUSES.map((s) => <option key={s} value={s}>{PROBLEM_STATUS_LABEL[s].en}</option>)}</select>
+    ? <MenuSelect ariaLabel="สถานะ" compact value={p.status} onChange={(v) => void put(p, { status: v as ProblemStatus })} options={STATUSES.map((s) => ({ value: s, label: PROBLEM_STATUS_LABEL[s].en }))} />
     : null;
 
   if (!data) return err
@@ -66,14 +66,14 @@ export default function IssuesTab({ projectId }: { projectId: number }) {
             {(["ALL", "TOP", "DELAY"] as const).map((k) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)} className={`h-9 rounded-full px-4 text-xs font-bold focus-visible:ring-2 focus-visible:ring-indigo-500 ${f === k ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"}`}>{k === "TOP" ? "TOP ISSUE" : k}</button>)}
           </div>
           {canAdd && (
-            <div className="min-w-0 flex-1"><AddProblemForm onAdd={add} lead={<select aria-label="AREA" className={sel} value={area} onChange={(e) => setArea(e.target.value as ProblemArea)}>{AREAS.map((a) => <option key={a}>{a}</option>)}</select>} /></div>
+            <div className="min-w-0 flex-1 max-sm:basis-full"><AddProblemForm onAdd={add} lead={<MenuSelect ariaLabel="AREA" compact value={area} onChange={(v) => setArea(v as ProblemArea)} options={AREAS.map((a) => ({ value: a, label: a }))} />} /></div>
           )}
         </div>
         {rows.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">{f === "ALL" ? "ไม่มีปัญหาที่รายงาน" : "ไม่พบปัญหาที่ตรงกับตัวกรอง"}</p> : (
           <Reveal i={0}>
             <div className="hidden overflow-auto rounded-xl border border-slate-200 bg-white md:block">
-              <table className="w-full text-[13px]">
-                <thead><tr className="bg-slate-700 text-left text-xs uppercase tracking-wide text-white"><th className="px-3 py-2">TOP</th><th className="px-3 py-2">AREA</th><th className="px-3 py-2">PART</th><th className="px-3 py-2">PROBLEM</th><th className="px-3 py-2">ACTION</th><th className="px-3 py-2">OWNER</th><th className="px-3 py-2">DUE</th><th className="px-3 py-2">STATUS</th></tr></thead>
+              <table className="data-table w-full text-[13px]">
+                <thead><tr><th>TOP</th><th>AREA</th><th>PART</th><th>PROBLEM</th><th>ACTION</th><th>OWNER</th><th>DUE</th><th>STATUS</th></tr></thead>
                 <tbody>{rows.map((p) => (
                   <tr key={p.problemId} data-key={p.problemId} className="border-t border-slate-100">
                     <td className="px-3 py-1.5">{top(p)}</td><td className="px-3">{p.area}</td><td className="px-3">{p.partNo ?? "-"}</td><td className="px-3 font-medium">{p.title}</td><td className="px-3">{p.action ?? "-"}</td><td className="px-3">{p.ownerName ?? "-"}</td><td className="px-3 tabular-nums">{fmt(p.dueDate)}</td>

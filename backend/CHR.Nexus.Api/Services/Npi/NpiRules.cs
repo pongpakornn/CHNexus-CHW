@@ -112,6 +112,17 @@ public static class NpiRules
     }
     public static bool IsLeaderCandidate(string position) => IsHeadPosition(position);
 
+    // RESPONSE POOL (script 193): org = division / section / unit in the pool (no org rows = any org) AND position in the pool (no position rows = any head)
+    public static bool IsResponder(string division, string section, string department, string position, IReadOnlyCollection<(string Kind, string Value)> pool)
+    {
+        pool ??= Array.Empty<(string, string)>();
+        bool Has(string kind, string v) { string n = NormThai(v); return n.Length > 0 && pool.Any(r => r.Kind == kind && string.Equals(NormThai(r.Value), n, StringComparison.OrdinalIgnoreCase)); }
+        bool orgFree = !pool.Any(r => r.Kind is "DIVISION" or "SECTION" or "UNIT");
+        bool org = orgFree || Has("DIVISION", division) || Has("SECTION", section) || Has("UNIT", department);
+        bool pos = pool.Any(r => r.Kind == "POSITION") ? Has("POSITION", position) : IsHeadPosition(position);
+        return org && pos;
+    }
+
     // SEND notice goes to the project Leader and the task Response head, never back to the sender
     public static List<string> SignRecipients(string leader, string response, string sender) =>
         new[] { leader, response }.Where(u => !string.IsNullOrWhiteSpace(u) && !Same(u, sender))
