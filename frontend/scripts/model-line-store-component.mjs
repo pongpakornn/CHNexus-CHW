@@ -38,9 +38,9 @@ const around = (x, z, a, b) => [x - a, x + a, z - b, z + b];
 export const MOVE = [
   ...ROWS.flatMap((r) => parts(r).map(([b0, b1], i) => ({ id: `FX-F8N-SHELF-${r.ids[i]}`, name: `ZONE ${r.zone} RACK ${i + 1}`, th: `ชั้นไม้ ZONE ${r.zone} ส่วนที่ ${i + 1}`, box: [bayX(r, b1) - 0.06, bayX(r, b0) + 0.06, r.zF - 0.4, r.zF + D + 0.35] }))),
   { id: "FX-F8N-BAG-RACK-1", name: "RECHECK TABLE", th: "โต๊ะ Recheck ชิ้นงาน (D4)", box: [189.1, 190.5, -2.4, -1.5] },
-  { id: "FX-F8N-ROLL-RACK-1", name: "KANBAN IN OUT RACK", th: "ชั้นรางเอียง KANBAN IN / OUT", box: [194.3, 196.25, -7.8, -6.55] },
+  { id: "FX-F8N-ROLL-RACK-1", name: "IN OUT ROLLER RACK", th: "ชั้นรางลูกกลิ้ง IN / OUT (ทางเข้า Store)", box: [195.2, 197.2, -7.95, -6.87] },
   { id: "FX-F8N-DESK-1", name: "STORE OFFICER DESK", th: "โต๊ะเจ้าหน้าที่ Store ควบคุมการนำจ่าย", box: [194.5, 196.05, -4.65, -2.95] },
-  { id: "FX-F8N-DESK-2", name: "PC DESK", th: "โต๊ะคอมพิวเตอร์ข้างทางเข้า", box: [197.6, 198.9, -7.8, -6.3] },
+  { id: "FX-F8N-DESK-2", name: "PC DESK", th: "โต๊ะคอมพิวเตอร์ IPS ข้างทางเข้า", box: [197.3, 198.95, -8.0, -6.9] },
   { id: "FX-F8N-BOX-PALLET-1", name: "FC-TEC CRATE PALLET", th: "พาเลทลัง THAI FC-TEC", box: [190.85, 192.05, -8.02, -6.82] },
   { id: "FX-F8N-BOX-PALLET-2", name: "FC-TEC CRATE STACKS", th: "กองลัง FCTEC-TSF", box: [190.85, 192.05, -6.8, -5.9] },
   { id: "FX-F8N-BOX-PALLET-3", name: "CHR CRATE PALLET", th: "พาเลทลังดำ CHR", box: [189.6, 190.8, -6.98, -5.85] },
@@ -48,9 +48,9 @@ export const MOVE = [
   { id: "FX-F8N-ROLL-PALLET-1", name: "CENTER ROLLER TABLES", th: "Center นำจ่ายงาน (โต๊ะลูกกลิ้ง)", box: [196.35, 199.05, -4.6, -3.15] },
   { id: "FX-F8N-GREEN-BOXES-1", name: "CODE 81 CRATES", th: "ลังเขียว CODE 81 บนพาเลท", box: [201.05, 202.45, -7.02, -5.83] },
   { id: "FX-F8N-BLACK-BOXES-1", name: "INCOMING PALLETS", th: "พาเลทดำพื้นที่ INCOMING", box: [201.05, 202.45, -5.83, -2.48] },
-  { id: "FX-F8N-SIGN-FENCE-1", name: "CUSTOMER PART BOARD", th: "รั้วบอร์ดชิ้นงานตัวอย่างลูกค้า", box: [200.28, 200.66, -7.4, -1.8] },
-  { id: "FX-F8S-KANBAN-POST", name: "KANBAN POST", th: "เสาคัมบัง Component Part", box: [196.3, 197.6, -7.8, -6.9] },
-  { id: "FX-F8S-LOT-SIZE-POST", name: "LOT SIZE POST", th: "บอร์ด LOT SIZE POST + โต๊ะตาชั่ง", box: [192.25, 194.25, -7.8, -6.7] },
+  { id: "FX-F8N-SIGN-FENCE-1", name: "LIMIT SAMPLE PARTS BOARD", th: "รั้วบอร์ด LIMIT SAMPLE PARTS ชิ้นงานตัวอย่างลูกค้า", box: [200.42, 200.66, -7.6, -1.8] },
+  { id: "FX-F8S-KANBAN-POST", name: "KANBAN POST", th: "ตู้ Kanban Post ดำ / เขียว ข้างโต๊ะ PC", box: [199.25, 200.4, -7.4, -6.9] },
+  { id: "FX-F8S-LOT-SIZE-POST", name: "LOT SIZE POST", th: "บอร์ด LOT SIZE POST + โต๊ะตาชั่ง", box: [192.25, 194.25, -7.2, -6.4] },
   { id: "FX-F8S-KANBAN-CABINET", name: "KANBAN CABINET", th: "ตู้ Kanban", box: [199.15, 200.3, -3.7, -2.85] },
   { id: "FX-F8S-QC-DESK", name: "QC INCOMING DESK", th: "โต๊ะทำงาน QC Incoming", box: [192.7, 194.35, -4.65, -2.95] },
   ...[[190.05, -4.6], [191.35, -4.6], [191.35, -3.4]].map(([x, z], i) => ({ id: `FX-F8S-COMP-PALLET-${i + 1}`, name: `COMPONENT PALLET ${i + 1}`, th: `พาเลทพื้นที่จัดวางชิ้นงาน Component ${i + 1}`, box: around(x, z, 0.6, 0.6) })),
@@ -61,7 +61,7 @@ export const MOVE = [
   ...LOFT.map(([x, z], i) => ({ id: `FX-F8S-LOFT-STACK-${i + 1}`, name: `LOFT CARTON STACK ${i + 1}`, th: `กองกล่องกระดาษห่อฟิล์มบนชั้นลอย ${i + 1}`, box: around(x, z, 0.56, 0.56), y: [2.69, 4.6] })),
   { id: "FX-F8S-LOFT-SIGNS", name: "STORE PACKING SIGNS", th: "ป้าย STORE PACKING / CUSTOMER / ไฟไซเรน", box: [192.1, 200.32, -2.9, -2.55], y: [1.9, 4.2] },
   { id: "FX-F8S-STAIRS", name: "LOFT STAIRS", th: "บันไดขึ้นชั้นลอย", box: [200.22, 201.0, -1.45, 3.4] },
-  { id: "FX-F8N-FAN-FENCE-1", name: "STORE BOARD FENCE", th: "รั้วบอร์ด STORE COMPONENT PART + Plan การส่งงาน", box: [192.1, 200.5, -8.05, -5.85] },
+  { id: "FX-F8N-FAN-FENCE-1", name: "STORE BOARD FENCE", th: "รั้วหน้า Store + บอร์ด CHANGING POINT + บอร์ดฟ้า", box: [192.1, 200.5, -8.05, -5.85] },
 ];
 
 let seed = 1;
@@ -73,7 +73,7 @@ export function storeComponent(far) {
   const P = props(k, far);
   const W = kit(); // walls, wall boxes: stay where they are
   const PW = props(W, far);
-  const { axes, card, solid, write, pipe, pallet, hang, kanbanPost, flat } = P;
+  const { axes, card, solid, write, pipe, pallet, hang, flat } = P;
   const I = axes(0, 0, "+z");
   const blk = (c, x0, x1, y0, y1, z0, z1, s = "FKLRT") => solid(c, I, x0, x1, y0, y1, z0, z1, s);
   /** flat paint / text on the floor: dir = where the reader looks (n: from the south, e: from the west) */
@@ -153,8 +153,9 @@ export function storeComponent(far) {
     else cartons(x, z, top, 1.0, 0.9, i === 1 ? 0.7 : 1.05, i === 2);
   });
 
-  // ---- front row along the road: fence with the boards, inside it the work places of the floor-plan board
-  const ZF = -7.9;
+  // ---- front along the walkway (photos 111-114, west -> east): KANBAN POST cabinet + PC desk under the blue boards, the grey IN / OUT roller rack (the way in),
+  //      CHANGING POINT MANAGEMENT board on the green fence, tote / crate pallets at the brick wall
+  const [ZF, ZB] = [-7.9, -6.85]; // front fence line, fence set back behind the desk
   const bars = (ax, az, bx, bz, y1 = 1.5) => {
     const l = Math.hypot(bx - ax, bz - az);
     const at = (t) => [ax + ((bx - ax) * t) / l, az + ((bz - az) * t) / l];
@@ -164,47 +165,36 @@ export function storeComponent(far) {
     for (let i = 0; i <= posts; i++) bar((i * l) / posts, 0.025, 0, y1 + 0.02, "#26845a");
     for (let t = 0.13, i = 0; t < l - 0.06; t += 0.13, i++) if (!far || i % 3 === 0) bar(t, 0.015, 0.08, y1 - 0.04);
   };
-  bars(198.85, ZF, 192.2, ZF);
-  bars(200.45, ZF, 199.95, ZF);
+  bars(195.1, ZF, 192.2, ZF, 1.0);
+  bars(200.4, ZB, 197.25, ZB);
   bars(192.2, ZF, 192.2, -6.0);
-  // big blue boards above the fence, the green boards on it (they look to the road)
-  const f = axes(195.5, ZF - 0.03, "-z");
-  for (const [u0, u1] of [[-3.25, 0.0], [0.05, 3.3]]) { solid(BOARD, f, u0, u1, 1.55, 2.75, -0.01, 0.01, "FKLRT"); if (!far) for (const u of [u0 + 0.02, u1 - 0.02]) card("#7a5a3a", f, u - 0.02, u + 0.02, 1.55, 2.75, 0.012); }
-  const green = (u0, u1, y0, y1, title, cols, rows, size = 0.06) => {
-    solid("#1f9a52", f, u0, u1, y0, y1, -0.005, 0.02, "FLRT");
-    card(WHITE, f, u0 + 0.06, u1 - 0.06, y1 - 0.16, y1 - 0.04, 0.023);
-    if (far) return;
-    write(INK, f, title, size, (u0 + u1) / 2, y1 - 0.135, 0.026, u1 - u0 - 0.16);
-    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
-      const [a, b] = [u0 + 0.08 + (c * (u1 - u0 - 0.16)) / cols, u0 + 0.04 + ((c + 1) * (u1 - u0 - 0.16)) / cols];
-      const [e, g] = [y0 + 0.06 + (r * (y1 - y0 - 0.3)) / rows, y0 + 0.02 + ((r + 1) * (y1 - y0 - 0.3)) / rows];
-      card(PAPER, f, a, b, e, g, 0.023);
-      card(r ? "#9aa3a8" : "#c9545a", f, a + 0.03, b - 0.03, g - 0.05, g - 0.03, 0.026);
-    }
-  };
-  green(-3.25, 0.0, 0.35, 1.75, "PLAN การส่งงาน COMPONENT PART", 4, 2, 0.1);
-  green(0.2, 1.45, 0.45, 1.6, "STORE COMPONENT PART BOARD", 2, 2);
-  solid(BOARD, f, 1.55, 2.25, 0.55, 1.5, -0.005, 0.02, "FLRT");
-  if (!far) { card(PAPER, f, 1.6, 2.2, 1.36, 1.46, 0.023); write(INK, f, "STORE AREA", 0.045, 1.9, 1.39, 0.026, 0.55); card(PAPER, f, 1.62, 2.18, 0.62, 1.3, 0.023); }
-  // SAFETY CULTURE posters at the gate
-  for (const [u0, title] of [[2.45, "SAFETY CULTURE"], [2.95, "Q-POINT"]]) {
-    card("#f6f3e6", f, u0, u0 + 0.42, 0.5, 1.1, 0.012);
-    card(u0 > 2.5 ? "#d14a4a" : "#2f7fc4", f, u0 + 0.03, u0 + 0.39, 0.98, 1.06, 0.015);
-    if (!far) { write(WHITE, f, title, 0.03, u0 + 0.21, 0.99, 0.018, 0.34); card("#f0c93a", f, u0 + 0.06, u0 + 0.36, 0.6, 0.9, 0.015); }
+  // blue boards on the set-back fence, IPS / safety posters behind the desk (look to the walkway)
+  const f = axes(198.825, ZB - 0.02, "-z");
+  for (const [u0, u1] of [[-1.55, 0.0], [0.05, 1.55]]) { solid(BOARD, f, u0, u1, 1.6, 2.4, -0.01, 0.01, "FKLRT"); if (!far) for (const u of [u0 + 0.02, u1 - 0.02]) card("#7a5a3a", f, u - 0.02, u + 0.02, 1.6, 2.4, 0.012); }
+  solid("#e8dfb8", f, -1.5, 1.5, 1.5, 1.6, -0.01, 0.06, "FLRT");
+  for (const [u0, head, title] of [[0.1, "#c4262c", "IPS"], [0.58, "#1f8a55", "SAFETY CULTURE"], [1.06, "#2f7fc4", "SAFETY GUIDERS"]]) {
+    card("#f6f3e6", f, u0, u0 + 0.44, 0.7, 1.45, 0.012);
+    card(head, f, u0 + 0.03, u0 + 0.41, 1.33, 1.42, 0.015);
+    if (far) continue;
+    write(WHITE, f, title, 0.03, u0 + 0.22, 1.355, 0.018, 0.36);
+    card("#a9cf8e", f, u0 + 0.07, u0 + 0.37, 0.95, 1.27, 0.015);
+    for (let i = 0; i < 3; i++) card("#b9bdc2", f, u0 + 0.06, u0 + 0.38, 0.8 + i * 0.045, 0.815 + i * 0.045, 0.015);
   }
-  // fence beside the material area: CHANGING POINT board and the sign of the area (look east)
-  const e = axes(192.17, -6.95, "-x");
-  solid("#1f9a52", e, -0.85, 0.85, 0.35, 1.45, -0.005, 0.02, "FLRT");
-  card(WHITE, e, -0.8, 0.8, 1.29, 1.41, 0.023);
-  if (!far) { write(INK, e, "CHANGING POINT MANAGEMENT", 0.05, 0, 1.31, 0.026, 1.5); for (let i = 0; i < 4; i++) card(PAPER, e, -0.78 + i * 0.4, -0.45 + i * 0.4, 0.5, 1.2, 0.023); }
-  plate(e, -0.45, 0.45, 1.62, 2.0, 0.02, PAPER, "#2f7fc4", "พื้นที่วางงาน MATERIAL, COMPONENT PART", INK, 0.05);
-  for (const u of [-0.4, 0.4]) card(DARK, e, u - 0.01, u + 0.01, 1.48, 1.62, 0.015);
-
-  // PC desk at the gate: monitor, tower, keyboard, chair
-  table(k, far, 197.7, 198.8, -7.75, -7.15, 0.74, [], "#a8a9a4");
-  blk(DARK, 198.1, 198.62, 0.86, 1.18, -7.62, -7.58);
-  if (!far) { card("#3b6f9e", axes(198.36, -7.58, "+z"), -0.24, 0.24, 0.88, 1.16, 0.003); blk(DARK, 198.33, 198.39, 0.74, 0.86, -7.62, -7.56); blk("#3a3d41", 198.05, 198.55, 0.74, 0.76, -7.45, -7.3); }
-  blk(BLACK, 197.75, 197.95, 0, 0.44, -7.7, -7.25);
+  // KANBAN POST cabinet: two black units, a green card in each slot band
+  for (const x of [199.55, 200.1]) {
+    const m = axes(x, -7.12, "-z");
+    solid(BLACK, m, -0.26, 0.26, 0, 1.85, -0.2, 0.2, "FKLRT");
+    solid("#26845a", m, -0.27, 0.27, 1.85, 1.89, -0.21, 0.21, "FKLRT");
+    for (let i = 0; i < 5; i++) card("#2fb35a", m, -0.02, 0.22, 0.2 + i * 0.33, 0.44 + i * 0.33, 0.203);
+    if (!far) for (let i = 0; i < 11; i++) card("#4a4f55", m, -0.24, -0.04, 0.12 + i * 0.155, 0.135 + i * 0.155, 0.203);
+  }
+  // PC desk: white top, wide monitor + tower, the chair on the walkway side
+  table(k, far, 197.45, 198.85, -7.5, -6.95, 0.74, [], "#a8a9a4");
+  if (!far) flat("#ecebe6", I, 197.46, 198.84, 0.741, -7.49, -6.96);
+  blk(DARK, 197.78, 198.36, 0.86, 1.22, -7.12, -7.08);
+  card("#e7eef4", axes(198.07, -7.12, "-z"), -0.27, 0.27, 0.88, 1.2, 0.003);
+  if (!far) { card("#c94a48", axes(198.07, -7.12, "-z"), -0.27, 0.27, 1.16, 1.2, 0.005); card("#7ea6c9", axes(198.07, -7.12, "-z"), -0.05, 0.22, 0.92, 1.1, 0.005); blk(DARK, 198.04, 198.1, 0.74, 0.86, -7.1, -7.04); blk("#3a3d41", 197.85, 198.3, 0.74, 0.755, -7.38, -7.25); }
+  blk(BLACK, 197.5, 197.7, 0.74, 1.16, -7.3, -6.98);
   const chair = (x, z, dir) => {
     const m = axes(x, z, dir);
     solid(BLACK, m, -0.03, 0.03, 0.05, 0.44, -0.03, 0.03, "FKLR");
@@ -212,30 +202,56 @@ export function storeComponent(far) {
     solid(BLACK, m, -0.22, 0.22, 0.5, 0.98, -0.28, -0.22);
     if (!far) for (let i = 0; i < 5; i++) { const t = (i * 2 * Math.PI) / 5; pipe(m(0, 0.05, 0), m(0.25 * Math.cos(t), 0.03, 0.25 * Math.sin(t)), 0.012, DARK); }
   };
-  chair(198.25, -6.7, "-z");
-  kanbanPost(196.95, -7.35, "+z", { title: "KANBAN POST", sub: "COMPONENT PART", rows: 5, cols: 6 });
+  chair(198.05, -7.7, "+z");
 
-  // KANBAN IN / OUT: green rack with two sloped roller tiers, three lanes, looks inside (north)
+  // IN / OUT: grey roller rack, three slanted tiers (IN on top, OUT twice below), three lanes, labels to the walkway, green rails on top
   {
-    const m = axes(195.27, -7.17, "+z");
-    for (const u of [-0.92, 0.92]) for (const w of [-0.52, 0.52]) solid("#1f8a55", m, u - 0.02, u + 0.02, 0, 1.75, w - 0.02, w + 0.02, "FKLR");
-    for (const [y0, y1, label] of [[0.95, 0.7, "KANBAN IN"], [1.55, 1.3, "KANBAN OUT"]]) {
-      const s = (w) => y0 + ((y1 - y0) * (w + 0.5)) / 1.0;
-      for (const w of [-0.5, 0.5]) solid("#1f8a55", m, -0.92, 0.92, s(w) - 0.05, s(w), w - 0.02, w + 0.02, "FKT");
+    const m = axes(196.2, -7.37, "-z");
+    for (const u of [-0.92, 0.92]) for (const w of [-0.45, 0.45]) solid("#6f777b", m, u - 0.022, u + 0.022, 0, 1.72, w - 0.022, w + 0.022, "FKLRT");
+    for (const [yb, yf, label] of [[1.48, 1.2, "IN"], [0.98, 0.72, "OUT"], [0.42, 0.16, "OUT"]]) {
+      const s = (w) => yb + ((yf - yb) * (w + 0.5)) / 1.0;
+      for (const w of [-0.47, 0.47]) solid("#6f777b", m, -0.92, 0.92, s(w) - 0.05, s(w), w - 0.022, w + 0.022, "FKT");
       for (let i = 0; i < 3; i++) {
         const u = -0.9 + (i + 0.5) * 0.6;
-        P.face(far ? "#a4aaad" : "#5f666a", m, [[u - 0.27, s(-0.5), -0.5], [u + 0.27, s(-0.5), -0.5], [u + 0.27, s(0.5), 0.5], [u - 0.27, s(0.5), 0.5]]);
-        if (!far) for (const q of [-0.12, 0.12]) for (let w = -0.45; w < 0.45; w += 0.1) P.face("#dfe2e4", m, [[u + q - 0.025, s(w) + 0.012, w], [u + q + 0.025, s(w) + 0.012, w], [u + q + 0.025, s(w + 0.05) + 0.012, w + 0.05], [u + q - 0.025, s(w + 0.05) + 0.012, w + 0.05]]);
-        if (i !== 1) { const w = i ? -0.25 : 0.1; blk(BLACK, ...[m(u - 0.18, 0, 0)[0], m(u + 0.18, 0, 0)[0]].sort((a, b) => a - b), s(w) + 0.02, s(w) + 0.16, m(0, 0, w - 0.12)[2], m(0, 0, w + 0.12)[2]); }
+        for (const q of [-0.16, 0.16]) P.face("#8d9599", m, [[u + q - 0.06, s(-0.47), -0.47], [u + q + 0.06, s(-0.47), -0.47], [u + q + 0.06, s(0.47), 0.47], [u + q - 0.06, s(0.47), 0.47]]);
+        if (!far) for (const q of [-0.16, 0.16]) for (let w = -0.42; w < 0.42; w += 0.09) P.face("#c7ccce", m, [[u + q - 0.05, s(w) + 0.012, w], [u + q + 0.05, s(w) + 0.012, w], [u + q + 0.05, s(w + 0.035) + 0.012, w + 0.035], [u + q - 0.05, s(w + 0.035) + 0.012, w + 0.035]]);
+        card("#cfe3f3", m, u - 0.13, u + 0.13, yf - 0.16, yf - 0.06, 0.495);
+        if (!far) { card(WHITE, m, u - 0.12, u + 0.12, yf - 0.15, yf - 0.1, 0.497); write("#1b2a4a", m, label, 0.045, u, yf - 0.145, 0.499, 0.22); }
       }
-      card(ORANGE, m, -0.5, 0.5, y1 - 0.12, y1 - 0.02, 0.535);
-      if (!far) write(INK, m, label, 0.05, 0, y1 - 0.1, 0.538, 0.9);
     }
+    for (const u of [-0.85, 0.85]) pipe(m(u, 1.72, 0.45), m(u, 2.1, -0.45), 0.03, "#1f8a55");
+    pipe(m(-0.85, 2.1, -0.45), m(0.85, 2.1, -0.45), 0.025, "#1f8a55");
+    // green crates in the east lane of the middle tier, a grey tote on the top tier
+    for (let j = 0; j < 2; j++) crate(GREEN, "#1a6f46", 195.6, -7.42, 0.86 + j * 0.15, 0.46, 0.36, 0.15, j ? PAPER : null);
+    crate(GREYBOX, "#767c80", 196.8, -7.22, 1.42, 0.44, 0.34, 0.14, null);
   }
 
-  // LOT SIZE POST: blue slot board on a blue table, pigeonholes below, scale on a green table beside it (look inside)
+  // CHANGING POINT MANAGEMENT: green board on the front fence, 4 x 3 cells of papers, the title strip on top
   {
-    const m = axes(193.55, -7.5, "+z");
+    const m = axes(193.65, ZF - 0.03, "-z");
+    solid("#1f9a52", m, -1.35, 1.35, 0.55, 1.95, -0.005, 0.02, "FLRT");
+    card(WHITE, m, -0.6, 0.6, 1.83, 1.92, 0.023);
+    if (!far) {
+      write(INK, m, "CHANGING POINT MANAGEMENT", 0.045, 0, 1.85, 0.026, 1.1);
+      for (const u of [-0.65, 0, 0.65]) card("#8fd17e", m, u - 0.008, u + 0.008, 0.6, 1.8, 0.023);
+      for (const y of [1.0, 1.4]) card("#8fd17e", m, -1.3, 1.3, y - 0.008, y + 0.008, 0.023);
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) {
+        const [u0, y0] = [-1.3 + c * 0.65, 0.6 + r * 0.4];
+        card(PAPER, m, u0 + 0.06, u0 + 0.06 + 0.42 + ((c + r) % 2) * 0.08, y0 + 0.05, y0 + 0.3, 0.025);
+        card("#f4f4ee", m, u0 + 0.2, u0 + 0.45, y0 + 0.33, y0 + 0.37, 0.025);
+        if ((c * 3 + r) % 3 === 0) for (let i = 0; i < 3; i++) card("#9aa3a8", m, u0 + 0.1, u0 + 0.4, y0 + 0.1 + i * 0.06, y0 + 0.11 + i * 0.06, 0.027);
+      }
+      ["#2f7fc4", "#2f7fc4", "#c4262c", YELLOW, "#2f9a5c", "#c4262c"].forEach((c, i) => card(c, m, -1.25 + i * 0.07, -1.19 + i * 0.07, 1.72, 1.78, 0.027));
+    }
+  }
+  // the old sign of the material area on the side fence (looks east)
+  const e = axes(192.17, -6.95, "-x");
+  plate(e, -0.45, 0.45, 1.62, 2.0, 0.02, PAPER, "#2f7fc4", "พื้นที่วางงาน MATERIAL, COMPONENT PART", INK, 0.05);
+  for (const u of [-0.4, 0.4]) card(DARK, e, u - 0.01, u + 0.01, 1.48, 1.62, 0.015);
+
+  // LOT SIZE POST behind the CHANGING POINT board: blue slot board on a blue table, pigeonholes below, scale on a green table beside it (look inside)
+  {
+    const m = axes(193.55, -6.9, "+z");
     for (const u of [-0.58, 0.58]) for (const w of [-0.22, 0.22]) pipe(m(u, 0, w), m(u, 0.72, w), 0.02, "#d9dcd8");
     solid(BOARD, m, -0.62, 0.62, 0.72, 0.78, -0.26, 0.26);
     solid(BOARD, m, -0.6, 0.6, 0.3, 0.7, -0.24, 0.24, "FLR");
@@ -251,12 +267,12 @@ export function storeComponent(far) {
         for (let s = 0; s < 8; s++) card("#c9c6c2", m, u0 + 0.02 + s * 0.04, u0 + 0.045 + s * 0.04, y0 + 0.01, y0 + 0.1, -0.19);
       }
       for (let s = 0; s < 10; s++) card("#ece3c8", m, -0.58 + s * 0.12, -0.48 + s * 0.12, 0.34, 0.66, 0.243);
-      blk("#b0402e", 193.3, 193.36, 0.78, 0.92, -7.4, -7.34); // glue bottle
-      cartons(193.9, -7.38, 0.78, 0.26, 0.22, 0.17);
+      blk("#b0402e", 193.3, 193.36, 0.78, 0.92, -6.8, -6.74); // glue bottle
+      cartons(193.9, -6.78, 0.78, 0.26, 0.22, 0.17);
     }
-    table(k, far, 192.3, 192.85, -7.7, -7.15, 0.74, [0.25], "#2f8f5c");
-    blk("#e3ddc9", 192.38, 192.78, 0.74, 0.8, -7.62, -7.25);
-    blk("#cfc7ad", 192.42, 192.74, 0.8, 0.82, -7.55, -7.3);
+    table(k, far, 192.3, 192.85, -7.1, -6.55, 0.74, [0.25], "#2f8f5c");
+    blk("#e3ddc9", 192.38, 192.78, 0.74, 0.8, -7.02, -6.65);
+    blk("#cfc7ad", 192.42, 192.74, 0.8, 0.82, -6.95, -6.7);
   }
 
   // desks of the store officer and of QC Incoming, kanban cabinet, CENTER roller tables (row 2)
@@ -286,7 +302,7 @@ export function storeComponent(far) {
   // material / component area at the east end: FC-TEC crates, black CHR crates, brown crates, blue bins, wrapped cartons
   {
     let top = pallet(191.45, -7.42, { kind: "wood", w: 1.1, d: 1.1 });
-    for (const [u, v, n] of [[-0.27, -0.27, 6], [0.27, -0.27, 6], [-0.27, 0.22, 5], [0.27, 0.22, 4]]) for (let j = 0; j < n; j++) crate(GREYBOX, "#767c80", 191.45 + u, -7.42 + v, top + j * 0.13, 0.52, 0.44, 0.13, j === n - 1 ? PAPER : null);
+    for (const [u, v, n] of [[-0.27, -0.27, 8], [0.27, -0.27, 7], [-0.27, 0.22, 8], [0.27, 0.22, 6]]) for (let j = 0; j < n; j++) crate(j % 3 ? GREYBOX : "#848a8d", "#6b7175", 191.45 + u, -7.42 + v, top + j * 0.13, 0.52, 0.44, 0.13, PAPER);
     for (const [x, n] of [[191.2, 9], [191.75, 8]]) for (let j = 0; j < n; j++) crate("#9aa0a3", "#80868a", x, -6.38, j * 0.15, 0.52, 0.38, 0.15, j % 2 ? null : PAPER);
     if (!far) for (const [x, n] of [[191.2, 9], [191.75, 8]]) for (let j = 0; j < n; j += 2) write("#24479a", axes(x, -6.57, "-z"), j % 4 ? "FCTEC-TSF" : "THAI FC-TEC", 0.045, 0, j * 0.15 + 0.04, 0.0, 0.46);
     top = pallet(190.2, -6.42, { kind: "wood", w: 1.1, d: 1.05 });
@@ -298,21 +314,41 @@ export function storeComponent(far) {
     blk(FILM, 189.17, 190.33, top - 0.02, top + 0.62, -7.93, -7.03);
   }
 
-  // ---- west side: customer part board on the fence (looks west), INCOMING area with NG / NC boxes, the lane with orange edges
-  bars(200.45, -7.35, 200.45, -1.85);
+  // ---- west side: LIMIT SAMPLE PARTS board on the fence (looks west to the 6-wheel bay, photos 107 / 110), INCOMING area with NG / NC boxes
+  bars(200.45, -7.5, 200.45, -1.85);
   {
-    const m = axes(200.47, -4.6, "+x");
-    const NAMES = [["HONDA", "GM", "ZF", "JTEKT", "CHM", "THKB", "STEEL & PIPE"], ["TGT", "VOLVO", "TOYOTOMI", "KUBOTA", "NISSAN", "TBKK", "LIMIT SAMPLE PARTS"]];
-    [[-2.65, -0.05], [0.05, 2.65]].forEach(([u0, u1], p) => {
+    const m = axes(200.47, -4.6, "+x"); // u runs south
+    // two blue boards: customer headers in rows, below them columns of sample cards on red / yellow strips
+    const HEAD = [{ 8: ["CHM", "GM", "ZF", "TRCK"], 4: ["NISSAN", "KUBOTA", "STEEL & PIPE"] }, { 8: ["TGT", "VOLVO"] }];
+    [[-2.65, -0.05], [0.05, 2.3]].forEach(([u0, u1], p) => {
       solid(BOARD, m, u0, u1, 1.0, 2.45, 0.0, 0.03, "FLRT");
-      if (!far) card("#e8d25a", m, u0, u1, 1.6, 1.61, 0.032);
-      NAMES[p].forEach((name, i) => {
-        const [u, y] = [u0 + 0.35 + (i % 4) * ((u1 - u0 - 0.5) / 3.6), i < 4 ? 2.2 : 1.42];
-        plate(m, u - 0.26, u + 0.26, y, y + 0.13, 0.033, WHITE, "#d0442a", name, INK, 0.05);
-        if (!far) for (let t = 0; t < 4; t++) for (let s = 0; s < 3; s++) card(s % 2 ? YELLOW : "#e5533d", m, u - 0.28 + s * 0.19, u - 0.12 + s * 0.19, y - 0.18 - t * 0.12, y - 0.08 - t * 0.12, 0.034);
-      });
+      if (far) return;
+      for (const u of [u0, u1 - 0.025]) card("#d7dde2", m, u, u + 0.025, 1.0, 2.45, 0.032);
+      const cols = Math.floor((u1 - u0 - 0.1) / 0.165);
+      for (let r = 0; r < 9; r++) {
+        const y = 1.06 + r * 0.15;
+        const names = HEAD[p][r];
+        if (names) { names.forEach((name, i) => { const u = u0 + ((i + 0.5) * (u1 - u0)) / names.length; plate(m, u - 0.22, u + 0.22, y, y + 0.11, 0.033, WHITE, "#d0442a", name, INK, 0.045); }); continue; }
+        for (let c = 0; c < cols; c++) {
+          const u = u0 + 0.08 + c * 0.165;
+          card((c + p) % 3 === 1 ? YELLOW : "#d8473a", m, u, u + 0.13, y - 0.005, y + 0.135, 0.033);
+          if (rnd() < 0.12) continue;
+          card(PAPER, m, u + 0.015, u + 0.115, y + 0.01, y + 0.12, 0.036);
+          card(["#8d939a", "#6f757b", "#b0b5ba"][c % 3], m, u + 0.035, u + 0.095, y + 0.035, y + 0.085, 0.039);
+        }
+      }
     });
-    for (const [u0, c] of [[-2.2, "#f4f4ee"], [-1.6, "#eaf3fb"], [1.9, "#f4f4ee"]]) { card(c, m, u0, u0 + 0.5, 0.35, 0.95, 0.03); card(c === "#eaf3fb" ? "#2f7fc4" : "#e5533d", m, u0 + 0.02, u0 + 0.48, 0.87, 0.93, 0.033); }
+    plate(m, -1.75, -0.85, 2.4, 2.53, 0.04, WHITE, "#d8b23a", "LIMIT SAMPLE PARTS", "#1d4fa8", 0.045);
+    // papers taped on the fence below, the small TBKK board, STORE COMPONENT PART sign + INCOMING AREA poster at the south end
+    for (const [u0, c] of [[-2.4, "#f4f4ee"], [-1.85, "#eaf3fb"], [-1.3, "#f4f4ee"], [0.4, "#f4f4ee"], [0.95, "#eaf3fb"]]) { card(c, m, u0, u0 + 0.42, 0.4, 0.95, 0.03); card(c === "#eaf3fb" ? "#2f7fc4" : "#e5533d", m, u0 + 0.02, u0 + 0.4, 0.87, 0.93, 0.033); }
+    solid(BOARD, m, 1.8, 2.28, 0.62, 0.96, 0.0, 0.03, "FLRT");
+    plate(m, 1.86, 2.1, 0.86, 0.94, 0.034, WHITE, INK, "TBKK", INK, 0.04);
+    card(WHITE, m, 2.13, 2.25, 0.87, 0.93, 0.034);
+    if (!far) { write("#1d4fa8", m, "NEW", 0.025, 2.19, 0.885, 0.037, 0.1); for (let i = 0; i < 6; i++) card(i % 2 ? YELLOW : "#d8473a", m, 1.85 + i * 0.07, 1.91 + i * 0.07, 0.66, 0.82, 0.034); }
+    plate(m, 2.34, 2.88, 1.52, 1.86, 0.035, WHITE, "#1f8a4c", "STORE COMPONENT PART", "#8a2a2a", 0.035);
+    if (!far) write("#1f8a4c", m, "พื้นที่ตรวจสอบ", 0.035, 2.61, 1.74, 0.041, 0.4);
+    plate(m, 2.42, 2.8, 1.08, 1.47, 0.035, "#eef3f8", "#2f7fc4", "INCOMING AREA", "#1d4fa8", 0.04);
+    if (!far) card(YELLOW, m, 2.47, 2.75, 1.13, 1.2, 0.041);
   }
   frame(WHITE, 201.0, 202.45, -7.05, -1.4);
   if (!far) floorText(WHITE, "INCOMING AREA", 0.16, 202.3, -4.6, "e", 2.4);
@@ -321,9 +357,13 @@ export function storeComponent(far) {
   frame(WHITE, 201.0, 202.45, -1.35, -0.15);
   frame(WHITE, 201.0, 202.45, -0.1, 1.5);
   if (!far) { floorText(WHITE, "NC", 0.3, 202.15, -0.75, "e"); floorText(WHITE, "NG", 0.4, 202.1, 0.7, "e"); }
-  paint("#1f56b6", 202.55, 203.75, ZF - 0.22, 4.45, 0.033);
-  for (const x of [202.55, 203.65]) paint(ORANGE, x, x + 0.1, ZF - 0.22, 4.45, 0.036);
+  // green lane to the 6-wheel bay (photo 107): orange edge line + a white line on the INCOMING side, orange + white along the walkway in front
+  paint(ORANGE, 202.55, 202.65, ZF - 0.22, 4.45, 0.036);
+  paint(WHITE, 202.47, 202.51, ZF - 0.05, 4.45, 0.036);
   paint(ORANGE, 188.78, 203.75, -8.17, -8.07, 0.036);
+  paint(WHITE, 188.78, 202.51, -8.04, -8.0, 0.036);
+  frame(WHITE, 197.3, 200.42, -7.98, -6.92, 0.05);
+  frame(WHITE, 195.2, 197.2, -7.98, -6.92, 0.05);
   if (!far) floorText(WHITE, "STOP", 0.32, 201.75, -8.35, "s");
   // CODE 81 crates on a black pallet, black pallets of the incoming row, W/H pallet with a wrapped wooden one
   let top = pallet(201.72, -6.42, { kind: "black", w: 1.1, d: 1.1 });
@@ -337,15 +377,21 @@ export function storeComponent(far) {
   if (!far) write(YELLOW, axes(202.28, -1.95, "+x"), "W/H", 0.07, 0, 0.03, 0.003, 0.3);
   top = pallet(201.65, -1.95, { kind: "wood", w: 1.1, d: 1.0, y: top });
   blk(FILM, 201.08, 202.22, top - 0.14, top + 0.05, -2.47, -1.43);
-  plate(axes(200.98, -1.58, "+x"), -0.2, 0.2, 1.55, 1.95, 0.002, YELLOW, INK, "จุดจอดรถ เช็คงาน INCOMING", INK, 0.03);
   // red / white guard round the two extinguishers on the column, signs above them
   for (const z of [-7.93, -7.2]) for (let j = 0; j < 6; j++) blk(j % 2 ? WHITE : RED, 201.4, 201.46, j * 0.27, (j + 1) * 0.27, z, z + 0.06, "FKLR");
   for (const y of [0.9, 1.6]) for (const z of [-7.93, -7.2]) blk(RED, 200.98, 201.46, y - 0.04, y, z, z + 0.05, "FKLRT");
   blk(RED, 201.4, 201.46, 1.56, 1.62, -7.93, -7.14, "FKLRT");
   const c = axes(200.98, -7.58, "+x");
-  plate(c, -0.2, 0.2, 1.7, 1.95, 0.002, RED, RED, "FIRE EXTINGUISHER", WHITE, 0.03);
-  plate(c, -0.21, 0.21, 2.15, 2.55, 0.002, WHITE, "#1f8a4c", "STORE COMPONENT PART", INK, 0.035);
-  plate(c, -0.18, 0.18, 2.62, 3.04, 0.002, "#2f7fc4", "#f2f3f0", "INCOMING AREA", YELLOW, 0.035);
+  // photo 111: FIRE EXTINGUISHER sign with the red arrow on top, two checklists, the yellow cart-parking sign
+  plate(c, -0.2, 0.2, 2.75, 3.25, 0.002, WHITE, "#d9dcd8", "", INK, 0.03);
+  card(RED, c, -0.17, 0.17, 3.02, 3.22, 0.006);
+  if (!far) write(WHITE, c, "FIRE EXTINGUISHER", 0.028, 0, 3.08, 0.009, 0.32);
+  P.face(RED, c, [[-0.1, 2.97, 0.006], [0.1, 2.97, 0.006], [0, 2.8, 0.006]]);
+  card(RED, c, -0.04, 0.04, 2.93, 2.99, 0.006);
+  card(PAPER, c, -0.15, 0.07, 1.98, 2.17, 0.004);
+  card(PAPER, c, -0.2, 0.12, 1.66, 1.92, 0.004);
+  if (!far) for (let i = 0; i < 5; i++) card("#9aa3a8", c, -0.17, 0.09, 1.7 + i * 0.04, 1.71 + i * 0.04, 0.007);
+  plate(c, 0.06, 0.24, 1.98, 2.17, 0.004, YELLOW, "#c9a422", "จุดจอดรถเข็นงาน INCOMING", INK, 0.022);
 
   // ---- loft: film-wrapped flat carton stacks at the back, signs on the railing, red beacon, stairs at the west end
   LOFT.forEach(([x, z], i) => {
@@ -357,6 +403,19 @@ export function storeComponent(far) {
   });
   const rail = axes(196.0, -2.72, "-z");
   plate(rail, -0.8, 0.8, 3.0, 3.34, 0.0, WHITE, "#1f8a4c", "STORE PACKING", "#1d4fa8", 0.15);
+  // IN -> OUT sign and two no-smoking signs on the railing (photos 110 / 113)
+  plate(rail, -2.75, -1.95, 3.02, 3.3, 0.0, WHITE, "#c9ced2", "", INK, 0.1);
+  card("#2f7fc4", rail, -2.4, -2.22, 3.12, 3.2, 0.005);
+  P.face("#2f7fc4", rail, [[-2.22, 3.07, 0.005], [-2.22, 3.25, 0.005], [-2.12, 3.16, 0.005]]);
+  if (!far) { write("#2f7fc4", rail, "IN", 0.09, -2.56, 3.12, 0.006, 0.2); write("#1d4fa8", rail, "OUT", 0.09, -2.0, 3.12, 0.006, 0.22); }
+  for (const u of [-3.35, -3.05]) {
+    plate(rail, u - 0.13, u + 0.13, 2.98, 3.36, 0.0, WHITE, RED, "", INK, 0.03);
+    card(RED, rail, u - 0.1, u + 0.1, 3.0, 3.06, 0.005);
+    if (far) continue;
+    for (const [a, b, p, q] of [[-0.08, 0.08, 3.29, 3.31], [-0.08, 0.08, 3.12, 3.14]]) card(RED, rail, u + a, u + b, p, q, 0.005);
+    for (const s of [-0.08, 0.06]) card(RED, rail, u + s, u + s + 0.02, 3.12, 3.31, 0.005);
+    P.face(RED, rail, [[u - 0.07, 3.14, 0.006], [u - 0.05, 3.13, 0.006], [u + 0.07, 3.29, 0.006], [u + 0.05, 3.3, 0.006]]);
+  }
   hang(195.9, 2.45, -2.75, "-z", { w: 0.6, h: 0.24, edge: "#c9ced2", lines: [["CUSTOMER : TGT", 0.07]] });
   hang(193.2, 2.45, -2.75, "-z", { w: 0.6, h: 0.24, edge: "#c9ced2", lines: [["CUSTOMER : GM", 0.07]] });
   const warn = axes(194.4, -2.76, "-z");
@@ -383,6 +442,11 @@ export function storeComponent(far) {
   if (!far) for (let x = 188.95; x < 200.6; x += 0.25) for (let y = 0.3; y < 2.45; y += 0.2) W.quad("#2a1712", [[x, y, Z - 0.004], [x + 0.12, y, Z - 0.004], [x + 0.12, y + 0.09, Z - 0.004], [x, y + 0.09, Z - 0.004]]);
   W.quad("#b4b7b1", [[188.76, 2.7, Z], [200.77, 2.7, Z], [200.77, 5.7, Z], [188.76, 5.7, Z]]);
   if (!far) for (let y = 3.2; y < 5.7; y += 0.5) W.quad("#9ea29c", [[188.76, y, Z - 0.004], [200.77, y, Z - 0.004], [200.77, y + 0.03, Z - 0.004], [188.76, y + 0.03, Z - 0.004]]);
+  // east wall at the front (photo 114): white plinth, brown breeze-block wall up to the deck
+  const XE = 188.765;
+  W.quad("#e4e2dc", [[XE, 0, -3.0], [XE, 0, -8.0], [XE, 0.9, -8.0], [XE, 0.9, -3.0]]);
+  W.quad(BRICK, [[XE, 0.9, -3.0], [XE, 0.9, -8.0], [XE, 2.6, -8.0], [XE, 2.6, -3.0]]);
+  if (!far) for (let z = -7.9; z < -3.1; z += 0.25) for (let y = 1.0; y < 2.5; y += 0.2) W.quad("#2a1712", [[XE + 0.004, y, z + 0.12], [XE + 0.004, y, z], [XE + 0.004, y + 0.09, z], [XE + 0.004, y + 0.09, z + 0.12]]);
   const ew = PW.axes(188.78, -5.0, "+x");
   PW.solid("#c3c7c4", ew, -0.3, 0.3, 1.25, 1.95, 0, 0.2);
   if (!far) { PW.card("#a7acaa", ew, -0.27, 0.27, 1.28, 1.92, 0.203); PW.card(YELLOW, ew, -0.06, 0.06, 1.75, 1.85, 0.206); PW.solid(DARK, ew, -0.02, 0.02, 1.95, 2.6, 0.05, 0.09, "FLR"); }

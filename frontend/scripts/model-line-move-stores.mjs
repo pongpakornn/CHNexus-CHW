@@ -67,7 +67,7 @@ export const MOVE_COIL = [
   ...row("FX-COIL-BOX-CART", "BOX CART", "รถเข็นกล่อง", "area_F8_coil_store", [[208.87, 209.53, -45.68, -44.62]]),
   ...row("FX-COIL-CABINET", "CABINET", "ตู้เหล็ก", "area_F8_coil_store", [[209.02, 209.53, -43.98, -43.32]]),
   ...row("FX-COIL-TARP-CART", "CART WITH TARP", "รถเข็นคลุมผ้าใบ", "area_F8_coil_store", [[208.88, 209.72, -42.7, -37.9]]),
-  ...row("FX-COIL-FLOOR-COILS", "COILS ON THE FLOOR", "ม้วนเหล็กวางพื้น", "area_F8_coil_store", [[204.95, 210.05, -21.65, -18.45]]),
+  // FX-COIL-FLOOR-COILS-1: the friend's floor coils went, the id moved to model-line-storemat.mjs (2026-12-19)
 ];
 
 /** loose things of the other bays (F1/F2, F4, F7, F7-1, F8 north, F9, F10); machines, ducts, hung signs and the conveyor stay */

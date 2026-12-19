@@ -22,6 +22,7 @@ import { zoneKM } from "./model-line-zonekm.mjs";
 import { zoneM } from "./model-line-zonem.mjs";
 import { backPlate } from "./model-line-backplate.mjs";
 import { shipping } from "./model-line-shipping.mjs";
+import { DROP_MAT, storeMat } from "./model-line-storemat.mjs";
 import { DROP_F8, storeComponent as storeF8 } from "./model-line-store-component.mjs";
 import { DROP_KAIZEN, kaizen } from "./model-line-kaizen.mjs";
 import { DROP_STOP, stops } from "./model-line-stop.mjs";
@@ -48,6 +49,7 @@ import * as tZoneKM from "./model-line-zonekm.mjs";
 import * as tZoneM from "./model-line-zonem.mjs";
 import * as tBackPlate from "./model-line-backplate.mjs";
 import * as tShipping from "./model-line-shipping.mjs";
+import * as tStoreMat from "./model-line-storemat.mjs";
 import * as tStoreF8 from "./model-line-store-component.mjs";
 import * as tZoneMFloor from "./model-line-zonem-floor.mjs";
 
@@ -437,6 +439,7 @@ export const MODULES = {
   backplate: { draw: backPlate, MOVE: moves(tBackPlate) },
   "store-component": { draw: storeF8, MOVE: moves(tStoreF8) },
   shipping: { draw: shipping, MOVE: moves(tShipping) },
+  storemat: { draw: storeMat, MOVE: moves(tStoreMat) },
   zonekm: { draw: zoneKM, MOVE: moves(tZoneKM) },
   press1: { draw: press1Front, MOVE: moves(tPress1) },
   "press1-side": { draw: press1Side, MOVE: moves(tPress1Side) },
@@ -510,7 +513,7 @@ function cutTanks(raw) {
 export function applyEdits(file, raw, far = false, machines = [], follows = new Set()) {
   const log = [];
   for (const r of raw) if (RECOLOR[r.mat.name]) r.mat = { ...r.mat, pbrMetallicRoughness: { baseColorFactor: [...RECOLOR[r.mat.name], 1] } };
-  const drops = [...DROP, ...DROP_M, ...DROP_KAIZEN, ...DROP_STOP, ...DROP_F8, DROP_SIDE];
+  const drops = [...DROP, ...DROP_M, ...DROP_KAIZEN, ...DROP_STOP, ...DROP_F8, ...DROP_MAT, DROP_SIDE];
   for (const area of new Set([...drops, ...COPY].map((e) => e.area))) {
     const pieces = raw.filter((r) => r.g === area);
     if (!pieces.length) continue;
