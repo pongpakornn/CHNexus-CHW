@@ -332,6 +332,9 @@ namespace Nexus.Helpers
         // script 179: Master.ModelItems.Y (height of an item that stands on a stack)
         private static bool _itemHeight;
         public static bool HasItemHeight => _itemHeight || (_itemHeight = ColumnIn("Master.ModelItems", "Y") == true);
+        // script 194: Master.ModelItems.W / D / LineW / Color (floor frames and lines) + Master.ModelTools (imported / saved toolbox tools)
+        private static bool _modelFlex;
+        public static bool HasModelFlex => _modelFlex || (_modelFlex = ColumnIn("Master.ModelItems", "LineW") == true && TableExists("Master.ModelTools") == true);
         // script 82: Master.ProductionZones.Division (แผนก of the Workload unit) + SortNo
         private static bool? _zoneDivision;
         public static bool HasZoneDivision => _zoneDivision ?? (_zoneDivision = ColumnIn("Master.ProductionZones", "Division")) ?? false;

@@ -159,6 +159,18 @@ public static class MachineModelFiles
         return null;
     }
 
+    // toolbox tools imported in MODEL LINE > LAYOUT (script 194): TL_<ToolID>.glb in the same folder (All() only lists MC_*), box / tris live in Master.ModelTools
+    public const int MaxToolBytes = 25 * 1024 * 1024;
+    public static string ToolPath(int id) => Path.Combine(Storage.MachineModels, $"TL_{id}.glb");
+    /// <summary>data must have passed Read · temp + move so a reader never gets half a file</summary>
+    public static async Task SaveToolAsync(int id, byte[] data)
+    {
+        Directory.CreateDirectory(Storage.MachineModels);
+        string tmp = ToolPath(id) + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        await File.WriteAllBytesAsync(tmp, data);
+        File.Move(tmp, ToolPath(id), overwrite: true);
+    }
+
     public static void Delete(int id)
     {
         File.Delete(GlbPath(id));

@@ -33,7 +33,7 @@ const nameOf = (id: string) => PLACES.get(id)?.m.name ?? id;
 const groupOpts = (z: ModelZone) => [{ value: "", label: "— ทั้ง ZONE —" }, ...z.stations.map((s) => ({ value: String(s.stationId), label: s.code }))];
 const groupCode = (z: ModelZone, id: number | null) => (id === null ? null : (z.stations.find((s) => s.stationId === id)?.code ?? null));
 const toId = (v: string) => (v ? Number(v) : null);
-const Label = ({ children }: { children: React.ReactNode }) => <span className="mb-1 block text-[10.5px] font-extrabold uppercase text-ink-soft">{children}</span>;
+export const Label = ({ children }: { children: React.ReactNode }) => <span className="mb-1 block text-[10.5px] font-extrabold uppercase text-ink-soft">{children}</span>;
 
 /** number typed freely, used on blur / Enter · outside lo..hi or not a number = the old value comes back */
 export function Num({ label, value, lo, hi, ro, onCommit }: { label: string; value: number; lo: number; hi: number; ro: boolean; onCommit: (v: number) => void }) {

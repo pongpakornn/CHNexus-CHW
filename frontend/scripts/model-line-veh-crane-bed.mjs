@@ -3,10 +3,11 @@
 //   white drop-side bed with ribbed gates and silver posts, red / white striped skirts over black tool boxes, chevron rear,
 //   two silver steel coils (eye across the truck) banded with straps on wooden chocks.
 import { letters } from "./model-line-equip.mjs";
+import { coilOn } from "./model-line-coil.mjs";
 import { TC } from "./model-line-veh-crane.mjs";
 
 const [WHITE, RIB, SHADE, RED, BLACK, DARK, ALU, CHROME] = ["#f2f3f0", "#d9dde0", "#c4c9cc", "#d3202a", "#1b1d20", "#2e3135", "#aeb5ba", "#dde1e4"];
-const [ORANGE, YELLOW, AMBER, LAMP, COIL, COIL2, STRAP, WOOD] = ["#e8731c", "#efcd2b", "#f28a1c", "#eceff1", "#c6ccd1", "#9aa1a8", "#4b5056", "#8a6440"];
+const [ORANGE, YELLOW, AMBER, LAMP] = ["#e8731c", "#efcd2b", "#f28a1c", "#eceff1"];
 const COL = -2.4; // crane column axis (w)
 
 /** g = { k, m, face, solid } from frame() */
@@ -243,52 +244,11 @@ export function craneBed(g, far) {
     write(BLACK, back, "70-8452", 0.08, 0, 0.5, 0.052, 0.42);
   }
 
-  // ---- steel coils: axis across the truck, eye dark, X straps through the eye + two bands round, on wooden chocks
+  // ---- steel coils (model-line-coil.mjs): axis across the truck on wooden chocks, chains from the eye to the bed sides
   const coil = (wc, W, R, r0) => {
     const yc = DECK + 0.12 + R;
-    const n = far ? 8 : 24;
-    const at = (r, u, a) => [u, yc + r * Math.sin(a), wc + r * Math.cos(a)];
-    const ring = (c, ra, ua, rb, ub, inward = false, a0 = 0, a1 = 2 * Math.PI, m = n) => {
-      for (let i = 0; i < m; i++) {
-        const [t0, t1] = [a0 + ((a1 - a0) * i) / m, a0 + ((a1 - a0) * (i + 1)) / m];
-        const pts = [at(ra, ua, t0), at(ra, ua, t1), at(rb, ub, t1), at(rb, ub, t0)];
-        const mid = pts.reduce((s, p) => s.map((v, k) => v + p[k] / 4), [0, 0, 0]);
-        face(c, pts, inward ? [mid[0], 2 * mid[1] - yc, 2 * mid[2] - wc] : [0, yc, wc]);
-      }
-    };
-    if (far) {
-      ring(COIL, R, -W / 2, R, W / 2);
-      for (const e of [-1, 1]) {
-        ring(COIL, r0, (e * W) / 2, R, (e * W) / 2);
-        face(DARK, Array.from({ length: n }, (_, i) => at(r0, e * (W / 2 - 0.05), (i * 2 * Math.PI) / n)), [0, yc, wc]);
-      }
-      return;
-    }
-    const B = 0.03; // rounded outer edge
-    ring(COIL, R, -W / 2 + B, R, W / 2 - B);
-    ring(DARK, r0, -W / 2, r0, W / 2, true);
-    const rs = [r0, r0 + 0.04, r0 + 0.14, R - 0.2, R - 0.09, R - B];
-    for (const e of [-1, 1]) {
-      ring(COIL, R, e * (W / 2 - B), R - B, (e * W) / 2);
-      rs.slice(1).forEach((r, j) => ring(j % 2 ? COIL : COIL2, rs[j], (e * W) / 2, r, (e * W) / 2));
-    }
-    for (const u of [-W * 0.3, W * 0.3]) ring(STRAP, R + 0.006, u - 0.022, R + 0.006, u + 0.022);
-    for (const a of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
-      const da = (r) => 0.022 / r;
-      ring(STRAP, R + 0.008, -W / 2, R + 0.008, W / 2, false, a - da(R), a + da(R), 1);
-      ring(STRAP, r0 - 0.006, -W / 2, r0 - 0.006, W / 2, true, a - da(r0), a + da(r0), 1);
-      for (const e of [-1, 1]) {
-        const u = e * (W / 2 + 0.006);
-        face(STRAP, [at(r0, u, a - da(r0)), at(r0, u, a + da(r0)), at(R, u, a + da(R)), at(R, u, a - da(R))], [0, yc, wc]);
-      }
-    }
-    // wooden chocks front and back of the coil on two runner boards
-    const b = DECK + 0.05;
-    const surf = (o) => yc - Math.sqrt(R * R - o * o);
-    for (const u of [-(W / 2 - 0.15), W / 2 - 0.15]) solid(WOOD, u - 0.06, u + 0.06, DECK, b, wc - 0.66, wc + 0.66, "FKLRT");
-    for (const e of [-1, 1]) prism(WOOD, [[wc + e * 0.2, b], [wc + e * 0.58, b], [wc + e * 0.58, Math.min(b + 0.17, surf(0.58) - 0.01)], [wc + e * 0.3, surf(0.3) - 0.005]], -W / 2 - 0.08, W / 2 + 0.08);
-    // chains from the eye to the bed sides
-    for (const e of [-1, 1]) for (const o of [-0.3, 0.3]) tube(DARK, [e * (W / 2 - 0.02), yc - r0 + 0.02, wc], [e * (HALF - 0.06), TOP - 0.04, wc + o], 0.012, 3, null);
+    coilOn(g, { y: yc, w: wc, W, R, r0, far, skid: true });
+    if (!far) for (const e of [-1, 1]) for (const o of [-0.3, 0.3]) tube(DARK, [e * (W / 2 - 0.02), yc - r0 + 0.02, wc], [e * (HALF - 0.06), TOP - 0.04, wc + o], 0.012, 3, null);
   };
   coil(-4.42, 1.15, 0.74, 0.27);
   coil(-6.97, 1.5, 0.8, 0.29);

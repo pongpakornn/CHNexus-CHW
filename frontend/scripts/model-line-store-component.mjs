@@ -62,6 +62,9 @@ export const MOVE = [
   { id: "FX-F8S-LOFT-SIGNS", name: "STORE PACKING SIGNS", th: "ป้าย STORE PACKING / CUSTOMER / ไฟไซเรน", box: [192.1, 200.32, -2.9, -2.55], y: [1.9, 4.2] },
   { id: "FX-F8S-STAIRS", name: "LOFT STAIRS", th: "บันไดขึ้นชั้นลอย", box: [200.22, 201.0, -1.45, 3.4] },
   { id: "FX-F8N-FAN-FENCE-1", name: "STORE BOARD FENCE", th: "รั้วหน้า Store + บอร์ด CHANGING POINT + บอร์ดฟ้า", box: [192.1, 200.5, -8.05, -5.85] },
+  // bays = floor paint as props of their own (y: only what lies flat on the floor), last so they take nothing from the things above
+  { id: "FX-F8S-INCOMING-BAY", name: "INCOMING AREA BAY", th: "ช่อง INCOMING AREA กรอบขาว + ตัวอักษรบนพื้น", box: [200.99, 202.46, -7.06, -1.39], y: [0, 0.06] },
+  { id: "FX-F8S-TRUCK-LANE", name: "TRUCK LANE LINES", th: "เส้นส้ม / ขาว ขอบช่องจอดรถบรรทุกฝั่ง INCOMING", box: [202.46, 202.66, -8.13, 4.46], y: [0, 0.06] },
 ];
 
 let seed = 1;

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { MACHINES } from "./catalog";
-import { addItem, applyLayout, centreOf, editItem, EQUIP_TOOLS, fileOf, itemOf, layoutDiff, layoutMachines, machineList, MACHINE_TOOLS, placeItem, rebase, removeItem, resetItem, setModels, type Item } from "./plantLayout";
+import { addItem, applyLayout, centreOf, copyOf, editItem, EQUIP_TOOLS, fileOf, FLOOR_FRAME, FLOOR_LINE, floorFile, floorOf, floorSpec, floorStrips, itemOf, layoutDiff, layoutMachines, machineList, machineOf, MACHINE_TOOLS, ownTools, placeItem, PROP_ID, propFile, propOfMade, putGroup, rebase, removeItem, resetItem, setModels, type Item, type ToolRow } from "./plantLayout";
 import { machinesIn, placeOf, PLACES } from "./zoneModel";
 
 const N = MACHINES.length;
@@ -93,5 +93,73 @@ describe("model line layout", () => {
     expect(inside).not.toContain(id);
     applyLayout([]);
     expect(MACHINES).toHaveLength(N);
+  });
+});
+
+describe("floor frames and lines (script 194)", () => {
+  it("a new one gets a size, a size is kept inside the limits of the API, a line has no depth", () => {
+    const a = addItem([], FLOOR_FRAME, 10, -10);
+    expect(a.items[0]).toMatchObject({ w: 2.5, d: 4, lineW: 0.1, color: "YELLOW" });
+    const big = editItem(a.items, a.id, { w: 999, d: 0.01, lineW: 5, color: "PINK" })[0];
+    expect(big).toMatchObject({ w: 60, d: 0.2, lineW: 1, color: "YELLOW", x: a.items[0].x, z: a.items[0].z }); // its middle stays
+    const l = addItem([], FLOOR_LINE, 0, 0);
+    expect(editItem(l.items, l.id, { w: 7.5, d: 3, color: "HAZARD" })[0]).toMatchObject({ w: 7.5, d: null, color: "HAZARD" });
+  });
+  it("the model follows the size: its name says how to build it, its box is the frame", () => {
+    const a = addItem([], FLOOR_FRAME, 10, -10);
+    const it = editItem(a.items, a.id, { w: 3, d: 6, color: "RED" })[0];
+    const m = machineOf(it)!;
+    expect(floorSpec(m.file)).toEqual({ line: false, w: 3, d: 6, lineW: 0.1, color: "RED" });
+    expect(floorFile(floorOf(it))).toBe(m.file);
+    expect([m.w, m.d, m.b[0], m.b[5]]).toEqual([3, 6, -1.5, 3]);
+    expect(floorSpec("/api/x.glb")).toBeNull();
+    expect(layoutDiff([{ ...a.items[0], revision: 1 }], [{ ...it, revision: 1 }]).items).toHaveLength(1); // a new size is a change to save
+  });
+  it("the paint: 4 bars that stay inside the frame, one bar for a line, hazard = yellow and black in turn", () => {
+    const f = floorStrips({ line: false, w: 4, d: 2, lineW: 0.1, color: "WHITE" });
+    expect(f).toHaveLength(4);
+    for (const q of f) expect(q.x0 >= -2 && q.x1 <= 2 && q.z0 >= -1 && q.z1 <= 1 && q.x0 < q.x1 && q.z0 < q.z1).toBe(true);
+    expect(f.reduce((n, q) => n + (q.x1 - q.x0) * (q.z1 - q.z0), 0)).toBeCloseTo(4 * 2 - 3.8 * 1.8); // no bar twice in a corner
+    expect(floorStrips({ line: true, w: 3, d: 0.1, lineW: 0.1, color: "BLUE" })).toHaveLength(1);
+    const h = floorStrips({ line: true, w: 2, d: 0.1, lineW: 0.1, color: "HAZARD" });
+    expect(h).toHaveLength(10);
+    expect(new Set(h.map((q) => q.c)).size).toBe(2);
+    expect(h[0].c).not.toBe(h[1].c);
+    expect(h.at(-1)!.x1).toBeCloseTo(1);
+  });
+  it("a copy keeps the size and the colour", () => {
+    const a = addItem([], FLOOR_FRAME, 10, -10);
+    const items = editItem(a.items, a.id, { w: 3, d: 6, color: "GREEN" });
+    const p = putGroup(items, copyOf(items, a.id, FLOOR_FRAME), { x: 20, y: 0, z: -10, rotY: 0 });
+    expect(itemOf(p.items, p.id)).toMatchObject({ fileName: FLOOR_FRAME, w: 3, d: 6, color: "GREEN" });
+  });
+});
+
+describe("props: copy and own tools (script 194)", () => {
+  const P = [...PROP_ID.keys()][0];
+  afterAll(() => setModels([]));
+  it("every prop id can be saved as a file name and as a tool (rules of the API)", () => {
+    for (const id of PROP_ID.keys()) expect(id).toMatch(/^FX-[A-Za-z0-9_.()-]{1,70}$/);
+  });
+  it("a copy of a prop is an added item that the engine builds from the prop, in the box of the prop", () => {
+    const g = copyOf([], P, propFile(P));
+    expect(g).toHaveLength(1);
+    const p = putGroup([], g, { x: 20, y: 0, z: -10, rotY: 90 });
+    const m = machineOf(itemOf(p.items, p.id)!)!;
+    expect(propOfMade(m.file)).toBe(P);
+    expect(m.b).toEqual(PROP_ID.get(P)!.b);
+    expect(itemOf(p.items, p.id)).toMatchObject({ fileName: propFile(P), rotY: 90 });
+    expect(layoutMachines(p.items)).toHaveLength(N + 1);
+    expect(copyOf([], P, propFile("FX-NOT-THERE"))).toEqual([]);
+  });
+  it("own tools: an imported GLB stands on the floor, a saved prop keeps its own name, a prop that is gone gives no tool", () => {
+    const row = (r: Partial<ToolRow>): ToolRow => ({ toolId: 1, name: "T", th: "ท", file: "TL_1.glb", sourceId: null, url: null, b: null, tris: 0, mine: true, ...r });
+    const rows = [row({ url: "/api/t/1", b: [-1, -0.5, -1, 1, 1.5, 1], tris: 9 }), row({ toolId: 2, name: "MY RACK", file: propFile(P), sourceId: P }), row({ toolId: 3, file: propFile("FX-GONE"), sourceId: "FX-GONE" })];
+    setModels([], rows);
+    const [glb, prop] = ownTools(rows);
+    expect(ownTools(rows)).toHaveLength(2);
+    expect(glb).toMatchObject({ id: "TL_1.glb", file: "/api/t/1", y: 0.5, w: 2, h: 2 });
+    expect(prop).toMatchObject({ id: propFile(P), name: "MY RACK", file: `/~prop/${P}` });
+    expect(machineOf(addItem([], "TL_1.glb", 5, 5).items[0])!.file).toBe("/api/t/1");
   });
 });

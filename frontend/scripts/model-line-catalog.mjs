@@ -113,7 +113,7 @@ const glbInfo = (file) => {
 };
 
 const r3 = (v) => +v.toFixed(3);
-const OWN = new Set(["Press_PM_110_09.glb", "Press_SHIMOMURA.glb"]); // made by model-line-pm110-09.mjs / model-line-shimomura.mjs out of the original: never copied over
+const OWN = new Set(["Press_PM_110_09.glb", "Press_SHIMOMURA.glb", "KomatsuShear.glb"]); // made by model-line-pm110-09.mjs / model-line-shimomura.mjs / model-line-machine-shear.mjs out of the original: never copied over
 const glb = new Map();
 for (const u of data.units) {
   if (skip.has(u.glb) || glb.has(u.glb)) continue;

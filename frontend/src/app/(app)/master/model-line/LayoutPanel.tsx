@@ -7,14 +7,14 @@ import { SearchBox } from "@/components/layout/Page";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { overlayOpen } from "@/lib/overlayStack";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, upload } from "@/lib/api";
 import { CAT_COLOR, type Engine } from "../../model-line/engine";
 import { Icon } from "../../model-line/hud";
-import { BASE_ID, centreOf, copyOf, dragOf, editItem, EQUIP_TOOLS, fileOf, groupOf, itemOf, layoutDiff, layoutMachines, layoutProps, machineList, machineOf, matesOf, MAX_ADDED, moveItem, newGroup, PROP_ID, putGroup, rebase, removeItem, resetItem, setCoupled, SITE, type Item, type LayoutRes, type Tool } from "../../model-line/plantLayout";
+import { BASE_ID, centreOf, copyOf, dragOf, editItem, EQUIP_TOOLS, fileOf, FLOOR_COLORS, FLOOR_FRAME, FLOOR_LIMIT, FLOOR_LINE, FLOOR_TOOLS, floorOf, type FloorSize, groupOf, isFloor, itemOf, layoutDiff, layoutMachines, layoutProps, machineList, machineOf, matesOf, MAX_ADDED, moveItem, newGroup, ownTools, PROP_ID, propFile, putGroup, rebase, removeItem, resetItem, setCoupled, SITE, type Item, type LayoutRes, type Tool, type ToolRow } from "../../model-line/plantLayout";
 import { type Aim, type Pose, STACK_MAX } from "../../model-line/stacking";
 import { EQUIPMENT, PLACES } from "../../model-line/zoneModel";
 import { COIL_GROUPS } from "./coilGroups";
-import { Num } from "./steps";
+import { Label, Num } from "./steps";
 
 // 🏭 LAYOUT view: move / turn / add / remove machines and equipment on the plant. Everything is a draft until SAVE, then every page follows.
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
@@ -35,7 +35,14 @@ const I_TOOL: Record<string, string> = {
   "EQ_Fence2m.glb": "M4 20V5M20 20V5M4 8h16M4 17h16M8 8v9M12 8v9M16 8v9",
   "EQ_Column.glb": "M7 4h10M7 20h10M12 4v16",
   "EQ_Office.glb": "M4 20V5h16v15zM4 11h9v9M16 14v.01",
+  [FLOOR_FRAME]: "M4 6h16v12H4zM7 9h10v6H7z",
+  [FLOOR_LINE]: "M3 13h18M3 11h18",
 };
+const I_UP = "M12 16V5M8 9l4-4 4 4M5 19h14";
+const TOOL_NAME = /^[A-Z0-9][A-Z0-9 \-_/().#+]{0,39}$/; // same as the API
+const GLB_MAX = 25 * 1024 * 1024;
+/** the prop an item shows: itself, or the one it is a copy of */
+const propIdOf = (i: Item) => (PROP_ID.has(i.modelId) ? i.modelId : (/^PROP_(.+)\.glb$/.exec(i.fileName ?? "") ?? [])[1]);
 
 const r1 = (v: number) => Math.round(v * 10) / 10; // 10 cm steps
 const HOLD = 250; // ms a finger rests on a tool before it is picked up, sooner = the list scrolls
@@ -60,6 +67,8 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
   const next = useRef<{ id: string; fly: boolean } | null>(null); // item to select (and fly to) once the engine has it
 
   const heights = !!layout?.heights;
+  const flex = !!layout?.flex; // script 194: floor frames / lines, own tools
+  const tools = useMemo(() => layout?.tools ?? [], [layout]);
   const [clip, setClip] = useState<Item[] | null>(null); // COPY: an item and what stands on it
   const pasted = useRef(""); // the next copy stands beside this one
   const mouse = useRef<{ x: number; y: number } | null>(null);
@@ -116,12 +125,12 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
   const mates = useMemo(() => (on && sel ? matesOf(sel).filter((k) => !itemOf(items, k)?.hidden) : []), [on, sel, items]); // what moves with it, marked on the plant
   const turn = (d: number) => it && change(moveItem(items, it.modelId, { rotY: it.rotY + d }));
   const on3d = it && PLACES.get(it.modelId)?.m;
-  const file = it && (it.fileName ?? (on3d && fileOf(on3d))); // a copy of a catalog machine is an added item of the same model
+  const file = it && (it.fileName ?? (PROP_ID.has(it.modelId) ? propFile(it.modelId) : on3d && fileOf(on3d))); // a copy of a catalog machine is an added item of the same model, of a prop = its triangles again
   const beside = (group: Item[], by: Item) => {
     const c = centreOf(by);
     return c && stand(group, { x: c.x + 2 * c.hw + 0.3, z: c.z, rotY: group[0].rotY });
   };
-  const noModel = () => toast.show("WARNING", it && PROP_ID.has(it.modelId) ? "ของชิ้นนี้ย้าย หมุน และเอาออกได้ แต่คัดลอกไม่ได้" : "เครื่องนี้ยังไม่มีโมเดลจริง จึงคัดลอกไม่ได้", "warn");
+  const noModel = () => toast.show("WARNING", "เครื่องนี้ยังไม่มีโมเดลจริง จึงคัดลอกไม่ได้", "warn");
   const twice = () => {
     const g = it ? copyOf(items, it.modelId, file) : [];
     if (it && !g.length) noModel();
@@ -142,6 +151,35 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     if (id) pasted.current = id;
   };
   const remove = () => it && change(removeItem(items, it.modelId));
+  /** size / paint of the selected floor frame or line · it stays selected (the engine swaps its model) */
+  const resize = (p: Partial<FloorSize>) => it && isFloor(it.fileName) && change(editItem(items, it.modelId, p));
+
+  /** own tools of the toolbox: saved at once for everyone, not part of the draft */
+  const toolCall = async (run: () => Promise<LayoutRes>, done: string) => {
+    if (busy || !canEdit) return false;
+    setBusy(true);
+    try {
+      patchLayout(await run());
+      toast.show("SAVED", done, "ok");
+      return true;
+    } catch (e) {
+      toast.show("ERROR", (e as Error).message, "error");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** src = a .glb file to import, or the id of a plant prop to save as a tool */
+  const addTool = (name: string, nameTh: string, src: File | string) =>
+    toolCall(() => {
+      if (typeof src !== "string") return upload<LayoutRes>(`${URL}/tools`, src, { name, nameTh });
+      const body = new FormData();
+      for (const [k, v] of Object.entries({ name, nameTh, sourceId: src })) body.append(k, v);
+      return api<LayoutRes>(`${URL}/tools`, { method: "POST", body });
+    }, `เพิ่มเครื่องมือ ${name} แล้ว ลากจากรายการ EQUIPMENT ไปวางได้เลย`);
+  const delTool = async (r: ToolRow) =>
+    (await dlg.confirm({ title: "DELETE TOOL", message: `ต้องการลบเครื่องมือ ${r.name} (${r.th}) ออกจากรายการใช่หรือไม่ ทุกคนจะไม่เห็นเครื่องมือนี้อีก`, ok: "DELETE", danger: true })) &&
+    toolCall(() => api<LayoutRes>(`${URL}/tools/${r.toolId}`, { method: "DELETE" }), `ลบเครื่องมือ ${r.name} แล้ว`);
 
   /** exactly there, no lining up: typed numbers, arrow keys */
   const shift = (at: (c: { x: number; z: number }) => { x?: number; z?: number }, more = false) => {
@@ -161,7 +199,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     const lift = finger ? 56 : 0;
     let [x, y] = [x0, y0];
     const there = t.cat === EQUIPMENT ? undefined : itemOf(items, t.name); // a machine number stands on the plant once: it comes here
-    const group = there ? groupOf(items, t.name).map((g, n) => (n ? g : { ...g, hidden: false })) : t.cat === EQUIPMENT ? newGroup(t.file) : newGroup(t.id, t.name);
+    const group = there ? groupOf(items, t.name).map((g, n) => (n ? g : { ...g, hidden: false })) : t.cat === EQUIPMENT ? newGroup(t.id) : newGroup(t.id, t.name);
     const d = dragOf(items, group, heights);
     let over = false;
     let at: Pose | null = null;
@@ -276,7 +314,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     const off = [eng.on("select", (s) => {
         setSel(s?.id ?? null);
         if (s && latest.current.on) latest.current.onPick?.(); // phone: the sheet steps off the plant and its handles
-      }), eng.on("move", (id, x, z, at) => place(id, at ?? { x, z })), eng.on("turn", (id, rotY) => place(id, { rotY }))];
+      }), eng.on("move", (id, x, z, at) => place(id, at ?? { x, z })), eng.on("turn", (id, rotY) => place(id, { rotY })), eng.on("size", (id, w, d) => latest.current.change(editItem(latest.current.items, id, { w, d })))];
     return () => {
       off.forEach((f) => f());
       hand.current?.stop(false);
@@ -321,7 +359,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
       setBusy(false);
     }
   }
-  return { items, saved, base, draft, diff, count, dirty, canEdit, ready: !!layout?.ready, loaded: !!layout, stale, busy, heights, sel, it, mates, hist, clip, drag, setChip, change, undo, discard, add, pickCode, pickUp, holding, wasDrag, turn, shift, twice, copy, paste, remove, save };
+  return { items, saved, base, draft, diff, count, dirty, canEdit, ready: !!layout?.ready, loaded: !!layout, stale, busy, heights, flex, tools, sel, it, mates, hist, clip, drag, setChip, change, undo, discard, add, pickCode, pickUp, holding, wasDrag, turn, shift, twice, copy, paste, remove, resize, addTool, delTool, save };
 }
 
 /** a prop: what it is in both languages */
@@ -332,6 +370,15 @@ const titleOf = (i: Item) => {
 const shortOf = (id: string) => (BASE_ID.get(id)?.name ?? id).replace(/ (FEEDER|STRIP GUIDE)\b.*/, "");
 /** the selected one first, then what moves with it: PM-200-19 + FM 200 08 */
 const groupTitle = (it: Item, mates: string[]) => (mates.length ? [...new Set([it.modelId, ...mates].map(shortOf))].join(" + ") : titleOf(it));
+const COLOR_OPTS = Object.entries(FLOOR_COLORS).map(([value, c]) => ({
+  value,
+  label: (
+    <span className="inline-flex items-center gap-1.5">
+      <i aria-hidden className="size-3 shrink-0 rounded-sm border border-black/20" style={{ background: value === "HAZARD" ? `repeating-linear-gradient(135deg, ${c} 0 3px, #1b1b1b 3px 6px)` : c }} />
+      {value}
+    </span>
+  ),
+}));
 /** quick tools of the selected machine, over the plant */
 export function LayoutBar({ e, compact, onDone }: { e: LayoutEdit; compact: boolean; onDone: () => void }) {
   if (!e.it || !e.canEdit) return null;
@@ -367,8 +414,8 @@ function Thumb({ t }: { t: Tool }) {
   const [none, setNone] = useState(false);
   return (
     <span className="mlm-thumb">
-      {none || !t.file ? (
-        <Icon d={I_TOOL[t.file] ?? I_MACHINE} className="size-5" />
+      {none || !t.file || t.file[0] === "/" ? ( // "/..." = uploaded or made in the engine: no picture file
+        <Icon d={I_TOOL[t.id] ?? I_MACHINE} className="size-5" />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element -- small static file, no optimizer on the plant server
         <img src={`/model-line/thumb/${encodeURIComponent(t.file.replace(/\.glb$/i, ""))}.webp`} alt="" width={44} height={44} loading="lazy" decoding="async" draggable={false} onError={() => setNone(true)} />
@@ -384,6 +431,9 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
   const [q, setQ] = useState("");
   const [more, setMore] = useState(ROWS); // rows of CHANGES
   const [name, setName] = useState<{ id: string; v: string } | null>(null);
+  const [form, setForm] = useState<{ src: string | null; name: string; th: string; file: File | null } | null>(null); // new own tool: src = prop id, null = a GLB file
+  const equip = useMemo(() => [...(e.flex ? FLOOR_TOOLS : []), ...EQUIP_TOOLS, ...ownTools(e.tools)], [e.flex, e.tools]);
+  const rowOf = useMemo(() => new Map(e.tools.map((r) => [r.file, r])), [e.tools]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the uploaded models come with the layout (setModels)
   const machines = useMemo(() => machineList(), [e.saved]);
   const onPlant = useMemo(() => new Map(e.items.map((i) => [i.modelId, !i.hidden])), [e.items]);
@@ -396,6 +446,17 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
   const { it } = e;
   const c = it && centreOf(it);
   const ro = !e.canEdit || e.busy;
+  const floor = it && isFloor(it.fileName) ? floorOf(it) : null;
+  const propId = it && propIdOf(it);
+  const canTool = e.flex && !ro && !!propId && PROP_ID.has(propId) && !rowOf.has(propFile(propId));
+  const submit = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!form || e.busy) return;
+    const [n, th] = [form.name.trim().replace(/\s+/g, " ").toUpperCase(), form.th.trim()];
+    const bad = !TOOL_NAME.test(n) ? "NAME ต้องเป็นภาษาอังกฤษตัวพิมพ์ใหญ่ ตัวเลข หรือ - _ / ( ) . # + ไม่เกิน 40 ตัวอักษร" : !th ? "กรุณากรอกชื่อภาษาไทย" : form.src ? "" : !form.file ? "กรุณาเลือกไฟล์ .GLB" : !/\.glb$/i.test(form.file.name) ? "รองรับเฉพาะไฟล์ .GLB" : form.file.size > GLB_MAX ? "ไฟล์ใหญ่เกิน 25 MB" : "";
+    if (bad) return void dlg.alert({ title: "WARNING", message: bad });
+    if (await e.addTool(n, th, form.src ?? form.file!)) setForm(null);
+  };
   const { holding, setChip, drag } = e;
   // a finger that holds a tool must not scroll the list (React listeners are passive)
   const listRef = useCallback(
@@ -413,7 +474,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
     return (
     <button key={t.id} type="button" className={cx("mlm-zone", !ro && "is-tool", drag?.t.id === t.id && "is-held")} disabled={ro && !there} style={{ ["--c" as string]: CAT_COLOR[t.cat] ?? "#8d8468", ["--i" as string]: Math.min(i, 8) }} onPointerDown={(ev) => e.pickUp(t, ev)} onContextMenu={(ev) => holding() && ev.preventDefault()} onClick={(ev) => {
       if (ev.detail && e.wasDrag()) return;
-      if (eq) e.add(t.file);
+      if (eq) e.add(t.id);
       else e.pickCode(t);
       onPlaced();
     }} title={there ? "อยู่บนผังแล้ว · แตะเพื่อไปที่เครื่อง หรือลากไปวางตำแหน่งใหม่" : "ลากไปวางบนผังตรงที่ต้องการ หรือแตะเพื่อวางกลางจอ"}>
@@ -452,6 +513,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
         )}
         {!e.loaded && <p className="mlm-note">กำลังโหลดผังโรงงาน หรือ API ยังไม่รองรับ</p>}
         {e.ready && !e.heights && <p className="mlm-note is-warn">ยังไม่ได้รัน script 179 (179_Model_Item_Height.sql) จึงยังวางซ้อนกันไม่ได้ ส่วนอื่นใช้ได้ตามปกติ</p>}
+        {e.ready && !e.flex && <p className="mlm-note is-warn">ยังไม่ได้รัน script 194 (194_Model_Line_Flex.sql) จึงยังไม่มี FLOOR FRAME / FLOOR LINE / IMPORT GLB / SAVE AS TOOL ส่วนอื่นใช้ได้ตามปกติ</p>}
         {e.ready && !e.canEdit && <p className="mlm-note">ดูได้อย่างเดียว (ไม่มีสิทธิ์แก้ไข MODEL LINE)</p>}
         {e.stale && <p role="alert" className="mlm-note is-warn">มีคนบันทึกผังระหว่างที่คุณแก้อยู่ · บันทึกต่อได้ ถ้าแก้เครื่องเดียวกันระบบจะแจ้งก่อน</p>}
         {it && c ? (
@@ -480,20 +542,66 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
               <Num label="Y สูง (ม.)" value={Math.round((it.y ?? 0) * 100) / 100} lo={0} hi={STACK_MAX} ro onCommit={() => {}} />
               <Num label="หมุน (°)" value={it.rotY} lo={-360} hi={360} ro={ro} onCommit={(rotY) => e.change(moveItem(e.items, it.modelId, { rotY }))} />
             </div>
+            {floor && (
+              <div className={cx("mt-2 grid gap-1.5", floor.line ? "grid-cols-[1fr_1fr_2fr]" : "grid-cols-[1fr_1fr_1fr_1.7fr]")}>
+                <Num label={floor.line ? "LENGTH (ม.)" : "W (ม.)"} value={floor.w} lo={FLOOR_LIMIT.size[0]} hi={FLOOR_LIMIT.size[1]} ro={ro} onCommit={(w) => e.resize({ w })} />
+                {!floor.line && <Num label="D (ม.)" value={floor.d} lo={FLOOR_LIMIT.size[0]} hi={FLOOR_LIMIT.size[1]} ro={ro} onCommit={(d) => e.resize({ d })} />}
+                <Num label="LINE (ม.)" value={floor.lineW} lo={FLOOR_LIMIT.lineW[0]} hi={FLOOR_LIMIT.lineW[1]} ro={ro} onCommit={(lineW) => e.resize({ lineW })} />
+                <div className="min-w-0">
+                  <Label>COLOR</Label>
+                  {ro ? <b className="text-xs">{floor.color}</b> : <Select value={floor.color} onChange={(color) => e.resize({ color })} ariaLabel="COLOR" options={COLOR_OPTS} />}
+                </div>
+              </div>
+            )}
+            {canTool && !form && (
+              <button type="button" className="mlm-add mt-2" title="บันทึกของชิ้นนี้เป็นเครื่องมือในรายการ EQUIPMENT ให้ทุกคนลากไปวางได้" onClick={() => setForm({ src: propId!, name: PROP_ID.get(propId!)!.name, th: PROP_ID.get(propId!)!.th, file: null })}>
+                SAVE AS TOOL
+              </button>
+            )}
             {!tablet && !ro && (
               <p className="mt-2 text-[10.5px] font-semibold leading-relaxed text-ink-soft">
-                <b>R</b> หมุนขวา · <b>Shift+R</b> หมุนซ้าย · <b>ลูกศร</b> เลื่อน 10 ซม. (กด Shift = 1 ม.) · <b>Shift+ลากวงแหวน</b> หมุนอิสระ · <b>Delete</b> เอาออก · <b>Ctrl+C</b> คัดลอก · <b>Ctrl+V</b> วางตรงที่เมาส์ชี้ · <b>Ctrl+D</b> ทำซ้ำ · <b>Ctrl+Z</b> ย้อน
+                <b>R</b> หมุนขวา · <b>Shift+R</b> หมุนซ้าย · <b>ลูกศร</b> เลื่อน 10 ซม. (กด Shift = 1 ม.) · <b>Shift+ลากวงแหวน</b> หมุนอิสระ ·{floor && <> <b>ลากปุ่มสี่เหลี่ยม</b> ปรับขนาด ·</>} <b>Delete</b> เอาออก · <b>Ctrl+C</b> คัดลอก · <b>Ctrl+V</b> วางตรงที่เมาส์ชี้ · <b>Ctrl+D</b> ทำซ้ำ · <b>Ctrl+Z</b> ย้อน
               </p>
             )}
           </div>
         ) : ( // as high as the card of a selected item: the list never jumps under the pointer
           e.canEdit && <p className={cx("mlm-empty", tablet ? "!py-2" : "grid min-h-[172px] place-items-center")}>ยังไม่ได้เลือกเครื่องหรือของ</p>
         )}
+        {form && (
+          <form className="mlm-card is-open mlm-step" onSubmit={submit}>
+            <b className="block text-[12.5px] font-extrabold">{form.src ? "SAVE AS TOOL" : "IMPORT GLB"}</b>
+            <p className="text-[10.5px] font-semibold text-ink-soft">{form.src ? "ของชิ้นนี้จะอยู่ในรายการ EQUIPMENT ให้ทุกคนลากไปวางได้" : "ไฟล์ .glb หน่วยเมตร ไม่เกิน 25 MB (Export จาก Blender) · ทุกคนจะเห็นเครื่องมือนี้ในรายการ EQUIPMENT"}</p>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <label className="block min-w-0">
+                <Label>NAME (EN)</Label>
+                <input className="field !px-2 !text-xs font-extrabold uppercase" maxLength={40} required autoFocus value={form.name} onChange={(ev) => setForm({ ...form, name: ev.target.value.toUpperCase() })} />
+              </label>
+              <label className="block min-w-0">
+                <Label>NAME (TH)</Label>
+                <input className="field !px-2 !text-xs" maxLength={100} required value={form.th} onChange={(ev) => setForm({ ...form, th: ev.target.value })} />
+              </label>
+            </div>
+            {!form.src && (
+              <label className="mt-2 block min-w-0">
+                <Label>FILE (.GLB)</Label>
+                <input className="field !px-2 !text-xs" type="file" accept=".glb,model/gltf-binary" required onChange={(ev) => setForm({ ...form, file: ev.target.files?.[0] ?? null })} />
+              </label>
+            )}
+            <div className="mt-2 flex justify-end gap-2">
+              <button type="button" className="btn-ghost !px-3" disabled={e.busy} onClick={() => setForm(null)}>
+                CANCEL
+              </button>
+              <button type="submit" className="btn !px-4" disabled={e.busy}>
+                {e.busy ? "…" : form.src ? "SAVE" : "IMPORT"}
+              </button>
+            </div>
+          </form>
+        )}
         <div className="mlm-seg is-steps" role="tablist" aria-label="รายการ" style={{ ["--n" as string]: KINDS.indexOf(kind), ["--c" as string]: 3 }}>
           <span aria-hidden />
           {KINDS.map((k) => (
             <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? "is-on" : ""} onClick={() => setKind(k)}>
-              {k} <b>{k === "EQUIPMENT" ? EQUIP_TOOLS.length : k === "MACHINES" ? machines.length : e.items.length}</b>
+              {k} <b>{k === "EQUIPMENT" ? equip.length : k === "MACHINES" ? machines.length : e.items.length}</b>
             </button>
           ))}
         </div>
@@ -505,7 +613,25 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
         )}
       </div>
       <div key={kind} ref={listRef} data-dragging={drag ? "" : undefined} role="tabpanel" aria-label={kind} className="mlm-step min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        {kind === "EQUIPMENT" && EQUIP_TOOLS.map(tile)}
+        {kind === "EQUIPMENT" && e.flex && !ro && !form && (
+          <button type="button" className="btn-ghost mb-2 inline-flex w-full items-center justify-center gap-1.5" onClick={() => setForm({ src: null, name: "", th: "", file: null })}>
+            <Icon d={I_UP} /> IMPORT GLB
+          </button>
+        )}
+        {kind === "EQUIPMENT" &&
+          equip.map((t, i) => {
+            const r = rowOf.get(t.id);
+            return r?.mine && !ro ? (
+              <div key={t.id} className="flex items-start gap-1.5">
+                <div className="min-w-0 flex-1">{tile(t, i)}</div>
+                <button type="button" className="mlm-add !h-12" aria-label={`ลบเครื่องมือ ${t.name}`} title="ลบเครื่องมือที่เพิ่มเอง" onClick={() => void e.delTool(r)}>
+                  ลบ
+                </button>
+              </div>
+            ) : (
+              tile(t, i)
+            );
+          })}
         {kind === "MACHINES" && (
           <>
             {tools.slice(0, ROWS).map(tile)}

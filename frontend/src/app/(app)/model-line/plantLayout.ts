@@ -7,8 +7,13 @@ import { carry, fall, type Pose, ridersOf, settle, type Aim, type Solid } from "
 import { EQUIPMENT, PLACES, placeOf } from "./zoneModel";
 
 /** fileName null = a catalog machine that was moved or hidden · set = an added item · y = height it stands at (missing = on the floor, script 179) · rotY in degrees · revision 0 = not saved yet */
-export type Item = { modelId: string; fileName: string | null; name: string | null; x: number; y?: number; z: number; rotY: number; hidden: boolean; revision: number };
-export type LayoutRes = { ready: boolean; canEdit: boolean; heights?: boolean; items: Item[]; models?: ModelFile[] };
+export type Item = { modelId: string; fileName: string | null; name: string | null; x: number; y?: number; z: number; rotY: number; hidden: boolean; revision: number } & Partial<FloorSize>;
+/** only a floor frame / line has them (script 194): w = width or length, d = depth (a line has none), lineW = width of the paint, all in metres */
+export type FloorSize = { w: number | null; d: number | null; lineW: number | null; color: string | null };
+/** flex = script 194 ran: floor frames / lines and own tools · tools = what the users added to the toolbox */
+export type LayoutRes = { ready: boolean; canEdit: boolean; heights?: boolean; flex?: boolean; items: Item[]; models?: ModelFile[]; tools?: ToolRow[] };
+/** an own tool: url + b = an imported GLB · sourceId = a prop of the plant saved as a tool · mine = this user may delete it */
+export type ToolRow = { toolId: number; name: string; th: string; file: string; sourceId: string | null; url: string | null; b: number[] | null; tris: number; mine: boolean };
 /** a model uploaded in Machine Information: file = its name in a saved item, url = where it is (with a version), b = its box in metres */
 export type ModelFile = { code: string; name: string | null; type: string | null; file: string; url: string; b: number[]; tris: number };
 export const MAX_ADDED = 500; // same limit as the API · the engine keeps this many free slots
@@ -34,6 +39,62 @@ export const EQUIP_TOOLS: Tool[] = (EQUIP as { file: string; name: string; th: s
   id: e.file, file: e.file, name: e.name, th: e.th, model: e.name, cat: EQUIPMENT, ton: 0, factory: null, bay: "OTHER", placeholder: false, x: 0, y: 0, z: 0, rotY: 0, sx: 1, sy: 1, sz: 1,
   b: e.b, w: r2(e.b[3] - e.b[0]), h: r2(e.b[4] - e.b[1]), d: r2(e.b[5] - e.b[2]), tris: e.tris,
 }));
+
+/* ---------- made models: no GLB, the engine builds them from the name "/~..." ---------- */
+export const FLOOR_FRAME = "FLOOR_FRAME.glb";
+export const FLOOR_LINE = "FLOOR_LINE.glb";
+/** paint of a floor frame / line · HAZARD = black and yellow blocks */
+export const FLOOR_COLORS: Record<string, string> = { YELLOW: "#f2c81d", ORANGE: "#f08a24", WHITE: "#f4f4f1", RED: "#d63a32", BLUE: "#2f6fd6", GREEN: "#2e9e57", HAZARD: "#f2c81d" };
+export const FLOOR_LIMIT = { size: [0.2, 60], lineW: [0.03, 1] } as const; // same as the API
+export type FloorSpec = { line: boolean; w: number; d: number; lineW: number; color: string }; // a line: d = lineW
+const FLOOR_H = 0.03; // above the paint of the floor
+const within = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+export const isFloor = (file: string | null | undefined): file is string => file === FLOOR_FRAME || file === FLOOR_LINE;
+/** size of a floor item, whatever is missing or out of range made good */
+export function floorOf(it: Pick<Item, "fileName"> & Partial<FloorSize>): FloorSpec {
+  const line = it.fileName === FLOOR_LINE;
+  const lineW = r2(within(it.lineW || 0.1, FLOOR_LIMIT.lineW));
+  return { line, w: r2(within(it.w || (line ? 3 : 2.5), FLOOR_LIMIT.size)), d: line ? lineW : r2(within(it.d || 4, FLOOR_LIMIT.size)), lineW, color: it.color && FLOOR_COLORS[it.color] ? it.color : "YELLOW" };
+}
+export const floorFile = (s: FloorSpec) => `/~floor/${s.line ? "L" : "F"}/${s.w}/${s.d}/${s.lineW}/${s.color}`;
+export function floorSpec(file: string): FloorSpec | null {
+  const m = /^\/~floor\/([LF])\/([\d.]+)\/([\d.]+)\/([\d.]+)\/([A-Z]+)$/.exec(file);
+  return m && { line: m[1] === "L", w: +m[2], d: +m[3], lineW: +m[4], color: m[5] };
+}
+/** the paint as flat boxes around the middle (x0 < x1, z0 < z1), c = colour */
+export function floorStrips(s: FloorSpec): { x0: number; z0: number; x1: number; z1: number; c: string }[] {
+  const [hw, hd] = [s.w / 2, s.d / 2];
+  const t = Math.min(s.lineW, s.w / 2, s.d / 2);
+  const bars = s.line || t * 2 >= s.d ? [[-hw, -hd, hw, hd]] : [[-hw, -hd, hw, -hd + t], [-hw, hd - t, hw, hd], [-hw, -hd + t, -hw + t, hd - t], [hw - t, -hd + t, hw, hd - t]];
+  const c = FLOOR_COLORS[s.color] ?? FLOOR_COLORS.YELLOW;
+  if (s.color !== "HAZARD") return bars.map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, c }));
+  // shortcut: straight blocks, not slanted stripes; slant them when the look matters
+  return bars.flatMap(([x0, z0, x1, z1]) => {
+    const along = x1 - x0 >= z1 - z0;
+    const len = along ? x1 - x0 : z1 - z0;
+    const n = Math.max(1, Math.round(len / Math.max(0.2, t * 2)));
+    return Array.from({ length: n }, (_, k) => {
+      const [a, b] = [(k / n) * len, ((k + 1) / n) * len];
+      return { ...(along ? { x0: x0 + a, z0, x1: x0 + b, z1 } : { x0, z0: z0 + a, x1, z1: z0 + b }), c: k % 2 ? "#1b1b1b" : c };
+    });
+  });
+}
+const floorTool = (it: Pick<Item, "fileName"> & Partial<FloorSize>): Tool => {
+  const s = floorOf(it);
+  const name = s.line ? "FLOOR LINE" : "FLOOR FRAME";
+  return { id: it.fileName!, file: floorFile(s), name, th: s.line ? "เส้นบนพื้น ปรับความยาว ความหนา และสีได้" : "กรอบสี่เหลี่ยมบนพื้น ปรับขนาด ความหนาเส้น และสีได้ (ช่องจอด ฯลฯ)", model: name, cat: EQUIPMENT, ton: 0, factory: null, bay: "OTHER", placeholder: false, x: 0, y: 0, z: 0, rotY: 0, sx: 1, sy: 1, sz: 1, b: [-s.w / 2, 0, -s.d / 2, s.w / 2, FLOOR_H, s.d / 2], w: s.w, h: FLOOR_H, d: s.d, tris: 0 };
+};
+export const FLOOR_TOOLS: Tool[] = [floorTool({ fileName: FLOOR_FRAME }), floorTool({ fileName: FLOOR_LINE })];
+/** a copy of a prop of the plant (the engine takes its triangles out of the area it is drawn in): the name an item saves <-> the prop */
+export const propFile = (id: string) => `PROP_${id}.glb`;
+const propOf = (file: string) => (/^PROP_(.+)\.glb$/.exec(file) ?? [])[1];
+/** prop id of a made model name of the engine */
+export const propOfMade = (file: string) => (file.startsWith("/~prop/") ? file.slice(7) : null);
+function propTool(file: string, row?: ToolRow): Tool | undefined {
+  const p = PROP_ID.get(propOf(file) ?? "");
+  return p && { ...p, id: file, file: `/~prop/${p.id}`, name: row?.name ?? p.name, th: row?.th ?? p.th, model: row?.name ?? p.name, bay: "OTHER", x: 0, y: 0, z: 0, rotY: 0 };
+}
+
 export const MACHINE_TOOLS: Tool[] = [...new Map(BASE.filter((m) => !m.placeholder).map((m) => [m.file, m])).values()];
 const TOOL = new Map([...MACHINE_TOOLS, ...EQUIP_TOOLS].map((t) => [t.file, t]));
 /** model of a machine number that ships with the app (Machine Information shows it) */
@@ -44,7 +105,15 @@ export const builtInModel = (code: string) => {
 // uploaded models: file -> tool · machine number -> tool
 let UPLOADS = new Map<string, Tool>();
 let UP_CODE = new Map<string, Tool>();
-export function setModels(models: ModelFile[]) {
+let OWN = new Map<string, Tool>(); // own tools of the toolbox: saved file name -> tool
+export function setModels(models: ModelFile[], tools: ToolRow[] = []) {
+  OWN = new Map(
+    tools.flatMap((r): [string, Tool][] => {
+      const b = r.b;
+      const t = r.sourceId ? propTool(r.file, r) : r.url && b?.length === 6 ? { id: r.file, file: r.url, name: r.name, th: r.th, model: r.name, cat: EQUIPMENT, ton: 0, factory: null, bay: "OTHER", placeholder: false, x: 0, y: -b[1], z: 0, rotY: 0, sx: 1, sy: 1, sz: 1, b, w: r2(b[3] - b[0]), h: r2(b[4] - b[1]), d: r2(b[5] - b[2]), tris: r.tris } : undefined;
+      return t ? [[r.file, t]] : []; // a prop that is no longer in the plant: no tool
+    }),
+  );
   const list = models.map((f): [ModelFile, Tool] => [
     f,
     { id: f.file, file: f.url, name: f.code, th: f.name ?? undefined, model: f.code, cat: BASE_ID.get(f.code)?.cat ?? "OTHER", ton: 0, factory: null, bay: "OTHER", placeholder: false, x: 0, y: -f.b[1], z: 0, rotY: 0, sx: 1, sy: 1, sz: 1, b: f.b, w: r2(f.b[3] - f.b[0]), h: r2(f.b[4] - f.b[1]), d: r2(f.b[5] - f.b[2]), tris: f.tris },
@@ -52,7 +121,11 @@ export function setModels(models: ModelFile[]) {
   UPLOADS = new Map(list.map(([f, t]) => [f.file, t]));
   UP_CODE = new Map(list.map(([f, t]) => [f.code, t]));
 }
-const toolOf = (file: string) => TOOL.get(file) ?? UPLOADS.get(file);
+const toolOf = (file: string) => TOOL.get(file) ?? UPLOADS.get(file) ?? OWN.get(file) ?? (isFloor(file) ? floorTool({ fileName: file }) : propTool(file));
+/** the model of an added item: a floor frame / line is as big as the item says */
+const modelOf = (it: Item) => (isFloor(it.fileName) ? floorTool(it) : it.fileName ? toolOf(it.fileName) : undefined);
+/** own tools in the order of the API */
+export const ownTools = (rows: ToolRow[] = []): Tool[] => rows.map((r) => OWN.get(r.file)).filter((t) => t !== undefined);
 /** the name to save for a model on the plant (an uploaded one is drawn from its url) */
 export const fileOf = (m: Machine) => [...UPLOADS.values()].find((t) => t.file === m.file)?.id ?? m.file;
 /** every machine number that has a model, for the toolbox: the plant first, then the uploaded ones */
@@ -78,7 +151,7 @@ const ownModel = (m: Machine): Machine => {
 /** an item as it stands on the plant · null = its GLB is gone */
 export function machineOf(it: Item): Machine | null {
   if (!it.fileName) return BASE_ID.has(it.modelId) ? ownModel(atItem(BASE_ID.get(it.modelId)!, it)) : null;
-  const t = toolOf(it.fileName);
+  const t = modelOf(it);
   return t ? atItem({ ...t, id: it.modelId, name: it.name || t.name }, it) : null;
 }
 /** machines of the plant with the layout on top */
@@ -119,13 +192,14 @@ export const itemOf = (items: Item[], id: string): Item | undefined => {
   return it ?? (m && { modelId: id, fileName: null, name: null, x: m.x, z: m.z, rotY: deg(m.rotY), hidden: false, revision: 0 });
 };
 const put = (items: Item[], it: Item) => (items.some((i) => i.modelId === it.modelId) ? items.map((i) => (i.modelId === it.modelId ? it : i)) : [...items, it]);
-export function editItem(items: Item[], id: string, p: Partial<Pick<Item, "x" | "y" | "z" | "rotY" | "name" | "hidden">>): Item[] {
+export function editItem(items: Item[], id: string, p: Partial<Pick<Item, "x" | "y" | "z" | "rotY" | "name" | "hidden"> & FloorSize>): Item[] {
   const old = itemOf(items, id);
   if (!old) return items;
   const it = { ...old, ...p };
-  return put(items, { ...it, x: r2(it.x), y: Math.max(0, r3(it.y ?? 0)), z: r2(it.z), rotY: r2(((it.rotY % 360) + 360) % 360) });
+  const f = isFloor(it.fileName) ? floorOf(it) : null; // its middle is its origin: a new size never moves it
+  return put(items, { ...it, x: r2(it.x), y: Math.max(0, r3(it.y ?? 0)), z: r2(it.z), rotY: r2(((it.rotY % 360) + 360) % 360), ...(f && { w: f.w, d: f.line ? null : f.d, lineW: f.lineW, color: f.color }) });
 }
-const toolFor = (it: Item) => (it.fileName ? toolOf(it.fileName) : BASE_ID.get(it.modelId));
+const toolFor = (it: Item) => (it.fileName ? modelOf(it) : BASE_ID.get(it.modelId));
 /** centre on the floor of an item (its GLB origin can be off the middle) */
 export function centreOf(it: Item) {
   const t = toolFor(it);
@@ -236,13 +310,13 @@ export function putGroup(items: Item[], group: Item[], b: Pose, code?: string): 
   for (const g of group) {
     const n = addItem(items, g.fileName!, 0, 0, 0, code);
     const { x, y, z, rotY } = carry(g, a, b);
-    items = editItem(n.items, n.id, { x, y, z, rotY });
+    items = editItem(n.items, n.id, { x, y, z, rotY, ...(isFloor(g.fileName) && { w: g.w, d: g.d, lineW: g.lineW, color: g.color }) });
     first ||= n.id;
   }
   return { items, id: first };
 }
 
-const same = (a: Item, b: Item) => a.x === b.x && (a.y ?? 0) === (b.y ?? 0) && a.z === b.z && a.rotY === b.rotY && a.hidden === b.hidden && (a.name ?? "") === (b.name ?? "");
+const same = (a: Item, b: Item) => a.x === b.x && (a.y ?? 0) === (b.y ?? 0) && a.z === b.z && a.rotY === b.rotY && a.hidden === b.hidden && (a.name ?? "") === (b.name ?? "") && (a.w ?? null) === (b.w ?? null) && (a.d ?? null) === (b.d ?? null) && (a.lineW ?? null) === (b.lineW ?? null) && (a.color ?? null) === (b.color ?? null);
 /** somebody else saved meanwhile: the same edits on top of the newest rows (their rows this draft did not touch are kept) */
 export function rebase(base: Item[], draft: Item[], fresh: Item[]): Item[] {
   const d = layoutDiff(base, draft);

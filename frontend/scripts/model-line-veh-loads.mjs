@@ -3,9 +3,10 @@
 //   black pallet, blue CHR1-A pallet stack. Each load function draws into kit `k` standing on the floor at (x, z) and returns the height of its top:
 //   rot = quarter turns in degrees (0 = front with the labels to -z, 90 = to -x, 180 = to +z, 270 = to +x), y = floor height, far = a few boxes only.
 //   toolParts(kind) gives the same pallet / crate in the parts format of model-line-equip.mjs (front to +z, origin floor centre).
+import { chrBoxParts, chrColumn } from "./model-line-box.mjs";
 import { props } from "./model-line-props.mjs";
 
-const [BLACK, RIM, RIB, INSIDE, WHITE, INK, YELLOW, STENCIL] = ["#1d1f22", "#2c2f33", "#26292d", "#0d0e10", "#f2f3f0", "#1b1e22", "#efcd2b", "#c9ccc6"];
+const [BLACK, RIM, RIB, INSIDE, WHITE, INK, YELLOW] = ["#1d1f22", "#2c2f33", "#26292d", "#0d0e10", "#f2f3f0", "#1b1e22", "#efcd2b"];
 const [DECK, HOLE] = ["#34373b", "#0b0c0d"];
 const [PURPLE, PURPLE_DK, KRAFT, KRAFT_DK, FILM, SILVER, SILVER_DK] = ["#6b3f8f", "#4a2a66", "#c49a63", "#a97f4c", "#e6edf1aa", "#c3c8cc", "#8e9497"];
 const [GREEN, GREEN_RIM, GREEN_DK, WOOD, WOOD_DK, PLY, PLY_DK, STEEL] = ["#1f8a55", "#2aa166", "#0f4a2e", "#c79d62", "#a87d48", "#c08f5a", "#8f6538", "#a9afb3"];
@@ -130,18 +131,18 @@ export function crateColumn(c, cu, cw, y0, n, { along = "u", A, B, yellow = 0.4,
 /** 2 x 3 crates per layer (long side along u: 1.2 x 1.2, as on the real pallets) -> centres */
 const LAYER = [-0.3, 0.3].flatMap((u) => [-0.4, 0, 0.4].map((w) => [u, w]));
 
-/** (1) black CHR-STM returnable crates, 6 per layer, `tiers` high (2-9) on the black pallet, white PP straps over the top · yellow = share of yellow tags (1 = every front) */
-export function crateStack(k, { x, z, rot = 0, y = 0, tiers = 6, far = false, yellow = 0.4 } = {}) {
+/** (1) black CHR boxes with lid (model-line-box.mjs, photo 136), 6 per layer, `tiers` high (2-9) on the black pallet, white PP straps over the top */
+export function crateStack(k, { x, z, rot = 0, y = 0, tiers = 6, far = false } = {}) {
   const c = base(k, { x, z, rot, y, far });
   const top = pallet(c);
   let high = top;
   for (const [cu, cw] of LAYER) {
     const n = Math.max(1, tiers - (noise(x, z, cu, cw) > 0.8 ? 1 : 0));
-    high = Math.max(high, crateColumn(c, cu, cw, top, n, { A: 0.6, B: 0.6, yellow }));
+    const show = [cw > 0.1, cu > 0, cw < -0.1, cu < 0].flatMap((v, j) => (v ? [j] : [])); // outer sides of the 2 x 3 layer only
+    high = Math.max(high, chrColumn(c.P, (u, h, w) => c.m(cu + u, h, cw + w), n, top, { far, show }));
   }
   if (far) return high;
   const { P, m, at } = c;
-  P.write(STENCIL, at(-0.3, 0.4, 0), "CHR-STM", 0.04, 0.03, top + 0.16, 0.201, 0.2);
   // two straps front - over the top - back, one round the top layer
   const st = high - CRATE.h;
   for (const u of [-0.3, 0.3]) {
@@ -311,6 +312,6 @@ export function toolParts(kind) {
   const k = { quad: add, tri: add, wire: () => {}, box: () => {} };
   const c = base(k, { x: 0, z: 0, rot: 180 });
   if (kind === "pallet") pallet(c);
-  else crateColumn(c, 0, 0, 0, kind === "boxStack" ? 5 : 1, { yellow: 1, detail: true });
+  else return chrBoxParts(kind === "boxStack" ? 5 : 1); // the CHR box with lid of the plant (model-line-box.mjs)
   return parts;
 }

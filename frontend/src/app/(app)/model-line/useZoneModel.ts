@@ -19,7 +19,7 @@ export function useZoneModel() {
 
   const putLayout = useCallback((l: LayoutRes) => {
     if (sameData(lastLayout, l)) return false;
-    setModels(l.models ?? []);
+    setModels(l.models ?? [], l.tools);
     applyLayout(l.items);
     setLayout(l);
     return true;

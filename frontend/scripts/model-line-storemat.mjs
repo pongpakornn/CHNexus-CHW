@@ -2,10 +2,11 @@
 //   Plant metres of today, +X west, +Z north. The photo looks south: from east (left) to west (right) a coil on a teal stand with its "Coil" sign, coils on timber skids,
 //   a rusty coil frame, the old guillotine shear (red / white post + chain in front, scrap bin under the blade, pallet of cut sheets) up to the column row at x 212.7.
 //   The friend's 6 floor coils with posts and chains (x 205..210, z -21.6..-18.5, 2.5 m back from the front) go (DROP_MAT); their id FX-COIL-FLOOR-COILS-1 now holds the coils on skids.
+import { steelCoil } from "./model-line-coil.mjs";
 import { kit } from "./model-line-edits.mjs";
 import { props } from "./model-line-props.mjs";
 
-const [COIL, END, HOLE, TEAL, SKID, RUST, FRAME] = ["#b9bec2", "#a3a9ad", "#55595c", "#14a58a", "#b88a55", "#76583d", "#6f8661"];
+const [COIL, TEAL, RUST, FRAME] = ["#b9bec2", "#14a58a", "#76583d", "#6f8661"];
 const [SHEAR, SHEAR_DK, BLACK, RED, WHITE, SHEET, BIN] = ["#7b7258", "#4f4a3a", "#1d1f22", "#c4262c", "#f2f3f0", "#4a4f54", "#6b4a35"];
 const [TAG, TAG_INK] = ["#d3302f", "#fafafa"]; // own colours: the barrier takes red / white / black parts
 const FRONT = -15.95; // store line along the walkway (friend's floor line)
@@ -28,19 +29,8 @@ export function storeMat(far) {
   const P = props(k, far);
   const { axes, card, write, pallet } = P;
   const blk = (c, x0, x1, y0, y1, z0, z1, s = "FKLRT") => P.solid(c, axes(0, 0, "+z"), x0, x1, y0, y1, z0, z1, s);
-  const n = far ? 10 : 20;
-  /** coil standing on edge, eye along z: centre (x, y, z), radii R / r, width w */
-  const coil = (x, y, z, R, r, w) => {
-    const at = (i, rad, zz) => [x + rad * Math.cos((i * 2 * Math.PI) / n), y + rad * Math.sin((i * 2 * Math.PI) / n), zz];
-    const [z0, z1] = [z - w / 2, z + w / 2];
-    for (let i = 0; i < n; i++) {
-      k.quad(COIL, [at(i, R, z1), at(i, R, z0), at(i + 1, R, z0), at(i + 1, R, z1)]);
-      k.quad(HOLE, [at(i, r, z0), at(i, r, z1), at(i + 1, r, z1), at(i + 1, r, z0)]);
-      for (const [zz, s] of [[z1, 1], [z0, -1]]) k.quad(END, s > 0 ? [at(i, r, zz), at(i + 1, r, zz), at(i + 1, R, zz), at(i, R, zz)] : [at(i, R, zz), at(i + 1, R, zz), at(i + 1, r, zz), at(i, r, zz)]);
-    }
-    if (!far) for (const u of [-0.12, 0.12]) k.quad("#8d9397", [[x + u - 0.012, y + R + 0.003, z0], [x + u + 0.012, y + R + 0.003, z0], [x + u + 0.012, y + R + 0.003, z1], [x + u - 0.012, y + R + 0.003, z1]]); // straps over the top
-  };
-  const skids = (x, z, R, w) => { for (const s of [-1, 1]) blk(SKID, x - R - 0.12, x + R + 0.12, 0, 0.1, z + s * (w / 2 - 0.1) - 0.05, z + s * (w / 2 - 0.1) + 0.05); };
+  /** coil standing on edge, eye along z: centre (x, y, z), radii R / r, width w · the look of photo 139 (model-line-coil.mjs), skid = on wooden runners + chocks */
+  const coil = (x, y, z, R, r, w, skid = false) => steelCoil(k, { x, y, z, along: "z", R, W: w, r0: r, far, skid });
   /** chain that sags between two points, red / white links */
   const chain = (a, b, sag = 0.12) => {
     const m = far ? 3 : 8;
@@ -74,8 +64,7 @@ export function storeMat(far) {
   }
   // ---- coils on timber skids: one beside it, two in the second row
   for (const [x, z, R, w] of [[207.15, -17.15, 0.64, 0.95], [205.65, -18.55, 0.6, 0.85], [207.15, -18.6, 0.62, 0.9]]) {
-    skids(x, z, R, w);
-    coil(x, 0.1 + R, z, R, 0.26, w);
+    coil(x, 0.12 + R, z, R, 0.26, w, true);
   }
 
   // ---- rusty coil frame (faded green steel)

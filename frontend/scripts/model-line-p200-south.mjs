@@ -1,13 +1,14 @@
 // PRESS 1, row of PM-200-16: line of PM-200-16 at the south end (bay F2) · drawn from นนท์'s photos 96, 97 and video a (2026-12-17) · used by model-line-edits.mjs
 //   +X = aisle side of the row, +Z = north. The press has its own button stand, lamp pole, sign and cabinet (catalog model): not drawn here.
 import { pathToFileURL } from "node:url";
+import { steelCoil } from "./model-line-coil.mjs";
 import { kit } from "./model-line-edits.mjs";
 import { barFence, frameFan, post, scannerStand, sheet } from "./model-line-p200-mid.mjs";
 import { props } from "./model-line-props.mjs";
 
 const [BLACK, IRON, STEEL, GREY, GREY2, CREAM, PAPER, INK] = ["#1a1c1e", "#33373a", "#8f9699", "#7a8387", "#667074", "#ddd8c6", "#f2f3f0", "#1a1c1f"];
 const [RUSTRED, RUSTRED2, RUST, RUST2, YELLOW, RED, BLUE, PINK, LEMON] = ["#5b2320", "#743029", "#7c5f46", "#5f4a3a", "#e0a41c", "#b51f24", "#1f5fb8", "#eda3bd", "#e3e27a"];
-const [COIL, COIL2, FACE, FACE2, STRAP, ORANGE, WEAR] = ["#8b9194", "#a3a9ac", "#777d80", "#676d70", "#1f2224", "#e0772a", "#4c5552"];
+const [ORANGE, WEAR] = ["#e0772a", "#4c5552"];
 const noise = (...v) => { const s = Math.sin(v.reduce((t, n, i) => t + n * (12.99 + i * 41.3), 1.7)) * 43758.5; return s - Math.floor(s); };
 
 /** bent tube through the points (hoses, cables) · 8 sides */
@@ -340,21 +341,11 @@ function pressFront(k, far, P) {
 
 /** steel coil lying on its side · axis along x or z, (x, y, z) = middle, film = wrapped with plastic */
 export function coil(k, far, P, x, y, z, along, r, w, film = false) {
-  const n = far ? 8 : 36;
+  steelCoil(k, { x, y, z, along, R: r, W: w, r0: r * 0.42, far }); // look of photo 139 (model-line-coil.mjs)
+  if (far) return;
+  const n = 36; // labels and film below
   const at = (i, q, o) => { const [a, b] = [q * Math.cos((i * 2 * Math.PI) / n), q * Math.sin((i * 2 * Math.PI) / n)]; return along === "x" ? [x + o, y + b, z + a] : [x + a, y + b, z + o]; };
   const hole = r * 0.42;
-  for (let i = 0; i < n; i++) {
-    k.quad(i % 9 === 3 || i % 7 === 2 ? COIL2 : COIL, [at(i, r, -w / 2), at(i + 1, r, -w / 2), at(i + 1, r, w / 2), at(i, r, w / 2)]);
-    for (const s of [-1, 1]) {
-      k.quad(i % 6 < 2 ? FACE2 : FACE, [at(i, hole, (s * w) / 2), at(i + 1, hole, (s * w) / 2), at(i + 1, r, (s * w) / 2), at(i, r, (s * w) / 2)]);
-      if (!far) for (const q of [0.62, 0.8]) k.quad("#6a7073", [at(i, r * q, s * (w / 2 + 0.004)), at(i + 1, r * q, s * (w / 2 + 0.004)), at(i + 1, r * q + 0.006, s * (w / 2 + 0.004)), at(i, r * q + 0.006, s * (w / 2 + 0.004))]);
-    }
-    if (far) continue;
-    k.quad("#4b5053", [at(i, hole, -w / 2), at(i + 1, hole, -w / 2), at(i + 1, hole, w / 2), at(i, hole, w / 2)]);
-    const bands = Math.max(1, Math.round(w / 0.25));
-    for (let b = 0; b < bands; b++) { const o = -w / 2 + ((b + 0.5) * w) / bands; k.quad(STRAP, [at(i, r + 0.005, o - 0.012), at(i + 1, r + 0.005, o - 0.012), at(i + 1, r + 0.005, o + 0.012), at(i, r + 0.005, o + 0.012)]); }
-  }
-  if (far) return;
   const label = (c, t, o, a, b, q = 0.01) => { for (let i = 0; i < 2; i++) k.quad(c, [at(t + (a * i) / 2, r + q, o), at(t + (a * (i + 1)) / 2, r + q, o), at(t + (a * (i + 1)) / 2, r + q, o + b), at(t + (a * i) / 2, r + q, o + b)]); };
   label(LEMON, n * 0.11, -w * 0.2, n * 0.032, 0.08);
   label(PAPER, n * 0.11, -w * 0.2 + 0.085, n * 0.045, 0.08);
