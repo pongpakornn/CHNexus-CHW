@@ -32,6 +32,12 @@ const RENAME = new Map([
   ["PM-110-03", "PM-110-08"], // press in FACTORY 4 (74.073, -3.971): takes the free code
 ]);
 for (const u of data.units) u.code = RENAME.get(u.code) ?? u.code;
+// machines the plant file lacks, from นนท์'s photos: added here so the next import keeps them (plant file coordinates, before the aisle widening = z - 4.5 there)
+//   label = name on the page while the machine number is not known yet: change code + label together once นนท์ sends it
+const ADD = [
+  { code: "BP-110-TBD", label: "BP-110 (TBD)", name: "Press_BP110_F10", glb: "PressAmadaTp110b.glb", factory: "F10", position: [242.2, 0, -11.5], rotationY: 0, scale: [1, 1, 1], placeholder: false }, // AMADA TORC-PAC 110 of BACK PLATE ASSY, 2026-12-19
+];
+for (const u of ADD) if (!data.units.some((x) => x.code === u.code)) data.units.push(u);
 // a newer plant file with the right codes would be swapped back to wrong ones
 if (data.units.find((u) => u.code === "PM-110-03")?.factory !== "F6") throw new Error("PM-110-03 is not in F6: check RENAME");
 
@@ -163,7 +169,7 @@ for (const u of data.units) {
   const g = glb.get(u.glb);
   const base = u.glb.replace(/\.glb$/i, "").replace(/^PH_/, "");
   const id = u.code ?? u.name;
-  const name = u.code ?? pretty(u.name);
+  const name = u.label ?? u.code ?? pretty(u.name);
   const c = catOf(base);
   const [x0, y0, z0, x1, y1, z1] = g.box;
   const [sx, sy, sz] = u.scale.map(Math.abs);
