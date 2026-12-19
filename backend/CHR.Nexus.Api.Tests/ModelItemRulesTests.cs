@@ -125,6 +125,28 @@ public class ModelItemRulesTests
         Assert.Null(r.Items[0].W); Assert.Null(r.Items[0].D); Assert.Null(r.Items[0].LineW); Assert.Null(r.Items[0].Color);
     }
 
+    // script 196: floor fill = W x D area, optional edge, WALKWAY colour on floor items only
+    [Fact]
+    public void Floor_fill_needs_size_and_colour_but_edge_is_optional()
+    {
+        Assert.Null(FloorErr(i => { i.FileName = ModelItemRules.FloorFill; i.LineW = null; i.Color = "WALKWAY"; }));
+        Assert.Null(FloorErr(i => { i.FileName = ModelItemRules.FloorFill; i.LineW = 0.3; i.Color = "GREY"; }));
+        Assert.NotNull(FloorErr(i => { i.FileName = ModelItemRules.FloorFill; i.D = null; }));
+        Assert.NotNull(FloorErr(i => { i.FileName = ModelItemRules.FloorFill; i.W = 61; }));
+        Assert.NotNull(FloorErr(i => { i.FileName = ModelItemRules.FloorFill; i.LineW = 0.01; }));
+        Assert.NotNull(FloorErr(i => { i.FileName = ModelItemRules.FloorFill; i.Color = null; }));
+        Assert.True(ModelItemRules.IsFloor(ModelItemRules.FloorFill));
+    }
+
+    [Fact]
+    public void Walkway_colour_is_for_floor_items_only()
+    {
+        Assert.Null(FloorErr(i => i.Color = "WALKWAY"));
+        Assert.NotNull(Err(i => i.Color = "WALKWAY"));
+        Assert.True(ModelItemRules.NeedsWalkway(new ModelItemIn { Color = "WALKWAY" }));
+        Assert.False(ModelItemRules.NeedsWalkway(new ModelItemIn { Color = "GREY" }));
+    }
+
     // script 195: any item may be coloured, grouped, locked and labelled
     [Fact]
     public void Any_item_takes_a_known_colour_only()

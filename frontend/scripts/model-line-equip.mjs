@@ -265,7 +265,8 @@ function glb(parts) {
 }
 async function main() {
   const { plantTools } = await import("./model-line-tools.mjs"); // here and not on top: the zone modules import this file
-  TOOLS.splice(-1, 0, ...plantTools(), ...(await import("./model-line-office.mjs")).officeTools(), ...(await import("./model-line-racks.mjs")).rackTools());
+  const carts = await import("./model-line-carts.mjs");
+  TOOLS.splice(-1, 0, ...plantTools(), ...(await import("./model-line-office.mjs")).officeTools(), ...(await import("./model-line-racks.mjs")).rackTools(), ...(await import("./model-line-pallets2.mjs")).pallet2Tools(), ...carts.cartTools().map((r) => { r[5] = { ...r[5], deckAreas: carts.CART_DECKS[r[0]] }; return r; })); // deckAreas = where on the item boxes may land [x0,z0,x1,z1]
   const { toolParts } = await import("./model-line-veh-loads.mjs"); // same pallet / crate as the shipping loads (veh-loads imports props -> this file)
   for (const [f, kind] of [["EQ_Box.glb", "box"], ["EQ_BoxStack.glb", "boxStack"]]) TOOLS.find((t) => t[0] === f)[3] = toolParts(kind);
   const box = await import("./model-line-box.mjs");

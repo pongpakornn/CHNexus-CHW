@@ -11,7 +11,8 @@ import { overlayOpen } from "@/lib/overlayStack";
 import { api, ApiError, upload } from "@/lib/api";
 import { CAT_COLOR, type Engine } from "../../model-line/engine";
 import { Icon } from "../../model-line/hud";
-import { BASE_ID, centreOf, copyOf, dragOf, editItem, EQUIP_TOOLS, fileOf, FLOOR_COLORS, FLOOR_FRAME, FLOOR_LIMIT, FLOOR_LINE, FLOOR_TOOLS, floorOf, type FloorSize, groupIdOf, groupItems, groupOf, isFloor, itemOf, labelOf, layoutDiff, layoutMachines, layoutProps, machineList, machineOf, matesOf, MAX_ADDED, moveItem, newGroup, nextOf, numbersOf, ownTools, PROP_ID, propFile, putGroup, rebase, removeItem, resetItem, rulesFor, setCoupled, SITE, TINTS, ungroupItems, withMembers, type Item, type LayoutRes, type Tool, type ToolRow } from "../../model-line/plantLayout";
+import { addFloor, addRun, BASE_ID, centreOf, copyOf, dragOf, editItem, EQUIP_TOOLS, fileOf, FLOOR_COLORS, FLOOR_FILL, FLOOR_FRAME, FLOOR_LIMIT, FLOOR_LINE, FLOOR_OPT, FLOOR_TOOLS, floorOf, type FloorSize, groupIdOf, groupItems, groupOf, isFence, isFloor, itemOf, labelOf, layoutDiff, layoutMachines, layoutProps, machineList, machineOf, matesOf, MAX_ADDED, moveItem, newGroup, nextOf, numbersOf, ownTools, PROP_ID, propFile, putGroup, rebase, removeItem, resetItem, rulesFor, setCoupled, SITE, spanOf, TINTS, ungroupItems, withMembers, type Item, type LayoutRes, type Tool, type ToolRow } from "../../model-line/plantLayout";
+import { runLine, runSpans, snapAxis } from "../../model-line/snapping";
 import { type Aim, type Pose, STACK_MAX } from "../../model-line/stacking";
 import { EQUIPMENT, PLACES } from "../../model-line/zoneModel";
 import { COIL_GROUPS } from "./coilGroups";
@@ -38,7 +39,18 @@ const I_TOOL: Record<string, string> = {
   "EQ_Office.glb": "M4 20V5h16v15zM4 11h9v9M16 14v.01",
   [FLOOR_FRAME]: "M4 6h16v12H4zM7 9h10v6H7z",
   [FLOOR_LINE]: "M3 13h18M3 11h18",
+  [FLOOR_FILL]: "M4 6h16v12H4zM8 6v12M12 6v12M16 6v12",
 };
+const I_DRAW = "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3";
+/** DRAW: what a drag on the floor makes · fence = a run of that tool · rect = a floor fill / frame of the box · strip = a floor fill along the line (a walkway) */
+export type Draw = { kind: "fence" | "rect" | "strip"; file: string };
+const STRIP_W = 1.2; // metres, width of a drawn walkway (W / D can be changed afterwards)
+const DRAW_HINT: Record<Draw["kind"], [string, string]> = {
+  fence: ["DRAW FENCE", "กดที่จุดเริ่มแล้วลากบนพื้นเพื่อวางรั้วเป็นแนว ปล่อยเพื่อวาง · กด Shift ค้าง = มุมอิสระ · ESC ออก"],
+  rect: ["DRAW FLOOR", "ลากเป็นสี่เหลี่ยมบนพื้นเพื่อทำพื้นที่ · ESC ออก"],
+  strip: ["DRAW WALKWAY", `ลากตามแนวทางเดิน (กว้าง ${STRIP_W} ม.) ปล่อยเพื่อวาง · กด Shift ค้าง = มุมอิสระ · ESC ออก`],
+};
+const ORIGIN: Pose = { x: 0, y: 0, z: 0, rotY: 0 };
 const I_UP = "M12 16V5M8 9l4-4 4 4M5 19h14";
 const I_LOCK = "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3";
 const I_UNLOCK = "M6 11h12v9H6zM8 11V8a4 4 0 0 1 7.6-1.8";
@@ -76,6 +88,13 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
   const heights = !!layout?.heights;
   const flex = !!layout?.flex; // script 194: floor frames / lines, own tools
   const grp = !!layout?.group; // script 195: groups, lock, labels, colours of tools
+  const walkway = layout?.walkway !== false; // script 196: the WALKWAY colour
+  useEffect(() => void (FLOOR_OPT.walkway = walkway), [walkway]);
+  const [draw, setDraw] = useState<Draw | null>(null);
+  const read = useRef<HTMLElement | null>(null); // "6.0 M · 3 SPANS" beside DONE, written while the pointer moves
+  const setRead = useCallback((el: HTMLElement | null) => {
+    read.current = el;
+  }, []);
   const [picked, setPicked] = useState<string[]>([]); // selected with Shift besides `sel`
   const [multi, setMulti] = useState(false); // touch: every tap adds to the selection
   const [customers, setCustomers] = useState<{ code: string; name: string }[] | null>(null);
@@ -217,6 +236,26 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     if (!g.length) return void noModel();
     if (put(g, nextOf(items, it.modelId))) toast.show("ADD NEXT", "ต่อเพิ่มแล้ว", "ok");
   };
+  const room = () => MAX_ADDED - items.filter((i) => i.fileName).length;
+  const full = () => toast.show("WARNING", `เพิ่มอุปกรณ์ได้ไม่เกิน ${MAX_ADDED} ชิ้น`, "warn");
+  /** DRAW let go: the run of fences (one group) / the floor fill becomes part of the draft, one UNDO step · the tool stays on for the next one */
+  const drawn = (d: Draw, a: { x: number; z: number }, b: { x: number; z: number }, free: boolean) => {
+    if (busy || !canEdit) return;
+    if (room() < 1) return void full();
+    if (d.kind === "fence") {
+      const r = runSpans(a, b, spanOf(d.file), free);
+      const out = addRun(items, d.file, r.spots, r.rotY, room());
+      if (!out.ids.length) return;
+      change(out.items);
+      if (out.ids.length < r.spots.length) toast.show("WARNING", `เพิ่มอุปกรณ์ได้ไม่เกิน ${MAX_ADDED} ชิ้น วางรั้วเท่าที่ได้แล้ว`, "warn");
+      else toast.show("DRAW FENCE", `วางรั้วแล้ว ${out.ids.length} ช่วง · ${(out.ids.length * spanOf(d.file)).toFixed(1)} เมตร`, "ok");
+    } else if (d.kind === "strip") {
+      const r = runLine(a, b, free);
+      if (r.len >= 0.5) change(addFloor(items, d.file, { x: a.x + (r.dx * r.len) / 2, z: a.z + (r.dz * r.len) / 2, rotY: r.rotY }, { w: r.len, d: STRIP_W }).items);
+    } else change(addFloor(items, d.file, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, rotY: 0 }, { w: r1(Math.abs(b.x - a.x)), d: r1(Math.abs(b.z - a.z)) }).items);
+  };
+  /** the same tool again = off */
+  const toggleDraw = (d: Draw) => setDraw(draw?.kind === d.kind && draw.file === d.file ? null : d);
   /** size / paint of the selected floor frame or line · it stays selected (the engine swaps its model) */
   const resize = (p: Partial<FloorSize>) => it && isFloor(it.fileName) && (it.locked ? isLocked() : change(editItem(items, it.modelId, p)));
 
@@ -340,6 +379,11 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
       return e.stopPropagation();
     }
     if (!on || !canEdit || busy || e.altKey || overlayOpen() || t.closest?.("input, textarea, select, [contenteditable], [role=listbox], [role=combobox]")) return;
+    if (draw && (e.code === "Escape" || e.code === "Enter")) {
+      e.preventDefault();
+      e.stopPropagation();
+      return setDraw(null);
+    }
     const cmd = e.ctrlKey || e.metaKey;
     const arrow = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code];
     let run: (() => void) | undefined;
@@ -357,10 +401,49 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     e.stopPropagation(); // the camera keys of the canvas
     run();
   };
-  const latest = useRef({ items, heights, change, key, drop, on, onPick, also, sel });
+  const latest = useRef({ items, heights, change, key, drop, on, onPick, also, sel, drawn });
   useEffect(() => {
-    latest.current = { items, heights, change, key, drop, on, onPick, also, sel };
+    latest.current = { items, heights, change, key, drop, on, onPick, also, sel, drawn };
   });
+  // DRAW: a drag on the floor = a run of fences / a floor fill · the engine gives the two ends, the pale copies show what will stand there
+  const drawOn = draw && on && canEdit && !busy ? draw : null; // off while saving / in another view, on again after it
+  useEffect(() => {
+    const eng = engRef.current;
+    const d = drawOn;
+    if (!eng || !d) return;
+    eng.select(null);
+    const say = (s: string) => read.current && (read.current.textContent = s);
+    const r01 = (p: { x: number; z: number }) => ({ x: r1(p.x), z: r1(p.z) });
+    if (d.kind === "rect") eng.setPick("area", (b) => latest.current.drawn(d, { x: b.x0, z: b.z0 }, { x: b.x1, z: b.z1 }, false));
+    else {
+      const span = spanOf(d.file);
+      const strip = d.kind === "strip" ? machineOf(addFloor([], d.file, { ...ORIGIN }, { w: 1, d: STRIP_W }).items[0]) : null; // 1 m long, stretched to the run
+      let was = -1; // pieces (fence) / length (strip) the pale copies were made for
+      eng.setPick("line", (from, to, done, free) => {
+        const a = r01(from);
+        if (done || !to) {
+          eng.setGhost(null);
+          was = -1;
+          say("");
+          if (to) latest.current.drawn(d, a, to, free);
+          return;
+        }
+        const r = strip ? runLine(a, to, free) : runSpans(a, to, span, free);
+        const n = "spots" in r ? r.spots.length : r.len;
+        if (n !== was) {
+          was = n;
+          // the run along +X from the first press: ghostAt turns it into its direction
+          eng.setGhost(strip ? (r.len >= 0.5 ? [{ ...strip, x: r.len / 2, sx: r.len }] : []) : addRun([], d.file, Array.from({ length: n }, (_, k) => ({ x: (k + 0.5) * span, z: 0 })), 0).items.map((i) => machineOf(i)).filter((m) => m !== null), ORIGIN);
+        }
+        eng.ghostAt({ x: a.x, y: 0, z: a.z, rotY: r.rotY });
+        say(strip ? `L ${r.len.toFixed(1)} M · W ${STRIP_W} M${free ? " · FREE" : ""}` : `${r.len.toFixed(1)} M · ${n} SPANS${free ? " · FREE" : ` · SNAP ${r.rotY % 180}°`}`);
+      });
+    }
+    return () => {
+      eng.setPick(null);
+      eng.setGhost(null);
+    };
+  }, [engRef, tryN, drawOn]);
   useEffect(() => {
     const f = (e: KeyboardEvent) => latest.current.key(e);
     const m = (e: PointerEvent) => {
@@ -387,7 +470,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
         if (!id) queueMicrotask(() => now === null && setPicked([]));
         setSel(id);
         if (s && latest.current.on) latest.current.onPick?.(); // phone: the sheet steps off the plant and its handles
-      }), eng.on("move", (id, x, z, at) => place(id, at ?? { x, z })), eng.on("turn", (id, rotY) => place(id, { rotY })), eng.on("size", (id, w, d) => latest.current.change(editItem(latest.current.items, id, { w, d })))];
+      }), eng.on("move", (id, x, z, at) => place(id, at ?? { x, z })), eng.on("turn", (id, rotY) => place(id, { rotY: isFloor(itemOf(latest.current.items, id)?.fileName) ? snapAxis(rotY) : rotY })), eng.on("size", (id, w, d) => latest.current.change(editItem(latest.current.items, id, { w, d })))];
     return () => {
       off.forEach((f) => f());
       hand.current?.stop(false);
@@ -463,7 +546,8 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     }
   }
   const numbers = useMemo(() => (on ? numbersOf(items) : new Map<string, number>()), [on, items]);
-  return { grp, stuck, ids, all, coupled, lockedN, grouped, oneGroup, group, ungroup, lock, addNext, setColor, setLabel, customers, numbers, multi, setMulti, items, saved, base, draft, diff, count, dirty, canEdit, ready: !!layout?.ready, loaded: !!layout, stale, busy, heights, flex, tools, sel, it, mates, hist, clip, drag, setChip, change, undo, discard, add, pickCode, pickUp, holding, wasDrag, turn, shift, twice, copy, paste, remove, resize, addTool, delTool, save };
+  const fence = it && file && isFence(rulesFor(it)) ? file : null; // the selected one is a fence: DRAW FENCE draws more of it
+  return { walkway, draw: drawOn, setDraw, toggleDraw, setRead, fence, grp, stuck, ids, all, coupled, lockedN, grouped, oneGroup, group, ungroup, lock, addNext, setColor, setLabel, customers, numbers, multi, setMulti, items, saved, base, draft, diff, count, dirty, canEdit, ready: !!layout?.ready, loaded: !!layout, stale, busy, heights, flex, tools, sel, it, mates, hist, clip, drag, setChip, change, undo, discard, add, pickCode, pickUp, holding, wasDrag, turn, shift, twice, copy, paste, remove, resize, addTool, delTool, save };
 }
 
 /** a prop: what it is in both languages */
@@ -480,13 +564,29 @@ const COLOR_OPTS = Object.entries(FLOOR_COLORS).map(([value, c]) => ({
   value,
   label: (
     <span className="inline-flex items-center gap-1.5">
-      <i aria-hidden className="size-3 shrink-0 rounded-sm border border-black/20" style={{ background: value === "HAZARD" ? `repeating-linear-gradient(135deg, ${c} 0 3px, #1b1b1b 3px 6px)` : c }} />
+      <i aria-hidden className="size-3 shrink-0 rounded-sm border border-black/20" style={{ background: value === "HAZARD" ? `repeating-linear-gradient(135deg, ${c} 0 3px, #1b1b1b 3px 6px)` : c, ...(value === "WALKWAY" && { borderColor: "#f3ecb0", borderWidth: 2 }) }} />
       {value}
     </span>
   ),
 }));
+/** BLACK / GREY need script 195, WALKWAY script 196 · the colour an item already has is always shown */
+const colorOpts = (e: Pick<LayoutEdit, "grp" | "walkway">, now: string) => COLOR_OPTS.filter((o) => o.value === now || (o.value === "WALKWAY" ? e.walkway : o.value === "BLACK" || o.value === "GREY" ? e.grp : true));
 /** quick tools of the selected machine, over the plant */
 export function LayoutBar({ e, compact, onDone }: { e: LayoutEdit; compact: boolean; onDone: () => void }) {
+  const { setRead } = e;
+  if (e.draw && e.canEdit)
+    return (
+      <div className={cx("mlm-tool is-layout pointer-events-auto", compact && "is-compact")} role="toolbar" aria-label={DRAW_HINT[e.draw.kind][0]}>
+        <span className="min-w-0 flex-1 truncate" title={DRAW_HINT[e.draw.kind][1]}>
+          {DRAW_HINT[e.draw.kind][0]}
+          <span className="font-semibold opacity-70"> · {DRAW_HINT[e.draw.kind][1]}</span>
+        </span>
+        <b ref={setRead} className="shrink-0 font-mono text-[11px] font-extrabold" aria-live="off" />
+        <button type="button" className="is-main" title="จบการวาด (ESC / ENTER)" onClick={() => e.setDraw(null)}>
+          DONE
+        </button>
+      </div>
+    );
   if (!e.it || !e.canEdit) return null;
   const b = (label: string, k: string, d: string, fn: () => void, text?: string, off = false, pressed?: boolean) => (
     <button type="button" className="inline-flex items-center justify-center gap-1 !px-2.5" aria-label={label} aria-pressed={pressed} title={`${label} (${k})`} disabled={e.busy || off} onClick={fn}>
@@ -634,6 +734,14 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
         {e.ready && e.flex && !e.grp && <p className="mlm-note is-warn">ยังไม่ได้รัน script 195 (195_Model_Line_Group_Lock.sql) จึงยังไม่มี GROUP / LOCK / สี / LABEL ส่วนอื่นใช้ได้ตามปกติ</p>}
         {e.ready && !e.canEdit && <p className="mlm-note">ดูได้อย่างเดียว (ไม่มีสิทธิ์แก้ไข MODEL LINE)</p>}
         {e.stale && <p role="alert" className="mlm-note is-warn">มีคนบันทึกผังระหว่างที่คุณแก้อยู่ · บันทึกต่อได้ ถ้าแก้เครื่องเดียวกันระบบจะแจ้งก่อน</p>}
+        {e.draw && (
+          <p className="mlm-note" role="status">
+            <b>{DRAW_HINT[e.draw.kind][0]}</b> · {DRAW_HINT[e.draw.kind][1]}{" "}
+            <button type="button" onClick={() => e.setDraw(null)}>
+              DONE
+            </button>
+          </p>
+        )}
         {it && c ? (
           <div className="mlm-card is-open" key={it.modelId}>
             {many ? (
@@ -678,6 +786,11 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
                 <button type="button" className="mlm-add inline-flex items-center gap-1" disabled={locked || many} title="ต่อเพิ่มอีกชิ้นชิดปลายตามแนวยาว เช่น รั้ว ราวท่อ (กดซ้ำเพื่อต่อไปเรื่อย ๆ)" onClick={e.addNext}>
                   <Icon d={I_NEXT} className="size-3.5" /> ADD NEXT
                 </button>
+                {e.fence && (
+                  <button type="button" className="mlm-add inline-flex items-center gap-1" disabled={many} title="วาดรั้วแบบนี้เป็นแนว: ลากบนพื้นแล้วปล่อย วางต่อกันให้เองทั้งแนว" onClick={() => e.toggleDraw({ kind: "fence", file: e.fence! })}>
+                    <Icon d={I_DRAW} className="size-3.5" /> DRAW FENCE
+                  </button>
+                )}
                 <button type="button" className="mlm-add inline-flex items-center gap-1" aria-pressed={e.multi} title="เลือกหลายชิ้น: แตะชิ้นอื่นเพื่อเพิ่ม/เอาออก (จอสัมผัส) · บนคอมกด Shift ค้างแล้วคลิก" onClick={() => e.setMulti(!e.multi)}>
                   {e.multi ? "SELECT+ ON" : "SELECT+"}
                 </button>
@@ -690,7 +803,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
                 <Num label="X (ม.)" value={c.x} lo={SITE.x0} hi={SITE.x1} ro={ro || locked} onCommit={(x) => e.shift(() => ({ x }))} />
                 <Num label="Z (ม.)" value={c.z} lo={SITE.z0} hi={SITE.z1} ro={ro || locked} onCommit={(z) => e.shift(() => ({ z }))} />
                 <Num label="Y สูง (ม.)" value={Math.round((it.y ?? 0) * 100) / 100} lo={0} hi={STACK_MAX} ro onCommit={() => {}} />
-                <Num label="หมุน (°)" value={it.rotY} lo={-360} hi={360} ro={ro || locked} onCommit={(rotY) => e.turn(rotY - it.rotY)} />
+                <Num label="ROT (°)" value={it.rotY} lo={-360} hi={360} ro={ro || locked} onCommit={(rotY) => e.turn(rotY - it.rotY)} />
               </div>
             )}
             {rules.tint && (
@@ -756,10 +869,14 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
               <div className={cx("mt-2 grid gap-1.5", floor.line ? "grid-cols-[1fr_1fr_2fr]" : "grid-cols-[1fr_1fr_1fr_1.7fr]")}>
                 <Num label={floor.line ? "LENGTH (ม.)" : "W (ม.)"} value={floor.w} lo={FLOOR_LIMIT.size[0]} hi={FLOOR_LIMIT.size[1]} ro={ro} onCommit={(w) => e.resize({ w })} />
                 {!floor.line && <Num label="D (ม.)" value={floor.d} lo={FLOOR_LIMIT.size[0]} hi={FLOOR_LIMIT.size[1]} ro={ro} onCommit={(d) => e.resize({ d })} />}
-                <Num label="LINE (ม.)" value={floor.lineW} lo={FLOOR_LIMIT.lineW[0]} hi={FLOOR_LIMIT.lineW[1]} ro={ro} onCommit={(lineW) => e.resize({ lineW })} />
+                {floor.fill ? (
+                  <Num label="EDGE (ม.) 0 = ไม่มี" value={floor.lineW} lo={0} hi={FLOOR_LIMIT.lineW[1]} ro={ro} onCommit={(v) => e.resize({ lineW: v < FLOOR_LIMIT.lineW[0] ? null : v })} />
+                ) : (
+                  <Num label="LINE (ม.)" value={floor.lineW} lo={FLOOR_LIMIT.lineW[0]} hi={FLOOR_LIMIT.lineW[1]} ro={ro} onCommit={(lineW) => e.resize({ lineW })} />
+                )}
                 <div className="min-w-0">
                   <Label>COLOR</Label>
-                  {ro ? <b className="text-xs">{floor.color}</b> : <Select value={floor.color} onChange={(color) => e.resize({ color })} ariaLabel="COLOR" options={COLOR_OPTS} />}
+                  {ro ? <b className="text-xs">{floor.color}</b> : <Select value={floor.color} onChange={(color) => e.resize({ color, ...(floor.fill && color === "WALKWAY" && !floor.lineW && { lineW: 0.12 }) })} ariaLabel="COLOR" options={colorOpts(e, floor.color)} />}
                 </div>
               </div>
             )}
@@ -831,6 +948,18 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
         {kind === "EQUIPMENT" &&
           equip.map((t, i) => {
             const r = rowOf.get(t.id);
+            const draws: Draw[] = ro ? [] : isFence(t) ? [{ kind: "fence", file: t.id }] : t.id === FLOOR_FILL ? [{ kind: "rect", file: t.id }, { kind: "strip", file: t.id }] : t.id === FLOOR_FRAME ? [{ kind: "rect", file: t.id }] : [];
+            if (draws.length && !r?.mine)
+              return (
+                <div key={t.id} className="flex items-start gap-1.5">
+                  <div className="min-w-0 flex-1">{tile(t, i)}</div>
+                  {draws.map((d) => (
+                    <button key={d.kind} type="button" className="mlm-add !h-12" aria-pressed={e.draw?.kind === d.kind && e.draw.file === d.file} aria-label={`${DRAW_HINT[d.kind][0]} ${t.name}`} title={DRAW_HINT[d.kind][1]} onClick={() => (e.toggleDraw(d), onPlaced())}>
+                      {d.kind === "strip" ? "STRIP" : "DRAW"}
+                    </button>
+                  ))}
+                </div>
+              );
             return r?.mine && !ro ? (
               <div key={t.id} className="flex items-start gap-1.5">
                 <div className="min-w-0 flex-1">{tile(t, i)}</div>

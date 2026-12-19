@@ -33,20 +33,22 @@ public static class ModelItemRules
     private static readonly Regex File = new(@"^[A-Za-z0-9_.() \-]+\.glb\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     // script 194: a frame / line painted on the floor is an added item with one of these names + its size and colour
-    public const string FloorFrame = "FLOOR_FRAME.glb", FloorLine = "FLOOR_LINE.glb";
-    public static readonly string[] Colors = { "YELLOW", "ORANGE", "WHITE", "RED", "BLUE", "GREEN", "HAZARD", "BLACK", "GREY" };   // BLACK / GREY = script 195
+    public const string FloorFrame = "FLOOR_FRAME.glb", FloorLine = "FLOOR_LINE.glb", FloorFill = "FLOOR_FILL.glb";   // FloorFill (script 196): filled area W x D, optional edge LineW
+    public static readonly string[] Colors = { "YELLOW", "ORANGE", "WHITE", "RED", "BLUE", "GREEN", "HAZARD", "BLACK", "GREY", "WALKWAY" };   // BLACK / GREY = script 195, WALKWAY = script 196 (floor items only)
     // script 195: GroupID ('' = the user ungrouped a default group), Label = customer code on a box / NBT pallet number
     private static readonly Regex GroupRx = new(@"^[A-Za-z0-9_.\-]{0,40}\z", RegexOptions.CultureInvariant);
     private static readonly Regex LabelRx = new(@"^[A-Z0-9][A-Z0-9 ./#()_\-]{0,39}\z", RegexOptions.CultureInvariant);
     /// <summary>true = the item uses something only script 195 can store</summary>
     public static bool NeedsGroup(ModelItemIn i) => i.GroupId != null || i.Locked == true || i.Label != null || i.Color is "BLACK" or "GREY";
+    /// <summary>true = the item uses the WALKWAY colour that only script 196 can store</summary>
+    public static bool NeedsWalkway(ModelItemIn i) => i.Color == "WALKWAY";
     public const int MaxThumbBytes = 300 * 1024;
     private static readonly byte[] PngMagic = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
     /// <summary>toolbox thumbnail: a real PNG (magic bytes, not the file name) and not over 300 KB</summary>
     public static bool IsPng(byte[] b) => b != null && b.Length >= 24 && b.Length <= MaxThumbBytes && b.AsSpan(0, PngMagic.Length).SequenceEqual(PngMagic)
         && Side(b, 16) is > 0 and <= 1024 && Side(b, 20) is > 0 and <= 1024;   // IHDR width / height: a tiny file must not decode to a huge picture
     private static uint Side(byte[] b, int at) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(at, 4));
-    public static bool IsFloor(string file) => file is FloorFrame or FloorLine;
+    public static bool IsFloor(string file) => file is FloorFrame or FloorLine or FloorFill;
     private static readonly Regex ToolNameRx = new(@"^[A-Z0-9][A-Z0-9 \-_/().#+]{0,39}\z", RegexOptions.CultureInvariant);
     private static readonly Regex PropRx = new(@"^FX-[A-Za-z0-9_.()\-]{1,70}\z", RegexOptions.CultureInvariant);
 
@@ -78,15 +80,15 @@ public static class ModelItemRules
             if (i.RotY is not double d || !double.IsFinite(d)) return $"มุมหมุนของ {i.ModelId} ไม่ถูกต้อง";
             if (IsFloor(i.FileName))
             {
-                if (!Ok(i.W, 0.2, 60) || (i.FileName == FloorFrame ? !Ok(i.D, 0.2, 60) : i.D != null)) return $"ขนาดของ {i.ModelId} ต้องอยู่ระหว่าง 0.2 ถึง 60 เมตร";
-                if (!Ok(i.LineW, 0.03, 1)) return $"ความหนาเส้นของ {i.ModelId} ต้องอยู่ระหว่าง 0.03 ถึง 1 เมตร";
+                if (!Ok(i.W, 0.2, 60) || (i.FileName == FloorLine ? i.D != null : !Ok(i.D, 0.2, 60))) return $"ขนาดของ {i.ModelId} ต้องอยู่ระหว่าง 0.2 ถึง 60 เมตร";
+                if (i.FileName == FloorFill ? i.LineW != null && !Ok(i.LineW, 0.03, 1) : !Ok(i.LineW, 0.03, 1)) return $"ความหนาเส้นของ {i.ModelId} ต้องอยู่ระหว่าง 0.03 ถึง 1 เมตร";
                 if (!Colors.Contains(i.Color)) return $"สีของ {i.ModelId} ไม่ถูกต้อง";
             }
             else
             {
                 i.W = i.D = i.LineW = null;   // only floor items carry a size · any item may carry a colour (script 195)
                 if (i.Color == "") i.Color = null;
-                else if (i.Color != null && !Colors.Contains(i.Color)) return $"สีของ {i.ModelId} ไม่ถูกต้อง";
+                else if (i.Color != null && (i.Color == "WALKWAY" || !Colors.Contains(i.Color))) return $"สีของ {i.ModelId} ไม่ถูกต้อง";
             }
             if (i.GroupId != null && !GroupRx.IsMatch(i.GroupId)) return $"รหัสกลุ่มของ {i.ModelId} ไม่ถูกต้อง";
             if (i.LabelSent) i.Label = string.IsNullOrWhiteSpace(i.Label) ? null : Regex.Replace(i.Label.Trim(), @"\s+", " ").ToUpperInvariant();

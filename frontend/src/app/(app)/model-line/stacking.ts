@@ -5,7 +5,8 @@ export type Pose = { x: number; y: number; z: number; rotY: number };
  *  kind + max = at most `max` of that kind on each other · lv = how many of them are in the hand · decks = heights above its underside where things are put (shelf levels, pallet top) */
 export type Solid = Pose & { id: string; hw: number; hd: number; stack: number; h: number; kind?: string; max?: number; lv?: number; decks?: number[] };
 /** where the pointer is · over = the item under it · y = how high the pointer hit it (picks the shelf level) */
-export type Aim = { x: number; z: number; rotY: number; y?: number; over?: string };
+/** top = height of the level surface of `over` that the pointer hit (a shelf, a table top): its deck when it has no `decks` of its own */
+export type Aim = { x: number; z: number; rotY: number; y?: number; over?: string; top?: number };
 
 export const STACK_MAX = 8; // metres, the whole pile
 const SNAP = 0.35; // same size and this close: lines up
@@ -72,7 +73,7 @@ export function settle(list: Solid[], me: Solid, p: Aim, exact = false): Pose | 
     const d = Math.hypot(l.x, l.z);
     const over = c.id === p.over;
     if (!over && (line ? d > SNAP : !holds(c, at))) continue;
-    const rank = [over ? 2 : line ? 1 : 0, line ? -Math.round(d * 20) : 0, topOf(c)]; // the one under the pointer, else the nearest of the same size, else the highest
+    const rank = [over ? 2 : line ? 1 : 0, line || over ? -Math.round(d * 20) : 0, topOf(c)]; // the one under the pointer (the nearest of its deck areas), else the nearest of the same size, else the highest
     const diff = best ? rank.map((v, i) => v - best!.rank[i]).find((v) => v !== 0) : 1;
     if (diff && diff > 0) best = { c, rotY: exact ? p.rotY : turned, line, rank };
   }
@@ -138,6 +139,21 @@ export function settle(list: Solid[], me: Solid, p: Aim, exact = false): Pose | 
   }
   if (!cell) for (const o of list) if (o !== c && o.y > at.y - EPS && o.y < cap - EPS && topOf(o) > at.y && deep(at, o)) at.y = topOf(o); // to the top of the pile
   return at.y + me.h > Math.min(STACK_MAX, cap) + 1e-6 || full(at.y) ? null : { x: at.x, y: at.y, z: at.z, rotY: at.rotY };
+}
+
+/** shelves without `decks` (plain = things that only stand there: a pipe rack, a table) that carry something of `list` all the same, with the heights found as their decks · so what was put on them goes along, comes down with them and can be taken off again */
+export function bareDecks(list: Solid[], plain: () => Solid[]): Solid[] {
+  const out = new Map<string, Solid>();
+  let all: Solid[] | null = null;
+  for (const s of [...list].sort(byHeight)) {
+    const on = (o: Solid) => o !== s && carries(o, s.y) && overlap(s, o);
+    if (s.y < 0.05 || list.some(on) || [...out.values()].some(on)) continue;
+    const c = (all ??= plain())
+      .filter((o) => o.y < s.y - EPS && s.y < o.y + o.h + 0.05 && holds(o, s))
+      .sort((a, b) => a.hw * a.hd - b.hw * b.hd)[0]; // the smallest one it stands in
+    if (c) out.set(c.id, { ...(out.get(c.id) ?? c), decks: [...(out.get(c.id)?.decks ?? []), s.y - c.y] });
+  }
+  return [...out.values()];
 }
 
 const byHeight = (a: Solid, b: Solid) => a.y - b.y;

@@ -338,6 +338,9 @@ namespace Nexus.Helpers
         // script 195: Master.ModelItems.GroupID / IsLocked / Label + Color BLACK / GREY
         private static bool _modelGroup;
         public static bool HasModelGroup => _modelGroup || (_modelGroup = HasModelFlex && ColumnIn("Master.ModelItems", "IsLocked") == true);
+        // script 196: Color CHECK accepts WALKWAY (floor fill)
+        private static bool _modelWalkway;
+        public static bool HasModelWalkway => _modelWalkway || (_modelWalkway = ViewHas("Master.CK_ModelItems_Color", "'WALKWAY'") == true);
         // script 82: Master.ProductionZones.Division (แผนก of the Workload unit) + SortNo
         private static bool? _zoneDivision;
         public static bool HasZoneDivision => _zoneDivision ?? (_zoneDivision = ColumnIn("Master.ProductionZones", "Division")) ?? false;

@@ -36,7 +36,7 @@ const around = (x, z, a, b) => [x - a, x + a, z - b, z + b];
 
 /** what can be moved in LAYOUT (model-line-move.mjs), first box that fits wins (the long fence last) · ids stay for ever: the FX-F8N ones were the friend's props here and now name what stands at their place */
 export const MOVE = [
-  ...ROWS.flatMap((r) => parts(r).map(([b0, b1], i) => ({ id: `FX-F8N-SHELF-${r.ids[i]}`, name: `ZONE ${r.zone} RACK ${i + 1}`, th: `ชั้นไม้ ZONE ${r.zone} ส่วนที่ ${i + 1}`, box: [bayX(r, b1) - 0.06, bayX(r, b0) + 0.06, r.zF - 0.4, r.zF + D + 0.35] }))),
+  ...ROWS.flatMap((r) => parts(r).map(([b0, b1], i) => ({ id: `FX-F8N-SHELF-${r.ids[i]}`, name: `ZONE ${r.zone} RACK ${i + 1}`, th: `ชั้นไม้ ZONE ${r.zone} ส่วนที่ ${i + 1}`, box: [bayX(r, b1) - 0.06, bayX(r, b0) + 0.06, r.zF - 0.4, r.zF + D + 0.35], kind: "rack", decks: [0.12, 0.72, 1.32] }))),
   { id: "FX-F8N-BAG-RACK-1", name: "RECHECK TABLE", th: "โต๊ะ Recheck ชิ้นงาน (D4)", box: [189.1, 190.5, -2.4, -1.5] },
   { id: "FX-F8N-ROLL-RACK-1", name: "IN OUT ROLLER RACK", th: "ชั้นรางลูกกลิ้ง IN / OUT (ทางเข้า Store)", box: [195.2, 197.2, -7.95, -6.87] },
   { id: "FX-F8N-DESK-1", name: "STORE OFFICER DESK", th: "โต๊ะเจ้าหน้าที่ Store ควบคุมการนำจ่าย", box: [194.5, 196.05, -4.65, -2.95] },

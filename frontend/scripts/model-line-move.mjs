@@ -46,8 +46,9 @@ export function splitProps(raw, entriesOf) {
   const props = new Map();
   const left = [];
   for (const r of [...raw]) {
-    const table = FIXED.test(r.g) ? null : entriesOf(r);
-    if (!table) continue;
+    // a fixed node gives only what a row asks of it by name (area: the STOP marks on floor_point_calls)
+    const table = FIXED.test(r.g) ? entriesOf(r)?.filter((e) => e.area === r.g) : entriesOf(r);
+    if (!table || (FIXED.test(r.g) && !table.length)) continue;
     const [by, rest] = [new Map(), []];
     for (const p of looseParts(r)) {
       Object.assign(p, { area: r.g, mat: r.mat.name ?? "" });
@@ -143,7 +144,7 @@ function look(name, only) {
   }
   const table = checkTable(m.MOVE(), name);
   const [raw, far] = [m.draw(false), m.draw(true)];
-  const total = raw.filter((r) => !FIXED.test(r.g)).reduce((n, r) => n + r.I.length / 3, 0);
+  const total = raw.filter((r) => !FIXED.test(r.g) || table.some((e) => e.area === r.g)).reduce((n, r) => n + r.I.length / 3, 0);
   const { props, left } = splitProps(raw, () => table);
   const light = splitProps(far, () => table).props;
   let [inProp, errors] = [0, 0];

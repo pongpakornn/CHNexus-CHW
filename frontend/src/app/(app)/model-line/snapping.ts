@@ -40,3 +40,41 @@ export function nextSpot(me: Rail, others: Rail[]): { x: number; z: number; rotY
   for (let n = 2; n < 200; n++) if (!taken(at(n).x, at(n).z)) return at(n);
   return at(1);
 }
+
+/** a turn that is nearly on a plant axis (0 / 90 / 180 / 270 within tol degrees) goes onto it: floor paint never looks a little tilted */
+export function snapAxis(deg: number, tol = 3) {
+  const q = Math.round(deg / 90) * 90;
+  return Math.abs(deg - q) <= tol ? ((q % 360) + 360) % 360 : deg;
+}
+
+/** DRAW: a straight run pressed at a and dragged to b · rotY = its direction in degrees (+rotY turns +X to -Z), on 0 / 45 / 90 ... unless free · len = along that direction, in 10 cm steps unless free */
+export function runLine(a: { x: number; z: number }, b: { x: number; z: number }, free = false): { rotY: number; len: number; dx: number; dz: number } {
+  const [x, z] = [b.x - a.x, b.z - a.z];
+  const raw = (Math.atan2(-z, x) * 180) / Math.PI;
+  const rotY = (((free ? Math.round(raw * 10) / 10 : Math.round(raw / 45) * 45) % 360) + 360) % 360;
+  const [dx, dz] = [Math.cos((rotY * Math.PI) / 180), -Math.sin((rotY * Math.PI) / 180)];
+  const along = Math.max(0, x * dx + z * dz);
+  return { rotY, len: free ? along : Math.round(along * 10) / 10, dx, dz };
+}
+/** DRAW FENCE: the whole spans that fit end to end in the run (a piece cannot be cut), at least one once half a span is drawn · their middles, in order from a */
+export function runSpans(a: { x: number; z: number }, b: { x: number; z: number }, span: number, free = false, max = 200): { rotY: number; len: number; spots: { x: number; z: number }[] } {
+  const r = runLine(a, b, free);
+  const n = span > 0 ? Math.min(max, Math.max(r.len >= span / 2 ? 1 : 0, Math.floor(r.len / span + 0.05))) : 0;
+  return { rotY: r.rotY, len: n * span, spots: Array.from({ length: n }, (_, k) => ({ x: a.x + r.dx * (k + 0.5) * span, z: a.z + r.dz * (k + 0.5) * span })) };
+}
+
+/** picking by boxes: `best` = the nearest box the ray entered · something that the ray also hits and whose middle lies inside it (a box on a shelf of a rack) wins, the nearest of those · hit(i) = distance or Infinity · inside(outer, inner) must be false for inner = outer and for anything not smaller */
+export function innerPick(best: number, n: number, hit: (i: number) => number, inside: (outer: number, inner: number) => boolean): number {
+  for (let turn = 0; best >= 0 && turn < 3; turn++) {
+    let next = -1;
+    let d = Infinity;
+    for (let i = 0; i < n; i++) {
+      if (i === best || !inside(best, i)) continue;
+      const h = hit(i);
+      if (h < d) [d, next] = [h, i];
+    }
+    if (next < 0) break;
+    best = next;
+  }
+  return best;
+}

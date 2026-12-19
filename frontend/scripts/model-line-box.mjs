@@ -1,83 +1,106 @@
-// Black CHR plastic box with lid (นนท์'s photo 136, 2026-12-19): slightly tapered black tote, flat lid with a dark slate top panel, white "CHR" on both
-//   long sides, cream label holder on one short end. House size = EQ_Box: 0.6 x 0.4, 0.278 high, 0.28 a box when stacked (toolbox stacking uses 0.278).
+// Black CHR plastic crate (นนท์'s photo 159, 2026-12-20; was the lidded tote of photo 136): open top, thin rim, slightly tapered walls with vertical ribs,
+//   handle cut-outs on both short ends, a flat raised label panel on both long sides with white "CHR". House size = EQ_Box: 0.6 x 0.4, 0.278 high,
+//   0.28 a box when stacked (toolbox stacking uses 0.278). Only the top crate of a column shows its inside (the ones below are covered).
 //   chrBox / chrBoxStack draw into a kit of model-line-edits.mjs standing on the floor at (x, z), long side along the front, and return the top height:
 //   rot = quarter turns in degrees (0 = front long side to -z, 90 = to -x, 180 = to +z, 270 = to +x), y = floor height, far = one block per stack.
 //   chrBoxParts(n) = the same box(es) in the parts format of model-line-equip.mjs (EQ_Box = 1, EQ_BoxStack = 5), front to +z, origin floor centre.
-//   Toolbox parts follow the contract of PLAN-model-line-flex2.md: colour key `tint` = body / rim / lid (the user recolours it),
-//   key `label` = one flat quad on each long side where the engine draws `CHR` or `CHR-<CustomerCode>` (4 points in the order
+//   Toolbox parts follow the contract of PLAN-model-line-flex2.md: colour key `tint` = body / rim / ribs / inside (the user recolours it),
+//   key `label` = the flat label panel on each long side where the engine draws `CHR` or `CHR-<CustomerCode>` (4 points in the order
 //   bottom-left, bottom-right, top-right, top-left seen from outside -> UV (0,0) (1,0) (1,1) (0,1)), key `labelText` = the baked white
-//   "CHR" just in front of it. Baked look with no runtime text: the label plate has the body colour, so it melts into the wall and the
-//   box still reads CHR; the engine that draws a runtime label gives `label` its own canvas material and hides `labelText`.
+//   "CHR" just in front of it. Baked look with no runtime text: the label panel has the body colour and the white CHR reads on it;
+//   the engine that draws a runtime label gives `label` its own canvas material and hides `labelText`.
 //   blackPallet / blackPalletParts = black plastic pallet 1.2 x 0.8 (2 x 2 boxes = 4 columns, 5 high = 20 boxes), all `tint`.
 import { props } from "./model-line-props.mjs";
 
 export const BOX = { long: 0.6, short: 0.4, h: 0.278, pitch: 0.28 };
-const [BODY, RIM, SEAM, LID, PANEL, HOLE, WHITE, LABEL, LABEL_DK] = ["#1b1d20", "#26292d", "#0b0c0e", "#2b2e33", "#3d434b", "#0d0e10", "#f2f3f0", "#efe7c6", "#c9bf98"];
+const [BODY, RIM, RIB, INWALL, FLOOR, HOLE, WHITE] = ["#1b1d20", "#26292d", "#222529", "#141518", "#0f1012", "#060708", "#f2f3f0"];
 const R = ["-z", "-x", "+z", "+x"];
 /** colours main adds to C of model-line-equip.mjs for the keys below (tint / label default = the box body) */
 export const TOOL_COLORS = { tint: BODY, label: BODY, labelText: WHITE };
-const TINTED = new Set([BODY, RIM, LID]);
+const TINTED = new Set([BODY, RIM, RIB, INWALL, FLOOR]);
 /** toolbox row fields (PLAN-model-line-flex2.md contract) */
 export const BOX_META = { kind: "box", maxLevels: 5, tint: true, label: "box" };
 export const BLACK_PALLET = { long: 1.2, short: 0.8, top: 0.15 };
 export const BLACK_PALLET_META = { kind: "pallet", maxLevels: 4, decks: [BLACK_PALLET.top], tint: true };
-const [TB, TT, YR, YL] = [0.016, 0.006, 0.226, 0.252]; // taper inset at the foot / under the rim, underside of the rim, seam of the lid (box-local heights)
+// taper inset at the foot / under the rim, underside of the rim band, rim thickness (top ring), inside floor, label panel (box-local)
+const [TB, TT, YR, RT, YF] = [0.016, 0.006, 0.226, 0.022, 0.02];
+const PANEL = { u: 0.115, y0: 0.06, y1: 0.19 };
+const RIBS = [[-0.27, -0.2, -0.135, 0.135, 0.2, 0.27], [-0.17, -0.105, 0.105, 0.17]]; // long side, short end
 
 /** side j of a box in its own axes m (0 = front long side +w, 1 = right end +u, 2 = back, 3 = left end): (u, y, w) seen from outside that side */
 const side = (m, j) => (u, y, w) => m(...[[u, y, w], [w, y, -u], [-u, y, -w], [-w, y, u]][j]);
 
-/** column of `n` CHR boxes in box axes m (u along the long side, w out of the front, y up) from local height y0 · show = sides that can be seen -> top */
+/** column of `n` CHR crates in box axes m (u along the long side, w out of the front, y up) from local height y0 · show = sides that can be seen -> top */
 export function chrColumn(P, m, n, y0 = 0, { far = false, show = [0, 1, 2, 3], tool = false } = {}) {
   if (tool) P = tinted(P);
   const [A, B] = [BOX.long / 2, BOX.short / 2];
   const top = y0 + (n - 1) * BOX.pitch + BOX.h;
   if (far) {
     P.solid(RIM, m, -A, A, y0, top, -B, B, show.map((j) => "FRKL"[j]).join(""));
-    P.flat(PANEL, m, -A, A, top, -B, B);
+    P.flat(FLOOR, m, -A, A, top, -B, B);
     return top;
   }
   for (let i = 0; i < n; i++) {
     const b = y0 + i * BOX.pitch;
     const t = b + BOX.h;
+    const wallAt = (out) => (y) => out - TB + ((TB - TT) * (y - b)) / YR; // the sloping wall at height y
     for (const j of show) {
       const s = side(m, j);
       const [half, out] = j % 2 ? [B, A] : [A, B];
-      // tapered wall, the ledge under the rim, rim + lid band with the dark seam between them
-      P.face(BODY, s, [[-half + TB, b, out - TB], [half - TB, b, out - TB], [half - TT, b + YR, out - TT], [-half + TT, b + YR, out - TT]]);
+      const wall = wallAt(out);
+      // tapered wall, the ledge under the rim, the rim band
+      P.face(BODY, s, [[-half + TB, b, wall(b)], [half - TB, b, wall(b)], [half - TT, b + YR, wall(b + YR)], [-half + TT, b + YR, wall(b + YR)]]);
       P.face(RIM, s, [[-half + TT, b + YR, out - TT], [half - TT, b + YR, out - TT], [half, b + YR, out], [-half, b + YR, out]]);
       P.card(RIM, s, -half, half, b + YR, t, out);
-      P.card(SEAM, s, -half, half, b + YL - 0.002, b + YL + 0.002, out + 0.001);
-      const wall = (y) => out - TB + ((TB - TT) * (y - b)) / YR + 0.002; // just outside the sloping wall at height y
-      if (j % 2 === 0 && tool) {
-        const [l0, l1] = [b + 0.055, b + 0.185];
-        P.face("label", s, [[-0.22, l0, wall(l0)], [0.16, l0, wall(l0)], [0.16, l1, wall(l1)], [-0.22, l1, wall(l1)]]);
-        P.write("labelText", s, "CHR", 0.1, -0.03, b + 0.07, wall(b + 0.145) + 0.001, 0.26);
-      } else if (j % 2 === 0) P.write(WHITE, s, "CHR", 0.1, -0.03, b + 0.07, wall(b + 0.145), 0.26);
-      else {
-        P.card(HOLE, s, -0.065, 0.065, b + YR - 0.05, b + YR - 0.018, wall(b + YR - 0.018)); // hand hole
-        if (j === 1) {
-          P.card(LABEL_DK, s, -0.085, 0.085, b + 0.055, b + 0.165, wall(b + 0.165));
-          P.card(LABEL, s, -0.075, 0.075, b + 0.063, b + 0.157, wall(b + 0.165) + 0.001);
-        }
+      for (const u of RIBS[j % 2]) rib(P, s, wall, u, 0.008, 0.007, b + 0.012, b + YR);
+      if (j % 2 === 0) {
+        // raised flat label panel + white CHR (tool: panel = `label`, letters = `labelText`)
+        const [y1, y2, pw] = [b + PANEL.y0, b + PANEL.y1, wall(b + PANEL.y1) + 0.005];
+        const [u0, u1] = [-PANEL.u, PANEL.u];
+        P.face(tool ? "label" : BODY, s, [[u0, y1, pw], [u1, y1, pw], [u1, y2, pw], [u0, y2, pw]]);
+        P.face(RIB, s, [[u0, y2, pw], [u1, y2, pw], [u1, y2, wall(y2)], [u0, y2, wall(y2)]]);
+        P.face(RIB, s, [[u0, y1, wall(y1)], [u1, y1, wall(y1)], [u1, y1, pw], [u0, y1, pw]]);
+        P.face(RIB, s, [[u0, y1, wall(y1)], [u0, y1, pw], [u0, y2, pw], [u0, y2, wall(y2)]]);
+        P.face(RIB, s, [[u1, y1, pw], [u1, y1, wall(y1)], [u1, y2, wall(y2)], [u1, y2, pw]]);
+        P.write(tool ? "labelText" : WHITE, s, "CHR", 0.085, 0, b + 0.096, pw + 0.002, 0.2);
+      } else {
+        // hand hole with a frame round it, high on the end
+        const [h0, h1] = [b + YR - 0.058, b + YR - 0.016];
+        P.card(RIB, s, -0.074, 0.074, h0 - 0.01, h1 + 0.006, wall(h1) + 0.001);
+        P.card(HOLE, s, -0.06, 0.06, h0, h1, wall(h1) + 0.002);
       }
-      // lid: black border round the top, sloping a little to the panel
-      P.face(LID, s, [[-half, t - 0.002, out], [half, t - 0.002, out], [half - 0.03, t, out - 0.03], [-half + 0.03, t, out - 0.03]]);
     }
-    if (i === n - 1) P.flat(PANEL, m, -A + 0.03, A - 0.03, t, -B + 0.03, B - 0.03); // the panels below are under the next box
+    // top ring on every crate (it shows round the tapered foot of the next one), inside only on the top crate
+    for (let j = 0; j < 4; j++) {
+      const s = side(m, j);
+      const [half, out] = j % 2 ? [B, A] : [A, B];
+      P.face(RIM, s, [[-half, t, out], [half, t, out], [half - RT, t, out - RT], [-half + RT, t, out - RT]]);
+      if (i === n - 1) P.face(INWALL, s, [[half - RT, b + YF, out - RT], [-half + RT, b + YF, out - RT], [-half + RT, t, out - RT], [half - RT, t, out - RT]]);
+    }
+    if (i < n - 1) continue;
+    P.flat(FLOOR, m, -A + RT, A - RT, b + YF, -B + RT, B - RT);
   }
   return top;
+}
+
+/** vertical rib on a wall: centre u, half width e, sticks out d, from y0 to y1 · front + both sides (top / foot are hidden) */
+function rib(P, s, wall, u, e, d, y0, y1) {
+  const [a, c] = [wall(y0), wall(y1)];
+  P.face(RIB, s, [[u - e, y0, a + d], [u + e, y0, a + d], [u + e, y1, c + d], [u - e, y1, c + d]]);
+  P.face(RIB, s, [[u - e, y0, a], [u - e, y0, a + d], [u - e, y1, c + d], [u - e, y1, c]]);
+  P.face(RIB, s, [[u + e, y0, a + d], [u + e, y0, a], [u + e, y1, c], [u + e, y1, c + d]]);
 }
 
 function axesOf(k, { x, z, rot = 0, y = 0, far = false }) {
   const P = props(k, far);
   return { P, m: P.axes(x, z, R[(((Math.round(rot / 90) % 4) + 4) % 4)], y) };
 }
-/** one CHR box -> height of its lid */
+/** one CHR crate -> height of its rim */
 export function chrBox(k, o) {
   const { P, m } = axesOf(k, o);
   return chrColumn(P, m, 1, 0, { far: o.far });
 }
-/** `count` CHR boxes stacked (default 5) -> height of the top lid */
+/** `count` CHR crates stacked (default 5) -> height of the top rim */
 export function chrBoxStack(k, { count = 5, ...o }) {
   const { P, m } = axesOf(k, o);
   return chrColumn(P, m, count, 0, { far: o.far });
