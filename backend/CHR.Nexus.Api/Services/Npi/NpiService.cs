@@ -48,6 +48,7 @@ public sealed class NpiService
             customers,
             users,
             leaders = Leaders(users),
+            responders = Responders(c, users),
             positions,
             depts = NpiRules.Depts,
             symbols = Symbols(c)
@@ -55,12 +56,22 @@ public sealed class NpiService
     }
 
     // never select the password columns
-    static List<NpiUserOpt> ActiveUsers(SqlConnection c, SqlTransaction tx = null) =>
-        c.Query<NpiUserOpt>(@"SELECT UserID, FullName, Position, Department, Section FROM Nexus.Users
-                              WHERE ISNULL(IsLocked, 0) = 0 AND ISNULL(Department, N'') <> N'STATION' ORDER BY FullName", transaction: tx).ToList();
+    static List<NpiUserOpt> ActiveUsers(SqlConnection c, SqlTransaction tx = null, string onlyUid = null) =>
+        c.Query<NpiUserOpt>(@"SELECT UserID, FullName, Position, Department, Section, Division FROM Nexus.Users
+                              WHERE ISNULL(IsLocked, 0) = 0 AND ISNULL(Department, N'') <> N'STATION' AND (@onlyUid IS NULL OR UserID = @onlyUid) ORDER BY FullName", new { onlyUid }, tx).ToList();
 
     // LEADER pool = every manager / head (PLAN-npi-2 A) - the same set the picker shows and the API enforces
     static List<NpiUserOpt> Leaders(List<NpiUserOpt> users) => users.Where(u => NpiRules.IsLeaderCandidate(u.Position)).ToList();
+
+    // RESPONSE POOL (script 193): active rows; table missing (script not run yet) = empty pool = every head
+    internal static List<(string Kind, string Value)> Pool(SqlConnection c, SqlTransaction tx = null) =>
+        c.ExecuteScalar<int?>("SELECT 1 WHERE OBJECT_ID(N'NPI.ResponsePool', N'U') IS NOT NULL", transaction: tx) == null
+            ? new() : c.Query<NpiPoolItem>("SELECT Kind, Value FROM NPI.ResponsePool WHERE IsActive = 1", transaction: tx).Select(x => (x.Kind, x.Value)).ToList();
+    static List<NpiUserOpt> Responders(SqlConnection c, List<NpiUserOpt> users, SqlTransaction tx = null)
+    {
+        var pool = Pool(c, tx);
+        return users.Where(u => NpiRules.IsResponder(u.Division, u.Section, u.Department, u.Position, pool)).ToList();
+    }
 
     static List<NpiSymbolRow> Symbols(SqlConnection c) =>
         c.Query<NpiSymbolRow>("SELECT Code, Label, LabelTh, Shape, Color, SortNo, AtRiskDays FROM NPI.StatusSymbols ORDER BY SortNo").ToList();
@@ -321,6 +332,10 @@ public sealed class NpiService
         if (!NpiRules.CanSetResponse(me.Uid, me.IsAdmin, p.Leader, row.ResponseUserID, response))
             throw NoRight("กำหนด / เปลี่ยนผู้รับผิดชอบ (RESPONSE) ได้เฉพาะหัวหน้าโครงการ หรือ NPI ADMIN");
         if (response != null && c.ExecuteScalar<int?>("SELECT 1 FROM Nexus.Users WHERE UserID = @response", new { response }, tx) == null) throw Bad("ไม่พบผู้รับผิดชอบนี้");
+        // a CHANGED response must be in the pool; unchanged (old data) is never re-checked
+        if (response != null && !string.Equals(response, (row.ResponseUserID ?? "").Trim(), StringComparison.OrdinalIgnoreCase)
+            && !Responders(c, ActiveUsers(c, tx, response), tx).Any())
+            throw Bad("ผู้รับผิดชอบต้องอยู่ในกลุ่มที่กำหนดใน SETUP › RESPONSE POOL");
         if (t.NpiPartID != null && c.ExecuteScalar<int?>("SELECT 1 FROM NPI.Parts WHERE NpiPartID = @NpiPartID AND ProjectID = @ProjectID AND IsDeleted = 0", new { t.NpiPartID, row.ProjectID }, tx) == null)
             throw Bad("ไม่พบชิ้นงานนี้ในโครงการ");
         string status = NpiRules.StatusAfterEdit(row.Status);

@@ -23,6 +23,7 @@ export function MenuSelect({
   disabled = false,
   compact = false,
   tone,
+  ariaLabel,
 }: {
   value: string;
   options: MenuOption[];
@@ -32,6 +33,7 @@ export function MenuSelect({
   disabled?: boolean;
   compact?: boolean;
   tone?: "blue";
+  ariaLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{
@@ -103,6 +105,7 @@ export function MenuSelect({
         type="button"
         className="ms-btn"
         aria-haspopup="listbox"
+        aria-label={ariaLabel}
         aria-expanded={open}
         disabled={disabled}
         onClick={toggle}

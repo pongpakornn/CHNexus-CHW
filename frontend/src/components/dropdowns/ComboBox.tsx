@@ -53,7 +53,8 @@ export function ComboBox({
       const r = box.current?.getBoundingClientRect();
       if (!r) return;
       const up = window.innerHeight - r.bottom < 260 && r.top > 260;
-      setPos({ left: r.left, top: up ? r.top - 6 : r.bottom + 6, width: Math.max(r.width, 180), up });
+      const w = Math.max(r.width, 180);
+      setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), top: up ? r.top - 6 : r.bottom + 6, width: w, up });
     };
     place();
     window.addEventListener("scroll", place, true);

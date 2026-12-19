@@ -202,4 +202,23 @@ public class NpiRulesTests
         Assert.Equal("", NpiRules.StripTokens(null));
         Assert.Equal("[ok] fine", NpiRules.StripTokens("[ok] fine"));
     }
+
+    [Fact]
+    public void ResponderPool()
+    {
+        var none = new List<(string, string)>();
+        Assert.True(NpiRules.IsResponder("x", null, "y", "หัวหน้าแผนก", none));          // empty pool = any org, any head
+        Assert.False(NpiRules.IsResponder("x", null, "y", "พนักงาน", none));
+        var eng = new List<(string, string)> { ("DIVISION", "ฝ่ายวิศวกรรมและเทคโนโลยี") };
+        Assert.True(NpiRules.IsResponder("ฝ่าย วิศวกรรมเเละเทคโนโลยี", null, null, "ผู้จัดการ", eng));   // เเ / แ and spaces
+        Assert.False(NpiRules.IsResponder("ฝ่ายผลิต", null, null, "ผู้จัดการ", eng));
+        Assert.False(NpiRules.IsResponder("ฝ่ายวิศวกรรมและเทคโนโลยี", null, null, "พนักงาน", eng));
+        var pos = new List<(string, string)> { ("POSITION", "หัวหน้าแผนก") };
+        Assert.True(NpiRules.IsResponder("any", null, null, "หัวหน้า แผนก", pos));
+        Assert.False(NpiRules.IsResponder("any", null, null, "ผู้จัดการ", pos));          // manager not listed
+        var su = new List<(string, string)> { ("SECTION", "QC"), ("UNIT", "PE") };
+        Assert.True(NpiRules.IsResponder("a", "qc", "z", "หัวหน้างาน", su));
+        Assert.True(NpiRules.IsResponder("a", "z", "PE", "หัวหน้างาน", su));
+        Assert.False(NpiRules.IsResponder("a", "z", "z", "หัวหน้างาน", su));
+    }
 }

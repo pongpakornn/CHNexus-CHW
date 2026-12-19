@@ -163,6 +163,7 @@ public sealed class NpiUserOpt
     public string FullName { get; set; }
     public string Position { get; set; }
     public string Department { get; set; }
+    public string Division { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string Section { get; set; }
 }
 

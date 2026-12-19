@@ -6,9 +6,11 @@ import { api } from "@/lib/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DateField } from "@/components/forms/DateField";
 import { MenuSelect } from "@/components/dropdowns/MenuSelect";
+import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { useToast } from "@/components/notifications/Toasts";
 import { PROGRESS_STEPS, type FileKind, type NpiFile, type Part, type Progress, type Task, type TaskHistory, type UserOpt } from "@/lib/npi";
 import { loadFiles, loadHistory, openFile, removeFile, uploadFile, type TaskPatch, type Who } from "./data";
+import { useLookups } from "../../../_kit/npiApi";
 import { SignChip } from "../../../_kit/SignChip";
 import { openNpiSign } from "@/lib/npiSign";
 import { approverNames, canApproveTask, sendMissing } from "./helpers";
@@ -35,7 +37,7 @@ type Props = {
   onTask: (t: Task) => void;
 };
 
-export function TaskEditor({ t, leaderUserID, leaderName, users, parts, me, canEdit, canApproveRight, canAdmin, canDelete, onPatch, onAct, onTask }: Props) {
+export function TaskEditor({ t, leaderUserID, leaderName, parts, me, canEdit, canApproveRight, canAdmin, canDelete, onPatch, onAct, onTask }: Props) {
   const toast = useToast();
   const [hist, setHist] = useState<TaskHistory[]>([]);
   const [files, setFiles] = useState<NpiFile[]>([]);
@@ -75,6 +77,11 @@ export function TaskEditor({ t, leaderUserID, leaderName, users, parts, me, canE
   const isApprover = canApproveRight && (canApproveTask(me.id, leaderUserID, t, sender) || (canAdmin && me.id !== sender));
   const missing = sendMissing(t);
   const part = parts.find(p => p.npiPartID === t.npiPartID) ?? null;
+  // pool-filtered list; a saved user outside the pool still shows (old data)
+  const resp = useLookups()?.responders; // pool from SETUP; undefined while loading = show only the current value, never all users
+  const pool = resp ?? [];
+  const respOpts = [{ value: "", label: "- เลือกผู้รับผิดชอบ -" }, ...pool.map(u => ({ value: u.userID, label: [u.fullName, u.position, u.section ?? u.department].filter(Boolean).join(" · ") })),
+    ...(t.responseUserID && !pool.some(u => u.userID === t.responseUserID) ? [{ value: t.responseUserID, label: `${t.responseName ?? t.responseUserID}${resp ? " (นอกกลุ่ม)" : ""}` }] : [])];
 
   const up = async (kind: FileKind, list: FileList | null) => {
     const f = list?.[0];
@@ -130,8 +137,7 @@ export function TaskEditor({ t, leaderUserID, leaderName, users, parts, me, canE
         </div>
         <div className="space-y-3">
           <div className={lbl}>RESPONSE</div>
-          <MenuSelect compact label="RESPONSE" disabled={!edit} value={t.responseUserID ?? ""} onChange={(v) => onPatch(t, { responseUserID: v || null })}
-            options={[{ value: "", label: "- เลือกผู้รับผิดชอบ -" }, ...users.map(u => ({ value: u.userID, label: u.fullName }))]} />
+          <ComboBox ariaLabel="RESPONSE" disabled={!edit} value={t.responseUserID ?? ""} onChange={(v) => onPatch(t, { responseUserID: v || null })} options={respOpts} placeholder="พิมพ์ชื่อเพื่อค้นหาผู้รับผิดชอบ" />
           <div className={lbl}>PROGRESS</div>
           <div className="flex gap-1.5">
             {PROGRESS_STEPS.map((p: Progress) => (

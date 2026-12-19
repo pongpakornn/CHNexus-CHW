@@ -1,3 +1,9 @@
+# HANDOFF — NPI round 3 (2026-12-19)
+
+Released on main (feature/npi-3): sliding folder tabs (SlidingTabs) on NPI project / SPTT#1-4 / dept filter, DarkGray table heads, all NPI dates = DateField (popup placement bug fixed in the shared component), NPI dropdowns = MenuSelect + ComboBox stagger, RESPONSE POOL (NPI.ResponsePool, script 193 run on Main + Local, SETUP › RESPONSE POOL, server rejects a changed RESPONSE outside the pool).
+- Waiting for นนท์: deploy-pm2.cmd + test list. Not tested against the real API (stub only).
+- Open: Position self-edit question (A/B) and drop Bak_NPI_StatusSymbols_20261219 still unanswered. Other systems' plain `Select` keep the old motion (only NPI + shared ComboBox changed).
+
 # HANDOFF — NPI • New Product Introduction (SPTT) (2026-12-19)
 
 Released: merge `f140516` (feature/npi) on main, pushed, 88 files copied to .56 (cmp OK). DB scripts 190/191/192 already run on Main + Local. Routes: `NPI-API.md`.

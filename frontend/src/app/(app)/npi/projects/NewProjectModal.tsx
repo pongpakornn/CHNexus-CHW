@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/modals/Modal";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
+import { DateField } from "@/components/forms/DateField";
 import { useToast } from "@/components/notifications/Toasts";
 import { Field } from "@/app/(app)/mfg/planning/PlanUi";
 import { PROJECT_TYPE_LABEL, type Lookups, type ProjectType } from "@/lib/npi";
@@ -117,10 +118,10 @@ export function NewProjectModal({ lookups, onClose, onCreated }: { lookups: Look
           <ComboBox ariaLabel="TEAM MEMBERS" value="" onChange={(v) => v && setMembers((m) => [...m, v])} options={memberOpts} placeholder="พิมพ์ชื่อเพื่อเพิ่มสมาชิก" />
         </Field>
         <Field label="START DATE">
-          <input type="date" className="field" value={start} onChange={(e) => setStart(e.target.value)} />
+          <DateField compact label="START DATE" value={start} onChange={setStart} />
         </Field>
         <Field label="END DATE" error={tried ? err.end : null}>
-          <input type="date" className="field" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} />
+          <DateField compact label="END DATE" value={end} onChange={setEnd} />
         </Field>
       </div>
     </Modal>

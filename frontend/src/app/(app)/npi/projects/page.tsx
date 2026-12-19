@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loading, PageBody } from "@/components/layout/Page";
 import { FilterBar, FilterChip, TABLE_BOX } from "@/components/tables/ListKit";
 import { useCollapsed } from "@/components/tables/GroupRow";
-import { Select } from "@/components/dropdowns/Select";
+import { MenuSelect } from "@/components/dropdowns/MenuSelect";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { SearchField } from "../../cims/store/Toolbar";
@@ -102,7 +102,7 @@ export default function ProjectsPage() {
       <FilterBar>
         <SearchField value={q} onChange={setQ} placeholder="ค้นหาโครงการ, ลูกค้า, รุ่น, หัวหน้า..." />
         <div className="w-full sm:w-52">
-          <Select ariaLabel="CUSTOMER" value={customer} onChange={setCustomer} options={[{ value: "", label: "ALL CUSTOMERS" }, ...customers.map(([c, n]) => ({ value: c, label: `${c} - ${n}` }))]} />
+          <MenuSelect ariaLabel="CUSTOMER" value={customer} onChange={setCustomer} options={[{ value: "", label: "ALL CUSTOMERS" }, ...customers.map(([c, n]) => ({ value: c, label: `${c} - ${n}` }))]} />
         </div>
         <div className="flex max-w-full gap-2 overflow-x-auto" role="group" aria-label="FILTER BY STATUS">
           <FilterChip on={!status} onClick={() => setStatus("")}>

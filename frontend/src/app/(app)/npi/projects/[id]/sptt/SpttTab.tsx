@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LiveReveal, Reveal } from "@/components/motion/Reveal";
+import { SlidingTabs } from "@/components/tabs/SlidingTabs";
 import { useToast } from "@/components/notifications/Toasts";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -79,7 +80,10 @@ export default function SpttTab({ projectId }: { projectId: number }) {
   const tasks = data?.tasks;
   const inStage = useMemo(() => (tasks ?? []).filter(t => t.stage === stage), [tasks, stage]);
   const depts = useMemo(() => [...new Set(inStage.flatMap(deptList))].sort(), [inStage]);
-  const sections = useMemo(() => groupSections(dept ? inStage.filter(t => deptList(t).includes(dept)) : inStage), [inStage, dept]);
+  const stageItems = useMemo(() => STAGES.map(s => ({ value: String(s.n), label: s.label, badge: `${stagePct(tasks ?? [], s.n)}%`, title: s.sub })), [tasks]);
+  const deptSel = depts.includes(dept) ? dept : ""; // dept vanished after a realtime refresh = back to ALL
+  const deptItems = useMemo(() => ["", ...depts].map(d => ({ value: d, label: d || "ALL" })), [depts]);
+  const sections = useMemo(() => groupSections(deptSel ? inStage.filter(t => deptList(t).includes(deptSel)) : inStage), [inStage, deptSel]);
 
   if (!data) return <div className="py-16 text-center text-sm text-gray-400">กำลังโหลด...</div>;
   const canEdit = !!me?.can.npiEdit;
@@ -88,21 +92,11 @@ export default function SpttTab({ projectId }: { projectId: number }) {
   return (
     <div className="npi-wrap space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        {STAGES.map(s => (
-          <button key={s.n} type="button" onClick={() => { setStage(s.n); setDept(""); setOpenId(null); }} aria-pressed={stage === s.n} title={s.sub}
-            className={`${chip} ${stage === s.n ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow" : "bg-white text-gray-600 ring-1 ring-violet-200 hover:bg-violet-50"}`}>
-            {s.label} <span className="ml-1 opacity-70">{stagePct(data.tasks, s.n)}%</span>
-          </button>
-        ))}
+        <SlidingTabs variant="folder-sm" mode="filter" ariaLabel="SPTT STAGE" items={stageItems} value={String(stage)} onChange={v => { setStage(Number(v) as 1 | 2 | 3 | 4); setDept(""); setOpenId(null); }} />
         <button type="button" onClick={() => void load(false)} className={`${chip} ml-auto bg-white text-gray-600 ring-1 ring-gray-200`}>RELOAD</button>
       </div>
       {depts.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="DEPARTMENT">
-          {["", ...depts].map(d => (
-            <button key={d || "all"} type="button" onClick={() => setDept(d)} aria-pressed={dept === d}
-              className={`${chip} h-7 px-3 ${dept === d ? "bg-violet-600 text-white" : "bg-violet-50 text-violet-700 hover:bg-violet-100"}`}>{d || "ALL"}</button>
-          ))}
-        </div>
+        <SlidingTabs variant="folder-sm" mode="filter" ariaLabel="DEPARTMENT" items={deptItems} value={deptSel} onChange={setDept} />
       )}
 
       <div className="npi-scroll">

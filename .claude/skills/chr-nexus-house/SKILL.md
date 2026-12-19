@@ -187,6 +187,10 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Sign / approval flows for a new system copy Min Report: chat card token `[[XXX:id]]` sent as the real actor to the approvers (never self), bell kinds XXX / XXXDONE, a SignHost that only polls for users with the right, debounces live events ~2 s and keeps its seen-set on fetch errors (else a toast storm), modal preview of current-revision files; strip `[[...]]` from free-text remarks before they go into chat.
 - Rights VIEW / ADD / EDIT / DELETE per system: DELETE of shared records also needs ownership (leader / creator / member) server-side, not just the flag; a leader rule based on Nexus.Users.Position is re-checked only when the leader changes.
 - Status symbols / milestone headings that users must tune live in tables + a SETUP page (per-heading override, else global), seeded from the source Excel.
+- Tabs: house `components/tabs/SlidingTabs` (นนท์'s folder-tab demo: one white indicator with curved wings glides to the chosen tab). variant folder = page sections, folder-sm = filters/sub-steps; mode="filter" (role=group, aria-pressed) when there is no tabpanel. Use it instead of pill tab rows.
+- Dates are always `DateField` (never native type=date); popups place from the REAL measured size and reset placement on close (a reused "up" position floated 190px off the field). Dropdowns in new pages = MenuSelect / CategoryPicker (.ms motion), searchable people pickers = ComboBox "name · position · section" with a clear option.
+- Who may be picked for a role (approver / responsible) = a small Pool table (Kind DIVISION / SECTION / UNIT / POSITION + Value) edited on the system SETUP page; server checks only when the value CHANGES; frontend preview mirrors the backend NormThai exactly (เเ->แ, remove plain spaces only).
+
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.
 - A PLAN-*.md is deleted in the release that finishes it (นนท์ does not want them piling up).

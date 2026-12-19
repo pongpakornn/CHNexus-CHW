@@ -206,12 +206,14 @@ export interface SymbolDef {
 
 // ---------- lookups ----------
 export interface CustomerOpt { code: string; name: string }
-export interface UserOpt { userID: string; fullName: string; position: string | null; department?: string | null }
+export interface UserOpt { userID: string; fullName: string; position: string | null; department?: string | null; section?: string | null; division?: string | null }
 export interface Lookups {
   customers: CustomerOpt[];
   users: UserOpt[];
   /** LEADER candidates: Product Engineering & Die dept, position = head and above (decision 6) */
   leaders: UserOpt[];
+  /** RESPONSE pool (SETUP > RESPONSE POOL), same shape + division */
+  responders: UserOpt[];
   positions: string[];
   depts: string[];
   symbols: SymbolDef[];
