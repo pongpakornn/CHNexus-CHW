@@ -179,33 +179,6 @@ function office() {
   return k.parts;
 }
 
-// black plastic pallet 1.15 x 1.1 m of the STM line
-function pallet() {
-  const k = kit();
-  for (const z of [-0.48, 0, 0.48]) {
-    k.at("black", 0, 0, z, 1.15, 0.02, 0.14);
-    for (const x of [-0.49, 0, 0.49]) k.at("black", x, 0.02, z, 0.17, 0.1, 0.13);
-  }
-  for (const x of [-0.54, 0, 0.54]) k.at("black", x, 0.12, 0, 0.07, 0.015, 1.1);
-  for (let i = 0; i < 9; i++) k.at("rim", 0, 0.135, -0.51 + i * 0.1275, 1.15, 0.02, 0.08);
-  return k.parts;
-}
-// black part boxes 0.6 x 0.4 x 0.28 m, n high
-function boxes(n) {
-  const k = kit();
-  const chr = letters("CHR", 0.115);
-  for (let i = 0; i < n; i++) {
-    const y = i * 0.28;
-    for (const x of [-0.285, 0.285]) k.at("black", x, y + 0.015, 0, 0.02, 0.24, 0.37);
-    for (const z of [-0.185, 0.185]) k.at("black", 0, y + 0.015, z, 0.59, 0.24, 0.02);
-    k.at("black", 0, y, 0, 0.56, 0.015, 0.36);
-    for (const x of [-0.29, 0.29]) k.at("rim", x, y + 0.245, 0, 0.02, 0.033, 0.4);
-    for (const z of [-0.19, 0.19]) k.at("rim", 0, y + 0.245, z, 0.56, 0.033, 0.02);
-    for (const s of [1, -1]) for (const t of chr) k.face("white", t.map(([u, v]) => [s * u, y + 0.08 + v, s * 0.199])); // both long sides, each read from outside
-  }
-  return k.parts;
-}
-
 // white square on the floor, measured from the STAGING squares beside the STM line: 1.36 x 1.30 m outside, line 7 cm
 //   top 35 mm: above every painted line of the plant (21-30 mm), so it never flickers with one
 function floorFrame() {
@@ -228,9 +201,12 @@ const TOOLS = [
   ["EQ_Slide.glb", "SLIDE", "สไลด์ลูกกลิ้งลาดเอียง สอดผ่านช่องหน้าต่างรั้วได้", rollerSlide({ from: [0, EXIT.slide.from[1], -LEN], to: [0, EXIT.slide.to[1], LEN], w: EXIT.slide.w })],
   ["EQ_Column.glb", "COLUMN", "เสาเหล็ก สูง 8 เมตร", column()],
   ["EQ_Office.glb", "OFFICE ROOM", "ห้องออฟฟิศ 4 × 3 เมตร", office()],
-  ["EQ_Pallet.glb", "PALLET", "พาเลทพลาสติกดำ 1.15 × 1.1 เมตร", pallet(), 0.155],
-  ["EQ_Box.glb", "BOX", "กล่องดำ 1 ใบ 60 × 40 ซม.", boxes(1), 0.28],
-  ["EQ_BoxStack.glb", "BOX STACK", "กล่องดำซ้อน 5 ใบ", boxes(5), 1.4],
+  ["EQ_Pallet.glb", "PALLET", "พาเลทพลาสติกดำ 1.15 × 1.1 เมตร", [], 0.155],
+  ["EQ_Box.glb", "BOX", "กล่องดำ 1 ใบ 60 × 40 ซม.", [], 0.28],
+  ["EQ_BoxStack.glb", "BOX STACK", "กล่องดำซ้อน 5 ใบ", [], 1.4],
+  ["EQ_TruckIsuzu.glb", "TRUCK ISUZU BOX", "รถหกล้อตู้ทึบ ISUZU FTR CH.RADIATOR", []],
+  ["EQ_TruckCrane.glb", "TRUCK CRANE", "รถหกล้อ HINO 500 ติดเครน UNIC บรรทุกคอยล์", []],
+  ["EQ_Truck10.glb", "TRUCK 10-WHEEL", "รถสิบล้อแต่ง ตู้ลาย", []],
   ["EQ_WhiteFrame.glb", "WHITE FRAME", "กรอบขาวบนพื้น 1.36 × 1.30 เมตร", floorFrame()],
 ];
 
@@ -286,6 +262,21 @@ function glb(parts) {
 async function main() {
   const { plantTools } = await import("./model-line-tools.mjs"); // here and not on top: the zone modules import this file
   TOOLS.splice(-1, 0, ...plantTools());
+  const { toolParts } = await import("./model-line-veh-loads.mjs"); // same pallet / crate as the shipping loads (veh-loads imports props -> this file)
+  for (const [f, kind] of [["EQ_Pallet.glb", "pallet"], ["EQ_Box.glb", "box"], ["EQ_BoxStack.glb", "boxStack"]]) TOOLS.find((t) => t[0] === f)[3] = toolParts(kind);
+  // trucks = the same models as in the plant, drawn with the real kit and turned into triangles · cab looks to +z, middle of the truck at 0
+  const { kit } = await import("./model-line-edits.mjs");
+  const trucks = { "EQ_TruckIsuzu.glb": [(await import("./model-line-veh-truck.mjs")).truckFtr, 8.45], "EQ_TruckCrane.glb": [(await import("./model-line-veh-crane.mjs")).craneTruck, 8.4], "EQ_Truck10.glb": [(await import("./model-line-veh-truck10.mjs")).truck10, 9.6] };
+  for (const [f, [draw, len]] of Object.entries(trucks)) {
+    const k = kit();
+    draw(k, { x: 0, z: len / 2, dir: "+z" });
+    const parts = {};
+    for (const { pos, I, mat } of k.out("tool")) {
+      const list = (parts[mat.name.slice(4, 11)] ??= []);
+      for (let i = 0; i < I.length; i += 3) list.push([I[i], I[i + 1], I[i + 2]].map((j) => [pos[3 * j], pos[3 * j + 1], pos[3 * j + 2]]));
+    }
+    TOOLS.find((t) => t[0] === f)[3] = parts;
+  }
   const out = TOOLS.map(([file, name, th, parts, stack]) => {
     const g = glb(parts);
     fs.writeFileSync(path.join(root, "public/model-line", file), g.bin);
