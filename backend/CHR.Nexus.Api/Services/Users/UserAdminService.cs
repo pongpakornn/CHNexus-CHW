@@ -98,6 +98,9 @@ namespace Nexus.Services
             ("ReadyOut", "CIMS › Ready Out (Multi-Scanner)", "VIEW = เห็นปุ่ม READY OUT (ส่งยอดพร้อมใช้งานของ STORE-OUTS เข้าคลัง)"),
             ("MasterData",  "Master Data › Customer / Supplier / Kanban Management", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive  •  DEL = delete (unused codes only)  •  also grants Machine / Mold and Model Line"),
             ("MD_EQUIPMENT", "Master Data › Machine / Mold Information", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive / repair  •  DEL = delete (MasterData also grants this)"),
+            ("NpiProject", "NPI › Projects / Prep / Accuracy / Problems", "VIEW = open NPI  •  ADD = add project / task / part / problem  •  EDIT = edit rows / upload files / SEND  •  DELETE = delete project / part / problem / file"),
+            ("NpiApprove", "NPI › Approve", "VIEW = approve / reject NPI documents (only for named approvers)"),
+            ("NpiAdmin", "NPI › Admin", "VIEW = manage NPI master data (customers, steps, templates, approvers)"),
             ("MD_ZONE",      "Master Data › Model Line", "VIEW = open  •  ADD = add zone / workstation / line-side store  •  EDIT = edit  •  DEL = delete (MasterData also grants this)"),
             ("LayoutSetup",  "Master Data › Product Control › Layout Setup", "VIEW = open + layout QR  •  ADD = add location  •  EDIT = edit location  •  DEL = delete location"),
             ("ProductControl", "Master Data › Product Control", "VIEW = open + export QR  •  ADD = register / import  •  EDIT = edit / show-hide / image  •  DEL = delete"),
@@ -637,6 +640,7 @@ namespace Nexus.Services
             ("DELIVERY & LOGISTICS", new[] { "LG_DELIVERY" }),
             ("MANUFACTURING", new[] { "MFG_DASHBOARD", "MFG_PLANNING", "MFG_WORKSTATION", "MFG_STATION", "MFG_PROBLEMS", "MFG_KANBAN_ASSIGN", "MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC" }),
             ("CHEMICAL CONTROL", new[] { "ChemRecord", "ChemSetup" }),
+            ("NPI", new[] { "NpiProject", "NpiApprove", "NpiAdmin" }),
             ("OEE", new[] { "OeeView" }),
             ("USER MANAGEMENT", new[] { "UserManagement", "ActivityLog" }),
         };

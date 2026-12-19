@@ -2826,5 +2826,62 @@
    "MCS.ErpBalances",
    "MCS.ErpMoves"
   ]
+ },
+ {
+  "no": 190,
+  "file": "190_NPI_Schema.sql",
+  "rollback": "190_NPI_Schema_rollback.sql",
+  "date": "2026-12-19",
+  "kind": "SCHEMA",
+  "sys": "NPI",
+  "title": "สร้างระบบ NPI • New Product Introduction (SPTT): schema NPI 11 ตาราง",
+  "what": "นนท์ขอ: ระบบติดตามการเตรียมผลิตชิ้นงานใหม่ แทน SPTT ของบริษัทพี่น้อง (Power Apps + SPTTWebApp.xlsm) · สร้าง schema NPI: Projects, ProjectMembers, TaskTemplates, Tasks (SEND / ACCEPT / REJECT + Ver rowversion), TaskHistory, Parts, PrepItems, AccuracyChecks (DIE / JIG), Problems, Files (CheckID), StatusSymbols · ตารางว่าง add-only ไม่แตะระบบอื่น · สิทธิ์ NpiProject / NpiApprove / NpiAdmin ลงทะเบียนในโค้ด",
+  "how": "@Commit = 0 = dry-run (สร้างแล้ว ROLLBACK), 1 = สร้างจริง · รันซ้ำได้ (สร้างเฉพาะตารางที่ยังไม่มี) · รันทั้งฐานหลักและ Local · ต่อด้วย 191 · ย้อนกลับ = 190 rollback (ข้อมูล NPI ทั้งหมดหาย)",
+  "tables": [
+   "NPI.Projects",
+   "NPI.ProjectMembers",
+   "NPI.TaskTemplates",
+   "NPI.Tasks",
+   "NPI.TaskHistory",
+   "NPI.Parts",
+   "NPI.PrepItems",
+   "NPI.AccuracyChecks",
+   "NPI.Problems",
+   "NPI.Files",
+   "NPI.StatusSymbols"
+  ]
+ },
+ {
+  "no": 191,
+  "file": "191_NPI_Seed.sql",
+  "rollback": "191_NPI_Seed_rollback.sql",
+  "date": "2026-12-19",
+  "kind": "SEED",
+  "sys": "NPI",
+  "title": "NPI: ใส่สัญลักษณ์สถานะ 5 แบบ + รายการงานมาตรฐาน SPTT 142 งาน",
+  "what": "นนท์ขอ: ใช้รายการงาน SPTT#1-#4 จาก SPTTWebApp.xlsm เป็นแม่แบบ (สร้างโครงการ = คัดลอกงานชุดนี้) · StatusSymbols 5 แถว (NOT STARTED / ON TIME / AT RISK 7 วัน / DELAY / COMPLETED) · TaskTemplates 142 งาน (#1 38 · #2 20 · #3 43 · #4 41) จาก npi_template.tsv ที่ทำความสะอาดแล้ว (ตัดแถวสูตร / หัวข้อว่าง, รวมงานซ้ำ, รหัสแผนกมาตรฐาน) · ใส่เฉพาะแถวที่ยังไม่มี",
+  "how": "@Commit = 0 = dry-run, 1 = ใส่จริง · รันซ้ำได้ (ซ้ำ = ไม่เพิ่ม) · เพิ่มงานมาตรฐาน = เพิ่มบรรทัด VALUES หรือแก้ที่ NPI › SETUP · ย้อนกลับ = 191 rollback (ลบแม่แบบที่ยังไม่ถูกใช้ + สัญลักษณ์)",
+  "tables": [
+   "NPI.StatusSymbols",
+   "NPI.TaskTemplates"
+  ]
+ },
+ {
+  "no": 192,
+  "file": "192_NPI_Prep_Headings.sql",
+  "rollback": "192_NPI_Prep_Headings_rollback.sql",
+  "date": "2026-12-19",
+  "kind": "SCHEMA",
+  "sys": "NPI",
+  "title": "NPI: หัวข้อ Production Preparation ตาม Excel + สัญลักษณ์ต่อหัวข้อ + สัญลักษณ์กลางตาม legend SPTT",
+  "what": "นนท์ขอ: หัวข้อ TOOLING / CV / SKK..SOP ให้ตรงชีตใน SPTTWebApp.xlsm และแก้สี / รูปสัญลักษณ์ต่อหัวข้อได้ (TOOLING SETUP) · สร้าง NPI.PrepHeadings (89 หัวข้อ, PLAN / AUDIT รุ่นแรก IsActive 0) + NPI.PrepHeadingSymbols (ว่าง = ใช้สัญลักษณ์กลาง) · NPI.Problems เพิ่ม IsDeleted · เติม PrepItems ที่ยังไม่มี (INSERT อย่างเดียว) · สัญลักษณ์กลาง 5 แถวของ 191 (ที่ยังไม่มีใครแก้) เปลี่ยนเป็น legend SPTT (เทา PILL / เขียววงกลม / เหลืองสามเหลี่ยม / แดงวงกลม) สำรองไว้ที่ dbo.Bak_NPI_StatusSymbols_20261219 ก่อน · CHECK รูปทรงเพิ่ม PILL",
+  "how": "@Commit = 0 = dry-run, 1 = ทำจริง · รันหลัง 190 + 191 · รันซ้ำได้ (ซ้ำ = ไม่เปลี่ยน) · รันทั้งฐานหลักและ Local · ย้อนกลับ = 192 rollback (คืนสัญลักษณ์จาก Bak_, ลบ 2 ตาราง + Problems.IsDeleted) · ลบ Bak_NPI_StatusSymbols_20261219 เมื่อแน่ใจ",
+  "tables": [
+   "NPI.PrepHeadings",
+   "NPI.PrepHeadingSymbols",
+   "NPI.Problems",
+   "NPI.PrepItems",
+   "NPI.StatusSymbols"
+  ]
  }
 ]

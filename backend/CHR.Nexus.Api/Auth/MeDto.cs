@@ -68,6 +68,12 @@ public sealed record MeDto(
             ["mfgProblemsAdd"] = s.CanAddProblems,
             ["mfgProblemsEdit"] = s.CanEditProblems,
             ["mfgProblemsDelete"] = s.CanDeleteProblems,
+            ["npi"] = s.CanViewNpi,
+            ["npiAdd"] = s.CanAddNpi,
+            ["npiEdit"] = s.CanEditNpi,
+            ["npiDelete"] = s.CanDeleteNpi,
+            ["npiApprove"] = s.CanApproveNpi,
+            ["npiAdmin"] = s.CanAdminNpi,
             ["mfgPlanningManage"] = s.CanAddMfgPlanning || s.CanEditMfgPlanning || s.CanDeleteMfgPlanning,   // Work Order / Machine Downtime pages
             ["PC_WOF"] = s.CanViewPcWof,   // PC DIGITAL WORKSPACE > WORK ORDER FOLLOW (frontend lib/menu.ts PC_PERM)
             ["pcMifc"] = s.CanViewMifc,   // PC DIGITAL WORKSPACE > MIFC

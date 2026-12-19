@@ -1822,7 +1822,7 @@
 {
 "s": "EDP",
 "n": "PlanCards",
-"rows": 6325,
+"rows": 6441,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2103,7 +2103,7 @@
 {
 "s": "EDP",
 "n": "PlanEditLogs",
-"rows": 201,
+"rows": 204,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2262,7 +2262,7 @@
 {
 "s": "EDP",
 "n": "PlanHeaders",
-"rows": 112,
+"rows": 114,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2568,7 +2568,7 @@
 {
 "s": "EDP",
 "n": "PlanTimeFixLogs",
-"rows": 1034,
+"rows": 1039,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2739,7 +2739,7 @@
 {
 "s": "EDP",
 "n": "ShiftOperators",
-"rows": 57,
+"rows": 59,
 "created": "2026-11-17",
 "cols": [
 {
@@ -8202,6 +8202,2120 @@
 "trg": []
 },
 {
+"s": "NPI",
+"n": "AccuracyChecks",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "CheckID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "NpiPartID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Stage",
+"t": "varchar(4)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "PlanStart",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "PlanFinish",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "TargetPct",
+"t": "decimal(5,2)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((90))",
+"pk": false
+},
+{
+"i": 7,
+"n": "ActualPct",
+"t": "decimal(5,2)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "DieValue",
+"t": "nvarchar(10)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "JigValue",
+"t": "nvarchar(10)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "Remark",
+"t": "nvarchar(1000)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 13,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "NpiPartID",
+"ref": "NPI.Parts",
+"rc": "NpiPartID"
+}
+],
+"idx": [
+{
+"n": "UX_Npi_AccuracyChecks_Stage",
+"u": true,
+"cols": "NpiPartID,Stage",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_Npi_AccuracyChecks_Stage",
+"d": "([Stage]='QCS' OR [Stage]='MPT' OR [Stage]='1A' OR [Stage]='SKK' OR [Stage]='CV')"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "Files",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "FileID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProjectID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "TaskID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "NpiPartID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "ProblemID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "CheckID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Kind",
+"t": "varchar(8)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "RevisionNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 9,
+"n": "FileName",
+"t": "nvarchar(260)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "StoredPath",
+"t": "nvarchar(400)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "SizeBytes",
+"t": "bigint",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 12,
+"n": "UploadedBy",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "UploadedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 14,
+"n": "IsDeleted",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "ProjectID",
+"ref": "NPI.Projects",
+"rc": "ProjectID"
+},
+{
+"c": "TaskID",
+"ref": "NPI.Tasks",
+"rc": "TaskID"
+},
+{
+"c": "NpiPartID",
+"ref": "NPI.Parts",
+"rc": "NpiPartID"
+},
+{
+"c": "ProblemID",
+"ref": "NPI.Problems",
+"rc": "ProblemID"
+},
+{
+"c": "CheckID",
+"ref": "NPI.AccuracyChecks",
+"rc": "CheckID"
+}
+],
+"idx": [
+{
+"n": "IX_Npi_Files_Project",
+"u": false,
+"cols": "ProjectID",
+"flt": ""
+},
+{
+"n": "IX_Npi_Files_Task",
+"u": false,
+"cols": "TaskID,Kind",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_Npi_Files_Kind",
+"d": "([Kind]='MODEL' OR [Kind]='IMAGE' OR [Kind]='EXAM' OR [Kind]='EVIDENCE')"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "Parts",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "NpiPartID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProjectID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 4,
+"n": "PartNo",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "PartName",
+"t": "nvarchar(200)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "PartType",
+"t": "varchar(8)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "('OTHER')",
+"pk": false
+},
+{
+"i": 7,
+"n": "PartID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "VolumePerMonth",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "ImageFileName",
+"t": "nvarchar(260)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "ModelFileName",
+"t": "nvarchar(260)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 13,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 15,
+"n": "IsDeleted",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "ProjectID",
+"ref": "NPI.Projects",
+"rc": "ProjectID"
+},
+{
+"c": "PartID",
+"ref": "Nexus.Parts",
+"rc": "PartID"
+}
+],
+"idx": [
+{
+"n": "IX_Npi_Parts_Project",
+"u": false,
+"cols": "ProjectID,SortNo",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_Npi_Parts_Type",
+"d": "([PartType]='OTHER' OR [PartType]='BKT' OR [PartType]='PIPE')"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "PrepHeadingSymbols",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "HeadingID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Code",
+"t": "varchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 3,
+"n": "Shape",
+"t": "varchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Color",
+"t": "char(7)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "HeadingID",
+"ref": "NPI.PrepHeadings",
+"rc": "HeadingID"
+}
+],
+"idx": [],
+"chk": [
+{
+"n": "CK_Npi_PrepHeadingSymbols_Code",
+"d": "([Code]='COMPLETED' OR [Code]='DELAY' OR [Code]='AT_RISK' OR [Code]='ON_TIME' OR [Code]='NOT_STARTED')"
+},
+{
+"n": "CK_Npi_PrepHeadingSymbols_Shape",
+"d": "([Shape]='PILL' OR [Shape]='CROSS' OR [Shape]='DIAMOND' OR [Shape]='SQUARE' OR [Shape]='TRIANGLE' OR [Shape]='CIRCLE')"
+},
+{
+"n": "CK_Npi_PrepHeadingSymbols_Color",
+"d": "([Color] like '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]')"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "PrepHeadings",
+"rows": 89,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "HeadingID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Milestone",
+"t": "varchar(8)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "ItemKey",
+"t": "varchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "GroupName",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Label",
+"t": "nvarchar(100)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 7,
+"n": "HasResult",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 8,
+"n": "HeadColor",
+"t": "char(7)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "IsActive",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((1))",
+"pk": false
+},
+{
+"i": 10,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 12,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [
+{
+"n": "UX_Npi_PrepHeadings_Key",
+"u": true,
+"cols": "Milestone,ItemKey",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_Npi_PrepHeadings_Milestone",
+"d": "([Milestone]='SOP' OR [Milestone]='QCS' OR [Milestone]='MPT' OR [Milestone]='1A' OR [Milestone]='SKK' OR [Milestone]='CV' OR [Milestone]='TOOLING')"
+},
+{
+"n": "CK_Npi_PrepHeadings_Key",
+"d": "(NOT [ItemKey] like '%[^A-Z0-9_]%' AND len([ItemKey])>(0))"
+},
+{
+"n": "CK_Npi_PrepHeadings_Color",
+"d": "([HeadColor] like '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]')"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "PrepItems",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "PrepItemID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "NpiPartID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Milestone",
+"t": "varchar(8)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ItemKey",
+"t": "varchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 6,
+"n": "PlanStart",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "PlanFinish",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "ActualFinish",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "Progress",
+"t": "tinyint",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 10,
+"n": "Result",
+"t": "varchar(8)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 13,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "NpiPartID",
+"ref": "NPI.Parts",
+"rc": "NpiPartID"
+}
+],
+"idx": [
+{
+"n": "UX_Npi_PrepItems_Key",
+"u": true,
+"cols": "NpiPartID,Milestone,ItemKey",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_Npi_PrepItems_Milestone",
+"d": "([Milestone]='SOP' OR [Milestone]='QCS' OR [Milestone]='MPT' OR [Milestone]='1A' OR [Milestone]='SKK' OR [Milestone]='CV' OR [Milestone]='TOOLING')"
+},
+{
+"n": "CK_Npi_PrepItems_Progress",
+"d": "([Progress]=(100) OR [Progress]=(75) OR [Progress]=(50) OR [Progress]=(25) OR [Progress]=(0))"
+},
+{
+"n": "CK_Npi_PrepItems_Result",
+"d": "([Result]='NOT_PASS' OR [Result]='PASS')"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "Problems",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "ProblemID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProjectID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "NpiPartID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "TaskID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "PrepItemID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Area",
+"t": "varchar(8)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Title",
+"t": "nvarchar(500)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "Action",
+"t": "nvarchar(1000)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "OwnerUserID",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "DueDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "Status",
+"t": "varchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "('WAITING')",
+"pk": false
+},
+{
+"i": 12,
+"n": "IsTopIssue",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 13,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 15,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 17,
+"n": "IsDeleted",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "ProjectID",
+"ref": "NPI.Projects",
+"rc": "ProjectID"
+},
+{
+"c": "NpiPartID",
+"ref": "NPI.Parts",
+"rc": "NpiPartID"
+},
+{
+"c": "TaskID",
+"ref": "NPI.Tasks",
+"rc": "TaskID"
+},
+{
+"c": "PrepItemID",
+"ref": "NPI.PrepItems",
+"rc": "PrepItemID"
+}
+],
+"idx": [
+{
+"n": "IX_Npi_Problems_Project",
+"u": false,
+"cols": "ProjectID,Status",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_Npi_Problems_Area",
+"d": "([Area]='ACCURACY' OR [Area]='PREP' OR [Area]='SPTT')"
+},
+{
+"n": "CK_Npi_Problems_Status",
+"d": "([Status]='COMPLETED' OR [Status]='IN_PROGRESS' OR [Status]='WAITING')"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "ProjectMembers",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "ProjectID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "UserID",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+}
+],
+"fk": [
+{
+"c": "ProjectID",
+"ref": "NPI.Projects",
+"rc": "ProjectID"
+}
+],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "Projects",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "ProjectID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProjectName",
+"t": "nvarchar(200)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "Description",
+"t": "nvarchar(1000)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ProjectType",
+"t": "varchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "CustomerCode",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "ModelCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "LeaderUserID",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "StartDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "EndDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "Status",
+"t": "varchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "('PLANNING')",
+"pk": false
+},
+{
+"i": 11,
+"n": "TargetSpttPct",
+"t": "decimal(5,2)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((95))",
+"pk": false
+},
+{
+"i": 12,
+"n": "TargetPrepPn",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "TargetAccuracyNg",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 14,
+"n": "ImageFileName",
+"t": "nvarchar(260)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 17,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 19,
+"n": "IsDeleted",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+}
+],
+"fk": [],
+"idx": [
+{
+"n": "IX_Npi_Projects_Customer",
+"u": false,
+"cols": "CustomerCode,Status",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_Npi_Projects_Type",
+"d": "([ProjectType]='EOP_CHANGE' OR [ProjectType]='NEW_MODEL')"
+},
+{
+"n": "CK_Npi_Projects_Status",
+"d": "([Status]='COMPLETED' OR [Status]='IN_PROGRESS' OR [Status]='PLANNING')"
+},
+{
+"n": "CK_Npi_Projects_Dates",
+"d": "([EndDate] IS NULL OR [StartDate] IS NULL OR [EndDate]>=[StartDate])"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "StatusSymbols",
+"rows": 5,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "Code",
+"t": "varchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Label",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "LabelTh",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Shape",
+"t": "varchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Color",
+"t": "char(7)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 7,
+"n": "AtRiskDays",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [
+{
+"n": "CK_Npi_StatusSymbols_Code",
+"d": "([Code]='COMPLETED' OR [Code]='DELAY' OR [Code]='AT_RISK' OR [Code]='ON_TIME' OR [Code]='NOT_STARTED')"
+},
+{
+"n": "CK_Npi_StatusSymbols_Color",
+"d": "([Color] like '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]')"
+},
+{
+"n": "CK_Npi_StatusSymbols_Shape",
+"d": "([Shape]='PILL' OR [Shape]='CROSS' OR [Shape]='DIAMOND' OR [Shape]='SQUARE' OR [Shape]='TRIANGLE' OR [Shape]='CIRCLE')"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "TaskHistory",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "HistoryID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "TaskID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "RevisionNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Action",
+"t": "varchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Remark",
+"t": "nvarchar(1000)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Progress",
+"t": "tinyint",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 7,
+"n": "ByUserID",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "At",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "TaskID",
+"ref": "NPI.Tasks",
+"rc": "TaskID"
+}
+],
+"idx": [
+{
+"n": "IX_Npi_TaskHistory_Task",
+"u": false,
+"cols": "TaskID,HistoryID",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_Npi_TaskHistory_Action",
+"d": "([Action]='REOPEN' OR [Action]='REJECT' OR [Action]='ACCEPT' OR [Action]='SUBMIT')"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "TaskTemplates",
+"rows": 142,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "TemplateID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Stage",
+"t": "tinyint",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "SectionName",
+"t": "nvarchar(200)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 5,
+"n": "TaskTitle",
+"t": "nvarchar(500)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "Depts",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "IsActive",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((1))",
+"pk": false
+},
+{
+"i": 8,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 10,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [
+{
+"n": "IX_Npi_TaskTemplates_Stage",
+"u": false,
+"cols": "Stage,SortNo",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_Npi_TaskTemplates_Stage",
+"d": "([Stage]>=(1) AND [Stage]<=(4))"
+}
+],
+"trg": []
+},
+{
+"s": "NPI",
+"n": "Tasks",
+"rows": 0,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "TaskID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "ProjectID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "TemplateID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Stage",
+"t": "tinyint",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "SectionName",
+"t": "nvarchar(200)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 7,
+"n": "TaskTitle",
+"t": "nvarchar(500)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "Depts",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "NpiPartID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "StartDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "FinishDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "ReviseDate",
+"t": "date",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "ResponseUserID",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "Progress",
+"t": "tinyint",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 15,
+"n": "Status",
+"t": "varchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "('NOT_STARTED')",
+"pk": false
+},
+{
+"i": 16,
+"n": "RevisionNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+},
+{
+"i": 17,
+"n": "LastStatusAt",
+"t": "datetime",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "LastStatusBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "Ver",
+"t": "timestamp",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "CreatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 22,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+},
+{
+"i": 24,
+"n": "IsDeleted",
+"t": "bit",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "((0))",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "ProjectID",
+"ref": "NPI.Projects",
+"rc": "ProjectID"
+},
+{
+"c": "TemplateID",
+"ref": "NPI.TaskTemplates",
+"rc": "TemplateID"
+},
+{
+"c": "NpiPartID",
+"ref": "NPI.Parts",
+"rc": "NpiPartID"
+}
+],
+"idx": [
+{
+"n": "IX_Npi_Tasks_Status",
+"u": false,
+"cols": "Status,ProjectID",
+"flt": ""
+},
+{
+"n": "IX_Npi_Tasks_Project",
+"u": false,
+"cols": "ProjectID,Stage,SortNo",
+"flt": ""
+}
+],
+"chk": [
+{
+"n": "CK_Npi_Tasks_Stage",
+"d": "([Stage]>=(1) AND [Stage]<=(4))"
+},
+{
+"n": "CK_Npi_Tasks_Progress",
+"d": "([Progress]=(100) OR [Progress]=(75) OR [Progress]=(50) OR [Progress]=(25) OR [Progress]=(0))"
+},
+{
+"n": "CK_Npi_Tasks_Status",
+"d": "([Status]='REJECTED' OR [Status]='ACCEPTED' OR [Status]='SUBMITTED' OR [Status]='IN_PROGRESS' OR [Status]='NOT_STARTED')"
+}
+],
+"trg": []
+},
+{
 "s": "Nexus",
 "n": "AdminContacts",
 "rows": 1,
@@ -8726,7 +10840,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 4157,
+"rows": 4639,
 "created": "2026-10-24",
 "cols": [
 {
@@ -9152,7 +11266,7 @@
 {
 "s": "Nexus",
 "n": "CoilMoves",
-"rows": 6938,
+"rows": 6965,
 "created": "2026-10-08",
 "cols": [
 {
@@ -9337,7 +11451,7 @@
 {
 "s": "Nexus",
 "n": "Coils",
-"rows": 2823,
+"rows": 2833,
 "created": "2026-10-08",
 "cols": [
 {
@@ -11376,7 +13490,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 1080,
+"rows": 1090,
 "created": "2026-11-05",
 "cols": [
 {
@@ -11561,7 +13675,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 7000,
+"rows": 7246,
 "created": "2026-11-14",
 "cols": [
 {
@@ -11714,7 +13828,7 @@
 {
 "s": "Nexus",
 "n": "PRDetails",
-"rows": 908,
+"rows": 925,
 "created": "2026-10-01",
 "cols": [
 {
@@ -11799,7 +13913,7 @@
 {
 "s": "Nexus",
 "n": "PRHeaders",
-"rows": 908,
+"rows": 925,
 "created": "2026-10-01",
 "cols": [
 {
@@ -12626,7 +14740,7 @@
 {
 "s": "Nexus",
 "n": "PartFieldValues",
-"rows": 1796,
+"rows": 1801,
 "created": "2026-10-28",
 "cols": [
 {
@@ -13143,7 +15257,7 @@
 {
 "s": "Nexus",
 "n": "Permissions",
-"rows": 2435,
+"rows": 2785,
 "created": "2026-10-01",
 "cols": [
 {
@@ -13948,7 +16062,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 20809,
+"rows": 21018,
 "created": "2026-10-01",
 "cols": [
 {
@@ -14416,7 +16530,7 @@
 {
 "s": "Nexus",
 "n": "StockTransfers",
-"rows": 595,
+"rows": 605,
 "created": "2026-10-01",
 "cols": [
 {
@@ -15463,7 +17577,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 75241,
+"rows": 75821,
 "created": "2026-10-01",
 "cols": [
 {
@@ -15572,7 +17686,7 @@
 {
 "s": "Nexus",
 "n": "UserOrgOptions",
-"rows": 43,
+"rows": 49,
 "created": "2026-11-13",
 "cols": [
 {
@@ -15902,7 +18016,7 @@
 {
 "s": "Nexus",
 "n": "Users",
-"rows": 76,
+"rows": 83,
 "created": "2026-10-01",
 "cols": [
 {
@@ -16076,7 +18190,7 @@
 {
 "s": "OEE",
 "n": "ActualHrData",
-"rows": 49724,
+"rows": 49756,
 "created": "2026-12-18",
 "cols": [
 {
@@ -16773,7 +18887,7 @@
 {
 "s": "OEE",
 "n": "JbData",
-"rows": 10907,
+"rows": 10910,
 "created": "2026-12-18",
 "cols": [
 {
@@ -17891,7 +20005,7 @@
 {
 "s": "OEE",
 "n": "NgData",
-"rows": 16343,
+"rows": 16350,
 "created": "2026-12-18",
 "cols": [
 {
@@ -18155,7 +20269,7 @@
 {
 "s": "OEE",
 "n": "Notices",
-"rows": 286,
+"rows": 313,
 "created": "2026-12-18",
 "cols": [
 {
@@ -18259,7 +20373,7 @@
 {
 "s": "OEE",
 "n": "OpData",
-"rows": 11154,
+"rows": 11163,
 "created": "2026-12-18",
 "cols": [
 {
@@ -18709,7 +20823,7 @@
 {
 "s": "OEE",
 "n": "ShiftOeeAllData",
-"rows": 441942,
+"rows": 442272,
 "created": "2026-12-18",
 "cols": [
 {
@@ -19131,7 +21245,7 @@
 {
 "s": "OEE",
 "n": "ShiftOeeData",
-"rows": 49328,
+"rows": 49358,
 "created": "2026-12-18",
 "cols": [
 {
@@ -19383,7 +21497,7 @@
 {
 "s": "OEE",
 "n": "StatusData",
-"rows": 1452289,
+"rows": 1452781,
 "created": "2026-12-18",
 "cols": [
 {
@@ -19685,7 +21799,7 @@
 {
 "s": "OEE",
 "n": "StatusDataTemp",
-"rows": 1284500,
+"rows": 1284962,
 "created": "2026-12-18",
 "cols": [
 {
@@ -19837,7 +21951,7 @@
 {
 "s": "OEE",
 "n": "StopByDayData",
-"rows": 49328,
+"rows": 49358,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21231,7 +23345,7 @@
 {
 "s": "OEE",
 "n": "SyncStates",
-"rows": 0,
+"rows": 16,
 "created": "2026-12-18",
 "cols": [
 {
@@ -25658,6 +27772,108 @@
 "n": "UpdatedDate",
 "t": "datetime",
 "nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_NPI_StatusSymbols_20261219",
+"rows": 5,
+"created": "2026-12-19",
+"cols": [
+{
+"i": 1,
+"n": "Code",
+"t": "varchar(12)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "Label",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "LabelTh",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "Shape",
+"t": "varchar(10)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "Color",
+"t": "char(7)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "SortNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "AtRiskDays",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "UpdatedAt",
+"t": "datetime",
+"nl": false,
 "id": false,
 "cp": false,
 "df": "",

@@ -78,6 +78,41 @@ public sealed class NotificationsController : AppController
                 });
         }
 
+        // NPI: SPTT tasks waiting for my approval (decided = disappears) + results of my own SENDs (last 3 days) · href opens the sign modal
+        if (global::Nexus.Helpers.DbSchema.HasNpi && (Me.CanViewNpi || Me.CanApproveNpi || Me.CanAdminNpi))
+        {
+            var npi = new NpiService();
+            if (Me.CanApproveNpi || Me.CanAdminNpi)
+            {
+                var q = npi.ReviewQueue(new NpiActor(Uid, Me.CanEditNpi, Me.CanApproveNpi, Me.CanAdminNpi, Me.CanDeleteNpi));
+                if (q.Count > 0)
+                    items.Add(new
+                    {
+                        key = "NPISIGN", tone = "warning", title = "NPI รออนุมัติ", count = q.Count,
+                        detail = "กดรายการ = เปิดไฟล์แนบ แล้วอนุมัติ / ไม่อนุมัติ",
+                        rows = q.Take(10).Select(r => new
+                        {
+                            label = $"{r.ProjectName} · SPTT#{r.Task.Stage} · {r.Task.TaskTitle}",
+                            sub = $"REV {r.Task.RevisionNo} · จาก {r.SubmittedByName}",
+                            count = 1, href = $"#npisign:{r.Task.TaskID}"
+                        })
+                    });
+            }
+            var done = npi.SignResults(Uid, 3);
+            if (done.Count > 0)
+                items.Add(new
+                {
+                    key = "NPIDONE", tone = "info", title = "NPI ผลการอนุมัติ", count = done.Count,
+                    detail = "งานที่คุณส่งตรวจ ได้รับผลใน 3 วันล่าสุด",
+                    rows = done.Take(10).Select(r => new
+                    {
+                        label = $"{(r.Action == "ACCEPT" ? "✔ อนุมัติแล้ว" : "✖ ไม่อนุมัติ")} · {r.ProjectName} · {r.TaskTitle}",
+                        sub = $"{r.ByName} · {r.At:dd/MM HH:mm}" + (string.IsNullOrWhiteSpace(r.Remark) ? "" : " · " + r.Remark),
+                        count = 1, href = $"#npisign:{r.TaskID}"
+                    })
+                });
+        }
+
         // WORK ORDER FOLLOW: sheets waiting for my signature (signed = disappears)
         if (global::Nexus.Helpers.DbSchema.HasPcWof && Me.CanViewPcWof)
         {

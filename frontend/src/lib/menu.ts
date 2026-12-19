@@ -15,7 +15,7 @@ export type MenuItem = {
   stockType?: string; // เมนูย่อยเป็นรายชื่อคลังประเภทนี้ (โหลดจาก /master/menu)
 };
 
-export type SystemKey = "root" | "cims" | "edp" | "chem" | "pc" | "wof" | "mifc" | "mfg" | "lg" | "model-line";
+export type SystemKey = "root" | "cims" | "edp" | "chem" | "pc" | "wof" | "mifc" | "mfg" | "lg" | "model-line" | "npi";
 
 // การ์ดหน้าเลือกระบบ: name = ชื่อบนการ์ด · sub = คำอธิบายสั้น · art = ภาพประกอบการ์ด · color = สีแถบ/เงาการ์ด · desc = tooltip
 export type SystemDef = { key: string; label: string; name: string; sub: string; art: string; title: string; desc: string; icon: string; color: string; menu: MenuItem[]; soon?: boolean };
@@ -375,7 +375,27 @@ export const MODEL_LINE: SystemDef = {
   ],
 };
 
-export const SYSTEMS: SystemDef[] = [CIMS, EDP, PP, CHEM, OEE, PC, LG, MFG, MODEL_LINE, MASTER, ADMIN];
+// 📐 NPI: New Product Introduction (SPTT) - launcher key stays "newmodel" (MD LINE pins use it) · PROJECT REGISTER is the start page
+export const NPI: SystemDef = {
+  key: "newmodel",
+  label: "NPI",
+  name: "NPI",
+  sub: "New Product Introduction (SPTT)",
+  art: "/images/systems/npi.webp",
+  title: "NPI • PROJECT REGISTER",
+  desc: "ติดตามการเตรียมผลิตชิ้นงานใหม่: SPTT#1-4 · Production Preparation · Part Accuracy · หัวหน้าตรวจอนุมัติ · แดชบอร์ดภาพรวม",
+  icon: "/icons/registration.png",
+  color: "#7c3aed",
+  menu: [
+    { href: "/npi/projects", label: "PROJECT REGISTER", title: "NPI • PROJECT REGISTER", icon: "/icons/registration.png", can: "npi" },
+    { href: "/npi/dashboard", label: "DASHBOARD", title: "NPI • DASHBOARD", icon: "/icons/DashboardChart.png", can: "npi" },
+    { href: "/npi/review", label: "REVIEW QUEUE", title: "NPI • REVIEW QUEUE", icon: "/icons/PickList.png", can: "npiApprove" },
+    { href: "/npi/setup", label: "SETUP", title: "NPI • SETUP", icon: "/icons/management.png", can: "npiAdmin" },
+    { href: "/npi/tooling-setup", label: "TOOLING SETUP", title: "NPI • TOOLING SETUP", icon: "/icons/ProductControl.png", can: "npiAdmin" },
+  ],
+};
+
+export const SYSTEMS: SystemDef[] = [CIMS, EDP, PP, CHEM, OEE, PC, LG, MFG, MODEL_LINE, NPI, MASTER, ADMIN];
 
 // Sidebar นอกระบบ CIMS: เลือกระบบ · MASTER DATA (เมนูย่อย) · USER MANAGEMENT
 // USER MANAGEMENT ใต้ MASTER DATA (เห็นเฉพาะผู้มีสิทธิ์ userMgmt) + เข้าได้จาก SELECT SYSTEM เหมือนเดิม
@@ -389,8 +409,9 @@ export const WOF_MENU: MenuItem[] = [...TOP, ...WOF_ITEMS];
 export const MIFC_MENU: MenuItem[] = [...TOP, ...MIFC_ITEMS];
 export const MFG_MENU: MenuItem[] = [...TOP, ...MFG.menu];
 export const MODEL_LINE_MENU: MenuItem[] = [...TOP, ...MODEL_LINE.menu];
+export const NPI_MENU: MenuItem[] = [...TOP, ...NPI.menu];
 // Sidebar ของแต่ละระบบ
-export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "chem" ? CHEM_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : sys === "model-line" ? MODEL_LINE_MENU : ROOT_MENU);
+export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "chem" ? CHEM_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : sys === "model-line" ? MODEL_LINE_MENU : sys === "npi" ? NPI_MENU : ROOT_MENU);
 
 // เห็นเมนูไหนบ้างตามสิทธิ์ (กลุ่มที่ไม่มีเมนูย่อยเหลือ = ซ่อนทั้งกลุ่ม)
 //   หัวข้อกลุ่ม (caption) อยู่ที่รายการแรกของกลุ่ม: รายการแรกถูกซ่อน -> ส่งหัวข้อให้รายการถัดไปที่เห็น
@@ -411,12 +432,12 @@ export const systemsFor = (can: Record<string, boolean>) => SYSTEMS.filter((s) =
 
 // ระบบของหน้าปัจจุบัน: /cims = CIMS · /master = คงระบบที่มา (ไม่ระบุ) · /admin และอื่น ๆ = ROOT
 export const systemOf = (path: string): SystemKey | null =>
-  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "mfg" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "mfg" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path === "/model-line" || path.startsWith("/model-line/") ? "model-line" : path.startsWith("/master") ? null : "root";
+  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "mfg" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "mfg" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path === "/model-line" || path.startsWith("/model-line/") ? "model-line" : path.startsWith("/npi") ? "npi" : path.startsWith("/master") ? null : "root";
 
 // หน้า (รวมเมนูย่อย) ที่ตรงกับ URL ปัจจุบัน - เมนูที่มี ?type= ต้องตรง query ด้วย
 export function findItem(path: string, search: string): MenuItem | undefined {
   const flat = (m: MenuItem): MenuItem[] => [...(m.children ?? []).flatMap(flat), m]; // เมนูย่อยก่อน = ตรงที่สุด
-  const all = [...CIMS_MENU, ...EDP_MENU, ...CHEM_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...MODEL_LINE.menu, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
+  const all = [...CIMS_MENU, ...EDP_MENU, ...CHEM_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...MODEL_LINE.menu, ...NPI_MENU, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
   const type = new URLSearchParams(search).get("type");
   // ตรงที่สุดก่อน: path ตรงเป๊ะ > path ยาวกว่า (เช่น /master/workdays/company ไม่ไปไฮไลต์ /master/workdays)
   let best: MenuItem | undefined;

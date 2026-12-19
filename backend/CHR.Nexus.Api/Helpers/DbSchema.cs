@@ -244,6 +244,10 @@ namespace Nexus.Helpers
         // database/nexus/156_Pallet_Control.sql: PALLET CONTROL (schema Pallet)
         private static bool _pallet;
         public static bool HasPallet => _pallet || (_pallet = TableExists("Pallet.Pallets") == true);
+        // database/nexus/190_NPI_Schema.sql: NPI • New Product Introduction (schema NPI)
+        private static bool _npi;
+        public static bool HasNpi => _npi || (_npi = TableExists("NPI.Projects") == true && TableExists("NPI.Tasks") == true && TableExists("NPI.Files") == true
+                                                   && ColumnIn("NPI.Files", "CheckID") == true);
         // 157_Pallet_Master_Scan.sql: LocalUpdatedAt column + Pallet.PalletMoves
         private static bool _palletMaster;
         public static bool HasPalletMaster => _palletMaster || (_palletMaster = HasPallet && PalletMasterReady());

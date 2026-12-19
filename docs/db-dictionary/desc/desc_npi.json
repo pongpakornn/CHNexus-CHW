@@ -1,0 +1,179 @@
+{
+  "NPI.Projects": {
+    "sys": "NPI",
+    "desc": "ทะเบียนโครงการ New Model 1 แถว = 1 โครงการ (ลูกค้า / Model / หัวหน้าโครงการ / เป้าหมาย KPI) สถานะคำนวณโดย API จากงาน SPTT เสมอ",
+    "used": "NPI › PROJECT REGISTER, DASHBOARD · NpiController.cs, NpiService.cs",
+    "cols": {
+      "ProjectType": "NEW_MODEL หรือ EOP_CHANGE",
+      "CustomerCode": "รหัสลูกค้า = Master.Customers.CustomerCode (ไม่มี FK)",
+      "ModelCode": "Model lock เช่น 640A / 737D",
+      "LeaderUserID": "หัวหน้าโครงการ (UserID ใน Nexus.Users) อนุมัติงานได้ทุกงานของโครงการ",
+      "Status": "PLANNING = ยังไม่มีงานเริ่ม · IN_PROGRESS = มีงานเริ่มแล้ว · COMPLETED = ทุกงาน ACCEPTED (API คำนวณ ห้ามพิมพ์เอง)",
+      "TargetSpttPct": "เป้า SPTT % (งาน ACCEPTED / งานทั้งหมด) ค่าเริ่ม 95",
+      "TargetPrepPn": "เป้าจำนวน P/N ที่เตรียมผลิตพร้อม",
+      "TargetAccuracyNg": "เป้าจำนวน P/N ที่ NG ใน Part Accuracy (ค่าเริ่ม 0)",
+      "ImageFileName": "รูปโครงการ / Model",
+      "IsDeleted": "1 = ลบแล้ว (soft delete โดย NpiAdmin)"
+    }
+  },
+  "NPI.ProjectMembers": {
+    "sys": "NPI",
+    "desc": "สมาชิกทีมของโครงการ 1 แถว = 1 คนต่อโครงการ มีสิทธิ์ส่งตรวจ (SEND) งานของโครงการนี้",
+    "used": "NPI › NEW PROJECT · NpiService.cs",
+    "cols": {
+      "UserID": "UserID ใน Nexus.Users (แสดง FullName)"
+    }
+  },
+  "NPI.TaskTemplates": {
+    "sys": "NPI",
+    "desc": "รายการงานมาตรฐาน SPTT#1-#4 (แม่แบบ) สร้างโครงการใหม่ = คัดลอกแถวที่ IsActive = 1 ไปเป็น NPI.Tasks ใส่ครั้งแรกโดย script 191 จาก SPTTWebApp.xlsm",
+    "used": "NPI › SETUP › SPTT TASK TEMPLATE · NpiService.cs",
+    "cols": {
+      "Stage": "ขั้น SPTT 1-4 (1 Feasibility · 2 Tooling & Equipment · 3 Quality Assurance · 4 Capacity & Operation)",
+      "SectionName": "หัวข้อกลุ่มงานในขั้น (หัวข้อสีแดงใน Excel)",
+      "SortNo": "ลำดับในขั้น",
+      "TaskTitle": "ชื่องาน",
+      "Depts": "แผนกที่รับผิดชอบ รหัสคั่นด้วย , (RD MKT PE DIE ENG PRESS QC QA PD ASSY PC MT)",
+      "IsActive": "0 = ไม่คัดลอกไปโครงการใหม่"
+    }
+  },
+  "NPI.Tasks": {
+    "sys": "NPI",
+    "desc": "งาน SPTT ของแต่ละโครงการ (คัดลอกจากแม่แบบ + เพิ่มเองได้) สถานะเปลี่ยนตามกติกา R1-R9: แก้งาน -> IN_PROGRESS · SEND -> SUBMITTED · หัวหน้า ACCEPT / REJECT",
+    "used": "NPI › SPTT READINESS, REVIEW QUEUE · NpiController.cs, NpiService.cs, NpiRules.cs",
+    "cols": {
+      "TemplateID": "แม่แบบต้นทาง (NULL = งานที่เพิ่มเอง)",
+      "NpiPartID": "ชิ้นงานที่เกี่ยว (ไม่บังคับ งาน SPTT เป็นของทั้งโครงการ)",
+      "StartDate": "วันเริ่ม",
+      "FinishDate": "กำหนดเสร็จ",
+      "ReviseDate": "กำหนดเสร็จใหม่ (ถ้ามี ใช้แทน FinishDate ในการคิด LATE)",
+      "ResponseUserID": "ผู้รับผิดชอบ / หัวหน้างานของงานนี้ อนุมัติงานนี้ได้",
+      "Progress": "ความคืบหน้า 0 / 25 / 50 / 75 / 100",
+      "Status": "NOT_STARTED / IN_PROGRESS / SUBMITTED / ACCEPTED / REJECTED",
+      "RevisionNo": "ครั้งที่แก้ไข (+1 ทุกครั้งที่ REJECT)",
+      "LastStatusAt": "เวลาที่สถานะเปลี่ยนล่าสุด",
+      "LastStatusBy": "ผู้เปลี่ยนสถานะล่าสุด",
+      "Ver": "rowversion กันบันทึกทับกัน (ไม่ตรง = 409 ให้โหลดใหม่)",
+      "IsDeleted": "1 = ลบแล้ว"
+    }
+  },
+  "NPI.TaskHistory": {
+    "sys": "NPI",
+    "desc": "ประวัติการส่งตรวจ / อนุมัติ / ส่งกลับแก้ไข / เปิดใหม่ ของงาน 1 แถว = 1 การกระทำ ใช้แสดงว่าแก้กี่ครั้งและเพราะอะไร",
+    "used": "NPI › SPTT READINESS (ประวัติในตัวแก้ไข) · NpiService.cs",
+    "cols": {
+      "RevisionNo": "ครั้งที่แก้ไขตอนทำรายการ",
+      "Action": "SUBMIT / ACCEPT / REJECT / REOPEN",
+      "Remark": "หมายเหตุ / ปัญหาที่ต้องแก้ (บังคับเมื่อ REJECT และ REOPEN)",
+      "Progress": "ความคืบหน้าตอนทำรายการ",
+      "ByUserID": "ผู้ทำรายการ",
+      "At": "เวลาทำรายการ"
+    }
+  },
+  "NPI.Parts": {
+    "sys": "NPI",
+    "desc": "รายการชิ้นงานของโครงการ (P/N) ใช้ใน Production Preparation และ Part Accuracy",
+    "used": "NPI › PARTS, PRODUCTION PREPARATION, PART ACCURACY · NpiPrepController.cs",
+    "cols": {
+      "PartNo": "เลข P/N",
+      "PartType": "PIPE / BKT / OTHER",
+      "PartID": "อ้าง Nexus.Parts เมื่อชิ้นงานมีใน Master แล้ว",
+      "VolumePerMonth": "ยอดต่อเดือน",
+      "ImageFileName": "รูปชิ้นงาน",
+      "ModelFileName": "ไฟล์ 3D (glb)",
+      "IsDeleted": "1 = ลบแล้ว"
+    }
+  },
+  "NPI.PrepItems": {
+    "sys": "NPI",
+    "desc": "ขั้นเตรียมการผลิตต่อชิ้นงาน (TOOLING CV SKK 1A MPT QCS SOP) และขั้นย่อย สร้างให้อัตโนมัติเมื่อเพิ่มชิ้นงาน สัญลักษณ์สถานะคำนวณจากวันที่",
+    "used": "NPI › PRODUCTION PREPARATION, TOOLING READINESS · NpiPrepController.cs",
+    "cols": {
+      "Milestone": "TOOLING / CV / SKK / 1A / MPT / QCS / SOP",
+      "ItemKey": "TOOLING: DIE JIG CF LAYOUT MAT · อื่น ๆ: PLAN COCHECK DELIVERY AUDIT",
+      "PlanStart": "วันเริ่มตามแผน",
+      "PlanFinish": "วันเสร็จตามแผน",
+      "ActualFinish": "วันเสร็จจริง (มีค่า = COMPLETED)",
+      "Progress": "0 / 25 / 50 / 75 / 100",
+      "Result": "PASS / NOT_PASS"
+    }
+  },
+  "NPI.AccuracyChecks": {
+    "sys": "NPI",
+    "desc": "ผลความแม่นยำชิ้นงานต่อขั้น (CV SKK 1A MPT QCS) ผล = Actual >= Target -> PASS ไม่งั้น NG (คำนวณ ไม่เก็บ)",
+    "used": "NPI › PART ACCURACY · NpiPrepController.cs",
+    "cols": {
+      "Stage": "CV / SKK / 1A / MPT / QCS",
+      "TargetPct": "เป้า % (ค่าเริ่ม 90)",
+      "ActualPct": "ผลจริง % (NULL = รอวัด)",
+      "DieValue": "ค่าช่อง DIE (1 / 2 / 3 / N/A)",
+      "JigValue": "ค่าช่อง JIG ของ Robot หรือของชิ้นงาน (1 / 2 / 3 / N/A)",
+      "Remark": "หมายเหตุ"
+    }
+  },
+  "NPI.Problems": {
+    "sys": "NPI",
+    "desc": "รายการปัญหาและการแก้ไขของโครงการ (Problem List / Top issue) DELAY คำนวณจาก DueDate < วันนี้ และยังไม่ COMPLETED",
+    "used": "NPI › ISSUES, TOOLING READINESS, DASHBOARD · NpiPrepController.cs",
+    "cols": {
+      "Area": "SPTT / PREP / ACCURACY",
+      "Title": "ปัญหา",
+      "Action": "การแก้ไข",
+      "OwnerUserID": "ผู้รับผิดชอบแก้",
+      "DueDate": "กำหนดแก้เสร็จ",
+      "Status": "WAITING / IN_PROGRESS / COMPLETED",
+      "IsTopIssue": "1 = แสดงเป็น Top issue ใน Dashboard",
+      "IsDeleted": "1 = ลบแล้ว (soft delete ตามสิทธิ์ DELETE) - script 192"
+    }
+  },
+  "NPI.Files": {
+    "sys": "NPI",
+    "desc": "รายการไฟล์ที่อัปโหลด (หลักฐาน / เอกสารผลตรวจ PDF / รูป / 3D) ตัวไฟล์อยู่ใน ImagesRoot\\NPI Files\\<ProjectID>\\<guid>.<ext>",
+    "used": "NPI › SPTT READINESS, PARTS, PART ACCURACY · NpiController.cs, NpiFiles.cs",
+    "cols": {
+      "Kind": "EVIDENCE หลักฐาน / EXAM เอกสารผลตรวจ PDF / IMAGE รูป / MODEL 3D glb",
+      "RevisionNo": "ครั้งที่แก้ไขของงานตอนอัปโหลด",
+      "CheckID": "แถว Part Accuracy ที่ไฟล์นี้เป็นของ (รูป / 3D)",
+      "StoredPath": "ที่อยู่แบบสั้น <ProjectID>\\<guid>.<ext> ในโฟลเดอร์ NPI Files",
+      "SizeBytes": "ขนาดไฟล์",
+      "IsDeleted": "1 = ลบแล้ว (ผู้อัปโหลดก่อนส่งตรวจ หรือ NpiAdmin)"
+    }
+  },
+  "NPI.StatusSymbols": {
+    "sys": "NPI",
+    "desc": "สัญลักษณ์ / สีของสถานะใน Production Preparation และ Dashboard ปรับได้ที่ NPI › SETUP › STATUS SYMBOLS",
+    "used": "NPI › SETUP, PRODUCTION PREPARATION · NpiService.cs",
+    "cols": {
+      "Code": "NOT_STARTED / ON_TIME / AT_RISK / DELAY / COMPLETED",
+      "Shape": "CIRCLE / TRIANGLE / SQUARE / DIAMOND / CROSS / PILL (PILL เพิ่มใน 192)",
+      "Color": "สี #rrggbb",
+      "AtRiskDays": "เฉพาะ AT_RISK: เหลือไม่เกินกี่วันถึงกำหนด = เสี่ยง (ค่าเริ่ม 7)"
+    }
+  },
+  "NPI.PrepHeadings": {
+    "sys": "NPI",
+    "desc": "หัวข้อย่อยของ Production Preparation ต่อ Milestone (TOOLING CV SKK 1A MPT QCS SOP) ตามคอลัมน์ในชีต Excel · ชิ้นงานใหม่ได้ PrepItems 1 แถวต่อหัวข้อที่ใช้งาน · ไม่ลบ ใช้ IsActive 0 ซ่อน",
+    "used": "NPI › PRODUCTION PREPARATION, TOOLING SETUP · NpiPrepService.cs, NpiPartsService.cs",
+    "cols": {
+      "Milestone": "TOOLING / CV / SKK / 1A / MPT / QCS / SOP",
+      "ItemKey": "รหัสหัวข้อ (A-Z 0-9 _) = NPI.PrepItems.ItemKey",
+      "GroupName": "กลุ่มหัวคอลัมน์ เช่น แผนการผลิต[OT] / PART CO-CHECK / LVPT ACTIVITY / RESULT",
+      "Label": "ชื่อหัวข้อที่แสดง เช่น PRESS T0",
+      "SortNo": "ลำดับคอลัมน์",
+      "HasResult": "1 = มีช่อง PASS / NOT PASS",
+      "HeadColor": "สีหัวคอลัมน์ #rrggbb (Excel = #FF0000)",
+      "IsActive": "0 = ซ่อน (หัวข้อเดิม PLAN / AUDIT)"
+    }
+  },
+  "NPI.PrepHeadingSymbols": {
+    "sys": "NPI",
+    "desc": "สัญลักษณ์ / สีเฉพาะหัวข้อ 1 แถว = 1 สถานะของ 1 หัวข้อ · ไม่มีแถว = ใช้ NPI.StatusSymbols กลาง · แก้ที่ TOOLING SETUP",
+    "used": "NPI › TOOLING SETUP, PRODUCTION PREPARATION · NpiPrepService.cs",
+    "cols": {
+      "HeadingID": "อ้าง NPI.PrepHeadings",
+      "Code": "NOT_STARTED / ON_TIME / AT_RISK / DELAY / COMPLETED",
+      "Shape": "CIRCLE / TRIANGLE / SQUARE / DIAMOND / CROSS / PILL",
+      "Color": "สี #rrggbb"
+    }
+  }
+}
