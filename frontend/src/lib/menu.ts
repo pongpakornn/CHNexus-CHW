@@ -332,23 +332,38 @@ export const MFG: SystemDef = {
     { href: "/mfg/dashboard", label: "Dashboard", title: "MANUFACTURING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgDashboard" },
     ...PP.menu, // CAPACITY & WORKLOAD
     ...OEE.menu, // OEE - REAL TIME
-    // 🗓 PRODUCTION PLANNING SYSTEM (นนท์ 2026-11-30, was "Production Scheduling & Work Order"): group like Kanban · screens prepared, no data yet (PLAN-production-planning.md)
+    // นนท์ 2026-12-21: PRODUCTION PLANNING / PRODUCTION / KANBAN = three own sidebar dropdowns (were headings inside one)
     {
       href: "#mfg-planning",
-      label: "Production Planning System",
-      title: "MANUFACTURING • PRODUCTION PLANNING SYSTEM",
+      label: "Production Planning",
+      title: "MANUFACTURING • PRODUCTION PLANNING",
       icon: "/icons/ForecastOrder.png",
       children: [
-        { href: "/mfg/planning", label: "Dashboard", title: "PRODUCTION PLANNING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgPlanning", caption: "Production Planning" },
+        { href: "/mfg/planning", label: "Dashboard", title: "PRODUCTION PLANNING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgPlanning" },
         { href: "/mfg/planning/work-order", label: "Work Order", title: "PRODUCTION PLANNING • WORK ORDER", icon: "/icons/ForecastOrder.png", can: "mfgPlanningManage" },
         { href: "/mfg/planning/downtime", label: "Machine Downtime", title: "PRODUCTION PLANNING • MACHINE DOWNTIME", icon: "/icons/64engine_motorFF.png", can: "mfgPlanningManage" },
-        // 🏭 PRODUCTION + KANBAN (นนท์ 2026-12-03): same dropdown, a heading then the pages · one หน้างาน
-        { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", can: "mfgPlanning", caption: "Production" },
+      ],
+    },
+    {
+      href: "#mfg-production",
+      label: "Production",
+      title: "MANUFACTURING • PRODUCTION",
+      icon: "/icons/ProductControl.png",
+      children: [
+        { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", can: "mfgPlanning" },
         { href: WORKSTATION_HREF, label: "หน้างาน", title: "PRODUCTION • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation" },
         // PLAN-1207 S: station PC accounts (MFG_STATION) · problem reasons live in MASTER DATA › Problem Check List
         { href: "/mfg/station", label: "สร้างเครื่องหน้างาน", title: "PRODUCTION • STATION ACCOUNTS (สร้างเครื่องหน้างาน)", icon: "/icons/user.png", can: "mfgStation" },
+      ],
+    },
+    {
+      href: "#mfg-kanban",
+      label: "Kanban",
+      title: "MANUFACTURING • KANBAN",
+      icon: "/icons/Kanban.png",
+      children: [
         // Kanban dashboard merged into /mfg/dashboard (#kanban) - /mfg/kanban redirects there
-        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard", caption: "Kanban" },
+        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard" },
         { href: "/mfg/kanban/setup-board", label: "Setup Board", title: "KANBAN • SETUP BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard" },
         { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanbanAcc" },
         { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },

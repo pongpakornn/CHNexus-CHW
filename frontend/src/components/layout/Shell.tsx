@@ -53,7 +53,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const c = me?.can ?? {};
   const level1 = me?.userLevel === 1;
   // level1 = SYSTEM CONFIGURATION (Admin Level 1) · setupAny = SETUP CENTER (any setup right; same keys as its tiles)
-  const can = { ...c, level1, setupAny: level1 || ["storeAdd", "storeEdit", "maxMinCalc", "layout", "forecastImport", "ppSetup", "edpSetting", "chemSetup", PC_PERM].some((k) => !!c[k]) };
+  const can = { ...c, level1, setupAny: level1 || ["storeAdd", "storeEdit", "maxMinCalc", "layout", "forecastImport", "ppSetup", "edpSetting", "chemSetup", "npiAdmin", "masterData", "mfgKanbanBoard", "mfgStation", "mfgProblems", "zone", "equipment", "palletControl", PC_PERM].some((k) => !!c[k]) };
   const items = allowed(menuOf(sys), can);
 
   // หน้าต่างแคบกว่า 1500 -> พับ Sidebar ให้เหลือแต่ไอคอนเอง (เหมือน SidebarAutoWidth ของ WPF)

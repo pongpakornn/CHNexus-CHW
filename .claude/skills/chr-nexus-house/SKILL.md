@@ -111,7 +111,7 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - PRODUCT STRUCTURE (BOM) = one BOM per part (Bom.Products) + ordered ROUTING steps (Kanban type, machine, steel, PART B, process, WIP/FG, condition, detail lines); "ROUTING" is the MES name นนท์ chose for "Setup BOM". Customer + PART A / PART NO / PART NAME pickers copy Kanban Management (SetKanban).
 - Moving a file (`git mv`) shows as a rename (R): the .56 copy list must include renames (`--diff-filter=AMR`) or the deploy build fails with "Module not found" (happened 2026-12-06).
 
-- นนท์'s split: Kanban Management = FLOW (where cards go); Zone & Workstation = points only; BOM ROUTING = process details, each step picks KANBAN TYPE -> an existing Kanban (Bom.Steps.KanbanID). PRODUCTION ORDER RELEASE puts cards on the step Kanbans (their flow + formula). Don't put flow/zone/station pickers in the BOM (tried and reverted 2026-12-07).
+- นนท์'s split: Kanban Management = FLOW (where cards go); Zone & Workstation = points only; BOM ROUTING = process details, each step picks KANBAN TYPE -> an existing Kanban (Bom.Steps.KanbanID). PRODUCTION ORDER RELEASE puts cards on the step Kanbans (their flow + formula). Don't put flow/zone/station pickers in the BOM (tried and reverted 2026-12-07). Exception (นนท์ 2026-12-21): the MACHINE picker = ZONE filter (UI only, not saved) + searchable machine ComboBox (`master/bom/BomModelLine.tsx` MachinePick).
 - Dapper SQL pieces: a `{x}` inside a plain `@"..."` (inside a ternary of a `$@` string) is NOT interpolated -> real-DB smoke every new query before release.
 
 - Dapper `QueryFirstOrDefault<SomeRecord>` maps a positional record by SELECT column ORDER = constructor order; adding a record field means adding its column in the same position (broke BOM ROUTING once).
@@ -204,6 +204,11 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Tabs: house `components/tabs/SlidingTabs` (นนท์'s folder-tab demo: one white indicator with curved wings glides to the chosen tab). variant folder = page sections, folder-sm = filters/sub-steps; mode="filter" (role=group, aria-pressed) when there is no tabpanel. Use it instead of pill tab rows.
 - Dates are always `DateField` (never native type=date); popups place from the REAL measured size and reset placement on close (a reused "up" position floated 190px off the field). Dropdowns in new pages = MenuSelect / CategoryPicker (.ms motion), searchable people pickers = ComboBox "name · position · section" with a clear option.
 - Who may be picked for a role (approver / responsible) = a small Pool table (Kind DIVISION / SECTION / UNIT / POSITION + Value) edited on the system SETUP page; server checks only when the value CHANGES; frontend preview mirrors the backend NormThai exactly (เเ->แ, remove plain spaces only).
+
+- Route on the plant: reuse `model-line/RouteView.tsx` + `routeStops.ts` (steps -> numbered stops: mapPoint > sub zone > point name > machine > zone; unresolved keep their number in a missing list; only the flow's zones framed). Kanban + BOM previews use it; new previews wrap it in a Modal, memo stops/frame (a new array restarts the loop).
+- Labels on the 3D plant = engine `setPins` (React owns the DOM, engine moves it); label only real machines and hide them under `.is-far` except the selected one (366 labels at once was unreadable).
+- Another session may own `model-line/engine.ts`: build on its public API (setZones / setFlows / setPins / focusBox) instead of editing it; never git stash in a shared worktree.
+- Sidebar groups: each group (Production Planning / Production / Kanban) is its own dropdown, not headings inside one (นนท์ 2026-12-21).
 
 ## Release
 - feature/ branch → `merge --no-ff` → push → copy changed files to `//192.168.10.56/ProgramCHR/11. CHR Nexus` + `cmp` → handbook history row (Thai, newest first) → Thai test list. นนท์ runs deploy-pm2.cmd.

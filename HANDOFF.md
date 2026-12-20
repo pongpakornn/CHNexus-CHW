@@ -1,3 +1,9 @@
+# HANDOFF — Model Line flow + small fixes (2026-12-21)
+
+Released on main: feature/modelline-flow (Kanban SUB ZONE + จุดบนผัง + PREVIEW MODEL LINE, BOM ZONE -> machine ComboBox + PREVIEW MODEL LINE, Machine Information machine numbers, Setup Center new groups + SIGN FLOW), script 198 on Main + Local (Kanban.FlowSteps.SubZone / MapPoint, add-only); feature/logistics-banner (Logistics banner image, MANUFACTURING sidebar = 3 dropdowns); fix/forecast-year-npi-bold (Forecast default = this year, NPI rows bolder).
+- Waiting for นนท์: deploy-pm2.cmd + test list. Tested with stub API in a headless browser (software GL) - smoothness of the runner not measured on a real GPU.
+- engine.ts untouched (owned by the feature/model-line-flex4 session).
+
 # HANDOFF — NPI round 3 (2026-12-19)
 
 Released on main (feature/npi-3): sliding folder tabs (SlidingTabs) on NPI project / SPTT#1-4 / dept filter, DarkGray table heads, all NPI dates = DateField (popup placement bug fixed in the shared component), NPI dropdowns = MenuSelect + ComboBox stagger, RESPONSE POOL (NPI.ResponsePool, script 193 run on Main + Local, SETUP › RESPONSE POOL, server rejects a changed RESPONSE outside the pool).

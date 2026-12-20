@@ -35,7 +35,9 @@
   "cols": {
    "Seq": "ลำดับขั้นใน flow (เริ่ม 1)",
    "Zone": "รหัสโซน หรือ STORE",
-   "Point": "จุดทำงาน/สถานี เช่น STORE-WIP, STORE-FG หรือรหัสเครื่อง"
+   "Point": "จุดทำงาน/สถานี เช่น STORE-WIP, STORE-FG หรือรหัสเครื่อง",
+   "SubZone": "SUB ZONE ใน ZONE นั้น (ชื่อ Master.ZoneAreas.Name) NULL = ทั้ง ZONE · สคริปต์ 198",
+   "MapPoint": "จุดบนผัง Model Line ที่เลือก \"ZONE/POINT NAME\" เมื่อชื่อตรงหลายจุด NULL = หาเองตามชื่อ · สคริปต์ 198"
   },
   "notes": "ถ้า Zone=STORE จุดต้องเป็น STORE-WIP/STORE-FG เท่านั้น (CHECK) · ห้ามใช้ LINE-SIDE STORE ใน flow"
  },
