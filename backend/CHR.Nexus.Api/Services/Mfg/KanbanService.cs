@@ -9,7 +9,8 @@ namespace Nexus.Services;
 // 🏭 MANUFACTURING › KANBAN (schema Kanban, scripts 72 + 73 part columns)
 //   accumulated qty = sum(Scans) - sum(Receipts) per Kanban · cards per order = ceil(qty / pcs per box)
 //   every write that depends on the accumulated qty locks the Kanban row first (UPDLOCK) so two screens can't take the same pieces
-public sealed record KStep(string Zone, string Point);
+// SubZone = sub zone name of Zone (Master.ZoneAreas.Name) · MapPoint = "ZONE/POINT NAME" of Master.ZonePoints (script 198, NULL = auto by name)
+public sealed record KStep(string Zone, string Point, string SubZone = null, string MapPoint = null);
 
 public sealed class KanbanRow
 {
@@ -110,6 +111,7 @@ public sealed partial class KanbanService
         : "";
     private static SqlConnection Conn() => new(GlobalConfig.ConnStr);
     private sealed record StepRow(int Id, int Seq, string Zone, string Point);
+    private sealed record FlowStepRow(int Id, int Seq, string Zone, string Point, string SubZone, string MapPoint);
 
     // script 129: - SUM(AccClears) (CLEAR markers) · AccExtra = SCAN part since the last CLEAR + when it was cleared
     private static string AccSql => @"ISNULL((SELECT SUM(s.Qty) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID), 0)
@@ -139,9 +141,9 @@ public sealed partial class KanbanService
             {AccExtraJoin}
             WHERE @id IS NULL OR k.KanbanID = @id
             ORDER BY k.KanbanCode", new { id }).ToList();
-        var steps = c.Query<StepRow>("SELECT KanbanID AS Id, Seq, Zone, Point FROM Kanban.FlowSteps WHERE @id IS NULL OR KanbanID = @id ORDER BY KanbanID, Seq", new { id })
+        var steps = c.Query<FlowStepRow>($"SELECT KanbanID AS Id, Seq, Zone, Point, {(DbSchema.HasFlowSubZone ? "SubZone, MapPoint" : "CAST(NULL AS NVARCHAR(100)) AS SubZone, CAST(NULL AS NVARCHAR(150)) AS MapPoint")} FROM Kanban.FlowSteps WHERE @id IS NULL OR KanbanID = @id ORDER BY KanbanID, Seq", new { id })
                      .ToLookup(s => s.Id);
-        foreach (var r in rows) r.Steps = steps[r.Id].Select(s => new KStep(s.Zone, s.Point)).ToList();
+        foreach (var r in rows) r.Steps = steps[r.Id].Select(s => new KStep(s.Zone, s.Point, s.SubZone, s.MapPoint)).ToList();
         return rows;
     }
 
@@ -254,11 +256,53 @@ public sealed partial class KanbanService
         {
             var zs = new ZoneService();
             var (master, stations) = zs.FlowOptions();
-            return new { zones = master.Where(z => (string)z.status == "ACTIVE").Select(z => (string)z.code).ToList(), machines, points, zoneInfo = master, stations, stores = zs.FlowStores(), zoneMaster = true };
+            var (subZones, mapPoints) = MapPlaces(c);
+            return new { zones = master.Where(z => (string)z.status == "ACTIVE").Select(z => (string)z.code).ToList(), machines, points, zoneInfo = master, stations, stores = zs.FlowStores(), zoneMaster = true, subZones, mapPoints };
         }
         var zones = c.Query<string>(@"SELECT Zone FROM Kanban.Kanbans WHERE Zone IS NOT NULL UNION SELECT Zone FROM Kanban.FlowSteps
                                       UNION SELECT Zone FROM Kanban.OrderSteps" + (DbSchema.HasEquipment ? " UNION SELECT MachineZone FROM Master.Machines WHERE MachineZone IS NOT NULL" : "")).OrderBy(z => z).ToList();
-        return new { zones, machines, points, zoneInfo = new List<object>(), stations = new List<object>(), zoneMaster = false };
+        return new { zones, machines, points, zoneInfo = new List<object>(), stations = new List<object>(), zoneMaster = false, subZones = new List<object>(), mapPoints = new List<object>() };
+    }
+
+    /// <summary>Model Line places a flow step can bind to (script 198): sub zones {zone, name} + map points {zone, name, type}; empty when the Model Line tables are missing</summary>
+    private static (List<object> SubZones, List<object> Points) MapPlaces(SqlConnection c)
+    {
+        if (!DbSchema.HasZoneModel) return (new(), new());
+        var sub = DbSchema.HasSubZones
+            ? c.Query("SELECT z.ZoneCode AS zone, a.Name AS name FROM Master.ZoneAreas a JOIN Master.ProductionZones z ON z.ZoneID = a.ZoneID WHERE a.Name IS NOT NULL GROUP BY z.ZoneCode, a.Name ORDER BY z.ZoneCode, a.Name").Cast<object>().ToList()
+            : new List<object>();
+        var pts = c.Query("SELECT z.ZoneCode AS zone, p.PointName AS name, p.PointType AS type FROM Master.ZonePoints p JOIN Master.ProductionZones z ON z.ZoneID = p.ZoneID ORDER BY z.ZoneCode, p.SortNo, p.PointID").Cast<object>().ToList();
+        return (sub, pts);
+    }
+
+    /// <summary>the sub zone exists under that zone code in Model Line (true when the Model Line tables are missing)</summary>
+    public static bool SubZoneExists(string zone, string name)
+    {
+        if (!DbSchema.HasZoneModel || !DbSchema.HasSubZones) return true;
+        using var c = Conn();
+        return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.ZoneAreas a JOIN Master.ProductionZones z ON z.ZoneID = a.ZoneID WHERE z.ZoneCode = @zone AND a.Name = @name", new { zone, name }) > 0;
+    }
+
+    /// <summary>"ZONE/POINT NAME" is a Master.ZonePoints row (true when the Model Line tables are missing)</summary>
+    public static bool MapPointExists(string mapPoint)
+    {
+        if (!DbSchema.HasZoneModel) return true;
+        int i = mapPoint.IndexOf('/');
+        if (i <= 0 || i == mapPoint.Length - 1) return false;
+        using var c = Conn();
+        return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.ZonePoints p JOIN Master.ProductionZones z ON z.ZoneID = p.ZoneID WHERE z.ZoneCode = @zone AND p.PointName = @name", new { zone = mapPoint[..i], name = mapPoint[(i + 1)..] }) > 0;
+    }
+
+    /// <summary>pure (script 198): Thai error for the first step whose SubZone / MapPoint is not allowed · SubZone needs a zone step (not STORE / FINAL) · null = all ok</summary>
+    public static string CleanFlowPlaces(IReadOnlyList<KStep> steps, Func<string, string, bool> subOk, Func<string, bool> pointOk)
+    {
+        for (int i = 0; i < steps.Count; i++)
+        {
+            var s = steps[i];
+            if (s.SubZone != null && (ZoneService.IsStoreStep(s.Zone) || !subOk(s.Zone, s.SubZone))) return $"จุดที่ {i + 1}: ไม่พบ SUB ZONE \"{s.SubZone}\" ใน ZONE {s.Zone} ของ Master Data › Model Line";
+            if (s.MapPoint != null && !pointOk(s.MapPoint)) return $"จุดที่ {i + 1}: ไม่พบตำแหน่ง \"{s.MapPoint}\" ใน Master Data › Model Line";
+        }
+        return null;
     }
 
     // PART = PART A (finished goods) or PART B of Part Information · stored in Kanbans.PartA
@@ -359,8 +403,9 @@ public sealed partial class KanbanService
         c.Open();
         using var tx = c.BeginTransaction();
         c.Execute("DELETE FROM Kanban.FlowSteps WHERE KanbanID = @id", new { id }, tx);
-        c.Execute("INSERT INTO Kanban.FlowSteps (KanbanID, Seq, Zone, Point) VALUES (@id, @seq, @Zone, @Point)",
-                  steps.Select((s, i) => new { id, seq = i + 1, s.Zone, s.Point }), tx);
+        c.Execute(DbSchema.HasFlowSubZone ? "INSERT INTO Kanban.FlowSteps (KanbanID, Seq, Zone, Point, SubZone, MapPoint) VALUES (@id, @seq, @Zone, @Point, @SubZone, @MapPoint)"
+                                          : "INSERT INTO Kanban.FlowSteps (KanbanID, Seq, Zone, Point) VALUES (@id, @seq, @Zone, @Point)",
+                  steps.Select((s, i) => new { id, seq = i + 1, s.Zone, s.Point, s.SubZone, s.MapPoint }), tx);
         c.Execute("UPDATE Kanban.Kanbans SET UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE KanbanID = @id", new { id, uid }, tx);
         tx.Commit();
     }

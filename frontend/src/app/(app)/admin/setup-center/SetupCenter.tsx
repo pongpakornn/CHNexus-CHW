@@ -29,6 +29,10 @@ const GROUPS: [key: string, title: string, th: string, color: string, icon: stri
   ["EDP", "EDP PLANNING", "แผนผลิต EDP · การแจ้งเตือน", "#7c3aed", "/icons/ForecastOrder.png"],
   ["CHEM", "CHEMICAL CONTROL", "พารามิเตอร์น้ำยา · ลำดับผู้ลงนาม", "#0d9488", "/icons/DashboardChart.png"],
   ["PC", "PC DIGITAL WORKSPACE", "Work Order Follow · ผู้อนุมัติ", "#4f46e5", "/icons/ForecastOrder.png"],
+  ["NPI", "NPI · NEW PRODUCT", "แม่แบบงาน SPTT · สัญลักษณ์ · Response Pool · Tooling", "#db2777", "/icons/ProductControl.png"],
+  ["MFG", "KANBAN · PRODUCTION", "Kanban · Setup Board · เครื่องหน้างาน · Problem Check List", "#ea580c", "/icons/Kanban.png"],
+  ["OEE", "OEE", "การแจ้งเตือน OEE", "#0891b2", "/icons/Capacity.png"],
+  ["SIGN", "SIGN FLOW · ลำดับการเซ็น", "ลำดับผู้ลงนาม / ผู้อนุมัติของทุกระบบ", "#be123c", "/icons/management.png"],
   ["USER", "USER MANAGEMENT", "โครงสร้างองค์กร", "#475569", "/icons/management.png"],
 ];
 // SYSTEM CONFIGURATION pages: short Thai detail (fallback = group name)
@@ -43,6 +47,7 @@ const SYS_DETAIL: Record<string, string> = {
   "edp-alert": "เวลาแจ้งเตือนการ์ดที่เลยเวลา",
   organization: "ตำแหน่ง · ฝ่าย · แผนก · หน่วยงาน",
 };
+const SYS_TITLE: Record<string, string> = { "sign-flow-min": "MIN REPORT SIGN FLOW", "sign-flow-chem": "CHEM SIGN FLOW" }; // same label in the menu, tell them apart
 // SYSTEM CONFIGURATION group -> Setup Center group
 const SYS_GROUP: Record<string, string> = { pr: "CIMS", cims: "CIMS", chem: "CHEM", edp: "EDP", user: "USER" };
 
@@ -69,9 +74,23 @@ export default function SetupCenter() {
       { key: "pp-prod", icon: "/icons/InventoryRegistration.png", title: "MACHINE PRODUCTS", detail: "Product ของเครื่อง (PART A / PART B / Process)", group: "MASTER", show: !!c.ppSetup, href: "/master/production-plan/products" },
       { key: "edp-setting", icon: "/icons/ProductControl.png", title: "PLAN SETTING", detail: "แผนผลิต / แม่แบบของ EDP", group: "EDP", show: !!c.edpSetting, href: "/edp/plan-setting" },
       { key: "chem-setup", icon: "/icons/DashboardChart.png", title: "PARAMETER SETUP", detail: "รายการตรวจวัด ค่ามาตรฐาน ขีดจำกัด เวลา", group: "CHEM", show: !!c.chemSetup, href: "/chem/setup" },
-      { key: "wof-flow", icon: "/icons/management.png", title: "SETUP FLOW", detail: "ขั้นตอนและผู้อนุมัติของ Work Order Follow", group: "PC", show: !!c[PC_PERM], href: "/pc/setup-flow" },
+      { key: "wof-flow", icon: "/icons/management.png", title: "SETUP FLOW", detail: "ขั้นตอนและผู้อนุมัติของ Work Order Follow", group: "SIGN", show: !!c[PC_PERM], href: "/pc/setup-flow" },
+      { key: "ml-master", icon: "/icons/StoreWarehouse.png", title: "MODEL LINE (MASTER)", detail: "ผัง Zone / Subzone ของโรงงาน (ต้นแบบที่ทุกระบบใช้ร่วมกัน)", group: "MASTER", show: !!c.zone, href: "/master/model-line" },
+      { key: "bom", icon: "/icons/ProductControl.png", title: "PRODUCT STRUCTURE (BOM)", detail: "โครงสร้างสินค้า · เส้นทางผลิตบน Model Line · เลือกเครื่องจักร", group: "MASTER", show: !!c.ppSetup, href: "/master/bom" },
+      { key: "machines", icon: "/icons/64engine_motorFF.png", title: "MACHINE INFORMATION", detail: "ข้อมูลเครื่องจักร และตำแหน่งบน Model Line", group: "MASTER", show: !!c.equipment, href: "/master/machines" },
+      { key: "molds", icon: "/icons/Capacity.png", title: "MOLD INFORMATION", detail: "ข้อมูลแม่พิมพ์", group: "MASTER", show: !!c.equipment, href: "/master/molds" },
+      { key: "pallets", icon: "/icons/StoreMaxMin.png", title: "PALLET MASTER", detail: "ข้อมูลหลักพาเลท", group: "MASTER", show: !!c.palletControl, href: "/master/pallets" },
+      { key: "wd-cus", icon: "/icons/CalculatorMxMn.png", title: "CUSTOMER WORKDAYS", detail: "วันทำงานของลูกค้า (ใช้คำนวณ MAX-MIN)", group: "MASTER", show: !!c.maxMinCalc, href: "/master/workdays" },
+      { key: "wd-com", icon: "/icons/Dashboard.png", title: "COMPANY WORKDAYS", detail: "วันทำงาน / วันหยุดของบริษัท", group: "MASTER", show: !!c.maxMinCalc, href: "/master/workdays/company" },
+      { key: "npi-setup", icon: "/icons/management.png", title: "NPI SETUP", detail: "แม่แบบงาน SPTT · สัญลักษณ์สถานะ · RESPONSE POOL", group: "NPI", show: !!c.npiAdmin, href: "/npi/setup" },
+      { key: "npi-tool", icon: "/icons/ProductControl.png", title: "TOOLING SETUP", detail: "ตั้งค่า Tooling ของ NPI", group: "NPI", show: !!c.npiAdmin, href: "/npi/tooling-setup" },
+      { key: "kanban-mgmt", icon: "/icons/Kanban.png", title: "KANBAN MANAGEMENT", detail: "สร้าง Kanban · Flow (Zone / Subzone) · สูตร", group: "MFG", show: !!c.masterData, href: "/master/kanban" },
+      { key: "setup-board", icon: "/icons/DashboardChart.png", title: "SETUP BOARD", detail: "บอร์ดตั้งค่า Kanban", group: "MFG", show: !!c.mfgKanbanBoard, href: "/mfg/kanban/setup-board" },
+      { key: "station", icon: "/icons/user.png", title: "STATION ACCOUNTS", detail: "สร้างเครื่องหน้างาน (บัญชีสถานี)", group: "MFG", show: !!c.mfgStation, href: "/mfg/station" },
+      { key: "problems", icon: "/icons/registration.png", title: "PROBLEM CHECK LIST", detail: "รายการปัญหาที่ใช้ตรวจหน้างาน", group: "MFG", show: !!c.mfgProblems, href: "/master/problems" },
+      { key: "oee-alert", icon: "/icons/Capacity.png", title: "OEE ALERT SETTINGS", detail: "ตำแหน่งที่รับแจ้งเตือน OEE (ปุ่ม ALERT SETTINGS ในหน้า Dashboard)", group: "OEE", show: admin, href: "/oee/dashboard" },
       // SYSTEM CONFIGURATION pages (Admin Level 1, as before)
-      ...SETUP_GROUPS.flatMap((g) => g.items.map(([slug, label]) => ({ key: slug, icon: "/icons/management.png", title: label, detail: SYS_DETAIL[slug] ?? g.name, group: SYS_GROUP[g.key] ?? "USER", show: admin, href: `/admin/setup/${slug}`, sys: true }))),
+      ...SETUP_GROUPS.flatMap((g) => g.items.map(([slug, label]) => ({ key: slug, icon: "/icons/management.png", title: SYS_TITLE[slug] ?? label, detail: SYS_DETAIL[slug] ?? g.name, group: slug.startsWith("sign-flow") ? "SIGN" : (SYS_GROUP[g.key] ?? "USER"), show: admin, href: `/admin/setup/${slug}`, sys: true }))),
     ].filter((i) => i.show);
   }, [me]);
 
