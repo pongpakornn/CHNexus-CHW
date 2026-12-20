@@ -13,7 +13,7 @@ import "./kanban.css";
 export { formulaCards };
 
 // 🏭 MANUFACTURING › KANBAN: shared types · one data hook for the 4 pages (GET /api/kanban, live topic "kanban") · flow editor · entrance motion
-export type Step = { zone: string; point: string };
+export type Step = { zone: string; point: string; subZone?: string | null; mapPoint?: string | null /* "ZONE/POINT NAME" of the Model Line master */ };
 export type Kanban = {
   id: number;
   code: string;
@@ -95,7 +95,7 @@ export type KanbanData = {
   orders: Order[];
   receipts: Receipt[];
   scans: Scan[];
-  options: { zones: string[]; machines: Machine[]; points: string[]; zoneInfo: ZoneInfo[]; stations: Station[]; stores?: FlowStore[]; zoneMaster: boolean };
+  options: { zones: string[]; machines: Machine[]; points: string[]; zoneInfo: ZoneInfo[]; stations: Station[]; stores?: FlowStore[]; zoneMaster: boolean; subZones?: { zone: string; name: string }[]; mapPoints?: { zone: string; name: string; type: string }[] };
   stuck: Stuck[];
   formulas: Formula[];
 };
@@ -309,6 +309,12 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { s
     },
     [options],
   );
+  // Model Line master: sub zones of a zone · ZonePoints named like the point / zone (> 1 = the user picks which one: D2)
+  const subOpts = (zone: string) => [{ value: "", label: "- ทั้ง ZONE -" }, ...(options.subZones ?? []).filter((x) => x.zone === zone).map((x) => ({ value: x.name, label: x.name }))];
+  const mapOpts = (s: Step) => {
+    const names = [s.point, s.zone].map((x) => x.trim().toUpperCase()).filter(Boolean);
+    return (options.mapPoints ?? []).filter((m) => names.includes(m.name.trim().toUpperCase())).map((m) => ({ value: `${m.zone}/${m.name}`, label: `${m.zone} / ${m.name}`, sub: m.type }));
+  };
   const up = (t: string) => t.trim().toUpperCase().slice(0, 50) || null;
   const free = (t: string) => t.trim().slice(0, 100) || null;
   const set = (i: number, p: Partial<Step>) => onChange(steps.map((s, j) => (j === i ? { ...s, ...p } : s)));
@@ -321,14 +327,20 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { s
             <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
               <ComboBox
                 value={s.zone}
-                onChange={(v) => set(i, { zone: v, ...(v !== s.zone && (s.point === ALL_STATIONS || !!storeStepType(v) !== !!storeStepType(s.zone)) ? { point: "" } : {}) })}
+                onChange={(v) => set(i, { zone: v, ...(v !== s.zone ? { subZone: null, mapPoint: null } : {}), ...(v !== s.zone && (s.point === ALL_STATIONS || !!storeStepType(v) !== !!storeStepType(s.zone)) ? { point: "" } : {}) })}
                 options={zoneOpts}
                 free={options.zoneMaster ? undefined : up}
                 disabled={disabled}
                 ariaLabel={`ZONE จุดที่ ${i + 1}`}
                 placeholder={options.zoneMaster ? (zoneOpts.length ? "เลือก ZONE" : "ยังไม่มี ZONE · เพิ่มที่ Master Data") : "เลือก / พิมพ์ ZONE"}
               />
-              <ComboBox value={s.point} onChange={(v) => set(i, { point: v })} options={pointOpts(s.zone, steps[i - 1]?.zone)} free={storeStepType(s.zone) ? undefined : free} disabled={disabled} ariaLabel={`สถานีงาน / เครื่องจักร จุดที่ ${i + 1}`} placeholder={storeStepType(s.zone) ? `เลือก ${s.zone}` : s.zone ? "เลือกสถานีงาน / เครื่องจักร" : "เลือก ZONE ก่อน"} mono />
+              <ComboBox value={s.point} onChange={(v) => set(i, { point: v, mapPoint: null })} options={pointOpts(s.zone, steps[i - 1]?.zone)} free={storeStepType(s.zone) ? undefined : free} disabled={disabled} ariaLabel={`สถานีงาน / เครื่องจักร จุดที่ ${i + 1}`} placeholder={storeStepType(s.zone) ? `เลือก ${s.zone}` : s.zone ? "เลือกสถานีงาน / เครื่องจักร" : "เลือก ZONE ก่อน"} mono />
+              {!storeStepType(s.zone) && s.zone && subOpts(s.zone).length > 1 && (
+                <ComboBox value={s.subZone ?? ""} onChange={(v) => set(i, { subZone: v || null, mapPoint: null })} options={subOpts(s.zone)} disabled={disabled} ariaLabel={`SUB ZONE จุดที่ ${i + 1}`} placeholder="SUB ZONE (ไม่บังคับ)" />
+              )}
+              {s.point && mapOpts(s).length > 1 && (
+                <ComboBox value={s.mapPoint ?? ""} onChange={(v) => set(i, { mapPoint: v || null })} options={mapOpts(s)} disabled={disabled} ariaLabel={`จุดบนผัง จุดที่ ${i + 1}`} placeholder="จุดบนผัง (มีหลายจุดชื่อตรงกัน · เลือก)" mono />
+              )}
             </div>
             {!disabled && steps.length > 1 && (
               <button type="button" className="kb-step-x" aria-label={`ลบจุดที่ ${i + 1}`} onClick={() => onChange(steps.filter((_, j) => j !== i))}>

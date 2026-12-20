@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { stamp } from "@/lib/format";
 import { useDebounced } from "@/lib/useDebounced";
 import { FlowPreview } from "./FlowPreview";
+import { ModelPreview } from "./ModelPreview";
 import { PartDocs } from "./PartDocs";
 import { Seg, SetupFields, WithdrawFields, type KItem, type KMachines } from "./TypeFields";
 import { describe, FormulaModal } from "./FormulaModal";
@@ -58,6 +59,7 @@ function FlowModal({ k, options, canSave, onClose, onSaved }: { k: Kanban; optio
   const [steps, setSteps] = useState<Step[]>(k.steps.length ? k.steps : [{ zone: k.zone ?? "", point: "" }]);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [model, setModel] = useState(false);
   // number of machines = number of update points (1 - 20): grows / shrinks the list, new points use the selected zone
   const setCount = (n: number) => setSteps((s) => (n > s.length ? [...s, ...Array.from({ length: n - s.length }, () => ({ zone, point: "" }))] : s.slice(0, n)));
   const zoneOpts = options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined }));
@@ -84,6 +86,9 @@ function FlowModal({ k, options, canSave, onClose, onSaved }: { k: Kanban; optio
           </button>
           <FlowBtn icon={EYE} disabled={!steps.some((s) => s.zone.trim())} onClick={() => setPreview(true)}>
             PREVIEW FLOW
+          </FlowBtn>
+          <FlowBtn icon={EYE} disabled={!steps.some((s) => s.zone.trim() && s.point.trim())} onClick={() => setModel(true)}>
+            PREVIEW MODEL LINE
           </FlowBtn>
           {canSave && (
             <button type="button" className="btn bg-accent min-w-[160px]" disabled={busy || !ok} onClick={save}>
@@ -127,6 +132,7 @@ function FlowModal({ k, options, canSave, onClose, onSaved }: { k: Kanban; optio
         </p>
       </div>
       {preview && <FlowPreview k={k} steps={steps.filter((s) => s.zone.trim())} options={options} onClose={() => setPreview(false)} />}
+      {model && <ModelPreview steps={steps.filter((s) => s.zone.trim() && s.point.trim())} title={k.code} onClose={() => setModel(false)} />}
     </Modal>
   );
 }
