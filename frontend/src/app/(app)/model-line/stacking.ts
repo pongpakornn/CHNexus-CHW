@@ -90,6 +90,10 @@ export function settle(list: Solid[], me: Solid, p: Aim, exact = false): Pose | 
     at.y = ys[k];
     cap = ys[k + 1] ?? Infinity;
     if (!exact && me.kind === "box") {
+      // one lane (narrower than two boxes side by side): the box lies along it, in one row in its middle
+      const along = (q: { hw: number; hd: number }) => q.hw >= q.hd === c.hw >= c.hd;
+      const alt = seen({ ...at, rotY: at.rotY + 90 }, c);
+      if (Math.min(c.hw, c.hd) < 2 * Math.min(me.hw, me.hd) && !along(seen(at, c)) && along(alt) && alt.hw <= c.hw + HANG && alt.hd <= c.hd + HANG) at.rotY += 90;
       const l = seen(at, c);
       const row = (half: number, mine: number) => {
         const n = Math.max(1, Math.floor((half + HANG) / mine + 1e-6));

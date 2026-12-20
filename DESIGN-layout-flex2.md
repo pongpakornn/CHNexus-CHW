@@ -91,3 +91,33 @@ Same reuse list as above; no new classes except what model.css already lists. To
 - `field` ROT (deg, step 1, 0-359, wraps; arrow up/down +1, Shift+arrow +15, Enter commits, Esc reverts). Next to it `mlm-seg` SNAP: 0 | 45 | 90 | FREE (default 45 for fence, 90 for floor fill). Hint `mlm-note`: "กด Shift ค้างขณะหมุนเพื่อหมุนอิสระ". Chip near pointer while rotating: "ROT 45° · SNAP". Hazard stripe area must show ROT 0 when straight (stripes aligned to its own edge).
 ### R3.4 LABEL live preview
 - Under LABEL Select (section 6): preview tile 96x40 `bg-surface-2 rounded` with black box face (#1b1b1b) and white text exactly as baked (CHR or CHR-<CODE>), mono extrabold 14px, text shrinks to fit (min 9px, ellipsis). Updates on every keystroke / pick; text colour is always white on dark = 17:1. `aria-label="ตัวอย่างข้อความบนกล่อง"`, not focusable. Empty CUSTOMER -> shows "CHR-?" muted and helper "เลือกรหัสลูกค้าก่อน". Unknown code: "ไม่พบรหัสลูกค้านี้". 3D box text must match the tile (bug 159 acceptance).
+
+## Round 4
+Same reuse list. No new classes: chips = `mlm-seg` buttons in a scroll row; swatches/steppers = `mlm-color`/`mlm-step`. Photo 169: tabs EQUIPMENT/MACHINES/CHANGES, then list; the chip row sits between tabs and list, EQUIPMENT tab only (MACHINES keeps its own filter). Not measured: real widths, contrast.
+### R4.1 CATEGORY chips (EQUIPMENT)
+- Row `role="radiogroup" aria-label="CATEGORY"`, `overflow-x-auto` scroll-snap, no wrap, hidden scrollbar, fade at right edge (mask, no blur). Chip = `mlm-seg` button 28px high (40px tap on phone), text UPPERCASE 10.5px + count in `font-mono text-ink-soft`.
+- Order: ALL first, then PALLET, BOX, BIN, RACK, SLIDE, CART, VEHICLE, FENCE, FLOOR, MARK, OFFICE, STRUCTURE, OTHER, CUSTOM (own tools). Only categories with count>0 show. Selected = `is-on`, scrolled into view. Default ALL; remembered per session.
+- Thai labels via title/aria-label: พาเลท, กล่อง, ถัง, ชั้นวาง, สไลด์, รถราง, รถ, รั้ว, พื้น, เครื่องหมาย, ออฟฟิศ, โครงสร้าง, อื่นๆ, ของฉัน.
+- Filter motion = ms-menu: list clip-path wipe 0.45s `--ease-drop` + items rise 26px stagger 60ms after 120ms; stable keys, list scrollTop resets to 0, focus stays on the chip. Reduced motion: opacity only.
+- Empty category: `mlm-note` "ยังไม่มีรายการในหมวดนี้". Search (if present) filters inside the chosen chip; zero hits: "ไม่พบรายการ · ลองเลือก ALL".
+- Keys: Left/Right move between chips (roving tabindex), Enter/Space selects.
+### R4.2 FLOOR ONLY toggle
+- Where: toolbar of LAYOUT card header (next to the existing tool buttons), `mlm-icon` toggle, icon = floor tile/grid, label "FLOOR ONLY", `aria-pressed`, `is-on` = accent ring. Shortcut F (ignored in fields).
+- On: plant models, props, boxes, machines become non-pickable and drawn at 15% opacity (opacity only); floor items (FLOOR_*, floor.json base marks, lines) stay full and editable. Chip on canvas top-left "FLOOR ONLY" with an X.
+- Auto-on: when a FLOOR / MARK tool is picked, a floor item is selected, or DRAW floor mode starts. Auto-off: when the user picks a non-floor tool or selects a non-floor item. Manual choice wins: if the user turns it off by the toggle (or chip X) it stays off until the next floor-tool pick.
+- Hint `mlm-note` on turn-on: "โหมดพื้น: แสดงและแก้ไขเฉพาะพื้น · กด F หรือปุ่มเดิมเพื่อกลับ". Toast on auto-on: "เปิดโหมดพื้นให้แล้ว (แตะ F เพื่อปิด)". Off: "แสดงทุกอย่างแล้ว".
+### R4.3 Floor selection card
+- LINE STYLE `Select` (FLOOR_LINE / FRAME / FILL edge): SOLID เส้นทึบ, DASH เส้นประ, RED-WHITE ลายขาวแดง, BLACK-YELLOW ลายเหลืองดำ. Each option shows a 40x8 swatch (SOLID bar, dashes, red/white stripes, black/yellow stripes at 45 deg) + label; swatch `aria-hidden`; colour never the only signal (text label).
+- LAYER row: `mlm-step` buttons BRING UP (ขึ้นบน) / SEND DOWN (ลงล่าง) + number `field` LAYER (-50..50). Hint: "พื้นที่ถูกทับ ให้กดขึ้นบน หรือกดปุ่ม RAISE". RAISE button (`btn`, icon arrow-up) = put on top of all overlapping floor items (Layer = max+1), toast "ยกขึ้นบนสุดแล้ว". Disabled at limit: "ชั้นสูงสุดแล้ว (50)".
+- Models over a floor: a floor item stays selectable via FLOOR ONLY or a click on its edge strip; no hit-through list added.
+### R4.4 SCALE (STOP MARK / scale:true)
+- `field` SCALE x (0.25-4, step 0.05) + `mlm-seg` 0.5x | 1x | 2x; 3D grip = corner handle of the gizmo (drag; Shift = 0.05 steps, locks aspect). Error role=alert: "ขนาดต้องอยู่ระหว่าง 0.25-4 เท่า".
+### R4.5 MEZZANINE + STAIRS cards
+- MEZZANINE: fields W (1-40), D (1-40), H DECK HEIGHT (1.5-6), step 0.1 m; COLOR swatches = deck colour (R3.2 list, GREY default); note "ราวกันตกอยู่ขอบเปิดอัตโนมัติ". Errors: "ใหญ่สุด 40 × 40 เมตร", "ความสูงต้องอยู่ระหว่าง 1.5-6 เมตร".
+- STAIRS: W (0.6-3), D RUN (1-12), H RISE (0.5-6). Chip readout "ขึ้นได้ {steps} ขั้น". If H differs from nearest deck height by >0.05 m: `mlm-note` "บันไดสูง {h} ม. แต่ชั้นสองสูง {d} ม. · กด ปรับให้เท่ากัน" with FIT TO DECK (`mlm-add`).
+- Hole: when the top landing touches a deck, the deck gets a cutout (W x landing); dashed accent outline on the cutout shown 1.5 s once (opacity), chip "เจาะช่องบันไดแล้ว". Moving the stairs away fills it back. Nothing saved for the hole. Several stairs per deck allowed; deleting the deck leaves the stairs.
+- Not touching: ghost turns amber while dragging + note "บันไดยังไม่แตะชั้นสอง ลากให้ชนขอบชั้นสองเพื่อเจาะช่อง"; placement still allowed (free-standing).
+- Items on a deck follow the R2 stacking rules.
+### R4.6 Responsive + a11y
+- Tablet: chip row stays one row, FLOOR ONLY icon-only. Phone: sheet, chips 40px tap, LAYER/SCALE rows stack, steppers min 44px, SCALE via field/seg only (no Shift).
+- All new controls: `aria-label`, disabled via `disabled` + Thai title with reason, existing `:focus-visible` list, toasts role=status, errors role=alert, no focus steal on filter or auto FLOOR ONLY; chip/count `text-ink-soft` on `bg-surface-2` >=4.5:1 (check in browser).

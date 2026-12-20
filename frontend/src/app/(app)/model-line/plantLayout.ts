@@ -2,20 +2,25 @@
 //   pure helpers (tested in plantLayout.test.ts) + applyLayout, which puts the saved layout into MACHINES / PLACES for every page
 import { BAYS, MACHINES, type Machine } from "./catalog";
 import EQUIP from "./equipment.json";
+import FLOOR_ROWS from "./floor.json";
 import PROP_ROWS from "./props.json";
 import { nextSpot, type Rail, snapEnd } from "./snapping";
 import { bareDecks, carry, fall, type Pose, ridersOf, settle, type Aim, type Solid } from "./stacking";
+import { lineStyle as styleStrips, stairHole } from "./structures";
 import { EQUIPMENT, PLACES, placeOf } from "./zoneModel";
 
 /** fileName null = a catalog machine that was moved or hidden · set = an added item · y = height it stands at (missing = on the floor, script 179) · rotY in degrees · revision 0 = not saved yet */
-export type Item = { modelId: string; fileName: string | null; name: string | null; x: number; y?: number; z: number; rotY: number; hidden: boolean; revision: number } & Partial<FloorSize> & ItemMore;
+export type Item = { modelId: string; fileName: string | null; name: string | null; x: number; y?: number; z: number; rotY: number; hidden: boolean; revision: number } & Partial<FloorSize> & ItemMore & FloorBase;
+/** only floor.json has them, never saved: dash = [on, off] metres of a DASH line · group = the pieces of one bay frame (like Prop.group) */
+export type FloorBase = { dash?: number[]; group?: string };
 /** script 195 · groupId: items that move as one ("" = taken out of the group its prop ships with) · locked = cannot be moved / changed · label = customer code on a box, number on an NBT pallet · (color of FloorSize = its paint too) */
-export type ItemMore = { groupId?: string | null; locked?: boolean; label?: string | null };
+/** script 197 (PLAN-model-line-flex4.md) · lineStyle of floor paint · scale 0.25..4 of a tool with `scale` · layer = draw order of floor paint (higher = on top) · h = height of a MEZZANINE / STAIRS */
+export type ItemMore = { groupId?: string | null; locked?: boolean; label?: string | null; lineStyle?: string | null; scale?: number | null; layer?: number | null; h?: number | null };
 /** only a floor frame / line has them (script 194): w = width or length, d = depth (a line has none), lineW = width of the paint, all in metres */
 export type FloorSize = { w: number | null; d: number | null; lineW: number | null; color: string | null };
 /** flex = script 194 ran: floor frames / lines and own tools · tools = what the users added to the toolbox */
 /** walkway false = script 196 did not run: no WALKWAY colour (missing = an older API: it answers the SAVE itself) */
-export type LayoutRes = { ready: boolean; canEdit: boolean; heights?: boolean; flex?: boolean; group?: boolean; walkway?: boolean; items: Item[]; models?: ModelFile[]; tools?: ToolRow[] };
+export type LayoutRes = { ready: boolean; canEdit: boolean; heights?: boolean; flex?: boolean; group?: boolean; walkway?: boolean; structures?: boolean; items: Item[]; models?: ModelFile[]; tools?: ToolRow[] };
 /** an own tool: url + b = an imported GLB · sourceId = a prop of the plant saved as a tool · mine = this user may delete it */
 export type ToolRow = { toolId: number; name: string; th: string; file: string; sourceId: string | null; url: string | null; b: number[] | null; tris: number; mine: boolean; thumb?: string | null };
 /** a model uploaded in Machine Information: file = its name in a saved item, url = where it is (with a version), b = its box in metres */
@@ -28,8 +33,9 @@ const BASE: Machine[] = [...MACHINES]; // before any saved layout
 export type Prop = Machine & { th: string; group?: string } & Rules;
 /** PLAN-model-line-flex2.md: what a tool / prop is and may do · kind + maxLevels = so many of that kind on each other · decks = heights (above its underside) where boxes are put · tint = its material `tint` takes a colour · label = it has `label` quads for a text */
 /** deckAreas (PLAN-model-line-flex3.md) = [x0, z0, x1, z1] in its own metres: only there things are put at the `decks` height (the beds of a tugger train), none = its whole footprint */
-export type Rules = { stack?: number; kind?: string; maxLevels?: number; decks?: number[]; deckAreas?: number[][]; tint?: boolean; label?: "box" | "number" };
-const rulesOf = ({ stack, kind, maxLevels, decks, deckAreas, tint, label }: Rules): Rules => ({ stack, kind, maxLevels, decks, deckAreas, tint, label });
+/** scale = it may be made larger / smaller (Item.scale) · tcat = its group in the toolbox (equipment.json `cat`) */
+export type Rules = { stack?: number; kind?: string; maxLevels?: number; decks?: number[]; deckAreas?: number[][]; tint?: boolean; label?: "box" | "number"; scale?: boolean; tcat?: string };
+const rulesOf = ({ stack, kind, maxLevels, decks, deckAreas, tint, label, scale }: Rules): Rules => ({ stack, kind, maxLevels, decks, deckAreas, tint, label, scale });
 const BASE_PROPS: Prop[] = (PROP_ROWS as ({ id: string; name: string; th: string; x: number; z: number; rotY: number; b: number[]; group?: string } & Rules)[]).map((p) => ({
   ...rulesOf(p), group: p.group,
   id: p.id, file: "", name: p.name, th: p.th, model: p.name, cat: EQUIPMENT, ton: 0, factory: null, bay: bayAt(p.x, p.z), placeholder: false, x: p.x, y: 0, z: p.z, rotY: p.rotY, sx: 1, sy: 1, sz: 1,
@@ -43,8 +49,9 @@ const deg = (rad: number) => r2((((rad * 180) / Math.PI) % 360) + (rad < -1e-4 ?
 
 /** what can be added: the equipment, then every machine model of the plant (one per GLB) */
 export type Tool = Machine & { th?: string } & Rules; // stack = can pile up: height of the next item on top
-export const EQUIP_TOOLS: Tool[] = (EQUIP as ({ file: string; name: string; th: string; b: number[]; tris: number } & Rules)[]).map((e) => ({
+export const EQUIP_TOOLS: Tool[] = (EQUIP as ({ file: string; name: string; th: string; b: number[]; tris: number; cat?: string } & Rules)[]).map((e) => ({
   ...rulesOf(e),
+  tcat: e.cat,
   id: e.file, file: e.file, name: e.name, th: e.th, model: e.name, cat: EQUIPMENT, ton: 0, factory: null, bay: "OTHER", placeholder: false, x: 0, y: 0, z: 0, rotY: 0, sx: 1, sy: 1, sz: 1,
   b: e.b, w: r2(e.b[3] - e.b[0]), h: r2(e.b[4] - e.b[1]), d: r2(e.b[5] - e.b[2]), tris: e.tris,
 }));
@@ -55,26 +62,32 @@ export const FLOOR_LINE = "FLOOR_LINE.glb";
 export const FLOOR_FILL = "FLOOR_FILL.glb"; // PLAN-model-line-flex3.md: a filled area, LineW = its edge (none = no edge)
 /** paint of a floor frame / line / fill · HAZARD = black and yellow blocks · WALKWAY = blue, its edge cream (script 196) · BLACK / GREY = script 195 */
 export const FLOOR_COLORS: Record<string, string> = { YELLOW: "#f2c81d", ORANGE: "#f08a24", WHITE: "#f4f4f1", RED: "#d63a32", BLUE: "#2f6fd6", GREEN: "#2e9e57", HAZARD: "#f2c81d", WALKWAY: "#6cb4e4", GREY: "#8a8f98", BLACK: "#1b1d20" };
+/** colours of a tool with `tint` and of the deck of a MEZZANINE (Master.ModelItems.Color) */
+export const TINTS: Record<string, string> = { BLACK: "#1b1d20", GREY: "#8a8f98", BLUE: "#2f6fd6", GREEN: "#2e9e57", RED: "#d63a32", YELLOW: "#f2c81d", ORANGE: "#f08a24", WHITE: "#f4f4f1" };
 const EDGE_CREAM = "#f3ecb0";
 /** walkway = the API takes the WALKWAY colour (LayoutRes.walkway): a new fill is one, else blue */
-export const FLOOR_OPT = { walkway: true };
+/** structures = script 197 ran (LayoutRes.structures): else no scale handle, and lineStyle / scale / layer / h are never sent */
+export const FLOOR_OPT = { walkway: true, structures: true };
 export const FLOOR_LIMIT = { size: [0.2, 60], lineW: [0.03, 1] } as const; // same as the API
-export type FloorSpec = { line: boolean; fill?: boolean; w: number; d: number; lineW: number; color: string }; // a line: d = lineW · a fill: lineW 0 = no edge
+export type FloorSpec = { line: boolean; fill?: boolean; w: number; d: number; lineW: number; color: string; style?: string; dash?: number[] }; // a line: d = lineW · a fill: lineW 0 = no edge · style = of the line / frame / edge of a fill (none = SOLID) · dash = [on, off] metres of a DASH (none = 1 / 0.5)
+export const LINE_STYLES = ["SOLID", "DASH", "REDWHITE", "HAZARD"] as const;
 const FLOOR_H = 0.03; // above the paint of the floor
 const within = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+const inside = (v: number, lo: number, hi: number) => Math.min(Math.max(hi, lo), Math.max(lo, v));
 export const isFloor = (file: string | null | undefined): file is string => file === FLOOR_FRAME || file === FLOOR_LINE || file === FLOOR_FILL;
 /** size of a floor item, whatever is missing or out of range made good · a fill: lineW undefined = a new one (a walkway gets its edge), null = no edge */
-export function floorOf(it: Pick<Item, "fileName"> & Partial<FloorSize>): FloorSpec {
+export function floorOf(it: Pick<Item, "fileName" | "lineStyle" | "dash"> & Partial<FloorSize>): FloorSpec {
   const line = it.fileName === FLOOR_LINE;
   const fill = it.fileName === FLOOR_FILL;
   const color = it.color && FLOOR_COLORS[it.color] ? it.color : !fill ? "YELLOW" : FLOOR_OPT.walkway ? "WALKWAY" : "BLUE";
   const lineW = fill && !it.lineW ? (it.lineW === undefined && color === "WALKWAY" ? 0.12 : 0) : r2(within(it.lineW || 0.1, FLOOR_LIMIT.lineW));
-  return { line, ...(fill && { fill }), w: r2(within(it.w || (line ? 3 : fill ? 2 : 2.5), FLOOR_LIMIT.size)), d: line ? lineW : r2(within(it.d || (fill ? 6 : 4), FLOOR_LIMIT.size)), lineW, color };
+  const style = it.lineStyle && it.lineStyle !== "SOLID" && (LINE_STYLES as readonly string[]).includes(it.lineStyle) ? it.lineStyle : undefined;
+  return { line, ...(fill && { fill }), w: r2(within(it.w || (line ? 3 : fill ? 2 : 2.5), FLOOR_LIMIT.size)), d: line ? lineW : r2(within(it.d || (fill ? 6 : 4), FLOOR_LIMIT.size)), lineW, color, ...(style && { style }), ...(style === "DASH" && it.dash?.length === 2 && it.dash[0] > 0 && it.dash[1] >= 0 && { dash: [it.dash[0], it.dash[1]] }) };
 }
-export const floorFile = (s: FloorSpec) => `/~floor/${s.fill ? "A" : s.line ? "L" : "F"}/${s.w}/${s.d}/${s.lineW}/${s.color}`;
+export const floorFile = (s: FloorSpec) => `/~floor/${s.fill ? "A" : s.line ? "L" : "F"}/${s.w}/${s.d}/${s.lineW}/${s.color}${s.style ? `/${s.style}${s.dash ? `:${s.dash[0]}:${s.dash[1]}` : ""}` : ""}`;
 export function floorSpec(file: string): FloorSpec | null {
-  const m = /^\/~floor\/([LFA])\/([\d.]+)\/([\d.]+)\/([\d.]+)\/([A-Z]+)$/.exec(file);
-  return m && { line: m[1] === "L", ...(m[1] === "A" && { fill: true }), w: +m[2], d: +m[3], lineW: +m[4], color: m[5] };
+  const m = /^\/~floor\/([LFA])\/([\d.]+)\/([\d.]+)\/([\d.]+)\/([A-Z]+)(?:\/([A-Z]+)(?::([\d.]+):([\d.]+))?)?$/.exec(file);
+  return m && { line: m[1] === "L", ...(m[1] === "A" && { fill: true }), w: +m[2], d: +m[3], lineW: +m[4], color: m[5], ...(m[6] && { style: m[6] }), ...(m[7] && { dash: [+m[7], +m[8]] }) };
 }
 /** the paint as flat boxes around the middle (x0 < x1, z0 < z1), c = colour · y = below the other paint (a fill lies under frames and lines) */
 export function floorStrips(s: FloorSpec): { x0: number; z0: number; x1: number; z1: number; c: string; y?: number }[] {
@@ -83,7 +96,18 @@ export function floorStrips(s: FloorSpec): { x0: number; z0: number; x1: number;
   const whole = [[-hw, -hd, hw, hd]];
   const ring = t * 2 >= Math.min(s.w, s.d) ? whole : [[-hw, -hd, hw, -hd + t], [-hw, hd - t, hw, hd], [-hw, -hd + t, -hw + t, hd - t], [hw - t, -hd + t, hw, hd - t]];
   const c = FLOOR_COLORS[s.color] ?? FLOOR_COLORS.YELLOW;
-  const plain = (bars: number[][], c: string, y?: number) => bars.map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, c, ...(y && { y }) }));
+  // the dashes of the old floor paint (floor.json `dash`): shorter than those of structures.ts
+  const dashed = (x0: number, z0: number, x1: number, z1: number, c: string) => {
+    const [on, off] = s.dash!;
+    const along = x1 - x0 >= z1 - z0;
+    const [a, b] = along ? [x0, x1] : [z0, z1];
+    const out = [];
+    for (let u = a; u < b - 1e-6 && out.length < 2000; u += on + off) out.push(along ? { x0: u, z0, x1: Math.min(b, u + on), z1, c } : { x0, z0: u, x1, z1: Math.min(b, u + on), c });
+    return out;
+  };
+  // a line style (structures.ts) runs along each bar
+  const plain = (bars: number[][], c: string, y?: number, style?: string) =>
+    bars.flatMap(([x0, z0, x1, z1]) => (!style ? [{ x0, z0, x1, z1, c }] : s.dash ? dashed(x0, z0, x1, z1, c) : !style ? [{ x0, z0, x1, z1, c }] : x1 - x0 >= z1 - z0 ? styleStrips(style, x0, (z0 + z1) / 2, x1, (z0 + z1) / 2, z1 - z0, c) : styleStrips(style, (x0 + x1) / 2, z0, (x0 + x1) / 2, z1, x1 - x0, c)).map((q) => ({ ...q, ...(y && { y }) })));
   // shortcut: straight blocks, not slanted stripes; slant them when the look matters
   const blocks = (bars: number[][], step: number, y?: number) =>
     bars.flatMap(([x0, z0, x1, z1]) => {
@@ -98,17 +122,98 @@ export function floorStrips(s: FloorSpec): { x0: number; z0: number; x1: number;
   if (s.fill) {
     const inner = ring === whole && t > 0 ? [] : [[-hw + t, -hd + t, hw - t, hd - t]];
     const edge = s.color === "WALKWAY" ? EDGE_CREAM : s.color === "WHITE" ? FLOOR_COLORS.YELLOW : FLOOR_COLORS.WHITE;
-    return [...(s.color === "HAZARD" ? blocks(inner, 0.5, -0.01) : plain(inner, c, -0.01)), ...(t > 0 ? plain(ring, edge, -0.005) : [])];
+    return [...(s.color === "HAZARD" ? blocks(inner, 0.5, -0.01) : plain(inner, c, -0.01)), ...(t > 0 ? plain(ring, edge, -0.005, s.style) : [])];
   }
   const bars = s.line ? whole : ring;
-  return s.color === "HAZARD" ? blocks(bars, Math.max(0.2, t * 2)) : plain(bars, c);
+  return s.color === "HAZARD" && !s.style ? blocks(bars, Math.max(0.2, t * 2)) : plain(bars, c, undefined, s.style);
 }
-const floorTool = (it: Pick<Item, "fileName"> & Partial<FloorSize>): Tool => {
+const floorTool = (it: Pick<Item, "fileName" | "lineStyle" | "dash"> & Partial<FloorSize>): Tool => {
   const s = floorOf(it);
+  const k = s.line && !s.style && s.color !== "HAZARD" ? s.w : 1; // a plain line = the 1 m one stretched: hundreds of lines of the plant are a few models (one draw call each)
   const name = s.fill ? "FLOOR FILL" : s.line ? "FLOOR LINE" : "FLOOR FRAME";
-  return { id: it.fileName!, file: floorFile(s), name, th: s.fill ? "พื้นสี ปรับกว้าง ยาว สี และขอบได้ (ทางเดิน พื้นที่วางของ ฯลฯ)" : s.line ? "เส้นบนพื้น ปรับความยาว ความหนา และสีได้" : "กรอบสี่เหลี่ยมบนพื้น ปรับขนาด ความหนาเส้น และสีได้ (ช่องจอด ฯลฯ)", model: name, cat: EQUIPMENT, ton: 0, factory: null, bay: "OTHER", placeholder: false, x: 0, y: 0, z: 0, rotY: 0, sx: 1, sy: 1, sz: 1, b: [-s.w / 2, 0, -s.d / 2, s.w / 2, FLOOR_H, s.d / 2], w: s.w, h: FLOOR_H, d: s.d, tris: 0 };
+  return { id: it.fileName!, file: floorFile(k === 1 ? s : { ...s, w: 1 }), name, th: s.fill ? "พื้นสี ปรับกว้าง ยาว สี และขอบได้ (ทางเดิน พื้นที่วางของ ฯลฯ)" : s.line ? "เส้นบนพื้น ปรับความยาว ความหนา และสีได้" : "กรอบสี่เหลี่ยมบนพื้น ปรับขนาด ความหนาเส้น และสีได้ (ช่องจอด ฯลฯ)", model: name, cat: EQUIPMENT, tcat: "FLOOR", ton: 0, factory: null, bay: "OTHER", placeholder: false, x: 0, y: 0, z: 0, rotY: 0, sx: k, sy: 1, sz: 1, b: [-s.w / 2 / k, 0, -s.d / 2, s.w / 2 / k, FLOOR_H, s.d / 2], w: s.w, h: FLOOR_H, d: s.d, tris: 0 };
 };
 export const FLOOR_TOOLS: Tool[] = [floorTool({ fileName: FLOOR_FRAME }), floorTool({ fileName: FLOOR_LINE }), floorTool({ fileName: FLOOR_FILL })];
+
+/* ---------- structures (PLAN-model-line-flex4.md, structures.ts): a MEZZANINE (deck on columns, things stand on it) and STAIRS, made by the engine from "/~mezz/..." / "/~stairs/..." ---------- */
+export const MEZZANINE = "MEZZANINE.glb";
+export const STAIRS = "STAIRS.glb";
+export const isStruct = (file: string | null | undefined): file is string => file === MEZZANINE || file === STAIRS;
+export const STRUCT_LIMIT = { [MEZZANINE]: { w: [1, 40], d: [1, 40], h: [1.5, 6] }, [STAIRS]: { w: [0.6, 3], d: [1, 12], h: [0.5, 6] } } as const; // same as the API
+const RAIL_H = 1.1; // railing above the deck
+/** holes = [x0, z0, x1, z1, open side 0..3 (x0 x1 z0 z1) or -1] in the metres of the deck: where stairs come up (holesOf, nothing saved) */
+export type StructSpec = { stairs: boolean; w: number; d: number; h: number; color: string; holes: number[][] };
+type Sized = Pick<Item, "fileName"> & Partial<FloorSize> & { h?: number | null };
+const OPEN = ["x0", "x1", "z0", "z1"] as const;
+export function structOf(it: Sized, holes: number[][] = []): StructSpec {
+  const stairs = it.fileName === STAIRS;
+  const lim = STRUCT_LIMIT[stairs ? STAIRS : MEZZANINE];
+  return { stairs, w: r2(within(it.w || (stairs ? 1 : 6), lim.w)), d: r2(within(it.d || 4, lim.d)), h: r2(within(it.h || 3, lim.h)), color: it.color && TINTS[it.color] ? it.color : "GREY", holes: stairs ? [] : holes };
+}
+export const structFile = (s: StructSpec) => (s.stairs ? `/~stairs/${s.w}/${s.d}/${s.h}` : `/~mezz/${s.w}/${s.d}/${s.h}/${s.color}/${s.holes.map((q) => q.join(",")).join(";")}`);
+export function structSpec(file: string): StructSpec | null {
+  const m = /^\/~(stairs|mezz)\/([\d.]+)\/([\d.]+)\/([\d.]+)(?:\/([A-Z]+)\/([-\d.,;]*))?$/.exec(file);
+  return m && { stairs: m[1] === "stairs", w: +m[2], d: +m[3], h: +m[4], color: m[5] ?? "GREY", holes: m[6] ? m[6].split(";").map((q) => q.split(",").map(Number)) : [] };
+}
+/** the holes as structures.ts takes them */
+export const holeRects = (s: StructSpec) => s.holes.map(([x0, z0, x1, z1, o]) => ({ x0, z0, x1, z1, ...(o >= 0 && { open: OPEN[o] }) }));
+function structTool(it: Sized, holes?: number[][]): Tool {
+  const s = structOf(it, holes);
+  const name = s.stairs ? "STAIRS" : "MEZZANINE";
+  const top = r2(s.h + (s.stairs ? 0.9 : RAIL_H));
+  // decks: on the deck, or on the floor under it (the level the pointer hit)
+  return { id: it.fileName!, file: structFile(s), name, th: s.stairs ? "บันได ปรับกว้าง ยาว สูงได้ · ลากให้ชนขอบชั้นสองเพื่อเจาะช่องบันได" : "ชั้นสอง (ชั้นลอย) พื้นบนเสา มีราวกันตก ปรับกว้าง ยาว สูง สีพื้นได้ วางของบนชั้นได้", model: name, cat: EQUIPMENT, tcat: "STRUCTURE", kind: s.stairs ? "stairs" : "mezz", ...(!s.stairs && { decks: [0, s.h] }), ton: 0, factory: null, bay: "OTHER", placeholder: false, x: 0, y: 0, z: 0, rotY: 0, sx: 1, sy: 1, sz: 1, b: [-s.w / 2, 0, -s.d / 2, s.w / 2, top, s.d / 2], w: s.w, h: top, d: s.d, tris: 0 };
+}
+export const STRUCT_TOOLS: Tool[] = [structTool({ fileName: MEZZANINE }), structTool({ fileName: STAIRS })];
+const standOf = (it: Item) => ({ ...structOf(it), x: it.x, z: it.z, rotY: (it.rotY * Math.PI) / 180 });
+const structsOf = (items: Item[], file: string) => items.filter((i) => i.fileName === file && !i.hidden);
+/** the holes every MEZZANINE gets from the STAIRS that come up to it: id of the deck -> holes */
+export function holesOf(items: Item[]): Map<string, number[][]> {
+  const out = new Map<string, number[][]>();
+  const stairs = structsOf(items, STAIRS).map(standOf);
+  if (stairs.length)
+    for (const m of structsOf(items, MEZZANINE)) {
+      const list = stairs.map((s) => stairHole(s, standOf(m))).filter((r) => r !== null);
+      if (list.length) out.set(m.modelId, list.map((r) => [r2(r.x0), r2(r.z0), r2(r.x1), r2(r.z1), r.open ? OPEN.indexOf(r.open) : -1]));
+    }
+  return out;
+}
+const REACH_STAIR = 0.8; // metres from an edge of a deck: closer = the stairs snap to it
+/** STAIRS held near an edge of a MEZZANINE from outside: turned to it, their top on the edge, inside its length · x / z = their middle, rotY in degrees · null = none near */
+export function snapStairs(me: { x: number; z: number; rotY: number; w: number; d: number }, decks: { x: number; z: number; rotY: number; w: number; d: number; h: number }[]): { x: number; z: number; rotY: number; h: number } | null {
+  let best: { x: number; z: number; rotY: number; h: number } | null = null;
+  let near = REACH_STAIR;
+  const a = (me.rotY * Math.PI) / 180;
+  const top = { x: me.x + (Math.sin(a) * me.d) / 2, z: me.z + (Math.cos(a) * me.d) / 2 }; // local +Z is uphill
+  for (const m of decks) {
+    const [c, s, dx, dz] = [Math.cos((m.rotY * Math.PI) / 180), Math.sin((m.rotY * Math.PI) / 180), top.x - m.x, top.z - m.z];
+    const [lx, lz, hw, hd] = [dx * c - dz * s, dx * s + dz * c, m.w / 2, m.d / 2]; // top of the stairs as the deck sees it
+    if (Math.abs(lx) < hw - 0.05 && Math.abs(lz) < hd - 0.05) continue; // under the deck: they stay, the deck gets a hole
+    // each edge: x, z of the middle of the stairs in the deck · their turn against the deck · how far their top is from that edge
+    const edges = [
+      [inside(lx, -hw + me.w / 2, hw - me.w / 2), hd + me.d / 2, 180, Math.hypot(lx - inside(lx, -hw, hw), lz - hd)],
+      [inside(lx, -hw + me.w / 2, hw - me.w / 2), -hd - me.d / 2, 0, Math.hypot(lx - inside(lx, -hw, hw), lz + hd)],
+      [hw + me.d / 2, inside(lz, -hd + me.w / 2, hd - me.w / 2), -90, Math.hypot(lx - hw, lz - inside(lz, -hd, hd))],
+      [-hw - me.d / 2, inside(lz, -hd + me.w / 2, hd - me.w / 2), 90, Math.hypot(lx + hw, lz - inside(lz, -hd, hd))],
+    ];
+    for (const [x, z, turn, far] of edges) if (far < near) [near, best] = [far, { x: r2(m.x + x * c + z * s), z: r2(m.z - x * s + z * c), rotY: (((m.rotY + turn) % 360) + 360) % 360, h: m.h }];
+  }
+  return best;
+}
+const deckOf = (i: Item) => ({ ...structOf(i), x: i.x, z: i.z, rotY: i.rotY });
+/** STAIRS whose top is at a MEZZANINE are as high as its deck (after any change: the deck may have moved or grown) · the same list when nothing changes */
+export function fitStairs(items: Item[]): Item[] {
+  const decks = structsOf(items, MEZZANINE);
+  if (!decks.length) return items;
+  let out = items;
+  for (const s of structsOf(items, STAIRS)) {
+    if (s.locked) continue;
+    const m = decks.find((k) => stairHole({ ...standOf(s), h: structOf(k).h }, standOf(k)));
+    if (m && structOf(m).h !== structOf(s).h) out = editItem(out, s.modelId, { h: structOf(m).h });
+  }
+  return out;
+}
+
 /** a fence / rail: DRAW FENCE puts a run of it (kind "fence", or an equipment tool named so) */
 export const isFence = (t: (Rules & { name?: string; cat?: string }) | undefined) => !!t && (t.kind === "fence" || (t.cat === EQUIPMENT && /\b(FENCE|RAIL)\b/.test(t.name ?? "")));
 /** a copy of a prop of the plant (the engine takes its triangles out of the area it is drawn in): the name an item saves <-> the prop */
@@ -122,8 +227,6 @@ function propTool(file: string, row?: ToolRow): Tool | undefined {
 }
 
 /* ---------- dressed models: the same GLB with another colour / text, the engine makes each one once from the name "<url>#c=<COLOR>&l=<text>&k=<b|n>" ---------- */
-/** colours of a tool with `tint` (Master.ModelItems.Color) */
-export const TINTS: Record<string, string> = { BLACK: "#1b1d20", GREY: "#8a8f98", BLUE: "#2f6fd6", GREEN: "#2e9e57", RED: "#d63a32", YELLOW: "#f2c81d", ORANGE: "#f08a24", WHITE: "#f4f4f1" };
 export type Dress = { url: string; color: string | null; text: string; number: boolean };
 export function dressOf(file: string): Dress | null {
   const m = /^(\/[^#]+)#c=([A-Z]*)&l=([^&]*)&k=([bn])$/.exec(file);
@@ -169,9 +272,9 @@ export function setModels(models: ModelFile[], tools: ToolRow[] = []) {
   UPLOADS = new Map(list.map(([f, t]) => [f.file, t]));
   UP_CODE = new Map(list.map(([f, t]) => [f.code, t]));
 }
-const toolOf = (file: string) => TOOL.get(file) ?? UPLOADS.get(file) ?? OWN.get(file) ?? (isFloor(file) ? floorTool({ fileName: file }) : propTool(file));
+const toolOf = (file: string) => TOOL.get(file) ?? UPLOADS.get(file) ?? OWN.get(file) ?? (isFloor(file) ? floorTool({ fileName: file }) : isStruct(file) ? structTool({ fileName: file }) : propTool(file));
 /** the model of an added item: a floor frame / line is as big as the item says */
-const modelOf = (it: Item) => (isFloor(it.fileName) ? floorTool(it) : it.fileName ? toolOf(it.fileName) : undefined);
+const modelOf = (it: Item, holes?: number[][]) => (isFloor(it.fileName) ? floorTool(it) : isStruct(it.fileName) ? structTool(it, holes) : it.fileName ? toolOf(it.fileName) : undefined);
 /** own tools in the order of the API */
 export const ownTools = (rows: ToolRow[] = []): Tool[] => rows.map((r) => OWN.get(r.file)).filter((t) => t !== undefined);
 /** the name to save for a model on the plant (an uploaded one is drawn from its url) */
@@ -182,8 +285,10 @@ export const machineList = (): Tool[] => [...BASE.map((m) => ({ ...m, ...(UP_COD
 function bayAt(x: number, z: number) {
   return BAYS.filter((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1).sort((p, q) => (p.x1 - p.x0) * (p.z1 - p.z0) - (q.x1 - q.x0) * (q.z1 - q.z0))[0]?.id ?? "OTHER";
 }
-const atItem = (m: Machine, it: Item): Machine => {
-  const at = { ...m, x: it.x, y: m.y + (it.y ?? 0), z: it.z, rotY: (it.rotY * Math.PI) / 180 };
+export const SCALE_LIMIT = [0.25, 4] as const; // same as the API
+const atItem = (m: Machine & Rules, it: Item): Machine => {
+  const k = m.scale && it.scale ? within(it.scale, SCALE_LIMIT) : 1;
+  const at = { ...m, x: it.x, y: m.y + (it.y ?? 0), z: it.z, rotY: (it.rotY * Math.PI) / 180, ...(k !== 1 && { sx: m.sx * k, sy: m.sy * k, sz: m.sz * k, w: m.w * k, h: m.h * k, d: m.d * k }) };
   const p = placeOf(at);
   return { ...at, bay: bayAt(p.x, p.z) };
 };
@@ -197,9 +302,9 @@ const ownModel = (m: Machine): Machine => {
   return { ...n, x: m.x + was.x - now.x, z: m.z + was.z - now.z };
 };
 /** an item as it stands on the plant · null = its GLB is gone */
-export function machineOf(it: Item, no?: number): Machine | null {
+export function machineOf(it: Item, no?: number, holes?: number[][]): Machine | null {
   if (!it.fileName) return BASE_ID.has(it.modelId) ? ownModel(atItem(BASE_ID.get(it.modelId)!, it)) : null;
-  const t = modelOf(it);
+  const t = modelOf(it, holes);
   return t ? atItem({ ...dressed(t, it, no), id: it.modelId, name: it.name || t.name }, it) : null;
 }
 /** machines of the plant with the layout on top */
@@ -209,13 +314,87 @@ export function layoutMachines(items: Item[]): Machine[] {
     const it = by.get(m.id);
     return !it ? [ownModel(m)] : it.hidden ? [] : [ownModel(atItem(m, it))];
   });
+  if (BASE_FLOOR.length) items = [...BASE_FLOOR.filter((f) => !by.has(f.modelId)), ...items.map(withBase)]; // the rows last, in their order
   const nos = numbersOf(items);
+  const holes = holesOf(items);
+  const paint: [Item, number][] = [];
   for (const it of items) {
-    const m = it.fileName && machineOf(it, nos.get(it.modelId)); // a GLB that is gone is skipped, its row stays
+    const m = it.fileName && !it.hidden && machineOf(it, nos.get(it.modelId), holes.get(it.modelId)); // a GLB that is gone is skipped, its row stays
+    if (m && isFloor(it.fileName)) paint.push([it, out.length]);
     if (m) out.push(m);
+  }
+  // floor paint: as high as its layer says, one a little over the other where they overlap (floorLifts) · a fill is drawn 1 cm under its item (floorStrips): its layer means its surface
+  const lift = floorLifts(paint.map(([it, n]) => ({ ...placeOf(out[n]), id: it.modelId, layer: it.layer ?? 0 })));
+  for (const [it, n] of paint) {
+    const y = lift.get(it.modelId)! + (it.fileName === FLOOR_FILL ? 0.01 : 0);
+    if (y) out[n] = { ...out[n], y: out[n].y + y };
   }
   return out;
 }
+
+/* ---------- floor paint of the plant itself (floor.json, baked from the plant model): drawn like added floor items · a changed one is saved as a row with its id (FL-...), a removed one as a hidden row ---------- */
+type FloorRow = { id?: string; modelId?: string; file?: string; fileName?: string; name?: string | null; x: number; z: number; rotY?: number; w?: number | null; d?: number | null; lineW?: number | null; color?: string | null; lineStyle?: string | null; layer?: number | null } & FloorBase;
+const BASE_FLOOR: Item[] = (FLOOR_ROWS as FloorRow[]).flatMap((r) => {
+  const [id, file] = [r.modelId ?? r.id, r.fileName ?? r.file];
+  return id && isFloor(file) ? [{ modelId: id, fileName: file, name: r.name ?? null, x: r.x, z: r.z, rotY: r.rotY ?? 0, hidden: false, revision: 0, w: r.w ?? null, d: r.d ?? null, lineW: r.lineW ?? null, color: r.color ?? null, lineStyle: r.lineStyle === "SOLID" ? null : (r.lineStyle ?? null), layer: r.layer ?? null, ...(r.dash && { dash: r.dash }), ...(r.group && { group: r.group }) }] : [];
+});
+/** a saved row of a floor.json item: what only floor.json knows (dash, group) stays on it */
+const withBase = (it: Item): Item => {
+  const b = FLOOR_ID.get(it.modelId);
+  return b && (b.dash || b.group) ? { dash: b.dash, group: b.group, ...it } : it;
+};
+export const FLOOR_ID: ReadonlyMap<string, Item> = new Map(BASE_FLOOR.map((i) => [i.modelId, i]));
+export const LAYER_LIMIT = [-50, 50] as const; // same as the API
+const LAYER_MM = 0.001; // a layer = 1 mm (floor.json: the height the plant model had it at, above 0.03)
+const LAYER_GAP = 0.001; // paint of the same layer that overlaps: the smaller one lies this much over the other (one layer: other layers are never pushed)
+type Patch = { id: string; layer: number; x: number; z: number; hw: number; hd: number };
+const lapped = (a: Patch, b: Patch) => Math.abs(a.x - b.x) < a.hw + b.hw - 0.01 && Math.abs(a.z - b.z) < a.hd + b.hd - 0.01;
+/** how high floor paint is drawn (metres over 0.03): its layer in mm · draw order = by layer, then the larger one below: where two overlap the upper one lies at least LAYER_GAP over the lower (same layer, or layers closer than that) */
+export function floorLifts(list: Patch[]): Map<string, number> {
+  const order = [...list].sort((a, b) => a.layer - b.layer || b.hw * b.hd - a.hw * a.hd || (a.id < b.id ? -1 : 1));
+  const out = new Map<string, number>();
+  const ys: number[] = [];
+  order.forEach((p, n) => {
+    let y = p.layer * LAYER_MM;
+    for (let k = 0; k < n; k++) if (ys[k] + LAYER_GAP > y && lapped(p, order[k])) y = ys[k] + LAYER_GAP;
+    ys.push(y);
+    out.set(p.id, Math.round(y * 1e4) / 1e4);
+  });
+  return out;
+}
+const patchOf = (it: Item): Patch | null => {
+  const c = centreOf(it);
+  return c && { id: it.modelId, layer: it.layer ?? 0, x: c.x, z: c.z, hw: c.hw, hd: c.hd };
+};
+/** BRING UP (dir 1) / SEND DOWN (-1) of a floor item: over / under every floor item it overlaps, one step when it overlaps none · the same list = it is there already or at the limit */
+export function layerStep(items: Item[], id: string, dir: 1 | -1): Item[] {
+  const it = itemOf(items, id);
+  const me = it && isFloor(it.fileName) ? patchOf(it) : null;
+  if (!it || !me) return items;
+  const rows = new Set(items.map((i) => i.modelId));
+  const over = [...items, ...BASE_FLOOR.filter((f) => !rows.has(f.modelId))].filter((i) => i.modelId !== id && !i.hidden && isFloor(i.fileName)).map(patchOf).filter((p) => p !== null && lapped(me, p)).map((p) => p!.layer);
+  const edge = over.length ? (dir > 0 ? Math.max(...over) : Math.min(...over)) : me.layer;
+  const to = within(over.length && (edge - me.layer) * dir < 0 ? me.layer : edge + dir, LAYER_LIMIT);
+  return to === me.layer ? items : editItem(items, id, { layer: to });
+}
+/** RAISE: the height at which id stands on top of what covers it (other items and props whose footprint overlaps its own and that are at least as high) · null = nothing covers it */
+export function raiseOf(items: Item[], id: string): number | null {
+  const it = itemOf(items, id);
+  const me = it && !isFloor(it.fileName) ? centreOf(it) : null;
+  if (!it || !me) return null;
+  const ride = new Set(pileOf(items, id).map((i) => i.modelId));
+  const rows = new Set(items.map((i) => i.modelId));
+  let top = it.y ?? 0;
+  const mine = top + (toolFor(it)?.h ?? 0);
+  for (const o of [...items, ...BASE_PROPS.filter((p) => !rows.has(p.id)).map((p) => itemOf([], p.id)!)]) {
+    if (ride.has(o.modelId) || o.hidden || isFloor(o.fileName) || o.fileName === STAIRS) continue;
+    const [t, c] = [toolFor(o), centreOf(o)];
+    if (!t || !c || (o.y ?? 0) + t.h < mine - 0.02 || Math.abs(c.x - me.x) >= c.hw + me.hw - 0.02 || Math.abs(c.z - me.z) >= c.hd + me.hd - 0.02) continue; // lower than it: it stands under this one
+    top = Math.max(top, (o.y ?? 0) + (o.fileName === MEZZANINE ? structOf(o).h : t.h)); // on the deck, not on its railing
+  }
+  return top > (it.y ?? 0) + 0.02 ? Math.min(r3(top), STACK_TOP) : null;
+}
+const STACK_TOP = 12; // metres, the highest a raised item stands (limit of the API for Y)
 /** props with the layout on top, without the removed ones · one that was not moved stays the same object */
 export function layoutProps(items: Item[]): Machine[] {
   const by = new Map(items.map((i) => [i.modelId, i]));
@@ -236,9 +415,10 @@ export function applyLayout(items: Item[]) {
 
 /* ---------- editing a draft (a plain list, never changed in place) ---------- */
 export const itemOf = (items: Item[], id: string): Item | undefined => {
-  const it = items.find((i) => i.modelId === id);
+  const row = items.find((i) => i.modelId === id);
+  const it = row && withBase(row);
   const m = BASE_ID.get(id);
-  return it ?? (m && { modelId: id, fileName: null, name: null, x: m.x, z: m.z, rotY: deg(m.rotY), hidden: false, revision: 0 });
+  return it ?? FLOOR_ID.get(id) ?? (m && { modelId: id, fileName: null, name: null, x: m.x, z: m.z, rotY: deg(m.rotY), hidden: false, revision: 0 });
 };
 const put = (items: Item[], it: Item) => (items.some((i) => i.modelId === it.modelId) ? items.map((i) => (i.modelId === it.modelId ? it : i)) : [...items, it]);
 export function editItem(items: Item[], id: string, p: Partial<Pick<Item, "x" | "y" | "z" | "rotY" | "name" | "hidden"> & FloorSize & ItemMore>): Item[] {
@@ -246,7 +426,8 @@ export function editItem(items: Item[], id: string, p: Partial<Pick<Item, "x" | 
   if (!old) return items;
   const it = { ...old, ...p };
   const f = isFloor(it.fileName) ? floorOf(it) : null; // its middle is its origin: a new size never moves it
-  return put(items, { ...it, x: r2(it.x), y: Math.max(0, r3(it.y ?? 0)), z: r2(it.z), rotY: r2(((it.rotY % 360) + 360) % 360), ...(f && { w: f.w, d: f.line ? null : f.d, lineW: f.lineW || null, color: f.color }) });
+  const s = isStruct(it.fileName) ? structOf(it) : null;
+  return put(items, { ...it, x: r2(it.x), y: Math.max(0, r3(it.y ?? 0)), z: r2(it.z), rotY: r2(((it.rotY % 360) + 360) % 360), ...(f && { w: f.w, d: f.line ? null : f.d, lineW: f.lineW || null, color: f.color, lineStyle: f.style ?? null, layer: it.layer == null ? null : Math.round(within(it.layer, LAYER_LIMIT)) }), ...(s && { w: s.w, d: s.d, h: s.h, color: s.stairs ? (it.color ?? null) : s.color }), ...(it.scale != null && { scale: r2(within(it.scale, SCALE_LIMIT)) }) });
 }
 const toolFor = (it: Item): Tool | undefined => (it.fileName ? modelOf(it) : BASE_ID.get(it.modelId));
 /** what an item is and may do (kind, tint, label ...) */
@@ -256,7 +437,6 @@ export function centreOf(it: Item) {
   const t = toolFor(it);
   return t ? placeOf(atItem(t, it)) : null;
 }
-const inside = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const SITE = { x0: -130, x1: 340, z0: -160, z1: 70 }; // ground around the plant, inside the limits of the API
 /** move / turn by the centre of the machine, never off the site */
 export function placeItem(items: Item[], id: string, at: Partial<Pose>): Item[] {
@@ -277,7 +457,7 @@ export function addItem(items: Item[], file: string, x: number, z: number, rotY 
 }
 /** added = gone, what stood on it comes down · catalog machine = hidden, can come back */
 export function removeItem(items: Item[], id: string): Item[] {
-  if (!items.find((i) => i.modelId === id)?.fileName) return editItem(items, id, { hidden: true });
+  if (!items.find((i) => i.modelId === id)?.fileName || FLOOR_ID.has(id)) return editItem(items, id, { hidden: true });
   const list = solids(items);
   const down = fall(list.filter((s) => s.id !== id), ridersOf(list, id));
   return items.filter((i) => i.modelId !== id).map((i) => (down.has(i.modelId) ? { ...i, y: r3(down.get(i.modelId)!) } : i));
@@ -300,10 +480,11 @@ const poseOf = (it: Item): Pose | null => {
   const c = centreOf(it);
   return c && { x: c.x, y: it.y ?? 0, z: c.z, rotY: it.rotY };
 };
-const carrierOf = (it: Item): Tool | undefined => (it.hidden || isFloor(it.fileName) ? undefined : it.fileName ? toolOf(it.fileName) : PROP_ID.get(it.modelId));
+const carrierOf = (it: Item): Tool | undefined => (it.hidden || isFloor(it.fileName) ? undefined : it.fileName ? modelOf(it) : PROP_ID.get(it.modelId));
 function asSolid(t: Tool, it: Item): Solid {
-  const { x, z } = placeOf({ ...t, x: it.x, z: it.z, rotY: (it.rotY * Math.PI) / 180 });
-  return { id: it.modelId, x, y: it.y ?? 0, z, rotY: it.rotY, hw: t.w / 2, hd: t.d / 2, stack: t.stack ?? t.h, h: t.h, kind: t.kind, max: t.maxLevels, decks: t.decks };
+  const k = t.scale && it.scale ? within(it.scale, SCALE_LIMIT) : 1; // as atItem draws it
+  const { x, z } = placeOf({ ...t, x: it.x, z: it.z, rotY: (it.rotY * Math.PI) / 180, sx: t.sx * k, sz: t.sz * k });
+  return { id: it.modelId, x, y: it.y ?? 0, z, rotY: it.rotY, hw: (t.w * k) / 2, hd: (t.d * k) / 2, stack: (t.stack ?? t.h) * k, h: t.h * k, kind: t.kind, max: t.maxLevels, decks: k === 1 ? t.decks : t.decks?.map((d) => d * k) };
 }
 function solidOf(it: Item): Solid | null {
   const t = carrierOf(it);
@@ -314,11 +495,16 @@ function carriersOf(it: Item): Solid[] {
   const s = solidOf(it);
   const t = s && carrierOf(it);
   if (!s || !t?.deckAreas?.length || !t.decks?.length) return s ? [s] : [];
-  const [c, sn, top] = [Math.cos((it.rotY * Math.PI) / 180), Math.sin((it.rotY * Math.PI) / 180), Math.max(...t.decks)];
-  return t.deckAreas.map(([x0, z0, x1, z1]) => {
-    const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
-    return { ...s, x: it.x + mx * c + mz * sn, z: it.z - mx * sn + mz * c, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2, stack: top }; // +rotY turns +X to -Z
+  const [c, sn, k] = [Math.cos((it.rotY * Math.PI) / 180), Math.sin((it.rotY * Math.PI) / 180), it.scale && t.scale ? it.scale : 1];
+  // areas = a multiple of the decks: the first lot lies at decks[0], the next at decks[1] ... (the lanes of each level of a roller rack) · else every area at the top deck
+  const per = t.decks.length > 1 && t.deckAreas.length % t.decks.length === 0 ? t.deckAreas.length / t.decks.length : 0;
+  const out = new Map<string, Solid>(); // the same lane on every level = one solid with those decks: the height of the pointer picks the level
+  t.deckAreas.forEach(([x0, z0, x1, z1], n) => {
+    const [mx, mz, deck, key] = [((x0 + x1) / 2) * k, ((z0 + z1) / 2) * k, per ? t.decks![Math.floor(n / per)] * k : Math.max(...t.decks!) * k, `${x0},${z0},${x1},${z1}`];
+    const decks = [...(out.get(key)?.decks ?? []), deck];
+    out.set(key, { ...s, x: it.x + mx * c + mz * sn, z: it.z - mx * sn + mz * c, hw: ((x1 - x0) / 2) * k, hd: ((z1 - z0) / 2) * k, stack: Math.max(...decks), decks }); // +rotY turns +X to -Z
   });
+  return [...out.values()];
 }
 /** equipment that only stands there (no `stack`, no `decks`: a pipe rack, a table): it carries on the level surface the pointer hit (Aim.top) */
 function plainOf(it: Item): Solid | null {
@@ -346,14 +532,16 @@ function pileOf(items: Item[], id: string): Item[] {
 }
 
 /* ---------- user groups (Ctrl+G): items that move as one · a prop can ship in one (props.json `group`: the spans of one rail) ---------- */
-export const groupIdOf = (it: Item) => it.groupId ?? (PROP_ID.get(it.modelId) as Prop | undefined)?.group ?? "";
+/** the group a prop / a floor.json item ships in */
+const shipGroup = (id: string) => (PROP_ID.get(id) as Prop | undefined)?.group ?? FLOOR_ID.get(id)?.group;
+export const groupIdOf = (it: Item) => it.groupId ?? shipGroup(it.modelId) ?? "";
 /** the others of its group that stand on the plant */
 export function membersOf(items: Item[], id: string): string[] {
   const me = itemOf(items, id);
   const g = me && groupIdOf(me);
   if (!g) return [];
   const rows = new Set(items.map((i) => i.modelId));
-  return [...items.filter((i) => !i.hidden && groupIdOf(i) === g).map((i) => i.modelId), ...BASE_PROPS.filter((p) => p.group === g && !rows.has(p.id)).map((p) => p.id)].filter((k) => k !== id);
+  return [...items.filter((i) => !i.hidden && groupIdOf(i) === g).map((i) => i.modelId), ...BASE_PROPS.filter((p) => p.group === g && !rows.has(p.id)).map((p) => p.id), ...BASE_FLOOR.filter((p) => p.group === g && !rows.has(p.modelId)).map((p) => p.modelId)].filter((k) => k !== id);
 }
 /** ids and their groups, each once */
 export const withMembers = (items: Item[], ids: string[]) => [...new Set(ids.flatMap((id) => [id, ...membersOf(items, id)]))];
@@ -364,7 +552,7 @@ export function groupItems(items: Item[], ids: string[], gid = groupKey()): Item
 }
 /** every group of ids falls apart ("" = also out of the group its prop ships with) */
 export function ungroupItems(items: Item[], ids: string[]): Item[] {
-  return withMembers(items, ids).reduce((l, id) => (groupIdOf(itemOf(l, id)!) ? editItem(l, id, { groupId: (PROP_ID.get(id) as Prop | undefined)?.group ? "" : null }) : l), items);
+  return withMembers(items, ids).reduce((l, id) => (groupIdOf(itemOf(l, id)!) ? editItem(l, id, { groupId: shipGroup(id) ? "" : null }) : l), items);
 }
 /** what moves with id: its group, `also` (the other selected ones) and their groups, then of each its pile and its feeder / press · [0] = id · one of them locked = the page moves none of them */
 export function groupOf(items: Item[], id: string, also: string[] = []): Item[] {
@@ -420,6 +608,8 @@ export function dragOf(items: Item[], group: Item[], heights: boolean): Drag | n
   const lv = Math.max(1, mine.filter((s) => me?.kind && s.kind === me.kind).length);
   const rail = railOf(group[0]);
   const rails = rail ? railsOf(items, group[0], ids) : [];
+  const stair = group[0].fileName === STAIRS ? structOf(group[0]) : null;
+  const decks = stair ? structsOf(items, MEZZANINE).filter((i) => !ids.includes(i.modelId)).map(deckOf) : [];
   return {
     from,
     ids,
@@ -427,6 +617,8 @@ export function dragOf(items: Item[], group: Item[], heights: boolean): Drag | n
       let q = fit(mids, from, p);
       const s = !exact && rails.length ? snapEnd({ ...rail!, x: q.x, z: q.z, rotY: q.rotY }, rails) : null;
       if (s) q = fit(mids, from, { ...q, ...s });
+      const t = !exact && decks.length ? snapStairs({ ...stair!, x: q.x, z: q.z, rotY: q.rotY }, decks) : null; // stairs: up to the edge of a deck
+      if (t) q = { ...q, x: t.x, z: t.z, rotY: t.rotY };
       if (!me) return { x: q.x, y: from.y, z: q.z, rotY: q.rotY };
       // over a shelf without decks: the level surface under the pointer is its deck
       const it = p.over !== undefined && p.top !== undefined && !ids.includes(p.over) ? itemOf(items, p.over) : undefined;
@@ -460,14 +652,14 @@ export function putGroup(items: Item[], group: Item[], b: Pose, code?: string): 
   for (const g of group) {
     const n = addItem(items, g.fileName!, 0, 0, 0, code);
     const { x, y, z, rotY } = carry(g, a, b);
-    items = editItem(n.items, n.id, { x, y, z, rotY, color: g.color, label: g.label, ...(isFloor(g.fileName) && { w: g.w, d: g.d, lineW: g.lineW }) });
+    items = editItem(n.items, n.id, { x, y, z, rotY, color: g.color, label: g.label, ...((isFloor(g.fileName) || isStruct(g.fileName)) && { w: g.w, d: g.d, lineW: g.lineW, lineStyle: g.lineStyle, layer: g.layer, h: g.h }), ...(g.scale != null && { scale: g.scale }) });
     first ||= n.id;
   }
   return { items, id: first };
 }
 
 /** DRAW: a floor fill / frame of that size, its middle at `at` */
-export function addFloor(items: Item[], file: string, at: { x: number; z: number; rotY: number }, size: Partial<FloorSize>): { items: Item[]; id: string } {
+export function addFloor(items: Item[], file: string, at: { x: number; z: number; rotY: number }, size: Partial<FloorSize> & { h?: number }): { items: Item[]; id: string } {
   const n = addItem(items, file, at.x, at.z, at.rotY);
   return { items: editItem(n.items, n.id, size), id: n.id };
 }
@@ -489,7 +681,7 @@ export function addRun(items: Item[], file: string, spots: { x: number; z: numbe
   return { items: ids.length > 1 ? groupItems(items, ids) : items, ids };
 }
 
-const same = (a: Item, b: Item) => a.x === b.x && (a.y ?? 0) === (b.y ?? 0) && a.z === b.z && a.rotY === b.rotY && a.hidden === b.hidden && (a.name ?? "") === (b.name ?? "") && (a.w ?? null) === (b.w ?? null) && (a.d ?? null) === (b.d ?? null) && (a.lineW ?? null) === (b.lineW ?? null) && (a.color ?? null) === (b.color ?? null) && (a.groupId ?? null) === (b.groupId ?? null) && !!a.locked === !!b.locked && (a.label ?? null) === (b.label ?? null);
+const same = (a: Item, b: Item) => a.x === b.x && (a.y ?? 0) === (b.y ?? 0) && a.z === b.z && a.rotY === b.rotY && a.hidden === b.hidden && (a.name ?? "") === (b.name ?? "") && (a.w ?? null) === (b.w ?? null) && (a.d ?? null) === (b.d ?? null) && (a.lineW ?? null) === (b.lineW ?? null) && (a.color ?? null) === (b.color ?? null) && (a.groupId ?? null) === (b.groupId ?? null) && !!a.locked === !!b.locked && (a.label ?? null) === (b.label ?? null) && (a.lineStyle || null) === (b.lineStyle || null) && (a.scale ?? null) === (b.scale ?? null) && (a.layer ?? null) === (b.layer ?? null) && (a.h ?? null) === (b.h ?? null);
 /** somebody else saved meanwhile: the same edits on top of the newest rows (their rows this draft did not touch are kept) */
 export function rebase(base: Item[], draft: Item[], fresh: Item[]): Item[] {
   const d = layoutDiff(base, draft);
@@ -502,7 +694,23 @@ export function layoutDiff(saved: Item[], draft: Item[]) {
   const was = new Map(saved.map((i) => [i.modelId, i]));
   const now = new Set(draft.map((i) => i.modelId));
   return {
-    items: draft.filter((i) => !was.has(i.modelId) || !same(was.get(i.modelId)!, i)).map((i) => ({ ...i, revision: was.get(i.modelId)?.revision ?? i.revision })), // removed and added again = still the saved row
+    items: draft.filter((i) => !was.has(i.modelId) || !same(was.get(i.modelId)!, i)).map(({ lineStyle, scale, layer, h, dash, group, ...i }) => (void dash, void group, { ...i, ...(FLOOR_OPT.structures && { lineStyle, scale, layer, h }), revision: was.get(i.modelId)?.revision ?? i.revision })), // removed and added again = still the saved row · before script 197 its fields are left out (a floor.json item can carry a style)
     removed: saved.filter((i) => !now.has(i.modelId)).map(({ modelId, revision }) => ({ modelId, revision })),
   };
 }
+
+/* ---------- toolbox groups (PLAN-model-line-flex4.md): equipment.json `cat`, own tools = CUSTOM, machines = MACHINE ---------- */
+export const TOOL_CATS = ["PALLET", "BOX", "BIN", "RACK", "SLIDE", "CART", "VEHICLE", "FENCE", "FLOOR", "MARK", "OFFICE", "STRUCTURE", "OTHER", "CUSTOM", "MACHINE"] as const;
+const BY_KIND: Record<string, string> = { pallet: "PALLET", nbt: "PALLET", box: "BOX", bin: "BIN", rack: "RACK", fence: "FENCE" };
+/** own = a tool the users added */
+export const toolCat = (t: Pick<Tool, "cat" | "tcat" | "kind">, own = false): string => (own ? "CUSTOM" : t.cat !== EQUIPMENT ? "MACHINE" : t.tcat && (TOOL_CATS as readonly string[]).includes(t.tcat) ? t.tcat : (BY_KIND[t.kind ?? ""] ?? "OTHER"));
+/** tools of one group ("" / ALL = all), with how many each group has (only those that have any, in the order of TOOL_CATS) */
+export function byCat<T extends Pick<Tool, "id" | "cat" | "tcat" | "kind">>(tools: T[], cat: string, own: ReadonlySet<string> = new Set()): { list: T[]; counts: [string, number][] } {
+  const of = (t: T) => toolCat(t, own.has(t.id));
+  const n = new Map<string, number>();
+  for (const t of tools) n.set(of(t), (n.get(of(t)) ?? 0) + 1);
+  return { list: !cat || cat === "ALL" ? tools : tools.filter((t) => of(t) === cat), counts: TOOL_CATS.filter((c) => n.has(c)).map((c) => [c, n.get(c)!]) };
+}
+
+// the floor paint of the plant is there before (and without) a saved layout
+if (BASE_FLOOR.length) applyLayout([]);

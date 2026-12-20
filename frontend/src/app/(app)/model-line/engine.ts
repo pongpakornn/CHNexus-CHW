@@ -13,7 +13,8 @@ import { HIT } from "./robotLine";
 import { createBoxes } from "./playBoxes";
 import { idle, newJoints, onArm, type Part as RigPart } from "./robotRig";
 import { cycleOf, hitsAt, inStroke, phaseAt, strokeAt, untilHit, untilStroke, type Cycle } from "./pressSim";
-import { BASE_ID, type Drag, type Dress, dressOf, FLOOR_LIMIT, floorSpec, floorStrips, PROP_ID, propOfMade, PROPS, type Rules } from "./plantLayout";
+import { BASE_ID, type Drag, type Dress, dressOf, FLOOR_LIMIT, FLOOR_OPT, floorSpec, floorStrips, holeRects, PROP_ID, propOfMade, PROPS, type Rules, SCALE_LIMIT, structSpec, TINTS } from "./plantLayout";
+import { meshOf, mezzanine, stairs } from "./structures";
 import { innerPick } from "./snapping";
 import { groupByProp, type Range } from "./propGeo";
 import { carry, type Pose } from "./stacking";
@@ -44,6 +45,7 @@ type Events = {
   move: (id: string, x: number, z: number, at?: Pose) => void; // setEdit: machine dropped, x / z = its centre · at = where setSettle let it stand
   turn: (id: string, rotY: number) => void; // setEdit: machine turned by its knob, degrees
   also: (id: string) => void; // setEdit: another item tapped with Shift (or setMulti) while one is selected: the page adds it to / takes it out of the selection
+  scale: (id: string, k: number) => void; // setEdit: an item with `scale` pulled by its corner handle, k = its new scale (0.25..4)
   size: (id: string, w: number, d: number) => void; // setEdit: a floor frame / line pulled by a size handle, metres (a line: d = its paint)
   shape: (key: string, shape: Shape, done: boolean) => void; // setShapeEdit: the area while it is dragged (once per frame) · done = let go (or taken back)
   area: (key: string | null) => void; // tap on an area / sub zone of the `always` zone or on its label, no pick tool on · null = beside all of them
@@ -85,6 +87,7 @@ export type Engine = {
   setMachines: (list: Machine[], props?: Machine[]) => void; // layout changed: moves, adds and removes only what differs · props = those of a draft, they can be picked then; none = the saved ones, not to be picked
   setEdit: (on: boolean) => void; // layout mode: tap = select (no fly), the SELECTED machine moves by its body or its gizmo (pad, X / Z arrows, turn knob), any other drag = camera
   setShapeEdit: (e: ShapeEdit | null) => void; // handles on one area of the `always` zone, see the events shape + area · the same key during a drag keeps what the hand holds
+  setFloorOnly: (on: boolean) => void; // only the floor and its paint are drawn and picked: machines, props, walls ... are hidden (nothing is rebuilt)
   setFixed: (ids: ReadonlySet<string>) => void; // setEdit: locked items - selected like any other, but no gizmo and no drag
   setMulti: (on: boolean) => void; // setEdit: every tap on another item means "also" (touch screens have no Shift)
   snapshot: (file: string, size?: number) => Promise<Blob | null>; // PNG picture of a model (Machine.file) from the corner, clear background · null = it has no model
@@ -206,6 +209,15 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   scene.background = BG;
   scene.fog = new THREE.Fog(BG, 180, 520);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.2, 2500);
+  // FLOOR ONLY (setFloorOnly): what stands on the floor hangs under plantRoot or lies on layer 1 (meshes whose `visible` is already in use), the camera just stops looking at them
+  const PLANT_L = 1;
+  camera.layers.enable(PLANT_L);
+  const plantRoot = new THREE.Group();
+  scene.add(plantRoot);
+  const isPaint = (f: string) => f.startsWith("/~floor/");
+  /** floor paint and flat marks on the floor (a STOP mark): they stay in FLOOR ONLY */
+  const flatOf = (i: number) => isPaint(M[i].file) || (!!M[i].file && lbox[i].max.y - lbox[i].min.y < 0.05);
+  let floorOnly = false;
   scene.add(new THREE.HemisphereLight(0xffffff, 0xb8bec7, 0.9 * Math.PI));
   const sun = new THREE.DirectionalLight(0xfff4e0, 1.1 * Math.PI);
   sun.position.set(-120, 200, 80);
@@ -293,7 +305,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     let moving = false;
     for (const lb of labels) {
       const d = camera.position.distanceTo(lb.p);
-      let t = !lb.on ? 0 : lb.kind === 2 ? (dimmed(idxOf.get(lb.id)!) ? 0 : 1) : lb.kind === 0 ? clamp((d - 45) / 25, 0, 1) : clamp((d - 8) / 10, 0, 1) * clamp((520 - d) / 120, 0, 1);
+      let t = !lb.on ? 0 : lb.kind === 2 ? (floorOnly || dimmed(idxOf.get(lb.id)!) ? 0 : 1) : lb.kind === 0 ? clamp((d - 45) / 25, 0, 1) : clamp((d - 8) / 10, 0, 1) * clamp((520 - d) / 120, 0, 1);
       const base = t;
       let x = lb.x;
       let y = lb.y;
@@ -558,6 +570,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
                 const m = new THREE.Mesh(src.geometry, glass ? shellGlass : top.name === "floor_labels" ? textMat : paint ? paintMat : shellMat);
                 m.matrixAutoUpdate = false;
                 m.renderOrder = glass ? 3 : 0;
+                if (!/^floor(_lanes|_labels)?$/.test(top.name)) m.layers.set(PLANT_L);
                 shellGeos.push(src.geometry);
                 list.push(m);
                 scene.add(m);
@@ -629,6 +642,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const m = new THREE.Mesh(geo, name.startsWith(CANOPY) ? canopyMats[glass ? 1 : 0] : glass ? areaGlass : name === "floor_point_calls" || name === "compass" ? areaPaint : areaMat);
     m.matrixAutoUpdate = false;
     m.renderOrder = glass ? 3 : 0;
+    if (!/^(floor_point_calls|area_F7_zone_m_floor|compass|site_Site)$/.test(name)) m.layers.set(PLANT_L); // the ground and its paint stay in FLOOR ONLY
     // drawn once right away = uploaded to the GPU while idle, not in the middle of the first zoom
     m.frustumCulled = false;
     m.onAfterRender = () => {
@@ -765,7 +779,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const proxyMat = keep(new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05 }));
   const proxy = new THREE.InstancedMesh(proxyGeo, proxyMat, N);
   proxy.frustumCulled = false;
-  scene.add(proxy);
+  plantRoot.add(proxy);
   const shTex = (() => {
     const c = document.createElement("canvas");
     c.width = c.height = 64;
@@ -785,7 +799,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   shadow.frustumCulled = false;
   shadow.renderOrder = 1;
   shadow.position.y = 0.06;
-  scene.add(shadow);
+  plantRoot.add(shadow);
   const tmpM = new THREE.Matrix4();
   const tmpC = new THREE.Color();
   const floorC = new THREE.Color(0xdfe3e8);
@@ -956,10 +970,17 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     });
     return madeOf(pos, col, idx);
   }
+  /** a MEZZANINE / STAIRS (structures.ts) from its name */
+  function structGeo(f: string) {
+    const s = structSpec(f);
+    if (!s) return null;
+    const { pos, col, idx } = meshOf(s.stairs ? stairs(s) : mezzanine({ ...s, color: TINTS[s.color] ?? TINTS.GREY }, holeRects(s)));
+    return madeOf(pos, col, idx);
+  }
   /** (again) the model of a made file · nothing while what it is made of is not here */
   function makeFar(f: string) {
     const id = propOfMade(f);
-    const g = unitsOf.has(f) ? (id ? propGeo(id) : floorGeo(f)) : null;
+    const g = unitsOf.has(f) ? (id ? propGeo(id) : (floorGeo(f) ?? structGeo(f))) : null;
     if (!g) return;
     const old = farMesh.get(f)?.geometry;
     farBuild(f, g);
@@ -1004,6 +1025,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const m = new THREE.InstancedMesh(g, isMade(f) ? madeMat : farMat, Math.max(1, units.length));
     m.count = units.length;
     m.matrixAutoUpdate = false;
+    if (!(units.length ? flatOf(units[0]) : isPaint(f))) m.layers.set(PLANT_L);
     units.forEach((i, k) => (farSlot[i] = k));
     m.visible = unitsOn.get(f)! > 0;
     farMesh.set(f, m);
@@ -1427,14 +1449,14 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         if (liveOn) invalidate();
       });
     }
-    scene.add(group);
+    (flatOf(i) ? scene : plantRoot).add(group);
     shown.set(i, { play, group, mover, light, rest: e.pivot.clone(), kind: e.kind, k: 0 });
     sync(i);
   }
   function hide(i: number) {
     const s = shown.get(i);
     if (!s) return;
-    scene.remove(s.group);
+    s.group.removeFromParent();
     s.play.arm?.mesh.skeleton.dispose();
     shown.delete(i);
     sync(i);
@@ -1688,7 +1710,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       pads.count = 0;
       pads.frustumCulled = false;
       pads.renderOrder = -1; // under the contact shadow and the selection ring
-      scene.add(pads);
+      plantRoot.add(pads);
     }
     addLabel(M[i].id, "", wc[i].x, wc[i].z, 2);
     const lb = labels.pop()!;
@@ -2180,8 +2202,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const frustum = new THREE.Frustum();
   const viewProj = new THREE.Matrix4();
   let wasAnimating = false;
-  const lines = createPlay(scene, M, wbox, (i) => shown.get(i)?.play, (i) => runs(i) && (!liveOn || M[i].cat === "PRESS"), (i) => (liveOn ? (recs.get(i)?.press?.cyc.period ?? 0) : 0), equipment, matStatic, propNow, () => liveOn);
-  const conveyor = createBoxes(scene, M, boxMat, equipment);
+  const lines = createPlay(plantRoot as unknown as THREE.Scene, M, wbox, (i) => shown.get(i)?.play, (i) => runs(i) && (!liveOn || M[i].cat === "PRESS"), (i) => (liveOn ? (recs.get(i)?.press?.cyc.period ?? 0) : 0), equipment, matStatic, propNow, () => liveOn);
+  const conveyor = createBoxes(plantRoot as unknown as THREE.Scene, M, boxMat, equipment);
   const joints = newJoints();
   // returns true while something on screen still moves (keeps the frame loop alive)
   function animate(now: number, dt: number) {
@@ -2783,6 +2805,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
 
   /* ---------- picking ---------- */
   const ray = new THREE.Raycaster();
+  ray.layers.enableAll(); // the plant layer too
   const ndc = new THREE.Vector2();
   const hitPt = new THREE.Vector3();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -2793,7 +2816,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   }
   // machine hit = ray vs machine bounding boxes (cheap: no triangle raycast on 2M-tri models)
   // outer = the box the ray enters first, whatever stands in it · else, in the layout editor, a thing inside that box wins (a box on a shelf of a rack could not be taken off again: the rack was always picked)
-  const pickHit = (i: number, skip?: number[]) => (dimmed(i) || hid[i] || !mem[i] || skip?.includes(i) || !ray.ray.intersectBox(wbox[i], hitPt) ? Infinity : hitPt.distanceToSquared(ray.ray.origin));
+  const pickHit = (i: number, skip?: number[]) => (dimmed(i) || hid[i] || (floorOnly && !flatOf(i)) || !mem[i] || skip?.includes(i) || !ray.ray.intersectBox(wbox[i], hitPt) ? Infinity : hitPt.distanceToSquared(ray.ray.origin));
   const volOf = (i: number) => wsz[i].x * wsz[i].y * wsz[i].z;
   const pickInside = (o: number, i: number) => volOf(i) < volOf(o) * 0.5 && wbox[o].containsPoint(wc[i]);
   function pickMachine(skip?: number[], outer = false): number {
@@ -2896,7 +2919,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   };
 
   // gizmo: drawn in units of 1.3 px, scaled with the camera · X / Z = the axes of the plant
-  type Grip = "pad" | "x" | "z" | "turn" | "w" | "d"; // w / d = size handles of a floor frame / line, on its own axes
+  type Grip = "pad" | "x" | "z" | "turn" | "w" | "d" | "s"; // w / d = size handles of a floor frame / line / structure, on its own axes · s = scale handle of an item with `scale`, at its corner
   const KNOB = 96; // from the middle
   let gizmo: { root: THREE.Group; knob: THREE.Group; mesh: { k: Grip; m: THREE.Mesh; geo: THREE.BufferGeometry[] }[] } | null = null;
   let gripHot: Grip | null = null;
@@ -2930,6 +2953,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     const block = both((c) => [...edged(pts([[-10, -10], [10, -10], [10, 10], [-10, 10]]), c), { tris: innerTris(pts([[-6, -1.6], [6, -1.6], [6, 1.6], [-6, 1.6]])), c: "#ffffff" }]);
     add("w", block, root, 42);
     add("d", block, root, 42);
+    add("s", both((c) => [...edged(pts([[-10, -10], [10, -10], [10, 10], [-10, 10]]), c), { tris: innerTris(pts([[-5, -5], [5, -5], [5, 5], [-5, 5]])), c: "#ffffff" }]), root, 42);
     root.add(knob);
     scene.add(root);
     return { root, knob, mesh };
@@ -2948,14 +2972,21 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
   const sizeAxis = (k: "w" | "d", rotY = M[sel].rotY): [number, number] => (k === "w" ? [Math.cos(rotY), -Math.sin(rotY)] : [Math.sin(rotY), Math.cos(rotY)]);
   const sizeLen = (k: "w" | "d", i = sel) => (k === "w" ? (lbox[i].max.x - lbox[i].min.x) * M[i].sx : (lbox[i].max.z - lbox[i].min.z) * M[i].sz);
   /** size handles of the selected floor frame (a line: only its length), in gizmo units from the middle: on its edge, never inside the ring */
-  function sizeGrips(): { k: "w" | "d"; x: number; z: number }[] {
-    const f = sel >= 0 ? floorSpec(M[sel].file) : null;
-    if (!f || !gizmo) return [];
-    return (f.line ? (["w"] as const) : (["w", "d"] as const)).map((k) => {
+  function sizeGrips(): { k: "w" | "d" | "s"; x: number; z: number }[] {
+    if (sel < 0 || !gizmo) return [];
+    const f = floorSpec(M[sel].file);
+    const sized = f ? (f.line ? (["w"] as const) : (["w", "d"] as const)) : structSpec(M[sel].file) ? (["w", "d"] as const) : [];
+    const out: { k: "w" | "d" | "s"; x: number; z: number }[] = sized.map((k) => {
       const [ax, az] = sizeAxis(k);
       const r = Math.max(sizeLen(k) / 2 / gizmo!.root.scale.x, KNOB + 26);
       return { k, x: ax * r, z: az * r };
     });
+    if (FLOOR_OPT.structures && (M[sel] as Machine & Rules).scale) {
+      // at its corner opposite the turn knob
+      const [a, r] = [knobAt() + Math.PI, Math.max(Math.hypot(sizeLen("w"), sizeLen("d")) / 2 / gizmo.root.scale.x, KNOB + 26)];
+      out.push({ k: "s", x: Math.cos(a) * r, z: -Math.sin(a) * r });
+    }
+    return out;
   }
   function gripAt(cx: number, cy: number, kind: string): Grip | null {
     if (!edit || sel < 0 || !gizmo?.root.visible) return null;
@@ -3023,7 +3054,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       gizmo.knob.rotation.y = knobAt();
       const grips = sizeGrips();
       for (const q of gizmo.mesh) {
-        if (q.k !== "w" && q.k !== "d") continue;
+        if (q.k !== "w" && q.k !== "d" && q.k !== "s") continue;
         const at = grips.find((p) => p.k === q.k);
         q.m.visible = !!at;
         if (at) q.m.position.set(at.x, 0, at.z);
@@ -3132,6 +3163,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     placeSlot(i, m);
     const g = shown.get(i)?.group;
     g?.position.set(m.x, m.y, m.z);
+    g?.scale.set(m.sx, m.sy, m.sz);
     if (g) g.rotation.y = m.rotY;
     if (fit) farFit(m.file);
     attFollow(m.id);
@@ -3422,7 +3454,7 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         addSlot(m);
         if (was) setSel(idxOf.get(m.id) ?? -1);
       } else if (i === undefined || !o) addSlot(m);
-      else if (o.x !== m.x || o.y !== m.y || o.z !== m.z || o.rotY !== m.rotY) moveSlot(i, m);
+      else if (o.x !== m.x || o.y !== m.y || o.z !== m.z || o.rotY !== m.rotY || o.sx !== m.sx) moveSlot(i, m);
       else {
         M[i] = m; // only its name
         continue;
@@ -3510,6 +3542,11 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       const k = clamp(Math.round((was + 2 * by) * 10) / 10, FLOOR_LIMIT.size[0], FLOOR_LIMIT.size[1]) / was;
       return moveSlots([[g.i, { ...g.from, ...(g.grip === "w" ? { sx: k } : { sz: k }) }]]);
     }
+    if (g.grip === "s") {
+      // as far from its middle as the pointer went, in 5 % steps · the page answers "scale"
+      const n = clamp(Math.round(((g.from.sx * Math.hypot(p.x - g.cx, p.z - g.cz)) / Math.max(0.05, Math.hypot(g.dx, g.dz))) * 20) / 20, SCALE_LIMIT[0], SCALE_LIMIT[1]);
+      return moveSlots([[g.i, { ...g.from, sx: n, sy: n, sz: n }]]);
+    }
     if (g.grip === "turn") {
       const by = Math.atan2(g.cz - p.z, p.x - g.cx) - Math.atan2(g.dz, -g.dx); // +rotY turns +X to -Z
       return to({ ...was, rotY: snapDeg(THREE.MathUtils.radToDeg(g.from.rotY + by), free) });
@@ -3569,6 +3606,10 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
         const id = M[g.i].id;
         moveSlots(g.all); // back as it was: the page gives it the new size (or not)
         emit("size", id, w, d);
+      } else if (g.moved && g.grip === "s") {
+        const [id, k] = [M[g.i].id, M[g.i].sx];
+        moveSlots(g.all);
+        if (k !== g.from.sx) emit("scale", id, k);
       } else if (g.moved && g.grip === "turn") {
         if (M[g.i].rotY !== g.from.rotY) emit("turn", M[g.i].id, THREE.MathUtils.radToDeg(M[g.i].rotY));
       } else if (g.moved) emit("move", M[g.i].id, wc[g.i].x, wc[g.i].z, g.at);
@@ -3845,6 +3886,16 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     setShapeEdit,
     setSettle(fn) {
       settleOf = fn;
+    },
+    setFloorOnly(on) {
+      if (floorOnly === on) return;
+      floorOnly = on;
+      plantRoot.visible = !on;
+      camera.layers.set(0);
+      if (!on) camera.layers.enable(PLANT_L);
+      if (on && hover >= 0) onLeave();
+      if (on && sel >= 0 && !flatOf(sel)) setSel(-1);
+      invalidate();
     },
     setFixed(ids) {
       fixed = ids;

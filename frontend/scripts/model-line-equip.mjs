@@ -65,6 +65,14 @@ export function rollerRack(tiers, cols = 3, W = 1.92, D = 2.4) {
   for (let i = 0; i < cols; i++) sign(k, -W / 2 + (W / cols) * (i + 0.5), top - 0.34, D / 2 + 0.02);
   return k.parts;
 }
+/** where boxes go on rollerRack(): lane tops (wheel top) + one rectangle per box column per level [x0, z0, x1, z1], levels in decks order
+ *  0.44 wide = narrower than a box across (0.6) and than 2 boxes: the editor puts ONE column of boxes lengthwise in the middle of the lane */
+export function rollerLanes(tiers, cols = 3, W = 1.92, D = 2.4) {
+  const levels = tiers === 1 ? [0.3] : [0.35, 1.05];
+  const r = (v) => Math.round(v * 1000) / 1000;
+  const lane = (i) => { const x = -W / 2 + (W / cols) * (i + 0.5); return [r(x - 0.22), r(-D / 2 + 0.02), r(x + 0.22), r(D / 2 - 0.02)]; };
+  return { decks: levels.map((y) => r(y + 0.045)), deckAreas: levels.flatMap(() => Array.from({ length: cols }, (_, i) => lane(i))) };
+}
 function shelf() {
   const k = kit();
   for (const x of [-0.98, 0.98]) for (const z of [-0.38, 0.38]) k.at("blue", x, 0, z, 0.05, 1.5, 0.05);
@@ -191,9 +199,9 @@ function floorFrame() {
 
 // file, name, th, parts, stack = height the next item lies on it
 const TOOLS = [
-  ["EQ_RollerRack1.glb", "ROLLER RACK", "ชั้นลูกกลิ้งเปล่า 1 ชั้น + ป้าย STM", rollerRack(1)],
-  ["EQ_RollerRack2.glb", "ROLLER RACK 2F", "ชั้นลูกกลิ้งเปล่า 2 ชั้น + ป้าย STM", rollerRack(2)],
-  ["EQ_RollerRack1L.glb", "ROLLER RACK 1L", "ชั้นลูกกลิ้งเปล่า 1 ชั้น 1 แถว + ป้าย STM", rollerRack(1, 1, 0.64)],
+  ["EQ_RollerRack1.glb", "ROLLER RACK", "ชั้นลูกกลิ้งเปล่า 1 ชั้น + ป้าย STM", rollerRack(1), undefined, { kind: "rack", ...rollerLanes(1) }],
+  ["EQ_RollerRack2.glb", "ROLLER RACK 2F", "ชั้นลูกกลิ้งเปล่า 2 ชั้น + ป้าย STM", rollerRack(2), undefined, { kind: "rack", ...rollerLanes(2) }],
+  ["EQ_RollerRack1L.glb", "ROLLER RACK 1L", "ชั้นลูกกลิ้งเปล่า 1 ชั้น 1 แถว + ป้าย STM", rollerRack(1, 1, 0.64), undefined, { kind: "rack", ...rollerLanes(1, 1, 0.64) }],
   ["EQ_Shelf2.glb", "SHELF 2F", "ชั้นวางเหล็กเปล่า 2 ชั้น", shelf()],
   ["EQ_Fence2m.glb", "FENCE", "รั้วตาข่าย ยาว 2 เมตร", fence()],
   ["EQ_FenceWindow.glb", "FENCE WINDOW", "รั้วตาข่าย ยาว 2 เมตร มีช่องหน้าต่างสำหรับสไลด์", windowFence(-0.97, 0.97, { ...EXIT.window, x: 0 })],
@@ -211,9 +219,19 @@ const TOOLS = [
   ["EQ_Pickup.glb", "PICKUP BOX", "รถกระบะ ISUZU D-MAX ตู้ทึบ", []],
   ["EQ_Forklift.glb", "FORKLIFT", "รถโฟล์คลิฟท์ LPG 2.5 ตัน มี WI + โซ่กั้น", []],
   ["EQ_BinB.glb", "BIN CHR PRODUCTION B", "ถังเหล็กเขียว CHR PRODUCTION B มีงาน 200 ชิ้น", [], 0.78],
-  ["EQ_WhiteFrame.glb", "WHITE FRAME", "กรอบขาวบนพื้น 1.36 × 1.30 เมตร", floorFrame()],
+  ["EQ_WhiteFrame.glb", "WHITE FRAME", "กรอบขาวบนพื้น 1.36 × 1.30 เมตร", floorFrame(), undefined, { scale: true }],
 ];
 
+// toolbox group of every row (PLAN-model-line-flex4.md) · a row's own meta.cat wins · not listed = OTHER
+const CAT = Object.fromEntries(Object.entries({
+  PALLET: "Pallet WoodPallet NbtPallet NbtPalletEmpty BlankFrame BlankFrameEmpty CagePallet CagePalletEmpty",
+  BOX: "Box BoxStack", BIN: "BinB SteelBin",
+  RACK: "Shelf2 ShelfRack RollerConveyor WireRackCastor ScreenStand NcStand",
+  SLIDE: "RollerRack1 RollerRack2 RollerRack1L Slide PipeSlide PlateSlideEmpty RollerLine",
+  CART: "Tugger1 Tugger2 Cart", VEHICLE: "TruckIsuzu TruckCrane Truck10 TruckFrr Pickup Forklift",
+  FENCE: "Fence2m FenceWindow FenceDoor PipeRailSpan", MARK: "StopMark WhiteFrame",
+  OFFICE: "Office Desk Chair PcCase Monitor TvStand TvWall", STRUCTURE: "Column",
+}).flatMap(([c, l]) => l.split(" ").map((f) => [`EQ_${f}.glb`, c])));
 export const lin = (h) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 function glb(parts) {
   const json = { asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], materials: [], accessors: [], bufferViews: [], buffers: [] };
@@ -297,10 +315,11 @@ async function main() {
     }
     TOOLS.find((t) => t[0] === f)[3] = parts;
   }
+  meta("EQ_StopMark.glb", { ...TOOLS.find((r) => r[0] === "EQ_StopMark.glb")[5], scale: true });
   const out = TOOLS.map(([file, name, th, parts, stack, meta]) => {
     const g = glb(parts);
     fs.writeFileSync(path.join(root, "public/model-line", file), g.bin);
-    return { file, name, th, b: g.b, tris: g.tris, stack, ...meta }; // meta = kind / maxLevels / decks / tint / label (PLAN-model-line-flex2.md)
+    return { file, name, th, b: g.b, tris: g.tris, stack, cat: CAT[file] ?? "OTHER", ...meta }; // meta = kind / maxLevels / decks / tint / label (PLAN-model-line-flex2.md)
   });
   fs.writeFileSync(path.join(root, "src/app/(app)/model-line/equipment.json"), "[\n" + out.map((o) => "  " + JSON.stringify(o)).join(",\n") + "\n]\n");
   console.table(out.map(({ file, b, tris }) => ({ file, size: [b[3] - b[0], b[5] - b[2], b[4] - b[1]].map((v) => v.toFixed(2)).join(" x "), tris })));
