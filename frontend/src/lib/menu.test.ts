@@ -83,7 +83,6 @@ describe("PRODUCTION ORDER removed from PRODUCTION PLAN (2026-12-09)", () => {
 
 describe("MANUFACTURING round 1207 (station accounts, problem check list, kanban dashboard merged)", () => {
   const flat = (m: { href: string; children?: { href: string }[] }): string[] => (m.children ? m.children.flatMap(flat) : [m.href]);
-  const leaves = (can: Record<string, boolean>) => allowed(MFG_MENU, can).flatMap((m) => (m.children ?? []).concat(m.children ? [] : [m]));
   it("the KANBAN • DASHBOARD sidebar item is gone (merged into /mfg/dashboard)", () => {
     expect(allowed(MFG_MENU, { mfgKanban: true, mfgKanbanBoard: true }).flatMap(flat)).not.toContain("/mfg/kanban");
   });
