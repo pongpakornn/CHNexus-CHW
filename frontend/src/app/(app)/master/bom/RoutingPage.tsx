@@ -14,6 +14,9 @@ import { Field } from "@/app/(app)/mfg/planning/PlanUi";
 import { api } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { Panel, Thumb } from "./ui";
+import BomModelLine, { MachinePick } from "./BomModelLine";
+import { layoutMachines } from "../../model-line/plantLayout";
+import { useZoneModel } from "../../model-line/useZoneModel";
 import { BomFlow, FALLBACK_KINDS, KIND_GROUP, type FlowNode } from "./BomFlow";
 
 type Line = { k: number; detail: string };
@@ -156,6 +159,9 @@ export function RoutingPage({ id }: { id: number }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
+  const [mlOpen, setMlOpen] = useState(false);
+  const zm = useZoneModel();
+  const layoutIds = useMemo(() => new Set((zm.layout ? layoutMachines(zm.layout.items) : []).map((m) => m.id)), [zm.layout]);
   const uid = useRef(1);
   const nk = () => uid.current++;
   const blank = (): Step => ({
@@ -454,6 +460,9 @@ export function RoutingPage({ id }: { id: number }) {
               </svg>
               <span>BACK</span>
             </button>
+            <button type="button" className="btn-ghost" onClick={() => setMlOpen(true)} disabled={!data}>
+              PREVIEW MODEL LINE
+            </button>
             {saveBtn()}
           </>
         }
@@ -656,16 +665,12 @@ export function RoutingPage({ id }: { id: number }) {
                                   </>
                                 )}
                                 {isPW(s.kanbanType) && MACH_KINDS.includes(s.stepKind) && (
-                                  <Field label="MACHINE">
-                                    <ComboBox ariaLabel="MACHINE" value={s.machine} onChange={(v) => edit(s.k, { machine: v })} options={machOptsOf("")} disabled={ro} free={(t) => t.trim() || null} placeholder="" mono />
-                                  </Field>
+                                  <MachinePick value={s.machine} zones={zm.data?.zones ?? []} options={machOptsOf("")} layoutIds={layoutIds} onChange={(v) => edit(s.k, { machine: v })} disabled={ro} />
                                 )}
                                 {isPI(s.kanbanType) && (
                                   <>
                                     <Field label="MACHINE TYPE">{ro ? <input className="field" readOnly value={s.machineType || "-"} /> : <Select ariaLabel="MACHINE TYPE" value={s.machineType} onChange={(v) => edit(s.k, { machineType: v })} options={typeOptsM} />}</Field>
-                                    <Field label="MACHINE">
-                                      <ComboBox ariaLabel="MACHINE" value={s.machine} onChange={(v) => pickMachine(s.k, v)} options={machOptsOf(s.machineType)} disabled={ro} free={(t) => t.trim() || null} placeholder="" mono />
-                                    </Field>
+                                    <MachinePick value={s.machine} zones={zm.data?.zones ?? []} options={machOptsOf(s.machineType)} layoutIds={layoutIds} onChange={(v) => pickMachine(s.k, v)} disabled={ro} />
                                     <Field label="STD SETUP TIME (MIN.)">
                                       <input className="field w-40 font-mono" readOnly value={setupOf(s.machine) ?? "-"} />
                                     </Field>
@@ -674,9 +679,7 @@ export function RoutingPage({ id }: { id: number }) {
                                 {!isPW(s.kanbanType) && !isPI(s.kanbanType) && (
                                   <>
                                     {(!noMach(s) || !!s.machine) && (
-                                      <Field label="MACHINE">
-                                        <ComboBox ariaLabel="MACHINE" value={s.machine} onChange={(v) => edit(s.k, { machine: v })} options={machOptsOf("")} disabled={ro} free={(t) => t.trim() || null} placeholder="" mono />
-                                      </Field>
+                                      <MachinePick value={s.machine} zones={zm.data?.zones ?? []} options={machOptsOf("")} layoutIds={layoutIds} onChange={(v) => edit(s.k, { machine: v })} disabled={ro} />
                                     )}
                                     {(!noMach(s) || !!s.material) && <Field label="MATERIAL">
                                       <input className="field" readOnly={ro} value={s.material} maxLength={100} onChange={(e) => edit(s.k, { material: e.target.value })} />
@@ -803,6 +806,7 @@ export function RoutingPage({ id }: { id: number }) {
           </Reveal>
         </>
       )}
+      {mlOpen && <BomModelLine steps={steps} zones={zm.data?.zones ?? []} layoutItems={zm.layout?.items ?? null} onClose={() => setMlOpen(false)} />}
     </PageBody>
   );
 }
