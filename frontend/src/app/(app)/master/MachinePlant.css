@@ -1,0 +1,9 @@
+/* MACHINE NO. pins: the engine only writes transform / visibility / z-index of .mp-pin */
+.mp-layer { position: absolute; inset: 0; z-index: 5; overflow: clip; pointer-events: none; }
+.mp-pin { position: absolute; left: 0; top: 0; width: 0; height: 0; display: flex; justify-content: center; align-items: flex-end; visibility: hidden; will-change: transform; }
+.mp-pill { display: block; margin-bottom: 4px; padding: 1px 6px; border-radius: 999px; border: 1px solid rgba(23, 43, 107, 0.25); background: rgba(255, 255, 255, 0.92); color: #172b6b; font: 800 10.5px/1.5 ui-monospace, monospace; white-space: nowrap; }
+.mp-pin.is-sel { z-index: 9999 !important; }
+.mp-pin.is-sel .mp-pill { background: var(--accent, #6d28d9); border-color: transparent; color: #fff; }
+.mp-layer.is-far .mp-pill { padding: 0 4px; font-size: 9px; }
+.mp-layer.is-far .mp-pin:not(.is-sel) .mp-pill { opacity: 0.8; }
+@media (max-width: 639px) { .mp-pill { font-size: 9.5px; padding: 0 5px; } }
