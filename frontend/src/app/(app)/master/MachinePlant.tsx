@@ -9,6 +9,7 @@ import { layoutMachines } from "../model-line/plantLayout";
 import { useZoneModel } from "../model-line/useZoneModel";
 import { toEngineZones } from "../model-line/zoneModel";
 import "../model-line/ModelLine.module.css"; // mln-* (chips), global names
+import "./MachinePlant.css"; // mp-* (machine number pins)
 
 // 🏭 MACHINE INFORMATION › PREVIEW: the plant of MODEL LINE itself (same engine, zones, layout, uploaded models · live), with the data of this page on the picked machine
 export type PlantMachine = { id: number; code: string; name: string | null; type?: string; zone: string | null; status: string; speed?: number | null };
@@ -20,6 +21,8 @@ export default function MachinePlant({ code, rows, canEdit, onOpen, onModel, onC
   const [noGl, setNoGl] = useState(false);
   const [bay, setBay] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
+  const [nos, setNos] = useState(true);
+  const hostRef = useRef<HTMLDivElement>(null);
   const { data, layout, error } = useZoneModel();
   const zones = useMemo(() => toEngineZones(data?.zones ?? []), [data]);
   const machines = useMemo(() => layout && layoutMachines(layout.items), [layout]);
@@ -48,6 +51,12 @@ export default function MachinePlant({ code, rows, canEdit, onOpen, onModel, onC
     went.current = true;
   }, [machines, code]);
   useEffect(() => engRef.current?.setZones(zones.length ? zones : null), [zones]);
+  // machine number above every machine: React owns the elements, the engine only moves them (no per-frame render)
+  const pins = useMemo(() => (nos && machines ? machines : []), [nos, machines]);
+  useEffect(() => {
+    const host = hostRef.current;
+    if (host) engRef.current?.setPins(host, pins.map((p, i) => ({ x: p.x, y: p.y + p.h, z: p.z, el: host.children[i] as HTMLElement, pill: host.children[i].firstElementChild as HTMLElement })));
+  }, [pins]);
 
   const m = sel ? rows.find((r) => r.code === sel) : undefined;
   const at = sel ? machines?.find((x) => x.id === sel) : undefined;
@@ -62,10 +71,20 @@ export default function MachinePlant({ code, rows, canEdit, onOpen, onModel, onC
     <Modal open title="MACHINE PREVIEW • MODEL LINE" onClose={onClose} size="xl" flush>
       <div className="relative w-full h-[min(78dvh,900px)] min-h-[360px] overflow-hidden bg-[#e9ecf1]">
         <canvas ref={canvasRef} tabIndex={0} role="application" aria-label="แผนผังโรงงาน 3 มิติ ลากเพื่อหมุน ล้อเมาส์เพื่อซูม" className="absolute inset-0 block h-full w-full touch-none outline-none" />
+        <div ref={hostRef} className="mp-layer" aria-hidden="true">
+          {pins.map((p) => (
+            <div key={p.id} className={`mp-pin ${p.id === (sel ?? code) ? "is-sel" : ""}`}>
+              <span className="mp-pill">{p.id}</span>
+            </div>
+          ))}
+        </div>
         {noGl && <p className="absolute inset-0 grid place-items-center p-6 text-center text-sm font-bold">เบราว์เซอร์หรือการ์ดจอนี้แสดงผล 3D ไม่ได้ ลองเปิดด้วย Chrome / Edge รุ่นล่าสุด</p>}
         <div className="mln-scroll absolute inset-x-3 top-3 z-10 flex gap-1.5 overflow-x-auto pb-1" role="toolbar" aria-label="เลือกอาคาร">
           <button type="button" aria-label="RESET VIEW" title="กลับมุมมองเริ่มต้น" onClick={() => engRef.current?.resetView()} className={`${chip} border-line bg-white/[0.92]`}>
             <Icon d={I_RESET} />
+          </button>
+          <button type="button" aria-pressed={nos} onClick={() => setNos((v) => !v)} className={`${chip} ${nos ? "border-accent bg-accent text-white" : "border-line bg-white/[0.92] text-ink hover:bg-surface-2"}`}>
+            MACHINE NO.
           </button>
           {[{ id: null as string | null, name: "ALL" }, ...BAYS].map((b) => (
             <button key={b.name} type="button" aria-pressed={bay === b.id} onClick={() => engRef.current?.focusBay(b.id)} className={`${chip} ${bay === b.id ? "border-accent bg-accent text-white" : "border-line bg-white/[0.92] text-ink hover:bg-surface-2"}`}>
