@@ -1,35 +1,27 @@
 import Link from "next/link";
 import { PageBody } from "@/components/layout/Page";
+import { Reveal } from "@/components/motion/Reveal";
 
-// 🚚 DELIVERY & LOGISTICS PLANNING: hero like the PC landing + system cards · new module = add a card to CARDS
+// 🚚 DELIVERY & LOGISTICS PLANNING: banner image + system cards · new module = add a card to CARDS
 const CARDS = [{ href: "/logistics/delivery", name: "Delivery Schedule", sub: "Monthly Customer Delivery · PLAN / ACTL / BAL / STOCK", art: "/images/systems/logistics.webp", color: "#0369a1" }];
-const TITLE = ["Delivery & Logistics", "Planning"];
 
 export default function Page() {
-  let w = 0;
   return (
     <PageBody>
       <section className="sys-stage" data-reveal="own">
-        <div className="sys-hero">
-          <div className="sys-hero-tx">
-            <small>CHR-NEXUS · DELIVERY & LOGISTICS</small>
-            <h2>
-              {TITLE.map((line) => (
-                <span key={line} className="sys-line">
-                  {line.split(" ").map((word) => (
-                    <span key={word} className="sys-word" style={{ "--w": w++ } as React.CSSProperties}>
-                      {word}
-                    </span>
-                  ))}
-                </span>
-              ))}
-            </h2>
-            <i aria-hidden />
-            <p>เลือกระบบที่ต้องการใช้งาน</p>
-          </div>
+        {/* นนท์ 2026-12-21: the banner already carries the title + Thai line, so it replaces the text hero */}
+        <Reveal i={0}>
+          <h1 className="sr-only">Delivery &amp; Logistics Planning</h1>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="sys-hero-art" src="/images/systems/stamping-cell-art.webp" alt="" width={972} height={941} />
-        </div>
+          <img
+            src="/images/logistics/logistics-banner.webp"
+            alt="Delivery & Logistics Planning - วางแผนการจัดส่ง บริหารโลจิสติกส์อย่างมีประสิทธิภาพ"
+            width={1677}
+            height={938}
+            draggable={false}
+            className="block h-auto w-full rounded-2xl border border-line/60 object-cover shadow-sm max-h-[380px] object-[0%_42%]"
+          />
+        </Reveal>
         <div className="sys-grid">
           {CARDS.map((c, i) => (
             <Link key={c.href} href={c.href} className="sys-card" style={{ "--i": i, "--c": c.color } as React.CSSProperties}>
