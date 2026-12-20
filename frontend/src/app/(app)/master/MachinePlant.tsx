@@ -52,7 +52,10 @@ export default function MachinePlant({ code, rows, canEdit, onOpen, onModel, onC
   }, [machines, code]);
   useEffect(() => engRef.current?.setZones(zones.length ? zones : null), [zones]);
   // machine number above every machine: React owns the elements, the engine only moves them (no per-frame render)
-  const pins = useMemo(() => (nos && machines ? machines : []), [nos, machines]);
+  const pins = useMemo(() => {
+    const real = new Set(rows.map((r) => r.code)); // feeders / robots on the layout are not machines of this list
+    return nos && machines ? machines.filter((x) => real.has(x.id)) : [];
+  }, [nos, machines, rows]);
   useEffect(() => {
     const host = hostRef.current;
     if (host) engRef.current?.setPins(host, pins.map((p, i) => ({ x: p.x, y: p.y + p.h, z: p.z, el: host.children[i] as HTMLElement, pill: host.children[i].firstElementChild as HTMLElement })));

@@ -15,7 +15,7 @@ export function ModelPreview({ steps, title, onClose }: { steps: Step[]; title: 
   const machines = useMemo(() => layout && layoutMachines(layout.items), [layout]);
   const res = useMemo(() => {
     if (!zones) return null;
-    const rs: RouteStep[] = steps.map((s) => ({ zone: s.zone, sub: s.subZone, point: s.point, mapPoint: s.mapPoint, label: storeStepType(s.zone) ? s.point : s.zone, tag: s.subZone }));
+    const rs: RouteStep[] = steps.map((s) => ({ zone: s.zone, sub: s.subZone, point: s.point, machine: s.point, mapPoint: s.mapPoint, label: storeStepType(s.zone) ? s.point : s.zone, tag: s.subZone }));
     const r = routeStops(rs, zones);
     return { ...r, frame: routeFrame(r.stops, zones) };
   }, [zones, steps]);

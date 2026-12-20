@@ -47,6 +47,7 @@ const SYS_DETAIL: Record<string, string> = {
   "edp-alert": "เวลาแจ้งเตือนการ์ดที่เลยเวลา",
   organization: "ตำแหน่ง · ฝ่าย · แผนก · หน่วยงาน",
 };
+const SYS_TITLE: Record<string, string> = { "sign-flow-min": "MIN REPORT SIGN FLOW", "sign-flow-chem": "CHEM SIGN FLOW" }; // same label in the menu, tell them apart
 // SYSTEM CONFIGURATION group -> Setup Center group
 const SYS_GROUP: Record<string, string> = { pr: "CIMS", cims: "CIMS", chem: "CHEM", edp: "EDP", user: "USER" };
 
@@ -89,7 +90,7 @@ export default function SetupCenter() {
       { key: "problems", icon: "/icons/registration.png", title: "PROBLEM CHECK LIST", detail: "รายการปัญหาที่ใช้ตรวจหน้างาน", group: "MFG", show: !!c.mfgProblems, href: "/master/problems" },
       { key: "oee-alert", icon: "/icons/Capacity.png", title: "OEE ALERT SETTINGS", detail: "ตำแหน่งที่รับแจ้งเตือน OEE (ปุ่ม ALERT SETTINGS ในหน้า Dashboard)", group: "OEE", show: admin, href: "/oee/dashboard" },
       // SYSTEM CONFIGURATION pages (Admin Level 1, as before)
-      ...SETUP_GROUPS.flatMap((g) => g.items.map(([slug, label]) => ({ key: slug, icon: "/icons/management.png", title: label, detail: SYS_DETAIL[slug] ?? g.name, group: slug.startsWith("sign-flow") ? "SIGN" : (SYS_GROUP[g.key] ?? "USER"), show: admin, href: `/admin/setup/${slug}`, sys: true }))),
+      ...SETUP_GROUPS.flatMap((g) => g.items.map(([slug, label]) => ({ key: slug, icon: "/icons/management.png", title: SYS_TITLE[slug] ?? label, detail: SYS_DETAIL[slug] ?? g.name, group: slug.startsWith("sign-flow") ? "SIGN" : (SYS_GROUP[g.key] ?? "USER"), show: admin, href: `/admin/setup/${slug}`, sys: true }))),
     ].filter((i) => i.show);
   }, [me]);
 

@@ -7,3 +7,5 @@
 .mp-layer.is-far .mp-pill { padding: 0 4px; font-size: 9px; }
 .mp-layer.is-far .mp-pin:not(.is-sel) .mp-pill { opacity: 0.8; }
 @media (max-width: 639px) { .mp-pill { font-size: 9.5px; padding: 0 5px; } }
+/* whole plant: the numbers would pile up, show them once zoomed in (selected one always) */
+.mp-layer.is-far .mp-pin:not(.is-sel) { display: none; }

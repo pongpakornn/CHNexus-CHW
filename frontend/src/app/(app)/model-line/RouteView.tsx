@@ -139,8 +139,8 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
 
   const now = active < stops.length ? active : 0;
   return (
-    <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_240px]" style={{ "--c": color } as React.CSSProperties}>
-      <div ref={wrapRef} className="relative h-[52dvh] min-h-[300px] overflow-hidden rounded-xl bg-[#e9ecf1] md:h-[min(70dvh,760px)]">
+    <div className="grid h-full grid-rows-[minmax(0,1fr)_auto] gap-3 md:grid-cols-[minmax(0,1fr)_240px] md:grid-rows-1" style={{ "--c": color } as React.CSSProperties}>
+      <div ref={wrapRef} className="relative min-h-0 overflow-hidden bg-[#e9ecf1]">
         <canvas ref={canvasRef} tabIndex={0} role="application" aria-label="แผนผังโรงงาน 3 มิติ ลากเพื่อหมุน ล้อเมาส์เพื่อซูม" className="absolute inset-0 block h-full w-full touch-none outline-none" />
         {noGl && <p className="absolute inset-0 grid place-items-center p-6 text-center text-sm font-bold">เบราว์เซอร์หรือการ์ดจอนี้แสดงผล 3D ไม่ได้ ลองเปิดด้วย Chrome / Edge รุ่นล่าสุด</p>}
         <div ref={hostRef} className="rv-layer" aria-hidden>
@@ -173,7 +173,7 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
           </p>
         )}
       </div>
-      <aside className="rv-legend min-w-0 space-y-3" aria-label="ลำดับจุดใน FLOW">
+      <aside className="rv-legend max-h-[30dvh] min-w-0 space-y-3 overflow-y-auto p-3 md:max-h-none md:pl-0" aria-label="ลำดับจุดใน FLOW">
         <ol className="space-y-1">
           {stops.map((s, i) => (
             <li key={s.n} aria-current={i === now ? "step" : undefined} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${i === now ? "bg-surface-2" : ""}`}>
