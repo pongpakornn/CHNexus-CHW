@@ -2940,5 +2940,19 @@
   "tables": [
    "Master.ModelItems"
   ]
+ },
+ {
+  "no": 198,
+  "file": "198_Kanban_Flow_SubZone.sql",
+  "rollback": "198_Kanban_Flow_SubZone_rollback.sql",
+  "date": "2026-12-20",
+  "kind": "SCHEMA",
+  "sys": "KANBAN",
+  "title": "KANBAN FLOW: เลือก SUB ZONE + จุดบนผัง MODEL LINE ต่อขั้น",
+  "what": "นนท์ขอ: ตั้ง FLOW ของ Kanban โดยเลือก ZONE หลัก + SUB ZONE จาก Model Line และถ้าชื่อจุดตรงกันหลายจุด (เช่น STORE-WIP) ให้เลือกได้ว่าจุดไหน เพื่อใช้ PREVIEW MODEL LINE (เลข 1, 2, 3 ตามลำดับ) · เพิ่ม Kanban.FlowSteps.SubZone NVARCHAR(100) NULL + MapPoint NVARCHAR(150) NULL (\"ZONE/POINT NAME\") · add-only ไม่แตะแถวเดิม Kanban เก่า = NULL ใช้ได้เหมือนเดิม",
+  "how": "@Commit = 0 = dry-run (เพิ่มแล้ว ROLLBACK), 1 = เพิ่มจริง · รันซ้ำได้ · รันทั้งฐานหลักและ Local · ยังไม่รัน = API อ่าน/บันทึกแค่ Zone/Point เหมือนเดิม · ย้อนกลับ = 198_Kanban_Flow_SubZone_rollback.sql (ค่าที่เลือกไว้หาย)",
+  "tables": [
+   "Kanban.FlowSteps"
+  ]
  }
 ]
