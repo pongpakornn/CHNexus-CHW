@@ -87,8 +87,9 @@ describe("MANUFACTURING round 1207 (station accounts, problem check list, kanban
   it("the KANBAN • DASHBOARD sidebar item is gone (merged into /mfg/dashboard)", () => {
     expect(allowed(MFG_MENU, { mfgKanban: true, mfgKanbanBoard: true }).flatMap(flat)).not.toContain("/mfg/kanban");
   });
-  it("the Kanban heading moved to Kanban Board", () => {
-    expect(leaves({ mfgKanbanBoard: true }).find((m) => m.href === "/mfg/kanban/board")?.caption).toBe("Kanban");
+  it("Kanban pages sit in their own KANBAN dropdown (นนท์ 2026-12-21, no heading)", () => {
+    const k = allowed(MFG_MENU, { mfgKanbanBoard: true }).find((m) => m.label === "Kanban");
+    expect(k?.children?.map((m) => m.href)).toEqual(["/mfg/kanban/board", "/mfg/kanban/setup-board"]);
   });
   it("STATION ACCOUNTS / PROBLEM CHECK LIST sit behind their own keys", () => {
     expect(allowed(MFG_MENU, {}).flatMap(flat)).not.toContain("/mfg/station");
@@ -105,7 +106,7 @@ describe("MANUFACTURING round 1207 (station accounts, problem check list, kanban
 
 describe("menu rearranged (2026-12-17)", () => {
   it("PRODUCTION PLAN lives in the MANUFACTURING sidebar, between Dashboard and Production Planning System", () => {
-    expect(MFG_MENU.slice(2).map((m) => m.label)).toEqual(["Dashboard", "Capacity & Workload", "OEE - Real Time", "Production Planning System"]);
+    expect(MFG_MENU.slice(2).map((m) => m.label)).toEqual(["Dashboard", "Capacity & Workload", "OEE - Real Time", "Production Planning", "Production", "Kanban"]);
     expect(systemOf("/pp/capacity/press1")).toBe("mfg");
     expect(menuOf("mfg")).toBe(MFG_MENU);
     expect(findItem("/pp/capacity/workload", "")?.title).toBe("PRODUCTION PLAN • WORKLOAD");
