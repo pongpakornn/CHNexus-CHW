@@ -30,7 +30,7 @@ export function MachinePick({ value, zones, options, layoutIds, onChange, disabl
     <>
       {live.length > 0 && (
         <Field label="ZONE">
-          disabled ? <input className="field" readOnly value={zone || "-"} /> : <Select ariaLabel="ZONE" value={zone} onChange={(v) => setPick(v)} options={[{ value: "", label: "- ทั้งหมด -" }, ...live.map((z) => ({ value: z.code, label: z.code }))]} />
+          {disabled ? <input className="field" readOnly value={zone || "-"} /> : <Select ariaLabel="ZONE" value={zone} onChange={(v) => setPick(v)} options={[{ value: "", label: "- ทั้งหมด -" }, ...live.map((z) => ({ value: z.code, label: z.code }))]} />}
         </Field>
       )}
       <Field label={label}>
@@ -44,13 +44,14 @@ export function MachinePick({ value, zones, options, layoutIds, onChange, disabl
 export default function BomModelLine({ steps, zones, layoutItems, onClose }: { steps: { machine: string }[]; zones: ModelZone[]; layoutItems: Parameters<typeof layoutMachines>[0] | null; onClose: () => void }) {
   const machines = useMemo(() => layoutItems && layoutMachines(layoutItems), [layoutItems]);
   const { stops, frame, missing } = useMemo(() => {
-    const withMach = steps.filter((s) => s.machine.trim());
     const on = new Set((machines ?? []).map((m) => m.id));
-    const placed = withMach.filter((s) => on.has(s.machine.trim()));
-    const rs: RouteStep[] = placed.map((s, i) => ({ machine: s.machine.trim(), label: s.machine.trim(), tag: i === 0 ? "START" : i === placed.length - 1 ? "END" : null }));
+    const ok = steps.map((s) => on.has(s.machine.trim()));
+    const first = ok.indexOf(true);
+    const last = ok.lastIndexOf(true);
+    // every step goes in (numbers = step order); a step off the layout resolves nowhere -> missing keeps its number
+    const rs: RouteStep[] = steps.map((s, i) => ({ machine: ok[i] ? s.machine.trim() : null, label: s.machine.trim() || `STEP ${i + 1}`, tag: !ok[i] ? null : i === first ? "START" : i === last ? "END" : null }));
     const r = routeStops(rs, zones);
-    const off = steps.map((s, i) => ({ n: i + 1, label: s.machine.trim() || `STEP ${i + 1}` })).filter((_, i) => !on.has(steps[i].machine.trim()));
-    return { stops: r.stops, frame: routeFrame(r.stops, zones), missing: [...r.missing, ...off] };
+    return { stops: r.stops, frame: routeFrame(r.stops, zones), missing: r.missing };
   }, [steps, zones, machines]);
   return (
     <Modal open title="PREVIEW • MODEL LINE" onClose={onClose} size="xl" flush>

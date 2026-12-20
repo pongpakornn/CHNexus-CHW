@@ -65,9 +65,11 @@ function FlowModal({ k, options, canSave, onClose, onSaved }: { k: Kanban; optio
   const zoneOpts = options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined }));
   const ok = steps.length > 0 && steps.every((s) => s.zone.trim() && s.point.trim());
 
+  // a saved subZone / mapPoint the master no longer has would make the API answer 400 -> drop it
+  const clean = (s: Step): Step => ({ ...s, subZone: s.subZone && options.subZones?.some((x) => x.zone === s.zone && x.name === s.subZone) ? s.subZone : null, mapPoint: s.mapPoint && options.mapPoints?.some((m) => `${m.zone}/${m.name}` === s.mapPoint) ? s.mapPoint : null });
   async function save() {
     setBusy(true);
-    const r = await run(`/kanban/kanbans/${k.id}/flow`, "PUT", { steps });
+    const r = await run(`/kanban/kanbans/${k.id}/flow`, "PUT", { steps: steps.map(clean) });
     setBusy(false);
     if (r) onSaved();
   }
@@ -132,7 +134,7 @@ function FlowModal({ k, options, canSave, onClose, onSaved }: { k: Kanban; optio
         </p>
       </div>
       {preview && <FlowPreview k={k} steps={steps.filter((s) => s.zone.trim())} options={options} onClose={() => setPreview(false)} />}
-      {model && <ModelPreview steps={steps.filter((s) => s.zone.trim() && s.point.trim())} title={k.code} onClose={() => setModel(false)} />}
+      {model && <ModelPreview steps={steps} title={k.code} onClose={() => setModel(false)} />}
     </Modal>
   );
 }
