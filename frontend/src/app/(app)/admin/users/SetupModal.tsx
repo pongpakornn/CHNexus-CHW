@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { MinReportPanel } from "./MinReportPanel";
@@ -80,6 +81,15 @@ export function SetupModal({ onClose }: { onClose: () => void }) {
               <small>ADMIN LEVEL 1</small>
             </span>
           </div>
+          <Link href="/admin/setup-center" className="adm-item" title="SETUP CENTER" onClick={onClose}>
+            <svg viewBox="0 0 24 24" className="adm-item-ic" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
+            </svg>
+            <span className="adm-item-txt">
+              <span className="block truncate text-[13.5px] font-extrabold">SETUP CENTER ↗</span>
+              <span className="adm-item-hint">ตั้งค่าทุกระบบในที่เดียว (ระบบใหม่)</span>
+            </span>
+          </Link>
           {TABS.map(([t, txt, hint, path]) => (
             <button key={t} type="button" onClick={() => (setSec(t), setDrawer(false))} title={mini ? txt : undefined} className={`adm-item ${sec === t ? "is-on" : ""}`}>
               <svg viewBox="0 0 24 24" className="adm-item-ic" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
