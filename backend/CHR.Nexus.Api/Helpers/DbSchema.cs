@@ -354,6 +354,10 @@ namespace Nexus.Helpers
         private static bool _kanbanType;
         public static bool HasKanbanType => _kanbanType || (_kanbanType = ColumnIn("Kanban.Kanbans", "KanbanType") == true);
 
+        // database/nexus/198_Kanban_Flow_SubZone.sql: Kanban.FlowSteps.SubZone / MapPoint (flow step bound to a Model Line sub zone / point)
+        private static bool _flowSubZone;
+        public static bool HasFlowSubZone => _flowSubZone || (_flowSubZone = ColumnIn("Kanban.FlowSteps", "SubZone") == true && ColumnIn("Kanban.FlowSteps", "MapPoint") == true);
+
         // script 138: Bom.Products / Bom.Steps / Bom.StepLines (MASTER DATA › BOM)
         private static bool _bom;
         public static bool HasBom => _bom || (_bom = TableExists("Bom.Products") == true && TableExists("Bom.Steps") == true && TableExists("Bom.StepLines") == true);

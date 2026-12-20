@@ -224,12 +224,12 @@ public sealed class KanbanController : AppController
         catch (Exception ex) { return Fail(ex, "ลบสูตรไม่สำเร็จ"); }
     }
 
-    public sealed record StepDto(string Zone, string Point);
+    public sealed record StepDto(string Zone, string Point, string SubZone = null, string MapPoint = null);
     public sealed record FlowRequest(List<StepDto> Steps);
 
     private static (List<KStep> Steps, string Error) CleanSteps(List<StepDto> src)
     {
-        var steps = (src ?? new()).Select(s => new KStep(Up(s?.Zone, 50), Text(s?.Point, 100))).ToList();
+        var steps = (src ?? new()).Select(s => new KStep(Up(s?.Zone, 50), Text(s?.Point, 100), Text(s?.SubZone, 100), Text(s?.MapPoint, 150))).ToList();
         if (steps.Count == 0) return (steps, "กรุณากำหนดจุดใน FLOW อย่างน้อย 1 จุด");
         if (steps.Count > 20) return (steps, "FLOW กำหนดได้ไม่เกิน 20 จุด");
         int bad = steps.FindIndex(s => s.Zone == null || s.Point == null);
@@ -238,7 +238,8 @@ public sealed class KanbanController : AppController
         bad = steps.FindIndex(s => ZoneService.IsStoreStep(s.Zone) && !ZoneService.StoreStepOk(s.Zone, s.Point));
         if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: ไม่พบ {steps[bad].Zone} \"{steps[bad].Point}\" ใน Master Data › Model Line (หรือปิดใช้งานอยู่)");
         bad = steps.FindIndex(s => !ZoneService.IsStoreStep(s.Zone) && !ZoneService.ZoneExists(s.Zone));
-        return bad >= 0 ? (steps, $"จุดที่ {bad + 1}: ไม่พบ ZONE \"{steps[bad].Zone}\" ใน Master Data › Model Line") : (steps, null);
+        if (bad >= 0) return (steps, $"จุดที่ {bad + 1}: ไม่พบ ZONE \"{steps[bad].Zone}\" ใน Master Data › Model Line");
+        return (steps, KanbanService.CleanFlowPlaces(steps, KanbanService.SubZoneExists, KanbanService.MapPointExists));
     }
 
     [HttpPut("kanbans/{id:int}/flow")]
