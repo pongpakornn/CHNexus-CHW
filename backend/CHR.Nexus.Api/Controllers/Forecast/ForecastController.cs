@@ -30,8 +30,17 @@ public sealed class ForecastController : AppController
         {
             canImport = Me.CanImportForecastOrder,
             months = months.Select(m => new { key = Mon(m), label = m.ToString("MMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant() }),
-            latest = Mon(months.Count > 0 ? months.Max() : new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1))
+            latest = Mon(DefaultMonth(months))
         });
+    }
+
+    // default view = today: this month if it has data, else the newest month up to today, else the first future month
+    internal static DateTime DefaultMonth(IReadOnlyCollection<DateTime> months)
+    {
+        var now = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        if (months.Count == 0 || months.Contains(now)) return now;
+        var past = months.Where(x => x <= now).ToList();
+        return past.Count > 0 ? past.Max() : months.Min();
     }
 
     private static DateTime? ParseMonth(string m) =>
@@ -58,7 +67,7 @@ public sealed class ForecastController : AppController
     {
         var m = ParseMonth(month);
         var months = _svc.GetMonths();
-        int year = (m ?? (months.Count > 0 ? months.Max() : DateTime.Today)).Year;
+        int year = (m ?? DefaultMonth(months)).Year; // ALL = this year (นนท์ 2026-12-20: not the newest forecast year), other years by picking a month
         var data = _svc.GetYear(year, customer);
         var top = _svc.GetTop5(m, customer);
         return new
@@ -81,7 +90,7 @@ public sealed class ForecastController : AppController
         if (!DbSchema.HasForecastSummary) return Ok(new { ready = false });
         var svc = new ForecastSummaryService();
         var years = svc.Years();
-        int y = year ?? (years.Count > 0 ? years[0] : DateTime.Today.Year);
+        int y = year ?? (years.Count == 0 || years.Contains(DateTime.Today.Year) ? DateTime.Today.Year : years[0]);
         return Ok(new { ready = true, years, data = svc.Year(y) });
     }
 
