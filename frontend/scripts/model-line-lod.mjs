@@ -6,6 +6,7 @@
 //   <Phase3>/factory_f1_f10_no_roof.glb -> public/model-line/shell/factory.glb (one node per part, vertex colours, Draco)
 //   <Phase5>/data/site.glb + extras.glb (cranes, racks, STM / ED lines, office, canteen, roads) -> shell/site.glb + extras.glb (2 cm)
 //   and shell/site-far.glb + extras-far.glb (10 cm): one node per area, flat faces, no normals
+//   painted rectangles / lines / frames of the floor leave the shell and are listed in src/app/(app)/model-line/floor.json (model-line-floor.mjs; with --out: <folder>/floor.json)
 //   Tool = `npx -y @gltf-transform/cli` (no project install). Up-to-date outputs are skipped unless --force.
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -16,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { MeshoptSimplifier } from "meshoptimizer";
 import { splitCanopies } from "./model-line-canopy.mjs";
 import { applyEdits, editShell, looseParts } from "./model-line-edits.mjs";
+import { FLOOR_FILE, takeFloor, writeFloor } from "./model-line-floor.mjs";
 import { moveAll, PROPS_FILE } from "./model-line-move.mjs";
 import { wideZ, widenRaw } from "./model-line-widen.mjs";
 
@@ -341,6 +343,7 @@ function bake(src, out, lod, drop = [], err = 0, name = "") {
     const parts = raw.filter((r) => ATTACHED.has(r.g));
     if (parts.length) raw.splice(0, raw.length, ...raw.filter((r) => !ATTACHED.has(r.g)), ...splitByMachine(parts));
   }
+  if (!lod) takeFloor(name, raw, err > 0.05); // painted rectangles / lines / frames -> floor.json (LAYOUT draws and edits them)
   const edge = lod || err ? null : floorBox(raw.filter((r) => r.g === "floor"));
   for (const r of edge ? [...raw] : []) {
     if (r.g === "north_block") r.g = "buildings";
@@ -532,9 +535,8 @@ const build = async (src, out, lod, w, err) => {
 // 1) shell: baked per top node (walls, floor ...), Draco
 const shellSrc = path.join(phase3, "factory_f1_f10_no_roof.glb");
 const shellOut = path.join(shellDir, "factory.glb");
-// extras takes the fence sheets from this file: one of them old = all again
-const extrasSrc = path.join(phase5, "extras.glb");
-const shellOld = !fresh(shellSrc, shellOut, ...EDITS, ...PART_WAYS) || (fs.existsSync(extrasSrc) && ["", "-far"].some((t) => !fresh(extrasSrc, path.join(shellDir, `extras${t}.glb`), ...EDITS, ...PART_WAYS)));
+// extras takes the fence sheets from the shell file, floor.json lists the painted marks of all three: one of them old = all again
+const shellOld = !fresh(shellSrc, shellOut, ...EDITS, ...PART_WAYS) || ["site", "extras"].some((f) => fs.existsSync(path.join(phase5, `${f}.glb`)) && ["", "-far"].some((t) => !fresh(path.join(phase5, `${f}.glb`), path.join(shellDir, `${f}${t}.glb`), ...EDITS, ...PART_WAYS)));
 if (shellOld) await build(shellSrc, shellOut, false, "shell");
 // the rest of the site: near (2 cm) + far (10 cm = half a pixel in the overview)
 for (const f of ["site", "extras"].filter((x) => fs.existsSync(path.join(phase5, `${x}.glb`))))
@@ -543,6 +545,8 @@ for (const f of ["site", "extras"].filter((x) => fs.existsSync(path.join(phase5,
     if (shellOld || !fresh(path.join(phase5, `${f}.glb`), out, ...EDITS, ...PART_WAYS)) await build(path.join(phase5, `${f}.glb`), out, false, "shell", err);
     console.log(`${f}${tag}: ${(fs.statSync(out).size / 1048576).toFixed(2)} MB, ${trisOf(out).toLocaleString()} tris`);
   }
+
+if (shellOld) writeFloor(tryOut ? path.join(shellDir, "floor.json") : FLOOR_FILE, JSON.parse(/^export const BAYS: Bay\[\] = (\[.*\]);$/m.exec(fs.readFileSync(path.join(root, "src", "app", "(app)", "model-line", "catalog.ts"), "utf8"))[1]));
 
 if (tryOut) {
   fs.rmSync(tmpDir, { recursive: true, force: true });

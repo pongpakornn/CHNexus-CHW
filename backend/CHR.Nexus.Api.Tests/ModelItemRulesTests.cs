@@ -235,4 +235,68 @@ public class ModelItemRulesTests
         Assert.False(ModelItemRules.IsProp("FX-../../x"));
         Assert.False(ModelItemRules.IsProp(null));
     }
+
+    // script 197: line style / scale / layer / structures
+    private static string St(string file, Action<ModelItemIn> change)
+    {
+        var i = new ModelItemIn { ModelId = "FL-1", FileName = file, Name = "X", X = 1, Z = 1, RotY = 0, W = 5, D = 5, H = 3, Color = "GREY", LineW = file == ModelItemRules.FloorLine ? 0.1 : null };
+        if (file == ModelItemRules.FloorLine) i.D = null;
+        change(i); return ModelItemRules.Clean(Req(i));
+    }
+
+    [Fact]
+    public void Line_style_layer_scale_rules()
+    {
+        string fl = ModelItemRules.FloorFill;
+        Assert.Null(St(fl, i => { i.LineStyle = "HAZARD"; i.Layer = -5; i.Scale = 2; }));
+        Assert.Null(St(fl, i => i.LineStyle = ""));
+        Assert.NotNull(St(fl, i => i.LineStyle = "WAVY"));
+        Assert.NotNull(St(fl, i => i.Layer = 51));
+        Assert.NotNull(St(fl, i => i.Scale = 0.2));
+        Assert.NotNull(St(fl, i => i.Scale = 4.1));
+        Assert.NotNull(Err(i => i.LineStyle = "DASH"));   // not a floor item
+        Assert.NotNull(Err(i => i.Layer = 1));
+        Assert.Null(Err(i => i.Scale = 1.5));             // any item may scale
+        var a = Added(); a.H = 3; Assert.Null(ModelItemRules.Clean(Req(a))); Assert.Null(a.H);   // H only on structures
+        Assert.True(ModelItemRules.NeedsStructures(new ModelItemIn { Scale = 1 }));
+        Assert.False(ModelItemRules.NeedsStructures(new ModelItemIn { Color = "GREY" }));
+    }
+
+    [Fact]
+    public void Mezzanine_and_stairs_rules()
+    {
+        string mz = ModelItemRules.Mezzanine, st = ModelItemRules.Stairs;
+        Assert.Null(St(mz, i => { i.W = 40; i.D = 1; i.H = 6; }));
+        Assert.NotNull(St(mz, i => i.W = 41));
+        Assert.NotNull(St(mz, i => i.D = 0.9));
+        Assert.NotNull(St(mz, i => i.H = 1.4));
+        Assert.NotNull(St(mz, i => i.H = null));
+        Assert.NotNull(St(mz, i => i.Color = null));            // new item: colour required
+        Assert.NotNull(St(mz, i => i.Color = "WALKWAY"));
+        { var k = new ModelItemIn { ModelId = "FL-1", FileName = mz, Name = "X", X = 1, Z = 1, RotY = 0, W = 5, D = 5, H = 3, Revision = 2 }; Assert.Null(ModelItemRules.Clean(Req(k))); }   // an old item not sending Color keeps the saved one
+        Assert.Null(St(st, i => { i.W = 0.6; i.D = 12; i.H = 0.5; i.Color = null; }));
+        Assert.NotNull(St(st, i => i.W = 3.1));
+        Assert.NotNull(St(st, i => i.D = 0.5));
+        Assert.NotNull(St(st, i => i.H = 6.1));
+        Assert.True(ModelItemRules.NeedsStructures(new ModelItemIn { FileName = st }));
+        Assert.Null(St(ModelItemRules.FloorFill, i => i.ModelId = "FL-ZONE-A-1"));   // base floor ids are ordinary ids
+    }
+
+    [Fact]
+    public void Script_197_fields_keep_when_absent()
+    {
+        var i = System.Text.Json.JsonSerializer.Deserialize<ModelItemIn>("{\"modelId\":\"A\"}", new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.False(i.LineStyleSent || i.ScaleSent || i.LayerSent || i.HSent);
+        i = System.Text.Json.JsonSerializer.Deserialize<ModelItemIn>("{\"modelId\":\"A\",\"scale\":null,\"layer\":null}", new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.True(i.ScaleSent && i.LayerSent);
+    }
+
+    [Fact]
+    public void Base_floor_items_may_be_hidden()
+    {
+        Assert.Null(St(ModelItemRules.FloorFill, i => { i.ModelId = "FL-ZONE-1"; i.Hidden = true; }));
+        Assert.NotNull(St(ModelItemRules.FloorFill, i => { i.ModelId = "fl-zone-1"; i.Hidden = true; }));
+        Assert.NotNull(St(ModelItemRules.FloorFill, i => { i.ModelId = "ADD-1"; i.Hidden = true; }));
+        Assert.NotNull(St(ModelItemRules.Mezzanine, i => { i.ModelId = "FL-1"; i.Hidden = true; }));
+    }
 }

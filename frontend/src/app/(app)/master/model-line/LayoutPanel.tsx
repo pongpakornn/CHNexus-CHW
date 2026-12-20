@@ -11,9 +11,10 @@ import { overlayOpen } from "@/lib/overlayStack";
 import { api, ApiError, upload } from "@/lib/api";
 import { CAT_COLOR, type Engine } from "../../model-line/engine";
 import { Icon } from "../../model-line/hud";
-import { addFloor, addRun, BASE_ID, centreOf, copyOf, dragOf, editItem, EQUIP_TOOLS, fileOf, FLOOR_COLORS, FLOOR_FILL, FLOOR_FRAME, FLOOR_LIMIT, FLOOR_LINE, FLOOR_OPT, FLOOR_TOOLS, floorOf, type FloorSize, groupIdOf, groupItems, groupOf, isFence, isFloor, itemOf, labelOf, layoutDiff, layoutMachines, layoutProps, machineList, machineOf, matesOf, MAX_ADDED, moveItem, newGroup, nextOf, numbersOf, ownTools, PROP_ID, propFile, putGroup, rebase, removeItem, resetItem, rulesFor, setCoupled, SITE, spanOf, TINTS, ungroupItems, withMembers, type Item, type LayoutRes, type Tool, type ToolRow } from "../../model-line/plantLayout";
+import { addFloor, addRun, BASE_ID, byCat, centreOf, copyOf, dragOf, editItem, EQUIP_TOOLS, fileOf, fitStairs, FLOOR_COLORS, FLOOR_FILL, FLOOR_FRAME, FLOOR_ID, FLOOR_LIMIT, FLOOR_LINE, FLOOR_OPT, FLOOR_TOOLS, floorOf, type FloorSize, groupIdOf, groupItems, groupOf, isFence, isFloor, isStruct, itemOf, labelOf, LAYER_LIMIT, layerStep, layoutDiff, layoutMachines, layoutProps, machineList, machineOf, matesOf, MAX_ADDED, MEZZANINE, moveItem, newGroup, nextOf, numbersOf, ownTools, PROP_ID, propFile, putGroup, raiseOf, rebase, removeItem, resetItem, rulesFor, SCALE_LIMIT, setCoupled, SITE, spanOf, STAIRS, STRUCT_LIMIT, STRUCT_TOOLS, structOf, TINTS, ungroupItems, withMembers, type Item, type LayoutRes, type Tool, type ToolRow } from "../../model-line/plantLayout";
 import { runLine, runSpans, snapAxis } from "../../model-line/snapping";
 import { type Aim, type Pose, STACK_MAX } from "../../model-line/stacking";
+import { risers } from "../../model-line/structures";
 import { EQUIPMENT, PLACES } from "../../model-line/zoneModel";
 import { COIL_GROUPS } from "./coilGroups";
 import { Label, Num } from "./steps";
@@ -40,16 +41,37 @@ const I_TOOL: Record<string, string> = {
   [FLOOR_FRAME]: "M4 6h16v12H4zM7 9h10v6H7z",
   [FLOOR_LINE]: "M3 13h18M3 11h18",
   [FLOOR_FILL]: "M4 6h16v12H4zM8 6v12M12 6v12M16 6v12",
+  [MEZZANINE]: "M3 9h18v3H3zM5 12v8M19 12v8M3 5v4M21 5v4M3 5h18",
+  [STAIRS]: "M3 20h4v-4h4v-4h4V8h4V4",
 };
+const I_FLOOR = "M3 8l9-4 9 4-9 4zM3 12l9 4 9-4M3 16l9 4 9-4";
+const I_RAISE = "M12 19V6M7 11l5-5 5 5M5 21h14";
+const I_DOWN = "M12 5v13M7 13l5 5 5-5M5 3h14";
+/** toolbox groups in Thai (title of the chips) */
+const CAT_TH: Record<string, string> = { ALL: "ทั้งหมด", PALLET: "พาเลท", BOX: "กล่อง", BIN: "ถัง", RACK: "ชั้นวาง", SLIDE: "สไลด์", CART: "รถราง", VEHICLE: "รถ", FENCE: "รั้ว", FLOOR: "พื้น", MARK: "เครื่องหมาย", OFFICE: "ออฟฟิศ", STRUCTURE: "โครงสร้าง", OTHER: "อื่นๆ", CUSTOM: "ของฉัน" };
+const CAT_KEY = "mlm-tool-cat"; // the chip chosen last, for this visit
+const STYLE_OPTS = [["SOLID", "เส้นทึบ", "#f2c81d"], ["DASH", "เส้นประ", "repeating-linear-gradient(90deg, #f2c81d 0 8px, transparent 8px 12px)"], ["REDWHITE", "ลายขาวแดง", "repeating-linear-gradient(135deg, #d63a32 0 5px, #f4f4f1 5px 10px)"], ["HAZARD", "ลายเหลืองดำ", "repeating-linear-gradient(135deg, #f2c81d 0 5px, #1b1b1b 5px 10px)"]].map(([value, th, bg]) => ({
+  value,
+  label: (
+    <span className="inline-flex items-center gap-1.5">
+      <i aria-hidden className="h-2 w-10 shrink-0 rounded-sm border border-black/20" style={{ background: bg }} />
+      {value === "REDWHITE" ? "RED-WHITE" : value === "HAZARD" ? "BLACK-YELLOW" : value} {th}
+    </span>
+  ),
+}));
+/** a floor tool, a floor mark: FLOOR ONLY comes on with it */
+const onFloor = (t: { tcat?: string }) => t.tcat === "FLOOR" || t.tcat === "MARK";
 const I_DRAW = "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3";
 /** DRAW: what a drag on the floor makes · fence = a run of that tool · rect = a floor fill / frame of the box · strip = a floor fill along the line (a walkway) */
 export type Draw = { kind: "fence" | "rect" | "strip"; file: string };
 const STRIP_W = 1.2; // metres, width of a drawn walkway (W / D can be changed afterwards)
-const DRAW_HINT: Record<Draw["kind"], [string, string]> = {
+const DRAW_HINT: Record<Draw["kind"] | "deck", [string, string]> = {
+  deck: ["DRAW MEZZANINE", "ลากเป็นสี่เหลี่ยมบนพื้นเพื่อทำชั้นสอง · ESC ออก"],
   fence: ["DRAW FENCE", "กดที่จุดเริ่มแล้วลากบนพื้นเพื่อวางรั้วเป็นแนว ปล่อยเพื่อวาง · กด Shift ค้าง = มุมอิสระ · ESC ออก"],
   rect: ["DRAW FLOOR", "ลากเป็นสี่เหลี่ยมบนพื้นเพื่อทำพื้นที่ · ESC ออก"],
   strip: ["DRAW WALKWAY", `ลากตามแนวทางเดิน (กว้าง ${STRIP_W} ม.) ปล่อยเพื่อวาง · กด Shift ค้าง = มุมอิสระ · ESC ออก`],
 };
+const hintOf = (d: Draw) => DRAW_HINT[d.file === MEZZANINE ? "deck" : d.kind];
 const ORIGIN: Pose = { x: 0, y: 0, z: 0, rotY: 0 };
 const I_UP = "M12 16V5M8 9l4-4 4 4M5 19h14";
 const I_LOCK = "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3";
@@ -89,6 +111,10 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
   const flex = !!layout?.flex; // script 194: floor frames / lines, own tools
   const grp = !!layout?.group; // script 195: groups, lock, labels, colours of tools
   const walkway = layout?.walkway !== false; // script 196: the WALKWAY colour
+  const structs = !!layout?.structures; // script 197: line styles, scale, layers, MEZZANINE / STAIRS
+  const [floorOnly, setFloorOnly] = useState(false); // only the floor and its paint are shown: painted floors are not hidden under the plant
+  useEffect(() => void (FLOOR_OPT.structures = structs), [structs]);
+  const floorOff = useRef(false); // turned off by hand: it stays off until the next floor tool is taken
   useEffect(() => void (FLOOR_OPT.walkway = walkway), [walkway]);
   const [draw, setDraw] = useState<Draw | null>(null);
   const read = useRef<HTMLElement | null>(null); // "6.0 M · 3 SPANS" beside DONE, written while the pointer moves
@@ -110,6 +136,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
 
   const change = (list: Item[], more = false) => { // more = a held key goes on: one UNDO step
     if (busy || !canEdit || list === items) return;
+    if (structs) list = fitStairs(list); // stairs at a deck are as high as it
     if (!draft) setBase(saved);
     if (!more || !draft) setHist([...hist.slice(-49), draft]);
     setDraft(list);
@@ -138,6 +165,19 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     next.current = { id: r.id, fly };
     change(r.items);
     return r.id;
+  };
+  /** FLOOR ONLY follows what is worked on: on with floor paint (unless it was turned off by hand), off with anything else · tool = a tool was taken: the hand choice is forgotten */
+  const autoFloor = (paint: boolean, tool = false) => {
+    if (tool && paint) floorOff.current = false;
+    const to = paint && !floorOff.current;
+    if (to === latest.current.floorOnly || (!paint && !latest.current.floorOnly)) return;
+    setFloorOnly(to);
+    if (to) toast.show("FLOOR ONLY", "เปิดโหมดพื้นให้แล้ว (กด F เพื่อปิด)", "ok");
+  };
+  const toggleFloor = () => {
+    floorOff.current = floorOnly;
+    setFloorOnly(!floorOnly);
+    toast.show("FLOOR ONLY", floorOnly ? "แสดงทุกอย่างแล้ว" : "โหมดพื้น: แสดงและแก้ไขเฉพาะพื้น · กด F หรือปุ่มเดิมเพื่อกลับ", "ok");
   };
   const add = (file: string, code?: string) => {
     const g = newGroup(file, code);
@@ -206,6 +246,27 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     if (it && !g.length) noModel();
     else if (it) put(g, beside(g, it));
   };
+  /** size of an item with `scale` (a floor mark) */
+  const setScale = (k: number) => it && structs && rulesFor(it).scale && (it.locked ? isLocked() : change(editItem(items, it.modelId, { scale: k })));
+  /** floor paint over (1) / under (-1) the paint it overlaps */
+  const setLayer = (dir: 1 | -1) => {
+    if (!it || !structs) return;
+    if (it.locked) return void isLocked();
+    const list = layerStep(items, it.modelId, dir);
+    if (list === items) return void toast.show("LAYER", (it.layer ?? 0) === LAYER_LIMIT[dir > 0 ? 1 : 0] ? `ชั้นสูงสุดแล้ว (${LAYER_LIMIT[dir > 0 ? 1 : 0]})` : dir > 0 ? "อยู่บนสุดแล้ว" : "อยู่ล่างสุดแล้ว", "warn");
+    change(list);
+    toast.show("LAYER", dir > 0 ? "ยกขึ้นบนสุดแล้ว" : "ส่งลงล่างสุดแล้ว", "ok");
+  };
+  /** RAISE: on top of what covers it (floor paint: its layer) · y 0 = back down to the floor */
+  const raise = (down = false) => {
+    if (!it) return;
+    if (isFloor(it.fileName)) return setLayer(down ? -1 : 1);
+    if (stuck) return void isLocked();
+    const y = down ? 0 : raiseOf(items, it.modelId);
+    if (y === null) return void toast.show("RAISE", "ไม่มีของทับอยู่ด้านบน", "warn");
+    change(moveItem(items, it.modelId, { y }, also));
+    toast.show("RAISE", down ? "วางลงพื้นแล้ว" : `ยกขึ้นไปวางด้านบนแล้ว (สูง ${y.toFixed(2)} ม.)`, "ok");
+  };
   const copy = () => {
     const g = it ? copyOf(items, it.modelId, file) : [];
     if (!it || !g.length) return it && noModel();
@@ -255,9 +316,13 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     } else change(addFloor(items, d.file, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, rotY: 0 }, { w: r1(Math.abs(b.x - a.x)), d: r1(Math.abs(b.z - a.z)) }).items);
   };
   /** the same tool again = off */
-  const toggleDraw = (d: Draw) => setDraw(draw?.kind === d.kind && draw.file === d.file ? null : d);
-  /** size / paint of the selected floor frame or line · it stays selected (the engine swaps its model) */
-  const resize = (p: Partial<FloorSize>) => it && isFloor(it.fileName) && (it.locked ? isLocked() : change(editItem(items, it.modelId, p)));
+  const toggleDraw = (d: Draw) => {
+    const on = !(draw?.kind === d.kind && draw.file === d.file);
+    if (on) autoFloor(isFloor(d.file), true);
+    setDraw(on ? d : null);
+  };
+  /** size / paint of the selected floor frame, line or structure · it stays selected (the engine swaps its model) */
+  const resize = (p: Partial<FloorSize> & { h?: number; lineStyle?: string | null; layer?: number | null }) => it && (isFloor(it.fileName) || isStruct(it.fileName)) && (it.locked ? isLocked() : change(editItem(items, it.modelId, p)));
 
   /** own tools of the toolbox: saved at once for everyone, not part of the draft */
   const toolCall = async (run: () => Promise<LayoutRes>, done: string) => {
@@ -300,6 +365,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
   const pickUp = (t: Tool, ev: React.PointerEvent) => {
     dragged.current = false;
     if (ev.button !== 0 || !canEdit || busy || hand.current) return;
+    const paint = onFloor(t);
     const finger = ev.pointerType !== "mouse";
     const { pointerId, clientX: x0, clientY: y0 } = ev;
     const lift = finger ? 56 : 0;
@@ -335,7 +401,8 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     };
     const start = () => {
       me.live = dragged.current = true;
-      engRef.current?.setGhost(group.filter((g) => !g.hidden).map(machineOf).filter((m) => m !== null), d?.from);
+      autoFloor(paint, true);
+      engRef.current?.setGhost(group.filter((g) => !g.hidden).map((g) => machineOf(g)).filter((m) => m !== null), d?.from);
       setDrag({ t, x, y });
       follow();
     };
@@ -387,7 +454,9 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     const cmd = e.ctrlKey || e.metaKey;
     const arrow = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code];
     let run: (() => void) | undefined;
-    if (cmd) run = e.code === "KeyZ" && !e.shiftKey && hist.length ? undo : e.code === "KeyD" && it && !e.repeat ? twice : grp && e.code === "KeyG" && it ? () => !e.repeat && (e.shiftKey ? ungroup() : group()) : grp && e.code === "KeyL" && it && !e.shiftKey ? () => !e.repeat && lock() : e.shiftKey ? undefined : e.code === "KeyC" && it && !window.getSelection()?.toString() ? copy : e.code === "KeyV" && clip ? () => !e.repeat && paste() : undefined;
+    if (cmd && it && structs && isFloor(it.fileName) && (e.code === "BracketRight" || e.code === "BracketLeft")) run = () => !e.repeat && setLayer(e.code === "BracketRight" ? 1 : -1);
+    else if (!cmd && e.code === "KeyF" && !e.shiftKey) run = () => !e.repeat && toggleFloor();
+    else if (cmd) run = e.code === "KeyZ" && !e.shiftKey && hist.length ? undo : e.code === "KeyD" && it && !e.repeat ? twice : grp && e.code === "KeyG" && it ? () => !e.repeat && (e.shiftKey ? ungroup() : group()) : grp && e.code === "KeyL" && it && !e.shiftKey ? () => !e.repeat && lock() : e.shiftKey ? undefined : e.code === "KeyC" && it && !window.getSelection()?.toString() ? copy : e.code === "KeyV" && clip ? () => !e.repeat && paste() : undefined;
     else if (!it) return;
     else if (arrow) {
       const r = engRef.current?.viewRight() ?? { x: 1, z: 0 }; // left / right / up / down as seen on the screen
@@ -401,9 +470,9 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
     e.stopPropagation(); // the camera keys of the canvas
     run();
   };
-  const latest = useRef({ items, heights, change, key, drop, on, onPick, also, sel, drawn });
+  const latest = useRef({ items, heights, change, key, drop, on, onPick, also, sel, drawn, floorOnly, autoFloor, structs });
   useEffect(() => {
-    latest.current = { items, heights, change, key, drop, on, onPick, also, sel, drawn };
+    latest.current = { items, heights, change, key, drop, on, onPick, also, sel, drawn, floorOnly, autoFloor, structs };
   });
   // DRAW: a drag on the floor = a run of fences / a floor fill · the engine gives the two ends, the pale copies show what will stand there
   const drawOn = draw && on && canEdit && !busy ? draw : null; // off while saving / in another view, on again after it
@@ -466,11 +535,12 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
         const id = s?.id ?? null;
         // another one = a new selection · the same one again (the engine swapped its model for a new colour) keeps the others
         if (id && id !== latest.current.sel) setPicked([]);
+        if (id && latest.current.on) latest.current.autoFloor(onFloor(rulesFor(itemOf(latest.current.items, id) ?? ({} as Item))));
         now = id;
         if (!id) queueMicrotask(() => now === null && setPicked([]));
         setSel(id);
         if (s && latest.current.on) latest.current.onPick?.(); // phone: the sheet steps off the plant and its handles
-      }), eng.on("move", (id, x, z, at) => place(id, at ?? { x, z })), eng.on("turn", (id, rotY) => place(id, { rotY: isFloor(itemOf(latest.current.items, id)?.fileName) ? snapAxis(rotY) : rotY })), eng.on("size", (id, w, d) => latest.current.change(editItem(latest.current.items, id, { w, d })))];
+      }), eng.on("move", (id, x, z, at) => place(id, at ?? { x, z })), eng.on("turn", (id, rotY) => place(id, { rotY: isFloor(itemOf(latest.current.items, id)?.fileName) ? snapAxis(rotY) : rotY })), eng.on("size", (id, w, d) => latest.current.change(editItem(latest.current.items, id, { w, d }))), eng.on("scale", (id, scale) => latest.current.structs && latest.current.change(editItem(latest.current.items, id, { scale })))];
     return () => {
       off.forEach((f) => f());
       hand.current?.stop(false);
@@ -491,6 +561,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
   const fixed = [...items.filter((i) => i.locked).map((i) => i.modelId), ...(stuck && sel ? [sel] : [])].join("\n"); // the selected one too while a locked one would have to move with it
   useEffect(() => engRef.current?.setFixed(new Set(fixed ? fixed.split("\n") : [])), [engRef, fixed, tryN]);
   useEffect(() => engRef.current?.setMulti(multi && on), [engRef, multi, on, tryN]);
+  useEffect(() => engRef.current?.setFloorOnly(floorOnly && on), [engRef, floorOnly, on, tryN]);
   // customers for the label of a box: asked once, when the first box is selected
   const box = grp && on && !!it && rulesFor(it).label === "box";
   useEffect(() => {
@@ -547,7 +618,7 @@ export function useLayoutEdit(engRef: React.RefObject<Engine | null>, tryN: numb
   }
   const numbers = useMemo(() => (on ? numbersOf(items) : new Map<string, number>()), [on, items]);
   const fence = it && file && isFence(rulesFor(it)) ? file : null; // the selected one is a fence: DRAW FENCE draws more of it
-  return { walkway, draw: drawOn, setDraw, toggleDraw, setRead, fence, grp, stuck, ids, all, coupled, lockedN, grouped, oneGroup, group, ungroup, lock, addNext, setColor, setLabel, customers, numbers, multi, setMulti, items, saved, base, draft, diff, count, dirty, canEdit, ready: !!layout?.ready, loaded: !!layout, stale, busy, heights, flex, tools, sel, it, mates, hist, clip, drag, setChip, change, undo, discard, add, pickCode, pickUp, holding, wasDrag, turn, shift, twice, copy, paste, remove, resize, addTool, delTool, save };
+  return { structs, floorOnly, toggleFloor, autoFloor, setScale, setLayer, raise, walkway, draw: drawOn, setDraw, toggleDraw, setRead, fence, grp, stuck, ids, all, coupled, lockedN, grouped, oneGroup, group, ungroup, lock, addNext, setColor, setLabel, customers, numbers, multi, setMulti, items, saved, base, draft, diff, count, dirty, canEdit, ready: !!layout?.ready, loaded: !!layout, stale, busy, heights, flex, tools, sel, it, mates, hist, clip, drag, setChip, change, undo, discard, add, pickCode, pickUp, holding, wasDrag, turn, shift, twice, copy, paste, remove, resize, addTool, delTool, save };
 }
 
 /** a prop: what it is in both languages */
@@ -576,10 +647,10 @@ export function LayoutBar({ e, compact, onDone }: { e: LayoutEdit; compact: bool
   const { setRead } = e;
   if (e.draw && e.canEdit)
     return (
-      <div className={cx("mlm-tool is-layout pointer-events-auto", compact && "is-compact")} role="toolbar" aria-label={DRAW_HINT[e.draw.kind][0]}>
-        <span className="min-w-0 flex-1 truncate" title={DRAW_HINT[e.draw.kind][1]}>
-          {DRAW_HINT[e.draw.kind][0]}
-          <span className="font-semibold opacity-70"> · {DRAW_HINT[e.draw.kind][1]}</span>
+      <div className={cx("mlm-tool is-layout pointer-events-auto", compact && "is-compact")} role="toolbar" aria-label={hintOf(e.draw)[0]}>
+        <span className="min-w-0 flex-1 truncate" title={hintOf(e.draw)[1]}>
+          {hintOf(e.draw)[0]}
+          <span className="font-semibold opacity-70"> · {hintOf(e.draw)[1]}</span>
         </span>
         <b ref={setRead} className="shrink-0 font-mono text-[11px] font-extrabold" aria-live="off" />
         <button type="button" className="is-main" title="จบการวาด (ESC / ENTER)" onClick={() => e.setDraw(null)}>
@@ -639,14 +710,26 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
   const dlg = useDialogs();
   const [kind, setKind] = useState<"EQUIPMENT" | "MACHINES" | "CHANGES">("EQUIPMENT");
   const [cat, setCat] = useState("");
+  const [tc, setTc] = useState(""); // chip of the EQUIPMENT list
+  useEffect(() => {
+    const t = setTimeout(() => setTc(window.sessionStorage.getItem(CAT_KEY) ?? ""), 0); // after the first paint: the same HTML as the server
+    return () => clearTimeout(t);
+  }, []);
   const [q, setQ] = useState("");
   const [more, setMore] = useState(ROWS); // rows of CHANGES
   const [name, setName] = useState<{ id: string; v: string } | null>(null);
   const [form, setForm] = useState<{ src: string | null; name: string; th: string; file: File | null } | null>(null); // new own tool: src = prop id, null = a GLB file
   const [cust, setCust] = useState<string | null>(null); // the box whose CUSTOMER list is open before a code is chosen
   const [no, setNo] = useState<{ id: string; v: string } | null>(null); // NBT number being typed
-  const equip = useMemo(() => [...(e.flex ? FLOOR_TOOLS : []), ...EQUIP_TOOLS, ...ownTools(e.tools)], [e.flex, e.tools]);
+  const equip = useMemo(() => [...(e.flex ? FLOOR_TOOLS : []), ...(e.structs ? STRUCT_TOOLS : []), ...EQUIP_TOOLS, ...ownTools(e.tools)], [e.flex, e.structs, e.tools]);
   const rowOf = useMemo(() => new Map(e.tools.map((r) => [r.file, r])), [e.tools]);
+  const chips = useMemo(() => byCat(equip, "", new Set(rowOf.keys())).counts, [equip, rowOf]);
+  const chip = chips.some(([k]) => k === tc) ? tc : ""; // a group that is gone = ALL
+  const equipOn = useMemo(() => byCat(equip, chip, new Set(rowOf.keys())).list, [equip, chip, rowOf]);
+  const pickChip = (k: string) => {
+    setTc(k);
+    window.sessionStorage.setItem(CAT_KEY, k);
+  };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the uploaded models come with the layout (setModels)
   const machines = useMemo(() => machineList(), [e.saved]);
   const onPlant = useMemo(() => new Map(e.items.map((i) => [i.modelId, !i.hidden])), [e.items]);
@@ -664,6 +747,9 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
   const rules = it && e.grp ? rulesFor(it) : {};
   const byCust = !!it && (!!it.label || cust === it.modelId);
   const floor = it && isFloor(it.fileName) ? floorOf(it) : null;
+  const struct = it && isStruct(it.fileName) ? structOf(it) : null;
+  const lim = struct && STRUCT_LIMIT[struct.stairs ? STAIRS : MEZZANINE];
+  const scaled = !!it && e.structs && !!rulesFor(it).scale;
   const propId = it && propIdOf(it);
   const canTool = e.flex && !ro && !!propId && PROP_ID.has(propId) && !rowOf.has(propFile(propId));
   const submit = async (ev: React.FormEvent) => {
@@ -691,6 +777,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
     return (
     <button key={t.id} type="button" className={cx("mlm-zone", !ro && "is-tool", drag?.t.id === t.id && "is-held")} disabled={ro && !there} style={{ ["--c" as string]: CAT_COLOR[t.cat] ?? "#8d8468", ["--i" as string]: Math.min(i, 8) }} onPointerDown={(ev) => e.pickUp(t, ev)} onContextMenu={(ev) => holding() && ev.preventDefault()} onClick={(ev) => {
       if (ev.detail && e.wasDrag()) return;
+      e.autoFloor(eq && onFloor(t), true);
       if (eq) e.add(t.id);
       else e.pickCode(t);
       onPlaced();
@@ -719,7 +806,12 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
   return (
     <>
       <header className="p-3 pb-2">
-        <h2 className="text-[15px] font-extrabold">LAYOUT</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="min-w-0 flex-1 text-[15px] font-extrabold">LAYOUT</h2>
+          <button type="button" className={cx("mlm-add inline-flex items-center gap-1", e.floorOnly && "!bg-accent !text-white")} aria-pressed={e.floorOnly} aria-label="FLOOR ONLY" title="FLOOR ONLY · แสดงและแก้ไขเฉพาะพื้น ซ่อนเครื่องจักรและของในโรงงาน (F)" onClick={e.toggleFloor}>
+            <Icon d={I_FLOOR} className="size-3.5" /> {!tablet && "FLOOR ONLY"}
+          </button>
+        </div>
         <p className="text-[11px] font-semibold text-ink-soft">ลากอุปกรณ์จากรายการไปวางบนผังได้เลย (จอสัมผัส แตะค้างแล้วลาก) · แตะเครื่อง หรือของที่วางอยู่ในโรงงาน เพื่อเลือก ย้าย หมุน · บันทึกแล้วทุกหน้าเปลี่ยนตาม</p>
       </header>
       <div className="grid gap-2 px-3 pb-2">
@@ -733,10 +825,19 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
         {e.ready && !e.flex && <p className="mlm-note is-warn">ยังไม่ได้รัน script 194 (194_Model_Line_Flex.sql) จึงยังไม่มี FLOOR FRAME / FLOOR LINE / IMPORT GLB / SAVE AS TOOL ส่วนอื่นใช้ได้ตามปกติ</p>}
         {e.ready && e.flex && !e.grp && <p className="mlm-note is-warn">ยังไม่ได้รัน script 195 (195_Model_Line_Group_Lock.sql) จึงยังไม่มี GROUP / LOCK / สี / LABEL ส่วนอื่นใช้ได้ตามปกติ</p>}
         {e.ready && !e.canEdit && <p className="mlm-note">ดูได้อย่างเดียว (ไม่มีสิทธิ์แก้ไข MODEL LINE)</p>}
+        {e.ready && e.flex && e.grp && !e.structs && <p className="mlm-note is-warn">ยังไม่ได้รัน script 197 (197_Model_Line_Structures.sql) จึงยังไม่มี LINE STYLE / SCALE / LAYER / MEZZANINE / STAIRS ส่วนอื่นใช้ได้ตามปกติ</p>}
+        {e.floorOnly && (
+          <p className="mlm-note" role="status">
+            <b>FLOOR ONLY</b> · โหมดพื้น: แสดงและแก้ไขเฉพาะพื้น{" "}
+            <button type="button" onClick={e.toggleFloor}>
+              แสดงทั้งหมด (F)
+            </button>
+          </p>
+        )}
         {e.stale && <p role="alert" className="mlm-note is-warn">มีคนบันทึกผังระหว่างที่คุณแก้อยู่ · บันทึกต่อได้ ถ้าแก้เครื่องเดียวกันระบบจะแจ้งก่อน</p>}
         {e.draw && (
           <p className="mlm-note" role="status">
-            <b>{DRAW_HINT[e.draw.kind][0]}</b> · {DRAW_HINT[e.draw.kind][1]}{" "}
+            <b>{hintOf(e.draw)[0]}</b> · {hintOf(e.draw)[1]}{" "}
             <button type="button" onClick={() => e.setDraw(null)}>
               DONE
             </button>
@@ -789,6 +890,16 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
                 {e.fence && (
                   <button type="button" className="mlm-add inline-flex items-center gap-1" disabled={many} title="วาดรั้วแบบนี้เป็นแนว: ลากบนพื้นแล้วปล่อย วางต่อกันให้เองทั้งแนว" onClick={() => e.toggleDraw({ kind: "fence", file: e.fence! })}>
                     <Icon d={I_DRAW} className="size-3.5" /> DRAW FENCE
+                  </button>
+                )}
+                {!many && (floor ? e.structs : e.heights) && (
+                  <button type="button" className="mlm-add inline-flex items-center gap-1" disabled={locked} title={floor ? "ยกพื้นนี้ขึ้นบนสุดของพื้นที่ทับกันอยู่ (Ctrl+])" : "ถูกของอื่นทับอยู่: ยกขึ้นไปวางบนของที่ทับ"} onClick={() => e.raise()}>
+                    <Icon d={I_RAISE} className="size-3.5" /> RAISE
+                  </button>
+                )}
+                {!many && !floor && e.heights && (it.y ?? 0) > 0 && (
+                  <button type="button" className="mlm-add inline-flex items-center gap-1" disabled={locked} title="วางกลับลงพื้น" onClick={() => e.raise(true)}>
+                    <Icon d={I_DOWN} className="size-3.5" /> TO FLOOR
                   </button>
                 )}
                 <button type="button" className="mlm-add inline-flex items-center gap-1" aria-pressed={e.multi} title="เลือกหลายชิ้น: แตะชิ้นอื่นเพื่อเพิ่ม/เอาออก (จอสัมผัส) · บนคอมกด Shift ค้างแล้วคลิก" onClick={() => e.setMulti(!e.multi)}>
@@ -880,6 +991,52 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
                 </div>
               </div>
             )}
+            {floor && e.structs && (
+              <div className="mt-2 grid grid-cols-[1.9fr_0.8fr_auto_auto] items-end gap-1.5">
+                <div className="min-w-0">
+                  <Label>{floor.fill ? "EDGE STYLE" : "LINE STYLE"}</Label>
+                  {ro ? <b className="text-xs">{floor.style ?? "SOLID"}</b> : <Select value={floor.style ?? "SOLID"} onChange={(v) => e.resize({ lineStyle: v === "SOLID" ? null : v })} ariaLabel="LINE STYLE" options={STYLE_OPTS} />}
+                </div>
+                <Num label="LAYER" value={it.layer ?? 0} lo={LAYER_LIMIT[0]} hi={LAYER_LIMIT[1]} ro={ro} onCommit={(v) => e.resize({ layer: Math.round(v) })} />
+                <button type="button" className="mlm-add inline-flex items-center gap-1" disabled={ro} aria-label="BRING UP" title="BRING UP · ขึ้นบน: อยู่เหนือพื้นที่ทับกัน (Ctrl+])" onClick={() => e.setLayer(1)}>
+                  <Icon d={I_RAISE} className="size-3.5" /> UP
+                </button>
+                <button type="button" className="mlm-add inline-flex items-center gap-1" disabled={ro} aria-label="SEND DOWN" title="SEND DOWN · ลงล่าง: อยู่ใต้พื้นที่ทับกัน (Ctrl+[)" onClick={() => e.setLayer(-1)}>
+                  <Icon d={I_DOWN} className="size-3.5" /> DOWN
+                </button>
+              </div>
+            )}
+            {struct && lim && (
+              <>
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  <Num label="W (ม.)" value={struct.w} lo={lim.w[0]} hi={lim.w[1]} ro={ro} onCommit={(w) => e.resize({ w })} />
+                  <Num label={struct.stairs ? "D RUN (ม.)" : "D (ม.)"} value={struct.d} lo={lim.d[0]} hi={lim.d[1]} ro={ro} onCommit={(d) => e.resize({ d })} />
+                  <Num label={struct.stairs ? "H RISE (ม.)" : "H DECK (ม.)"} value={struct.h} lo={lim.h[0]} hi={lim.h[1]} ro={ro} onCommit={(h) => e.resize({ h })} />
+                </div>
+                {struct.stairs ? (
+                  <p className="mt-1.5 text-[10.5px] font-semibold text-ink-soft">ขึ้นได้ {risers(struct.h)} ขั้น · ลากบันไดให้ชนขอบชั้นสอง (MEZZANINE) ระบบจะปรับความสูงให้เท่าชั้นและเว้นราวกันตกให้ · วางใต้ชั้นสอง = เจาะช่องบันไดให้</p>
+                ) : (
+                  <div className="mt-2">
+                    <Label>DECK COLOR · ราวกันตกอยู่ขอบเปิดอัตโนมัติ</Label>
+                    <div role="radiogroup" aria-label="DECK COLOR" className="flex flex-wrap gap-1.5">
+                      {Object.entries(TINTS).map(([v, hex]) => (
+                        <button key={v} type="button" role="radio" aria-checked={struct.color === v} aria-label={v} title={v} disabled={ro || locked} className={cx("mlm-color", struct.color === v && "is-on", v === "WHITE" && "outline outline-1 outline-black/20")} style={{ ["--c" as string]: hex }} onClick={() => e.resize({ color: v })} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+            {scaled && !many && (
+              <div className="mt-2 grid grid-cols-[1fr_auto_auto_auto] items-end gap-1.5">
+                <Num label="SCALE (เท่า)" value={it.scale ?? 1} lo={SCALE_LIMIT[0]} hi={SCALE_LIMIT[1]} ro={ro || locked} onCommit={(k) => e.setScale(k)} />
+                {[0.5, 1, 2].map((k) => (
+                  <button key={k} type="button" className="mlm-add" disabled={ro || locked} aria-pressed={(it.scale ?? 1) === k} title={`ขนาด ${k} เท่า · หรือลากปุ่มสี่เหลี่ยมที่มุมบนผัง`} onClick={() => e.setScale(k)}>
+                    {k}x
+                  </button>
+                ))}
+              </div>
+            )}
             {canTool && !form && (
               <button type="button" className="mlm-add mt-2" title="บันทึกของชิ้นนี้เป็นเครื่องมือในรายการ EQUIPMENT ให้ทุกคนลากไปวางได้" onClick={() => setForm({ src: propId!, name: PROP_ID.get(propId!)!.name, th: PROP_ID.get(propId!)!.th, file: null })}>
                 SAVE AS TOOL
@@ -887,7 +1044,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
             )}
             {!tablet && !ro && (
               <p className="mt-2 text-[10.5px] font-semibold leading-relaxed text-ink-soft">
-                <b>R</b> หมุนขวา · <b>Shift+R</b> หมุนซ้าย · <b>ลูกศร</b> เลื่อน 10 ซม. (กด Shift = 1 ม.) · <b>Shift+ลากวงแหวน</b> หมุนอิสระ ·{floor && <> <b>ลากปุ่มสี่เหลี่ยม</b> ปรับขนาด ·</>} <b>Delete</b> เอาออก · <b>Ctrl+C</b> คัดลอก · <b>Ctrl+V</b> วางตรงที่เมาส์ชี้ · <b>Ctrl+D</b> ทำซ้ำ · <b>Ctrl+Z</b> ย้อน{e.grp && <> · <b>Shift+คลิก</b> เลือกหลายชิ้น · <b>Ctrl+G</b> จัดกลุ่ม · <b>Ctrl+Shift+G</b> แยกกลุ่ม · <b>Ctrl+L</b> ล็อก</>}
+                <b>R</b> หมุนขวา · <b>Shift+R</b> หมุนซ้าย · <b>ลูกศร</b> เลื่อน 10 ซม. (กด Shift = 1 ม.) · <b>Shift+ลากวงแหวน</b> หมุนอิสระ ·{(floor || struct || scaled) && <> <b>ลากปุ่มสี่เหลี่ยม</b> ปรับขนาด ·</>}{floor && e.structs && <> <b>Ctrl+] / Ctrl+[</b> ขึ้นบน / ลงล่าง ·</>} <b>F</b> โหมดพื้น · <b>Delete</b> เอาออก · <b>Ctrl+C</b> คัดลอก · <b>Ctrl+V</b> วางตรงที่เมาส์ชี้ · <b>Ctrl+D</b> ทำซ้ำ · <b>Ctrl+Z</b> ย้อน{e.grp && <> · <b>Shift+คลิก</b> เลือกหลายชิ้น · <b>Ctrl+G</b> จัดกลุ่ม · <b>Ctrl+Shift+G</b> แยกกลุ่ม · <b>Ctrl+L</b> ล็อก</>}
               </p>
             )}
           </div>
@@ -932,6 +1089,31 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
             </button>
           ))}
         </div>
+        {kind === "EQUIPMENT" && (
+          <div className="mlm-seg !flex snap-x gap-0.5 overflow-x-auto [scrollbar-width:none]" role="radiogroup" aria-label="CATEGORY">
+            {[["", equip.length] as [string, number], ...chips].map(([k, n]) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={chip === k}
+                tabIndex={chip === k ? 0 : -1}
+                title={CAT_TH[k || "ALL"]}
+                className={cx("shrink-0 snap-start !h-7 px-2.5 max-md:!h-10", chip === k && "is-on bg-accent")}
+                onClick={() => pickChip(k)}
+                onKeyDown={(ev) => {
+                  const to = ev.key === "ArrowRight" ? ev.currentTarget.nextElementSibling : ev.key === "ArrowLeft" ? ev.currentTarget.previousElementSibling : null;
+                  if (!(to instanceof HTMLElement)) return;
+                  to.focus();
+                  to.click();
+                }}
+                ref={(el) => void (chip === k && el?.scrollIntoView({ block: "nearest", inline: "nearest" }))}
+              >
+                {k || "ALL"} <b className="font-mono">{n}</b>
+              </button>
+            ))}
+          </div>
+        )}
         {kind === "MACHINES" && (
           <div className="grid grid-cols-[minmax(0,1fr)_130px] gap-2">
             <SearchBox value={q} onChange={setQ} placeholder="หมายเลขเครื่อง / รุ่น" />
@@ -939,22 +1121,22 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
           </div>
         )}
       </div>
-      <div key={kind} ref={listRef} data-dragging={drag ? "" : undefined} role="tabpanel" aria-label={kind} className="mlm-step min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div key={`${kind} ${kind === "EQUIPMENT" ? chip : ""}`} ref={listRef} data-dragging={drag ? "" : undefined} role="tabpanel" aria-label={kind} className="mlm-step min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {kind === "EQUIPMENT" && e.flex && !ro && !form && (
           <button type="button" className="btn-ghost mb-2 inline-flex w-full items-center justify-center gap-1.5" onClick={() => setForm({ src: null, name: "", th: "", file: null })}>
             <Icon d={I_UP} /> IMPORT GLB
           </button>
         )}
         {kind === "EQUIPMENT" &&
-          equip.map((t, i) => {
+          equipOn.map((t, i) => {
             const r = rowOf.get(t.id);
-            const draws: Draw[] = ro ? [] : isFence(t) ? [{ kind: "fence", file: t.id }] : t.id === FLOOR_FILL ? [{ kind: "rect", file: t.id }, { kind: "strip", file: t.id }] : t.id === FLOOR_FRAME ? [{ kind: "rect", file: t.id }] : [];
+            const draws: Draw[] = ro ? [] : isFence(t) ? [{ kind: "fence", file: t.id }] : t.id === FLOOR_FILL ? [{ kind: "rect", file: t.id }, { kind: "strip", file: t.id }] : t.id === FLOOR_FRAME || t.id === MEZZANINE ? [{ kind: "rect", file: t.id }] : [];
             if (draws.length && !r?.mine)
               return (
                 <div key={t.id} className="flex items-start gap-1.5">
                   <div className="min-w-0 flex-1">{tile(t, i)}</div>
                   {draws.map((d) => (
-                    <button key={d.kind} type="button" className="mlm-add !h-12" aria-pressed={e.draw?.kind === d.kind && e.draw.file === d.file} aria-label={`${DRAW_HINT[d.kind][0]} ${t.name}`} title={DRAW_HINT[d.kind][1]} onClick={() => (e.toggleDraw(d), onPlaced())}>
+                    <button key={d.kind} type="button" className="mlm-add !h-12" aria-pressed={e.draw?.kind === d.kind && e.draw.file === d.file} aria-label={`${hintOf(d)[0]} ${t.name}`} title={hintOf(d)[1]} onClick={() => (e.toggleDraw(d), onPlaced())}>
                       {d.kind === "strip" ? "STRIP" : "DRAW"}
                     </button>
                   ))}
@@ -971,6 +1153,7 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
               tile(t, i)
             );
           })}
+        {kind === "EQUIPMENT" && equipOn.length === 0 && <p className="mlm-empty">ยังไม่มีรายการในหมวดนี้</p>}
         {kind === "MACHINES" && (
           <>
             {tools.slice(0, ROWS).map(tile)}
@@ -987,13 +1170,13 @@ export function LayoutPanel({ e, engRef, tablet, onPlaced }: { e: LayoutEdit; en
                 <button type="button" className="min-w-0 flex-1 text-left" disabled={i.hidden} onClick={() => engRef.current?.focusMachine(i.modelId)}>
                   <b className="block truncate text-xs font-extrabold">{titleOf(i)}</b>
                   <span className={cx("text-[10.5px] font-bold", i.hidden ? "text-danger" : "text-ink-soft")}>
-                    {i.hidden ? "เอาออกจากผัง" : i.fileName ? "เพิ่มใหม่" : "ย้ายตำแหน่ง"}
+                    {i.hidden ? "เอาออกจากผัง" : FLOOR_ID.has(i.modelId) ? "แก้พื้นเดิม" : i.fileName ? "เพิ่มใหม่" : "ย้ายตำแหน่ง"}
                     {unsaved.has(i.modelId) && " · ยังไม่บันทึก"}
                   </span>
                 </button>
                 {!ro && (
-                  <button type="button" className="mlm-add" onClick={() => e.change(i.fileName ? removeItem(e.items, i.modelId) : resetItem(e.items, i.modelId))}>
-                    {i.fileName ? "ลบ" : "กลับที่เดิม"}
+                  <button type="button" className="mlm-add" onClick={() => e.change(i.fileName && !FLOOR_ID.has(i.modelId) ? removeItem(e.items, i.modelId) : resetItem(e.items, i.modelId))}>
+                    {i.fileName && !FLOOR_ID.has(i.modelId) ? "ลบ" : "กลับที่เดิม"}
                   </button>
                 )}
               </div>

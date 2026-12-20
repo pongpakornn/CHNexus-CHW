@@ -3327,6 +3327,26 @@
 "cp": false,
 "df": "",
 "pk": false
+},
+{
+"i": 5,
+"n": "SubZone",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "MapPoint",
+"t": "nvarchar(150)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
 }
 ],
 "fk": [
@@ -6005,7 +6025,7 @@
 {
 "s": "Master",
 "n": "ModelItems",
-"rows": 115,
+"rows": 169,
 "created": "2026-12-16",
 "cols": [
 {
@@ -6217,6 +6237,46 @@
 "cp": false,
 "df": "",
 "pk": false
+},
+{
+"i": 22,
+"n": "LineStyle",
+"t": "nvarchar(10)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "Scale",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "Layer",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 25,
+"n": "H",
+"t": "float",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
 }
 ],
 "fk": [],
@@ -6246,8 +6306,24 @@
 "d": "([Y]>=(0) AND [Y]<=(20))"
 },
 {
+"n": "CK_ModelItems_LineStyle",
+"d": "([LineStyle]=N'HAZARD' OR [LineStyle]=N'REDWHITE' OR [LineStyle]=N'DASH' OR [LineStyle]=N'SOLID')"
+},
+{
+"n": "CK_ModelItems_Scale",
+"d": "([Scale]>=(0.25) AND [Scale]<=(4))"
+},
+{
+"n": "CK_ModelItems_Layer",
+"d": "([Layer]>=(-50) AND [Layer]<=(50))"
+},
+{
 "n": "CK_ModelItems_ModelID",
 "d": "(len([ModelID])>=(1) AND len([ModelID])<=(80))"
+},
+{
+"n": "CK_ModelItems_H",
+"d": "([H]>=(0.5) AND [H]<=(12))"
 },
 {
 "n": "CK_ModelItems_Name",
@@ -6798,7 +6874,7 @@
 {
 "s": "Master",
 "n": "SystemPins",
-"rows": 22,
+"rows": 26,
 "created": "2026-12-16",
 "cols": [
 {
@@ -11166,7 +11242,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 4980,
+"rows": 5334,
 "created": "2026-10-24",
 "cols": [
 {
@@ -14001,7 +14077,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 7512,
+"rows": 7743,
 "created": "2026-11-14",
 "cols": [
 {
@@ -16388,7 +16464,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 21492,
+"rows": 21788,
 "created": "2026-10-01",
 "cols": [
 {
@@ -17903,7 +17979,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 76782,
+"rows": 77183,
 "created": "2026-10-01",
 "cols": [
 {
@@ -18516,7 +18592,7 @@
 {
 "s": "OEE",
 "n": "ActualHrData",
-"rows": 49772,
+"rows": 49804,
 "created": "2026-12-18",
 "cols": [
 {
@@ -19213,7 +19289,7 @@
 {
 "s": "OEE",
 "n": "JbData",
-"rows": 10912,
+"rows": 10914,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20331,7 +20407,7 @@
 {
 "s": "OEE",
 "n": "NgData",
-"rows": 16361,
+"rows": 16366,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20595,7 +20671,7 @@
 {
 "s": "OEE",
 "n": "Notices",
-"rows": 338,
+"rows": 365,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20699,7 +20775,7 @@
 {
 "s": "OEE",
 "n": "OpData",
-"rows": 11163,
+"rows": 11166,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21149,7 +21225,7 @@
 {
 "s": "OEE",
 "n": "ShiftOeeAllData",
-"rows": 442524,
+"rows": 442944,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21571,7 +21647,7 @@
 {
 "s": "OEE",
 "n": "ShiftOeeData",
-"rows": 49374,
+"rows": 49404,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21823,7 +21899,7 @@
 {
 "s": "OEE",
 "n": "StatusData",
-"rows": 1453151,
+"rows": 1453480,
 "created": "2026-12-18",
 "cols": [
 {
@@ -22125,7 +22201,7 @@
 {
 "s": "OEE",
 "n": "StatusDataTemp",
-"rows": 1285316,
+"rows": 1285615,
 "created": "2026-12-18",
 "cols": [
 {
@@ -22277,7 +22353,7 @@
 {
 "s": "OEE",
 "n": "StopByDayData",
-"rows": 49374,
+"rows": 49404,
 "created": "2026-12-18",
 "cols": [
 {

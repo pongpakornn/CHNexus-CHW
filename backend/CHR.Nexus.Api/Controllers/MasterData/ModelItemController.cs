@@ -16,12 +16,13 @@ public sealed class ModelItemController : AppController
 
     private object Dto(bool ready, List<ModelItem> items) => new
     {
-        ready, canEdit = Me.CanEditZone, heights = ready && DbSchema.HasItemHeight, flex = ready && DbSchema.HasModelFlex, group = ready && DbSchema.HasModelGroup, walkway = ready && DbSchema.HasModelWalkway, models = new EquipmentService().ModelList(),
+        ready, canEdit = Me.CanEditZone, heights = ready && DbSchema.HasItemHeight, flex = ready && DbSchema.HasModelFlex, group = ready && DbSchema.HasModelGroup, walkway = ready && DbSchema.HasModelWalkway, structures = ready && DbSchema.HasModelStructures, models = new EquipmentService().ModelList(),
         tools = ready && DbSchema.HasModelFlex ? _tools.All().Select(ToolDto).ToList() : new(),
-        items = items.Select(m => new { modelId = m.ModelId, fileName = m.FileName, name = m.Name, x = m.X, y = m.Y, z = m.Z, rotY = m.RotY, hidden = m.Hidden, revision = m.Revision, w = m.W, d = m.D, lineW = m.LineW, color = m.Color, groupId = m.GroupId, locked = m.Locked, label = m.Label })
+        items = items.Select(m => new { modelId = m.ModelId, fileName = m.FileName, name = m.Name, x = m.X, y = m.Y, z = m.Z, rotY = m.RotY, hidden = m.Hidden, revision = m.Revision, w = m.W, d = m.D, lineW = m.LineW, color = m.Color, groupId = m.GroupId, locked = m.Locked, label = m.Label, lineStyle = m.LineStyle, scale = m.Scale, layer = m.Layer, h = m.H })
     };
 
     private readonly ModelToolService _tools = new();
+    private const string NoStructures = "ฐานข้อมูลยังไม่รองรับลายเส้น / ย่อขยาย / ลำดับชั้นพื้น / ชั้น 2 / บันได (database/nexus/197_Model_Line_Structures.sql)";
     private const string NoWalkway = "ฐานข้อมูลยังไม่รองรับสี WALKWAY ของพื้นที่ (database/nexus/196_Model_Line_Floor_Fill.sql)";
     private const string NoGroup = "ฐานข้อมูลยังไม่รองรับกลุ่ม / ล็อก / ป้าย / สี BLACK GREY (database/nexus/195_Model_Line_Group_Lock.sql)";
     private const string NoFlex = "ฐานข้อมูลยังไม่รองรับกรอบบนพื้นและเครื่องมือที่เพิ่มเอง (database/nexus/194_Model_Line_Flex.sql)";
@@ -67,6 +68,7 @@ public sealed class ModelItemController : AppController
         if (!DbSchema.HasModelFlex && req.Items.Any(i => ModelItemRules.IsFloor(i.FileName))) return Fail(NoFlex);
         if (!DbSchema.HasModelGroup && req.Items.Any(ModelItemRules.NeedsGroup)) return Fail(NoGroup);
         if (!DbSchema.HasModelWalkway && req.Items.Any(ModelItemRules.NeedsWalkway)) return Fail(NoWalkway);
+        if (!DbSchema.HasModelStructures && req.Items.Any(ModelItemRules.NeedsStructures)) return Fail(NoStructures);
         if (!DbSchema.HasItemHeight && req.Items.Any(i => i.Y > 0)) return Fail("ฐานข้อมูลยังไม่รองรับการวางซ้อน (database/nexus/179_Model_Item_Height.sql)");
         try
         {

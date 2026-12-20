@@ -184,6 +184,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Item writes: a field absent from PUT keeps the DB value (groupId / label / color / locked); lock is enforced by the editor on the whole moving set (group + pile).
 - Boxes land on: decks (+ optional deckAreas [x0,z0,x1,z1] = only those beds, e.g. tugger carts) else the flat top under the pointer (topAt, cached per prop). Things inside a bigger prop win the click in LAYOUT (innerPick).
 - Floor painting = FLOOR_FILL.glb (W/D/Color/optional edge LineW, WALKWAY = blue + cream edge, script 196); fences and floor items have DRAW (drag a run / rectangle). Old baked coils are redrawn with steelCoil (lite on racks), never left in the old style.
+- The plant's own floor paint is data, not bake: floor.json (FL-<AREA>-n, append-only, written by model-line-floor.mjs in the bake; layer = mm above 0.03, optional dash/group). Saved rows merge over the base row by id; hiding an FL- item is allowed. Every tool row has a cat (toolbox chips); FLOOR ONLY hides everything but floor.
+- MEZZANINE.glb / STAIRS.glb are parametric (structures.ts); the stairs hole is computed, never saved. Bake with --force rewrites lod/KomatsuShear.glb broken (3.6 KB): restore it from HEAD after every forced bake.
 ## OEE live truth (2026-12-16)
 - FiSMaC feed: one missed poll is normal (keep the last record), no answer > 2 min = DISCONNECT with its last counts. Never fill a gap with a guessed RUN. FiSMaC asks each box only every ~20-25 s: show the box's own last-update time.
 - A line that works through the shift change keeps its old shift in FiSMaC (field 42): its SHIFT ACTUAL includes last night, count this shift's hourly slots.

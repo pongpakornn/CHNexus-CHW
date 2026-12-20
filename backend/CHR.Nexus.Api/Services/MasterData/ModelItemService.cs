@@ -10,7 +10,7 @@ namespace Nexus.Services;
 // 📍 MD LINE - MODEL (script 174): moved / hidden catalog machines and added items on the plant model · only the DIFFERENCE from frontend catalog.ts
 //   one save = one transaction under an app lock (all or nothing) · revision guards against two people saving over each other
 
-public sealed class ModelItem { public string ModelId { get; set; } public string FileName { get; set; } public string Name { get; set; } public double X { get; set; } public double Y { get; set; } public double Z { get; set; } public double RotY { get; set; } public bool Hidden { get; set; } public int Revision { get; set; } public double? W { get; set; } public double? D { get; set; } public double? LineW { get; set; } public string Color { get; set; } public string GroupId { get; set; } public bool Locked { get; set; } public string Label { get; set; } }
+public sealed class ModelItem { public string ModelId { get; set; } public string FileName { get; set; } public string Name { get; set; } public double X { get; set; } public double Y { get; set; } public double Z { get; set; } public double RotY { get; set; } public bool Hidden { get; set; } public int Revision { get; set; } public double? W { get; set; } public double? D { get; set; } public double? LineW { get; set; } public string Color { get; set; } public string GroupId { get; set; } public bool Locked { get; set; } public string Label { get; set; } public string LineStyle { get; set; } public double? Scale { get; set; } public int? Layer { get; set; } public double? H { get; set; } }
 
 // numbers are nullable so a missing value is refused instead of becoming 0 · Y (script 179) missing = a screen from before it: the saved height stays
 public sealed class ModelItemIn { public string ModelId { get; set; } public string FileName { get; set; } public string Name { get; set; } public double? X { get; set; } public double? Y { get; set; } public double? Z { get; set; } public double? RotY { get; set; } public bool Hidden { get; set; } public int Revision { get; set; } public double? W { get; set; } public double? D { get; set; } public double? LineW { get; set; } public bool? Locked { get; set; }
@@ -19,6 +19,16 @@ public sealed class ModelItemIn { public string ModelId { get; set; } public str
     public string Color { get => _color; set { _color = value; ColorSent = true; } }   // same rule for items that are not floor frames / lines
     public string GroupId { get => _group; set { _group = value; GroupIdSent = true; } }
     public string Label { get => _label; set { _label = value; LabelSent = true; } }
+    // same rule for script 197 fields
+    private string _style; private double? _scale, _h; private int? _layer;
+    public string LineStyle { get => _style; set { _style = value; LineStyleSent = true; } }
+    public double? Scale { get => _scale; set { _scale = value; ScaleSent = true; } }
+    public int? Layer { get => _layer; set { _layer = value; LayerSent = true; } }
+    public double? H { get => _h; set { _h = value; HSent = true; } }
+    [System.Text.Json.Serialization.JsonIgnore] public bool LineStyleSent { get; private set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool ScaleSent { get; private set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool LayerSent { get; private set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool HSent { get; private set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool GroupIdSent { get; private set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool LabelSent { get; private set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool ColorSent { get; private set; }
@@ -42,12 +52,20 @@ public static class ModelItemRules
     public static bool NeedsGroup(ModelItemIn i) => i.GroupId != null || i.Locked == true || i.Label != null || i.Color is "BLACK" or "GREY";
     /// <summary>true = the item uses the WALKWAY colour that only script 196 can store</summary>
     public static bool NeedsWalkway(ModelItemIn i) => i.Color == "WALKWAY";
+    // script 197: parametric structures (W x D footprint, H height, Color) + line styles
+    public const string Mezzanine = "MEZZANINE.glb", Stairs = "STAIRS.glb";
+    public static readonly string[] LineStyles = { "SOLID", "DASH", "REDWHITE", "HAZARD" };
+    public static bool IsStructure(string file) => file is Mezzanine or Stairs;
+    /// <summary>true = the item uses something only script 197 can store</summary>
+    public static bool NeedsStructures(ModelItemIn i) => i.LineStyle != null || i.Scale != null || i.Layer != null || i.H != null || IsStructure(i.FileName);
     public const int MaxThumbBytes = 300 * 1024;
     private static readonly byte[] PngMagic = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
     /// <summary>toolbox thumbnail: a real PNG (magic bytes, not the file name) and not over 300 KB</summary>
     public static bool IsPng(byte[] b) => b != null && b.Length >= 24 && b.Length <= MaxThumbBytes && b.AsSpan(0, PngMagic.Length).SequenceEqual(PngMagic)
         && Side(b, 16) is > 0 and <= 1024 && Side(b, 20) is > 0 and <= 1024;   // IHDR width / height: a tiny file must not decode to a huge picture
     private static uint Side(byte[] b, int at) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(at, 4));
+    /// <summary>plant floor paint from floor.json (FL-...): deleting it saves a hidden row</summary>
+    public static bool IsBaseFloor(ModelItemIn i) => i.ModelId != null && i.ModelId.StartsWith("FL-", StringComparison.Ordinal) && IsFloor(i.FileName);
     public static bool IsFloor(string file) => file is FloorFrame or FloorLine or FloorFill;
     private static readonly Regex ToolNameRx = new(@"^[A-Z0-9][A-Z0-9 \-_/().#+]{0,39}\z", RegexOptions.CultureInvariant);
     private static readonly Regex PropRx = new(@"^FX-[A-Za-z0-9_.()\-]{1,70}\z", RegexOptions.CultureInvariant);
@@ -74,7 +92,7 @@ public static class ModelItemRules
             if (i.FileName != null && (i.FileName.Contains("..") || i.FileName.Length > 120 || !File.IsMatch(i.FileName))) return $"ชื่อไฟล์ของ {i.ModelId} ไม่ถูกต้อง";
             i.Name = i.FileName == null ? null : i.Name?.Trim();
             if (i.FileName != null && (string.IsNullOrEmpty(i.Name) || i.Name.Length > 100)) return $"ชื่อของ {i.ModelId} ต้องมี 1-100 ตัวอักษร";
-            if (i.Hidden && i.FileName != null) return $"ของที่เพิ่มเอง ({i.ModelId}) ซ่อนไม่ได้ ให้ลบแทน";
+            if (i.Hidden && i.FileName != null && !IsBaseFloor(i)) return $"ของที่เพิ่มเอง ({i.ModelId}) ซ่อนไม่ได้ ให้ลบแทน";
             if (!Ok(i.X, -200, 500) || !Ok(i.Z, -200, 500)) return $"ตำแหน่งของ {i.ModelId} อยู่นอกผังโรงงาน";
             if (i.Y != null && !Ok(i.Y, 0, MaxHeight)) return $"ความสูงของ {i.ModelId} ต้องอยู่ระหว่าง 0 ถึง {MaxHeight} เมตร";
             if (i.RotY is not double d || !double.IsFinite(d)) return $"มุมหมุนของ {i.ModelId} ไม่ถูกต้อง";
@@ -84,12 +102,26 @@ public static class ModelItemRules
                 if (i.FileName == FloorFill ? i.LineW != null && !Ok(i.LineW, 0.03, 1) : !Ok(i.LineW, 0.03, 1)) return $"ความหนาเส้นของ {i.ModelId} ต้องอยู่ระหว่าง 0.03 ถึง 1 เมตร";
                 if (!Colors.Contains(i.Color)) return $"สีของ {i.ModelId} ไม่ถูกต้อง";
             }
+            else if (IsStructure(i.FileName))
+            {
+                bool mz = i.FileName == Mezzanine;
+                if (!(mz ? Ok(i.W, 1, 40) && Ok(i.D, 1, 40) : Ok(i.W, 0.6, 3) && Ok(i.D, 1, 12))) return $"ขนาดของ {i.ModelId} ไม่อยู่ในช่วงที่กำหนด";
+                if (!(mz ? Ok(i.H, 1.5, 6) : Ok(i.H, 0.5, 6))) return $"ความสูงของ {i.ModelId} ต้องอยู่ระหว่าง {(mz ? "1.5" : "0.5")} ถึง 6 เมตร";
+                i.LineW = null;
+                if (i.Color == "") i.Color = null;
+                if (mz ? (i.Color == null ? i.ColorSent || i.Revision == 0 : i.Color == "WALKWAY" || !Colors.Contains(i.Color)) : i.Color != null && (i.Color == "WALKWAY" || !Colors.Contains(i.Color))) return $"สีของ {i.ModelId} ไม่ถูกต้อง";
+            }
             else
             {
                 i.W = i.D = i.LineW = null;   // only floor items carry a size · any item may carry a colour (script 195)
                 if (i.Color == "") i.Color = null;
                 else if (i.Color != null && (i.Color == "WALKWAY" || !Colors.Contains(i.Color))) return $"สีของ {i.ModelId} ไม่ถูกต้อง";
             }
+            if (i.LineStyle == "") i.LineStyle = null;
+            if (i.LineStyle != null && (!IsFloor(i.FileName) || !LineStyles.Contains(i.LineStyle))) return $"ลายเส้นของ {i.ModelId} ไม่ถูกต้อง";
+            if (i.Layer != null && (!IsFloor(i.FileName) || i.Layer < -50 || i.Layer > 50)) return $"ลำดับชั้นของ {i.ModelId} ต้องอยู่ระหว่าง -50 ถึง 50 (เฉพาะของบนพื้น)";
+            if (i.Scale != null && !Ok(i.Scale, 0.25, 4)) return $"ขนาดย่อ / ขยายของ {i.ModelId} ต้องอยู่ระหว่าง 0.25 ถึง 4 เท่า";
+            if (!IsStructure(i.FileName)) i.H = null;   // only structures carry a height
             if (i.GroupId != null && !GroupRx.IsMatch(i.GroupId)) return $"รหัสกลุ่มของ {i.ModelId} ไม่ถูกต้อง";
             if (i.LabelSent) i.Label = string.IsNullOrWhiteSpace(i.Label) ? null : Regex.Replace(i.Label.Trim(), @"\s+", " ").ToUpperInvariant();
             if (i.Label != null && !LabelRx.IsMatch(i.Label)) return $"ป้ายของ {i.ModelId} ต้องเป็นภาษาอังกฤษ ตัวเลข หรือ - _ . / # ( ) ไม่เกิน 40 ตัวอักษร";
@@ -114,12 +146,13 @@ public sealed class ModelItemService
         EXEC @lk = sp_getapplock @Resource = N'Master.ModelItems', @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 10000;
         IF @lk < 0 THROW 51174, N'Model items are being saved by someone else', 1;
         ";
-    private static string Cols => $"ModelID AS ModelId, FileName, ItemName AS Name, X, {(DbSchema.HasItemHeight ? "Y" : "CAST(0 AS FLOAT) AS Y")}, Z, RotY, IsHidden AS Hidden, Revision, {(DbSchema.HasModelFlex ? "W, D, LineW, Color" : "CAST(NULL AS FLOAT) AS W, CAST(NULL AS FLOAT) AS D, CAST(NULL AS FLOAT) AS LineW, CAST(NULL AS NVARCHAR(20)) AS Color")}, {(DbSchema.HasModelGroup ? "GroupID AS GroupId, IsLocked AS Locked, Label" : "CAST(NULL AS NVARCHAR(40)) AS GroupId, CAST(0 AS BIT) AS Locked, CAST(NULL AS NVARCHAR(40)) AS Label")}";
+    private static string Cols => $"ModelID AS ModelId, FileName, ItemName AS Name, X, {(DbSchema.HasItemHeight ? "Y" : "CAST(0 AS FLOAT) AS Y")}, Z, RotY, IsHidden AS Hidden, Revision, {(DbSchema.HasModelFlex ? "W, D, LineW, Color" : "CAST(NULL AS FLOAT) AS W, CAST(NULL AS FLOAT) AS D, CAST(NULL AS FLOAT) AS LineW, CAST(NULL AS NVARCHAR(20)) AS Color")}, {(DbSchema.HasModelGroup ? "GroupID AS GroupId, IsLocked AS Locked, Label" : "CAST(NULL AS NVARCHAR(40)) AS GroupId, CAST(0 AS BIT) AS Locked, CAST(NULL AS NVARCHAR(40)) AS Label")}, {(DbSchema.HasModelStructures ? "LineStyle, Scale, Layer, H" : "CAST(NULL AS NVARCHAR(10)) AS LineStyle, CAST(NULL AS FLOAT) AS Scale, CAST(NULL AS INT) AS Layer, CAST(NULL AS FLOAT) AS H")}";
     private static string S(double? w, double? d, double? lw, string color) => w == null ? "" : $" size {F(w.Value)}{(d == null ? "" : "x" + F(d.Value))} line {F(lw ?? 0)} {color}";
     private static string G(string group, bool locked, string label) => (group == null ? "" : $" group '{group}'") + (locked ? " LOCKED" : "") + (label == null ? "" : $" label {label}");
+    private static string X(string ls, double? sc, int? ly, double? h) => (ls == null ? "" : " style " + ls) + (sc == null ? "" : " scale " + F(sc.Value)) + (ly == null ? "" : " layer " + ly) + (h == null ? "" : " H " + F(h.Value));
     private static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
     private static string H(double y) => y == 0 ? "" : " height " + F(y);
-    private static string P(ModelItem m) => $"{m.ModelId}{(m.FileName == null ? "" : " '" + m.Name + "' " + m.FileName)} @ {F(m.X)},{F(m.Z)}{H(m.Y)} rot {F(m.RotY)}{S(m.W, m.D, m.LineW, m.Color)}{(m.Hidden ? " HIDDEN" : "")}{G(m.GroupId, m.Locked, m.Label)}";
+    private static string P(ModelItem m) => $"{m.ModelId}{(m.FileName == null ? "" : " '" + m.Name + "' " + m.FileName)} @ {F(m.X)},{F(m.Z)}{H(m.Y)} rot {F(m.RotY)}{S(m.W, m.D, m.LineW, m.Color)}{(m.Hidden ? " HIDDEN" : "")}{G(m.GroupId, m.Locked, m.Label)}{X(m.LineStyle, m.Scale, m.Layer, m.H)}";
     private static ZoneModelException Conflict(string id) => new(409, $"รายการ {id} ถูกแก้ไขหรือลบโดยคนอื่นแล้ว กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง (ยังไม่ได้บันทึกอะไร)");
 
     public List<ModelItem> All() { using var c = Conn(); return c.Query<ModelItem>($"SELECT {Cols} FROM Master.ModelItems ORDER BY ItemID").ToList(); }
@@ -133,7 +166,7 @@ public sealed class ModelItemService
             c.Open();
             using var tx = c.BeginTransaction();
             c.Execute(LockSql, transaction: tx);
-            bool high = DbSchema.HasItemHeight, flex = DbSchema.HasModelFlex, grp = DbSchema.HasModelGroup;
+            bool high = DbSchema.HasItemHeight, flex = DbSchema.HasModelFlex, grp = DbSchema.HasModelGroup, st = DbSchema.HasModelStructures;
             var db = c.Query<ModelItem>($"SELECT {Cols} FROM Master.ModelItems", transaction: tx).ToDictionary(m => m.ModelId, StringComparer.OrdinalIgnoreCase);
             var changes = new List<string>();
             int added = 0, edited = 0, removed = 0;
@@ -144,22 +177,26 @@ public sealed class ModelItemService
                 bool locked = i.Locked ?? old?.Locked ?? false;   // missing = a screen from before script 195: the saved lock / group / label stay
                 if (!i.GroupIdSent) i.GroupId = old?.GroupId;
                 if (!i.LabelSent) i.Label = old?.Label;
+                if (!i.LineStyleSent) i.LineStyle = old?.LineStyle;
+                if (!i.ScaleSent) i.Scale = old?.Scale;
+                if (!i.LayerSent) i.Layer = old?.Layer;
+                if (!i.HSent) i.H = old?.H;
                 if (!i.ColorSent && !ModelItemRules.IsFloor(i.FileName)) i.Color = old?.Color;
                 if (i.Revision == 0)
                 {
                     if (old != null) throw Conflict(i.ModelId);
-                    c.Execute($"INSERT INTO Master.ModelItems (ModelID, FileName, ItemName, X, {(high ? "Y, " : "")}Z, RotY, IsHidden, {(flex ? "W, D, LineW, Color, " : "")}{(grp ? "GroupID, IsLocked, Label, " : "")}CreatedBy, UpdatedBy) VALUES (@ModelId, @FileName, @Name, @X, {(high ? "@y, " : "")}@Z, @RotY, @Hidden, {(flex ? "@W, @D, @LineW, @Color, " : "")}{(grp ? "@GroupId, @locked, @Label, " : "")}@uid, @uid)",
-                        new { i.ModelId, i.FileName, i.Name, i.X, y, i.Z, i.RotY, i.Hidden, i.W, i.D, i.LineW, i.Color, i.GroupId, locked, i.Label, uid }, tx);
-                    changes.Add($"ADD {i.ModelId}{(i.FileName == null ? "" : " '" + i.Name + "' " + i.FileName)} @ {F(i.X.Value)},{F(i.Z.Value)}{H(y)} rot {F(i.RotY.Value)}{S(i.W, i.D, i.LineW, i.Color)}{(i.Hidden ? " HIDDEN" : "")}{G(i.GroupId, locked, i.Label)}");
+                    c.Execute($"INSERT INTO Master.ModelItems (ModelID, FileName, ItemName, X, {(high ? "Y, " : "")}Z, RotY, IsHidden, {(flex ? "W, D, LineW, Color, " : "")}{(grp ? "GroupID, IsLocked, Label, " : "")}{(st ? "LineStyle, Scale, Layer, H, " : "")}CreatedBy, UpdatedBy) VALUES (@ModelId, @FileName, @Name, @X, {(high ? "@y, " : "")}@Z, @RotY, @Hidden, {(flex ? "@W, @D, @LineW, @Color, " : "")}{(grp ? "@GroupId, @locked, @Label, " : "")}{(st ? "@LineStyle, @Scale, @Layer, @H, " : "")}@uid, @uid)",
+                        new { i.ModelId, i.FileName, i.Name, i.X, y, i.Z, i.RotY, i.Hidden, i.W, i.D, i.LineW, i.Color, i.GroupId, locked, i.Label, i.LineStyle, i.Scale, i.Layer, i.H, uid }, tx);
+                    changes.Add($"ADD {i.ModelId}{(i.FileName == null ? "" : " '" + i.Name + "' " + i.FileName)} @ {F(i.X.Value)},{F(i.Z.Value)}{H(y)} rot {F(i.RotY.Value)}{S(i.W, i.D, i.LineW, i.Color)}{(i.Hidden ? " HIDDEN" : "")}{G(i.GroupId, locked, i.Label)}{X(i.LineStyle, i.Scale, i.Layer, i.H)}");
                     added++;
                     continue;
                 }
                 if (old == null || old.Revision != i.Revision) throw Conflict(i.ModelId);
                 if (!string.Equals(old.FileName, i.FileName, StringComparison.Ordinal)) throw new ZoneModelException(400, $"เปลี่ยนไฟล์ของ {i.ModelId} ไม่ได้ ให้ลบแล้วเพิ่มใหม่");
-                if (old.Name == i.Name && old.X == i.X && old.Y == y && old.Z == i.Z && old.RotY == i.RotY && old.Hidden == i.Hidden && old.W == i.W && old.D == i.D && old.LineW == i.LineW && old.Color == i.Color && old.GroupId == i.GroupId && old.Locked == locked && old.Label == i.Label) continue;   // nothing changed: keep the revision
-                c.Execute($"UPDATE Master.ModelItems SET ItemName = @Name, X = @X, {(high ? "Y = @y, " : "")}Z = @Z, RotY = @RotY, IsHidden = @Hidden, {(flex ? "W = @W, D = @D, LineW = @LineW, Color = @Color, " : "")}{(grp ? "GroupID = @GroupId, IsLocked = @locked, Label = @Label, " : "")}Revision = Revision + 1, UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE ModelID = @ModelId",
-                    new { i.ModelId, i.Name, i.X, y, i.Z, i.RotY, i.Hidden, i.W, i.D, i.LineW, i.Color, i.GroupId, locked, i.Label, uid }, tx);
-                changes.Add($"EDIT {P(old)} -> {F(i.X.Value)},{F(i.Z.Value)}{H(y)} rot {F(i.RotY.Value)}{S(i.W, i.D, i.LineW, i.Color)}{(i.Hidden ? " HIDDEN" : "")}{G(i.GroupId, locked, i.Label)}{(old.Name != i.Name ? " name '" + i.Name + "'" : "")}");
+                if (old.Name == i.Name && old.X == i.X && old.Y == y && old.Z == i.Z && old.RotY == i.RotY && old.Hidden == i.Hidden && old.W == i.W && old.D == i.D && old.LineW == i.LineW && old.Color == i.Color && old.GroupId == i.GroupId && old.Locked == locked && old.Label == i.Label && old.LineStyle == i.LineStyle && old.Scale == i.Scale && old.Layer == i.Layer && old.H == i.H) continue;   // nothing changed: keep the revision
+                c.Execute($"UPDATE Master.ModelItems SET ItemName = @Name, X = @X, {(high ? "Y = @y, " : "")}Z = @Z, RotY = @RotY, IsHidden = @Hidden, {(flex ? "W = @W, D = @D, LineW = @LineW, Color = @Color, " : "")}{(grp ? "GroupID = @GroupId, IsLocked = @locked, Label = @Label, " : "")}{(st ? "LineStyle = @LineStyle, Scale = @Scale, Layer = @Layer, H = @H, " : "")}Revision = Revision + 1, UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE ModelID = @ModelId",
+                    new { i.ModelId, i.Name, i.X, y, i.Z, i.RotY, i.Hidden, i.W, i.D, i.LineW, i.Color, i.GroupId, locked, i.Label, i.LineStyle, i.Scale, i.Layer, i.H, uid }, tx);
+                changes.Add($"EDIT {P(old)} -> {F(i.X.Value)},{F(i.Z.Value)}{H(y)} rot {F(i.RotY.Value)}{S(i.W, i.D, i.LineW, i.Color)}{(i.Hidden ? " HIDDEN" : "")}{G(i.GroupId, locked, i.Label)}{X(i.LineStyle, i.Scale, i.Layer, i.H)}{(old.Name != i.Name ? " name '" + i.Name + "'" : "")}");
                 edited++;
             }
             foreach (var x in r.Removed)

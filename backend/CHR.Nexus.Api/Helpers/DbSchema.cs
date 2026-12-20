@@ -341,6 +341,9 @@ namespace Nexus.Helpers
         // script 196: Color CHECK accepts WALKWAY (floor fill)
         private static bool _modelWalkway;
         public static bool HasModelWalkway => _modelWalkway || (_modelWalkway = ViewHas("Master.CK_ModelItems_Color", "'WALKWAY'") == true);
+        // script 197: Master.ModelItems.LineStyle / Scale / Layer / H (line styles, scale, floor layer, mezzanine + stairs)
+        private static bool _modelStructures;
+        public static bool HasModelStructures => _modelStructures || (_modelStructures = ColumnIn("Master.ModelItems", "LineStyle") == true && ColumnIn("Master.ModelItems", "H") == true);
         // script 82: Master.ProductionZones.Division (แผนก of the Workload unit) + SortNo
         private static bool? _zoneDivision;
         public static bool HasZoneDivision => _zoneDivision ?? (_zoneDivision = ColumnIn("Master.ProductionZones", "Division")) ?? false;

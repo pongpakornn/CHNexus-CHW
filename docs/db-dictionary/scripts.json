@@ -2940,5 +2940,19 @@
   "tables": [
    "Master.ModelItems"
   ]
+ },
+ {
+  "no": 197,
+  "file": "197_Model_Line_Structures.sql",
+  "rollback": "197_Model_Line_Structures_rollback.sql",
+  "date": "2026-12-21",
+  "kind": "SCHEMA",
+  "sys": "MASTER",
+  "title": "MODEL LINE: ลายเส้น / ขนาดป้าย / ลำดับชั้นพื้น / ชั้น 2 + บันได",
+  "what": "นนท์ขอ: เลือกลายเส้นได้ (ทึบ / ประ / แดงขาว / เหลืองดำ) · ย่อ-ขยายป้ายบนพื้น (เช่น STOP ชี้นิ้ว) · เลือกพื้นอันไหนอยู่บน-ล่าง · สร้างชั้น 2 (MEZZANINE) และบันไดเองได้ (บันไดวางบนชั้น 2 แล้วเจาะรูพื้นให้) · แก้สีพื้น / เส้นเดิมของโรงงานได้ · Master.ModelItems เพิ่ม 4 คอลัมน์ NULL ได้: LineStyle (SOLID/DASH/REDWHITE/HAZARD) · Scale 0.25-4 · Layer -50..50 · H 0.5-12 เมตร · add-only ไม่แตะแถวเดิม (NULL = ค่าปกติ)",
+  "how": "@Commit = 0 = dry-run (เพิ่มแล้ว ROLLBACK แสดงจำนวน), 1 = เพิ่มจริง · รันหลัง 196 · รันซ้ำได้ (มีแล้วข้าม) · รันทั้งฐานหลักและ Local · ยังไม่รัน = หน้า LAYOUT ใช้ได้เหมือนเดิม แต่บันทึกลายเส้น / ขนาด / เลเยอร์ / ชั้น 2 / บันไดไม่ได้ · ย้อนกลับ = 197_Model_Line_Structures_rollback.sql",
+  "tables": [
+   "Master.ModelItems"
+  ]
  }
 ]
