@@ -2759,17 +2759,17 @@
    "Master.ZoneModels"
   ]
  },
- { 
-  "no": 185, 
-  "file": "185_Drop_Backup_Tables.sql", 
-  "rollback": "185_Drop_Backup_Tables_rollback.sql", 
-  "date": "2026-12-18", 
-  "kind": "DATA", 
-  "sys": "ALL", 
-  "title": "ลบตารางสำรอง Bak_ ที่ยืนยันผลแล้ว", 
-  "what": "นนท์อนุมัติลบตาราง Bak_ สำรองเก่า 40 ตาราง (ล้าง Kanban 16 ธ.ค., Model Line 182 / 184) · DROP เฉพาะชื่อในรายการ @List ที่ขึ้นต้น Bak_ · ตาราง Bak_ อื่นไม่ถูกแตะ · จด SystemLogs 1 แถว", 
-  "how": "แก้รายการ @List แล้วรัน · @Commit = 0 = dry-run ดูรายการและจำนวนแถว, 1 = ลบจริง · รันทั้งฐานหลักและ Local · ย้อนกลับจากสคริปต์ไม่ได้: กู้จาก full backup รายคืน (ขั้นตอนอยู่ในไฟล์ rollback)", 
-  "tables": [] 
+ {
+  "no": 185,
+  "file": "185_Drop_Backup_Tables.sql",
+  "rollback": "185_Drop_Backup_Tables_rollback.sql",
+  "date": "2026-12-18",
+  "kind": "DATA",
+  "sys": "ALL",
+  "title": "ลบตารางสำรอง Bak_ ที่ยืนยันผลแล้ว",
+  "what": "นนท์อนุมัติลบตาราง Bak_ สำรองเก่า 40 ตาราง (ล้าง Kanban 16 ธ.ค., Model Line 182 / 184) · DROP เฉพาะชื่อในรายการ @List ที่ขึ้นต้น Bak_ · ตาราง Bak_ อื่นไม่ถูกแตะ · จด SystemLogs 1 แถว",
+  "how": "แก้รายการ @List แล้วรัน · @Commit = 0 = dry-run ดูรายการและจำนวนแถว, 1 = ลบจริง · รันทั้งฐานหลักและ Local · ย้อนกลับจากสคริปต์ไม่ได้: กู้จาก full backup รายคืน (ขั้นตอนอยู่ในไฟล์ rollback)",
+  "tables": []
  },
  {
   "no": 188,
@@ -2793,7 +2793,15 @@
   "title": "สร้าง schema OEE ใน CHR-Nexus (29 ตาราง)",
   "what": "นนท์ขอให้ข้อมูล OEE (FiSMaC) อัพเดท real-time ที่ CHR-Nexus ก้อนเดียว · สร้าง schema OEE + ตาราง mirror 26 ตาราง (ชนิดเหมือน CHR-OEE, ชื่อ PascalCase เช่น OEE.StatusData, ชื่อคอลัมน์ไม่มีขีดล่าง) + OEE.SyncStates + OEE.Notices + OEE.ColumnMaps (จับคู่ชื่อเดิม -> ชื่อใหม่ทุกคอลัมน์) · ตารางว่าง ไม่ย้ายข้อมูล ฐาน CHR-OEE ไม่ถูกแตะ",
   "how": "รันได้ทั้งฐานหลักและ Local · รันซ้ำได้ (มีแล้วข้าม) · @Commit = 0 = dry-run แสดงจำนวนตาราง / แถว map, 1 = สร้างจริง · ย้อนกลับ = rollback (ลบได้เฉพาะตอนตารางยังว่าง) · รายการคอลัมน์ + ความหมาย: docs/oee-column-map.md",
-  "tables": ["OEE.ColumnMaps", "OEE.Notices", "OEE.SyncStates", "OEE.StatusData", "OEE.ActualHrData", "OEE.ShiftOeeData", "OEE.StopMap"]
+  "tables": [
+   "OEE.ColumnMaps",
+   "OEE.Notices",
+   "OEE.SyncStates",
+   "OEE.StatusData",
+   "OEE.ActualHrData",
+   "OEE.ShiftOeeData",
+   "OEE.StopMap"
+  ]
  },
  {
   "no": 187,
@@ -2805,7 +2813,14 @@
   "title": "คัดลอกประวัติ OEE จาก CHR-OEE เข้า OEE.*",
   "what": "คัดลอกประวัติทุกตารางจาก CHR-OEE (dbo.*) เข้า OEE.* ของ CHR-Nexus ตามชื่อใน OEE.ColumnMaps · ทีละ 100,000 แถว COMMIT ทุกชุด ทำต่อได้ · OEE.Notices คัดลอกเฉพาะแถวที่ยังไม่มี · ไม่คัดลอก SyncStates · CHR-OEE อ่านอย่างเดียว ไม่ลบ ไม่แก้",
   "how": "ฐานหลัก (.56): รันสคริปต์นี้ · @Commit = 0 = dry-run (นับ + ทดลอง 1,000 แถว rollback), 1 = คัดลอกจริง · หยุดกลางทางแล้วรันซ้ำ = คัดลอกต่อเฉพาะที่ยังไม่มี · ฐาน Local (คนละ server): py -3 187_OEE_Copy_To_Local.py (ไม่ใส่ --commit = dry-run) · ย้อนกลับ = rollback (ใช้ได้ก่อน poller ใหม่เริ่มเขียน)",
-  "tables": ["OEE.StatusData", "OEE.ActualHrData", "OEE.ShiftOeeData", "OEE.ShiftOeeAllData", "OEE.StopByDayData", "OEE.Notices"]
+  "tables": [
+   "OEE.StatusData",
+   "OEE.ActualHrData",
+   "OEE.ShiftOeeData",
+   "OEE.ShiftOeeAllData",
+   "OEE.StopByDayData",
+   "OEE.Notices"
+  ]
  },
  {
   "no": 189,
@@ -2967,6 +2982,28 @@
   "how": "@Commit = 0 = dry-run (เพิ่มแล้ว ROLLBACK), 1 = เพิ่มจริง · รันซ้ำได้ · รันทั้งฐานหลักและ Local · ยังไม่รัน = API อ่าน/บันทึกแค่ Zone/Point เหมือนเดิม · ย้อนกลับ = 198_Kanban_Flow_SubZone_rollback.sql (ค่าที่เลือกไว้หาย)",
   "tables": [
    "Kanban.FlowSteps"
+  ]
+ },
+ {
+  "no": 199,
+  "file": "199_NPI_Clear_Test_Projects.sql",
+  "rollback": "199_NPI_Clear_Test_Projects_rollback.sql",
+  "date": "2026-12-21",
+  "kind": "DATA",
+  "sys": "NPI",
+  "title": "NPI: ล้างโปรเจกต์ทดสอบออกทั้งหมด",
+  "what": "นนท์ขอ: ก่อนแคปหน้าจอทำคู่มือ NPI ให้ล้างข้อมูลเทส · ลบโปรเจกต์ใน @Projects (test, Test1) พร้อม Tasks, Parts, PrepItems, AccuracyChecks, ProjectMembers, Files, Problems, TaskHistory ที่ผูกอยู่ · ไม่แตะค่า SETUP (TaskTemplates, PrepHeadings, ResponsePool, StatusSymbols) · สำรองแถวที่ลบไว้ dbo.Bak_NPI_*_20261221 · รันแล้วบนฐานหลัก 21 ธ.ค. 2026 (Local ไม่มีโปรเจกต์ NPI)",
+  "how": "แก้ @Projects (ProjectID คั่นด้วย ,) และวันที่ใน Bak_ · @Commit = 0 dry-run แสดงจำนวนแล้ว ROLLBACK, 1 = ลบจริง · ย้อนกลับ = 199_NPI_Clear_Test_Projects_rollback.sql (ใส่กลับจาก Bak_ ด้วย ID เดิม) · ลบ Bak_ ได้เมื่อยืนยันแล้ว",
+  "tables": [
+   "NPI.Projects",
+   "NPI.ProjectMembers",
+   "NPI.Tasks",
+   "NPI.Parts",
+   "NPI.PrepItems",
+   "NPI.AccuracyChecks",
+   "NPI.Files",
+   "NPI.Problems",
+   "NPI.TaskHistory"
   ]
  }
 ]
