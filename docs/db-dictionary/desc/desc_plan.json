@@ -253,6 +253,46 @@
     },
     "notes": "บันทึกแบบลบทั้ง flow แล้วใส่ใหม่ · ว่างอยู่ = ยังไม่มีขั้นอนุมัติ"
   },
+  "PC.TpRoutes": {
+    "sys": "PCWOF",
+    "desc": "เส้นทางส่งของรอบ Milk Run ของ TP-MAN บนผัง Model Line 1 แถว = 1 เส้นทาง (รถ FORKLIFT / TUGGER1 / TUGGER2)",
+    "used": "PC TP-MAN ROUTE · TpRouteService.cs, TpRouteController.cs (สิทธิ์ PC_TPROUTE)",
+    "cols": {
+      "RouteID": "รหัสเส้นทาง (identity, PK)",
+      "RouteCode": "รหัสแสดงผล TR-001.. · unique",
+      "RouteName": "ชื่อเส้นทาง",
+      "Vehicle": "ชนิดรถ FORKLIFT / TUGGER1 (1 CART) / TUGGER2 (2 CARTS) · CHECK 3 ค่านี้",
+      "Color": "สีเส้นทางบนผัง รูปแบบ #RRGGBB (default #2563eb)",
+      "CycleMin": "เวลารอบ (นาที) 1-480 · NULL = ไม่ระบุ",
+      "Note": "หมายเหตุ",
+      "IsActive": "1 = ใช้งาน · 0 = ลบแล้ว (soft delete)",
+      "CreatedBy": "ผู้สร้าง (UserID)",
+      "CreatedDate": "วันเวลาที่สร้าง",
+      "UpdatedBy": "ผู้แก้ล่าสุด (UserID)",
+      "UpdatedDate": "วันเวลาที่แก้ล่าสุด"
+    },
+    "notes": "สร้างโดยสคริปต์ 200 · ลบจากหน้าจอ = IsActive 0 ไม่ลบแถว"
+  },
+  "PC.TpRouteStops": {
+    "sys": "PCWOF",
+    "desc": "จุดจอดของเส้นทาง TP-MAN 1 แถว = 1 จุดจอด เรียงตาม Seq",
+    "used": "PC TP-MAN ROUTE · TpRouteService.cs",
+    "cols": {
+      "StopID": "รหัสจุดจอด (identity, PK)",
+      "RouteID": "เส้นทางที่จุดนี้อยู่ (FK -> PC.TpRoutes, ON DELETE CASCADE)",
+      "Seq": "ลำดับจุดจอดในเส้นทาง · unique ต่อ RouteID",
+      "StopName": "ชื่อจุดจอด",
+      "X": "ตำแหน่ง X (เมตร) บน Model Line",
+      "Z": "ตำแหน่ง Z (เมตร) บน Model Line",
+      "MapPoint": "จุดอ้างอิงบนผังรูปแบบ 'ZONE/POINT' · NULL = ไม่ผูก",
+      "DwellSec": "เวลาจอด (วินาที) 0-3600 · NULL = ไม่ระบุ",
+      "CreatedBy": "ผู้สร้าง (UserID)",
+      "CreatedDate": "วันเวลาที่สร้าง",
+      "UpdatedBy": "ผู้แก้ล่าสุด (UserID)",
+      "UpdatedDate": "วันเวลาที่แก้ล่าสุด"
+    },
+    "notes": "unique (RouteID, Seq)"
+  },
   "ProductionPlan.Machines": {
     "sys": "PP",
     "desc": "เครื่องจักรของ Capacity Planning 1 แถว = 1 เครื่อง ในหน่วยงาน (Dept) พร้อมค่า STD ของเครื่อง",

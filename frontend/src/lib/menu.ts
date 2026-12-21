@@ -418,7 +418,9 @@ export const ROOT_MENU: MenuItem[] = [...TOP, MASTER_ITEM, USER_GROUP];
 export const CIMS_MENU: MenuItem[] = [...TOP, ...CIMS.menu];
 export const EDP_MENU: MenuItem[] = [...TOP, ...EDP.menu];
 export const CHEM_MENU: MenuItem[] = [...TOP, ...CHEM.menu];
-export const PC_MENU: MenuItem[] = [...TOP, PC.menu[1]];
+// TP-MAN ROUTE (Milk Run) sits in the PC sidebar · key in Me.can (backend MeDto pcTpRoute)
+const TP_ROUTE_ITEM: MenuItem = { href: "/pc/tp-route", label: "TP-MAN ROUTE", title: "PC • TP-MAN ROUTE • MILK RUN", icon: "/icons/ForecastOrder.png", can: "pcTpRoute" };
+export const PC_MENU: MenuItem[] = [...TOP, PC.menu[1], TP_ROUTE_ITEM];
 export const LG_MENU: MenuItem[] = [...TOP, LG.menu[1]];
 export const WOF_MENU: MenuItem[] = [...TOP, ...WOF_ITEMS];
 export const MIFC_MENU: MenuItem[] = [...TOP, ...MIFC_ITEMS];
