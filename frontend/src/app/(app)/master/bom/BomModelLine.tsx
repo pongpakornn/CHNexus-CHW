@@ -53,10 +53,11 @@ export default function BomModelLine({ steps, zones, layoutItems, onClose }: { s
     const r = routeStops(rs, zones);
     return { stops: r.stops, frame: routeFrame(r.stops, zones), missing: r.missing };
   }, [steps, zones, machines]);
+  const empty = !steps.length ? "ยังไม่มีขั้นตอนใน PROCESS ROUTING · กด ADD STEP แล้วเลือก MACHINE ก่อน" : !steps.some((s) => s.machine.trim()) ? "ยังไม่ได้เลือก MACHINE ในขั้นตอนใดเลย · เลือก ZONE แล้วเลือกเครื่องในแต่ละขั้น" : undefined;
   return (
     <Modal open title="PREVIEW • MODEL LINE" onClose={onClose} size="xl" flush>
       <div className="relative h-[min(78dvh,900px)] min-h-[360px] w-full overflow-hidden bg-[#e9ecf1]">
-        <RouteView stops={stops} frame={frame} machines={machines} missing={missing} title="PROCESS ROUTING" />
+        <RouteView stops={stops} frame={frame} machines={machines} missing={missing} title="PROCESS ROUTING" empty={empty} />
       </div>
     </Modal>
   );

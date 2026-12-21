@@ -17,6 +17,7 @@ export type RouteViewProps = {
   frame: EngineZone[]; // routeFrame(stops, zones)
   machines: Machine[] | null; // layoutMachines(layout.items) · null = the plant as built
   missing?: RouteMiss[]; // steps without a place: listed "ไม่มีตำแหน่งบนผัง"
+  empty?: string; // message when nothing is placed (caller says why: no steps / no machine picked)
   title?: string;
   color?: string;
 };
@@ -26,7 +27,7 @@ const TRAVEL = 1300; // ms from one marker to the next
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const chip = "mln-chip shrink-0 h-8 rounded-full border px-3 text-[12px] font-extrabold uppercase tracking-wide";
 
-export default function RouteView({ stops, frame, machines, missing = [], title = "MODEL LINE", color = "#2563eb" }: RouteViewProps) {
+export default function RouteView({ stops, frame, machines, missing = [], title = "MODEL LINE", color = "#2563eb", empty = "ยังไม่มีจุดใน FLOW ที่อยู่บนผัง" }: RouteViewProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -139,7 +140,7 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
 
   const now = active < stops.length ? active : 0;
   return (
-    <div className="grid h-full grid-rows-[minmax(0,1fr)_auto] gap-3 md:grid-cols-[minmax(0,1fr)_240px] md:grid-rows-1" style={{ "--c": color } as React.CSSProperties}>
+    <div className={`grid h-full grid-rows-[minmax(0,1fr)_auto] gap-3 md:grid-rows-1 ${stops.length || missing.length ? "md:grid-cols-[minmax(0,1fr)_240px]" : ""}`} style={{ "--c": color } as React.CSSProperties}>
       <div ref={wrapRef} className="relative min-h-0 overflow-hidden bg-[#e9ecf1]">
         <canvas ref={canvasRef} tabIndex={0} role="application" aria-label="แผนผังโรงงาน 3 มิติ ลากเพื่อหมุน ล้อเมาส์เพื่อซูม" className="absolute inset-0 block h-full w-full touch-none outline-none" />
         {noGl && <p className="absolute inset-0 grid place-items-center p-6 text-center text-sm font-bold">เบราว์เซอร์หรือการ์ดจอนี้แสดงผล 3D ไม่ได้ ลองเปิดด้วย Chrome / Edge รุ่นล่าสุด</p>}
@@ -169,10 +170,11 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
         </div>
         {!stops.length && !noGl && (
           <p className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-lg bg-white/[0.9] px-3 py-1.5 text-xs font-bold text-ink-soft" role="status">
-            ยังไม่มีจุดใน FLOW ที่อยู่บนผัง
+            {empty}
           </p>
         )}
       </div>
+      {(stops.length > 0 || missing.length > 0) && (
       <aside className="rv-legend max-h-[30dvh] min-w-0 space-y-3 overflow-y-auto p-3 md:max-h-none md:pl-0" aria-label="ลำดับจุดใน FLOW">
         <ol className="space-y-1">
           {stops.map((s, i) => (
@@ -199,6 +201,7 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
           </div>
         )}
       </aside>
+      )}
     </div>
   );
 }
