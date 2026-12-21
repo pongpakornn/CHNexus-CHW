@@ -377,15 +377,18 @@ public sealed partial class KanbanService
                          ORDER BY 2").ToList();
     }
 
+    // WITHDRAWAL: any active part (MAT / COMPONENT have only PartCode) -> PartA ?? PartB ?? PartCode, "-" = empty
+    private static string PartCode(bool any) => any ? $"COALESCE({PartSql}, NULLIF(NULLIF(LTRIM(RTRIM(p.PartCode)), ''), '-'))" : PartSql;
+
     public sealed record PartPick(string PartA, string PartNo, string Name, string Customer);
 
     /// <summary>the part picked in Kanban Management (null = not found / inactive / no PART A or B)</summary>
-    public PartPick Part(int id)
+    public PartPick Part(int id, bool anyPart = false)
     {
         using var c = Conn();
         return c.QueryFirstOrDefault<PartPick>(
-            $@"SELECT {PartSql} AS PartA, NULLIF(LTRIM(RTRIM(p.PartNumber)), '') AS PartNo, LTRIM(RTRIM(p.Description)) AS Name, NULLIF(LTRIM(RTRIM(p.Customer)), '') AS Customer
-               FROM Nexus.Parts p WHERE p.PartID = @id AND p.IsActive = 1 AND {PartSql} IS NOT NULL", new { id });
+            $@"SELECT {PartCode(anyPart)} AS PartA, NULLIF(LTRIM(RTRIM(p.PartNumber)), '') AS PartNo, LTRIM(RTRIM(p.Description)) AS Name, NULLIF(LTRIM(RTRIM(p.Customer)), '') AS Customer
+               FROM Nexus.Parts p WHERE p.PartID = @id AND p.IsActive = 1 AND {PartCode(anyPart)} IS NOT NULL", new { id });
     }
 
     // ---------------------------------------------------------------- card formulas (script 75)

@@ -143,6 +143,14 @@ public sealed class ZoneService
         return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.Machines WHERE MachineCode = @code", new { code }) > 0;
     }
 
+    /// <summary>MachineType of a Machine Information row (null = no machine / no type)</summary>
+    public string MachineTypeOf(string code)
+    {
+        if (!DbSchema.HasEquipment || string.IsNullOrWhiteSpace(code)) return null;
+        using var c = Conn();
+        return c.ExecuteScalar<string>("SELECT TOP 1 NULLIF(LTRIM(RTRIM(MachineType)), N'') FROM Master.Machines WHERE MachineCode = @code", new { code });
+    }
+
     public void SaveZone(int id, ZoneRow r, string uid)
     {
         using var c = Conn();

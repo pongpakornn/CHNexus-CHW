@@ -237,14 +237,17 @@ public sealed class BomService
         var finals = DbSchema.HasStoreChain ? c.Query("SELECT StoreID AS id, StoreCode AS code, StoreName AS name, StoreType AS type FROM Master.LineSideStores WHERE Status = 'ACTIVE' AND StoreType IN (N'FINAL', N'FG') ORDER BY StoreType, StoreCode").ToList() : new List<dynamic>();
         // manual Kanbans only (BOM-made masters of script 139 are not offered)
         var kanbans = DbSchema.HasBomStepKanban
-            ? c.Query($@"SELECT k.KanbanID AS id, k.KanbanCode AS code, k.KanbanName AS name, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS type, k.PartID AS partId, k.PartA AS partA, k.PartNo AS partNo, k.CustomerCode AS customer, k.PerBox AS perBox, {PartExtraCols("p")}
+            ? c.Query($@"SELECT k.KanbanID AS id, k.KanbanCode AS code, k.KanbanName AS name, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS type, k.PartID AS partId, k.PartA AS partA, k.PartNo AS partNo, k.CustomerCode AS customer, k.PerBox AS perBox, k.Zone AS zone, {PartExtraCols("p")},
+                         {(DbSchema.HasKanbanTypeFields ? "k.WithdrawKind AS withdrawKind, k.MachineCode AS machineCode" : "CAST(NULL AS NVARCHAR(20)) AS withdrawKind, CAST(NULL AS NVARCHAR(50)) AS machineCode")},
+                         {(DbSchema.HasEquipment && DbSchema.HasKanbanTypeFields ? "(SELECT TOP 1 m.MachineName FROM Master.Machines m WHERE m.MachineCode = k.MachineCode)" : "CAST(NULL AS NVARCHAR(200))")} AS machineName,
+                         CASE WHEN ISNULL(LTRIM(RTRIM(p.PartA)), N'') <> N'' THEN 'A' WHEN ISNULL(LTRIM(RTRIM(p.PartB)), N'') <> N'' THEN 'B' ELSE NULL END AS partKind
                          FROM Kanban.Kanbans k LEFT JOIN Nexus.Parts p ON p.PartID = k.PartID WHERE k.BomID IS NULL ORDER BY k.KanbanCode").ToList()
             : new List<dynamic>();
         // flow of every manual Kanban, so the ROUTING page shows it as soon as one is picked
         var kflow = DbSchema.HasBomStepKanban
             ? c.Query<(int KanbanID, string Zone, string Point)>("SELECT f.KanbanID, f.Zone, f.Point FROM Kanban.FlowSteps f JOIN Kanban.Kanbans k ON k.KanbanID = f.KanbanID WHERE k.BomID IS NULL ORDER BY f.KanbanID, f.Seq").ToLookup(f => f.KanbanID)
             : null;
-        var kanbanRows = kanbans.Select(k => (object)new { k.id, k.code, k.name, k.type, k.partId, k.partA, k.partNo, k.customer, k.perBox, k.model, k.stroke, k.strokePcs, k.unit, k.cycleSec,
+        var kanbanRows = kanbans.Select(k => (object)new { k.id, k.code, k.name, k.type, k.partId, k.partA, k.partNo, k.customer, k.perBox, k.zone, k.withdrawKind, k.machineCode, k.machineName, k.partKind, k.model, k.stroke, k.strokePcs, k.unit, k.cycleSec,
             flow = kflow == null ? new List<object>() : kflow[(int)k.id].Select(f => (object)new { zone = (string)f.Zone, point = (string)f.Point }).ToList() }).ToList();
         var stocks = c.Query("SELECT StockID AS id, StockCode AS code, StockName AS name FROM Nexus.Stocks ORDER BY SortNo, StockCode").ToList();
         // owner picker only for editors (viewers see ownerName on each step) - security review 2026-12-14
@@ -295,7 +298,7 @@ public sealed class BomService
             and.Add($"(p.PartCode LIKE @w{i} OR p.PartA LIKE @w{i} OR p.PartB LIKE @w{i} OR p.PartNumber LIKE @w{i} OR p.Description LIKE @w{i})");
         }
         customer = (customer ?? "").Trim();
-        if (customer.Length > 0 && kind == "FG") { prm.Add("cust", customer); and.Add("p.Customer = @cust"); }   // FG withdrawal: only this customer's PART A
+        if (customer.Length > 0 && kind is "FG" or "WIP") { prm.Add("cust", customer); and.Add("p.Customer = @cust"); }   // FG withdrawal: only this customer's PART A
         prm.Add("p0", PartSuggest.Like(words.FirstOrDefault() ?? "") + "%");
         using var c = Conn();
         return c.Query($@"SELECT TOP 30 p.PartID AS partId, ISNULL({code}, N'') AS code, ISNULL(LTRIM(RTRIM(p.Description)), N'') AS name, CAST(ISNULL(p.PackSize, 0) AS INT) AS packSize, ISNULL(LTRIM(RTRIM(p.Unit)), N'') AS unit,
@@ -361,11 +364,15 @@ public sealed class BomService
         if (c.ExecuteScalar<int>("SELECT COUNT(1) FROM Bom.Products WITH (UPDLOCK, HOLDLOCK) WHERE BomID = @id", new { id }, tx) == 0) return false;
         c.Execute("DELETE FROM Bom.Steps WHERE BomID = @id", new { id }, tx);   // lines cascade
         int seq = 0;
+        // MachineType follows the picked machine (code or name) so old data stays consistent; the client value is only a fallback
+        var mtypes = DbSchema.HasEquipment ? c.Query<(string Code, string Name, string Type)>("SELECT MachineCode, MachineName, NULLIF(LTRIM(RTRIM(MachineType)), N'') FROM Master.Machines", transaction: tx).ToList() : new();
         foreach (var s in steps)
         {
+            string mt = string.IsNullOrEmpty(s.Machine) ? s.MachineType
+                : mtypes.FirstOrDefault(m => m.Type != null && (string.Equals(m.Code, s.Machine, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Name, s.Machine, StringComparison.OrdinalIgnoreCase))).Type ?? s.MachineType;
             int stepId = c.QuerySingle<int>(@"INSERT INTO Bom.Steps (BomID, SeqNo, KanbanType, Machine, Material, PartB, Process, Output, Condition, Remark" + (bp ? ", WithdrawKind, ItemPartID, MotherCoil, CoilNo, Qty, QtyMode, MachineType, ZoneID, StationID" : "") + (DbSchema.HasBomStepKanban ? ", KanbanID" : "") + (bsk ? ", StepKind, DistanceM, CycleSec, DieNo, WiNo, BoxQty, StockID, Supplier, LeadDays, OwnerUser" : "") + (bz ? ", ZoneCode, CustomerCode, PointCode" : "") + @")
                                               OUTPUT INSERTED.StepID VALUES (@id, @seq, @KanbanType, @Machine, @Material, @PartB, @Process, @Output, @Condition, @Remark" + (bp ? ", @WithdrawKind, @ItemPartId, @MotherCoil, @CoilNo, @Qty, @QtyMode, @MachineType, @ZoneId, @StationId" : "") + (DbSchema.HasBomStepKanban ? ", @KanbanId" : "") + (bsk ? ", @StepKind, @DistanceM, @CycleSec, @DieNo, @WiNo, @BoxQty, @StockId, @Supplier, @LeadDays, @OwnerUser" : "") + (bz ? ", @Zone, @Customer, @Point" : "") + ")",
-                                            new { id, seq = ++seq, s.KanbanType, s.Machine, s.Material, s.PartB, s.Process, s.Output, s.Condition, s.Remark, s.WithdrawKind, s.ItemPartId, s.MotherCoil, s.CoilNo, s.Qty, s.QtyMode, s.MachineType, s.ZoneId, s.StationId, s.KanbanId, s.StepKind, s.DistanceM, s.CycleSec, s.DieNo, s.WiNo, s.BoxQty, s.StockId, s.Supplier, s.LeadDays, s.OwnerUser, s.Zone, s.Customer, s.Point }, tx);
+                                            new { id, seq = ++seq, s.KanbanType, s.Machine, s.Material, s.PartB, s.Process, s.Output, s.Condition, s.Remark, s.WithdrawKind, s.ItemPartId, s.MotherCoil, s.CoilNo, s.Qty, s.QtyMode, MachineType = mt, s.ZoneId, s.StationId, s.KanbanId, s.StepKind, s.DistanceM, s.CycleSec, s.DieNo, s.WiNo, s.BoxQty, s.StockId, s.Supplier, s.LeadDays, s.OwnerUser, s.Zone, s.Customer, s.Point }, tx);
             if (bz) { int ls = 0; foreach (var l in s.Locations ?? new()) c.Execute("INSERT INTO Bom.StepLocations (StepID, SeqNo, ZoneCode, StockID, CreatedBy) VALUES (@stepId, @seq, @zone, @stockId, @uid)", new { stepId, seq = ++ls, zone = l.Zone, stockId = l.StockId, uid }, tx); }
             int ln = 0;
             foreach (var l in s.Lines) c.Execute("INSERT INTO Bom.StepLines (StepID, SeqNo, Detail) VALUES (@stepId, @seq, @detail)", new { stepId, seq = ++ln, detail = l.Detail }, tx);

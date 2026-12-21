@@ -8,7 +8,7 @@ import { useDebounced } from "@/lib/useDebounced";
 
 // KANBAN MANAGEMENT: the type-specific parts of the form
 //   WITHDRAWAL = WITHDRAW KIND -> (FG: CUSTOMER) -> ITEM (server search) · flow only: no QTY / PACKING / formula
-//   SETUP = ZONE -> MACHINE TYPE -> MACHINE -> STD SETUP TIME / CHANGE DIE / MACHINE SPEED (read-only)
+//   SETUP = ZONE -> MACHINE NAME -> MACHINE -> STD SETUP TIME / CHANGE DIE / MACHINE SPEED (read-only)
 export type KItem = { partId: number; code: string; name: string | null; packSize: number | null; unit: string | null; model?: string | null; partA?: string | null; partNo?: string | null };
 export type KMachine = { code: string; name: string | null; type?: string | null; zone?: string | null; setupMin?: number | null; changeDieMin?: number | null; speedSph?: number | null };
 export type KMachines = { machines: KMachine[]; machineTypes?: string[] };
@@ -99,12 +99,12 @@ function ItemPicker({ kind, customer, aria, label, disabled, onPick }: { kind: s
   );
 }
 
-const ITEM_LABEL: Record<string, string> = { MAT: "PRODUCT - MATERIAL", COMPONENT: "PRODUCT - COMPONENT", WIP: "PRODUCT - WIP", FG: "PART A" };
+const ITEM_LABEL: Record<string, string> = { MAT: "PRODUCT - MATERIAL", COMPONENT: "PRODUCT - COMPONENT", WIP: "PART B", FG: "PART A" };
 const ro1 = (v: string | number | null | undefined) => <input className="field font-mono" readOnly value={v || "-"} />;
 
 // WITHDRAWAL: only says where to withdraw from (flow) · children = the CUSTOMER field (shown for FG only, rendered by the page)
 export function WithdrawFields({ kind, customer, itemLabel, item, ro, onKind, onItem, children }: { kind: string; customer: string; itemLabel: string; item: KItem | null; ro: boolean; onKind: (k: string) => void; onItem: (it: KItem) => void; children?: React.ReactNode }) {
-  const fg = kind === "FG";
+  const fg = kind === "FG" || kind === "WIP"; // WIP works like FG: CUSTOMER first, items filtered by it
   const aria = ITEM_LABEL[kind] ?? "ITEM";
   return (
     <>
@@ -128,17 +128,17 @@ export function WithdrawFields({ kind, customer, itemLabel, item, ro, onKind, on
   );
 }
 
-// SETUP: machines follow the picked ZONE and MACHINE TYPE · times / speed come from the machine master (read-only)
-export function SetupFields({ m, zone, machineType, machine, ro, onType, onMachine }: { m: KMachines | null; zone: string; machineType: string; machine: string; ro: boolean; onType: (t: string) => void; onMachine: (code: string, type?: string | null) => void }) {
+// SETUP: machines follow the picked ZONE and MACHINE NAME · times / speed come from the machine master (read-only) · server fills MachineType
+export function SetupFields({ m, zone, machineName, machine, ro, onName, onMachine }: { m: KMachines | null; zone: string; machineName: string; machine: string; ro: boolean; onName: (n: string) => void; onMachine: (code: string, name?: string | null) => void }) {
   const all = m?.machines ?? [];
   const inZone = all.filter((x) => !zone || (x.zone ?? "").toUpperCase() === zone.toUpperCase() || x.code === machine);
-  const types = [...new Set(inZone.map((x) => x.type).filter((x): x is string => !!x))];
+  const names = [...new Set(inZone.map((x) => x.name).filter((x): x is string => !!x))];
   const cur = all.find((x) => x.code === machine);
   return (
     <>
-      <L label="MACHINE TYPE">{ro ? <input className="field" readOnly value={machineType || "-"} /> : <Select ariaLabel="MACHINE TYPE" value={machineType} onChange={onType} options={[{ value: "", label: "- ทั้งหมด -" }, ...types.map((t) => ({ value: t, label: t }))]} />}</L>
+      <L label="MACHINE NAME">{ro ? <input className="field" readOnly value={machineName || "-"} /> : <Select ariaLabel="MACHINE NAME" value={machineName} onChange={onName} options={[{ value: "", label: "- ทั้งหมด -" }, ...names.map((t) => ({ value: t, label: t }))]} />}</L>
       <L label="MACHINE *" note={zone ? undefined : "เลือก ZONE ก่อนเพื่อกรองเครื่องจักร"}>
-        <ComboBox ariaLabel="MACHINE" value={machine} onChange={(v) => onMachine(v, inZone.find((x) => x.code === v)?.type)} disabled={ro} placeholder="" mono options={inZone.filter((x) => !machineType || x.type === machineType).map((x) => ({ value: x.code, label: x.code, sub: x.name ?? undefined }))} />
+        <ComboBox ariaLabel="MACHINE" value={machine} onChange={(v) => onMachine(v, inZone.find((x) => x.code === v)?.name)} disabled={ro} placeholder="" mono options={inZone.filter((x) => !machineName || x.name === machineName).map((x) => ({ value: x.code, label: x.code, sub: x.name ?? undefined }))} />
       </L>
       <L label="STD SETUP TIME (MIN.)">{ro1(cur?.setupMin)}</L>
       <L label="CHANGE DIE (MIN.)">{ro1(cur?.changeDieMin)}</L>
