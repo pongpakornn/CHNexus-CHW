@@ -283,7 +283,7 @@ export function KanbanCard({ k, stage }: { k: { code: string; partId: number | n
 
 /** flow step editor: N update points, each = ZONE + point (machine code of that zone or typed) */
 /** reorder = drag handle (pointer) + up / down buttons · stepExtra(i) = content under step i (MAIN kanban: SUB KANBAN chips) */
-export function FlowEditor({ steps, onChange, options, disabled, max = 20, reorder, stepExtra }: { steps: Step[]; onChange: (s: Step[]) => void; options: KanbanData["options"]; disabled?: boolean; max?: number; reorder?: boolean; stepExtra?: (i: number) => React.ReactNode }) {
+export function FlowEditor({ steps, onChange, options, disabled, max = 20, reorder, stepExtra, addSlot }: { steps: Step[]; onChange: (s: Step[]) => void; options: KanbanData["options"]; disabled?: boolean; max?: number; reorder?: boolean; stepExtra?: (i: number) => React.ReactNode; addSlot?: React.ReactNode /* replaces the default ＋ เพิ่มจุด button */ }) {
   const olRef = useRef<HTMLOListElement>(null);
   const [drag, setDrag] = useState<{ i: number; dy: number } | null>(null);
   const move = (from: number, to: number) => {
@@ -394,7 +394,7 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20, reord
           </li>
         ))}
       </ol>
-      {!disabled && steps.length < max && (
+      {addSlot !== undefined ? addSlot : !disabled && steps.length < max && (
         <button type="button" className="btn-ghost w-fit" onClick={() => onChange([...steps, { zone: steps.at(-1)?.zone ?? "", point: "" }])}>
           ＋ เพิ่มจุด
         </button>

@@ -347,7 +347,7 @@ public sealed partial class KanbanService
     {
         using var c = Conn();
         var machines = DbSchema.HasEquipment
-            ? c.Query("SELECT ISNULL(MachineZone, '-') AS zone, MachineCode AS code, MachineName AS name, MachineType AS type FROM Master.Machines WHERE Status = 'ACTIVE' ORDER BY MachineZone, MachineCode").ToList()
+            ? c.Query($"SELECT ISNULL({BomService.MachineZoneSql}, '-') AS zone, m.MachineCode AS code, m.MachineName AS name, m.MachineType AS type FROM Master.Machines m WHERE m.Status = 'ACTIVE' ORDER BY 1, 2").ToList()
             : new List<dynamic>();
         var points = c.Query<string>("SELECT Point FROM Kanban.FlowSteps UNION SELECT Point FROM Kanban.OrderSteps").ToList();
         // script 74: zones come from Zone & Workstation Information (active) + their workstations / line-side store for the flow preview
