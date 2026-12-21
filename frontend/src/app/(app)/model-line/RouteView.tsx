@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Machine } from "./catalog";
-import { createEngine, type Engine } from "./engine";
-import { I_RESET, Icon } from "./hud";
+import { createEngine, type Engine, type Part } from "./engine";
+import { I_RESET, Icon, PARTS } from "./hud";
 import type { RouteMiss, RouteStop } from "./routeStops";
 import type { EngineZone } from "./zoneModel";
 import "./ModelLine.module.css"; // mln-* (chips), global names
@@ -35,6 +35,8 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
   const engRef = useRef<Engine | null>(null);
   const [noGl, setNoGl] = useState(false);
   const [active, setActive] = useState(0);
+  // walls / columns / buildings / cranes / canopy can be hidden like on MODEL LINE (นนท์ 2026-12-21: BOM + Kanban preview)
+  const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: true, canopy: true });
 
   useEffect(() => {
     const eng = canvasRef.current && createEngine(canvasRef.current);
@@ -43,6 +45,7 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
       return () => clearTimeout(t);
     }
     engRef.current = eng;
+    if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) eng.setPlaying(true, []); // always at work: the preview shows production running (นนท์ 2026-12-21)
     const off = eng.on("zone", (id, sub) => eng.focusBay(sub ?? id, false)); // a label flies there, the rest of the plant stays
     return () => {
       off();
@@ -54,6 +57,9 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
     if (machines) engRef.current?.setMachines(machines); // before the zones: they frame their machines
   }, [machines]);
   useEffect(() => engRef.current?.setZones(frame.length ? frame : null), [frame]);
+  useEffect(() => {
+    for (const p of PARTS) engRef.current?.setShow(p.part, parts[p.part]);
+  }, [parts]);
 
   // line + arrows, pins (same order as rendered), camera on the whole route
   useEffect(() => {
@@ -166,7 +172,15 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
           <button type="button" aria-label="RESET VIEW" title="กลับมุมมองเริ่มต้น" onClick={() => engRef.current?.resetView()} className={`${chip} border-line bg-white/[0.92]`}>
             <Icon d={I_RESET} />
           </button>
-          <span className={`${chip} inline-flex min-w-0 items-center truncate border-line bg-white/[0.92] text-ink`}>{title}</span>
+          {PARTS.map(({ part, th, d }) => (
+            <button key={part} type="button" aria-pressed={parts[part]} aria-label={part.toUpperCase()} title={`${part.toUpperCase()} · ${parts[part] ? "ซ่อน" : "แสดง"}${th}`} onClick={() => setParts((p) => ({ ...p, [part]: !p[part] }))} className={`${chip} border-line bg-white/[0.92] px-2 ${parts[part] ? "text-accent" : "text-ink-soft opacity-70"}`}>
+              <Icon d={d} />
+            </button>
+          ))}
+          {/* not `chip`: its shrink-0 would push the title out on a phone next to the 6 buttons */}
+          <span className="mln-chip inline-flex h-8 min-w-0 items-center rounded-full border border-line bg-white/[0.92] px-3 text-[12px] font-extrabold uppercase tracking-wide text-ink">
+            <span className="truncate">{title}</span>
+          </span>
         </div>
         {!stops.length && !noGl && (
           <p className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-lg bg-white/[0.9] px-3 py-1.5 text-xs font-bold text-ink-soft" role="status">
