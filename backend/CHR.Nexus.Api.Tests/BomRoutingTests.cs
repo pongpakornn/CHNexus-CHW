@@ -44,5 +44,16 @@ public class BomRoutingTests
         Assert.Null(c[0].StepKind);
     }
     [Fact] public void Box_qty_zero_rejected() => Assert.NotNull(BomService.CleanRouting(new() { new("PRODUCTION", null, null, null, "P", "WIP", null, null, new(), BoxQty: 0) }, out _));
+    private static BomService.StepIn Loc(string kind, params BomService.LocIn[] l) =>
+        new("PRODUCTION", null, null, null, "P", "WIP", null, null, new(), StepKind: kind, Zone: " store-wip ", Customer: " cha ", Locations: l.ToList());
+    [Fact] public void Zone_customer_trimmed_and_locations_kept_on_outsource()
+    {
+        Assert.Null(BomService.CleanRouting(new() { Loc("SUBCON", new BomService.LocIn("Z1", 3), new BomService.LocIn(" ", null)) }, out var c));
+        Assert.Equal("store-wip", c[0].Zone); Assert.Equal("CHA", c[0].Customer);
+        Assert.Single(c[0].Locations); Assert.Equal(new BomService.LocIn("Z1", 3), c[0].Locations[0]);
+    }
+    [Fact] public void Locations_dropped_on_other_kinds() { Assert.Null(BomService.CleanRouting(new() { Loc("STORE", new BomService.LocIn("Z1", null)) }, out var c)); Assert.Empty(c[0].Locations); }
+    [Fact] public void More_than_10_locations_rejected() => Assert.NotNull(BomService.CleanRouting(new() { Loc("SUBCON", Enumerable.Range(0, 11).Select(i => new BomService.LocIn("Z" + i, null)).ToArray()) }, out _));
+    [Fact] public void Location_stock_without_zone_rejected() => Assert.NotNull(BomService.CleanRouting(new() { Loc("SUBCON", new BomService.LocIn(null, 5)) }, out _));
     [Fact] public void Null_steps_rejected() => Assert.NotNull(BomService.CleanRouting(null, out _));
 }

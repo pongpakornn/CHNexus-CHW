@@ -18,20 +18,21 @@ export type FlowNode = {
   flow: { zone: string; point: string }[] | null;
 };
 
-export const KIND_GROUP: Record<string, string> = { WITHDRAW: "blue", STORE: "blue", DELIVERY: "blue", PARTB: "purple", PARTA: "purple", SUBCON: "amber", ASSY: "teal", QI: "slate", SHIPPING: "slate" };
+export const KIND_GROUP: Record<string, string> = { START: "blue", WITHDRAW: "blue", STORE: "blue", DELIVERY: "blue", PARTB: "purple", PARTA: "purple", SUBCON: "amber", ASSY: "teal", QI: "slate", SHIPPING: "slate" };
 export const FALLBACK_KINDS = [
-  { code: "WITHDRAW", name: "เบิกเหล็ก (คอม)" },
-  { code: "PARTB", name: "เหล็ก PART B" },
-  { code: "STORE", name: "เข้า STORE" },
-  { code: "PARTA", name: "ผลิต PART A" },
-  { code: "SUBCON", name: "ส่งผู้รับจ้าง" },
-  { code: "ASSY", name: "ประกอบ" },
-  { code: "QI", name: "ตรวจคุณภาพ" },
+  { code: "WITHDRAW", name: "WITHDRAW" },
+  { code: "STORE", name: "STORE" },
+  { code: "PARTA", name: "PRODUCTION" },
+  { code: "SUBCON", name: "OUTSOURCE" },
+  { code: "ASSY", name: "ASSY" },
+  { code: "QI", name: "QC / FINAL" },
   { code: "SHIPPING", name: "SHIPPING" },
-  { code: "DELIVERY", name: "ส่งลูกค้า" },
+  { code: "DELIVERY", name: "DELIVERY" },
 ];
+// fixed first node of every routing: the material is issued through the system at FACTORY 3 (not saved)
+const START: FlowNode = { key: -1, seq: 0, kind: "START", kindName: "MATERIAL ISSUE", sub: "\u0e40\u0e1a\u0e34\u0e01\u0e1c\u0e48\u0e32\u0e19\u0e23\u0e30\u0e1a\u0e1a · FACTORY 3", distanceM: 0, facts: [["LOCATION", "FACTORY 3"]], lines: [], kanban: null, flow: null };
 const grp = (k: string) => KIND_GROUP[k] ?? "none";
-const LEGEND: [string, string][] = [["blue", "WITHDRAW / STORE / DELIVERY"], ["purple", "PART B / PART A"], ["amber", "SUBCON"], ["teal", "ASSY"], ["slate", "QI / SHIPPING"]];
+const LEGEND: [string, string][] = [["blue", "START / WITHDRAW / STORE / DELIVERY"], ["purple", "PRODUCTION"], ["amber", "OUTSOURCE"], ["teal", "ASSY"], ["slate", "QC / SHIPPING"]];
 const COLOR: Record<string, string> = { blue: "#2563eb", purple: "#7c5cc4", amber: "#d97706", teal: "#0d9488", slate: "#64748b" };
 
 const CW = 176; // card
@@ -48,7 +49,7 @@ const Card = memo(
     return (
       <button type="button" aria-pressed={on} onClick={() => onPick(n.key)} className={`bf-card bf-${grp(n.kind)} ${on ? "is-on" : ""} ${flowMode ? "is-flow" : ""}`} style={flowMode ? undefined : { left: x, top: y, width: CW, height: CH }}>
         <span className="truncate text-[13px] font-extrabold">
-          {n.seq} · {n.kindName || "-"}
+          {n.seq > 0 ? `${n.seq} · ` : ""}{n.kindName || "-"}
         </span>
         <span className="truncate font-mono text-[11px] text-ink-soft">{n.sub || "-"}</span>
         <span className="bf-badge">{n.kind || "STEP"}</span>
@@ -66,7 +67,7 @@ function Detail({ n }: { n: FlowNode }) {
         <span className="text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">PROCESS DETAIL</span>
         <span className="bf-badge">{n.kind || "STEP"}</span>
         <h4 className="text-base font-extrabold">
-          {n.seq} · {n.kindName || "-"}
+          {n.seq > 0 ? `${n.seq} · ` : ""}{n.kindName || "-"}
         </h4>
       </div>
       {n.facts.length > 0 && (
@@ -92,7 +93,7 @@ function Detail({ n }: { n: FlowNode }) {
           </ol>
         </div>
       )}
-      <div className="bf-d-item mt-3 rounded-xl bg-surface-2 p-3" style={i3}>
+      {n.kind !== "START" && <div className="bf-d-item mt-3 rounded-xl bg-surface-2 p-3" style={i3}>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[10px] font-extrabold uppercase tracking-wide text-ink-soft">KANBAN</span>
           {n.kanban ? (
@@ -122,12 +123,13 @@ function Detail({ n }: { n: FlowNode }) {
             )}
           </div>
         )}
-      </div>
+      </div>}
     </section>
   );
 }
 
-export function BomFlow({ nodes }: { nodes: FlowNode[] }) {
+export function BomFlow({ nodes: steps }: { nodes: FlowNode[] }) {
+  const nodes = useMemo(() => (steps.length ? [START, ...steps] : steps), [steps]);
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
@@ -168,7 +170,7 @@ export function BomFlow({ nodes }: { nodes: FlowNode[] }) {
 
   return (
     <Panel
-      title={`PROCESS FLOW • ${nodes.length}`}
+      title={`PROCESS FLOW • ${steps.length}`}
       actions={
         nodes.length > 0 && (
           <span className="rounded-lg bg-white/15 px-3 py-1 text-[11px] font-extrabold">PATH TOTAL {fmt(total)} M</span>
