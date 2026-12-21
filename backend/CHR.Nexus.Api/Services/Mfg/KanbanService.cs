@@ -45,6 +45,8 @@ public sealed class KanbanRow
     public string KanbanType { get; set; }
     /// <summary>script 203: MAIN kanban (KB-CUSTOMER-00001, SET FLOW + sub kanbans per step) · false = sub kanban (no flow)</summary>
     public bool IsMain => KanbanType == "MAIN";
+    /// <summary>script 204: Model Line sub zone of Zone (null = whole zone)</summary>
+    public string SubZone { get; set; }
     /// <summary>script 139: set when the master was auto-made from a BOM (hidden from manual edit) · null otherwise</summary>
     public int? BomId { get; set; }
     // script 141: fields of the KANBAN TYPE forms (null for the other types)
@@ -135,7 +137,7 @@ public sealed partial class KanbanService
                    {AccSql} AS Acc, {AccExtra}
                    (SELECT COUNT(1) FROM Kanban.Orders o WHERE o.KanbanID = k.KanbanID) + (SELECT COUNT(1) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID)
                    + (SELECT COUNT(1) FROM Kanban.Receipts r WHERE r.KanbanID = k.KanbanID) AS Used,
-                   k.UpdatedBy, k.UpdatedDate, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType, {(DbSchema.HasBomPlan ? "k.BomID" : "CAST(NULL AS INT)")} AS BomId, {TypeFieldCols}
+                   k.UpdatedBy, k.UpdatedDate, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType, {(DbSchema.HasBomPlan ? "k.BomID" : "CAST(NULL AS INT)")} AS BomId, {(DbSchema.HasKanbanSubZone ? "k.SubZone" : "CAST(NULL AS NVARCHAR(100)) AS SubZone")}, {TypeFieldCols}
                    (SELECT SUM(ps.Quantity) FROM Nexus.PartStocks ps JOIN Nexus.Stocks st ON st.StockID = ps.StockID AND st.StockCode = 'STORE-WIP' WHERE ps.PartID = k.PartID) AS WipQty
             FROM Kanban.Kanbans k
             LEFT JOIN Kanban.Rules ru ON ru.KanbanID = k.KanbanID
@@ -280,7 +282,7 @@ public sealed partial class KanbanService
     {
         if (!DbSchema.HasKanbanType) return new();
         using var c = Conn();
-        return c.Query("SELECT Code AS code, NameTh AS name, SortOrder AS sortOrder, IsActive AS isActive FROM Kanban.KanbanTypes WHERE Code <> N'MAIN' ORDER BY SortOrder, Code").ToList();   // MAIN has its own tab, not in the sub kanban type list
+        return c.Query("SELECT Code AS code, NameTh AS name, SortOrder AS sortOrder, IsActive AS isActive FROM Kanban.KanbanTypes WHERE Code NOT IN (N'MAIN', N'SETUP') ORDER BY SortOrder, Code").ToList();   // MAIN has its own tab · SETUP is no longer created (script 204: Setup comes from the BOM machine)
     }
 
     public static bool TypeActive(string code)
@@ -380,6 +382,16 @@ public sealed partial class KanbanService
         if (!DbSchema.HasZoneModel || !DbSchema.HasSubZones) return true;
         using var c = Conn();
         return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.ZoneAreas a JOIN Master.ProductionZones z ON z.ZoneID = a.ZoneID WHERE z.ZoneCode = @zone AND a.Name = @name", new { zone, name }) > 0;
+    }
+
+    /// <summary>pure (script 204): sub kanban SubZone -> trimmed value (blank = null = whole zone) · Thai error when too long, no zone, or not a Model Line sub zone of the zone · null = ok</summary>
+    public static string CleanSubZone(string zone, string subZone, Func<string, string, bool> subOk, out string clean)
+    {
+        clean = string.IsNullOrWhiteSpace(subZone) ? null : subZone.Trim();
+        if (clean == null) return null;
+        if (clean.Length > 100) return "SUB ZONE ยาวเกิน 100 ตัวอักษร";
+        if (string.IsNullOrEmpty(zone) || ZoneService.IsStoreStep(zone) || !subOk(zone, clean)) return $"ไม่พบ SUB ZONE \"{clean}\" ใน ZONE {zone ?? "-"} ของ Master Data › Model Line";
+        return null;
     }
 
     /// <summary>"ZONE/POINT NAME" is a Master.ZonePoints row (true when the Model Line tables are missing)</summary>
@@ -492,18 +504,18 @@ public sealed partial class KanbanService
             if (code == null) throw new InvalidOperationException(msg);
             r.Code = code;
         }
-        var p = new { id, r.Code, r.Name, r.PartId, r.PartA, r.PartNo, r.Customer, r.PerBox, r.OrderQty, r.Zone, r.Note, r.FormulaId, r.KanbanType, r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode, uid };
-        bool tf = DbSchema.HasKanbanTypeFields;
+        var p = new { id, r.Code, r.Name, r.PartId, r.PartA, r.PartNo, r.Customer, r.PerBox, r.OrderQty, r.Zone, r.Note, r.FormulaId, r.KanbanType, r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode, r.SubZone, uid };
+        bool tf = DbSchema.HasKanbanTypeFields, sz = DbSchema.HasKanbanSubZone;
         bool kt = DbSchema.HasKanbanType;
         if (id == 0)
         {
-            int nid = c.QuerySingle<int>(@"INSERT INTO Kanban.Kanbans (KanbanCode, KanbanName, PartID, PartA, PartNo, CustomerCode, PerBox, OrderQty, Zone, Note, FormulaID, " + (kt ? "KanbanType, " : "") + (tf ? "WithdrawKind, QtyMode, StdQty, MachineType, MachineCode, " : "") + @"CreatedBy, UpdatedBy)
-                                        OUTPUT INSERTED.KanbanID VALUES (@Code, @Name, @PartId, @PartA, @PartNo, @Customer, @PerBox, @OrderQty, @Zone, @Note, @FormulaId, " + (kt ? "@KanbanType, " : "") + (tf ? "@WithdrawKind, @QtyMode, @StdQty, @MachineType, @MachineCode, " : "") + "@uid, @uid)", p, tx);
+            int nid = c.QuerySingle<int>(@"INSERT INTO Kanban.Kanbans (KanbanCode, KanbanName, PartID, PartA, PartNo, CustomerCode, PerBox, OrderQty, Zone, Note, FormulaID, " + (kt ? "KanbanType, " : "") + (tf ? "WithdrawKind, QtyMode, StdQty, MachineType, MachineCode, " : "") + (sz ? "SubZone, " : "") + @"CreatedBy, UpdatedBy)
+                                        OUTPUT INSERTED.KanbanID VALUES (@Code, @Name, @PartId, @PartA, @PartNo, @Customer, @PerBox, @OrderQty, @Zone, @Note, @FormulaId, " + (kt ? "@KanbanType, " : "") + (tf ? "@WithdrawKind, @QtyMode, @StdQty, @MachineType, @MachineCode, " : "") + (sz ? "@SubZone, " : "") + "@uid, @uid)", p, tx);
             tx.Commit();
             return nid;
         }
         c.Execute(@"UPDATE Kanban.Kanbans SET KanbanName = @Name, PartID = @PartId, PartA = @PartA, PartNo = @PartNo, CustomerCode = @Customer, PerBox = @PerBox, OrderQty = @OrderQty,
-                           Zone = @Zone, Note = @Note, FormulaID = @FormulaId, " + (kt ? "KanbanType = @KanbanType, " : "") + (tf ? "WithdrawKind = @WithdrawKind, QtyMode = @QtyMode, StdQty = @StdQty, MachineType = @MachineType, MachineCode = @MachineCode, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE KanbanID = @id", p, tx);
+                           Zone = @Zone, Note = @Note, FormulaID = @FormulaId, " + (kt ? "KanbanType = @KanbanType, " : "") + (tf ? "WithdrawKind = @WithdrawKind, QtyMode = @QtyMode, StdQty = @StdQty, MachineType = @MachineType, MachineCode = @MachineCode, " : "") + (sz ? "SubZone = @SubZone, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE KanbanID = @id", p, tx);
         tx.Commit();
         return id;
     }

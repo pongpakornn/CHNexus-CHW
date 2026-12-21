@@ -20,8 +20,8 @@ import { formulaOf, KanbanCard, n0, PartImg, Rise, TypePill, useKanbanData, useP
 //     CUSTOMER filters the parts · PART (PART A + PART B) / PART NO / PRODUCT NAME = one Part Information row: pick one = the other two + picture + PACKING fill in
 //     สูตรคำนวณ KANBAN (⚙ FORMULAS, like Max-Min): the order qty -> number of cards is worked out by the picked formula when the order is placed
 //   table: row click = preview · ACTION = view / edit / delete (server checks rights again) · MAIN rows hidden
-type Form = { code: string; partId: number | null; customer: string; perBox: string; formulaId: string; zone: string; kanbanType: string; withdrawKind: string; machineName: string; machineCode: string; itemLabel: string };
-const EMPTY: Form = { code: "", partId: null, customer: "", perBox: "", formulaId: "", zone: "", kanbanType: "PRODUCTION", withdrawKind: "", machineName: "", machineCode: "", itemLabel: "" };
+type Form = { code: string; partId: number | null; customer: string; perBox: string; formulaId: string; zone: string; subZone: string; kanbanType: string; withdrawKind: string; machineName: string; machineCode: string; itemLabel: string };
+const EMPTY: Form = { code: "", partId: null, customer: "", perBox: "", formulaId: "", zone: "", subZone: "", kanbanType: "PRODUCTION", withdrawKind: "", machineName: "", machineCode: "", itemLabel: "" };
 type KType = { code: string; name: string; sortOrder: number; isActive: boolean };
 const int = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s) : 0);
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toUpperCase() === (b ?? "").trim().toUpperCase();
@@ -91,7 +91,8 @@ export default function SetKanban() {
     const t = q.trim().toUpperCase();
     return all.filter((k) => (typeF === "ALL" || k.kanbanType === typeF) && (!t || [k.code, k.partA, k.partNo, k.name, k.customer, k.zone].some((v) => (v ?? "").toUpperCase().includes(t))));
   }, [all, q, typeF]);
-  const subTypes = useMemo(() => types.filter((x) => x.code !== "MAIN"), [types]);
+  // SETUP is not created here any more (setup comes from the BOM machine); an old SETUP row still shows its own type
+  const subTypes = useMemo(() => types.filter((x) => x.code !== "MAIN" && (x.code !== "SETUP" || f.kanbanType === "SETUP")), [types, f.kanbanType]);
   const typeName = (c: string) => types.find((x) => x.code === c)?.name ?? c;
   const typeOpts = useMemo(() => [{ value: "ALL", label: `ALL ประเภท (${n0(all.length)})` }, ...subTypes.map((x) => ({ value: x.code, label: `${x.name} (${n0(all.filter((k) => k.kanbanType === x.code).length)})` }))], [subTypes, all]);
   const custOpts = useMemo(() => customers.filter((c) => c.isActive || c.code === f.customer).map((c) => ({ value: c.code, label: c.code, sub: c.name ?? undefined })), [customers, f.customer]);
@@ -141,8 +142,14 @@ export default function SetKanban() {
   // another zone = a picked machine of a different zone is dropped
   const pickZone = (v: string) => {
     const m = machines?.machines.find((x) => x.code === f.machineCode);
-    set({ zone: v, ...(m && v && (m.zone ?? "").toUpperCase() !== v.toUpperCase() ? { machineCode: "", machineName: "" } : {}) });
+    set({ zone: v, ...(v !== f.zone ? { subZone: "" } : {}), ...(m && v && (m.zone ?? "").toUpperCase() !== v.toUpperCase() ? { machineCode: "", machineName: "" } : {}) });
   };
+  // SUB ZONE = Model Line sub zones of the picked ZONE (a saved one the master no longer has stays selectable)
+  const subOpts = useMemo(() => {
+    const names = (data?.options.subZones ?? []).filter((x) => x.zone === f.zone).map((x) => x.name);
+    if (f.subZone && !names.includes(f.subZone)) names.push(f.subZone);
+    return names.length ? [{ value: "", label: "- ทั้ง ZONE -" }, ...names.map((x) => ({ value: x, label: x }))] : [];
+  }, [data, f.zone, f.subZone]);
   const setupM = f.kanbanType === "SETUP" ? machines?.machines.find((x) => x.code === f.machineCode) : undefined;
   const codeShown = row ? f.code : next.code ?? "";
 
@@ -158,6 +165,7 @@ export default function SetKanban() {
     name: f.kanbanType === "SETUP" ? setupM?.name ?? "" : f.kanbanType === "WITHDRAWAL" ? item?.name ?? (row && f.partId ? row.name : "") : part?.name ?? (row && !f.partId ? row.name : ""),
     customer: f.customer || null,
     zone: f.zone || null,
+    subZone: f.subZone || null,
     perBox: f.kanbanType === "PRODUCTION" ? int(f.perBox) : 0,
     formula: f.kanbanType === "PRODUCTION" ? fx?.name ?? null : null,
   };
@@ -172,7 +180,7 @@ export default function SetKanban() {
   function open(k: Kanban, asView: boolean) {
     setRow(k);
     setView(asView);
-    setF({ code: k.code, partId: k.partId, customer: k.customer ?? "", perBox: String(k.perBox), formulaId: k.formulaId ? String(k.formulaId) : "", zone: k.zone ?? "", kanbanType: k.kanbanType || "PRODUCTION", withdrawKind: k.withdrawKind ?? "", machineName: machines?.machines.find((x) => x.code === k.machineCode)?.name ?? "", machineCode: k.machineCode ?? "", itemLabel: k.withdrawKind === "FG" || k.withdrawKind === "WIP" ? k.partA ?? "" : k.name ?? "" });
+    setF({ code: k.code, partId: k.partId, customer: k.customer ?? "", perBox: String(k.perBox), formulaId: k.formulaId ? String(k.formulaId) : "", zone: k.zone ?? "", subZone: k.subZone ?? "", kanbanType: k.kanbanType || "PRODUCTION", withdrawKind: k.withdrawKind ?? "", machineName: machines?.machines.find((x) => x.code === k.machineCode)?.name ?? "", machineCode: k.machineCode ?? "", itemLabel: k.withdrawKind === "FG" || k.withdrawKind === "WIP" ? k.partA ?? "" : k.name ?? "" });
     setProdKind(parts?.find((p) => p.id === k.partId)?.kind === "B" ? "WIP" : "FG");
     setItem(k.kanbanType === "WITHDRAWAL" && k.partId ? { partId: k.partId, code: k.partA ?? "", name: k.name, packSize: k.perBox, unit: null, partA: k.partA, partNo: k.partNo } : null);
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -197,7 +205,7 @@ export default function SetKanban() {
     const prod = t === "PRODUCTION";
     // shortcut: WITHDRAWAL / SETUP send perBox 1 (server stores 1, no packing / formula for them)
     const body = {
-      code: row ? f.code : "", partId: t === "SETUP" ? null : f.partId, customer: t === "SETUP" ? null : f.customer || null, perBox: prod ? int(f.perBox) : 1, formulaId: prod && f.formulaId ? Number(f.formulaId) : null, zone: f.zone, kanbanType: t,
+      code: row ? f.code : "", partId: t === "SETUP" ? null : f.partId, customer: t === "SETUP" ? null : f.customer || null, perBox: prod ? int(f.perBox) : 1, formulaId: prod && f.formulaId ? Number(f.formulaId) : null, zone: f.zone, subZone: f.subZone || null, kanbanType: t,
       withdrawKind: t === "WITHDRAWAL" ? f.withdrawKind || null : null,
       machineCode: t === "SETUP" ? f.machineCode || null : null,
     };
@@ -288,6 +296,7 @@ export default function SetKanban() {
                           placeholder={data.options.zoneMaster ? (zoneOpts.length ? "เลือก ZONE" : "ยังไม่มี ZONE · เพิ่มที่ Master Data") : "เลือก / พิมพ์ ZONE"}
                         />,
                       )}
+                      {subOpts.length > 1 && fld("SUB ZONE", <ComboBox value={f.subZone} onChange={(v) => set({ subZone: v })} options={subOpts} disabled={ro} ariaLabel="SUB ZONE" placeholder="- ทั้ง ZONE -" />)}
                       {f.kanbanType === "WITHDRAWAL" && (
                         <WithdrawFields
                           kind={f.withdrawKind}
@@ -415,7 +424,7 @@ export default function SetKanban() {
                                 <PartImg partId={k.partId} className="size-full !text-lg" />
                               </span>
                               <span className="min-w-0">
-                                <b className="block whitespace-nowrap font-mono">{k.partA || "-"}</b>
+                                <b className="block whitespace-nowrap font-mono">{k.partA || k.machineCode || "-"}</b>
                                 <span className="block whitespace-nowrap font-mono text-[11px] font-bold text-ink-soft">{k.partNo || "-"}</span>
                               </span>
                             </span>
@@ -424,7 +433,7 @@ export default function SetKanban() {
                             <span className="block min-w-[180px]">{k.name}</span>
                             <span className="text-[11px] font-bold text-ink-soft" title={k.customerName ?? undefined}>
                               {k.customer || "-"}
-                              {k.zone ? ` · ${k.zone}` : ""}
+                              {k.zone ? ` · ${k.zone}` : ""}{k.subZone ? ` / ${k.subZone}` : ""}
                             </span>
                           </td>
                           <td>

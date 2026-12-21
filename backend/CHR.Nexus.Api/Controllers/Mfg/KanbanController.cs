@@ -86,7 +86,7 @@ public sealed class KanbanController : AppController
     // PerBox = PACKING (auto from the part's PackSize, editable) · FormulaId null = default formula · OrderQty / Note are no longer edited (kept as they are)
     // KanbanType = Kanban.KanbanTypes code (script 117) · null = keep the current type (new Kanban: PRODUCTION)
     public sealed record KanbanRequest(string Code, int? PartId, string Customer, int PerBox, int? FormulaId, string Zone, string KanbanType = null,
-                                       string WithdrawKind = null, string QtyMode = null, decimal? StdQty = null, string MachineType = null, string MachineCode = null);
+                                       string WithdrawKind = null, string QtyMode = null, decimal? StdQty = null, string MachineType = null, string MachineCode = null, string SubZone = null);
 
     // pickers of the type forms (Kanban rights, not PpSetup): WITHDRAWAL item by kind (same stock mapping as BOM) · SETUP machine list with STD setup minutes
     [HttpGet("items")]
@@ -131,6 +131,7 @@ public sealed class KanbanController : AppController
         // KANBAN TYPE decides the form: PRODUCTION as before · WITHDRAWAL = kind + item (part) + qty mode · SETUP = machine (part optional) · fields of the other types are nulled (script 141)
         string ktype = Up(q?.KanbanType, 20) ?? (id != 0 ? _svc.Kanban(id)?.KanbanType : null) ?? "PRODUCTION";
         int partId = q?.PartId ?? 0, mainPack = 0;
+        if (id == 0 && ktype == "SETUP") return Fail("ไม่ต้องสร้าง Kanban Setup แล้ว · Setup มาจากเครื่องจักรใน BOM");
         if (partId == 0 && ktype != "SETUP") return Fail("กรุณาเลือก PART / PART NO / PRODUCT NAME");
         if (partId != 0)
         {
@@ -144,11 +145,18 @@ public sealed class KanbanController : AppController
         if (KanbanService.CleanTypeFields(ktype, partId == 0 ? null : partId, new(q?.WithdrawKind, q?.QtyMode, q?.StdQty, q?.MachineType, q?.MachineCode), code => new ZoneService().MachineExists(code), out var tf) is { } tfErr) return Fail(tfErr);
         (r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode) = (tf.WithdrawKind, tf.QtyMode, tf.StdQty, tf.MachineType, tf.MachineCode);
         if (ktype == "SETUP") r.MachineType = new ZoneService().MachineTypeOf(tf.MachineCode) ?? r.MachineType;   // client picks MACHINE NAME + code; the type comes from Machine Information
+        r.SubZone = old?.SubZone;   // old SETUP rows keep what they have
         if (ktype == "MAIN") r.Zone = null;   // MAIN kanban: zones live in its SET FLOW, not on the master (script 203)
         else if (ktype != "PRODUCTION" && string.IsNullOrEmpty(r.Zone)) return Fail("กรุณาเลือก ZONE");
         if (ktype == "MAIN" && string.IsNullOrEmpty(r.Customer)) return Fail("กรุณาเลือก CUSTOMER");
         if (ktype == "WITHDRAWAL" && tf.WithdrawKind == "FG" && string.IsNullOrEmpty(r.Customer)) return Fail("กรุณาเลือก CUSTOMER (เบิก FG)");
         if (ktype == "SETUP") r.Name ??= $"SETUP {tf.MachineCode}";
+        if (ktype is "PRODUCTION" or "WITHDRAWAL")
+        {
+            if (KanbanService.CleanSubZone(r.Zone, q?.SubZone, KanbanService.SubZoneExists, out var sz) is { } szErr) return Fail(szErr);
+            r.SubZone = sz;   // blank = whole zone
+        }
+        else if (ktype == "MAIN") r.SubZone = null;
         FormulaIdOrNull(q, ktype, r, out var ferr);
         if (ferr != null) return Fail(ferr);
         if (ktype == "MAIN") r.PerBox = mainPack > 0 ? mainPack : 1;   // MAIN: PACKING = part PackSize (or 1), no formula / qty
@@ -164,7 +172,7 @@ public sealed class KanbanController : AppController
         try
         {
             int newId = _svc.Save(id, r, Uid);
-            string now = $"{r.Code} | {r.PartA} | {r.PartNo ?? "-"} | {r.Name} | {r.Customer ?? "-"} | PACKING {r.PerBox} | FORMULA {r.FormulaName} | ZONE {r.Zone ?? "-"} | TYPE {r.KanbanType}{(r.KanbanType == "WITHDRAWAL" ? $" | {r.WithdrawKind}" : r.KanbanType == "SETUP" ? $" | MACHINE {r.MachineCode}" : "")}";
+            string now = $"{r.Code} | {r.PartA} | {r.PartNo ?? "-"} | {r.Name} | {r.Customer ?? "-"} | PACKING {r.PerBox} | FORMULA {r.FormulaName} | ZONE {r.Zone ?? "-"}{(r.SubZone != null ? $" / {r.SubZone}" : "")} | TYPE {r.KanbanType}{(r.KanbanType == "WITHDRAWAL" ? $" | {r.WithdrawKind}" : r.KanbanType == "SETUP" ? $" | MACHINE {r.MachineCode}" : "")}";
             LogService.WriteLog(Uid, old == null ? "KANBAN_ADD" : "KANBAN_EDIT",
                 old == null ? "Kanban: " + now : $"Kanban: {old.Code} | {old.PartA ?? "-"} | {old.PartNo ?? "-"} | {old.Name} | {old.Customer ?? "-"} | PACKING {old.PerBox} | FORMULA {old.FormulaName ?? "-"} | ZONE {old.Zone ?? "-"} | TYPE {old.KanbanType ?? "-"} > {now}", r.Code);
             return Ok(new { id = newId, message = old == null && r.KanbanType == "MAIN" ? $"บันทึก Kanban หลัก {r.Code} แล้ว · SET FLOW ต่อได้เลย" : $"บันทึก Kanban {r.Code} แล้ว" });

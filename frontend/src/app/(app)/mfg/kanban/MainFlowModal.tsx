@@ -47,11 +47,11 @@ export function MainFlowModal({ k, all, options, canSave, onClose, onSaved }: { 
   const setSubs = (i: number, ids: number[]) => setSteps((a) => a.map((s, j) => (j === i ? { ...s, subs: ids } : s)));
 
   // zone / point of a step taken from its sub kanban (no zone -> empty, the user fills it)
-  const fromKanban = (x: Kanban): Pick<Step, "zone" | "point"> => {
+  const fromKanban = (x: Kanban): Pick<Step, "zone" | "point" | "subZone"> => {
     const z = x.zone ?? "";
     if (!z) return { zone: "", point: "" };
-    if (x.kanbanType === "SETUP" && x.machineCode) return { zone: z, point: x.machineCode };
-    return { zone: z, point: options.stations.some((t) => t.zone === z) ? ALL_STATIONS : (options.machines.find((m) => m.zone === z)?.code ?? z) };
+    if (x.kanbanType === "SETUP" && x.machineCode) return { zone: z, subZone: x.subZone ?? null, point: x.machineCode };
+    return { zone: z, subZone: x.subZone ?? null, point: options.stations.some((t) => t.zone === z) ? ALL_STATIONS : (options.machines.find((m) => m.zone === z)?.code ?? z) };
   };
   const done = (ids: number[]) => {
     if (pick === "new") {

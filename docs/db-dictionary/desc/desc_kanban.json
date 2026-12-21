@@ -14,7 +14,8 @@
    "MachineType": "เฉพาะ SETUP: ประเภทเครื่อง",
    "MachineCode": "เฉพาะ SETUP: รหัสเครื่องใน Master.Machines (ไม่มี FK) ใช้เวลา Setup มาตรฐาน",
    "Zone": "โซนหลักของ Kanban (ข้อความ)",
-   "FormulaID": "สูตรปัดจำนวน Kanban.Formulas"
+   "FormulaID": "สูตรปัดจำนวน Kanban.Formulas",
+   "SubZone": "SUB ZONE ของ ZONE (ชื่อ Master.ZoneAreas.Name บน Model Line) ว่าง = ทั้ง ZONE (script 204)"
   },
   "notes": "ลบ Kanban แล้ว FlowSteps/Rules ถูกลบตาม (cascade)"
  },
