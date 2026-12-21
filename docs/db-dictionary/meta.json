@@ -2869,7 +2869,7 @@
 {
 "s": "EDP",
 "n": "ShiftOperators",
-"rows": 61,
+"rows": 62,
 "created": "2026-11-17",
 "cols": [
 {
@@ -3415,7 +3415,7 @@
 {
 "s": "Kanban",
 "n": "FlowStepKanbans",
-"rows": 0,
+"rows": 2,
 "created": "2026-12-21",
 "cols": [
 {
@@ -3488,7 +3488,7 @@
 {
 "s": "Kanban",
 "n": "FlowSteps",
-"rows": 0,
+"rows": 3,
 "created": "2026-11-24",
 "cols": [
 {
@@ -3741,7 +3741,7 @@
 {
 "s": "Kanban",
 "n": "Kanbans",
-"rows": 1,
+"rows": 6,
 "created": "2026-11-24",
 "cols": [
 {
@@ -3968,6 +3968,16 @@
 "i": 23,
 "n": "MachineCode",
 "t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 24,
+"n": "SubZone",
+"t": "nvarchar(100)",
 "nl": true,
 "id": false,
 "cp": false,
@@ -11445,7 +11455,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 5722,
+"rows": 5900,
 "created": "2026-10-24",
 "cols": [
 {
@@ -14095,7 +14105,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 1143,
+"rows": 1152,
 "created": "2026-11-05",
 "cols": [
 {
@@ -14280,7 +14290,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 7774,
+"rows": 7783,
 "created": "2026-11-14",
 "cols": [
 {
@@ -16667,7 +16677,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 22398,
+"rows": 22572,
 "created": "2026-10-01",
 "cols": [
 {
@@ -18182,7 +18192,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 78353,
+"rows": 78636,
 "created": "2026-10-01",
 "cols": [
 {
@@ -19492,7 +19502,7 @@
 {
 "s": "OEE",
 "n": "JbData",
-"rows": 10916,
+"rows": 10919,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20610,7 +20620,7 @@
 {
 "s": "OEE",
 "n": "NgData",
-"rows": 16373,
+"rows": 16375,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20874,7 +20884,7 @@
 {
 "s": "OEE",
 "n": "Notices",
-"rows": 394,
+"rows": 405,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21428,7 +21438,7 @@
 {
 "s": "OEE",
 "n": "ShiftOeeAllData",
-"rows": 443282,
+"rows": 443368,
 "created": "2026-12-18",
 "cols": [
 {
@@ -22102,7 +22112,7 @@
 {
 "s": "OEE",
 "n": "StatusData",
-"rows": 1453813,
+"rows": 1453968,
 "created": "2026-12-18",
 "cols": [
 {
@@ -22404,7 +22414,7 @@
 {
 "s": "OEE",
 "n": "StatusDataTemp",
-"rows": 1285934,
+"rows": 1286089,
 "created": "2026-12-18",
 "cols": [
 {
@@ -27738,6 +27748,310 @@
 "id": false,
 "cp": false,
 "df": "(getdate())",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_Kanban_SetupKanbans_20261221",
+"rows": 1,
+"created": "2026-12-21",
+"cols": [
+{
+"i": 1,
+"n": "KanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "KanbanCode",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "KanbanName",
+"t": "nvarchar(200)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "CustomerCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "PerBox",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "OrderQty",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "Zone",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 8,
+"n": "Note",
+"t": "nvarchar(300)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 9,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 10,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 11,
+"n": "UpdatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 12,
+"n": "UpdatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 13,
+"n": "PartID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 14,
+"n": "PartA",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 15,
+"n": "PartNo",
+"t": "nvarchar(100)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 16,
+"n": "FormulaID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 17,
+"n": "KanbanType",
+"t": "nvarchar(20)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 18,
+"n": "BomID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 19,
+"n": "WithdrawKind",
+"t": "varchar(10)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 20,
+"n": "QtyMode",
+"t": "varchar(10)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 21,
+"n": "StdQty",
+"t": "decimal(18,3)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 22,
+"n": "MachineType",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 23,
+"n": "MachineCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+}
+],
+"fk": [],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "dbo",
+"n": "Bak_Kanban_SetupLinks_20261221",
+"rows": 1,
+"created": "2026-12-21",
+"cols": [
+{
+"i": 1,
+"n": "KanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 2,
+"n": "Seq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "SubKanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "CreatedDate",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
 "pk": false
 }
 ],

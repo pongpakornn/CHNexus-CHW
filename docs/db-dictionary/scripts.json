@@ -3064,5 +3064,34 @@
    "Kanban.KanbanTypes",
    "Kanban.FlowStepKanbans"
   ]
+ },
+ {
+  "no": 204,
+  "file": "204_Kanban_SubZone.sql",
+  "rollback": "204_Kanban_SubZone_rollback.sql",
+  "date": "2026-12-21",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "Kanban ย่อย: เลือก SUB ZONE ได้",
+  "what": "นนท์ขอ: ฟอร์ม Kanban ย่อย (สั่งเบิก / สั่งผลิต) เลือก SUB ZONE ของ ZONE (จาก Model Line) ได้ แล้ว SET FLOW ของ Kanban หลักเติม SUB ZONE ให้เอง · เพิ่มอย่างเดียว: Kanban.Kanbans.SubZone · รันแล้วทั้งฐานหลักและ Local",
+  "how": "รันซ้ำได้ · @Commit = 0 ทดลอง, 1 = บันทึกจริง · รันทั้ง .56 และ Local · ย้อนกลับ = 204_Kanban_SubZone_rollback.sql (ลบคอลัมน์ ค่า SUB ZONE ที่เลือกไว้หาย)",
+  "tables": [
+   "Kanban.Kanbans"
+  ]
+ },
+ {
+  "no": 205,
+  "file": "205_Kanban_Delete_Setup.sql",
+  "rollback": "205_Kanban_Delete_Setup_rollback.sql",
+  "date": "2026-12-21",
+  "kind": "DATA",
+  "sys": "KANBAN",
+  "title": "ลบ Kanban สั่ง Setup (Setup มาจากเครื่องจักรใน BOM แทน)",
+  "what": "นนท์ขอ: ไม่ต้องสร้าง Kanban Setup เองแล้ว ลบออกได้เลย · BACKUP ลง dbo.Bak_Kanban_SetupKanbans_20261221 + dbo.Bak_Kanban_SetupLinks_20261221 ก่อน แล้วลบการผูกใน FLOW และแถว Kanban ที่เป็น SETUP · หยุดเองถ้ามีการสแกน / สั่งผลิต / รับยอด / BOM ใช้อยู่ · รันแล้ว: .56 ลบ 1 ใบ (KBS-PM-400-02) + 1 การผูก, Local 0",
+  "how": "@Commit = 0 ทดลอง, 1 = ลบจริง · รันทั้ง .56 และ Local · ย้อนกลับ = 205_Kanban_Delete_Setup_rollback.sql (คืนจากตาราง Bak_) · ยืนยันแล้วค่อย DROP ตาราง Bak_",
+  "tables": [
+   "Kanban.Kanbans",
+   "Kanban.FlowStepKanbans"
+  ]
  }
 ]

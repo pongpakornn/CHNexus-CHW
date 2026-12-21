@@ -170,6 +170,21 @@ public sealed class BomService
     public void Delete(int id) { using var c = Conn(); c.Execute("DELETE FROM Bom.Products WHERE BomID = @id", new { id }); }
 
     // ---------------------------------------------------------------- routing
+    /// <summary>script 203/204: the MAIN kanban of this part (first by code) with its flow steps + sub kanbans · null = none</summary>
+    public object MainKanban(int partId)
+    {
+        if (!DbSchema.HasKanbanType) return null;
+        using var c = Conn();
+        var m = c.QueryFirstOrDefault<(int Id, string Code)?>("SELECT TOP 1 KanbanID, KanbanCode FROM Kanban.Kanbans WHERE KanbanType = N'MAIN' AND PartID = @partId ORDER BY KanbanCode", new { partId });
+        if (m == null) return null;
+        int id = m.Value.Id;
+        var steps = c.Query<(int Seq, string Zone, string Point, string SubZone)>($"SELECT Seq, Zone, Point, {(DbSchema.HasFlowSubZone ? "SubZone" : "CAST(NULL AS NVARCHAR(100))")} FROM Kanban.FlowSteps WHERE KanbanID = @id ORDER BY Seq", new { id }).ToList();
+        var subs = DbSchema.HasFlowStepKanbans
+            ? c.Query<(int Seq, int Id, string Code, string Type, string Name)>("SELECT f.Seq, k.KanbanID, k.KanbanCode, k.KanbanType, k.KanbanName FROM Kanban.FlowStepKanbans f JOIN Kanban.Kanbans k ON k.KanbanID = f.SubKanbanID WHERE f.KanbanID = @id ORDER BY f.Seq, k.KanbanCode", new { id }).ToLookup(x => x.Seq)
+            : Enumerable.Empty<(int Seq, int Id, string Code, string Type, string Name)>().ToLookup(x => x.Seq);
+        return new { id, code = m.Value.Code, steps = steps.Select(s => new { seq = s.Seq, zone = s.Zone, point = s.Point, subZone = s.SubZone, subs = subs[s.Seq].Select(x => new { id = x.Id, code = x.Code, type = x.Type, name = x.Name }).ToList() }).ToList() };
+    }
+
     public object Routing(int id)
     {
         using var c = Conn();
@@ -233,7 +248,7 @@ public sealed class BomService
     {
         using var c = Conn();
         var types = DbSchema.HasKanbanType
-            ? c.Query("SELECT Code AS code, NameTh AS name FROM Kanban.KanbanTypes WHERE IsActive = 1 AND Code <> N'MAIN' ORDER BY SortOrder, Code").ToList()
+            ? c.Query("SELECT Code AS code, NameTh AS name FROM Kanban.KanbanTypes WHERE IsActive = 1 AND Code NOT IN (N'MAIN', N'SETUP') ORDER BY SortOrder, Code").ToList()
             : new List<dynamic>();
         // MASTER DATA › Machine Information (Master.Machines: code + name + type + STD setup minutes), active only
         var (machines, machineTypes) = MachineList(c);

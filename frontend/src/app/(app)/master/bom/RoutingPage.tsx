@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Select } from "@/components/dropdowns/Select";
@@ -14,7 +15,6 @@ import { Field } from "@/app/(app)/mfg/planning/PlanUi";
 import { api } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { GlideSeg, KindTabs, Panel, Thumb } from "./ui";
-import { KanbanPicker } from "./KanbanPicker";
 import BomModelLine from "./BomModelLine";
 import { useZoneModel } from "../../model-line/useZoneModel";
 import { BomFlow, FALLBACK_KINDS, KIND_GROUP, type FlowNode } from "./BomFlow";
@@ -66,7 +66,8 @@ type Step = {
 type Item = { partId: number; code: string; name: string | null; packSize: number | null; unit: string | null; model?: string | null; partA?: string | null; partNo?: string | null };
 const KINDS = ["MAT", "COMPONENT", "WIP", "FG"] as const;
 // KANBAN TYPE first; it decides which STEP TYPE can be picked ("" = NO KANBAN)
-const KT_OPTS = [{ v: "WITHDRAWAL", l: "สั่งเบิก" }, { v: "SETUP", l: "สั่ง Setup" }, { v: "PRODUCTION", l: "สั่งผลิต" }, { v: "", l: "NO KANBAN" }] as const;
+const KT_OPTS = [{ v: "WITHDRAWAL", l: "สั่งเบิก" }, { v: "PRODUCTION", l: "สั่งผลิต" }, { v: "", l: "NO KANBAN" }] as const;
+const KT_OPTS_OLD = [KT_OPTS[0], { v: "SETUP", l: "สั่ง Setup" }, KT_OPTS[1], KT_OPTS[2]] as const; // old steps that still carry SETUP
 const KIND_OF: Record<string, string[]> = { WITHDRAWAL: ["WITHDRAW"], SETUP: ["PARTA", "ASSY"], PRODUCTION: ["PARTA", "ASSY"], "": ["STORE", "SUBCON", "QI", "SHIPPING", "DELIVERY"] };
 const isPW = (t: string) => t === "WITHDRAWAL";
 const isMach = (k: string) => k === "PARTA" || k === "ASSY" || k === "PARTB";
@@ -132,6 +133,7 @@ type Routing = {
     locations?: { zone: string; stockId: number | null }[];
     lines: { id: number; seqNo: number; detail: string }[];
   }[];
+  mainKanban?: { id: number; code: string; steps: { seq: number; zone: string | null; point: string | null; subZone: string | null; subs: { id: number; code: string; type: string; name: string | null }[] }[] } | null;
   options: {
     stepKinds?: { code: string; name: string }[];
     stocks?: { id: number; code: string; name: string | null }[];
@@ -266,7 +268,6 @@ export function RoutingPage({ id }: { id: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, tick]);
 
-  const [pickFor, setPickFor] = useState<number | null>(null); // step k whose KANBAN PICKER is open
   const [mn, setMn] = useState<Record<number, string>>({}); // MACHINE NAME picked per step (before a machine is chosen)
   const kanbanOpts = {
     // this BOM's part first (partId or partA match), then the rest
@@ -404,7 +405,6 @@ export function RoutingPage({ id }: { id: number }) {
   const missing = (s: Step) => {
     const sk = s.stepKind;
     if (!sk) return "ยังไม่เลือก STEP TYPE";
-    if (s.kanbanType && !s.kanbanId) return "ยังไม่เลือก KANBAN";
     if (sk === "WITHDRAW") return !(s.withdrawKind && s.itemPartId) ? "ยังไม่เลือกรายการที่เบิก" : s.withdrawKind === "FG" && !s.customer ? "ยังไม่เลือก CUSTOMER" : "";
     if (isMach(sk)) return !s.machine ? "ยังไม่เลือกเครื่องจักร" : "";
     if (sk === "STORE") return !s.zone || !s.stockId ? "ยังไม่เลือก ZONE / STOCK" : "";
@@ -434,21 +434,6 @@ export function RoutingPage({ id }: { id: number }) {
       ...(prevSetup ? { machine: prevSetup.machine, machineType: prevSetup.machineType, zone: prevSetup.zone } : {}),
       ...extra,
     });
-  };
-  // a picked KANBAN sets the KANBAN TYPE (+ fitting STEP TYPE and the fields the kanban knows)
-  const pickKanban = (k: number, kb: KanbanOpt, idx: number) => {
-    const cur = steps.find((x) => x.k === k);
-    const fits = (KIND_OF[kb.type] ?? []).includes(cur?.stepKind ?? "");
-    const m = kb.machineCode ? machOf(kb.machineCode) : undefined;
-    const extra: Partial<Step> =
-      kb.type === "WITHDRAWAL"
-        ? { withdrawKind: kb.withdrawKind ?? "", customer: kb.customer ?? "", itemPartId: kb.partId ? String(kb.partId) : "", itemLabel: [kb.partA, kb.name].filter(Boolean).join(" · "), ...(kb.withdrawKind === "MAT" || kb.withdrawKind === "COMPONENT" ? { material: kb.partA ?? "", partB: "" } : { partB: kb.partA ?? "", material: "" }) }
-        : kb.type === "SETUP"
-          ? { machine: kb.machineCode ?? "", zone: kb.zone ?? m?.zone ?? "", ...(m?.type ? { machineType: m.type } : {}) }
-          : { customer: kb.customer ?? "", output: kb.partKind === "A" ? "FG" : "WIP" };
-    pickType(k, kb.type, idx, { ...extra, ...(fits ? {} : { stepKind: KIND_OF[kb.type]?.[0] ?? "" }), kanbanId: String(kb.id), kanbanFlow: kb.flow ?? null });
-    setMn((p) => { const n = { ...p }; delete n[k]; return n; }); // the kanban's machine decides the MACHINE NAME now
-    setPickFor(null);
   };
   const pickKind = (k: number, kind: string) => {
     const cur = steps.find((x) => x.k === k);
@@ -606,6 +591,9 @@ export function RoutingPage({ id }: { id: number }) {
           </Field>
           {custSel((c) => edit(s.k, { customer: c, kanbanId: "", kanbanFlow: null }))}
           {machineBlock()}
+          <Field label="SETUP STD (MIN.)">{ro0(nz(machOf(s.machine)?.setupMin))}</Field>
+          <Field label="CHANGE DIE (MIN.)">{ro0(nz(machOf(s.machine)?.changeDieMin))}</Field>
+          <Field label="MACHINE SPEED">{ro0(nz(machOf(s.machine)?.speedSph))}</Field>
           <Field label="MODEL">{ro0(kb?.model ?? "")}</Field>
           <Field label="PRODUCT CODE">{ro0(kb?.partA ?? "")}</Field>
           <Field label="PRODUCT NAME">{ro0(kb?.name ?? "")}</Field>
@@ -763,10 +751,37 @@ export function RoutingPage({ id }: { id: number }) {
           </Reveal>
 
           <Reveal i={1}>
-            <BomFlow nodes={nodes} />
+            <Panel title="KANBAN หลัก">
+              <div className="grid gap-2 p-3 md:p-4">
+                {data.mainKanban ? (
+                  <>
+                    <span className="w-fit rounded-md bg-accent-soft px-2 py-0.5 font-mono text-xs font-extrabold text-accent">{data.mainKanban.code}</span>
+                    <ol className="grid gap-1.5">
+                      {data.mainKanban.steps.map((st) => (
+                        <li key={st.seq} className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="grid size-6 place-items-center rounded-full bg-accent text-[11px] font-extrabold text-white">{st.seq}</span>
+                          <span className="font-bold">{[st.zone, st.subZone, st.point].filter(Boolean).join(" · ") || "-"}</span>
+                          {st.subs.map((b) => (
+                            <span key={b.id} className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] font-bold" title={b.name ?? ""}>{b.code}</span>
+                          ))}
+                        </li>
+                      ))}
+                    </ol>
+                  </>
+                ) : (
+                  <p className="text-xs text-ink-soft">
+                    ยังไม่มี Kanban หลักของ PART นี้ · สร้างที่ <Link href="/master/kanban" className="font-bold text-accent underline">KANBAN MANAGEMENT</Link>
+                  </p>
+                )}
+              </div>
+            </Panel>
           </Reveal>
 
           <Reveal i={2}>
+            <BomFlow nodes={nodes} />
+          </Reveal>
+
+          <Reveal i={3}>
             <Panel title={`ROUTING STEPS • ${steps.length}`} actions={!ro && steps.length < 100 && <button type="button" className="rounded-lg bg-white/15 px-3 py-1 text-[11px] font-extrabold transition-colors hover:bg-white/25" onClick={() => mutate((o) => [...o, blank()])}>+ ADD STEP</button>}>
               <div className="grid gap-3 p-3 md:p-4">
                 {steps.length === 0 && (
@@ -826,18 +841,8 @@ export function RoutingPage({ id }: { id: number }) {
                               <div className="grid grid-cols-1 gap-3 border-t border-line px-3 py-3 sm:grid-cols-2">
                                 {/* A · WHAT: KANBAN TYPE first, STEP TYPE follows (kinds that do not fit are greyed) */}
                                 <GroupBar>WHAT</GroupBar>
-                                <Field label="KANBAN" className="sm:col-span-2">
-                                  <div className="flex items-center gap-2">
-                                    <input className="field flex-1 font-mono" readOnly value={kcode} placeholder="ยังไม่เลือก KANBAN" aria-label="KANBAN" />
-                                    {!ro && (
-                                      <button type="button" className="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-surface transition-colors duration-200 hover:border-accent" aria-label="ค้นหา KANBAN" onClick={() => setPickFor(s.k)}>
-                                        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-                                      </button>
-                                    )}
-                                  </div>
-                                </Field>
                                 <Field label="KANBAN TYPE" className="sm:col-span-2">
-                                  <GlideSeg label="KANBAN TYPE" value={s.kanbanType} ro={ro} opts={KT_OPTS} onPick={(v) => pickType(s.k, v, i)} />
+                                  <GlideSeg label="KANBAN TYPE" value={s.kanbanType} ro={ro} opts={s.kanbanType === "SETUP" ? KT_OPTS_OLD : KT_OPTS} onPick={(v) => pickType(s.k, v, i)} />
                                 </Field>
                                 <Field label={`STEP TYPE · STEP ${i + 1}`} className="sm:col-span-2">
                                   <KindTabs items={kinds.filter((t) => t.code !== "PARTB" || s.stepKind === "PARTB").map((t) => ({ value: t.code, label: t.name }))} value={s.stepKind} off={new Set(kinds.map((t) => t.code).filter((c) => !(KIND_OF[s.kanbanType] ?? []).includes(c)))} ro={ro} onPick={(v) => pickKind(s.k, v)} />
@@ -922,9 +927,6 @@ export function RoutingPage({ id }: { id: number }) {
             </Panel>
           </Reveal>
         </>
-      )}
-      {pickFor != null && (
-        <KanbanPicker open kanbans={data?.options.kanbans ?? []} initialType={steps.find((x) => x.k === pickFor)?.kanbanType ?? ""} onPick={(kb) => pickKanban(pickFor, kb as KanbanOpt, steps.findIndex((x) => x.k === pickFor))} onClose={() => setPickFor(null)} />
       )}
       {mlOpen && <BomModelLine steps={steps.map((x) => ({ machine: x.machine, zone: x.zone }))} zones={zm.data?.zones ?? []} layoutItems={zm.layout?.items ?? null} onClose={() => setMlOpen(false)} />}
     </PageBody>

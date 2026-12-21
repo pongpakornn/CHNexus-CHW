@@ -363,6 +363,10 @@ namespace Nexus.Helpers
         private static bool _flowSubZone;
         public static bool HasFlowSubZone => _flowSubZone || (_flowSubZone = ColumnIn("Kanban.FlowSteps", "SubZone") == true && ColumnIn("Kanban.FlowSteps", "MapPoint") == true);
 
+        // database/nexus/204_Kanban_SubZone.sql: Kanban.Kanbans.SubZone (sub kanban bound to a Model Line sub zone)
+        private static bool _kanbanSubZone;
+        public static bool HasKanbanSubZone => _kanbanSubZone || (_kanbanSubZone = ColumnIn("Kanban.Kanbans", "SubZone") == true);
+
         // database/nexus/203_Kanban_Main.sql: Kanban.FlowStepKanbans (sub kanbans bound to each step of a MAIN kanban flow)
         private static bool _flowStepKanbans;
         public static bool HasFlowStepKanbans => _flowStepKanbans || (_flowStepKanbans = TableExists("Kanban.FlowStepKanbans") == true);

@@ -46,6 +46,7 @@ export type Kanban = {
   stdQty?: number | null;
   machineType?: string | null;
   machineCode?: string | null;
+  subZone?: string | null;
   setupMin?: number | null;
   isMain?: boolean; // KANBAN หลัก (type MAIN): holds the flow + sub kanbans per step
 };
@@ -245,7 +246,7 @@ export const STAGES = [
 
 /** Kanban card preview (like the Pick List label preview): picture left · W/O / customer / PART / PART NO / product name · creation stage
  *  (production progress is shown where the card is used: สั่งผลิต · KANBAN BOARD) */
-export function KanbanCard({ k, stage }: { k: { code: string; partId: number | null; partA: string | null; partNo: string | null; name: string; customer: string | null; zone: string | null; perBox: number; formula: string | null }; stage: 0 | 1 | 2 }) {
+export function KanbanCard({ k, stage }: { k: { code: string; partId: number | null; partA: string | null; partNo: string | null; name: string; customer: string | null; zone: string | null; subZone?: string | null; perBox: number; formula: string | null }; stage: 0 | 1 | 2 }) {
   const st = STAGES[stage];
   return (
     <article className="kb-card" aria-label="KANBAN PREVIEW">
@@ -272,7 +273,7 @@ export function KanbanCard({ k, stage }: { k: { code: string; partId: number | n
         <p className="kb-card-meta">
           <span className="font-mono">{k.code || "KANBAN CODE"}</span>
           <span>
-            {k.zone || "-"} · PACKING <b>{n0(k.perBox)}</b>
+            {k.zone || "-"}{k.subZone ? ` / ${k.subZone}` : ""} · PACKING <b>{n0(k.perBox)}</b>
           </span>
         </p>
         {k.formula && <p className="mt-1 truncate text-[11px] font-bold text-ink-soft">ƒx {k.formula}</p>}
