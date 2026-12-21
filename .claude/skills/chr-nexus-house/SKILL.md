@@ -6,6 +6,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 # CHR-Nexus house rules (learned, keep short)
 
 ## Systems and pages
+- Kanban codes are built by the server per type (KBB-<zone suffix>-NNNNN · KBPI-<customer>-NNNNN · KBS-<machine>), smallest free number under UPDLOCK HOLDLOCK; type / SETUP machine are locked after create. Only PRODUCTION kanbans have packing + formula.
+- BOM step card: KANBAN TYPE first, STEP TYPE tabs not belonging to it are disabled; every routing starts with the fixed MATERIAL ISSUE (FACTORY 3) node, never a stored step. Never drop an editable field while restyling a form (CT / DIE NO / WI NO came back after review).
 - New system = launcher card (SystemsPage GROUPS, grouped by Capacity Workload department name, Thai sub-title) + SystemDef in `lib/menu.ts` + own sidebar label in `Shell.tsx` + landing page of cards like `/pc` and `/logistics`.
 - Copy the nearest existing page: list/plan grids → `pc/wof`; import modal → `pc/wof/DeliveryFile.tsx` / `logistics/delivery/ImportModal.tsx`; Excel actions → `ActionMenu` like Forecast/Order (EXPORT, 📂 FILE, TEMPLATE, IMPORT).
 - Imports are always two-step: preview card (NEW / CHANGED / SAME / ERROR, old → new) via `components/import/ImportReview` then apply; cache uploads with `_uploads.Put/Get`. A soft check (e.g. Max-Min BOX guard) = INVALID row with `confirm: true` → ✔ ยืนยันใช้ button, keys sent as `confirm` and cleared server-side; hard errors stay blocked.

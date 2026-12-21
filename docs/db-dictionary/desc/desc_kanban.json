@@ -362,7 +362,10 @@
    "StockID": "STORE ของขั้นนี้ (Nexus.Stocks)",
    "Supplier": "ชื่อผู้รับจ้าง (ขั้น SUBCON)",
    "LeadDays": "lead time ของขั้น (วัน)",
-   "OwnerUser": "ผู้รับผิดชอบขั้น (Nexus.Users.UserID)"
+   "OwnerUser": "ผู้รับผิดชอบขั้น (Nexus.Users.UserID)",
+   "ZoneCode": "ZONE ของขั้น (Master.ProductionZones) · STORE / QC / SHIPPING / SETUP / ASSY (script 201)",
+   "CustomerCode": "ลูกค้าของขั้น: เบิก FG / สั่งผลิต / DELIVERY (Master.Customers, script 201)",
+   "PointCode": "จุดตรวจของ QC / FINAL (เตรียมไว้ ยังไม่ใช้, script 201)"
   },
   "notes": "คอลัมน์ ZoneID/StationID/MotherCoil/CoilNo ยังอยู่แต่ routing ปัจจุบันไม่ใช้ · flow อยู่ใน Kanban Management"
  },
@@ -637,10 +640,10 @@
    "IsLocked": "1 = ล็อกตำแหน่ง ย้าย / หมุนไม่ได้ (script 195) · ค่าตั้งต้น 0",
    "Label": "ข้อความบนป้าย (script 195): รหัสลูกค้าบนกล่อง (CHR-<รหัส>) หรือเลขพาเลท NBT เช่น 136",
    "IsHidden": "1 = เอาเครื่องเดิมออกจากผัง (ใช้ได้เฉพาะ FileName เป็น NULL)",
-"LineStyle": "ลายเส้น (script 197): SOLID เส้นทึบ / DASH เส้นประ / REDWHITE ลายแดงขาว / HAZARD ลายเหลืองดำ · ใช้กับเส้นพื้น / กรอบ / ขอบพื้นทาสี · NULL = ค่าปกติ",
-"Scale": "ขยาย / ย่อทั้งชิ้น 0.25 ถึง 4 เท่า เช่น ป้าย STOP ชี้นิ้ว (script 197) · NULL = 1",
-"Layer": "ลำดับชั้นพื้น -50 ถึง 50 (script 197) · ค่าสูง = ทับอยู่บน · NULL = ตามปกติ",
-"H": "ความสูงเมตร 0.5 ถึง 12 ของชั้นลอย MEZZANINE.glb / บันได STAIRS.glb (script 197) · NULL = ค่าปกติ",
+   "LineStyle": "ลายเส้น (script 197): SOLID เส้นทึบ / DASH เส้นประ / REDWHITE ลายแดงขาว / HAZARD ลายเหลืองดำ · ใช้กับเส้นพื้น / กรอบ / ขอบพื้นทาสี · NULL = ค่าปกติ",
+   "Scale": "ขยาย / ย่อทั้งชิ้น 0.25 ถึง 4 เท่า เช่น ป้าย STOP ชี้นิ้ว (script 197) · NULL = 1",
+   "Layer": "ลำดับชั้นพื้น -50 ถึง 50 (script 197) · ค่าสูง = ทับอยู่บน · NULL = ตามปกติ",
+   "H": "ความสูงเมตร 0.5 ถึง 12 ของชั้นลอย MEZZANINE.glb / บันได STAIRS.glb (script 197) · NULL = ค่าปกติ",
    "Revision": "เลขรุ่น เพิ่มทุกครั้งที่แก้ กันสองคนบันทึกทับกัน",
    "CreatedBy": "ผู้สร้างแถว",
    "CreatedDate": "วันเวลาที่สร้าง",
@@ -666,5 +669,17 @@
    "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
   },
   "notes": "CHECK ชื่ออังกฤษ / ไทยต้องไม่ว่าง · ต้องมี SourceID หรือ Bounds อย่างน้อยหนึ่งอย่าง"
+ },
+ "Bom.StepLocations": {
+  "sys": "BOM",
+  "desc": "สถานที่ของขั้น OUTSOURCE 1 แถว = 1 ที่ (ZONE + คลัง) ไปได้หลายที่ สูงสุด 10 (script 201)",
+  "used": "PRODUCT STRUCTURE (BOM) · BomService.cs",
+  "cols": {
+   "StepID": "ขั้นตอน (Bom.Steps) ลบขั้นแล้วลบตาม",
+   "SeqNo": "ลำดับที่ในขั้น",
+   "ZoneCode": "ZONE ปลายทาง",
+   "StockID": "คลัง (Nexus.Stocks) ไม่บังคับ"
+  },
+  "notes": "บันทึก routing = ลบแล้วใส่ใหม่ทั้งชุด"
  }
 }

@@ -3,7 +3,7 @@
 {
 "s": "Bom",
 "n": "Products",
-"rows": 1,
+"rows": 3,
 "created": "2026-12-06",
 "cols": [
 {
@@ -202,6 +202,106 @@
 "idx": [
 {
 "n": "IX_Bom_StepLines_Step",
+"u": false,
+"cols": "StepID,SeqNo",
+"flt": ""
+}
+],
+"chk": [],
+"trg": []
+},
+{
+"s": "Bom",
+"n": "StepLocations",
+"rows": 0,
+"created": "2026-12-21",
+"cols": [
+{
+"i": 1,
+"n": "StepLocationID",
+"t": "int",
+"nl": false,
+"id": true,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "StepID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 3,
+"n": "SeqNo",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 4,
+"n": "ZoneCode",
+"t": "nvarchar(50)",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "StockID",
+"t": "int",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 6,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 7,
+"n": "CreatedDate",
+"t": "datetime",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(getdate())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "StepID",
+"ref": "Bom.Steps",
+"rc": "StepID"
+},
+{
+"c": "StockID",
+"ref": "Nexus.Stocks",
+"rc": "StockID"
+}
+],
+"idx": [
+{
+"n": "IX_Bom_StepLocations_Step",
 "u": false,
 "cols": "StepID,SeqNo",
 "flt": ""
@@ -520,6 +620,36 @@
 "i": 31,
 "n": "OwnerUser",
 "t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 32,
+"n": "ZoneCode",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 33,
+"n": "CustomerCode",
+"t": "nvarchar(20)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 34,
+"n": "PointCode",
+"t": "nvarchar(100)",
 "nl": true,
 "id": false,
 "cp": false,
@@ -1822,7 +1952,7 @@
 {
 "s": "EDP",
 "n": "PlanCards",
-"rows": 6461,
+"rows": 6557,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2103,7 +2233,7 @@
 {
 "s": "EDP",
 "n": "PlanEditLogs",
-"rows": 204,
+"rows": 206,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2262,7 +2392,7 @@
 {
 "s": "EDP",
 "n": "PlanHeaders",
-"rows": 114,
+"rows": 116,
 "created": "2026-11-09",
 "cols": [
 {
@@ -2568,7 +2698,7 @@
 {
 "s": "EDP",
 "n": "PlanTimeFixLogs",
-"rows": 1099,
+"rows": 1137,
 "created": "2026-11-09",
 "cols": [
 {
@@ -8010,7 +8140,7 @@
 {
 "s": "Mifc",
 "n": "ChartHistories",
-"rows": 48,
+"rows": 49,
 "created": "2026-12-01",
 "cols": [
 {
@@ -11242,7 +11372,7 @@
 {
 "s": "Nexus",
 "n": "ChatMessages",
-"rows": 5502,
+"rows": 5722,
 "created": "2026-10-24",
 "cols": [
 {
@@ -11668,7 +11798,7 @@
 {
 "s": "Nexus",
 "n": "CoilMoves",
-"rows": 6988,
+"rows": 7000,
 "created": "2026-10-08",
 "cols": [
 {
@@ -11853,7 +11983,7 @@
 {
 "s": "Nexus",
 "n": "Coils",
-"rows": 2843,
+"rows": 2847,
 "created": "2026-10-08",
 "cols": [
 {
@@ -12092,7 +12222,7 @@
 {
 "s": "Nexus",
 "n": "DeductMisses",
-"rows": 171,
+"rows": 172,
 "created": "2026-10-10",
 "cols": [
 {
@@ -13892,7 +14022,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 1120,
+"rows": 1139,
 "created": "2026-11-05",
 "cols": [
 {
@@ -14077,7 +14207,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 7751,
+"rows": 7770,
 "created": "2026-11-14",
 "cols": [
 {
@@ -14230,7 +14360,7 @@
 {
 "s": "Nexus",
 "n": "PRDetails",
-"rows": 938,
+"rows": 947,
 "created": "2026-10-01",
 "cols": [
 {
@@ -14315,7 +14445,7 @@
 {
 "s": "Nexus",
 "n": "PRHeaders",
-"rows": 938,
+"rows": 947,
 "created": "2026-10-01",
 "cols": [
 {
@@ -15142,7 +15272,7 @@
 {
 "s": "Nexus",
 "n": "PartFieldValues",
-"rows": 1801,
+"rows": 1803,
 "created": "2026-10-28",
 "cols": [
 {
@@ -16464,7 +16594,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 21934,
+"rows": 22345,
 "created": "2026-10-01",
 "cols": [
 {
@@ -16932,7 +17062,7 @@
 {
 "s": "Nexus",
 "n": "StockTransfers",
-"rows": 616,
+"rows": 620,
 "created": "2026-10-01",
 "cols": [
 {
@@ -17979,7 +18109,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 77493,
+"rows": 78251,
 "created": "2026-10-01",
 "cols": [
 {
@@ -19289,7 +19419,7 @@
 {
 "s": "OEE",
 "n": "JbData",
-"rows": 10914,
+"rows": 10915,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20407,7 +20537,7 @@
 {
 "s": "OEE",
 "n": "NgData",
-"rows": 16366,
+"rows": 16373,
 "created": "2026-12-18",
 "cols": [
 {
@@ -20671,7 +20801,7 @@
 {
 "s": "OEE",
 "n": "Notices",
-"rows": 374,
+"rows": 394,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21225,7 +21355,7 @@
 {
 "s": "OEE",
 "n": "ShiftOeeAllData",
-"rows": 443133,
+"rows": 443282,
 "created": "2026-12-18",
 "cols": [
 {
@@ -21899,7 +22029,7 @@
 {
 "s": "OEE",
 "n": "StatusData",
-"rows": 1453617,
+"rows": 1453783,
 "created": "2026-12-18",
 "cols": [
 {
@@ -22201,7 +22331,7 @@
 {
 "s": "OEE",
 "n": "StatusDataTemp",
-"rows": 1285738,
+"rows": 1285904,
 "created": "2026-12-18",
 "cols": [
 {

@@ -1,3 +1,9 @@
+# HANDOFF — Kanban per type + BOM steps by kanban type (2026-12-21)
+
+Released on main: feature/bom-kanban-steps (auto Kanban codes KBB / KBPI / KBS, withdrawal + setup without qty/packing/formula, BOM step card kanban type first + per-kind fields, OUTSOURCE locations, MATERIAL ISSUE start node), scripts 201 (Bom.Steps zone/customer/point + Bom.StepLocations, add-only) and 202 (B129-00012 picture = B129-00013 mirrored) run on Main + Local; 18 files copied to .56 (cmp OK).
+- Waiting for นนท์: deploy-pm2.cmd + test on the real system (test site looked different, he tests on .56).
+- Open: STORE does not move stock yet (นนท์ will say), OUTSOURCE tracking, QC points; Kanban customer not checked against Master.Customers (low).
+
 # HANDOFF — Model Line flow + small fixes (2026-12-21)
 
 Released on main: feature/modelline-flow (Kanban SUB ZONE + จุดบนผัง + PREVIEW MODEL LINE, BOM ZONE -> machine ComboBox + PREVIEW MODEL LINE, Machine Information machine numbers, Setup Center new groups + SIGN FLOW), script 198 on Main + Local (Kanban.FlowSteps.SubZone / MapPoint, add-only); feature/logistics-banner (Logistics banner image, MANUFACTURING sidebar = 3 dropdowns); fix/forecast-year-npi-bold (Forecast default = this year, NPI rows bolder).

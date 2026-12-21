@@ -3020,5 +3020,34 @@
    "PC.TpRoutes",
    "PC.TpRouteStops"
   ]
+ },
+ {
+  "no": 201,
+  "file": "201_Bom_Step_Zone_Locations.sql",
+  "rollback": "201_Bom_Step_Zone_Locations_rollback.sql",
+  "date": "2026-12-21",
+  "kind": "ADD",
+  "sys": "BOM",
+  "title": "BOM: ZONE / CUSTOMER / จุดตรวจ ของขั้นตอน + หลายสถานที่ของ OUTSOURCE",
+  "what": "นนท์ขอ: ขั้นตอน BOM เลือกตามชนิด (STORE = ZONE + คลัง, OUTSOURCE ไปได้หลายที่, QC / FINAL = ZONE + จุดตรวจ, SHIPPING = ZONE, DELIVERY = ลูกค้า, เบิก FG / สั่งผลิต = ลูกค้า) · เพิ่มอย่างเดียว: Bom.Steps + ZoneCode, CustomerCode, PointCode และตารางใหม่ Bom.StepLocations (ZONE + คลังของ OUTSOURCE, สูงสุด 10 ที่ต่อขั้น) · รันแล้วทั้งฐานหลักและ Local",
+  "how": "รันซ้ำได้ (ข้ามสิ่งที่มีแล้ว) · dry-run: ครอบ BEGIN TRAN ... ROLLBACK · รันทั้ง .56 และ Local · ย้อนกลับ = 201_Bom_Step_Zone_Locations_rollback.sql (ลบคอลัมน์ + ตาราง ข้อมูลที่กรอกหาย: BACKUP ก่อน)",
+  "tables": [
+   "Bom.Steps",
+   "Bom.StepLocations"
+  ]
+ },
+ {
+  "no": 202,
+  "file": "202_Part_Image_From_Mirror.sql",
+  "rollback": "202_Part_Image_From_Mirror_rollback.sql",
+  "date": "2026-12-21",
+  "kind": "DATA",
+  "sys": "MASTER",
+  "title": "รูป PART: ใช้รูปของอีก PART แบบพลิกซ้าย-ขวา (B129-00012 จาก B129-00013)",
+  "what": "นนท์ขอ: เอารูป B129-00013 มาพลิกแล้วใช้กับ B129-00012 · วางไฟล์ STORE-WIP\\STORE-WIP-138.jpg (STORE-WIP-94.jpg กลับซ้าย-ขวา) ใน ImagesRoot แล้วใส่ Nexus.Parts.ImageFileName เฉพาะแถวที่ยังไม่มีรูป ไม่ทับรูปเดิม · รันแล้วทั้ง 2 ฐาน (1 แถวต่อฐาน)",
+  "how": "เปลี่ยน @PartB / @File · @Commit = 0 ทดลอง, 1 = บันทึกจริง · วางไฟล์รูปก่อนรัน · ย้อนกลับ = 202_..._rollback.sql (ตั้งกลับเป็น NULL เฉพาะแถวที่ยังเป็นไฟล์นี้)",
+  "tables": [
+   "Nexus.Parts"
+  ]
  }
 ]
