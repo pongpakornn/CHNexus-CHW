@@ -136,6 +136,21 @@ public class OeeMathTests
     }
 
     [Fact]
+    public void Long_run_after_a_stop_stays_RUN_until_a_whole_hour_has_no_pieces()
+    {
+        // Pipe Rb 053y 2026-12-21: SET UP row closed 08:28:04, RUN since (FiSMaC :7008 code 0), no new row -> the old 60 min rule said STOP at 09:28
+        var d = new DateTime(2026, 12, 21); var stopEnd = d.AddHours(8).AddMinutes(28).AddSeconds(4);
+        var h8 = (d.AddHours(8), 35);
+        Assert.True(OeeMath.StillRunning(stopEnd, d.AddHours(9).AddMinutes(53), new[] { h8 }, d.AddHours(9)));                          // 85 min later, no whole hour yet
+        Assert.True(OeeMath.StillRunning(stopEnd, d.AddHours(12).AddMinutes(5), new[] { h8, (d.AddHours(9), 68), (d.AddHours(10), 67), (d.AddHours(11), 65) }, d.AddHours(12)));
+        Assert.True(OeeMath.StillRunning(stopEnd, d.AddHours(10).AddMinutes(5), new[] { h8 }, d.AddHours(10)));                          // 09-10 count not synced yet = unknown
+        Assert.False(OeeMath.StillRunning(stopEnd, d.AddHours(10).AddMinutes(5), new[] { h8, (d.AddHours(9), 0) }, d.AddHours(10)));     // a whole hour without a piece = the source says stopped
+        Assert.True(OeeMath.StillRunning(stopEnd, d.AddHours(11).AddMinutes(5), new[] { (d.AddHours(9), 0), (d.AddHours(10), 12) }, d.AddHours(11)));   // pieces again
+        Assert.True(OeeMath.StillRunning(stopEnd, d.AddHours(11).AddMinutes(3), new[] { h8, (d.AddHours(9), 66), (d.AddHours(10), 0) }, d.AddHours(10)));   // 10-11 slot exists with Act 0 but FiSMaC wrote only up to 10:00 = not synced yet, stay RUN
+        Assert.True(OeeMath.StillRunning(stopEnd, d.AddHours(9).AddMinutes(5), new[] { (d.AddHours(8), 0) }, d.AddHours(9)));           // hour 08-09 holds the stop itself: not a verdict
+    }
+
+    [Fact]
     public void Performance_uses_run_time_up_to_the_latest_pcs_only()
     {
         var f = new DateTime(2026, 12, 13, 20, 0, 0); var pcsAt = f.AddHours(2);
