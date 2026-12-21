@@ -215,12 +215,17 @@ public sealed class BomService
     }
 
     /// <summary>active machines (code, name, type, STD setup minutes, zone) + distinct machine types · shared by BOM routing and Kanban Management (SETUP)</summary>
+    /// <summary>zone of a machine (alias m): Machine Information MachineZone, else the Model Line zone it is placed in (Master.ZoneMachines)</summary>
+    public static string MachineZoneSql => DbSchema.HasZoneModel
+        ? "COALESCE(NULLIF(LTRIM(RTRIM(m.MachineZone)), N''), (SELECT TOP 1 z.ZoneCode FROM Master.ZoneMachines zm JOIN Master.ProductionZones z ON z.ZoneID = zm.ZoneID WHERE zm.MachineCode = m.MachineCode AND zm.Source <> N'REMOVE' ORDER BY zm.ZoneMachineID))"
+        : "NULLIF(LTRIM(RTRIM(m.MachineZone)), N'')";
+
     public (List<dynamic> Machines, List<string> Types) MachineList() { using var c = Conn(); return MachineList(c); }
 
     private static (List<dynamic> Machines, List<string> Types) MachineList(SqlConnection c)
     {
-        var machines = c.Query(@"SELECT MachineCode AS code, ISNULL(NULLIF(LTRIM(RTRIM(MachineName)), N''), MachineCode) AS name, MachineType AS type, SetupMin AS setupMin, ChangeMoldMin AS changeDieMin, SpeedSph AS speedSph, MachineZone AS zone
-                                 FROM Master.Machines WHERE Status = 'ACTIVE' ORDER BY MachineCode").ToList();
+        var machines = c.Query($@"SELECT MachineCode AS code, ISNULL(NULLIF(LTRIM(RTRIM(MachineName)), N''), MachineCode) AS name, MachineType AS type, SetupMin AS setupMin, ChangeMoldMin AS changeDieMin, SpeedSph AS speedSph, {MachineZoneSql} AS zone
+                                 FROM Master.Machines m WHERE Status = 'ACTIVE' ORDER BY MachineCode").ToList();
         return (machines, machines.Select(m => (string)m.type).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().OrderBy(t => t).ToList());
     }
 

@@ -6,7 +6,7 @@ import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { FlowPreview } from "./FlowPreview";
 import { ModelPreview } from "./ModelPreview";
 import { SubKanbanPicker } from "./SubKanbanPicker";
-import { FlowChips, FlowEditor, n0, TypePill, useRun, type Kanban, type KanbanData, type Step } from "./shared";
+import { ALL_STATIONS, FlowChips, FlowEditor, n0, TypePill, useRun, type Kanban, type KanbanData, type Step } from "./shared";
 
 // SET FLOW of a MAIN kanban: zone / point per step (auto-mapped to the Model Line) · drag to reorder · SUB KANBAN chips under every step
 export const EYE = (
@@ -38,13 +38,30 @@ export function MainFlowModal({ k, all, options, canSave, onClose, onSaved }: { 
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [model, setModel] = useState(false);
-  const [pick, setPick] = useState<number | null>(null); // step index whose sub kanbans are being picked
+  const [pick, setPick] = useState<number | "new" | null>(null); // step index whose sub kanbans are being picked · "new" = every picked kanban becomes a new step
   const subs = all.filter((x) => !x.isMain);
   const byId = (id: number) => subs.find((x) => x.id === id);
   const setCount = (n: number) => setSteps((s) => (n > s.length ? [...s, ...Array.from({ length: n - s.length }, () => ({ zone, point: "", subs: [] }))] : s.slice(0, n)));
   const zoneOpts = options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined }));
   const ok = steps.length > 0 && steps.every((s) => s.zone.trim() && s.point.trim());
   const setSubs = (i: number, ids: number[]) => setSteps((a) => a.map((s, j) => (j === i ? { ...s, subs: ids } : s)));
+
+  // zone / point of a step taken from its sub kanban (no zone -> empty, the user fills it)
+  const fromKanban = (x: Kanban): Pick<Step, "zone" | "point"> => {
+    const z = x.zone ?? "";
+    if (!z) return { zone: "", point: "" };
+    if (x.kanbanType === "SETUP" && x.machineCode) return { zone: z, point: x.machineCode };
+    return { zone: z, point: options.stations.some((t) => t.zone === z) ? ALL_STATIONS : (options.machines.find((m) => m.zone === z)?.code ?? z) };
+  };
+  const done = (ids: number[]) => {
+    if (pick === "new") {
+      const add = ids.map((id) => byId(id)).filter((x): x is Kanban => !!x).map((x) => ({ ...fromKanban(x), subs: [x.id] }));
+      setSteps((a) => [...(a.length === 1 && !a[0].point.trim() && !(a[0].subs ?? []).length ? [] : a), ...add].slice(0, 20));
+    } else if (pick !== null) {
+      setSteps((a) => a.map((s, j) => { const f = byId(ids[0]); return j !== pick ? s : { ...s, subs: ids, ...(!s.zone.trim() && f ? fromKanban(f) : {}) }; }));
+    }
+    setPick(null);
+  };
 
   // a saved subZone / mapPoint the master no longer has would make the API answer 400 -> drop it
   const clean = (s: Step): Step => ({ ...s, subs: (s.subs ?? []).filter((id) => byId(id)), subZone: s.subZone && options.subZones?.some((x) => x.zone === s.zone && x.name === s.subZone) ? s.subZone : null, mapPoint: s.mapPoint && options.mapPoints?.some((m) => `${m.zone}/${m.name}` === s.mapPoint) ? s.mapPoint : null });
@@ -125,12 +142,20 @@ export function MainFlowModal({ k, all, options, canSave, onClose, onSaved }: { 
             <input className="field font-mono" type="number" min={1} max={20} readOnly={!canSave} value={steps.length} onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} />
           </label>
         </div>
-        <FlowEditor steps={steps} onChange={setSteps} options={options} disabled={!canSave} reorder stepExtra={extra} />
+        <FlowEditor steps={steps} onChange={setSteps} options={options} disabled={!canSave} reorder
+          stepExtra={extra}
+          addSlot={canSave && steps.length < 20 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn-ghost w-fit" onClick={() => setPick("new")}>＋ เพิ่มจุด (เลือก KANBAN ย่อย)</button>
+              <button type="button" className="btn-ghost w-fit !text-xs" onClick={() => setSteps((a) => [...a, { zone: a.at(-1)?.zone ?? "", point: "", subs: [] }])}>＋ เพิ่มจุดเปล่า</button>
+            </div>
+          ) : null}
+        />
         <p className="text-xs font-bold text-ink-soft">ลากที่ ⠿ (หรือกด ▲ ▼) เพื่อเรียงลำดับจุด · แต่ละจุดเลือก KANBAN ย่อยได้หลายใบ</p>
       </div>
       {preview && <FlowPreview k={k} steps={steps.filter((s) => s.zone.trim())} options={options} onClose={() => setPreview(false)} />}
       {model && <ModelPreview steps={steps} title={k.code} onClose={() => setModel(false)} />}
-      {pick !== null && <SubKanbanPicker main={k} subs={subs} picked={steps[pick]?.subs ?? []} step={pick + 1} onClose={() => setPick(null)} onDone={(ids) => { setSubs(pick, ids); setPick(null); }} />}
+      {pick !== null && <SubKanbanPicker main={k} subs={subs} picked={pick === "new" ? [] : steps[pick]?.subs ?? []} step={pick === "new" ? steps.length + 1 : pick + 1} onClose={() => setPick(null)} onDone={done} />}
     </Modal>
   );
 }

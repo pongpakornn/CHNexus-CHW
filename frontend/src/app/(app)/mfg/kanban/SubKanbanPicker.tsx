@@ -30,6 +30,7 @@ export function SubKanbanPicker({ main, subs, picked, step, onClose, onDone }: {
       .sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
   }, [subs, main, type, q]);
   const toggle = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const only = (id: number) => onDone(sel.includes(id) ? sel : [...sel, id]); // double click / Enter on a row = pick it and close
   const tag = (k: Kanban) => (main.partId && k.partId === main.partId ? "PART เดียวกัน" : main.customer && k.customer === main.customer ? "ลูกค้าเดียวกัน" : null);
 
   return (
@@ -64,7 +65,7 @@ export function SubKanbanPicker({ main, subs, picked, step, onClose, onDone }: {
               const t = tag(k);
               return (
                 <li key={k.id}>
-                  <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(k.id)} className={`flex w-full items-center gap-3 rounded-xl border p-2 text-left transition-colors duration-200 ${on ? "border-primary bg-primary/5" : "border-line/70 bg-surface hover:bg-black/[.03]"}`}>
+                  <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(k.id)} onDoubleClick={() => only(k.id)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); only(k.id); } }} className={`flex w-full items-center gap-3 rounded-xl border p-2 text-left transition-colors duration-200 ${on ? "border-primary bg-primary/5" : "border-line/70 bg-surface hover:bg-black/[.03]"}`}>
                     <span className={`grid size-5 shrink-0 place-items-center rounded-md border-2 text-[11px] font-black ${on ? "border-primary bg-primary text-white" : "border-line"}`} aria-hidden>
                       {on ? "✓" : ""}
                     </span>
