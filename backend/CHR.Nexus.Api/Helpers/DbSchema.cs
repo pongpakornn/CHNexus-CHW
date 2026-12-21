@@ -380,6 +380,12 @@ namespace Nexus.Helpers
         // script 167: Bom.Steps step type + process data (StepKind ...)
         private static bool _bomStepKind;
         public static bool HasBomStepKind => _bomStepKind || (_bomStepKind = ColumnIn("Bom.Steps", "StepKind") == true);
+        // script 201: Bom.Steps ZoneCode / CustomerCode / PointCode + Bom.StepLocations
+        private static bool _bomStepZone;
+        public static bool HasBomStepZone => _bomStepZone || (_bomStepZone = ColumnIn("Bom.Steps", "ZoneCode") == true && TableExists("Bom.StepLocations") == true);
+        // Part Information custom fields (CT (SEC) lives in Nexus.PartFieldValues)
+        private static bool _partFields;
+        public static bool HasPartFields => _partFields || (_partFields = TableExists("Nexus.PartFieldDefs") == true && TableExists("Nexus.PartFieldValues") == true);
         // script 139: Master.Workstations.NextZoneID
         private static bool _nextZone;
         public static bool HasNextZone => _nextZone || (_nextZone = ColumnIn("Master.Workstations", "NextZoneID") == true);

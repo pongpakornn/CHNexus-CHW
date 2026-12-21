@@ -110,10 +110,10 @@ public sealed class BomController : AppController
 
     // item picker (kind MAT / COMPONENT / WIP / FG) and coil list of a MAT item - read only, same right as the routing page
     [HttpGet("items")]
-    public IActionResult Items(string kind, string q)
+    public IActionResult Items(string kind, string q, string customer = null)
     {
         if (Guard(Me?.CanViewPpSetup == true) is { } g) return g;
-        try { return Ok(_svc.Items(kind, q)); }
+        try { return Ok(_svc.Items(kind, q, string.IsNullOrWhiteSpace(customer) ? null : customer.Trim().ToUpperInvariant())); }
         catch (Exception ex) { return Fail(ex, "ค้นหารายการไม่สำเร็จ"); }
     }
 

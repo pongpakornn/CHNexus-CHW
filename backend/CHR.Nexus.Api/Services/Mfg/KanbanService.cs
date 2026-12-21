@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.RegularExpressions;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Nexus.Core;
@@ -147,7 +148,7 @@ public sealed partial class KanbanService
         return rows;
     }
 
-    /// <summary>per-type form rules (pure): WITHDRAWAL needs kind + part, CUSTOM needs StdQty &gt; 0 · SETUP needs an existing machine · fields of other types are nulled · Thai error or null</summary>
+    /// <summary>per-type form rules (pure): WITHDRAWAL needs kind + part (no qty: QtyMode / StdQty always null, นนท์ 2026-12-21) · SETUP needs an existing machine · fields of other types are nulled · Thai error or null</summary>
     public static string CleanTypeFields(string type, int? partId, KanbanTypeFields f, Func<string, bool> machineExists, out KanbanTypeFields clean)
     {
         f ??= new(null, null, null, null, null);
@@ -157,10 +158,7 @@ public sealed partial class KanbanService
             string kind = (f.WithdrawKind ?? "").Trim().ToUpperInvariant();
             if (!BomService.WithdrawKinds.Contains(kind)) return "กรุณาเลือกชนิดการเบิก (MAT / COMPONENT / WIP / FG)";
             if (partId is null or <= 0) return "กรุณาเลือกรายการที่เบิก";
-            string mode = string.IsNullOrWhiteSpace(f.QtyMode) ? "STD" : f.QtyMode.Trim().ToUpperInvariant();
-            if (mode is not ("STD" or "CUSTOM")) return "QTY MODE ต้องเป็น STD หรือ CUSTOM";
-            if (mode == "CUSTOM" && (f.StdQty is null or <= 0 or > BomService.MaxQty)) return "QTY ต้องมากกว่า 0";
-            clean = new(kind, mode, mode == "CUSTOM" ? Math.Round(f.StdQty.Value, 3) : null, null, null);
+            clean = new(kind, null, null, null, null);
         }
         else if (type == "SETUP")
         {
@@ -175,6 +173,65 @@ public sealed partial class KanbanService
     }
 
     public KanbanRow Kanban(int id) => Kanbans(id).FirstOrDefault();
+
+    // ---------------------------------------------------------------- server-generated codes (นนท์ 2026-12-21)
+    //   WITHDRAWAL KBB-<zone suffix>-00001 (STORE-MAT -> MAT) · PRODUCTION KBPI-<customer>-00001 · SETUP KBS-<machine code> (one per machine)
+    //   running = smallest free number per prefix (deleted numbers are reused)
+    private static readonly Regex CodeShape = new(@"^[A-Z0-9][A-Z0-9 ._/&()\-]{0,49}$", RegexOptions.Compiled);
+    private static string Slug(string s) => Regex.Replace((s ?? "").Trim().ToUpperInvariant(), @"\s+", "-");
+
+    /// <summary>code prefix of the numbered types · null = input missing / type has no running number</summary>
+    public static string CodePrefix(string type, string zone, string customer)
+    {
+        string z = Slug(zone), cu = Slug(customer);
+        return type switch
+        {
+            "WITHDRAWAL" when z.Length > 0 => "KBB-" + (z.StartsWith("STORE-") && z.Length > 6 ? z[6..] : z) + "-",
+            "PRODUCTION" when cu.Length > 0 => "KBPI-" + cu + "-",
+            _ => null,
+        };
+    }
+
+    /// <summary>prefix + smallest free 5-digit number among the existing codes (pure)</summary>
+    public static string NextFreeCode(string prefix, IEnumerable<string> codes)
+    {
+        var used = new HashSet<int>();
+        foreach (var cd in codes)
+            if (cd != null && cd.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && cd.Length > prefix.Length && cd[prefix.Length..].All(char.IsAsciiDigit) && int.TryParse(cd[prefix.Length..], out int n)) used.Add(n);
+        int next = 1;
+        while (used.Contains(next)) next++;
+        return prefix + next.ToString("D5");
+    }
+
+    private static string Like(string s) => s.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
+
+    /// <summary>(code, Thai message) · tx != null (insert) takes UPDLOCK, HOLDLOCK so two saves cannot get the same number</summary>
+    private static (string Code, string Message) BuildCode(SqlConnection c, IDbTransaction tx, string type, string zone, string customer, string machine)
+    {
+        string hint = tx == null ? "" : " WITH (UPDLOCK, HOLDLOCK)";
+        string code, prefix = null;
+        if (type == "SETUP")
+        {
+            string m = Slug(machine);
+            if (m.Length == 0) return (null, "กรุณาเลือกเครื่องจักร");
+            code = "KBS-" + m;
+            if (c.ExecuteScalar<int>($"SELECT COUNT(1) FROM Kanban.Kanbans{hint} WHERE KanbanCode = @code", new { code }, tx) > 0) return (null, $"เครื่อง {m} มี Kanban Setup แล้ว ({code})");
+        }
+        else
+        {
+            prefix = CodePrefix(type, zone, customer);
+            if (prefix == null) return (null, type == "WITHDRAWAL" ? "กรุณาเลือก ZONE" : type == "PRODUCTION" ? "กรุณาเลือก CUSTOMER" : "ประเภทนี้ต้องกรอกรหัสเอง");
+            code = NextFreeCode(prefix, c.Query<string>($"SELECT KanbanCode FROM Kanban.Kanbans{hint} WHERE KanbanCode LIKE @like", new { like = Like(prefix) + "%" }, tx));
+        }
+        return CodeShape.IsMatch(code) ? (code, null) : (null, $"รหัสงาน \"{code}\" ใช้ไม่ได้ (ยาวเกิน 50 ตัว หรือมีอักขระที่ไม่รองรับ)");
+    }
+
+    /// <summary>preview for the form (no lock): code = null + Thai message when the input is missing or the machine already has a SETUP Kanban</summary>
+    public (string Code, string Message) NextCode(string type, string zone, string customer, string machine)
+    {
+        using var c = Conn();
+        return BuildCode(c, null, type, zone, customer, machine);
+    }
 
     /// <summary>KANBAN TYPE list (script 117) · empty before the script</summary>
     public List<dynamic> Types()
@@ -377,17 +434,31 @@ public sealed partial class KanbanService
         return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Kanban.Kanbans WHERE KanbanCode = @code AND KanbanID <> @exceptId", new { code, exceptId }) > 0;
     }
 
+    /// <summary>new Kanban (id 0) with a blank Code = generated inside the insert transaction (r.Code is filled in) · edit never changes the code</summary>
     public int Save(int id, KanbanRow r, string uid)
     {
         using var c = Conn();
+        c.Open();
+        using var tx = c.BeginTransaction();
+        if (id == 0 && string.IsNullOrEmpty(r.Code))
+        {
+            var (code, msg) = BuildCode(c, tx, r.KanbanType, r.Zone, r.Customer, r.MachineCode);
+            if (code == null) throw new InvalidOperationException(msg);
+            r.Code = code;
+        }
         var p = new { id, r.Code, r.Name, r.PartId, r.PartA, r.PartNo, r.Customer, r.PerBox, r.OrderQty, r.Zone, r.Note, r.FormulaId, r.KanbanType, r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode, uid };
         bool tf = DbSchema.HasKanbanTypeFields;
         bool kt = DbSchema.HasKanbanType;
         if (id == 0)
-            return c.QuerySingle<int>(@"INSERT INTO Kanban.Kanbans (KanbanCode, KanbanName, PartID, PartA, PartNo, CustomerCode, PerBox, OrderQty, Zone, Note, FormulaID, " + (kt ? "KanbanType, " : "") + (tf ? "WithdrawKind, QtyMode, StdQty, MachineType, MachineCode, " : "") + @"CreatedBy, UpdatedBy)
-                                        OUTPUT INSERTED.KanbanID VALUES (@Code, @Name, @PartId, @PartA, @PartNo, @Customer, @PerBox, @OrderQty, @Zone, @Note, @FormulaId, " + (kt ? "@KanbanType, " : "") + (tf ? "@WithdrawKind, @QtyMode, @StdQty, @MachineType, @MachineCode, " : "") + "@uid, @uid)", p);
-        c.Execute(@"UPDATE Kanban.Kanbans SET KanbanCode = @Code, KanbanName = @Name, PartID = @PartId, PartA = @PartA, PartNo = @PartNo, CustomerCode = @Customer, PerBox = @PerBox, OrderQty = @OrderQty,
-                           Zone = @Zone, Note = @Note, FormulaID = @FormulaId, " + (kt ? "KanbanType = @KanbanType, " : "") + (tf ? "WithdrawKind = @WithdrawKind, QtyMode = @QtyMode, StdQty = @StdQty, MachineType = @MachineType, MachineCode = @MachineCode, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE KanbanID = @id", p);
+        {
+            int nid = c.QuerySingle<int>(@"INSERT INTO Kanban.Kanbans (KanbanCode, KanbanName, PartID, PartA, PartNo, CustomerCode, PerBox, OrderQty, Zone, Note, FormulaID, " + (kt ? "KanbanType, " : "") + (tf ? "WithdrawKind, QtyMode, StdQty, MachineType, MachineCode, " : "") + @"CreatedBy, UpdatedBy)
+                                        OUTPUT INSERTED.KanbanID VALUES (@Code, @Name, @PartId, @PartA, @PartNo, @Customer, @PerBox, @OrderQty, @Zone, @Note, @FormulaId, " + (kt ? "@KanbanType, " : "") + (tf ? "@WithdrawKind, @QtyMode, @StdQty, @MachineType, @MachineCode, " : "") + "@uid, @uid)", p, tx);
+            tx.Commit();
+            return nid;
+        }
+        c.Execute(@"UPDATE Kanban.Kanbans SET KanbanName = @Name, PartID = @PartId, PartA = @PartA, PartNo = @PartNo, CustomerCode = @Customer, PerBox = @PerBox, OrderQty = @OrderQty,
+                           Zone = @Zone, Note = @Note, FormulaID = @FormulaId, " + (kt ? "KanbanType = @KanbanType, " : "") + (tf ? "WithdrawKind = @WithdrawKind, QtyMode = @QtyMode, StdQty = @StdQty, MachineType = @MachineType, MachineCode = @MachineCode, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE KanbanID = @id", p, tx);
+        tx.Commit();
         return id;
     }
 

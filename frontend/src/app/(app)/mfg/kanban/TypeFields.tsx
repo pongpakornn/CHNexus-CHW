@@ -6,10 +6,11 @@ import { Select } from "@/components/dropdowns/Select";
 import { api } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 
-// KANBAN MANAGEMENT: the type-specific parts of the form (same look and logic as the BOM ROUTING steps)
-//   WITHDRAWAL = WITHDRAW KIND -> ITEM (server search) -> QTY STD (item packing) / CUSTOM · SETUP = MACHINE TYPE -> MACHINE -> STD SETUP TIME
-export type KItem = { partId: number; code: string; name: string | null; packSize: number | null; unit: string | null };
-export type KMachine = { code: string; name: string | null; type?: string | null; setupMin?: number | null };
+// KANBAN MANAGEMENT: the type-specific parts of the form
+//   WITHDRAWAL = WITHDRAW KIND -> (FG: CUSTOMER) -> ITEM (server search) · flow only: no QTY / PACKING / formula
+//   SETUP = ZONE -> MACHINE TYPE -> MACHINE -> STD SETUP TIME / CHANGE DIE / MACHINE SPEED (read-only)
+export type KItem = { partId: number; code: string; name: string | null; packSize: number | null; unit: string | null; model?: string | null; partA?: string | null; partNo?: string | null };
+export type KMachine = { code: string; name: string | null; type?: string | null; zone?: string | null; setupMin?: number | null; changeDieMin?: number | null; speedSph?: number | null };
 export type KMachines = { machines: KMachine[]; machineTypes?: string[] };
 export const WITHDRAW_KINDS = ["MAT", "COMPONENT", "WIP", "FG"] as const;
 
@@ -21,11 +22,14 @@ const L = ({ label, note, children, className = "" }: { label: string; note?: st
   </div>
 );
 
+// same look as the Capacity dashboard department tabs (.md-seg + sliding glider) · column count set inline
 export function Seg<T extends string>({ label, value, opts, ro, onPick }: { label: string; value: string; opts: readonly { v: T; l: string }[]; ro: boolean; onPick: (v: T) => void }) {
+  const n = Math.max(1, opts.length);
   return (
-    <div className="inline-flex w-fit max-w-full flex-wrap overflow-hidden rounded-lg border border-line" role="group" aria-label={label}>
+    <div className="md-seg w-fit max-w-full" role="group" aria-label={label} style={{ "--n": Math.max(0, opts.findIndex((o) => o.v === value)), gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, minWidth: 0 } as React.CSSProperties}>
+      <span className="md-seg-glider" aria-hidden style={{ width: `calc((100% - 8px) / ${n})` }} />
       {opts.map((o) => (
-        <button key={o.v} type="button" disabled={ro} aria-pressed={value === o.v} onClick={() => value !== o.v && onPick(o.v)} className={`px-3.5 py-1.5 text-xs font-extrabold transition-colors duration-200 ${value === o.v ? "bg-accent text-white" : "bg-surface text-ink-soft hover:bg-surface-2"}`}>
+        <button key={o.v} type="button" disabled={ro} aria-pressed={value === o.v} className={`px-4 ${value === o.v ? "is-on" : ""}`} onClick={() => value !== o.v && onPick(o.v)}>
           {o.l}
         </button>
       ))}
@@ -33,7 +37,7 @@ export function Seg<T extends string>({ label, value, opts, ro, onPick }: { labe
   );
 }
 
-function ItemPicker({ kind, label, disabled, onPick }: { kind: string; label: string; disabled: boolean; onPick: (it: KItem) => void }) {
+function ItemPicker({ kind, customer, aria, label, disabled, onPick }: { kind: string; customer: string; aria: string; label: string; disabled: boolean; onPick: (it: KItem) => void }) {
   const [text, setText] = useState("");
   const [typing, setTyping] = useState(false);
   const [list, setList] = useState<KItem[]>([]);
@@ -42,19 +46,19 @@ function ItemPicker({ kind, label, disabled, onPick }: { kind: string; label: st
   useEffect(() => {
     if (!typing) return;
     let live = true;
-    api<KItem[]>("/kanban/items", { query: { kind, q } })
+    api<KItem[]>("/kanban/items", { query: { kind, q, customer } })
       .then((r) => live && setList(r))
       .catch(() => live && setList([]))
       .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
-  }, [kind, q, typing]);
+  }, [kind, q, customer, typing]);
   return (
     <div className="relative">
       <input
         className="field"
-        aria-label="ITEM"
+        aria-label={aria}
         readOnly={disabled}
         value={typing ? text : label}
         onFocus={() => {
@@ -86,7 +90,6 @@ function ItemPicker({ kind, label, disabled, onPick }: { kind: string; label: st
               >
                 <span className="font-mono font-bold">{it.code}</span>
                 <span className="min-w-0 flex-1 truncate text-ink-soft">{it.name}</span>
-                {it.packSize ? <span className="text-[11px] font-bold text-ink-soft">x{it.packSize}</span> : null}
               </button>
             </li>
           ))}
@@ -96,40 +99,50 @@ function ItemPicker({ kind, label, disabled, onPick }: { kind: string; label: st
   );
 }
 
-export function WithdrawFields({ kind, itemLabel, packSize, qtyMode, stdQty, ro, onKind, onItem, onMode, onQty }: { kind: string; itemLabel: string; packSize: number; qtyMode: "STD" | "CUSTOM"; stdQty: string; ro: boolean; onKind: (k: string) => void; onItem: (it: KItem) => void; onMode: (m: "STD" | "CUSTOM") => void; onQty: (v: string) => void }) {
+const ITEM_LABEL: Record<string, string> = { MAT: "PRODUCT - MATERIAL", COMPONENT: "PRODUCT - COMPONENT", WIP: "PRODUCT - WIP", FG: "PART A" };
+const ro1 = (v: string | number | null | undefined) => <input className="field font-mono" readOnly value={v || "-"} />;
+
+// WITHDRAWAL: only says where to withdraw from (flow) · children = the CUSTOMER field (shown for FG only, rendered by the page)
+export function WithdrawFields({ kind, customer, itemLabel, item, ro, onKind, onItem, children }: { kind: string; customer: string; itemLabel: string; item: KItem | null; ro: boolean; onKind: (k: string) => void; onItem: (it: KItem) => void; children?: React.ReactNode }) {
+  const fg = kind === "FG";
+  const aria = ITEM_LABEL[kind] ?? "ITEM";
   return (
     <>
-      <L label="WITHDRAW *">
+      <L label="WITHDRAW *" className="sm:col-span-2">
         <Seg label="WITHDRAW" value={kind} ro={ro} opts={WITHDRAW_KINDS.map((k) => ({ v: k, l: k }))} onPick={onKind} />
       </L>
-      <L label="ITEM *">{kind ? <ItemPicker key={kind} kind={kind} label={itemLabel} disabled={ro} onPick={onItem} /> : <input className="field" readOnly aria-label="ITEM" />}</L>
-      {kind && (
+      {fg && children}
+      <L label={`${aria} *`}>
+        {kind ? <ItemPicker key={`${kind}|${customer}`} kind={kind} customer={fg ? customer : ""} aria={aria} label={itemLabel} disabled={ro || (fg && !customer)} onPick={onItem} /> : <input className="field" readOnly aria-label="ITEM" />}
+        {fg && !customer && <span className="text-xs font-semibold text-warning">เลือก CUSTOMER ก่อน</span>}
+      </L>
+      {fg && (
         <>
-          <L label="QTY MODE">
-            <Seg label="QTY MODE" value={qtyMode} ro={ro} opts={[{ v: "STD", l: "STD" }, { v: "CUSTOM", l: "CUSTOM" }] as const} onPick={onMode} />
-          </L>
-          <L label="QTY">
-            {qtyMode === "STD" ? <input className="field font-mono" readOnly value={packSize ? String(packSize) : "-"} /> : <input className="field font-mono" inputMode="decimal" readOnly={ro} value={stdQty} onChange={(e) => onQty(e.target.value.replace(/[^\d.]/g, "").slice(0, 10))} />}
-          </L>
+          <L label="MODEL">{ro1(item?.model)}</L>
+          <L label="PRODUCT CODE">{ro1(item?.partNo)}</L>
+          <L label="PRODUCT NAME">{ro1(item?.name)}</L>
+          <L label="PACKING">{ro1(item?.packSize)}</L>
         </>
       )}
     </>
   );
 }
 
-export function SetupFields({ m, machineType, machine, ro, onType, onMachine }: { m: KMachines | null; machineType: string; machine: string; ro: boolean; onType: (t: string) => void; onMachine: (code: string, type?: string | null) => void }) {
-  const list = m?.machines ?? [];
-  const types = m?.machineTypes ?? [...new Set(list.map((x) => x.type).filter((x): x is string => !!x))];
-  const cur = list.find((x) => x.code === machine);
+// SETUP: machines follow the picked ZONE and MACHINE TYPE · times / speed come from the machine master (read-only)
+export function SetupFields({ m, zone, machineType, machine, ro, onType, onMachine }: { m: KMachines | null; zone: string; machineType: string; machine: string; ro: boolean; onType: (t: string) => void; onMachine: (code: string, type?: string | null) => void }) {
+  const all = m?.machines ?? [];
+  const inZone = all.filter((x) => !zone || (x.zone ?? "").toUpperCase() === zone.toUpperCase() || x.code === machine);
+  const types = [...new Set(inZone.map((x) => x.type).filter((x): x is string => !!x))];
+  const cur = all.find((x) => x.code === machine);
   return (
     <>
       <L label="MACHINE TYPE">{ro ? <input className="field" readOnly value={machineType || "-"} /> : <Select ariaLabel="MACHINE TYPE" value={machineType} onChange={onType} options={[{ value: "", label: "- ทั้งหมด -" }, ...types.map((t) => ({ value: t, label: t }))]} />}</L>
-      <L label="MACHINE *">
-        <ComboBox ariaLabel="MACHINE" value={machine} onChange={(v) => onMachine(v, list.find((x) => x.code === v)?.type)} disabled={ro} placeholder="" mono options={list.filter((x) => !machineType || x.type === machineType).map((x) => ({ value: x.code, label: x.code, sub: x.name ?? undefined }))} />
+      <L label="MACHINE *" note={zone ? undefined : "เลือก ZONE ก่อนเพื่อกรองเครื่องจักร"}>
+        <ComboBox ariaLabel="MACHINE" value={machine} onChange={(v) => onMachine(v, inZone.find((x) => x.code === v)?.type)} disabled={ro} placeholder="" mono options={inZone.filter((x) => !machineType || x.type === machineType).map((x) => ({ value: x.code, label: x.code, sub: x.name ?? undefined }))} />
       </L>
-      <L label="STD SETUP TIME (MIN.)">
-        <input className="field w-40 font-mono" readOnly value={cur?.setupMin ?? "-"} />
-      </L>
+      <L label="STD SETUP TIME (MIN.)">{ro1(cur?.setupMin)}</L>
+      <L label="CHANGE DIE (MIN.)">{ro1(cur?.changeDieMin)}</L>
+      <L label="MACHINE SPEED">{ro1(cur?.speedSph)}</L>
     </>
   );
 }

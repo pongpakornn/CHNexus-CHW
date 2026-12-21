@@ -17,6 +17,10 @@
 .bom-step.is-open {
   box-shadow: 0 8px 22px -12px rgb(63 60 71 / 0.5);
 }
+.bom-kt .st-item:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
 .bom-thumb {
   transition: scale 0.4s var(--ease-drop);
 }
