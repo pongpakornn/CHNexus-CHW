@@ -70,6 +70,15 @@ public static class OeeMath
         return code is { } c && now > s ? (s, now, c) : null;
     }
 
+    /// <summary>mirror guess after a stop row closed (FiSMaC writes the RUN row only when it ENDS): still RUN unless the latest whole hour after that stop counted 0 pieces.
+    /// No whole hour finished yet (or its count not synced) = unknown = RUN</summary>
+    /// written = when FiSMaC last wrote this machine's hourly counts (slots after it exist with Act 0 but are not counted yet)
+    public static bool StillRunning(DateTime stopEnd, DateTime now, IEnumerable<(DateTime Start, int Act)> hours, DateTime? written)
+    {
+        var done = hours.Where(h => h.Start >= stopEnd && h.Start.AddHours(1) <= now && written is { } wr && h.Start.AddHours(1) <= wr).OrderBy(h => h.Start).ToList();
+        return done.Count == 0 || done[^1].Act > 0;
+    }
+
     /// <summary>RUN seconds of rows inside [from, until) · until null = no pieces reported yet -> 0</summary>
     public static long RunUntil(IEnumerable<(DateTime S, DateTime E, int Code)> rows, DateTime from, DateTime? until) =>
         until is { } u ? rows.Where(r => r.Code == 0).Sum(r => Overlap(r.S, r.E, from, u)) : 0;
@@ -507,9 +516,10 @@ public sealed partial class OeeAnalyticsService
                 (_, o) => o.Shift != shiftKey ? (shiftKey, acc.Pcs, DateTime.MinValue) : acc.Pcs > o.Pcs ? (shiftKey, acc.Pcs, now) : o)
             : Moves.TryGetValue(m.Key, out var seen) && seen.Shift == shiftKey ? seen : (Shift: shiftKey, Pcs: 0L, At: DateTime.MinValue);
         bool moved = (now - mv.At).TotalSeconds < 120;
-        // pieces only land hourly, so "a stop just closed" stays RUN for 60 min, longer only while the hourly count keeps growing (else a dead machine shows RUN all shift)
-        bool stopEnded = ls != null && ls.Code != 0 && ls.E >= w.From && ls.E <= now
-            && ((now - ls.E).TotalMinutes <= 60 || (now - mv.At).TotalMinutes <= 65);
+        // "a stop just closed" = RUN until the source says otherwise: a long RUN writes no row, so only a whole hour without pieces ends it (OeeMath.StillRunning).
+        //   was 60 min, longer only while THIS process saw the count grow -> after an API restart / nobody watching, a running machine turned STOP
+        bool stopEnded = ls != null && ls.Code != 0 && ls.E >= w.From.AddHours(-12) && ls.E <= now // a stop that ended before the shift began (machine ran on into this shift) counts too
+            && OeeMath.StillRunning(ls.E, now, w.Slots.Where(x => x.Key.M == m.Key).Select(x => (x.Key.Start, x.Value.Act)), w.PcsAt.TryGetValue(m.Key, out var pw) ? pw : null);
         string state = moved ? "RUN" : acc.Planned == 0 && acc.Pcs == 0 ? "IDLE" : stopEnded ? "RUN" : "STOP";
         // FiSMaC live feed (:7008, current shift only): the REAL current state / reason / since replace the guess above
         var fm = now >= w.From && now < w.To ? FeedOf(m, w.From, now) : null;
