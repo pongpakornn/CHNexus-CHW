@@ -13,7 +13,7 @@ import "./kanban.css";
 export { formulaCards };
 
 // 🏭 MANUFACTURING › KANBAN: shared types · one data hook for the 4 pages (GET /api/kanban, live topic "kanban") · flow editor · entrance motion
-export type Step = { zone: string; point: string; subZone?: string | null; mapPoint?: string | null /* "ZONE/POINT NAME" of the Model Line master */ };
+export type Step = { zone: string; point: string; subZone?: string | null; mapPoint?: string | null /* "ZONE/POINT NAME" of the Model Line master */; subs?: number[] /* MAIN kanban: sub kanban ids held by this step */ };
 export type Kanban = {
   id: number;
   code: string;
@@ -47,6 +47,7 @@ export type Kanban = {
   machineType?: string | null;
   machineCode?: string | null;
   setupMin?: number | null;
+  isMain?: boolean; // KANBAN หลัก (type MAIN): holds the flow + sub kanbans per step
 };
 export type Order = {
   id: number;
@@ -281,7 +282,36 @@ export function KanbanCard({ k, stage }: { k: { code: string; partId: number | n
 }
 
 /** flow step editor: N update points, each = ZONE + point (machine code of that zone or typed) */
-export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { steps: Step[]; onChange: (s: Step[]) => void; options: KanbanData["options"]; disabled?: boolean; max?: number }) {
+/** reorder = drag handle (pointer) + up / down buttons · stepExtra(i) = content under step i (MAIN kanban: SUB KANBAN chips) */
+export function FlowEditor({ steps, onChange, options, disabled, max = 20, reorder, stepExtra }: { steps: Step[]; onChange: (s: Step[]) => void; options: KanbanData["options"]; disabled?: boolean; max?: number; reorder?: boolean; stepExtra?: (i: number) => React.ReactNode }) {
+  const olRef = useRef<HTMLOListElement>(null);
+  const [drag, setDrag] = useState<{ i: number; dy: number } | null>(null);
+  const move = (from: number, to: number) => {
+    if (to === from || to < 0 || to >= steps.length) return;
+    const n = [...steps];
+    n.splice(to, 0, n.splice(from, 1)[0]);
+    onChange(n);
+  };
+  // pointer drag: the row follows the pointer (transform only) · on release it lands where its centre is
+  const startDrag = (e: React.PointerEvent, i: number) => {
+    if (disabled || e.button > 0) return;
+    e.preventDefault();
+    const y0 = e.clientY;
+    const mv = (ev: PointerEvent) => setDrag({ i, dy: ev.clientY - y0 });
+    const end = () => {
+      window.removeEventListener("pointermove", mv);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      const lis = Array.from(olRef.current?.children ?? []) as HTMLElement[];
+      const mid = (l: HTMLElement) => l.getBoundingClientRect().top + l.offsetHeight / 2;
+      const at = lis[i] ? mid(lis[i]) : 0; // rect already includes the drag transform
+      move(i, lis.filter((l, j) => j !== i && mid(l) < at).length);
+      setDrag(null);
+    };
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
   const zoneOpts = useMemo(() => {
     const base = options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined }));
     const has = (t: "STORE" | "FINAL") => options.stores?.some((x) => x.type === t);
@@ -320,9 +350,22 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { s
   const set = (i: number, p: Partial<Step>) => onChange(steps.map((s, j) => (j === i ? { ...s, ...p } : s)));
   return (
     <div className="grid gap-2">
-      <ol className="grid gap-2">
+      <ol ref={olRef} className="grid gap-2">
         {steps.map((s, i) => (
-          <li key={i} className="kb-step">
+          <li key={i} className={`kb-step ${stepExtra ? "flex-wrap" : ""} ${drag?.i === i ? "relative z-10 shadow-xl ring-2 ring-primary/40" : ""}`} style={drag?.i === i ? { transform: `translateY(${drag.dy}px)`, transition: "none", animation: "none" } : undefined}>
+            {reorder && !disabled && steps.length > 1 && (
+              <span className="flex shrink-0 flex-col items-center">
+                <button type="button" className="h-4 w-6 text-[10px] leading-none text-ink-soft hover:text-ink disabled:opacity-30" aria-label={`เลื่อนจุดที่ ${i + 1} ขึ้น`} disabled={i === 0} onClick={() => move(i, i - 1)}>
+                  ▲
+                </button>
+                <span role="img" aria-label={`ลากเพื่อเรียงจุดที่ ${i + 1}`} title="ลากเพื่อเรียงลำดับ" className="grid h-6 w-6 cursor-grab touch-none select-none place-items-center text-base font-black text-ink-soft active:cursor-grabbing" onPointerDown={(e) => startDrag(e, i)}>
+                  ⠿
+                </span>
+                <button type="button" className="h-4 w-6 text-[10px] leading-none text-ink-soft hover:text-ink disabled:opacity-30" aria-label={`เลื่อนจุดที่ ${i + 1} ลง`} disabled={i === steps.length - 1} onClick={() => move(i, i + 1)}>
+                  ▼
+                </button>
+              </span>
+            )}
             <span className="kb-step-no">{i + 1}</span>
             <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
               <ComboBox
@@ -347,6 +390,7 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { s
                 ✕
               </button>
             )}
+            {stepExtra && <div className="basis-full">{stepExtra(i)}</div>}
           </li>
         ))}
       </ol>

@@ -3049,5 +3049,20 @@
   "tables": [
    "Nexus.Parts"
   ]
+ },
+ {
+  "no": 203,
+  "file": "203_Kanban_Main.sql",
+  "rollback": "203_Kanban_Main_rollback.sql",
+  "date": "2026-12-21",
+  "kind": "ADD",
+  "sys": "KANBAN",
+  "title": "KANBAN หลัก + ผูก Kanban ย่อยกับแต่ละจุดใน FLOW",
+  "what": "นนท์ขอ: Kanban ที่มีอยู่ (สั่งเบิก / สั่ง Setup / สั่งผลิต) เป็น Kanban ย่อย ไม่ต้อง SET FLOW · Kanban หลักเลือก PART WIP / FG แล้ว SET FLOW และเลือก Kanban ย่อยได้หลายใบต่อจุด · เพิ่มอย่างเดียว: แถว MAIN ใน Kanban.KanbanTypes + ตารางใหม่ Kanban.FlowStepKanbans · รันแล้วทั้งฐานหลักและ Local",
+  "how": "รันซ้ำได้ · @Commit = 0 ทดลอง, 1 = บันทึกจริง · รันทั้ง .56 และ Local · ย้อนกลับ = 203_Kanban_Main_rollback.sql (ลบตาราง, ลบแถว MAIN เฉพาะเมื่อยังไม่มี Kanban หลัก: BACKUP ก่อน)",
+  "tables": [
+   "Kanban.KanbanTypes",
+   "Kanban.FlowStepKanbans"
+  ]
  }
 ]
