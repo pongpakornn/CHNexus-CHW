@@ -124,6 +124,11 @@ namespace Nexus.Models
         public bool CanAddMifc => CanViewMifc && P("PC_MIFC", p => p.CanAdd);
         public bool CanEditMifc => CanViewMifc && P("PC_MIFC", p => p.CanEdit);
         public bool CanDeleteMifc => CanViewMifc && P("PC_MIFC", p => p.CanDelete);
+        // PC › TP-MAN ROUTE (schema PC, script 200) - PC_TPROUTE : VIEW = list · ADD = new route · EDIT = save route / stops · DEL = delete route
+        public bool CanViewTpRoute => P("PC_TPROUTE", p => p.CanView);
+        public bool CanAddTpRoute => CanViewTpRoute && P("PC_TPROUTE", p => p.CanAdd);
+        public bool CanEditTpRoute => CanViewTpRoute && P("PC_TPROUTE", p => p.CanEdit);
+        public bool CanDeleteTpRoute => CanViewTpRoute && P("PC_TPROUTE", p => p.CanDelete);
 
         // DELIVERY & LOGISTICS › DELIVERY SCHEDULE (schema LG) - LG_DELIVERY : VIEW = open / export · ADD = import
         public bool CanViewLgDelivery => P("LG_DELIVERY", p => p.CanView);

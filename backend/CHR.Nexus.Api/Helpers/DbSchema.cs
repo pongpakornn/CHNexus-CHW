@@ -302,6 +302,8 @@ namespace Nexus.Helpers
         private static bool _empCards;
         public static bool HasEmployeeCards => _empCards || (_empCards = TableExists("Nexus.EmployeeCards") == true);
         // script 106: PC › MIFC (Mifc.Charts / ChartHistories / Tools)
+        private static bool _tpRoutes;
+        public static bool HasTpRoutes => _tpRoutes || (_tpRoutes = TableExists("PC.TpRoutes") == true && TableExists("PC.TpRouteStops") == true);   // script 200
         private static bool _mifc;
         public static bool HasMifc => _mifc || (_mifc = TableExists("Mifc.Charts") == true && TableExists("Mifc.ChartHistories") == true && TableExists("Mifc.Tools") == true);
         // script 107: Mifc.Charts.Customer

@@ -100,6 +100,8 @@ export type Engine = {
   setPins: (host: HTMLElement, pins: HtmlPin[]) => void; // host gets "is-far" when the camera is far away (small pins)
   focusBox: (b: Box) => void; // whole plant shown, camera framed on that box
   focusSpot: (x: number, z: number) => void; // whole plant shown, camera over that spot
+  setVehicle: (file: string | null) => void; // one free model (TP-MAN route PLAY) from public/model-line, hidden until moveVehicle · null = removed
+  moveVehicle: (x: number, z: number, yaw: number) => void; // yaw = radians around Y, 0 = the model's +Z points to +Z
   setMarks: (m: { in: string[]; other: string[]; points: EnginePoint[] } | null) => void; // machines of the zone / of another zone, pins
   setFlows: (flows: EngineFlow[], play?: boolean) => void; // draws itself once along the path · play false = there at once (editing)
   on: <K extends keyof Events>(ev: K, fn: Events[K]) => () => void;
@@ -3761,6 +3763,37 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
     if (!touched) resetView(true);
   }
+  // free vehicle (TP-MAN route): the raw GLB, not batched / LOD'd - one small model the page moves while it plays
+  let vehicle: { file: string; root: THREE.Object3D | null } | null = null;
+  function setVehicle(file: string | null) {
+    if (vehicle?.file === file) return;
+    if (vehicle?.root) {
+      scene.remove(vehicle.root);
+      if (!isDressed(vehicle.file)) disposeGltf(vehicle.root);
+    }
+    vehicle = file ? { file, root: null } : null;
+    invalidate();
+    if (!file || !vehicle) return;
+    const mine = vehicle;
+    loadModel(file)
+      .then((gltf) => {
+        const root = isDressed(file) ? gltf.scene.clone() : gltf.scene; // dressed = shared raw copy: never disposed here
+        if (disposed || vehicle !== mine) return void (isDressed(file) || disposeGltf(root));
+        root.visible = false;
+        mine.root = root;
+        scene.add(root);
+        invalidate();
+      })
+      .catch(() => {}); // no model: the route still plays without it
+  }
+  function moveVehicle(x: number, z: number, yaw: number) {
+    const r = vehicle?.root;
+    if (!r) return;
+    r.position.set(x, 0, z);
+    r.rotation.set(0, yaw, 0);
+    r.visible = true;
+    invalidate();
+  }
   function focusSpot(x: number, z: number) {
     setRegion(null, 0.9);
     framed = -1;
@@ -3915,6 +3948,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
     setPins,
     focusBox,
     focusSpot,
+    setVehicle,
+    moveVehicle,
     setMarks,
     setFlows,
     setShow(part, on) {
@@ -3970,7 +4005,8 @@ export function createEngine(canvas: HTMLCanvasElement): Engine | null {
       for (const s of shown.values()) s.play.arm?.mesh.skeleton.dispose();
       lines.dispose();
       conveyor.dispose();
-      for (const e of cache.values()) disposeEntry(e);
+      setVehicle(null);
+    for (const e of cache.values()) disposeEntry(e);
       cache.clear();
       for (const g of shellGeos) g.dispose();
       for (const m of farMesh.values()) {

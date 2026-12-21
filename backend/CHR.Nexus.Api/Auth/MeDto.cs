@@ -80,6 +80,10 @@ public sealed record MeDto(
             ["pcMifcAdd"] = s.CanAddMifc,
             ["pcMifcEdit"] = s.CanEditMifc,
             ["pcMifcDelete"] = s.CanDeleteMifc,
+            ["pcTpRoute"] = s.CanViewTpRoute,   // PC DIGITAL WORKSPACE > TP-MAN ROUTE
+            ["pcTpRouteAdd"] = s.CanAddTpRoute,
+            ["pcTpRouteEdit"] = s.CanEditTpRoute,
+            ["pcTpRouteDelete"] = s.CanDeleteTpRoute,
             ["LG_DELIVERY"] = s.CanViewLgDelivery,   // DELIVERY & LOGISTICS > DELIVERY SCHEDULE
             ["palletControl"] = s.CanViewPallet,   // CIMS > PALLET CONTROL
             ["palletScan"] = s.CanPalletScan,

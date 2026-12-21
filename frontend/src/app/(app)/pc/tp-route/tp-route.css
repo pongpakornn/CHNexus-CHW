@@ -1,0 +1,43 @@
+/* 🚚 TP-MAN ROUTE · house motion (MenuSelect .ms-menu / .ms-item): panel unfolds with a clip-path wipe, rows glide up 26px one by one */
+.tpr-panel {
+  animation: tpr-wipe 0.45s var(--ease-drop) both;
+}
+@keyframes tpr-wipe {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0 round 12px);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 12px);
+  }
+}
+.tpr-in {
+  animation: tpr-in 0.45s var(--ease-drop) calc(0.12s + var(--i, 0) * 0.06s) both;
+}
+@keyframes tpr-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+.tpr-card,
+.tpr-tile {
+  transition:
+    border-color 0.25s var(--ease-drop),
+    box-shadow 0.25s var(--ease-drop),
+    translate 0.25s var(--ease-drop);
+}
+.tpr-card:hover {
+  translate: 0 -2px;
+}
+.tpr-hint {
+  animation: tpr-in 0.45s var(--ease-drop) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tpr-panel,
+  .tpr-in,
+  .tpr-hint {
+    animation: none;
+  }
+}

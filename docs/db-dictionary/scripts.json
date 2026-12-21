@@ -3005,5 +3005,20 @@
    "NPI.Problems",
    "NPI.TaskHistory"
   ]
+ },
+ {
+  "no": 200,
+  "file": "200_PC_Tp_Routes.sql",
+  "rollback": "200_PC_Tp_Routes_rollback.sql",
+  "date": "2026-12-21",
+  "kind": "ADD",
+  "sys": "PCWOF",
+  "title": "PC: ตาราง TP-MAN ROUTE (เส้นทาง Milk Run + จุดจอด)",
+  "what": "นนท์ขอ: การ์ดระบบ TP-MAN ROUTE กดแล้วเห็น Model Line, ADD ROUTE, เลือกรถ FORKLIFT / TUGGER 1 CART / TUGGER 2 CARTS · เพิ่มอย่างเดียว: PC.TpRoutes (1 แถว = 1 เส้นทาง: รหัส TR-001, ชื่อ, รถ, สี, Cycle นาที, หมายเหตุ, ลบ = IsActive 0) และ PC.TpRouteStops (จุดจอด: Seq, ชื่อ, X/Z เมตร, MapPoint ZONE/POINT, DwellSec) · รันแล้วทั้งฐานหลักและ Local",
+  "how": "รันซ้ำได้ (IF NOT EXISTS) · @Commit = 0 dry-run แล้ว ROLLBACK, 1 = สร้างจริง · รันทั้ง .56 และ Local · สิทธิ์ SystemID PC_TPROUTE · ย้อนกลับ = 200_PC_Tp_Routes_rollback.sql (DROP ตาราง ข้อมูลหาย: BACKUP ก่อน)",
+  "tables": [
+   "PC.TpRoutes",
+   "PC.TpRouteStops"
+  ]
  }
 ]
