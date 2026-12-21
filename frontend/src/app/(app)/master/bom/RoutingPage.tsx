@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Select } from "@/components/dropdowns/Select";
@@ -14,6 +14,7 @@ import { Field } from "@/app/(app)/mfg/planning/PlanUi";
 import { api } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { GlideSeg, KindTabs, Panel, Thumb } from "./ui";
+import { KanbanPicker } from "./KanbanPicker";
 import BomModelLine from "./BomModelLine";
 import { useZoneModel } from "../../model-line/useZoneModel";
 import { BomFlow, FALLBACK_KINDS, KIND_GROUP, type FlowNode } from "./BomFlow";
@@ -74,7 +75,7 @@ const TYPE_TONE: Record<string, string> = {
   WITHDRAWAL: "bg-blue-100 text-blue-700",
   SETUP: "bg-amber-100 text-amber-700",
 };
-type KanbanOpt = { id: number; code: string; name: string | null; type: string; customer?: string | null; partId?: number | null; partA?: string | null; partNo?: string | null; model?: string | null; perBox?: number | null; stroke?: number | null; strokePcs?: number | null; unit?: string | null; cycleSec?: number | null; flow?: Flow | null };
+type KanbanOpt = { id: number; code: string; name: string | null; type: string; customer?: string | null; partId?: number | null; partA?: string | null; partNo?: string | null; model?: string | null; perBox?: number | null; stroke?: number | null; strokePcs?: number | null; unit?: string | null; cycleSec?: number | null; flow?: Flow | null; withdrawKind?: string | null; zone?: string | null; machineCode?: string | null; machineName?: string | null; partKind?: string | null; imageUrl?: string | null };
 type Routing = {
   head: {
     id: number;
@@ -265,10 +266,8 @@ export function RoutingPage({ id }: { id: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, tick]);
 
-  const typeOptsM = useMemo(() => {
-    const t = data?.options.machineTypes ?? [...new Set((data?.options.machines ?? []).map((m) => m.type).filter((x): x is string => !!x))];
-    return [{ value: "", label: "- ทั้งหมด -" }, ...t.map((x) => ({ value: x, label: x }))];
-  }, [data]);
+  const [pickFor, setPickFor] = useState<number | null>(null); // step k whose KANBAN PICKER is open
+  const [mn, setMn] = useState<Record<number, string>>({}); // MACHINE NAME picked per step (before a machine is chosen)
   const kanbanOpts = {
     // this BOM's part first (partId or partA match), then the rest
     of: (type: string, keep?: (k: KanbanOpt) => boolean) => {
@@ -420,7 +419,7 @@ export function RoutingPage({ id }: { id: number }) {
   // no computer-withdraw step any more: the flow itself starts at MATERIAL ISSUE (BomFlow)
   const defaultSteps = () => mutate(() => [["PARTA", "PRODUCTION"], ["STORE", ""]].map(([k, t]) => ({ ...blank(), open: false, stepKind: k, kanbanType: t })));
   // KANBAN TYPE decides which STEP TYPE fits; a kind that no longer fits is cleared (a single fit is picked by itself)
-  const pickType = (k: number, t: string, idx: number) => {
+  const pickType = (k: number, t: string, idx: number, extra: Partial<Step> = {}) => {
     const cur = steps.find((x) => x.k === k);
     if (!cur) return;
     const fit = (KIND_OF[t] ?? []).includes(cur.stepKind) ? cur.stepKind : KIND_OF[t]?.length === 1 ? KIND_OF[t][0] : "";
@@ -433,7 +432,23 @@ export function RoutingPage({ id }: { id: number }) {
       ...(t === "WITHDRAWAL" ? {} : { withdrawKind: "", itemPartId: "", itemLabel: "", itemModel: "", packSize: 0, material: "", partB: "" }),
       ...(t === "PRODUCTION" ? { customer: cur.customer || data?.head.customer || "" } : t === "WITHDRAWAL" ? {} : { customer: fit === "DELIVERY" ? cur.customer : "" }),
       ...(prevSetup ? { machine: prevSetup.machine, machineType: prevSetup.machineType, zone: prevSetup.zone } : {}),
+      ...extra,
     });
+  };
+  // a picked KANBAN sets the KANBAN TYPE (+ fitting STEP TYPE and the fields the kanban knows)
+  const pickKanban = (k: number, kb: KanbanOpt, idx: number) => {
+    const cur = steps.find((x) => x.k === k);
+    const fits = (KIND_OF[kb.type] ?? []).includes(cur?.stepKind ?? "");
+    const m = kb.machineCode ? machOf(kb.machineCode) : undefined;
+    const extra: Partial<Step> =
+      kb.type === "WITHDRAWAL"
+        ? { withdrawKind: kb.withdrawKind ?? "", customer: kb.customer ?? "", itemPartId: kb.partId ? String(kb.partId) : "", itemLabel: [kb.partA, kb.name].filter(Boolean).join(" · "), ...(kb.withdrawKind === "MAT" || kb.withdrawKind === "COMPONENT" ? { material: kb.partA ?? "", partB: "" } : { partB: kb.partA ?? "", material: "" }) }
+        : kb.type === "SETUP"
+          ? { machine: kb.machineCode ?? "", zone: kb.zone ?? m?.zone ?? "", ...(m?.type ? { machineType: m.type } : {}) }
+          : { customer: kb.customer ?? "", output: kb.partKind === "A" ? "FG" : "WIP" };
+    pickType(k, kb.type, idx, { ...extra, ...(fits ? {} : { stepKind: KIND_OF[kb.type]?.[0] ?? "" }), kanbanId: String(kb.id), kanbanFlow: kb.flow ?? null });
+    setMn((p) => { const n = { ...p }; delete n[k]; return n; }); // the kanban's machine decides the MACHINE NAME now
+    setPickFor(null);
   };
   const pickKind = (k: number, kind: string) => {
     const cur = steps.find((x) => x.k === k);
@@ -499,31 +514,22 @@ export function RoutingPage({ id }: { id: number }) {
     const custSel = (on: (c: string) => void) => (
       <Field label="CUSTOMER">{ro ? ro0(s.customer) : <Select ariaLabel="CUSTOMER" value={s.customer} onChange={on} options={[{ value: "", label: "- เลือก -" }, ...custAll.map((c) => ({ value: c, label: c }))]} />}</Field>
     );
-    const kanbanSel = (keep?: (k: KanbanOpt) => boolean) => {
-      const l = kanbanOpts.of(kt, keep);
+    const machineBlock = () => {
+      const inZone = o.machines.filter((m) => !s.zone || m.zone === s.zone);
+      const names = [...new Set(inZone.map((m) => m.name).filter(Boolean))].sort();
+      const nm = mn[s.k] ?? machOf(s.machine)?.name ?? "";
       return (
-        <Field label="KANBAN" note={l.length === 0 ? "ยังไม่มี Kanban ประเภทนี้ ไปสร้างที่ Kanban Management" : undefined}>
-          <ComboBox ariaLabel="KANBAN" value={s.kanbanId} onChange={(v) => edit(s.k, { kanbanId: v, kanbanFlow: kanbanOpts.flow(v) })} options={l} disabled={ro} placeholder="" mono />
-        </Field>
+        <>
+          {zoneSel(s.zone, (z) => { setMn((p) => { const n = { ...p }; delete n[s.k]; return n; }); edit(s.k, { zone: z, ...(s.machine && machOf(s.machine)?.zone !== z ? { machine: "" } : {}) }); })}
+          <Field label="MACHINE NAME">
+            {ro ? ro0(nm) : <Select ariaLabel="MACHINE NAME" value={nm} onChange={(v) => { setMn((p) => ({ ...p, [s.k]: v })); if (s.machine && machOf(s.machine)?.name !== v) edit(s.k, { machine: "" }); }} options={[{ value: "", label: "- เลือก -" }, ...names.map((x) => ({ value: x, label: x }))]} />}
+          </Field>
+          <Field label="MACHINE">
+            <ComboBox ariaLabel="MACHINE" value={s.machine} onChange={(v) => pickMachine(s.k, v)} options={inZone.filter((m) => !nm || m.name === nm).map((m) => ({ value: m.code, label: m.code, sub: m.name }))} disabled={ro} placeholder="" mono />
+          </Field>
+        </>
       );
     };
-    const machineBlock = (withType: boolean) => (
-      <>
-        {zoneSel(s.zone, (z) => edit(s.k, { zone: z, ...(s.machine && machOf(s.machine)?.zone !== z ? { machine: "" } : {}) }))}
-        {withType && <Field label="MACHINE TYPE">{ro ? ro0(s.machineType) : <Select ariaLabel="MACHINE TYPE" value={s.machineType} onChange={(v) => edit(s.k, { machineType: v })} options={typeOptsM} />}</Field>}
-        <Field label="MACHINE">
-          <ComboBox
-            ariaLabel="MACHINE"
-            value={s.machine}
-            onChange={(v) => pickMachine(s.k, v)}
-            options={o.machines.filter((m) => (!s.zone || m.zone === s.zone) && (!withType || !s.machineType || m.type === s.machineType)).map((m) => ({ value: m.code, label: m.code, sub: m.name }))}
-            disabled={ro}
-            placeholder=""
-            mono
-          />
-        </Field>
-      </>
-    );
     const stockSel = (v: string, on: (x: string) => void) => <ComboBox ariaLabel="STOCK" value={v} onChange={on} options={(o.stocks ?? []).map((x) => ({ value: String(x.id), label: x.code, sub: x.name ?? undefined }))} disabled={ro} placeholder="" mono />;
     const flow = s.kanbanId && (
       <div className="flex flex-wrap items-center gap-1 sm:col-span-2">
@@ -575,7 +581,6 @@ export function RoutingPage({ id }: { id: number }) {
               <Field label="PACKING">{ro0(s.packSize ? String(s.packSize) : "")}</Field>
             </>
           )}
-          {kanbanSel(fg && s.customer ? (k) => !k.customer || k.customer === s.customer : undefined)}
           {flow}
         </>
       );
@@ -584,11 +589,10 @@ export function RoutingPage({ id }: { id: number }) {
       const m = machOf(s.machine);
       return (
         <>
-          {machineBlock(sk === "ASSY")}
+          {machineBlock()}
           <Field label="SETUP STD (MIN.)">{ro0(nz(m?.setupMin))}</Field>
           <Field label="CHANGE DIE (MIN.)">{ro0(nz(m?.changeDieMin))}</Field>
           <Field label="MACHINE SPEED">{ro0(nz(m?.speedSph))}</Field>
-          {kanbanSel(s.machine ? (k) => k.code.toUpperCase().endsWith(s.machine.toUpperCase()) : undefined)}
           {flow}
         </>
       );
@@ -601,8 +605,7 @@ export function RoutingPage({ id }: { id: number }) {
             <GlideSeg label="OUTPUT" value={s.output} ro={ro} opts={[{ v: "WIP", l: "WIP" }, { v: "FG", l: "FG" }] as const} onPick={(v) => edit(s.k, { output: v })} />
           </Field>
           {custSel((c) => edit(s.k, { customer: c, kanbanId: "", kanbanFlow: null }))}
-          {kanbanSel(s.customer ? (k) => k.customer === s.customer : () => false)}
-          {machineBlock(sk === "ASSY")}
+          {machineBlock()}
           <Field label="MODEL">{ro0(kb?.model ?? "")}</Field>
           <Field label="PRODUCT CODE">{ro0(kb?.partA ?? "")}</Field>
           <Field label="PRODUCT NAME">{ro0(kb?.name ?? "")}</Field>
@@ -629,7 +632,7 @@ export function RoutingPage({ id }: { id: number }) {
         </>
       );
     }
-    if (isMach(sk)) return machineBlock(true); // legacy: machine step saved without a kanban
+    if (isMach(sk)) return machineBlock(); // legacy: machine step saved without a kanban
     if (sk === "STORE")
       return (
         <>
@@ -823,6 +826,16 @@ export function RoutingPage({ id }: { id: number }) {
                               <div className="grid grid-cols-1 gap-3 border-t border-line px-3 py-3 sm:grid-cols-2">
                                 {/* A · WHAT: KANBAN TYPE first, STEP TYPE follows (kinds that do not fit are greyed) */}
                                 <GroupBar>WHAT</GroupBar>
+                                <Field label="KANBAN" className="sm:col-span-2">
+                                  <div className="flex items-center gap-2">
+                                    <input className="field flex-1 font-mono" readOnly value={kcode} placeholder="ยังไม่เลือก KANBAN" aria-label="KANBAN" />
+                                    {!ro && (
+                                      <button type="button" className="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-surface transition-colors duration-200 hover:border-accent" aria-label="ค้นหา KANBAN" onClick={() => setPickFor(s.k)}>
+                                        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                                      </button>
+                                    )}
+                                  </div>
+                                </Field>
                                 <Field label="KANBAN TYPE" className="sm:col-span-2">
                                   <GlideSeg label="KANBAN TYPE" value={s.kanbanType} ro={ro} opts={KT_OPTS} onPick={(v) => pickType(s.k, v, i)} />
                                 </Field>
@@ -909,6 +922,9 @@ export function RoutingPage({ id }: { id: number }) {
             </Panel>
           </Reveal>
         </>
+      )}
+      {pickFor != null && (
+        <KanbanPicker open kanbans={data?.options.kanbans ?? []} initialType={steps.find((x) => x.k === pickFor)?.kanbanType ?? ""} onPick={(kb) => pickKanban(pickFor, kb as KanbanOpt, steps.findIndex((x) => x.k === pickFor))} onClose={() => setPickFor(null)} />
       )}
       {mlOpen && <BomModelLine steps={steps.map((x) => ({ machine: x.machine, zone: x.zone }))} zones={zm.data?.zones ?? []} layoutItems={zm.layout?.items ?? null} onClose={() => setMlOpen(false)} />}
     </PageBody>

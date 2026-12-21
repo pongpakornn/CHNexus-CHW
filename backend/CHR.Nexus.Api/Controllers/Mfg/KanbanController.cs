@@ -134,13 +134,14 @@ public sealed class KanbanController : AppController
         if (partId == 0 && ktype != "SETUP") return Fail("กรุณาเลือก PART / PART NO / PRODUCT NAME");
         if (partId != 0)
         {
-            var part = _svc.Part(partId);
+            var part = _svc.Part(partId, ktype == "WITHDRAWAL");
             if (part == null) return Fail("ไม่พบ PART นี้ใน Part Information (อาจถูกปิดใช้งาน) กรุณาเลือกใหม่");
             (r.PartId, r.PartA, r.PartNo, r.Name) = (partId, Text(part.PartA, 50), Text(part.PartNo, 100), Text(part.Name, 200) ?? Text(part.PartA, 200));
             r.Customer ??= Up(part.Customer, 50);
         }
         if (KanbanService.CleanTypeFields(ktype, partId == 0 ? null : partId, new(q?.WithdrawKind, q?.QtyMode, q?.StdQty, q?.MachineType, q?.MachineCode), code => new ZoneService().MachineExists(code), out var tf) is { } tfErr) return Fail(tfErr);
         (r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode) = (tf.WithdrawKind, tf.QtyMode, tf.StdQty, tf.MachineType, tf.MachineCode);
+        if (ktype == "SETUP") r.MachineType = new ZoneService().MachineTypeOf(tf.MachineCode) ?? r.MachineType;   // client picks MACHINE NAME + code; the type comes from Machine Information
         if (ktype != "PRODUCTION" && string.IsNullOrEmpty(r.Zone)) return Fail("กรุณาเลือก ZONE");
         if (ktype == "WITHDRAWAL" && tf.WithdrawKind == "FG" && string.IsNullOrEmpty(r.Customer)) return Fail("กรุณาเลือก CUSTOMER (เบิก FG)");
         if (ktype == "SETUP") r.Name ??= $"SETUP {tf.MachineCode}";

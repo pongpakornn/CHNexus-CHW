@@ -112,3 +112,12 @@
 @media (prefers-reduced-motion: reduce) {
   .bf-card, .bf-detail, .bf-d-item { transition: none; animation: none; }
 }
+/* KANBAN PICKER result cards: house glide-up, hover border */
+.kp-item {
+  transition:
+    border-color 0.25s var(--ease-drop),
+    translate 0.4s var(--ease-drop);
+}
+.kp-item:hover {
+  translate: 0 -2px;
+}
