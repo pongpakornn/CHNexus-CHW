@@ -22,6 +22,7 @@ export type RouteViewProps = {
   color?: string;
 };
 
+const PARTS_KEY = "chr-route-view-parts";
 const HOLD = 1100; // ms a marker stays popped
 const TRAVEL = 1300; // ms from one marker to the next
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -36,7 +37,15 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
   const [noGl, setNoGl] = useState(false);
   const [active, setActive] = useState(0);
   // walls / columns / buildings / cranes / canopy can be hidden like on MODEL LINE (นนท์ 2026-12-21: BOM + Kanban preview)
-  const [parts, setParts] = useState<Record<Part, boolean>>({ walls: true, columns: true, buildings: true, cranes: true, canopy: true });
+  // remembered on this browser (นนท์ 2026-12-21) · the preview opens on a click only, so no server HTML to mismatch
+  const [parts, setParts] = useState<Record<Part, boolean>>(() => {
+    const all = { walls: true, columns: true, buildings: true, cranes: true, canopy: true };
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(PARTS_KEY) ?? "{}") as Partial<Record<Part, unknown>>;
+      for (const { part } of PARTS) if (typeof saved[part] === "boolean") all[part] = saved[part];
+    } catch {} // broken / blocked storage = everything shown
+    return all;
+  });
 
   useEffect(() => {
     const eng = canvasRef.current && createEngine(canvasRef.current);
@@ -59,6 +68,9 @@ export default function RouteView({ stops, frame, machines, missing = [], title 
   useEffect(() => engRef.current?.setZones(frame.length ? frame : null), [frame]);
   useEffect(() => {
     for (const p of PARTS) engRef.current?.setShow(p.part, parts[p.part]);
+    try {
+      window.localStorage.setItem(PARTS_KEY, JSON.stringify(parts));
+    } catch {}
   }, [parts]);
 
   // line + arrows, pins (same order as rendered), camera on the whole route
