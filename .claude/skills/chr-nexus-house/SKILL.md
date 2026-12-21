@@ -25,6 +25,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 - Long master lists: `components/tables/ListKit` (FilterBar + FilterChip + TABLE_BOX = the Pallet Master look, scrolls inside the screen, cards on phones). Never let a 50-row table stretch the page; leave `store-table` off so FitTables makes the phone cards.
 - Moving a system into another system's sidebar: spread its menu into the other menu, `systemOf` -> the new key, card in `HIDDEN`, keep it in SYSTEMS (MD LINE pins use its key). A menu heading (`caption`) sits on the first item; `allowed()` hands it on when that item is hidden.
 
+- Pick machines by MACHINE NAME then machine code (never MACHINE TYPE); the server fills MachineType from Master.Machines. Withdrawal kanbans accept MAT / COMPONENT parts (PartCode only), PRODUCTION still needs PART A/B.
+
 ## Data rules
 - New system with several reports: one SIDEBAR item per report + a real dashboard (charts + action list such as "ต้องสั่ง"), never a landing page of cards (นนท์ rejected it for MCS). Report tables copy pp/capacity/workload WlGrid.
 - ERP background copy: SELECT via ErpReadOnly, filter to our own codes, 90 s timeout, wait from LastAttempt with backoff (never retry every tick), seed from MAX(SyncedAt) so deploys don't resync, manual sync = 202 + status endpoint, failures to BUG LOG.

@@ -1,3 +1,8 @@
+# HANDOFF — Kanban round 2 + BOM kanban picker (2026-12-21)
+
+Released on main: fix/kanban-round2 (MAT withdrawal save fix, MAT default, WIP like FG, MACHINE NAME instead of MACHINE TYPE, read-only KANBAN CODE, production WIP/FG part filter, BOM KanbanPicker modal). No DB change. 9 files copied to .56 (cmp OK).
+- Waiting for นนท์: deploy-pm2.cmd + test on .56.
+
 # HANDOFF — Kanban per type + BOM steps by kanban type (2026-12-21)
 
 Released on main: feature/bom-kanban-steps (auto Kanban codes KBB / KBPI / KBS, withdrawal + setup without qty/packing/formula, BOM step card kanban type first + per-kind fields, OUTSOURCE locations, MATERIAL ISSUE start node), scripts 201 (Bom.Steps zone/customer/point + Bom.StepLocations, add-only) and 202 (B129-00012 picture = B129-00013 mirrored) run on Main + Local; 18 files copied to .56 (cmp OK).
