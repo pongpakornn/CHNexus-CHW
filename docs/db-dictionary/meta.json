@@ -3414,6 +3414,79 @@
 },
 {
 "s": "Kanban",
+"n": "FlowStepKanbans",
+"rows": 0,
+"created": "2026-12-21",
+"cols": [
+{
+"i": 1,
+"n": "KanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 2,
+"n": "Seq",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 3,
+"n": "SubKanbanID",
+"t": "int",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "",
+"pk": true
+},
+{
+"i": 4,
+"n": "CreatedBy",
+"t": "nvarchar(50)",
+"nl": true,
+"id": false,
+"cp": false,
+"df": "",
+"pk": false
+},
+{
+"i": 5,
+"n": "CreatedDate",
+"t": "datetime2",
+"nl": false,
+"id": false,
+"cp": false,
+"df": "(sysdatetime())",
+"pk": false
+}
+],
+"fk": [
+{
+"c": "KanbanID",
+"ref": "Kanban.Kanbans",
+"rc": "KanbanID"
+},
+{
+"c": "SubKanbanID",
+"ref": "Kanban.Kanbans",
+"rc": "KanbanID"
+}
+],
+"idx": [],
+"chk": [],
+"trg": []
+},
+{
+"s": "Kanban",
 "n": "FlowSteps",
 "rows": 0,
 "created": "2026-11-24",
@@ -3616,7 +3689,7 @@
 {
 "s": "Kanban",
 "n": "KanbanTypes",
-"rows": 3,
+"rows": 4,
 "created": "2026-12-03",
 "cols": [
 {
@@ -3668,7 +3741,7 @@
 {
 "s": "Kanban",
 "n": "Kanbans",
-"rows": 0,
+"rows": 1,
 "created": "2026-11-24",
 "cols": [
 {
@@ -8140,7 +8213,7 @@
 {
 "s": "Mifc",
 "n": "ChartHistories",
-"rows": 49,
+"rows": 51,
 "created": "2026-12-01",
 "cols": [
 {
@@ -11798,7 +11871,7 @@
 {
 "s": "Nexus",
 "n": "CoilMoves",
-"rows": 7000,
+"rows": 7010,
 "created": "2026-10-08",
 "cols": [
 {
@@ -14022,7 +14095,7 @@
 {
 "s": "Nexus",
 "n": "MinWatch",
-"rows": 1139,
+"rows": 1143,
 "created": "2026-11-05",
 "cols": [
 {
@@ -14207,7 +14280,7 @@
 {
 "s": "Nexus",
 "n": "MinWatchDays",
-"rows": 7770,
+"rows": 7774,
 "created": "2026-11-14",
 "cols": [
 {
@@ -14360,7 +14433,7 @@
 {
 "s": "Nexus",
 "n": "PRDetails",
-"rows": 947,
+"rows": 957,
 "created": "2026-10-01",
 "cols": [
 {
@@ -14445,7 +14518,7 @@
 {
 "s": "Nexus",
 "n": "PRHeaders",
-"rows": 947,
+"rows": 957,
 "created": "2026-10-01",
 "cols": [
 {
@@ -16594,7 +16667,7 @@
 {
 "s": "Nexus",
 "n": "ScanTransactions",
-"rows": 22345,
+"rows": 22398,
 "created": "2026-10-01",
 "cols": [
 {
@@ -18109,7 +18182,7 @@
 {
 "s": "Nexus",
 "n": "SystemLogs",
-"rows": 78251,
+"rows": 78353,
 "created": "2026-10-01",
 "cols": [
 {
@@ -19419,7 +19492,7 @@
 {
 "s": "OEE",
 "n": "JbData",
-"rows": 10915,
+"rows": 10916,
 "created": "2026-12-18",
 "cols": [
 {
@@ -22029,7 +22102,7 @@
 {
 "s": "OEE",
 "n": "StatusData",
-"rows": 1453783,
+"rows": 1453813,
 "created": "2026-12-18",
 "cols": [
 {
@@ -22331,7 +22404,7 @@
 {
 "s": "OEE",
 "n": "StatusDataTemp",
-"rows": 1285904,
+"rows": 1285934,
 "created": "2026-12-18",
 "cols": [
 {

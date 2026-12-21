@@ -228,7 +228,7 @@ public sealed class BomService
     {
         using var c = Conn();
         var types = DbSchema.HasKanbanType
-            ? c.Query("SELECT Code AS code, NameTh AS name FROM Kanban.KanbanTypes WHERE IsActive = 1 ORDER BY SortOrder, Code").ToList()
+            ? c.Query("SELECT Code AS code, NameTh AS name FROM Kanban.KanbanTypes WHERE IsActive = 1 AND Code <> N'MAIN' ORDER BY SortOrder, Code").ToList()
             : new List<dynamic>();
         // MASTER DATA › Machine Information (Master.Machines: code + name + type + STD setup minutes), active only
         var (machines, machineTypes) = MachineList(c);

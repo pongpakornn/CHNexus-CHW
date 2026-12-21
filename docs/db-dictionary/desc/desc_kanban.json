@@ -681,5 +681,18 @@
    "StockID": "คลัง (Nexus.Stocks) ไม่บังคับ"
   },
   "notes": "บันทึก routing = ลบแล้วใส่ใหม่ทั้งชุด"
+ },
+ "Kanban.FlowStepKanbans": {
+  "sys": "KANBAN",
+  "desc": "Kanban ย่อยที่ผูกกับแต่ละจุดใน FLOW ของ Kanban หลัก 1 แถว = 1 ใบ (script 203)",
+  "used": "KANBAN MANAGEMENT › KANBAN หลัก › SET FLOW · KanbanService.cs",
+  "cols": {
+   "KanbanID": "Kanban หลัก (KanbanType = MAIN) ลบแล้วลบตาม",
+   "Seq": "ลำดับจุดใน FLOW (ตรงกับ Kanban.FlowSteps.Seq)",
+   "SubKanbanID": "Kanban ย่อย (สั่งเบิก / Setup / สั่งผลิต) ลบไม่ได้ถ้ายังผูกอยู่",
+   "CreatedBy": "ผู้บันทึก",
+   "CreatedDate": "วันที่บันทึก"
+  },
+  "notes": "บันทึก FLOW = ลบแล้วใส่ใหม่ทั้งชุดพร้อม Kanban.FlowSteps ในรายการเดียวกัน"
  }
 }

@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, Empty, Loading, PageBody, PageHeader, SearchBox } from "@/components/layout/Page";
-import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { RowAction, RowActions } from "@/components/button-action/RowAction";
@@ -11,133 +10,21 @@ import { Select } from "@/components/dropdowns/Select";
 import { api } from "@/lib/api";
 import { stamp } from "@/lib/format";
 import { useDebounced } from "@/lib/useDebounced";
-import { FlowPreview } from "./FlowPreview";
-import { ModelPreview } from "./ModelPreview";
 import { PartDocs } from "./PartDocs";
 import { Seg, SetupFields, WithdrawFields, type KItem, type KMachines } from "./TypeFields";
 import { describe, FormulaModal } from "./FormulaModal";
-import { FlowChips, FlowEditor, formulaOf, isReady, KanbanCard, n0, PartImg, ReadyPill, Rise, TypePill, useKanbanData, useParts, useRun, type Kanban, type KanbanData, type Part, type Step } from "./shared";
+import { formulaOf, KanbanCard, n0, PartImg, Rise, TypePill, useKanbanData, useParts, useRun, type Kanban, type Part } from "./shared";
 
 // 🧩 KANBAN › KANBAN MANAGEMENT
-//   step 1: form (part picture left · job data · card preview like the Pick List) -> SAVE = Set Flow pops up right away
+//   SUB KANBAN only (no flow): form (part picture left · job data · card preview like the Pick List) -> SAVE; the MAIN Kanban tab links these to its flow steps
 //     CUSTOMER filters the parts · PART (PART A + PART B) / PART NO / PRODUCT NAME = one Part Information row: pick one = the other two + picture + PACKING fill in
 //     สูตรคำนวณ KANBAN (⚙ FORMULAS, like Max-Min): the order qty -> number of cards is worked out by the picked formula when the order is placed
-//   step 2: SET FLOW = zone + number of machines (N update points auto-created) -> saved = พร้อมใช้งาน
-//   table: status พร้อมใช้งาน / ยังไม่พร้อมใช้งาน (รอ SET FLOW) · row click = preview · ACTION = view / edit / SET FLOW / delete (server checks rights again)
+//   table: row click = preview · ACTION = view / edit / delete (server checks rights again) · MAIN rows hidden
 type Form = { code: string; partId: number | null; customer: string; perBox: string; formulaId: string; zone: string; kanbanType: string; withdrawKind: string; machineName: string; machineCode: string; itemLabel: string };
 const EMPTY: Form = { code: "", partId: null, customer: "", perBox: "", formulaId: "", zone: "", kanbanType: "PRODUCTION", withdrawKind: "", machineName: "", machineCode: "", itemLabel: "" };
 type KType = { code: string; name: string; sortOrder: number; isActive: boolean };
-const EYE = (
-  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
-);
-const FLOW_ICON = (
-  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <circle cx="6" cy="6" r="2.5" />
-    <circle cx="18" cy="18" r="2.5" />
-    <path d="M6 8.5v3a3 3 0 0 0 3 3h6" />
-  </svg>
-);
-/** same look as the house PREVIEW FLOW button (ApprovalFlowButton) */
-function FlowBtn({ icon, children, ...p }: { icon: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button type="button" {...p} className={`cta-btn is-sm is-teal ${p.className ?? ""}`}>
-      {icon}
-      {children}
-    </button>
-  );
-}
-const STATUSES = ["ALL", "READY", "NOT READY"] as const;
 const int = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s) : 0);
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toUpperCase() === (b ?? "").trim().toUpperCase();
-
-function FlowModal({ k, options, canSave, onClose, onSaved }: { k: Kanban; options: KanbanData["options"]; canSave: boolean; onClose: () => void; onSaved: () => void }) {
-  const run = useRun();
-  const [zone, setZone] = useState(k.steps[0]?.zone ?? k.zone ?? "");
-  const [steps, setSteps] = useState<Step[]>(k.steps.length ? k.steps : [{ zone: k.zone ?? "", point: "" }]);
-  const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState(false);
-  const [model, setModel] = useState(false);
-  // number of machines = number of update points (1 - 20): grows / shrinks the list, new points use the selected zone
-  const setCount = (n: number) => setSteps((s) => (n > s.length ? [...s, ...Array.from({ length: n - s.length }, () => ({ zone, point: "" }))] : s.slice(0, n)));
-  const zoneOpts = options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined }));
-  const ok = steps.length > 0 && steps.every((s) => s.zone.trim() && s.point.trim());
-
-  // a saved subZone / mapPoint the master no longer has would make the API answer 400 -> drop it
-  const clean = (s: Step): Step => ({ ...s, subZone: s.subZone && options.subZones?.some((x) => x.zone === s.zone && x.name === s.subZone) ? s.subZone : null, mapPoint: s.mapPoint && options.mapPoints?.some((m) => `${m.zone}/${m.name}` === s.mapPoint) ? s.mapPoint : null });
-  async function save() {
-    setBusy(true);
-    const r = await run(`/kanban/kanbans/${k.id}/flow`, "PUT", { steps: steps.map(clean) });
-    setBusy(false);
-    if (r) onSaved();
-  }
-
-  return (
-    <Modal
-      open
-      wide
-      title={`🔀 SET FLOW • ${k.code}`}
-      onClose={onClose}
-      footer={
-        <>
-          <span className="mr-auto text-xs font-bold text-ink-soft">บันทึกแล้วสถานะจะเป็น &quot;พร้อมใช้งาน&quot;</span>
-          <button type="button" className="btn-ghost" onClick={onClose}>
-            CANCEL
-          </button>
-          <FlowBtn icon={EYE} disabled={!steps.some((s) => s.zone.trim())} onClick={() => setPreview(true)}>
-            PREVIEW FLOW
-          </FlowBtn>
-          <FlowBtn icon={EYE} disabled={!steps.some((s) => s.zone.trim() && s.point.trim())} onClick={() => setModel(true)}>
-            PREVIEW MODEL LINE
-          </FlowBtn>
-          {canSave && (
-            <button type="button" className="btn bg-accent min-w-[160px]" disabled={busy || !ok} onClick={save}>
-              {busy ? "…" : "💾 SAVE FLOW"}
-            </button>
-          )}
-        </>
-      }
-    >
-      <div className="kb grid gap-4">
-        {/* flow overview */}
-        <div className="rounded-2xl border border-line/70 bg-[radial-gradient(120%_120%_at_0%_0%,#eff6ff,transparent_60%)] p-4">
-          <p className="mb-2 text-[11px] font-extrabold uppercase text-ink-soft">
-            ภาพรวม FLOW · {k.partA || k.code} · {n0(steps.length)} จุด
-          </p>
-          <FlowChips steps={steps.filter((s) => s.point.trim())} />
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block min-w-0">
-            <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">ZONE (ค่าเริ่มต้นของจุดใหม่)</span>
-            <ComboBox
-              value={zone}
-              onChange={setZone}
-              options={zoneOpts}
-              free={options.zoneMaster ? undefined : (t) => t.trim().toUpperCase().slice(0, 50) || null}
-              disabled={!canSave}
-              ariaLabel="ZONE"
-              placeholder={options.zoneMaster ? "เลือก ZONE" : "เลือก / พิมพ์ ZONE"}
-            />
-          </label>
-          <label className="block min-w-0">
-            <span className="mb-1 block text-[11px] font-extrabold uppercase text-ink-soft">จำนวนจุดใน FLOW (1 - 20)</span>
-            <input className="field font-mono" type="number" min={1} max={20} readOnly={!canSave} value={steps.length} onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} />
-          </label>
-        </div>
-        <FlowEditor steps={steps} onChange={setSteps} options={options} disabled={!canSave} />
-        <p className="text-xs font-bold text-ink-soft">
-          {options.zoneMaster
-            ? "ZONE / สถานีงาน มาจาก Master Data › Model Line · เลือก ALL = งานกระจายไปทุกสถานีงานของโซนพร้อมกัน"
-            : "ยังไม่มี Model Line · เลือกเครื่องจักร หรือพิมพ์ชื่อจุดเองได้"}
-        </p>
-      </div>
-      {preview && <FlowPreview k={k} steps={steps.filter((s) => s.zone.trim())} options={options} onClose={() => setPreview(false)} />}
-      {model && <ModelPreview steps={steps} title={k.code} onClose={() => setModel(false)} />}
-    </Modal>
-  );
-}
 
 /** the SETTINGS gear of Store (Max-Min) cards · spins on hover via .gear-btn */
 const Gear = () => (
@@ -159,13 +46,10 @@ export default function SetKanban() {
   const [f, setF] = useState<Form>(EMPTY);
   const [row, setRow] = useState<Kanban | null>(null);
   const [view, setView] = useState(false);
-  const [flowFor, setFlowFor] = useState<number | null>(null);
-  const [previewFor, setPreviewFor] = useState<number | null>(null);
   const [fxOpen, setFxOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState("");
   const q = useDebounced(key, 200);
-  const [status, setStatus] = useState<(typeof STATUSES)[number]>("ALL");
   const [types, setTypes] = useState<KType[]>([]);
   const [typeF, setTypeF] = useState("ALL");
   const [machines, setMachines] = useState<KMachines | null>(null);
@@ -202,14 +86,14 @@ export default function SetKanban() {
   }, [codeKey, row]);
 
   const can = data?.can ?? { add: false, edit: false, delete: false };
-  const all = useMemo(() => data?.kanbans ?? [], [data]);
+  const all = useMemo(() => (data?.kanbans ?? []).filter((k) => !(k as Kanban & { isMain?: boolean }).isMain), [data]);
   const rows = useMemo(() => {
     const t = q.trim().toUpperCase();
-    return all.filter((k) => (status === "ALL" || (status === "READY") === isReady(k)) && (typeF === "ALL" || k.kanbanType === typeF) && (!t || [k.code, k.partA, k.partNo, k.name, k.customer, k.zone].some((v) => (v ?? "").toUpperCase().includes(t))));
-  }, [all, q, status, typeF]);
+    return all.filter((k) => (typeF === "ALL" || k.kanbanType === typeF) && (!t || [k.code, k.partA, k.partNo, k.name, k.customer, k.zone].some((v) => (v ?? "").toUpperCase().includes(t))));
+  }, [all, q, typeF]);
+  const subTypes = useMemo(() => types.filter((x) => x.code !== "MAIN"), [types]);
   const typeName = (c: string) => types.find((x) => x.code === c)?.name ?? c;
-  const typeOpts = useMemo(() => [{ value: "ALL", label: `ALL ประเภท (${n0(all.length)})` }, ...types.map((x) => ({ value: x.code, label: `${x.name} (${n0(all.filter((k) => k.kanbanType === x.code).length)})` }))], [types, all]);
-  const counts = { ALL: all.length, READY: all.filter(isReady).length, "NOT READY": all.filter((k) => !isReady(k)).length };
+  const typeOpts = useMemo(() => [{ value: "ALL", label: `ALL ประเภท (${n0(all.length)})` }, ...subTypes.map((x) => ({ value: x.code, label: `${x.name} (${n0(all.filter((k) => k.kanbanType === x.code).length)})` }))], [subTypes, all]);
   const custOpts = useMemo(() => customers.filter((c) => c.isActive || c.code === f.customer).map((c) => ({ value: c.code, label: c.code, sub: c.name ?? undefined })), [customers, f.customer]);
   const zoneOpts = useMemo(() => (data?.options.zones ?? []).map((z) => ({ value: z, label: z, sub: data?.options.zoneInfo.find((x) => x.code === z)?.name ?? undefined })), [data]);
   const formulas = useMemo(() => data?.formulas ?? [], [data]);
@@ -262,13 +146,10 @@ export default function SetKanban() {
   const setupM = f.kanbanType === "SETUP" ? machines?.machines.find((x) => x.code === f.machineCode) : undefined;
   const codeShown = row ? f.code : next.code ?? "";
 
-  const flowK = all.find((k) => k.id === flowFor) ?? null;
-  const previewK = all.find((k) => k.id === previewFor) ?? null;
   const ro = view;
   const showForm = can.add || !!row;
 
   // preview = what is on the form now (old Kanban without a part keeps its saved names)
-  const stage: 0 | 1 | 2 = row ? (isReady(row) ? 2 : 1) : 0;
   const preview = {
     code: codeShown,
     partId: f.partId,
@@ -323,10 +204,8 @@ export default function SetKanban() {
     const r = await run<{ id: number; message: string }>(row ? `/kanban/kanbans/${row.id}` : "/kanban/kanbans", row ? "PUT" : "POST", body);
     setBusy(false);
     if (!r) return;
-    const isNew = !row;
     reset();
     await reload();
-    if (isNew) setFlowFor(r.id); // new Kanban -> SET FLOW right away
   }
 
   async function remove(k: Kanban) {
@@ -363,7 +242,7 @@ export default function SetKanban() {
       <PageHeader
         icon="/icons/Kanban.png"
         title="KANBAN MANAGEMENT"
-        subtitle="KANBAN · ขั้นตอนที่ 1 สร้าง Kanban → ขั้นตอนที่ 2 SET FLOW = พร้อมใช้งาน"
+        subtitle="KANBAN ย่อย · สั่งเบิก / สั่ง Setup / สั่งผลิต · ใช้ผูกกับขั้นตอนใน Kanban หลัก"
         actions={
           data ? (
             <button type="button" className="gear-btn" onClick={() => setFxOpen(true)} title="สูตรคำนวณจำนวนใบ KANBAN จากจำนวนที่สั่งผลิต">
@@ -380,7 +259,7 @@ export default function SetKanban() {
           {showForm && (
             <Rise>
               <div ref={formRef} className="scroll-mt-4">
-                <Card title={view ? `👁 VIEW KANBAN` : row ? `✏️ EDIT KANBAN` : "＋ CREATE KANBAN"} actions={row ? <ReadyPill ready={isReady(row)} /> : undefined} bodyClass="p-4 md:p-5">
+                <Card title={view ? `👁 VIEW KANBAN` : row ? `✏️ EDIT KANBAN` : "＋ CREATE KANBAN"} bodyClass="p-4 md:p-5">
                   <div className="grid gap-4 lg:grid-cols-[200px_minmax(0,1fr)] 2xl:grid-cols-[200px_minmax(0,1fr)_minmax(340px,400px)]">
                     <div className={`kb-photo mx-auto w-full max-w-[200px] ${preview.partId ? "has-img" : ""}`}>
                       {preview.partId ? (
@@ -394,7 +273,7 @@ export default function SetKanban() {
                       )}
                     </div>
                     <div className="grid content-start gap-3 sm:grid-cols-2">
-                      {fld("KANBAN TYPE *", <Seg label="KANBAN TYPE" value={f.kanbanType} ro={ro || !!row} opts={types.filter((x) => x.isActive || x.code === f.kanbanType).map((x) => ({ v: x.code, l: x.name }))} onPick={pickType} />, "sm:col-span-2")}
+                      {fld("KANBAN TYPE *", <Seg label="KANBAN TYPE" value={f.kanbanType} ro={ro || !!row} opts={subTypes.filter((x) => x.isActive || x.code === f.kanbanType).map((x) => ({ v: x.code, l: x.name }))} onPick={pickType} />, "sm:col-span-2")}
                       {fld("รหัสงาน (KANBAN CODE)", <div className="field select-none font-mono font-bold" aria-readonly="true">{codeShown || <span className="font-sans font-semibold text-ink-soft">{row ? "" : next.message || "ระบบสร้างให้อัตโนมัติ · เลือกข้อมูลให้ครบ"}</span>}</div>)}
                       {f.kanbanType === "PRODUCTION" && fld("CUSTOMER", <ComboBox value={f.customer} onChange={pickCustomer} options={custOpts} disabled={ro} ariaLabel="CUSTOMER" placeholder="พิมพ์ค้นหา / เลือกลูกค้า (กรอง PART ให้)" />)}
                       {fld(
@@ -468,31 +347,15 @@ export default function SetKanban() {
                     <div className="grid content-start gap-3 rounded-2xl border border-line/70 bg-[radial-gradient(120%_100%_at_100%_0%,#eff6ff,transparent_60%)] p-3 lg:col-span-2 2xl:col-span-1">
                       <p className="text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">KANBAN PREVIEW</p>
                       <div className="grid place-items-center">
-                        <KanbanCard k={preview} stage={stage} />
+                        <KanbanCard k={preview} stage={2} />
                       </div>
-                      <ol className="kb-flow justify-center" aria-label="ขั้นตอนการสร้าง Kanban">
-                        {["สร้าง Kanban", "SET FLOW", "พร้อมใช้งาน"].map((t, i) => (
-                          <li key={t} className={`kb-chip ${i <= stage ? "is-first" : ""}`} aria-current={i === stage ? "step" : undefined}>
-                            <b>{i < stage ? "✓" : i + 1}</b>
-                            {t}
-                          </li>
-                        ))}
-                      </ol>
-                      <p className="text-center text-[11px] font-bold text-ink-soft">
-                        {stage === 0 ? "บันทึกแล้ว Kanban ยังใช้งานไม่ได้ · ต้อง SET FLOW ก่อน" : stage === 1 ? "ยังไม่สามารถใช้งาน Kanban ได้ · กด SET FLOW เพื่อตั้งค่า" : "ตั้งค่า FLOW แล้ว · สั่งผลิตได้"}
-                      </p>
                     </div>
                   </div>
                   <div className="mt-4 flex flex-col gap-3 border-t border-line/60 pt-4 lg:flex-row lg:items-center">
                     <span className="min-w-0 flex-1 text-xs font-bold text-ink-soft">
-                      {row ? `UPDATE DATE ${stamp(row.updatedDate)}${row.updatedBy ? ` · ${row.updatedBy}` : ""}` : "บันทึกแล้วจะเปิด SET FLOW ต่อทันที"}
+                      {row ? `UPDATE DATE ${stamp(row.updatedDate)}${row.updatedBy ? ` · ${row.updatedBy}` : ""}` : ""}
                     </span>
                     <div className="flex flex-wrap justify-end gap-2">
-                      {row && stage === 1 && (
-                        <FlowBtn icon={FLOW_ICON} onClick={() => setFlowFor(row.id)}>
-                          SET FLOW
-                        </FlowBtn>
-                      )}
                       <button type="button" className="btn-ghost min-w-[120px]" disabled={busy} onClick={reset}>
                         {row ? "✕ CLOSE" : "↺ RESET"}
                       </button>
@@ -504,7 +367,7 @@ export default function SetKanban() {
                         )
                       ) : (
                         <button type="button" className={`btn min-w-[180px] ${row ? "bg-success" : "bg-accent"}`} disabled={busy} onClick={save}>
-                          {busy ? "…" : row ? "💾 SAVE CHANGES" : "💾 SAVE + SET FLOW"}
+                          {busy ? "…" : row ? "💾 SAVE CHANGES" : "💾 SAVE"}
                         </button>
                       )}
                     </div>
@@ -517,15 +380,6 @@ export default function SetKanban() {
           <Rise i={1}>
             <Card title={`ตาราง KANBAN • ${n0(rows.length)}`}>
               <div className="md-toolbar">
-                <div className="md-seg" role="tablist" style={{ "--n": STATUSES.indexOf(status) } as React.CSSProperties}>
-                  <span className="md-seg-glider" aria-hidden />
-                  {STATUSES.map((s2) => (
-                    <button key={s2} type="button" role="tab" aria-selected={status === s2} className={status === s2 ? "is-on" : ""} onClick={() => setStatus(s2)}>
-                      {s2}
-                      <b>{n0(counts[s2])}</b>
-                    </button>
-                  ))}
-                </div>
                 <div className="w-[220px] max-w-full">
                   <Select value={typeF} onChange={setTypeF} ariaLabel="KANBAN TYPE" options={typeOpts} />
                 </div>
@@ -543,8 +397,6 @@ export default function SetKanban() {
                         <th>PART</th>
                         <th>PRODUCT NAME</th>
                         <th>PACKING · สูตร</th>
-                        <th>FLOW</th>
-                        <th>สถานะ</th>
                         <th>ACTION</th>
                       </tr>
                     </thead>
@@ -585,12 +437,6 @@ export default function SetKanban() {
                               "-"
                             )}
                           </td>
-                          <td className="text-left">
-                            <FlowChips steps={k.steps} />
-                          </td>
-                          <td>
-                            <ReadyPill ready={isReady(k)} />
-                          </td>
                           <td onClick={(e) => e.stopPropagation()}>
                             <div className="kb-act">
                               <RowActions>
@@ -598,18 +444,11 @@ export default function SetKanban() {
                                 {can.edit && !k.bomId && <RowAction kind="edit" active={row?.id === k.id && !view} onClick={() => (row?.id === k.id && !view ? reset() : open(k, false))} />}
                                 {can.delete && !k.bomId && <RowAction kind="delete" title={k.used ? "มีประวัติการใช้งานแล้ว ลบไม่ได้" : "DELETE"} onClick={() => remove(k)} />}
                               </RowActions>
-                              {k.bomId ? (
+                              {k.bomId && (
                                 <span className="kb-pill is-blue" title="สร้างอัตโนมัติจาก BOM ROUTING แก้ที่ MASTER DATA › PRODUCT STRUCTURE (BOM)">
                                   AUTO · BOM
                                 </span>
-                              ) : (
-                                <FlowBtn icon={FLOW_ICON} onClick={() => setFlowFor(k.id)} title="SET FLOW">
-                                  SET FLOW
-                                </FlowBtn>
                               )}
-                              <FlowBtn icon={EYE} disabled={!isReady(k)} onClick={() => setPreviewFor(k.id)} title={isReady(k) ? "PREVIEW FLOW" : "ต้อง SET FLOW ก่อน"}>
-                                PREVIEW
-                              </FlowBtn>
                             </div>
                           </td>
                         </tr>
@@ -622,20 +461,7 @@ export default function SetKanban() {
           </Rise>
         </div>
       )}
-      {previewK && data && <FlowPreview k={previewK} steps={previewK.steps} options={data.options} onClose={() => setPreviewFor(null)} />}
       {fxOpen && data && <FormulaModal formulas={formulas} selectId={fx?.id} canEdit={can.edit} onClose={() => setFxOpen(false)} onChanged={reload} />}
-      {flowK && data && (
-        <FlowModal
-          k={flowK}
-          options={data.options}
-          canSave={can.edit || (can.add && !isReady(flowK))}
-          onClose={() => setFlowFor(null)}
-          onSaved={() => {
-            setFlowFor(null);
-            reload();
-          }}
-        />
-      )}
     </PageBody>
   );
 }

@@ -130,7 +130,7 @@ public sealed class KanbanController : AppController
         if (id == 0 && r.Code.Length > 0 && !MasterDataController.CodeOk.IsMatch(r.Code)) return Fail($"รหัสงาน \"{r.Code}\" ใช้ไม่ได้\nใช้ได้เฉพาะ A-Z 0-9 เว้นวรรค - _ . / & ( ) ยาวไม่เกิน 50 ตัว");
         // KANBAN TYPE decides the form: PRODUCTION as before · WITHDRAWAL = kind + item (part) + qty mode · SETUP = machine (part optional) · fields of the other types are nulled (script 141)
         string ktype = Up(q?.KanbanType, 20) ?? (id != 0 ? _svc.Kanban(id)?.KanbanType : null) ?? "PRODUCTION";
-        int partId = q?.PartId ?? 0;
+        int partId = q?.PartId ?? 0, mainPack = 0;
         if (partId == 0 && ktype != "SETUP") return Fail("กรุณาเลือก PART / PART NO / PRODUCT NAME");
         if (partId != 0)
         {
@@ -138,15 +138,20 @@ public sealed class KanbanController : AppController
             if (part == null) return Fail("ไม่พบ PART นี้ใน Part Information (อาจถูกปิดใช้งาน) กรุณาเลือกใหม่");
             (r.PartId, r.PartA, r.PartNo, r.Name) = (partId, Text(part.PartA, 50), Text(part.PartNo, 100), Text(part.Name, 200) ?? Text(part.PartA, 200));
             r.Customer ??= Up(part.Customer, 50);
+            mainPack = part.PackSize;
+            if (ktype == "MAIN" && !string.IsNullOrEmpty(part.Customer) && !string.Equals(r.Customer, part.Customer.Trim(), StringComparison.OrdinalIgnoreCase)) return Fail("CUSTOMER ไม่ตรงกับ PART นี้ กรุณาเลือกใหม่");
         }
         if (KanbanService.CleanTypeFields(ktype, partId == 0 ? null : partId, new(q?.WithdrawKind, q?.QtyMode, q?.StdQty, q?.MachineType, q?.MachineCode), code => new ZoneService().MachineExists(code), out var tf) is { } tfErr) return Fail(tfErr);
         (r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode) = (tf.WithdrawKind, tf.QtyMode, tf.StdQty, tf.MachineType, tf.MachineCode);
         if (ktype == "SETUP") r.MachineType = new ZoneService().MachineTypeOf(tf.MachineCode) ?? r.MachineType;   // client picks MACHINE NAME + code; the type comes from Machine Information
-        if (ktype != "PRODUCTION" && string.IsNullOrEmpty(r.Zone)) return Fail("กรุณาเลือก ZONE");
+        if (ktype == "MAIN") r.Zone = null;   // MAIN kanban: zones live in its SET FLOW, not on the master (script 203)
+        else if (ktype != "PRODUCTION" && string.IsNullOrEmpty(r.Zone)) return Fail("กรุณาเลือก ZONE");
+        if (ktype == "MAIN" && string.IsNullOrEmpty(r.Customer)) return Fail("กรุณาเลือก CUSTOMER");
         if (ktype == "WITHDRAWAL" && tf.WithdrawKind == "FG" && string.IsNullOrEmpty(r.Customer)) return Fail("กรุณาเลือก CUSTOMER (เบิก FG)");
         if (ktype == "SETUP") r.Name ??= $"SETUP {tf.MachineCode}";
         FormulaIdOrNull(q, ktype, r, out var ferr);
         if (ferr != null) return Fail(ferr);
+        if (ktype == "MAIN") r.PerBox = mainPack > 0 ? mainPack : 1;   // MAIN: PACKING = part PackSize (or 1), no formula / qty
         if (r.PerBox is < 1 or > 1_000_000) return Fail("PACKING ต้องเป็นจำนวนเต็ม 1 - 1,000,000 ชิ้นต่อกล่อง");
         (r.OrderQty, r.Note) = (old?.OrderQty ?? r.PerBox, old?.Note);
         if (r.Zone != old?.Zone && !ZoneService.ZoneExists(r.Zone)) return Fail($"ไม่พบ ZONE \"{r.Zone}\" ใน Master Data › Model Line");
@@ -162,7 +167,7 @@ public sealed class KanbanController : AppController
             string now = $"{r.Code} | {r.PartA} | {r.PartNo ?? "-"} | {r.Name} | {r.Customer ?? "-"} | PACKING {r.PerBox} | FORMULA {r.FormulaName} | ZONE {r.Zone ?? "-"} | TYPE {r.KanbanType}{(r.KanbanType == "WITHDRAWAL" ? $" | {r.WithdrawKind}" : r.KanbanType == "SETUP" ? $" | MACHINE {r.MachineCode}" : "")}";
             LogService.WriteLog(Uid, old == null ? "KANBAN_ADD" : "KANBAN_EDIT",
                 old == null ? "Kanban: " + now : $"Kanban: {old.Code} | {old.PartA ?? "-"} | {old.PartNo ?? "-"} | {old.Name} | {old.Customer ?? "-"} | PACKING {old.PerBox} | FORMULA {old.FormulaName ?? "-"} | ZONE {old.Zone ?? "-"} | TYPE {old.KanbanType ?? "-"} > {now}", r.Code);
-            return Ok(new { id = newId, message = old == null ? $"บันทึก Kanban {r.Code} แล้ว · ตั้งค่า FLOW ต่อได้เลย" : $"บันทึก Kanban {r.Code} แล้ว" });
+            return Ok(new { id = newId, message = old == null && r.KanbanType == "MAIN" ? $"บันทึก Kanban หลัก {r.Code} แล้ว · SET FLOW ต่อได้เลย" : $"บันทึก Kanban {r.Code} แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึกไม่สำเร็จ"); }
     }
@@ -194,6 +199,8 @@ public sealed class KanbanController : AppController
         if (old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
         if (old.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
         if (old.Used > 0) return Fail($"ลบไม่ได้: Kanban {old.Code} มีประวัติการใช้งานแล้ว (สะสมยอด / รับยอด / สั่งผลิต)");
+        var mains = _svc.MainsUsing(id);
+        if (mains.Count > 0) return Fail($"ลบไม่ได้: Kanban {old.Code} ถูกใช้ใน FLOW ของ Kanban หลัก {string.Join(", ", mains)}");
         try
         {
             _svc.Delete(id);
@@ -247,12 +254,12 @@ public sealed class KanbanController : AppController
         catch (Exception ex) { return Fail(ex, "ลบสูตรไม่สำเร็จ"); }
     }
 
-    public sealed record StepDto(string Zone, string Point, string SubZone = null, string MapPoint = null);
+    public sealed record StepDto(string Zone, string Point, string SubZone = null, string MapPoint = null, List<int> Subs = null);
     public sealed record FlowRequest(List<StepDto> Steps);
 
     private static (List<KStep> Steps, string Error) CleanSteps(List<StepDto> src)
     {
-        var steps = (src ?? new()).Select(s => new KStep(Up(s?.Zone, 50), Text(s?.Point, 100), Text(s?.SubZone, 100), Text(s?.MapPoint, 150))).ToList();
+        var steps = (src ?? new()).Select(s => new KStep(Up(s?.Zone, 50), Text(s?.Point, 100), Text(s?.SubZone, 100), Text(s?.MapPoint, 150), s?.Subs?.Where(x => x > 0).Distinct().ToList())).ToList();
         if (steps.Count == 0) return (steps, "กรุณากำหนดจุดใน FLOW อย่างน้อย 1 จุด");
         if (steps.Count > 20) return (steps, "FLOW กำหนดได้ไม่เกิน 20 จุด");
         int bad = steps.FindIndex(s => s.Zone == null || s.Point == null);
@@ -272,13 +279,21 @@ public sealed class KanbanController : AppController
         var old = _svc.Kanban(id);
         if (old == null) return Fail("ไม่พบ Kanban นี้ (อาจถูกลบไปแล้ว)");
         if (old.BomId != null) return Fail("Kanban นี้สร้างจาก BOM อัตโนมัติ แก้ที่ BOM ROUTING / PRODUCTION ORDER");
+        if (!old.IsMain) return Fail("Kanban ย่อยไม่ต้อง SET FLOW (SET FLOW ที่ Kanban หลัก แล้วเลือก Kanban ย่อยในแต่ละจุด)");
         if (old.Steps.Count > 0 && Me.CanEditKanban != true) return Deny("แก้ไข FLOW ที่ตั้งไว้แล้ว ต้องมีสิทธิ์ EDIT");
         var (steps, err) = CleanSteps(req?.Steps);
         if (err != null) return Fail(err);
+        bool anySubs = steps.Any(s => s.Subs is { Count: > 0 });
+        if (anySubs && !DbSchema.HasFlowStepKanbans) return Fail("ฐานข้อมูลยังไม่มีตารางผูก Kanban ย่อย กรุณารันสคริปต์ database/nexus/203_Kanban_Main.sql ก่อน");
+        if (anySubs)
+        {
+            var types = _svc.TypesOf(steps.SelectMany(s => s.Subs ?? new()));
+            if (KanbanService.CleanSubs(steps, sid => types.GetValueOrDefault(sid)) is { } subErr) return Fail(subErr);
+        }
         try
         {
             _svc.SetFlow(id, steps, Uid);
-            LogService.WriteLog(Uid, "KANBAN_FLOW", $"Kanban: {old.Code} | {(old.Steps.Count == 0 ? "-" : string.Join(" > ", old.Steps.Select(s => s.Point)))} > {string.Join(" > ", steps.Select(s => $"{s.Point} ({s.Zone})"))}", old.Code);
+            LogService.WriteLog(Uid, "KANBAN_FLOW", $"Kanban: {old.Code} | {(old.Steps.Count == 0 ? "-" : string.Join(" > ", old.Steps.Select(s => s.Point)))} > {string.Join(" > ", steps.Select(s => $"{s.Point} ({s.Zone}){(s.Subs is { Count: > 0 } ? $" [{s.Subs.Count} sub]" : "")}"))}", old.Code);
             return Ok(new { message = $"บันทึก FLOW ของ {old.Code} แล้ว ({steps.Count} จุด) · พร้อมใช้งาน" });
         }
         catch (Exception ex) { return Fail(ex, "บันทึก FLOW ไม่สำเร็จ"); }
