@@ -1,3 +1,8 @@
+# HANDOFF — Main Kanban + sub kanbans (2026-12-21)
+
+Released on main: feature/kanban-main. KANBAN MANAGEMENT = tabs KANBAN หลัก (WIP/FG part, KB-<customer>-NNNNN, SET FLOW with drag reorder + several sub kanbans per step, Kanban.FlowStepKanbans) | KANBAN ย่อย (KBB/KBS/KBPI, save only, no flow). Script 203 run on Main + Local. 14 files copied to .56 (cmp OK).
+- Waiting for นนท์: deploy-pm2.cmd + test. Open: drag a point on the 3D Model Line itself (needs engine.ts, other session); BOM still links sub kanbans per step independently.
+
 # HANDOFF — Kanban round 2 + BOM kanban picker (2026-12-21)
 
 Released on main: fix/kanban-round2 (MAT withdrawal save fix, MAT default, WIP like FG, MACHINE NAME instead of MACHINE TYPE, read-only KANBAN CODE, production WIP/FG part filter, BOM KanbanPicker modal). No DB change. 9 files copied to .56 (cmp OK).

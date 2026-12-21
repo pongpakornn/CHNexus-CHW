@@ -27,6 +27,8 @@ description: CHR-Nexus house rules learned from นนท์ — how pages, syst
 
 - Pick machines by MACHINE NAME then machine code (never MACHINE TYPE); the server fills MachineType from Master.Machines. Withdrawal kanbans accept MAT / COMPONENT parts (PartCode only), PRODUCTION still needs PART A/B.
 
+- Kanban = MAIN (part WIP/FG + SET FLOW on the Model Line, each step holds sub kanbans) and SUB (withdraw / setup / production, no flow). Only MAIN kanbans with a flow reach the board.
+
 ## Data rules
 - New system with several reports: one SIDEBAR item per report + a real dashboard (charts + action list such as "ต้องสั่ง"), never a landing page of cards (นนท์ rejected it for MCS). Report tables copy pp/capacity/workload WlGrid.
 - ERP background copy: SELECT via ErpReadOnly, filter to our own codes, 90 s timeout, wait from LastAttempt with backoff (never retry every tick), seed from MAX(SyncedAt) so deploys don't resync, manual sync = 202 + status endpoint, failures to BUG LOG.
