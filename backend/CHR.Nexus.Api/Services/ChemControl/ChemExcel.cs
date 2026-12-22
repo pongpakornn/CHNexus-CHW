@@ -19,7 +19,7 @@ public static class ChemExcel
         var navy = XLColor.FromHtml("#312E81");
         var dark = XLColor.FromHtml("#3F3F46");
 
-        ws.Cell(1, 1).Value = "CH RADIATORS CO., LTD. · CHEMICAL CONTROL";
+        ws.Cell(1, 1).Value = global::Nexus.Core.Edition.CompanyEn + " · CHEMICAL CONTROL";
         ws.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(10).Font.SetFontColor(XLColor.FromHtml("#6B7280"));
         ws.Cell(2, 1).Value = $"บันทึกผลการตรวจวัดค่าน้ำยาเคมี · {p.Name}";
         ws.Cell(2, 1).Style.Font.SetBold().Font.SetFontSize(15).Font.SetFontColor(navy);

@@ -9,7 +9,7 @@ using Microsoft.Data.SqlClient;
 namespace CHR.Nexus.Api.Controllers;
 
 // 📦 PICK LIST (SystemID PackingCard: VIEW) - PackingCardView
-//   🔒 ERP (192.168.10.10) อ่านอย่างเดียว / ไม่ได้ตั้ง ConnectionStrings:Erp = รายการมาจากประวัติการพิมพ์ใน CHR-Nexus (Nexus.PickListPrintLogs)
+//   🔒 ERP อ่านอย่างเดียว / ไม่ได้ตั้ง ConnectionStrings:Erp = รายการมาจากประวัติการพิมพ์ใน CHR-Nexus (Nexus.PickListPrintLogs)
 //   ซึ่งเก็บข้อมูลการ์ดครบ (BILL / ITEM / GROUP / PD CODE / WORK ORDER / LOT / JOB / QTY / วันที่) -> ดู / พิมพ์ซ้ำ / Export ได้
 //   ตั้ง ConnectionStrings:Erp (ฐานทดสอบที่อนุญาตเท่านั้น) = ดึงรายการใหม่จาก ERP แบบเดิม
 [Route("api/picklist")]
@@ -59,7 +59,7 @@ public sealed class PickListController : AppController
                     }).ToList());   // ลำดับตาม Query ของ WPF (FMDATE DESC, FTRNNO, FITEMNO) - หน้าเว็บจัดกลุ่ม GROUP ตามลำดับที่เจอก่อน แบบ WPF
                 return Ok(new { source = "ERP", rows = erp });
             }
-            catch (Exception ex) { return Fail(ex, "อ่านข้อมูลจาก ERP (192.168.10.10) ไม่สำเร็จ"); }
+            catch (Exception ex) { return Fail(ex, "อ่านข้อมูลจาก ERP ไม่สำเร็จ"); }
         }
         using var conn = new SqlConnection(GlobalConfig.ConnStr);
         var rows = conn.Query<Card>(@"
@@ -103,11 +103,11 @@ public sealed class PickListController : AppController
         if (items == null || items.Count == 0) return Fail("กรุณาติ๊กเลือกรายการที่ต้องการ Export อย่างน้อย 1 รายการครับ");
         try
         {
-            string path = ImportTemplateService.NewPath(ImportTemplateService.Systems.PickList, "PickList");
+            string path = ImportTemplateService.NewPath(ImportTemplateService.Systems.PickList, "PackingCard");
             string[] heads = { "NO", "BILL NO.", "ITEM NO", "GROUP", "PD CODE", "PRODUCT NAME", "QTY", "UNIT", "WORKORDER", "LOT", "PART NAME", "DATE", "PRINTED", "REPRINT" };
             using (var wb = new ClosedXML.Excel.XLWorkbook())
             {
-                var ws = wb.AddWorksheet("PICK LIST");
+                var ws = wb.AddWorksheet("PACKING CARD");
                 ImportTemplateService.Header(ws, heads, new double[] { 6.4, 16, 9, 10, 18, 40, 10, 8, 18, 10, 40, 13, 24, 24 });
                 int r = 2;
                 string Stamp(DateTime d) => d.ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);

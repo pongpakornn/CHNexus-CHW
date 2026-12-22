@@ -1,11 +1,11 @@
 -- ============================================================================
 -- 167_Bom_Step_Kinds.sql : BOM ROUTING step type + process data (PLAN-bom-structure slices 1-2)  (CHR-Nexus only)
---   นนท์ ขอ: ให้แต่ละขั้นตอนใน ROUTING เลือก "ชนิดขั้นตอน" ได้ (เบิกเหล็ก > PART B > STORE > PART A > ผู้รับจ้าง > ประกอบ > QI > SHIPPING > ส่งลูกค้า)
+--   ความต้องการ: ให้แต่ละขั้นตอนใน ROUTING เลือก "ชนิดขั้นตอน" ได้ (เบิกเหล็ก > PART B > STORE > PART A > ผู้รับจ้าง > ประกอบ > QI > SHIPPING > ส่งลูกค้า)
 --            และเก็บข้อมูลกระบวนการ (ระยะทาง, cycle time, ไดส์, WI, จำนวนต่อกล่อง, STOCK, ผู้รับจ้าง, lead time, ผู้รับผิดชอบ)
 --            เพื่อให้หน้า BOM วาด process flow ตั้งแต่เบิกเหล็กถึงส่งลูกค้า. Kanban ของแต่ละขั้น (KanbanType / KanbanID) ยังเหมือนเดิม ไม่แตะ
 --   Bom.Steps + StepKind / DistanceM / CycleSec / DieNo / WiNo / BoxQty / StockID / Supplier / LeadDays / OwnerUser (ทุกคอลัมน์ NULL ได้)
 --   add-only: ไม่ UPDATE / DELETE แถวเดิม · Nexus.Permissions ไม่ถูกแตะ
---   วิธีใช้ซ้ำ: รันกับ CHR-Nexus ได้ทุกเครื่อง (.56 และ local) รันซ้ำได้ (ข้ามคอลัมน์ที่มีแล้ว) · dry-run: ครอบด้วย BEGIN TRAN ... ROLLBACK
+--   วิธีใช้ซ้ำ: รันกับ CHR-Nexus ได้ทุกเครื่อง รันซ้ำได้ (ข้ามคอลัมน์ที่มีแล้ว) · dry-run: ครอบด้วย BEGIN TRAN ... ROLLBACK
 --   Rollback: 167_Bom_Step_Kinds_rollback.sql (ลบเฉพาะ constraint + คอลัมน์ที่สคริปต์นี้เพิ่ม)
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;

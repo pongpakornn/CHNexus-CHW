@@ -134,6 +134,11 @@ namespace Nexus.Models
         public bool CanViewLgDelivery => P("LG_DELIVERY", p => p.CanView);
         public bool CanAddLgDelivery => CanViewLgDelivery && P("LG_DELIVERY", p => p.CanAdd);
 
+        // CIMS › PALLET CONTROL (schema Pallet, script 156) - PalletControl : VIEW = open / dashboard / list · EDIT = add / import / SYNC
+        public bool CanViewPallet => P("PalletControl", p => p.CanView);
+        public bool CanEditPallet => CanViewPallet && P("PalletControl", p => p.CanEdit);
+        // CIMS › Check Pallet (Multi-Scanner) - PalletScan : VIEW = CHECK PALLET button + scan IN / OUT / REPAIR + scan history (also needs MultiScanner VIEW)
+        public bool CanPalletScan => CanViewScannerMenu && P("PalletScan", p => p.CanView);
         // CIMS › Ready Out (Multi-Scanner) - ReadyOut : VIEW = READY OUT button (send STORE-OUTS "พร้อมใช้งาน" on to a stock; target stock TBD by นนท์)
         public bool CanReadyOut => CanViewScannerMenu && P("ReadyOut", p => p.CanView);
 

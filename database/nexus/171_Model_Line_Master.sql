@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 171_Model_Line_Master.sql : MASTER DATA > MODEL LINE - zones, groups, machines, points of use and flows on the plant model  (CHR-Nexus only)
---   นนท์ ขอ: เปลี่ยน Zone & Station เป็น MODEL LINE ให้เป็น Master ตัวเดียวของทั้งระบบ · กำหนด Zone / Group บนโมเดลแล้วรู้ว่ามีเครื่องไหนบ้าง
+--   ความต้องการ: เปลี่ยน Zone & Station เป็น MODEL LINE ให้เป็น Master ตัวเดียวของทั้งระบบ · กำหนด Zone / Group บนโมเดลแล้วรู้ว่ามีเครื่องไหนบ้าง
 --            ปักจุดการใช้งาน (Point) และลากเส้น Flow (ทึบ = งานหลัก, ประ = ทางเสริม / ส่งกลับ / Kanban) · ระบบอื่นดึงไปใช้ในรูปแบบของตัวเอง ไม่แย่งกัน
 --   เปลี่ยนอะไร: ตารางใหม่ 6 ตาราง (schema Master) · add-only ไม่ INSERT / UPDATE / DELETE แถวเดิม
 --            ZONE / WORKSTATION / FINAL เดิม (script 74) ใช้ต่อเหมือนเดิม รหัสไม่เปลี่ยน · Master.Machines.MachineZone ไม่ถูกแตะ
@@ -9,7 +9,7 @@
 --     Master.ZoneMachines    เครื่องใน Zone · ModelID = id ในโมเดล · Source AREA (อยู่ในกรอบ) / ADD (เพิ่มเอง) / REMOVE (เอาออกจากกรอบ) · 1 เครื่อง = 1 Zone
 --     Master.ZonePoints      จุดการใช้งานที่ปักบนพื้น (WORK / IN / OUT / STORE / QC / FINAL / OTHER)
 --     Master.ZoneFlows       เส้น Flow ของ Zone (SOLID / DASH + สี) · Master.ZoneFlowPoints = จุดตามลำดับของเส้น (จุดที่เป็นเครื่องเก็บ ModelID)
---   วิธีใช้ซ้ำ: รันกับ CHR-Nexus ได้ทุกเครื่อง (.56 และ local) รันซ้ำได้ (ตารางที่มีแล้วข้าม)
+--   วิธีใช้ซ้ำ: รันกับ CHR-Nexus ได้ทุกเครื่อง รันซ้ำได้ (ตารางที่มีแล้วข้าม)
 --            @Commit = 0 -> dry-run (สร้างแล้ว ROLLBACK แสดงจำนวนตาราง) · ตั้ง @Commit = 1 แล้วรันอีกครั้ง = สร้างจริง
 --   Rollback: 171_Model_Line_Master_rollback.sql (ทิ้งเฉพาะ 6 ตารางนี้ = พื้นที่ / จุด / Flow ที่วาดไว้หาย · Zone และ Workstation เดิมอยู่ครบ)
 -- ============================================================================

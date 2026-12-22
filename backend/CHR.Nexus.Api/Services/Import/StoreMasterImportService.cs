@@ -183,7 +183,7 @@ namespace Nexus.Services
                 how.Add(("SHOW/HIDE", "1 หรือ SHOW = แสดงในหน้านี้ · 0 หรือ HIDE = ไม่แสดง · ไฟล์นี้มีเฉพาะสินค้าที่แสดงอยู่ตอนนี้ (= 1) · สินค้าที่ซ่อนอยู่ให้กลับมาแสดง: เพิ่มแถว PRODUCT CODE + PRODUCT NAME แล้วใส่ 1"));
                 how.Add(("ช่องสีเหลือง", "ช่องที่มักแก้ (MAX / MIN / ยอด / SHOW/HIDE) · ช่องอื่นแก้ได้เหมือนกัน"));
                 how.Add(("", "หน้าจอแสดงสรุปให้ยืนยันก่อนบันทึกทุกครั้ง · ทุกการ Import เก็บลง Activity Log"));
-                ImportTemplateService.Guide(wb, $"CHR-Nexus - CIMS › Store (Max-Min) › {stock.Code} • TEMPLATE MAX-MIN", how);
+                ImportTemplateService.Guide(wb, $"{(global::Nexus.Core.Edition.AppName)} - CIMS › Store (Max-Min) › {stock.Code} • TEMPLATE MAX-MIN", how);
 
                 var pc = wb.AddWorksheet("PRODUCT CODE");
                 string[] ph = { "NO", "PRODUCT CODE", "PRODUCT NAME", grp, "BIN" };

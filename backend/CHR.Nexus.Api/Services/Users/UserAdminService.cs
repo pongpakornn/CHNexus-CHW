@@ -94,6 +94,7 @@ namespace Nexus.Services
             ("STOCK_INTEL", "Stock Intelligence",         "VIEW = open the analytics page (read only; the Dashboard right also opens it)"),
             ("StoreMaxMin", "Store(Max-Min)",            "VIEW = open + stocks (read only)  •  ADD = add stock / barcode format  •  EDIT = stock settings / barcode formats  •  DEL = delete stock"),
             ("MultiScanner", "Multi-Scanner",              "VIEW = open + scan (stocks + DISPLAY: ▸ SCAN STOCKS + DISPLAY below)  •  DEL = adjust scan  •  APPROVE = NOT DEDUCTED action (approve / register / delete)"),
+            ("PalletScan", "CIMS › Check Pallet (Multi-Scanner)", "VIEW = เห็นปุ่ม CHECK PALLET และสแกนพาเลท IN / OUT / REPAIR"),
             ("ReadyOut", "CIMS › Ready Out (Multi-Scanner)", "VIEW = เห็นปุ่ม READY OUT (ส่งยอดพร้อมใช้งานของ STORE-OUTS เข้าคลัง)"),
             ("MasterData",  "Master Data › Customer / Supplier / Kanban Management", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive  •  DEL = delete (unused codes only)  •  also grants Machine / Mold and Model Line"),
             ("MD_EQUIPMENT", "Master Data › Machine / Mold Information", "VIEW = open  •  ADD = add  •  EDIT = edit / active-inactive / repair  •  DEL = delete (MasterData also grants this)"),
@@ -118,6 +119,7 @@ namespace Nexus.Services
             ("PC_MIFC",     "PC Digital Workspace › MIFC", "VIEW = open charts / tools / guide  •  ADD = new chart  •  EDIT = edit / save chart, manage tools  •  DEL = delete chart / tool"),
             ("PC_TPROUTE", "PC Digital Workspace › TP-MAN ROUTE", "VIEW = open routes  •  ADD = new route  •  EDIT = edit route / stops  •  DEL = delete route"),
             ("LG_DELIVERY", "Delivery & Logistics › Delivery Schedule", "VIEW = open / export  •  ADD = IMPORT DELIVERY SCHEDULE"),
+            ("PalletControl", "CIMS › Pallet Control", "VIEW = open / export  •  EDIT = add pallet / IMPORT EXCEL"),
             ("MFG_DASHBOARD", "Manufacturing › Production Dashboard", "VIEW = เปิดหน้า Dashboard (ดูอย่างเดียว · มีสิทธิ์ MFG_KANBAN / ASSIGN ก็เห็นอยู่แล้ว)"),
             ("MFG_PLANNING", "Manufacturing › Production Planning", "VIEW = เปิด Gantt Dashboard + Plan Status  •  ADD = สร้าง Work Order / Machine Downtime  •  EDIT = แก้ Work Order / Downtime / สถานะแผน  •  DEL = ลบ  (ไม่ติ๊ก: ผู้มีสิทธิ์ Production Dashboard ยังดูได้ · หัวหน้า Control ยังแก้ได้)"),
             ("MFG_WORKSTATION", "Manufacturing › Workstation (หน้างาน)", "VIEW = เปิดหน้างาน  •  ADD = ใช้งาน: เริ่มงาน / ลง FG NG / พัก / ซ่อม / เปลี่ยนรุ่น"),
@@ -127,7 +129,7 @@ namespace Nexus.Services
             ("MFG_KANBAN",  "Manufacturing › Kanban", "VIEW = dashboard / เปิดหน้า Kanban  •  ADD = ตั้ง Kanban / ลงยอดสะสม / รับยอด / สั่งผลิต  •  EDIT = แก้ Kanban / ตั้ง FLOW / Target + AUTO  •  DEL = ลบ Kanban / ยอดสแกน / ใบสั่ง / คืนยอด  (รวมสิทธิ์ Kanban Board + สะสมยอดด้วย)"),
             ("MFG_KANBAN_BOARD", "Manufacturing › Kanban Board", "VIEW = เปิด Kanban Board (ปุ่ม assign / สั่งผลิตบนบอร์ด = สิทธิ์หัวหน้า Control)"),
             ("MFG_KANBAN_ACC", "Manufacturing › สะสมยอด / รับยอด", "VIEW = เปิดหน้า  •  ADD = ADD ยอดสะสมเอง + รับยอด  •  DEL = CLEAR ยอดสะสม + ลบยอดสแกน + คืนยอด"),
-            ("PackingCard", "Pick List",                  "VIEW = open the page"),
+            ("PackingCard", "Packing Card",               "VIEW = open the page"),
             ("MAXMINCALC",  "Max-Min Calculator",         "VIEW = open (also Master Data › Customer / Company Workdays)  •  EDIT = edit / import / calculate"),
             ("ForecastOrder", "Forecast / Order / Delivery", "VIEW = open + export  •  ADD = import forecast / order / delivery"),
             ("PR",          "PR Management",              "VIEW = open + approved list  •  ADD = submit  •  EDIT = edit / PR settings  •  DEL = delete  •  APPROVE = approve / reject / export"),
@@ -631,7 +633,7 @@ namespace Nexus.Services
         // กลุ่มระบบแบบเดียวกับหน้า PERMISSION (CIMS / MASTER DATA / EDP / PRODUCTION PLAN / CHEMICAL / USER MANAGEMENT)
         private static readonly (string Group, string[] Ids)[] PermGroups =
         {
-            ("CIMS", new[] { "DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "MultiScanner", "ReadyOut", "PackingCard", "MAXMINCALC", "PR" }),
+            ("CIMS", new[] { "DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "MultiScanner", "PalletScan", "ReadyOut", "PackingCard", "MAXMINCALC", "PR", "PalletControl" }),
             ("MASTER DATA", new[] { "MasterData", "MD_EQUIPMENT", "MD_ZONE", "ProductControl", "LayoutSetup", "ForecastOrder", "PpSetup" }),
             ("EDP PLANNING", new[] { "EdpGraph", "EdpSubmission", "EdpPlanning", "EdpPlanSetting" }),
             ("PRODUCTION PLAN", new[] { "PpDashboard", "PpCapacity", "PP_ORDER" }),
@@ -723,7 +725,7 @@ namespace Nexus.Services
                 sv.List(ids.Range(2, 2, idLast, 2), true);
                 p.Range(2, 4, pLast, 8).CreateDataValidation().List("\"Y,N\"", true);
 
-                ImportTemplateService.Guide(wb, "CHR-Nexus - USER MANAGEMENT › IMPORT USER / PERMISSION", new[]
+                ImportTemplateService.Guide(wb, global::Nexus.Core.Edition.AppName + " - USER MANAGEMENT › IMPORT USER / PERMISSION", new[]
                 {
                     ("ชีท USERS", "1 แถว = 1 ผู้ใช้ · ดูตัวอย่างที่ชีท EX"),
                     ("USERID * / FULLNAME *", "บังคับ · USERID ที่มีอยู่แล้ว = อัพเดทข้อมูล · ใหม่ = เพิ่มผู้ใช้ (ต้องมี PASSWORD) · USERID ห้ามมีช่องว่าง ยาวไม่เกิน 20"),

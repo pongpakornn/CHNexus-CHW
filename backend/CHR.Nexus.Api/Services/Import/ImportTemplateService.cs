@@ -32,6 +32,7 @@ namespace Nexus.Services
             public const string PR = "PR Management";
             public const string ActivityLog = "Activity Log";
             public const string Users = "User Management";
+            public const string Pallet = "Pallet Control";
         }
 
         public static string FolderFor(string system)
@@ -297,7 +298,7 @@ namespace Nexus.Services
                 ws.Range(2, 1, lastRow, 1).Style.Fill.BackgroundColor = XLColor.FromHtml("#EDEDED");
                 if (forStock != null && stockCol > 0) ws.Range(2, stockCol, lastRow, stockCol).Style.Fill.BackgroundColor = XLColor.FromHtml("#EDEDED");
 
-                Guide(wb, forStock == null ? "CHR-Nexus - MASTER DATA › Product Control (IMPORT EXCEL)" : $"CHR-Nexus - MASTER DATA › Product Control (IMPORT EXCEL) -> {forStock.Code}  •  STOCK1 = {forStock.Code} ใส่ให้แล้ว", new[]
+                Guide(wb, forStock == null ? global::Nexus.Core.Edition.AppName + " - MASTER DATA › Product Control (IMPORT EXCEL)" : $"{(global::Nexus.Core.Edition.AppName)} - MASTER DATA › Product Control (IMPORT EXCEL) -> {forStock.Code}  •  STOCK1 = {forStock.Code} ใส่ให้แล้ว", new[]
                 {
                     ("PRODUCT CODE *", "รหัสสินค้า (บังคับ) - ไม่มีรหัสให้ใส่ -  /  สินค้า 1 รายการ = PRODUCT CODE + PART A (ซ้ำกับที่มีในระบบจะถูกข้าม)"),
                     ("PRODUCT NAME *", "ชื่อสินค้า (บังคับ)"),
@@ -462,7 +463,7 @@ namespace Nexus.Services
                 if (existingLast >= 2) ws.Range(2, 3, existingLast, 3).Style.Fill.BackgroundColor = XLColor.FromHtml(Gray);
                 ws.SheetView.Freeze(1, 3);
 
-                Guide(wb, "CHR-Nexus - Import Forecast / Order / Delivery", new[]
+                Guide(wb, global::Nexus.Core.Edition.AppName + " - Import Forecast / Order / Delivery", new[]
                 {
                     ("PART A *", "PART A ของสินค้า (บังคับ) - ระบบตรวจสอบสินค้าด้วย PART A อย่างเดียว เพราะเป็นเลขเฉพาะของสินค้า / ไม่มี PART A หรือไม่พบในระบบ = ข้ามแถว"),
                     ("CUSTOMER", "ไว้ดูเท่านั้น - ระบบใช้ CUSTOMER ของสินค้าตาม PART A (ในไฟล์ไม่ตรง = ใช้ของระบบ และแจ้งตอนยืนยัน)"),

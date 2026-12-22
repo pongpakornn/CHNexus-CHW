@@ -87,7 +87,7 @@ public sealed class PpExcelController : AppController
             ws.SheetView.FreezeRows(4);
             double[] w = { 9, 26, 14, 14, 10, 12, 40, 10, 10, 12, 14, 14 };
             for (int c = 0; c < w.Length; c++) ws.Column(c + 1).Width = w[c];
-            ImportTemplateService.Guide(wb, "CHR-Nexus - PRODUCTION PLAN > CAPACITY > PCS (IMPORT EXCEL)", new[]
+            ImportTemplateService.Guide(wb, global::Nexus.Core.Edition.AppName + " - PRODUCTION PLAN > CAPACITY > PCS (IMPORT EXCEL)", new[]
             {
                 ("ITEM ID / DEPT / MONTH", "ห้ามแก้ (ใช้จับคู่) · ITEM ID ที่ไม่มีในหน่วยงาน / เดือนนี้แล้ว = INVALID"),
                 ("PCS (ใช้จริง)", "ช่องสีเหลือง · ตัวเลข 0 - 99,999,999 · ว่าง หรือเท่ากับยอด AUTO = ใช้ยอด AUTO (Order / Forecast)"),

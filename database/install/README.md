@@ -49,7 +49,7 @@ Synonyms are all inside the database (schemas `CIMS` and `Core` alias `Nexus` ob
 
 Source: a schema-only extract of the reference database (no data), then cleaned by a generator script. 230 tables in, 138 out.
 
-1. Pallet tracking (not part of this product build): schema `Pallet`, tables `Pallet.Pallets`, `Pallet.PalletMoves`, their indexes, defaults, check and foreign keys.
+1. Pallet tracking (not in these base install scripts; it comes with `database/nexus/156_Pallet_Control.sql` and `157_Pallet_Master_Scan.sql`): schema `Pallet`, tables `Pallet.Pallets`, `Pallet.PalletMoves`, their indexes, defaults, check and foreign keys.
 2. Backup and scratch copies of tables (not used by any backend code; they would carry copies of reference data). 90 tables:
    - schema `SyncBak` (13 tables), `dbo.MST_PERM_BAK_*`, and 76 tables named `*_Bak<n>`, `Bak_*` or `*_Deleted<n>` in the EDP, Kanban, Master, Nexus and ProductionPlan schemas (full names are not listed here; compare with the table list of a source database)
    - the indexes, defaults, check and foreign-key batches that belonged to those tables

@@ -322,7 +322,7 @@ public sealed class ScannerController : ControllerBase
                 {
                     r.Stock.StkId, code = r.Stock.Code, file = Path.GetFileName(global::Nexus.Core.Storage.MapExternal(r.Layout.Path)), r.FileFound, canExport = r.CanExport,
                     count = r.Rows.Count, how = $"📅 {dayText}   •   {types}   •   {sheet}",
-                    problem = !r.FileFound ? "⚠ ยังไม่มีไฟล์ใน CHR-Nexus - กด UPLOAD FILE (ไฟล์ Excel RPA ของคลังนี้)" : r.Layout.Entries.Count == 0 ? "⚠ No fields set yet (SETUP → EXCEL SETUP)" : "",
+                    problem = !r.FileFound ? "⚠ ยังไม่มีไฟล์ในระบบ - กด UPLOAD FILE (ไฟล์ Excel RPA ของคลังนี้)" : r.Layout.Entries.Count == 0 ? "⚠ No fields set yet (SETUP → EXCEL SETUP)" : "",
                     defaultChecked = r.CanExport && (!stkId.HasValue || r.Stock.StkId == stkId.Value)
                 };
             })
@@ -379,7 +379,7 @@ public sealed class ScannerController : ControllerBase
         if (!sc.Stocks.Any(s => s.StkId == stkId)) return NotFound();
         if (!new ScanRpaService().GetLayouts().TryGetValue(stkId, out var l) || !l.HasPath) return NotFound();
         string path = global::Nexus.Core.Storage.MapExternal(l.Path);
-        if (!System.IO.File.Exists(path)) return NotFound(new { message = "ยังไม่มีไฟล์ RPA ของคลังนี้ใน CHR-Nexus - กด UPLOAD FILE ก่อน" });
+        if (!System.IO.File.Exists(path)) return NotFound(new { message = "ยังไม่มีไฟล์ RPA ของคลังนี้ในระบบ - กด UPLOAD FILE ก่อน" });
         return Download(path);
     }
 

@@ -53,7 +53,7 @@ public sealed class PartnerImportService
         ws.Range(existingLast + 1, 4, last, 5).Style.Fill.BackgroundColor = XLColor.FromHtml("#EDEDED");
         ws.SheetView.Freeze(1, 2);
 
-        ImportTemplateService.Guide(wb, $"CHR-Nexus - MASTER DATA > {_k.Label} (IMPORT EXCEL)", new[]
+        ImportTemplateService.Guide(wb, $"{(global::Nexus.Core.Edition.AppName)} - MASTER DATA > {_k.Label} (IMPORT EXCEL)", new[]
         {
             ("CODE", "ห้ามแก้ใน CODE ที่มีอยู่แล้ว (ใช้จับคู่) · CODE ใหม่ = เพิ่มเป็น ACTIVE · ใช้ได้เฉพาะ A-Z 0-9 เว้นวรรค - _ . / & ( ) ยาวไม่เกิน 50 ตัว"),
             ("NAME", "ช่องสีเหลือง · ไม่เกิน 200 ตัวอักษร · ช่องว่าง = คงชื่อเดิม"),

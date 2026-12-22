@@ -276,7 +276,7 @@ function New-ChwSettings($Db, $Existing, [string[]]$Origins) {
     if ($moved -or $key.Trim().Length -lt 32) { Set-ChwSetting $m 'Jwt:Key' (New-RandomSecret -Length 64) -Force }
     Set-ChwSetting $m 'Jwt:CookieName' 'chr_token_chw'
 
-    # Machine data feed: the default in OeeLiveFeed.cs is a server of another company. Without FeedHello it stays off.
+    # Machine data feed: OEE is not part of this installation. The feed stays off without Oee:FeedHello.
     Set-ChwSetting $m 'Oee:FeedHost' '127.0.0.1'
     Set-ChwSetting $m 'Oee:FeedHello' ''
     Set-ChwSetting $m 'Oee:FeedForce' 'false'

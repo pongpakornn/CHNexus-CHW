@@ -183,7 +183,7 @@ public sealed class PentaStockImportService
                 f.Insert(0, new(FWeight, null, Kg(s.Wt), true));
                 f.Insert(1, new(FPd, null, s.Pd, true));
                 list.Add(new(s.Key, ImportReview.New, s.MatNo ?? s.CoilNo, sub, f,
-                             $"ไม่มีใน CHR-Nexus · ใส่ PD CODE ของคลังนี้ แล้วระบบเพิ่ม{(s.MatType == "FG" ? $" NUMBER COIL {s.MatNo} (MASTER {s.CoilNo})" : $" MASTER COIL {s.CoilNo}")} · ไม่ใส่ = ข้าม", null));
+                             $"ไม่มีในระบบ · ใส่ PD CODE ของคลังนี้ แล้วระบบเพิ่ม{(s.MatType == "FG" ? $" NUMBER COIL {s.MatNo} (MASTER {s.CoilNo})" : $" MASTER COIL {s.CoilNo}")} · ไม่ใส่ = ข้าม", null));
                 continue;
             }
             if (FgChild(s, c, how, stkId))
@@ -200,7 +200,7 @@ public sealed class PentaStockImportService
             f.Insert(3, new("NEXUS STOCK", c.StockCode, c.StockCode));
             var notes = new List<string> { "จับคู่: " + how };
             if (c.StockId != stkId) notes.Add($"อยู่คลัง {c.StockCode}");
-            if (c.Status != "IN") notes.Add($"สถานะใน CHR-Nexus: {c.Status}");
+            if (c.Status != "IN") notes.Add($"สถานะในระบบ: {c.Status}");
             string why = Why(s, c, how, stkId);
             if (why != null) { list.Add(new(s.Key, ImportReview.Invalid, s.MatNo ?? s.CoilNo, sub, f, string.Join(" · ", notes) + " · " + why, null)); continue; }
             bool same = s.Wt == null || Math.Abs(s.Wt.Value - c.WeightKG) < 0.5m;

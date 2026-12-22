@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 192_NPI_Prep_Headings.sql : NPI - หัวข้อ Production Preparation ตาม Excel + สัญลักษณ์ต่อหัวข้อ (CHR-Nexus only)
---   นนท์ ขอ (PLAN-npi-2 ข้อ 3 + 9): หัวข้อ TOOLING / CV / SKK / 1A / MPT / QCS / SOP ให้ตรงกับชีตใน SPTTWebApp.xlsm
+--   ความต้องการ (PLAN-npi-2 ข้อ 3 + 9): หัวข้อ TOOLING / CV / SKK / 1A / MPT / QCS / SOP ให้ตรงกับชีตใน SPTTWebApp.xlsm
 --     และแก้สี / รูปสัญลักษณ์ของแต่ละหัวข้อได้ที่หน้า TOOLING SETUP · สัญลักษณ์กลางใช้ตาม legend ของ SPTT Dashboard บริษัทพี่น้อง
 --   เปลี่ยนอะไร:
 --     1) สร้าง NPI.PrepHeadings (หัวข้อย่อยต่อ Milestone: กลุ่ม / ชื่อ / ลำดับ / มีช่อง PASS-NOT PASS / สีหัวคอลัมน์) และ
@@ -11,7 +11,7 @@
 --     4) แก้ 5 แถวสัญลักษณ์กลางที่ script 191 ใส่ (เฉพาะที่ UpdatedBy = script191 = ยังไม่มีใครแก้บนหน้าจอ):
 --        NOT_STARTED เทา PILL #D9D9D9 · ON_TIME เขียว CIRCLE #92D050 · AT_RISK เหลือง TRIANGLE #FFFF00 · DELAY แดง CIRCLE #FF0000 · COMPLETED เขียว CIRCLE #92D050
 --        ก่อนแก้ copy ทั้งตารางไว้ที่ dbo.Bak_NPI_StatusSymbols_20261219 · CHECK รูปทรงเพิ่ม PILL
---   วิธีใช้ซ้ำ: รันหลัง 190 + 191 กับ CHR-Nexus ได้ทุกเครื่อง (.56 และ local) รันซ้ำได้ (ซ้ำ = ไม่เพิ่ม / ไม่แก้อะไร)
+--   วิธีใช้ซ้ำ: รันหลัง 190 + 191 กับ CHR-Nexus ได้ทุกเครื่อง รันซ้ำได้ (ซ้ำ = ไม่เพิ่ม / ไม่แก้อะไร)
 --            เพิ่มหัวข้อ: เพิ่มบรรทัด VALUES แล้วรันใหม่ หรือแก้ที่ NPI › TOOLING SETUP
 --            @Commit = 0 -> dry-run (ทำแล้ว ROLLBACK แสดงจำนวน) · ตั้ง @Commit = 1 แล้วรันอีกครั้ง = ทำจริง
 --   Rollback: 192_NPI_Prep_Headings_rollback.sql (คืนสัญลักษณ์จาก Bak_, ลบ 2 ตารางใหม่ + Problems.IsDeleted, PrepItems ที่เติมไว้ไม่ลบ)

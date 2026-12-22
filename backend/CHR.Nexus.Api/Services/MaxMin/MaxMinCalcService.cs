@@ -346,7 +346,7 @@ namespace Nexus.Services
                 ws.Row(1).InsertRowsAbove(1);
                 var band = ws.Range(1, 1, 1, cols);
                 band.Merge();
-                band.FirstCell().Value = $"CHR-Nexus - TEMPLATE SET MAX-MIN • {stockCode} • {list.Count:N0} ITEMS • {DateTime.Today:dd/MM/yyyy}";
+                band.FirstCell().Value = $"{(global::Nexus.Core.Edition.AppName)} - TEMPLATE SET MAX-MIN • {stockCode} • {list.Count:N0} ITEMS • {DateTime.Today:dd/MM/yyyy}";
                 band.Style.Fill.BackgroundColor = XLColor.FromHtml("#002060");
                 band.Style.Font.FontColor = XLColor.White; band.Style.Font.Bold = true; band.Style.Font.FontSize = 14;
                 band.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left; band.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
@@ -1051,7 +1051,7 @@ namespace Nexus.Services
                 }
                 int last = Math.Max(r - 1, 31);
                 ImportTemplateService.Body(ws, last, heads.Length);
-                ImportTemplateService.Guide(wb, "CHR-Nexus - Import Customer Workdays (Max-Min Calculator)", new[]
+                ImportTemplateService.Guide(wb, global::Nexus.Core.Edition.AppName + " - Import Customer Workdays (Max-Min Calculator)", new[]
                 {
                     ("CUSTOMER *", "รหัสลูกค้า (บังคับ) - ตรงกับ CUSTOMER ของสินค้าในระบบ"),
                     ("DATE *", "วันทำงาน 1 แถว = 1 วัน เช่น 01/10/2026 (วัน/เดือน/ปี ค.ศ.)"),

@@ -17,7 +17,7 @@ if (!builder.Environment.IsEnvironment("Test"))
     builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
 builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.Local.json", optional: true, reloadOnChange: false);
 
-// 🔒 แยกจากระบบที่ใช้งานจริง: เขียนได้เฉพาะฐาน CHR-Nexus / ERP 192.168.10.10 อ่านอย่างเดียว (แสดง / ปริ้น) / ห้ามแตะฐาน CIMS
+// 🔒 แยกจากระบบที่ใช้งานจริง: เขียนได้เฉพาะฐาน CHR-Nexus / ERP อ่านอย่างเดียว (แสดง / ปริ้น) / ห้ามแตะฐาน CIMS
 string mainConn = builder.Configuration.GetConnectionString("Main");
 string erpConn = builder.Configuration.GetConnectionString("Erp");
 if (erpConn != null && erpConn.Contains('<')) erpConn = "";   // ค่าตัวอย่าง (<ERP-SERVER>) = ไม่เปิด ERP
@@ -29,7 +29,7 @@ if (!string.IsNullOrWhiteSpace(erpConn))
 {
     var erpDb = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(erpConn);
     if (string.Equals(erpDb.InitialCatalog, "CIMS", StringComparison.OrdinalIgnoreCase) || string.Equals(erpDb.InitialCatalog, "CHR-Nexus", StringComparison.OrdinalIgnoreCase))
-        throw new InvalidOperationException("ConnectionStrings:Erp ต้องเป็นฐาน ERP (CHR) - ห้ามชี้ไปฐาน CIMS / CHR-Nexus");
+        throw new InvalidOperationException("ConnectionStrings:Erp ต้องเป็นฐาน ERP - ห้ามชี้ไปฐาน CIMS / CHR-Nexus");
     // ERP = อ่านอย่างเดียว: ทุกคำสั่งผ่าน ErpReadOnly (SELECT เท่านั้น + Rollback ทุกครั้ง)
     erpDb.ApplicationIntent = Microsoft.Data.SqlClient.ApplicationIntent.ReadOnly;
     erpDb.ApplicationName = "CHR-Nexus (read-only)";
@@ -40,6 +40,8 @@ if (mainDb.ConnectRetryCount <= 1) { mainDb.ConnectRetryCount = 3; mainDb.Connec
 if (string.IsNullOrEmpty(mainDb.ApplicationName) || mainDb.ApplicationName == "Core Microsoft SqlClient Data Provider") mainDb.ApplicationName = "CHR-Nexus";
 if (!string.IsNullOrEmpty(mainConn)) mainConn = mainDb.ConnectionString;
 GlobalConfig.Init(mainConn, erpConn);
+// Pallet source database = read-only source for PALLET CONTROL; missing = sync returns a Thai message, app still starts
+Nexus.Services.PalletService.SourceConn = builder.Configuration.GetConnectionString("Pallet");
 // ฐาน StorePC ของอินสแตนซ์นี้ (ชื่อ 3 ส่วน StorePC.dbo.* วิ่งไป SQL instance เดียวกับ Main) - ตัวทดสอบชี้ไปสำเนา
 Nexus.Services.StorePcWrite.Db = builder.Configuration["StorePc:Database"];
 // Test instance still pointing at the real StorePC = refuse every write
@@ -53,8 +55,10 @@ Storage.Init(builder.Configuration["Storage:Root"] ?? Path.Combine(builder.Envir
              builder.Configuration["Storage:ImagesRoot"]);
 // 📎 ไฟล์ / รูปที่แนบในแชท
 CHR.Nexus.Api.Web.ChatFiles.Init(builder.Configuration["Storage:ChatFiles"], builder.Configuration["Storage:ChatImages"]);
-// ✍ ลายเซ็นผู้ใช้ (<UserID>-Signature.png) - ไม่ตั้ง = \\192.168.10.56\ProgramCHR\11. CHR Nexus\2. CHR Nexus - Signature
+// ✍ ลายเซ็นผู้ใช้ (<UserID>-Signature.png) - ไม่ตั้ง = <Storage:Root>\signatures
 Nexus.Services.SignatureStore.Init(builder.Configuration["Storage:Signatures"]);
+// 🧾 Excel file that receives exported PRs (not set = the export answers with a message)
+Nexus.Services.ExportService.PrExcelTarget = builder.Configuration["Storage:PrExcelTarget"];
 // 🔁 Extra trusted proxies (Docker web container) besides loopback; not set = loopback only. Warnings logged once after build.
 var proxyWarnings = CHR.Nexus.Api.Web.ClientIp.InitTrusted(builder.Configuration.GetSection("Proxy:TrustedNetworks").Get<string[]>());
 
@@ -101,9 +105,7 @@ builder.Services.AddHostedService<PresenceSweeper>(); // 🟢 ONLINE ค้า�
 builder.Services.AddHostedService<LiveWatcher>(); // ⚡ เฝ้าคลังที่มีคนเปิดดู -> แจ้งจอทันทีที่ข้อมูลเปลี่ยน
 builder.Services.AddHostedService<RemarkAutoClear>(); // 🚦 ไฟหายแดง -> ลบ REMARK ให้เอง (ทุกคลัง)
 builder.Services.AddHostedService<MinWatchService>(); // 📋 MIN REPORT: บันทึกช่วงที่สินค้าค้างใต้ MIN (คลังที่เปิดใน SETUP)
-builder.Services.AddHostedService<OeeSyncService>(); // OEE: MySQL FiSMaC -> CHR-Nexus OEE.* (idle until OeeSource is set)
-builder.Services.AddHostedService<Nexus.Services.OeeLiveFeed>(); // OEE live: FiSMaC :7008 snapshot every 2 s, read-only (Production + Oee:FeedHello)
-builder.Services.AddHostedService<OeeAlertService>(); // 🔔 OEE -> Admin chat / Toast / bell: release notice + BREAK DOWN / long STOP / SYNC stale (needs CHR-Nexus OEE.Notices, script 186)
+Nexus.Services.OeeSwitch.AddOeeServices(builder.Services, builder.Configuration); // OEE pollers + alerts: only when Oee:Enabled = true
 builder.Services.AddResponseCaching();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? new[] { "http://localhost:3000" })

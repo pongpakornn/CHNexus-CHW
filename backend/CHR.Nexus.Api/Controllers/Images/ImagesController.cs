@@ -7,7 +7,7 @@ using Microsoft.Data.SqlClient;
 
 namespace CHR.Nexus.Api.Controllers;
 
-// 🖼 รูปสินค้าจาก Shared Folder (\\192.168.10.56\ProgramCHR\...) - Server อ่านไฟล์แล้วส่งให้ Browser
+// 🖼 รูปสินค้าจาก Shared Folder - Server อ่านไฟล์แล้วส่งให้ Browser
 //    ลำดับเดียวกับ ScanInViewModel.LoadProductImage: ImageFileName ของสินค้า -> ไม่มี = รูปเก่าชื่อ Product Code (.png / .jpg)
 [ApiController]
 [Authorize]
