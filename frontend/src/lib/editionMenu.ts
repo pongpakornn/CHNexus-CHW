@@ -1,5 +1,11 @@
 // CHW edition: the pages CHW ordered. menu.ts keeps the full CHR definitions (merges stay easy), this file decides what is shown and opened.
 //   allow list on purpose: a page / right that a later CHR merge adds stays hidden until it is listed here
+//
+// Taken out for now: Packing Card, Pallet Control (+ CHECK PALLET in Multi-Scanner) and Pallet Master. Code is kept. To bring them back,
+// turn them on in the backend Edition switch and list them here again:
+//   CIMS   : { href: "/cims/pick-list", label: "Packing Card", title: "PACKING CARD" } after "/cims/scanner" · "/cims/pallet" after "/cims/max-min"
+//   MASTER : "/master/pallets" (last) · SETUP_RIGHTS: "palletControl"
+//   RIGHTS : "PalletControl" after "StoreMaxMin" · "PalletScan" after "MultiScanner" · "PackingCard" after "ReadyOut" · plus the desc / sub texts below
 import type { MenuItem, SystemDef } from "./menu";
 
 /** href of an item in menu.ts, or that item with CHW texts / sub entries */
@@ -22,12 +28,10 @@ const CIMS: Entry[] = [
     ],
   },
   "/cims/scanner",
-  { href: "/cims/pick-list", label: "Packing Card", title: "PACKING CARD" },
   "/cims/max-min",
-  "/cims/pallet",
 ];
 const PRODUCT_TYPES = ["PRODUCT", "WIP", "MATERIAL"];
-const MASTER: Entry[] = ["/master/forecast", "/master/customers", "/master/suppliers", ...PRODUCT_TYPES.map((t) => `/master/product?type=${t}`), "/master/pallets"];
+const MASTER: Entry[] = ["/master/forecast", "/master/customers", "/master/suppliers", ...PRODUCT_TYPES.map((t) => `/master/product?type=${t}`)];
 const ADMIN: Entry[] = ["/admin/users", "/admin/access", "/admin/setup-center"];
 
 // SYSTEM CONFIGURATION pages (/admin/setup/<slug>) per group of SETUP_GROUPS · EXCEL SETUP holds the Multi-Scanner export (linked from the scan history) · DEPARTMENTS = the list Multi-Scanner asks from when DEPT is on for a stock
@@ -55,8 +59,8 @@ const pick = (all: MenuItem[], entries: Entry[]): MenuItem[] =>
 export const editionSystems = (all: SystemDef[]): SystemDef[] =>
   (
     [
-      ["cims", CIMS, { sub: "CHW Inventory Management System", desc: "ระบบคลังสินค้า: Store Max-Min · Multi-Scanner · Packing Card · Max-Min · Pallet Control" }],
-      ["master", MASTER, { desc: "ข้อมูลกลาง: Forecast / Order · Customer · Supplier · Part / WIP / Material · Pallet" }],
+      ["cims", CIMS, { sub: "CHW Inventory Management System", desc: "ระบบคลังสินค้า: Store Max-Min · Multi-Scanner · Max-Min" }],
+      ["master", MASTER, { desc: "ข้อมูลกลาง: Forecast / Order · Customer · Supplier · Part / WIP / Material" }],
       ["admin", ADMIN, {}],
     ] as [string, Entry[], Partial<SystemDef>][]
   ).flatMap(([key, entries, own]) => all.filter((s) => s.key === key).map((s) => ({ ...s, ...own, menu: pick(s.menu, entries) })));
@@ -70,7 +74,7 @@ export const editionRoot = (all: MenuItem[]) =>
   );
 
 /** rights (Me.can) that open at least one tile of SETUP CENTER */
-export const SETUP_RIGHTS = ["storeAdd", "storeEdit", "maxMinCalc", "layout", "forecastImport", "palletControl"];
+export const SETUP_RIGHTS = ["storeAdd", "storeEdit", "maxMinCalc", "layout", "forecastImport"];
 
 // ---------------------------------------------------------------- guard
 // allowed pages that are not in a sidebar: reached from a button / tile / link of a listed page
@@ -93,6 +97,9 @@ export function pathAllowed(path: string, search = ""): boolean {
   return PATHS.has(p);
 }
 
+/** CHECK PALLET is a view inside /cims/scanner, not a page: it follows Pallet Control */
+export const PALLET_ON = pathAllowed("/cims/pallet");
+
 // bell entries that open something in place (chat, MIN REPORT document) instead of a page
 const IN_PLACE = ["#support", "#chat:", "#minsign:"];
 const linkAllowed = (href: string) => {
@@ -112,8 +119,8 @@ export const editionNotices = <R extends { href: string; count: number }, I exte
 const RIGHTS: { key: string; sub?: string; ids?: string[] }[] = [
   {
     key: "CIMS",
-    sub: "CHW Inventory Management · Dashboard · Store · Pallet Control · Scanner · Packing Card · Max-Min",
-    ids: ["DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "PalletControl", "MultiScanner", "PalletScan", "ReadyOut", "PackingCard", "MAXMINCALC"],
+    sub: "CHW Inventory Management · Dashboard · Store · Scanner · Max-Min",
+    ids: ["DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "MultiScanner", "ReadyOut", "MAXMINCALC"],
   },
   { key: "STOCK" },
   { key: "MASTER", sub: "Customer · Supplier · Product Control · Layout · Forecast", ids: ["MasterData", "ProductControl", "LayoutSetup", "ForecastOrder"] },

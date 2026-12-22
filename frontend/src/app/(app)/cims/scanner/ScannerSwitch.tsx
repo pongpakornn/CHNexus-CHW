@@ -3,6 +3,7 @@
 import { Suspense } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { PALLET_ON } from "@/lib/editionMenu";
 import { PalletScanPanel } from "./PalletScanPanel";
 import ScannerPage from "./ScannerPage";
 
@@ -12,8 +13,8 @@ function Switch() {
   const { me } = useAuth();
   const router = useRouter();
   const path = usePathname();
-  const pallet = useSearchParams().get("view") === "pallet" && !!(me?.can.scanner && me?.can.palletScan);
-  const allowed = !!(me?.can.scanner && me?.can.palletScan);
+  const allowed = PALLET_ON && !!(me?.can.scanner && me?.can.palletScan);
+  const pallet = useSearchParams().get("view") === "pallet" && allowed;
   return (
     <>
       <div className={pallet ? "hidden" : "contents"}>

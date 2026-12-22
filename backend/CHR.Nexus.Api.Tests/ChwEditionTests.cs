@@ -1,4 +1,5 @@
 using CHR.Nexus.Api.Web;
+using CHR.Nexus.Api.Web.Auth;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -102,5 +103,28 @@ public class ChwEditionTests : IDisposable
         ExportService.PrExcelTarget = target;
         var ex = Assert.Throws<InvalidOperationException>(() => new ExportService().ExportPRToExcel(Array.Empty<PRModel>()));
         Assert.Contains("Storage:PrExcelTarget", ex.Message);
+    }
+
+    // Packing Card, Pallet Control / Master and CHECK PALLET are switched off (Edition): saved ticks and level 1 do not open them
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Switched_off_modules_have_no_right(int level)
+    {
+        var s = new UserSession
+        {
+            UserId = "u", UserLevel = level,
+            Permissions = new[] { "PalletControl", "palletscan", "PackingCard", "MultiScanner", "ReadyOut" }
+                .Select(id => new UserPermission { SystemId = id, CanView = true, CanAdd = true, CanEdit = true, CanDelete = true, CanApprove = true }).ToList()
+        };
+        Assert.False(s.CanViewPallet);
+        Assert.False(s.CanEditPallet);
+        Assert.False(s.CanPalletScan);
+        Assert.False(s.CanViewPackingCard);
+        Assert.True(s.CanViewScannerMenu);
+        Assert.True(s.CanReadyOut);
+        var can = MeDto.From(s).Can;
+        Assert.All(new[] { "palletControl", "palletControlEdit", "palletScan", "pickList" }, k => Assert.False(can[k], k));
+        Assert.True(can["readyOut"] && can["scanner"]);
     }
 }

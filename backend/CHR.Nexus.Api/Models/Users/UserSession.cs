@@ -33,7 +33,7 @@ namespace Nexus.Models
 
         private bool P(string sysId, Func<UserPermission, bool> check)
         {
-            if (IsStation) return false;
+            if (IsStation || Nexus.Core.Edition.IsOff(sysId)) return false;
             if (UserLevel == 1) return true;
             return !string.IsNullOrEmpty(sysId) &&
                    Permissions.Any(p => string.Equals(p.SystemId, sysId, StringComparison.OrdinalIgnoreCase) && check(p));
