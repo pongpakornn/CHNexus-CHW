@@ -259,15 +259,30 @@ function Write-ChwText {
     [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $false))
 }
 
+# A virus scanner can hold a file for a moment: try again for a few seconds
+function Invoke-ChwRetry([scriptblock]$Action, [int]$Times = 10) {
+    for ($i = 1; ; $i++) {
+        try { & $Action; return } catch { if ($i -ge $Times) { throw }; Start-Sleep -Milliseconds 700 }
+    }
+}
+
 # ---------- package ----------
-function Get-ChwPackageMissing {
+function Get-ChwPackageNeed {
     $need = @('VERSION',
         'scripts\install-all.ps1', 'scripts\check.ps1', 'scripts\database.ps1', 'scripts\install.ps1', 'scripts\finish.ps1', 'scripts\backup.ps1', 'scripts\uninstall.ps1', 'scripts\update.ps1',
-        'scripts\lib\common.ps1', 'scripts\lib\sql.ps1', 'db',
+        'scripts\lib\common.ps1', 'scripts\lib\sql.ps1', 'scripts\lib\package.ps1', 'db',
         'payload\app\api\CHR.Nexus.Api.exe', 'payload\app\api\appsettings.json', 'payload\app\web\server.js', 'payload\app\web\.next\static',
         'payload\app\node\node.exe', 'payload\app\caddy\caddy.exe', 'payload\app\caddy\Caddyfile', 'payload\services\WinSW-x64.exe')
     $need += $ChwServices | ForEach-Object { "payload\services\$_.xml" }
-    return @($need | Where-Object { -not (Test-Path -LiteralPath (Join-Path $ChwRoot $_)) })
+    return $need
+}
+
+# -BeforeCopy: without the files that update.ps1 takes from the installed program into a small package
+function Get-ChwPackageMissing([switch]$BeforeCopy) {
+    $missing = @(Get-ChwPackageNeed | Where-Object { -not (Test-Path -LiteralPath (Join-Path $ChwRoot $_)) })
+    if (-not (Test-ChwSmallPackage)) { return $missing }
+    if ($BeforeCopy) { return @($missing | Where-Object { -not (Test-ChwFromInstalled $_) }) }
+    return @($missing) + @(Get-ChwListedMissing)      # a copy that was cut off can have the main files and still not be complete
 }
 
 function Get-ChwVersion([string]$Dir) {
@@ -344,8 +359,9 @@ function Disable-ChwQuickEdit {
 
 # ---------- disk space (install.ps1, update.ps1) ----------
 # What install.ps1 needs on the drive of the install dir: the new copy beside the running one, and a margin
-function Get-ChwInstallNeed {
-    return (Get-ChildItem -LiteralPath (Join-Path $ChwRoot 'payload\app') -Recurse -File -Force | Measure-Object Length -Sum).Sum * 2 + 500MB
+function Get-ChwInstallNeed([long]$AppBytes = -1) {
+    if ($AppBytes -lt 0) { $AppBytes = (Get-ChildItem -LiteralPath (Join-Path $ChwRoot 'payload\app') -Recurse -File -Force | Measure-Object Length -Sum).Sum }
+    return $AppBytes * 2 + 500MB
 }
 function Get-ChwFreeSpace([string]$Path) { return (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Path))).AvailableFreeSpace }
 
@@ -437,3 +453,6 @@ function Get-ChwLocalSql {
 if (Test-ChwAdmin) {
     try { Assert-ChwPackageSafe } catch { Write-Host ''; Write-Bad $_.Exception.Message; throw }
 }
+
+# files.json and the small update package. After the check above: a file that others can change must not run.
+. (Join-Path $PSScriptRoot 'package.ps1')

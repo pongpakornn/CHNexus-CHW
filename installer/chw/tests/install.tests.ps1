@@ -40,7 +40,7 @@ foreach ($f in Get-ChildItem -LiteralPath $chw -Recurse -Filter *.ps1) {
     [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors)
     Check "parse $($f.Name)" (-not $errors) "$errors"
 }
-foreach ($f in 'lib\common.ps1', 'check.ps1', 'install.ps1', 'uninstall.ps1', 'install-all.ps1', 'update.ps1') {
+foreach ($f in 'lib\common.ps1', 'lib\package.ps1', 'check.ps1', 'install.ps1', 'uninstall.ps1', 'install-all.ps1', 'update.ps1') {
     $b = [IO.File]::ReadAllBytes((Join-Path $chw "scripts\$f"))
     Check "BOM $f" ($b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF)
 }
@@ -229,12 +229,15 @@ $openPack = Join-Path $test 'open-pack'
 Copy-Item (Join-Path $chw 'scripts') $openPack -Recurse
 $lib = "$openPack\scripts\lib\common.ps1"
 [IO.File]::WriteAllText($lib, [IO.File]::ReadAllText($lib).Replace('if (Test-ChwAdmin) {', 'if ($true) {'), (New-Object Text.UTF8Encoding $true))
+[IO.File]::AppendAllText("$openPack\scripts\lib\package.ps1", "`r`n[IO.File]::WriteAllText('$test\package-ran.txt', 'x')")
 [void](Invoke-ChwNative $icacls @($openPack, '/grant', '*S-1-5-11:(OI)(CI)M'))
 foreach ($f in Get-ChildItem "$openPack\scripts" -Filter *.ps1) {
     $r = Invoke-ChwNative "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $f.FullName)
     $x = $r.Output
     Check "$($f.Name): stops at load time in an open package folder" ($r.ExitCode -eq 1 -and $x -match 'Desktop' -and $x -match 'ZIP' -and $x -notmatch '== ') $x
 }
+
+Check 'open package folder: lib\package.ps1 does not run before the check' (-not (Test-Path "$test\package-ran.txt"))
 
 # ---------- service start ----------
 function Test-Start([string]$State) {
@@ -357,7 +360,7 @@ $script:DbProblem = ''; $script:BrokenVersion = ''
 $ChwRoot = Join-Path $test 'package'
 function New-Package([string]$Version) {
     foreach ($d in 'scripts\lib', 'db', 'payload\app\api', 'payload\app\web\.next\static', 'payload\app\node', 'payload\app\caddy', 'payload\services') { [void](New-Item -ItemType Directory -Path "$ChwRoot\$d" -Force) }
-    foreach ($f in 'install-all', 'check', 'database', 'install', 'finish', 'backup', 'uninstall', 'update', 'lib\common', 'lib\sql') { Write-ChwText "$ChwRoot\scripts\$f.ps1" '#' }
+    foreach ($f in 'install-all', 'check', 'database', 'install', 'finish', 'backup', 'uninstall', 'update', 'lib\common', 'lib\sql', 'lib\package') { Write-ChwText "$ChwRoot\scripts\$f.ps1" '#' }
     foreach ($f in 'api\CHR.Nexus.Api.exe', 'api\appsettings.json', 'web\server.js', 'web\.next\static\a.js', 'node\node.exe', 'caddy\caddy.exe', 'caddy\Caddyfile', 'version.txt') { Write-ChwText "$ChwRoot\payload\app\$f" $Version }
     Write-ChwText "$ChwRoot\payload\services\WinSW-x64.exe" $Version
     foreach ($n in $ChwServices) { Copy-Item (Join-Path $repo "installer\winsw\$n.xml") "$ChwRoot\payload\services\$n.xml" -Force }
@@ -502,6 +505,18 @@ $script:BrokenVersion = ''; New-Package 'v3'
 $m = Install 3201
 Check 'after that a good update works again' (-not $m -and (App-Version) -eq 'v3') $m
 
+# power failure right after the health check: the new program stays the good one, a later failed update goes back to it
+$realWrite = ${function:Write-ChwText}
+function Write-ChwText { param([string]$Path, [string]$Text) if ($Path -eq "$ChwInstallDir\VERSION") { throw 'stub: power failure' }; & $realWrite $Path $Text }
+New-Package 'v5'; $m = Install 3201
+${function:Write-ChwText} = $realWrite
+$at = "$(App-Version) $(Test-Path "$ChwInstallDir\update.pending")"
+New-Package 'v6'; $script:BrokenVersion = 'v6'; $m2 = Install 3201
+Check 'stop before VERSION is written: no mark, a failed update keeps the good new program' ($m -match 'power failure' -and $at -eq 'v5 False' -and $m2 -and (App-Version) -eq 'v5') "$m | $at | $m2 | $(App-Version)"
+$script:BrokenVersion = ''; New-Package 'v3'
+$m = Install 3201
+Check 'and the next good update works' (-not $m -and (App-Version) -eq 'v3' -and (Get-ChwVersion $ChwInstallDir) -eq 'v3') $m
+
 # -Unattended: no question, last values are used again
 function Read-Default { throw 'a question was asked' }
 $m = Catch-Message { Invoke-ChwInstall -Unattended 6>&1 }
@@ -582,6 +597,7 @@ if ($mode -eq 'throw') { throw "stub $me breaks" }                # leaves its t
 Stop-ChwLog
 if ($mode -eq 'noexit') { return }
 if ($mode -eq 'code') { exit 3 }
+if ($me -eq 'install') { $global:ChwFilesLine = 'stub files line' }
 if ($me -eq 'backup') { $global:ChwBackupFile = 'X:\Backup\stub.bak' }
 if ($mode -eq 'unverified') { exit 2 }
 if ($mode -eq 'half') { [IO.File]::WriteAllText($env:CHW_TEST_MARK, 'x'); exit 3 }
@@ -620,6 +636,7 @@ $want = @("check | Port=3200 | $sqlArgs", "database | $adminArgs$sqlArgs", 'inst
 $r = Run-All $answers
 Check 'all: four steps in order with the right parameters' ($r.Ok -and ($r.Calls -join "`n") -ceq ($want -join "`n")) ($r.Calls -join "`n")
 Check 'all: nested logs, the outer one runs to the end and holds every step' ($r.Log -match 'inside check' -and $r.Log -match 'inside finish' -and $r.Log -match 'END-OF-OUTER' -and $r.Extra -eq 0)
+Check 'all: result of the file check repeated at the end' ($r.Log -match 'ติดตั้งครบทุกขั้นแล้ว[\s\S]*stub files line') $r.Log
 Check 'all: no password in any log' (-not $r.AllLogs.Contains($sqlSecret) -and -not $r.AllLogs.Contains($adminSecret))
 $win = $answers.Clone(); $win.SqlUser = ''; $win.SqlPassword = $null
 $r = Run-All $win '' 5081
@@ -748,6 +765,7 @@ Check 'update: one question, versions, database, address, count' ($script:Asked.
 Check 'update: health check on the installed port, backup place shown' (($script:Urls -join ' ') -match '127\.0\.0\.1:3200/api/health' -and $r.Shown.Contains('X:\Backup\stub.bak'))
 Check 'update: steps in the log, no password' ($r.Logs -match 'inside backup' -and $r.Logs -match 'inside install' -and -not "$($r.Logs)$($r.Shown)".Contains($dbSecret))
 
+Check 'update: result of the file check repeated in the final block' ($r.Shown -match 'UPDATE FINISHED[\s\S]*stub files line') $r.Shown
 $script:Todo = @('900_a.sql', '901_b.sql')
 $r = Run-Update
 Check 'update: new scripts = backup, database, install with the saved server and database' ($r.Code -eq 0 -and $r.Steps -eq 'backup,database,install' -and $r.Calls[1] -ceq 'database | Database=CHR-Nexus-CHW-Trial | SqlServer=localhost\CHWSERVER2019 | Unattended=True' -and $r.Shown -match 'ใหม่\s+2 ') ($r.Calls -join "`n")
@@ -760,6 +778,7 @@ foreach ($x in '', 'n', 'yes') {
 
 foreach ($mode in 'code', 'throw', 'noexit') {
     $r = Run-Update -Fail "backup $mode"
+    Check "update: backup fails ($mode) = no claim that the old version runs" ($r.Shown -match 'not touched' -and $r.Shown -notmatch 'รุ่นเดิมยังทำงาน') $r.Shown
     Check "update: backup fails ($mode) = stop, database and program untouched" ($r.Code -eq 1 -and $r.Steps -eq 'backup' -and $r.Shown -match 'สำรองข้อมูลไม่สำเร็จ') "$($r.Steps) $($r.Shown)"
     $r = Run-Update -Fail "database $mode"
     Check "update: database fails ($mode) = program untouched, says UPDATE.cmd and the .bak" ($r.Code -eq 1 -and $r.Steps -eq 'backup,database' -and $r.Shown -match 'รุ่นเดิมยังไม่ถูกแตะ' -and $r.Shown -match 'UPDATE\.cmd' -and $r.Shown.Contains('X:\Backup\stub.bak')) "$($r.Steps) $($r.Shown)"
@@ -905,6 +924,349 @@ foreach ($line in $r.Calls) {
     $unknown = $rest | ForEach-Object { $_.Split('=')[0] } | Where-Object { -not $known.ContainsKey($_) }
     Check "update: $n.ps1 accepts the parameters it gets" (-not $unknown) "$unknown"
 }
+# ---------- 5b2. small update package. install.ps1 is the real one here, with the service and health stubs of part 4 ----------
+$script:Todo = @(); $script:Rights = @{}
+$sm = Join-Path $test 'small'
+$ChwDataDir = "$sm\data\CHR-Nexus"; $ChwInstallDir = "$sm\install\CHR-Nexus"; $ChwStepDir = "$sm\steps"
+[void](New-Item -ItemType Directory -Path $ChwStepDir, $ChwInstallDir -Force)
+foreach ($n in 'backup', 'database') { Copy-Item "$all\$n.ps1" $ChwStepDir }
+$realStep = ${function:Invoke-ChwStepCode}
+$script:HoldRecord = $false; $global:Held = $null
+function Invoke-ChwStepCode([string]$Script, [hashtable]$Parameters) {
+    if ($Script -ne 'install.ps1') { return & $realStep $Script $Parameters }
+    [IO.File]::AppendAllText("$all\calls.txt", "install | Unattended=True`n")
+    if ($script:HoldRecord) { $global:Held = [IO.File]::Open("$ChwRoot\copied-files.txt", 'Open', 'Read', 'None') }
+    try { Invoke-ChwInstall -Unattended | Out-Host; return 0 } catch { Write-Bad $_.Exception.Message; return 1 }
+}
+Protect-ConfigFolder "$ChwDataDir\config"
+Write-ChwText "$ChwDataDir\config\database.json" $dbJson
+Write-ChwText "$ChwDataDir\config\install.json" $installJson
+foreach ($n in $ChwServices) { $script:Svc[$n] = 'Running' }
+$script:BrokenVersion = ''; $script:StartFails = ''
+function Get-ChwUrl([string]$Url) {
+    if ([IO.File]::ReadAllText("$ChwInstallDir\app\version.txt") -ne $script:BrokenVersion) { return [pscustomobject]@{ Status = 200; Body = '{"ok":true}' } }
+    return [pscustomobject]@{ Status = 0; Body = '' }
+}
+function Put([string]$File, [string]$Text) { [void][IO.Directory]::CreateDirectory((Split-Path -Parent $File)); Write-ChwText $File $Text }
+function Remove-Tree([string]$Dir) { if ([IO.Directory]::Exists($Dir)) { [IO.Directory]::Delete($Dir, $true) } }
+$versions = @{ e1 = 'e1 2026-12-20'; e2 = 'e2 2026-12-21'; f1 = 'f1 2026-12-22' }
+$page = 'app/web/.next/server/app/(app)/x/[slug]/page.js'
+# payload of one version, without the .xml files
+function Get-Payload([string]$V) {
+    $caddy = 'new'; if ($V -eq 'e1') { $caddy = 'old' }
+    return [ordered]@{ 'app/api/a-big.bin' = 'x' * 300000; 'app/api/CHR.Nexus.Api.exe' = "api $V"; 'app/api/appsettings.json' = '{}'; 'app/web/server.js' = 'server'; "app/web/.next/static/$V.js" = $V; $page = 'page'
+        'app/node/node.exe' = 'node'; 'app/caddy/caddy.exe' = 'caddy'; 'app/caddy/Caddyfile' = $caddy; 'app/version.txt' = $V; 'services/WinSW-x64.exe' = 'winsw'; 'notices/a.txt' = 'notice' }
+}
+# "path size sha256" of every file below a folder, for comparing
+function Get-Tree([string]$Dir) {
+    $rows = foreach ($f in [IO.Directory]::GetFiles($Dir, '*', 'AllDirectories')) {
+        '{0}|{1}|{2}' -f $f.Substring($Dir.Length + 1).Replace('\', '/'), (New-Object IO.FileInfo $f).Length, (Get-FileHash -LiteralPath $f).Hash.ToLower()
+    }
+    return @($rows | Where-Object { $_ -notlike "*$ChwSettingsName*" } | Sort-Object) -join "`n"
+}
+function Write-List([string]$V) {
+    $files = @((Get-Tree "$sm\full-$V\payload") -split "`n" | ForEach-Object { $a = $_.Split('|'); @{ path = "payload/$($a[0])"; size = [int]$a[1]; sha256 = $a[2] } })
+    return @{ version = $versions[$V]; files = $files }
+}
+function New-Full([string]$V) {
+    $ChwRoot = "$sm\full-$V"
+    Remove-Tree $ChwRoot
+    foreach ($n in Get-ChwNeedForTest) { Put "$ChwRoot\$n" '#' }
+    [void][IO.Directory]::CreateDirectory("$ChwRoot\db")
+    $p = Get-Payload $V; foreach ($k in $p.Keys) { Put "$ChwRoot\payload\$k" $p[$k] }
+    foreach ($n in $ChwServices) { [IO.File]::Copy("$repo\installer\winsw\$n.xml", "$ChwRoot\payload\services\$n.xml") }
+    Put "$ChwRoot\VERSION" "$($versions[$V])`r`n"
+    Put "$ChwRoot\files.json" (Write-List $V | ConvertTo-Json -Depth 5)
+}
+function Get-ChwNeedForTest { 'install-all', 'check', 'database', 'install', 'finish', 'backup', 'uninstall', 'update', 'lib\common', 'lib\sql', 'lib\package' | ForEach-Object { "scripts\$_.ps1" } }
+# the small package as the contract says, always in the same folder
+$pack = "$sm\update"
+function New-Small([string[]]$From = @('e1', 'e2'), [string]$To = 'f1') {
+    Remove-Tree $pack
+    [void](Invoke-ChwNative robocopy.exe @("$sm\full-$To", $pack, '/E'))
+    foreach ($row in (Get-Tree "$sm\full-$To\payload") -split "`n") {
+        $rel = $row.Split('|')[0]
+        if ($rel -like '*.xml' -or $rel -like 'notices/*') { continue }
+        if (-not @($From | Where-Object { ((Get-Tree "$sm\full-$_\payload") -split "`n") -cnotcontains $row }).Count) { [IO.File]::Delete("$pack\payload\$rel") }
+    }
+    foreach ($d in [IO.Directory]::GetDirectories("$pack\payload", '*', 'AllDirectories') | Sort-Object Length -Descending) { if (-not [IO.Directory]::GetFileSystemEntries($d).Length) { [IO.Directory]::Delete($d) } }
+    Put "$pack\update.json" (@{ from = @($From | ForEach-Object { $versions[$_] }); to = $versions[$To] } | ConvertTo-Json)
+}
+# the program as install.ps1 leaves it
+function Set-Installed([string]$V) {
+    foreach ($d in 'app', 'app.previous', 'app.new', 'app.failed', 'services', 'services.previous') { Remove-Tree "$ChwInstallDir\$d" }
+    [IO.File]::Delete("$ChwInstallDir\update.pending")
+    $p = Get-Payload $V; foreach ($k in $p.Keys) { if ($k -like 'app/*') { Put "$ChwInstallDir\$k" $p[$k] } }
+    foreach ($n in $ChwServices) { Put "$ChwInstallDir\services\$n.exe" 'winsw'; Put "$ChwInstallDir\services\$n.xml" '<x/>' }
+    Put "$ChwInstallDir\VERSION" $versions[$V]
+    Write-Running
+}
+function Test-Installed([string]$V) { return (Get-Tree "$ChwInstallDir\app") -ceq (Get-Tree "$sm\full-$V\payload\app") -and (Get-ChwVersion $ChwInstallDir) -ceq $versions[$V] }
+foreach ($v in 'e1', 'e2', 'f1') { New-Full $v }
+$ChwRoot = $pack
+New-Small
+$shipped = Get-Tree $pack
+Check 'small: test package has only the changed files' (@($shipped -split "`n" | Where-Object { $_ -like 'payload/app/*' }).Count -eq 4 -and $shipped -notmatch 'node\.exe|WinSW') $shipped
+
+Set-Installed 'e1'
+$r = Run-Update
+Check 'small: e1 -> f1 = whole f1 installed, one question, exit 0' ($r.Code -eq 0 -and (Test-Installed 'f1') -and $script:Asked.Count -eq 1 -and $r.Steps -eq 'backup,install') "$($r.Code) $($r.Shown)"
+Check 'small: summary = both versions, small package, number of changed files' ($r.Shown.Contains($versions.e1) -and $r.Shown.Contains($versions.f1) -and $r.Shown -match 'ชุดเล็ก \(small package\): เปลี่ยน 4 จาก 15 ไฟล์') $r.Shown
+Check 'small: afterwards the package folder is as it was shipped' ((Get-Tree $pack) -ceq $shipped -and -not (Test-Path "$pack\payload\app\node")) (Get-Tree $pack)
+$r = Run-Update
+Check 'small: the same package again = repair from the installed files' ($r.Code -eq 0 -and (Test-Installed 'f1') -and $r.Shown -match 'ซ่อม' -and $r.Shown -match 'เปลี่ยน 0 จาก 15' -and $script:Asked.Count -eq 1 -and (Get-Tree $pack) -ceq $shipped) $r.Shown
+Set-Installed 'e2'
+$r = Run-Update
+Check 'small: e2 -> f1 with the same package' ($r.Code -eq 0 -and (Test-Installed 'f1') -and $r.Shown -match 'เปลี่ยน 3 จาก 15') $r.Shown
+Set-Installed 'e1'
+$r = Run-Update -Say @('n')
+Check 'small: answer n = nothing copied' ($r.Code -eq 1 -and -not $r.Calls -and (Get-Tree $pack) -ceq $shipped -and (Test-Installed 'e1')) $r.Shown
+
+# everything that must stop before the question and leave program and package alone
+# A small package names the full package with its version, a full one does not send anybody to "the full package".
+function Test-Refused([string]$Name, [string]$Pattern, [switch]$NoFull) {
+    $full = "full package $($versions.f1)"; $thai = "ชุดเต็มรุ่น $($versions.f1)"
+    $app = Get-Tree $ChwInstallDir; $before = Get-Tree $pack
+    $r = Run-Update
+    Check "small: $Name = stop before the question, nothing changed" ($r.Code -eq 1 -and -not $r.Calls -and -not $script:Asked -and $r.Shown -match $Pattern -and (($NoFull -and $r.Shown -notmatch 'full package|ชุดเต็ม') -or (-not $NoFull -and $r.Shown.Contains($full) -and $r.Shown.Contains($thai))) -and (Get-Tree $ChwInstallDir) -ceq $app -and (Get-Tree $pack) -ceq $before) "$($r.Code) $($r.Calls) $($r.Shown)"
+}
+Put "$ChwInstallDir\VERSION" 'g1 2026-12-30'
+Test-Refused 'installed version is newer' 'g1 2026-12-30[\s\S]*installed version is newer' -NoFull
+Put "$ChwInstallDir\VERSION" 'g0 2026-12-22'
+Test-Refused 'unknown version of the same day' 'if the installed version is newer'
+foreach ($v in 'e0 2026-12-01', 'E1 2026-12-20') {
+    Put "$ChwInstallDir\VERSION" $v
+    Test-Refused "installed version '$v' not in the list" "$v[\s\S]*$($versions.e1), $($versions.e2), $($versions.f1)"
+}
+[IO.File]::Delete("$ChwInstallDir\VERSION")
+Test-Refused 'installed version unknown' 'ไม่ทราบรุ่น'
+Set-Installed 'e1'; Put "$ChwInstallDir\app\web\server.js" 'SERVER'
+Test-Refused 'one installed file altered (same size)' 'payload/app/web/server\.js'
+Set-Installed 'e1'; [IO.File]::Delete("$ChwInstallDir\$page")
+Test-Refused 'one installed file missing' '\[slug\]/page\.js'
+Set-Installed 'e1'; Put "$ChwInstallDir\services\chr-nexus-api.exe" 'other'
+Test-Refused 'installed service program altered' 'WinSW-x64\.exe'
+Set-Installed 'e1'; foreach ($f in 'api\appsettings.json', 'web\server.js', 'node\node.exe', 'caddy\caddy.exe', 'web\.next\server\app\(app)\x\[slug]\page.js') { [IO.File]::Delete("$ChwInstallDir\app\$f") }; Put "$ChwInstallDir\services\chr-nexus-api.exe" 'other'
+Test-Refused 'six installed files wrong: five are named' 'และอีก 1 ไฟล์'
+
+Set-Installed 'e1'; Put "$pack\payload\app\caddy\Caddyfile" 'NEW'
+Test-Refused 'damaged file in the package' 'damaged package[\s\S]*Caddyfile'
+New-Small; [IO.File]::Delete("$pack\payload\notices\a.txt")
+Test-Refused 'a file that only the package has is missing' 'damaged package[\s\S]*notices/a\.txt'
+New-Small; [IO.File]::Delete("$pack\payload\app\caddy\Caddyfile")
+Test-Refused 'a changed file is missing in the package' 'Caddyfile'
+New-Small; Put "$pack\payload\app\api\extra.dll" 'x'
+Test-Refused 'a file that is not in the list' 'extra\.dll[\s\S]*delete this folder first'
+foreach ($bad in 'C:/Windows/x.dll', '/payload/app/x', 'payload/../x', 'payload/app/../../x', 'payload/app/.. /x', 'payload\app\x', 'scripts/x.ps1', 'payload/app/x:y', 'payload/app/x.', 'payload/app//x', 'payload/', 'PAYLOAD/app/version.txt', 'payload/app/VERSION.txt') {
+    New-Small
+    $l = Write-List 'f1'; $l.files += @{ path = $bad; size = 1; sha256 = 'a' * 64 }
+    Put "$pack\files.json" ($l | ConvertTo-Json -Depth 5)
+    Test-Refused "files.json with the path '$bad'" ([regex]::Escape("'$bad'"))
+}
+$good = Write-List 'f1' | ConvertTo-Json -Depth 5
+$short = Write-List 'f1'; $short.files = @($short.files | Where-Object { $_.path -notlike '*node.exe' })
+$wrongs = [ordered]@{ 'cut off' = $good.Substring(0, 300); 'empty' = ''; 'without files' = '{ "version": "f1 2026-12-22" }'; 'of another version' = $good.Replace('f1 2026-12-22', 'f2 2026-12-22'); 'without a needed file' = ($short | ConvertTo-Json -Depth 5)
+    'with a bad hash' = ($good -replace '"sha256":\s+"[0-9a-f]{64}"', '"sha256": "xyz"'); 'with a bad size' = ($good -replace '"size":\s+\d+', '"size": "many"') }
+foreach ($k in $wrongs.Keys) { New-Small; Put "$pack\files.json" $wrongs[$k]; Test-Refused "files.json $k" 'files\.json' }
+New-Small; [IO.File]::Delete("$pack\files.json"); Test-Refused 'files.json missing' 'files\.json'
+$wrongs = [ordered]@{ 'cut off' = '{ "from": ["e1'; 'without from' = '{ "to": "f1 2026-12-22" }'; 'with an empty name' = '{ "from": [""], "to": "f1 2026-12-22" }'; 'for another target' = '{ "from": ["e1 2026-12-20"], "to": "f2 2026-12-22" }' }
+foreach ($k in $wrongs.Keys) { New-Small; Put "$pack\update.json" $wrongs[$k]; Test-Refused "update.json $k" 'update\.json' }
+New-Small; [IO.File]::Delete("$pack\update.json")
+$r = Run-Update
+Check 'small: update.json missing = incomplete package, stop' ($r.Code -eq 1 -and -not $r.Calls -and -not $script:Asked -and $r.Shown -match 'node\.exe' -and (Test-Installed 'e1')) $r.Shown
+
+# disk space: the copies and the whole new program count, not only what is in the folder
+New-Small
+Try-Check 'small: space for the copies and for two times the whole program' {
+    $plan = [pscustomobject]@{ AppBytes = 1GB; CopyBytes = 2GB }
+    $script:Free = 4.4GB; $a = Catch-Message { Assert-ChwUpdateSpace $null $plan }
+    $script:Free = 4.6GB; $b = Catch-Message { Assert-ChwUpdateSpace $null $plan }
+    $a -match 'พื้นที่ว่างไม่พอ' -and -not $b }
+$script:Free = 100MB
+$r = Run-Update
+Check 'small: too little space = stop before the question' ($r.Code -eq 1 -and -not $script:Asked -and $r.Shown -match 'พื้นที่ว่างไม่พอ' -and (Get-Tree $pack) -ceq $shipped) $r.Shown
+$script:Free = 1TB
+
+# the disk gets full while copying; then a power failure that leaves a copy without content and half a file in work
+$realCopy = ${function:Copy-ChwFile}
+$script:CopyLeft = 3; $ChwCopyBatch = 2
+function Copy-ChwFile([string]$From, [string]$To) { if ($script:CopyLeft -le 0) { throw 'stub: There is not enough space on the disk' }; $script:CopyLeft--; [IO.File]::Copy($From, $To, $true) }
+$app = Get-Tree $ChwInstallDir
+$r = Run-Update
+Check 'small: disk full while copying = exit 1, no step ran, program untouched, says run again' ($r.Code -eq 1 -and -not $r.Calls -and $r.Shown -match 'not enough space' -and $r.Shown -match 'not touched' -and $r.Shown -notmatch 'รุ่นเดิมยังทำงาน' -and $r.Shown -match 'UPDATE\.cmd อีกครั้ง' -and (Get-Tree $ChwInstallDir) -ceq $app) $r.Shown
+if ($realCopy) { ${function:Copy-ChwFile} = $realCopy }
+$ours = @(); if (Test-Path "$pack\copied-files.txt") { $ours = @([IO.File]::ReadAllLines("$pack\copied-files.txt") | Select-Object -Skip 1 | Where-Object { [IO.File]::Exists("$pack\$_") }) }
+Check 'small: what was copied so far stays, no half file' ($ours.Count -eq 2 -and -not (Test-Path "$pack\copying")) "$ours"
+$m = Catch-Message { Invoke-ChwInstall -Unattended 6>&1 }
+Check 'small: install.ps1 by hand on the half filled folder refuses and names UPDATE.cmd' ($m -match 'UPDATE PACKAGE' -and $m -match 'UPDATE\.cmd' -and $m -notmatch 'แตก ZIP' -and (Get-Tree $ChwInstallDir) -ceq $app) $m
+if ($ours.Count) { $n = (New-Object IO.FileInfo "$pack\$($ours[0])").Length; [IO.File]::WriteAllBytes("$pack\$($ours[0])", (New-Object byte[] $n)) }
+Put "$pack\copying\0.tmp" 'half'; Put "$pack\copying\77.tmp" 'half'
+$r = Run-Update
+Check 'small: run again after the cut off copy = finished, folder small again' ($r.Code -eq 0 -and (Test-Installed 'f1') -and (Get-Tree $pack) -ceq $shipped) "$($r.Code) $($r.Shown)"
+
+# the installed files are checked: before the switch in app.new, after it in app\ and services\
+Set-Installed 'e1'
+$r = Run-Update
+$line = 'ตรวจไฟล์ที่ติดตั้ง: ครบและถูกต้อง 13 จาก 13 ไฟล์ (รุ่น f1 2026-12-22) - INSTALLED FILES OK 13/13'
+Check 'files: checked after the switch, settings file accepted, line repeated at the end and in the log' ($r.Code -eq 0 -and [regex]::Matches($r.Shown, [regex]::Escape($line)).Count -eq 2 -and $r.Shown -match 'UPDATE FINISHED[\s\S]*INSTALLED FILES OK 13/13' -and $r.Logs.Contains($line) -and (Test-Path "$ChwInstallDir\app\api\$ChwSettingsName")) $r.Shown
+$realCopyDir = ${function:Copy-ChwDir}
+function Copy-ChwDir([string]$From, [string]$To) { & $realCopyDir $From $To; if ($To -like '*\app.new') { & $script:Harm $To } }
+$harms = [ordered]@{ 'damaged' = @({ param($d) Put "$d\web\server.js" 'SERVER' }, 'wrong\) .*server\.js'); 'missing' = @({ param($d) [IO.File]::Delete("$d\node\node.exe") }, 'missing\) .*node\.exe'); 'extra' = @({ param($d) Put "$d\api\extra.dll" 'x' }, 'extra\) .*extra\.dll') }
+foreach ($k in $harms.Keys) {
+    Set-Installed 'e1'; $script:Harm = $harms[$k][0]; $script:Calls.Clear()
+    $r = Run-Update
+    Check "files: one file $k in app.new = no service stopped, old version stays, app.new gone" ($r.Code -eq 1 -and (Test-Installed 'e1') -and -not ($script:Calls -like 'stop*') -and -not (Test-Path "$ChwInstallDir\app.new") -and $r.Shown -match $harms[$k][1] -and $r.Shown -match 'copied files are wrong' -and $r.Shown.Contains("รุ่นเดิม ($($versions.e1))")) $r.Shown
+}
+${function:Copy-ChwDir} = $realCopyDir
+# damaged between the switch and the check: done when the health check asks for /login
+$realUrl = ${function:Get-ChwUrl}
+function Get-ChwUrl([string]$Url) { if ($Url -like '*/login' -and $script:Harm) { $h = $script:Harm; $script:Harm = $null; $script:Calls.Add('harm'); & $h "$ChwInstallDir\app" }; & $realUrl $Url }
+$harms['extra settings'] = @({ param($d) Put "$d\api\appsettings.Other.json" 'x' }, 'extra\) .*appsettings\.Other')
+$harms['service'] = @({ param($d) Put "$ChwInstallDir\services\chr-nexus-web.exe" 'WINSW' }, 'wrong\) .*chr-nexus-web\.exe')
+foreach ($k in $harms.Keys) {
+    New-Small; Set-Installed 'e1'; $script:Harm = $harms[$k][0]; $script:Calls.Clear()
+    $r = Run-Update
+    $after = @($script:Calls | Select-Object -Skip ([Math]::Max(0, $script:Calls.IndexOf('harm'))))
+    Check "files: '$k' after the switch = exit 1, named, web stays up, not taken for proven" ($r.Code -eq 1 -and $r.Shown -match $harms[$k][1] -and $r.Shown -match 'INSTALLED FILES WRONG 1[23]/13' -and $r.Shown -match 'UPDATE\.cmd อีกครั้ง' -and $r.Shown -notmatch 'UPDATE FINISHED|INSTALLED FILES OK' -and
+        -not ($after -like 'stop*') -and (Get-ChwVersion $ChwInstallDir) -ceq $versions.e1 -and (Test-Path "$ChwInstallDir\update.pending")) "$after $($r.Shown)"
+    $script:Harm = $null
+    $r = Run-Update
+    Check "files: '$k', the next run repairs it" ($r.Code -eq 0 -and (Test-Installed 'f1') -and [IO.File]::ReadAllText("$ChwInstallDir\app.previous\version.txt") -eq 'e1' -and (Get-Tree $pack) -ceq $shipped) $r.Shown
+}
+# first install (INSTALL-ALL uses the same function) from a full package
+$ChwRoot = "$sm\full-f1"; $m = @()
+foreach ($h in $harms['damaged'][0], $null) {
+    foreach ($d in 'app', 'app.previous', 'services') { Remove-Tree "$ChwInstallDir\$d" }; [IO.File]::Delete("$ChwInstallDir\VERSION")
+    $script:Harm = $h; $global:ChwFilesLine = ''
+    $m += Catch-Message { Invoke-ChwInstall -Unattended 6>&1 }
+    if ($h) { Check 'files: first install with a damaged file = named, services stopped, no VERSION' ($m[0] -match 'server\.js' -and $m[0] -match 'INSTALLED FILES WRONG' -and -not ($script:Svc.Values -contains 'Running') -and -not (Test-Path "$ChwInstallDir\VERSION")) $m[0] }
+}
+Check 'files: first install, all right' (-not $m[1] -and "$global:ChwFilesLine" -ceq $line) "$($m[1]) $global:ChwFilesLine"
+Rename-Item "$ChwRoot\files.json" 'f.json'; Set-Installed 'e1'
+$r = Run-Update
+Rename-Item "$ChwRoot\f.json" 'files.json'
+Check 'files: package without files.json = not a word about files' ($r.Code -eq 0 -and $r.Shown -notmatch 'INSTALLED FILES|ตรวจไฟล์') $r.Shown
+Put "$ChwRoot\files.json.keep" 'x'; [IO.File]::Copy("$ChwRoot\files.json", "$ChwRoot\files.json.keep", $true); Put "$ChwRoot\files.json" '{ "version"'
+$script:Calls.Clear(); Set-Installed 'e1'
+$m = Catch-Message { Invoke-ChwInstall -Unattended 6>&1 }
+[IO.File]::Copy("$ChwRoot\files.json.keep", "$ChwRoot\files.json", $true); [IO.File]::Delete("$ChwRoot\files.json.keep")
+Check 'files: broken files.json = install stops before the first change' ($m -match 'files\.json' -and -not $script:Calls.Count -and (Test-Installed 'e1')) $m
+${function:Get-ChwUrl} = $realUrl
+foreach ($n in $ChwServices) { $script:Svc[$n] = 'Running' }
+$ChwRoot = $pack; New-Small
+
+# files that somebody else holds
+Set-Installed 'e1'
+$fs = [IO.File]::Open("$ChwInstallDir\app\api\a-big.bin", 'Open', 'ReadWrite', 'ReadWrite'); $fs.Lock(200000, 10)
+$r = Run-Update
+$fs.Dispose()
+Check 'small: read error in the middle of a file = only this file is named' ($r.Code -eq 1 -and -not $r.Calls -and $r.Shown -match 'หาย หรือไม่ตรงกับรุ่น 1 ไฟล์' -and $r.Shown -match 'a-big\.bin' -and $r.Shown -notmatch 'appsettings') $r.Shown
+function Start-Sleep { if ($global:Held) { $global:Held.Dispose(); $global:Held = $null } }       # the pause lets the other program finish
+foreach ($f in "$ChwInstallDir\app\node\node.exe", "$pack\payload\app\caddy\Caddyfile") {
+    Set-Installed 'e1'
+    $global:Held = [IO.File]::Open($f, 'Open', 'Read', 'None')
+    $r = Run-Update
+    if ($global:Held) { $global:Held.Dispose(); $global:Held = $null }
+    Check "small: $(Split-Path -Leaf $f) held for a moment during the check = read again" ($r.Code -eq 0 -and (Test-Installed 'f1')) $r.Shown
+}
+Remove-Item function:Start-Sleep
+Set-Installed 'e1'
+function Copy-ChwFile([string]$From, [string]$To) {
+    if ($global:Held) { $global:Held.Dispose(); $global:Held = $null; $script:HeldOnce = $true }
+    [IO.File]::Copy($From, $To, $true)
+    if ($From -like '*node.exe' -and -not $script:HeldOnce) { $global:Held = [IO.File]::Open($To, 'Open', 'Read', 'None') }
+}
+$script:HeldOnce = $false; $ChwCopyBatch = 1
+$r = Run-Update
+if ($global:Held) { $global:Held.Dispose(); $global:Held = $null }
+if ($realCopy) { ${function:Copy-ChwFile} = $realCopy }
+$ChwCopyBatch = 200
+Check 'small: a copy held by a virus scanner = copied and checked again' ($r.Code -eq 0 -and $script:HeldOnce -and (Test-Installed 'f1') -and (Get-Tree $pack) -ceq $shipped) $r.Shown
+Set-Installed 'e1'; $script:HoldRecord = $true
+$r = Run-Update
+$script:HoldRecord = $false; if ($global:Held) { $global:Held.Dispose(); $global:Held = $null }
+Check 'small: clean up fails = the good update stays exit 0' ($r.Code -eq 0 -and (Test-Installed 'f1') -and $r.Shown -match 'UPDATE FINISHED') "$($r.Code) $($r.Shown)"
+$r = Run-Update
+Check 'small: the next run cleans up' ($r.Code -eq 0 -and (Get-Tree $pack) -ceq $shipped) $r.Shown
+Set-Installed 'e1'
+$realHasher = ${function:Test-ChwHasher}
+function Test-ChwHasher { return $false }
+$r = Run-Update
+if ($realHasher) { ${function:Test-ChwHasher} = $realHasher }
+Check 'small: works without the .NET compiler' ($r.Code -eq 0 -and (Test-Installed 'f1') -and (Get-Tree $pack) -ceq $shipped) $r.Shown
+
+# a failed run, then another package of the same version is extracted over the folder: what it brings is not ours
+Set-Installed 'e1'; $script:BrokenVersion = 'f1'
+$r = Run-Update
+$script:BrokenVersion = ''
+Put "$pack\update.json" (@{ from = @($versions.e1); to = $versions.f1 } | ConvertTo-Json)
+$r = Run-Update
+Check 'small: files of another package in the same folder are not deleted' ($r.Code -eq 0 -and (Test-Path "$pack\payload\app\node\node.exe")) "$($r.Code) $($r.Shown)"
+New-Small
+
+# the new version does not answer: real rollback of install.ps1
+Set-Installed 'e1'; $script:BrokenVersion = 'f1'
+$r = Run-Update
+Check 'small: install fails = old version back, text names UPDATE.cmd only' ($r.Code -eq 1 -and (Test-Installed 'e1') -and $r.Shown.Contains("รุ่นเดิม ($($versions.e1))") -and $r.Shown -notmatch '\d-[A-Z]+\.cmd') $r.Shown
+Check 'small: after a failure the copies stay' ((Test-Path "$pack\payload\app\node\node.exe") -and (Test-Path "$pack\copied-files.txt"))
+$script:BrokenVersion = ''
+[IO.File]::AppendAllText("$pack\copied-files.txt", "`r`npayload/../VERSION`r`n../victim.txt`r`npayload/app/not-in-list.txt")
+Put "$sm\victim.txt" 'x'
+$r = Run-Update
+Check 'small: after that a good run, only our copies of the list are deleted' ($r.Code -eq 0 -and (Test-Installed 'f1') -and (Get-Tree $pack) -ceq $shipped -and (Test-Path "$sm\victim.txt") -and $r.Shown -match 'เปลี่ยน 4 จาก 15') "$($r.Code) $($r.Shown)"
+
+# the last update was cut off: app\ is half, app.previous is the good copy
+Set-Installed 'e1'
+[IO.Directory]::Move("$ChwInstallDir\app", "$ChwInstallDir\app.previous"); [void](Invoke-ChwNative robocopy.exe @("$ChwInstallDir\services", "$ChwInstallDir\services.previous", '/E'))
+Put "$ChwInstallDir\app\web\server.js" 'half'; Put "$ChwInstallDir\services\chr-nexus-api.exe" 'half'; Put "$ChwInstallDir\update.pending" 'f1'
+$r = Run-Update
+Check 'small: after a cut off update the files come from app.previous' ($r.Code -eq 0 -and (Test-Installed 'f1') -and [IO.File]::ReadAllText("$ChwInstallDir\app.previous\version.txt") -eq 'e1') "$($r.Code) $($r.Shown)"
+# cut off after VERSION was written and before the mark was deleted: app\ has the new files, app.previous the old ones
+Set-Installed 'f1'; Put "$ChwInstallDir\app.previous\version.txt" 'e1'; Put "$ChwInstallDir\app.previous\api\x.txt" 'x'
+Put "$ChwInstallDir\update.pending" 'f1'; Write-Running -Where 'app.previous'
+$r = Run-Update
+Check 'small: cut off at the last moment = repair from app' ($r.Code -eq 0 -and (Test-Installed 'f1')) "$($r.Code) $($r.Shown)"
+
+# steps by hand, and messages that name files of the full package
+Try-Check 'small: missing payload is no reason to extract the ZIP again' { $m = Get-ChwMissingText (Get-ChwPackageMissing); $m -match 'UPDATE\.cmd' -and $m -notmatch 'แตก ZIP' }
+$keep = $ChwInstallDir; $ChwInstallDir = "$sm\never"
+$r = Run-Update
+$ChwInstallDir = $keep
+Check 'small: never installed = INSTALL-ALL.cmd of the full package' ($r.Code -eq 1 -and $r.Shown.Contains("INSTALL-ALL.cmd ของชุดเต็มรุ่น $($versions.f1)")) $r.Shown
+# a port that another program has: the .cmd files of the hint are in the full package only
+[IO.File]::Copy("$pack\update.json", "$sm\full-f1\update.json"); $ChwRoot = "$sm\full-f1"
+$l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0); $l.Start(); $busy = $l.LocalEndpoint.Port
+foreach ($p in 'Port', 'ApiPort', 'WebPort') {
+    $x = @{ $p = $busy }
+    $m = Catch-Message { Invoke-ChwInstall -Unattended @x 6>&1 }
+    Check "small: -$p in use = hint names the full package with its version" ($m -match "$busy" -and $m.Contains("ชุดเต็มรุ่น $($versions.f1)") -and $m -match "3-INSTALL\.cmd -$p \d" -and $m -notmatch 'INSTALL-ALL') $m
+}
+[IO.File]::Delete("$sm\full-f1\update.json")
+$m = Catch-Message { Invoke-ChwInstall -Unattended -ApiPort $busy 6>&1 }
+$l.Stop(); $ChwRoot = $pack
+Check 'full: port hint as before' ($m.Contains('INSTALL-ALL.cmd -ApiPort 5081 (หรือ 3-INSTALL.cmd -ApiPort 5081)')) $m
+
+# only the database changed: no program file in the package
+New-Full 'e2'; $keepFull = "$sm\full-f1"; $p = Get-Payload 'e2'
+$versions['h1'] = 'h1 2026-12-25'; [void](Invoke-ChwNative robocopy.exe @("$sm\full-e2", "$sm\full-h1", '/E')); Put "$sm\full-h1\VERSION" $versions.h1; Put "$sm\full-h1\files.json" (Write-List 'h1' | ConvertTo-Json -Depth 5)
+New-Small @('e2') 'h1'; Set-Installed 'e2'
+$r = Run-Update
+Check 'small: no program file changed = works too' ($r.Code -eq 0 -and (Test-Installed 'h1') -and $r.Shown -match 'เปลี่ยน 0 จาก' -and -not (Test-Path "$pack\payload\app")) "$($r.Code) $($r.Shown)"
+
+# full packages: with files.json they are checked before the question, without it nothing is different
+$pack = "$sm\full-f1"; $ChwRoot = $pack; $whole = Get-Tree $pack
+Set-Installed 'e1'
+$r = Run-Update
+Check 'full with files.json: checked, installed, package untouched' ($r.Code -eq 0 -and (Test-Installed 'f1') -and $r.Shown -match 'ครบ 15 ไฟล์' -and $r.Shown -notmatch 'small package' -and $script:Asked.Count -eq 1 -and (Get-Tree $pack) -ceq $whole) $r.Shown
+Set-Installed 'e1'; Put "$pack\payload\app\node\node.exe" 'NODE'
+Test-Refused 'full with a damaged file' 'damaged package[\s\S]*node\.exe[\s\S]*copy the ZIP again' -NoFull
+Put "$pack\payload\app\node\node.exe" 'node'; [IO.File]::Delete("$pack\payload\$page")
+Test-Refused 'full with a missing file (the installed one is not used)' 'damaged package[\s\S]*page\.js' -NoFull
+[IO.File]::Delete("$pack\files.json")
+$r = Run-Update
+Check 'full without files.json = as before, not checked' ($r.Code -eq 0 -and $r.Shown -notmatch 'checking all files' -and $script:Asked.Count -eq 1) $r.Shown
+$smallRoot = "$sm\update"
+$ChwStepDir = $all; ${function:Invoke-ChwStepCode} = $realStep
 $ChwDataDir = $keepData; $ChwInstallDir = $keepInstall
 Remove-Item Env:CHW_TEST_MARK
 
@@ -977,6 +1339,13 @@ Check 'check: nothing written beside the package' (-not (Get-ChildItem $chw -Fil
 . (Join-Path $chw 'scripts\check.ps1')
 $n = @('SRV', 'tcp:SRV,1500', 'SRV\EXPRESS', '.\MSSQLSERVER' | ForEach-Object { $q = ConvertFrom-ChwSqlName $_; "$($q.Computer)/$($q.Instance)/$($q.Port)" }) -join ' '
 Check 'check: SQL Server names' ($n -eq 'SRV//1433 SRV//1500 SRV/EXPRESS/0 localhost//1433') $n
+
+# check.ps1 in a small package
+$keepRoot = $ChwRoot; $ChwRoot = $smallRoot; $script:Results = @()
+function Add-ChwResult($Level, $Text, $Fix) { $script:Results += "$Level $Text" }
+Test-ChwPackage
+$ChwRoot = $keepRoot
+Check 'check: a small package is named as one' ("$($script:Results[0])" -match '^FAIL.*UPDATE PACKAGE') "$($script:Results[0])"
 
 [Console]::WriteLine("`n$script:Passed passed, $script:Failed failed")
 if ($script:Failed) { exit 1 }
