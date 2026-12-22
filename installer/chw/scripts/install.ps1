@@ -283,6 +283,8 @@ function New-ChwSettings($Db, $Existing, [string[]]$Origins) {
 
     $folders = Get-ChwStorageFolders "$($Db.database)"
     foreach ($k in $folders.Keys) { Set-ChwSetting $m $k $folders[$k] -Force:$moved }
+    # A file, not a folder: PR export appends to this workbook (ExportService), placed in the direct Excel folder
+    Set-ChwSetting $m 'Storage:PrExcelTarget' (Join-Path $folders['Storage:DirectExcelRoots'][0] 'pr-export.xlsx') -Force:$moved
 
     $old = @()
     if ($m['Cors'] -is [Collections.IDictionary]) { $old = @($m['Cors']['Origins']) }
