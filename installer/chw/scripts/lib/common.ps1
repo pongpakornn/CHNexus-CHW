@@ -262,7 +262,7 @@ function Write-ChwText {
 # ---------- package ----------
 function Get-ChwPackageMissing {
     $need = @('VERSION',
-        'scripts\install-all.ps1', 'scripts\check.ps1', 'scripts\database.ps1', 'scripts\install.ps1', 'scripts\finish.ps1', 'scripts\backup.ps1', 'scripts\uninstall.ps1',
+        'scripts\install-all.ps1', 'scripts\check.ps1', 'scripts\database.ps1', 'scripts\install.ps1', 'scripts\finish.ps1', 'scripts\backup.ps1', 'scripts\uninstall.ps1', 'scripts\update.ps1',
         'scripts\lib\common.ps1', 'scripts\lib\sql.ps1', 'db',
         'payload\app\api\CHR.Nexus.Api.exe', 'payload\app\api\appsettings.json', 'payload\app\web\server.js', 'payload\app\web\.next\static',
         'payload\app\node\node.exe', 'payload\app\caddy\caddy.exe', 'payload\app\caddy\Caddyfile', 'payload\services\WinSW-x64.exe')
@@ -325,6 +325,78 @@ function Get-ChwLastInstall {
         foreach ($k in @($r.Keys)) { if ($j.$k) { $r[$k] = $j.$k } }
     }
     return [pscustomobject]$r
+}
+
+# ---------- console ----------
+# A click in a console window starts "Select" and stops the program at its next line of output, so switch QuickEdit off.
+# Fails without harm when the input is no console (redirected).
+function Disable-ChwQuickEdit {
+    try {
+        if (-not ('Chw.Console' -as [type])) {
+            Add-Type -Namespace Chw -Name Console -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetStdHandle(int id); [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(System.IntPtr h, out uint mode); [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(System.IntPtr h, uint mode);'
+        }
+        $h = [Chw.Console]::GetStdHandle(-10)
+        $mode = [uint32]0
+        # 0x40 = QuickEdit; 0x80 = "extended flags", without it the change of 0x40 is ignored. The other flags stay.
+        if ([Chw.Console]::GetConsoleMode($h, [ref]$mode)) { [void][Chw.Console]::SetConsoleMode($h, [uint32]((([int]$mode) -band (-bnot 0x40)) -bor 0x80)) }
+    } catch { }
+}
+
+# ---------- disk space (install.ps1, update.ps1) ----------
+# What install.ps1 needs on the drive of the install dir: the new copy beside the running one, and a margin
+function Get-ChwInstallNeed {
+    return (Get-ChildItem -LiteralPath (Join-Path $ChwRoot 'payload\app') -Recurse -File -Force | Measure-Object Length -Sum).Sum * 2 + 500MB
+}
+function Get-ChwFreeSpace([string]$Path) { return (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Path))).AvailableFreeSpace }
+
+# ---------- firewall (install.ps1, update.ps1) ----------
+$ChwFirewallName = 'CHR-Nexus-LAN'      # unique rule name: only this rule is ever changed or removed
+$ChwUpdateMark = 'update.pending'       # in the install dir while app\ is not proven: app.previous is then the good copy
+
+# $true when our rule is there, on, and lets this port in on Domain and Private networks
+function Test-ChwFirewall([int]$LanPort) {
+    try {
+        $r = Get-NetFirewallRule -Name $ChwFirewallName -ErrorAction SilentlyContinue
+        if (-not $r) { return $false }
+        $p = Get-NetFirewallPortFilter -AssociatedNetFirewallRule $r
+        $profiles = @("$($r.Profile)" -split ',\s*' | Sort-Object) -join ','
+        return "$($r.Enabled)" -eq 'True' -and "$($r.Direction)" -eq 'Inbound' -and "$($r.Action)" -eq 'Allow' -and "$($p.Protocol)" -eq 'TCP' -and "$($p.LocalPort)" -eq "$LanPort" -and $profiles -eq 'Domain,Private'
+    } catch { return $false }
+}
+
+# ---------- health (install.ps1, update.ps1) ----------
+$ChwHealthSeconds = 90
+
+# HTTP status and body, without the proxy of the computer. Status 0 = no answer.
+function Get-ChwUrl([string]$Url) {
+    try {
+        $q = [Net.HttpWebRequest]::Create($Url)
+        $q.Proxy = $null; $q.Timeout = 10000; $q.ReadWriteTimeout = 10000
+        $a = $q.GetResponse()
+        try {
+            $sr = New-Object IO.StreamReader($a.GetResponseStream())
+            return [pscustomobject]@{ Status = [int]$a.StatusCode; Body = $sr.ReadToEnd() }
+        } finally { $a.Dispose() }
+    } catch { return [pscustomobject]@{ Status = 0; Body = '' } }
+}
+function Wait-ChwHealth([int]$LanPort) {
+    $until = [DateTime]::UtcNow.AddSeconds($ChwHealthSeconds)
+    do {
+        $api = Get-ChwUrl "http://127.0.0.1:$LanPort/api/health"
+        if ($api.Status -eq 200 -and $api.Body -match '"ok"\s*:\s*true' -and (Get-ChwUrl "http://127.0.0.1:$LanPort/login").Status -eq 200) { return $true }
+        Start-Sleep -Milliseconds 1000
+    } while ([DateTime]::UtcNow -lt $until)
+    return $false
+}
+
+# ---------- steps (install-all.ps1, update.ps1) ----------
+# Runs one step script of $ChwStepDir in this process and returns its exit code. -1 = it broke off or ended without "exit".
+function Invoke-ChwStepCode([string]$Script, [hashtable]$Parameters) {
+    $global:LASTEXITCODE = $null      # a script that ends without "exit" must not inherit an old 0
+    try { & (Join-Path $ChwStepDir $Script) @Parameters -Unattended | Out-Host }
+    catch { Write-Bad $_.Exception.Message; return -1 }
+    if ($null -eq $global:LASTEXITCODE) { return -1 }
+    return $global:LASTEXITCODE
 }
 
 # ---------- questions ----------

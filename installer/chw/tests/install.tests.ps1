@@ -23,6 +23,16 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
     else { $script:Failed++; [Console]::WriteLine("FAIL  $Name  $Detail") }
 }
 function Catch-Message([scriptblock]$Action) { try { & $Action | Out-Null; return '' } catch { return $_.Exception.Message } }
+# A test that breaks off (a missing function) is a failure, not the end of the run
+function Try-Check([string]$Name, [scriptblock]$Test) {
+    $ok = $false; $detail = ''
+    try { $ok = [bool](& $Test) } catch { $detail = $_.Exception.Message }
+    Check $Name $ok $detail
+}
+
+function Test-ChwAdminHere {
+    return (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
 
 # ---------- 1. files ----------
 foreach ($f in Get-ChildItem -LiteralPath $chw -Recurse -Filter *.ps1) {
@@ -30,11 +40,11 @@ foreach ($f in Get-ChildItem -LiteralPath $chw -Recurse -Filter *.ps1) {
     [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors)
     Check "parse $($f.Name)" (-not $errors) "$errors"
 }
-foreach ($f in 'lib\common.ps1', 'check.ps1', 'install.ps1', 'uninstall.ps1', 'install-all.ps1') {
+foreach ($f in 'lib\common.ps1', 'check.ps1', 'install.ps1', 'uninstall.ps1', 'install-all.ps1', 'update.ps1') {
     $b = [IO.File]::ReadAllBytes((Join-Path $chw "scripts\$f"))
     Check "BOM $f" ($b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF)
 }
-$cmds = [ordered]@{ '1-CHECK' = 'check'; '2-DATABASE' = 'database'; '3-INSTALL' = 'install'; '4-FINISH' = 'finish'; 'BACKUP' = 'backup'; 'UNINSTALL' = 'uninstall'; 'INSTALL-ALL' = 'install-all' }
+$cmds = [ordered]@{ '1-CHECK' = 'check'; '2-DATABASE' = 'database'; '3-INSTALL' = 'install'; '4-FINISH' = 'finish'; 'BACKUP' = 'backup'; 'UNINSTALL' = 'uninstall'; 'INSTALL-ALL' = 'install-all'; 'UPDATE' = 'update' }
 foreach ($k in $cmds.Keys) {
     $b = [IO.File]::ReadAllBytes((Join-Path $chw "$k.cmd"))
     $t = [Text.Encoding]::ASCII.GetString($b)
@@ -56,6 +66,58 @@ $env:CHW_SELF = 'C:\a (1)\x.cmd'; $env:CHW_ARGS = '-WebPort 3001'
 $inner = [regex]::Match($t, "-ArgumentList \((.+?)\) -ErrorAction").Groups[1].Value.Replace('\"', '"')
 Check 'launcher: elevated command line' ((Invoke-Expression $inner) -eq '/c ""C:\a (1)\x.cmd" -WebPort 3001"')
 Remove-Item Env:CHW_SELF, Env:CHW_ARGS
+
+# ---------- 1b. UPDATE.cmd ends with a verdict that is readable without Thai fonts ----------
+$verdicts = @{ 0 = 'UPDATE OK'; 1 = 'UPDATE NOT COMPLETED'; 2 = 'UPDATE OK - BACKUP FILE NOT VERIFIED'; 3 = 'UPDATE DONE - FIREWALL RULE MISSING'; 9 = 'UPDATE NOT COMPLETED' }
+$verdictDir = Join-Path $test 'verdict'
+[void](New-Item -ItemType Directory -Path "$verdictDir\scripts" -Force)
+$t = [IO.File]::ReadAllText((Join-Path $chw 'UPDATE.cmd'))
+[IO.File]::WriteAllText("$verdictDir\UPDATE.cmd", $t.Replace('"%SystemRoot%\System32\fltmc.exe"', 'ver'), [Text.Encoding]::ASCII)
+[IO.File]::WriteAllText("$verdictDir\scripts\update.ps1", 'exit [int]$env:CHW_TEST_EXIT')
+# A real console window (hidden): the .cmd writes on it and the text is read back from its screen buffer
+[IO.File]::WriteAllText("$verdictDir\screen.ps1", @'
+param([string]$Cmd, [string]$Out)
+cmd.exe /d /c "`"`"$Cmd`" <nul`""
+$code = $LASTEXITCODE
+$ui = $Host.UI.RawUI
+$area = New-Object Management.Automation.Host.Rectangle(0, 0, ($ui.BufferSize.Width - 1), $ui.CursorPosition.Y)
+$cells = $ui.GetBufferContents($area)
+$lines = for ($y = 0; $y -lt $cells.GetLength(0); $y++) { (-join $(for ($x = 0; $x -lt $cells.GetLength(1); $x++) { $cells[$y, $x].Character })).TrimEnd() }
+[IO.File]::WriteAllText($Out, "exit=$code`r`n" + ($lines -join "`r`n"))
+'@)
+$ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+foreach ($code in 0, 1, 2, 3, 9) {
+    $env:CHW_TEST_EXIT = "$code"
+    $out = "$verdictDir\screen$code.txt"
+    Start-Process $ps -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$verdictDir\screen.ps1`" -Cmd `"$verdictDir\UPDATE.cmd`" -Out `"$out`"" -WindowStyle Hidden -Wait
+    $text = "$(if (Test-Path $out) { [IO.File]::ReadAllText($out) })"
+    $line = @($text -split "`r`n" | Where-Object { $_ -match '^(UPDATE|NOT )' }) -join ' / '
+    [Console]::WriteLine("      console, exit $code shows: $line")
+    Check "UPDATE.cmd in a console: exit $code = $($verdicts[$code])" ($text.StartsWith("exit=$code") -and ($line -ceq $verdicts[$code] -or ($code -notin 0, 2 -and $line.StartsWith($verdicts[$code])))) $text
+}
+Remove-Item Env:CHW_TEST_EXIT
+
+# ---------- 1c. a click in the window must not stop the run: QuickEdit is switched off ----------
+[IO.File]::WriteAllText("$verdictDir\mode.ps1", @'
+param([string]$Script, [string]$Out)
+Add-Type -Namespace ChwTest -Name Mode -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetStdHandle(int id); [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(System.IntPtr h, out uint mode); [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(System.IntPtr h, uint mode);'
+$h = [ChwTest.Mode]::GetStdHandle(-10); $before = [uint32]0; $after = [uint32]0
+[void][ChwTest.Mode]::GetConsoleMode($h, [ref]$before)
+[void][ChwTest.Mode]::SetConsoleMode($h, [uint32]($before -bor 0xC0))       # QuickEdit on
+[void][ChwTest.Mode]::GetConsoleMode($h, [ref]$before)
+# the real script in this console; without admin rights it stops at once
+& "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $Script | Out-Null
+[void][ChwTest.Mode]::GetConsoleMode($h, [ref]$after)
+[IO.File]::WriteAllText($Out, "$before $after")
+'@)
+if (-not (Test-ChwAdminHere)) {
+    foreach ($n in 'update', 'install-all', 'install') {
+        $out = "$verdictDir\mode-$n.txt"
+        Start-Process $ps -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$verdictDir\mode.ps1`" -Script `"$chw\scripts\$n.ps1`" -Out `"$out`"" -WindowStyle Hidden -Wait
+        $before, $after = [int[]]("$(if (Test-Path $out) { [IO.File]::ReadAllText($out) } else { '0 0' })" -split ' ')
+        Check "$n.ps1 switches QuickEdit off and keeps the other console flags" (($before -band 0x40) -and -not ($after -band 0x40) -and ($after -band (-bnot 0xC0)) -eq ($before -band (-bnot 0xC0))) "$before -> $after"
+    }
+}
 
 # ---------- 2. load the scripts with test folders ----------
 . (Join-Path $chw 'scripts\uninstall.ps1') -TestRoot $test          # brings install.ps1 and common.ps1 along
@@ -246,6 +308,23 @@ if (-not $foreign.HasExited) { $foreign.Kill() }
 [void]$foreign.WaitForExit(5000)
 Invoke-ChwRetry { [IO.Directory]::Delete($ChwInstallDir, $true) }
 
+# ---------- 3b. firewall: a rule that is right stays ----------
+function Test-Firewall($Rule, [string]$Protocol = 'TCP', [string]$Port = '3200') {
+    $script:FwRule = $Rule; $script:FwLog = @(); $script:FwPort = [pscustomobject]@{ Protocol = $Protocol; LocalPort = $Port }
+    function Get-NetFirewallRule { param($Name, $ErrorAction) return $script:FwRule }
+    function Get-NetFirewallPortFilter { param($AssociatedNetFirewallRule) return $script:FwPort }
+    function Remove-NetFirewallRule { param($Name) $script:FwLog += 'remove'; $script:FwRule = $null }
+    function New-NetFirewallRule { param($Name, $DisplayName, $Direction, $Action, $Protocol, $LocalPort, $Profile) $script:FwLog += "new $LocalPort" }
+    Set-ChwFirewall 3200
+    return $script:FwLog -join ','
+}
+function New-Rule([string]$Profile = 'Domain, Private', [string]$Enabled = 'True', [string]$Action = 'Allow') { return [pscustomobject]@{ Profile = $Profile; Enabled = $Enabled; Direction = 'Inbound'; Action = $Action } }
+Try-Check 'firewall: matching rule is left alone' { (Test-Firewall (New-Rule)) -eq '' }
+Try-Check 'firewall: no rule = created' { (Test-Firewall $null) -eq 'new 3200' }
+Try-Check 'firewall: other port, profile, protocol, disabled or blocking = made again' {
+    (Test-Firewall (New-Rule) 'TCP' '3201') -eq 'remove,new 3200' -and (Test-Firewall (New-Rule 'Public')) -eq 'remove,new 3200' -and (Test-Firewall (New-Rule) 'UDP') -eq 'remove,new 3200' -and
+    (Test-Firewall (New-Rule -Enabled 'False')) -eq 'remove,new 3200' -and (Test-Firewall (New-Rule -Action 'Block')) -eq 'remove,new 3200' }
+
 # ---------- 4. install, update, rollback ----------
 $script:Calls = New-Object Collections.Generic.List[string]
 $script:Svc = @{}
@@ -278,7 +357,7 @@ $script:DbProblem = ''; $script:BrokenVersion = ''
 $ChwRoot = Join-Path $test 'package'
 function New-Package([string]$Version) {
     foreach ($d in 'scripts\lib', 'db', 'payload\app\api', 'payload\app\web\.next\static', 'payload\app\node', 'payload\app\caddy', 'payload\services') { [void](New-Item -ItemType Directory -Path "$ChwRoot\$d" -Force) }
-    foreach ($f in 'install-all', 'check', 'database', 'install', 'finish', 'backup', 'uninstall', 'lib\common', 'lib\sql') { Write-ChwText "$ChwRoot\scripts\$f.ps1" '#' }
+    foreach ($f in 'install-all', 'check', 'database', 'install', 'finish', 'backup', 'uninstall', 'update', 'lib\common', 'lib\sql') { Write-ChwText "$ChwRoot\scripts\$f.ps1" '#' }
     foreach ($f in 'api\CHR.Nexus.Api.exe', 'api\appsettings.json', 'web\server.js', 'web\.next\static\a.js', 'node\node.exe', 'caddy\caddy.exe', 'caddy\Caddyfile', 'version.txt') { Write-ChwText "$ChwRoot\payload\app\$f" $Version }
     Write-ChwText "$ChwRoot\payload\services\WinSW-x64.exe" $Version
     foreach ($n in $ChwServices) { Copy-Item (Join-Path $repo "installer\winsw\$n.xml") "$ChwRoot\payload\services\$n.xml" -Force }
@@ -384,6 +463,45 @@ Move-ChwDir "$ChwInstallDir\app" "$ChwInstallDir\app.previous"
 $m = Install 3201
 Check 'app folder missing: update works, good copy kept' (-not $m -and (App-Version) -eq 'v3' -and [IO.File]::ReadAllText("$ChwInstallDir\app.previous\version.txt") -eq 'v2') $m
 
+# a service that does not stop: app\ was never moved, so what was stopped is started again
+$realStop = ${function:Stop-ChwService}
+function Stop-ChwService([string]$Name) { if ($Name -eq 'chr-nexus-api') { throw 'refuses to stop' }; & $realStop $Name }
+$m = Install 3201
+Check 'service does not stop: program untouched, all services running again' ($m -match 'เปิดกลับ' -and (App-Version) -eq 'v3' -and @($script:Svc.Values | Where-Object { $_ -eq 'Running' }).Count -eq 3 -and -not (Test-Path "$ChwInstallDir\update.pending")) "$m | $($script:Svc.Values -join ',')"
+${function:Stop-ChwService} = $realStop
+foreach ($n in $ChwServices) { $script:Svc[$n] = 'Running' }
+
+# the NEW program does not stop: what hangs in our folder is ended, then the old version comes back
+function New-Sleeper([string]$Dir) {
+    [void](New-Item -ItemType Directory -Path $Dir -Force); Copy-Item "$env:SystemRoot\System32\PING.EXE" "$Dir\node.exe" -Force
+    return Start-Process "$Dir\node.exe" '-n 60 127.0.0.1' -WindowStyle Hidden -PassThru
+}
+$foreign = New-Sleeper "$test\other"
+$script:Hung = $null
+function Stop-ChwService([string]$Name) {
+    if ($Name -eq 'chr-nexus-api' -and [IO.File]::ReadAllText("$ChwInstallDir\app\version.txt") -eq 'v4') {
+        if (-not $script:Hung) { $script:Hung = New-Sleeper "$ChwInstallDir\hang" }
+        throw 'still running after 90 s'
+    }
+    & $realStop $Name
+}
+New-Package 'v4'; $script:BrokenVersion = 'v4'
+$m = Install 3201
+if ($script:Hung) { $script:Hung.Refresh() }; $foreign.Refresh()
+Check 'new program does not stop: own leftover ended, old version back and running' ($m -match 'ใส่รุ่นเดิม' -and $m -match 'v3' -and (App-Version) -eq 'v3' -and $script:Hung.HasExited -and -not $foreign.HasExited -and @($script:Svc.Values | Where-Object { $_ -eq 'Running' }).Count -eq 3 -and -not (Test-Path "$ChwInstallDir\update.pending")) "$m | $(App-Version)"
+# it cannot be ended: stop there, the good copy and the mark stay
+$realLeftover = ${function:Stop-ChwLeftover}
+function Stop-ChwLeftover { }
+$script:Hung = $null
+$m = Install 3201
+Check 'new program cannot be ended: good copy and mark stay' ($m -and (App-Version) -eq 'v4' -and [IO.File]::ReadAllText("$ChwInstallDir\app.previous\version.txt") -eq 'v3' -and (Test-Path "$ChwInstallDir\update.pending")) "$m"
+foreach ($p in $script:Hung, $foreign) { if ($p -and -not $p.HasExited) { $p.Kill(); [void]$p.WaitForExit(5000) } }
+${function:Stop-ChwLeftover} = $realLeftover
+${function:Stop-ChwService} = $realStop
+$script:BrokenVersion = ''; New-Package 'v3'
+$m = Install 3201
+Check 'after that a good update works again' (-not $m -and (App-Version) -eq 'v3') $m
+
 # -Unattended: no question, last values are used again
 function Read-Default { throw 'a question was asked' }
 $m = Catch-Message { Invoke-ChwInstall -Unattended 6>&1 }
@@ -464,6 +582,9 @@ if ($mode -eq 'throw') { throw "stub $me breaks" }                # leaves its t
 Stop-ChwLog
 if ($mode -eq 'noexit') { return }
 if ($mode -eq 'code') { exit 3 }
+if ($me -eq 'backup') { $global:ChwBackupFile = 'X:\Backup\stub.bak' }
+if ($mode -eq 'unverified') { exit 2 }
+if ($mode -eq 'half') { [IO.File]::WriteAllText($env:CHW_TEST_MARK, 'x'); exit 3 }
 exit 0
 '@
 $stub = $stub.Replace('@@COMMON@@', (Join-Path $chw 'scripts\lib\common.ps1')).Replace('@@DATA@@', $ChwDataDir).Replace('@@ME@@', $me).Replace('@@ALL@@', $all)
@@ -534,9 +655,307 @@ Check 'questions: wrong answers are asked again' ($script:Say.Count -eq 0 -and $
 $script:Say.Enqueue('n')
 Check 'questions: only Y starts' (-not (Confirm-ChwAnswers $a 6>$null))
 
+# ---------- 5b. update with stub steps ----------
+foreach ($n in 'backup', 'database', 'install') { [IO.File]::WriteAllText("$all\$n.ps1", $stub, (New-Object Text.UTF8Encoding $true)) }
+$keepData = $ChwDataDir; $keepInstall = $ChwInstallDir
+. (Join-Path $chw 'scripts\update.ps1')
+$ChwStepDir = $all
+$ChwRoot = Join-Path $test 'package'
+$ChwUpdateMutex = "Local\chw-update-test-$PID"
+$upd = Join-Path $test 'upd'
+$ChwDataDir = Join-Path $upd 'data\CHR-Nexus'
+$ChwInstallDir = Join-Path $upd 'install\CHR-Nexus'
+function Get-ChwOwnerSids { return @($ChwSidSystem, $ChwSidAdmins, $me) }
+function Get-ChwTrustedOwners { return @($ChwSidSystem, $ChwSidAdmins, $me) }
+function Get-ChwNewOwner { return $me }
+New-Package 'sha2 2026-12-23'
+$script:Todo = @(); $script:DbError = ''; $script:Rights = @{}; $script:Web = $true; $script:Asked = @()
+function Get-ChwUpdateScripts($Db) { if ($script:DbError) { throw $script:DbError }; return $script:Todo }
+function Test-ChwUpdateLogin($Db, [string]$User, [Security.SecureString]$Password) { if ($script:Rights.ContainsKey($User)) { return $script:Rights[$User] }; return '' }
+function Get-ChwUrl([string]$Url) { $script:Urls += $Url; if ($script:Web) { return [pscustomobject]@{ Status = 200; Body = '{"ok":true}' } }; return [pscustomobject]@{ Status = 0; Body = '' } }
+$script:Say = New-Object Collections.Generic.Queue[object]
+function Read-Default { param([string]$Prompt, [string]$Default) $script:Asked += $Prompt; if (-not $script:Say.Count) { throw "unexpected question: $Prompt" }; return $script:Say.Dequeue() }
+function Read-Secret { param([string]$Prompt) $script:Asked += $Prompt; return New-Secure $script:Say.Dequeue() }
+$ChwHealthSeconds = 1
+
+# settings of the program that runs: the copy in config and the one beside the API
+function Write-Running([string]$Server = 'localhost\CHWSERVER2019', [string]$Database = 'CHR-Nexus-CHW-Trial', [string[]]$Where = @('config', 'app')) {
+    $text = @{ ConnectionStrings = @{ Main = "Data Source=$Server;Initial Catalog=$Database;User ID=app;Password=$dbSecret" } } | ConvertTo-Json
+    foreach ($w in $Where) {
+        $file = "$ChwDataDir\config\$ChwSettingsName"; if ($w -ne 'config') { $file = "$ChwInstallDir\$w\api\$ChwSettingsName" }
+        [void](New-Item -ItemType Directory -Path (Split-Path -Parent $file) -Force)
+        Write-ChwText $file $text
+    }
+}
+$script:Free = 1TB; $script:DbNeed = $null; $script:Firewall = $true
+function Get-ChwFreeSpace([string]$Path) { return $script:Free }
+function Get-ChwDbBackupNeed($Db) { return $script:DbNeed }
+function Test-ChwFirewall([int]$LanPort) { return $script:Firewall }
+$env:CHW_TEST_MARK = "$ChwInstallDir\update.pending"
+function Run-Update {
+    param([object[]]$Say = @('Y'), [string]$Fail = '', [string]$SqlUser = '', $SqlPassword = $null, [switch]$Unattended)
+    foreach ($f in 'calls.txt', 'fail.txt') { if (Test-Path "$all\$f") { [IO.File]::Delete("$all\$f") } }
+    if ($Fail) { [IO.File]::WriteAllText("$all\fail.txt", $Fail) }
+    if (Test-Path "$ChwDataDir\logs") { Get-ChildItem "$ChwDataDir\logs" -Filter 'setup-*' | ForEach-Object { [IO.File]::Delete($_.FullName) } }
+    $script:Say.Clear(); foreach ($x in $Say) { $script:Say.Enqueue($x) }
+    $script:Asked = @(); $script:Urls = @()
+    $code = 1; $shown = ''
+    # like the script itself; the screen is read from a transcript around the whole run
+    $screen = Join-Path $upd 'screen.log'
+    Start-Transcript -LiteralPath $screen | Out-Null
+    try { $code = Invoke-ChwUpdate $SqlUser $SqlPassword ([bool]$Unattended) } catch { Write-Bad $_.Exception.Message } finally { Stop-ChwLog }
+    $extra = 0; while ($true) { try { Stop-Transcript | Out-Null; $extra++ } catch { break } }
+    $shown = [IO.File]::ReadAllText($screen)
+    $calls = @(); if (Test-Path "$all\calls.txt") { $calls = @([IO.File]::ReadAllLines("$all\calls.txt")) }
+    $logs = ''; if (Test-Path "$ChwDataDir\logs") { $logs = (Get-ChildItem "$ChwDataDir\logs" -Filter 'setup-*' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n" }
+    return [pscustomobject]@{ Code = $code; Calls = $calls; Steps = (@($calls | ForEach-Object { $_.Split(' ')[0] }) -join ','); Shown = $shown; Logs = $logs }
+}
+[void](New-Item -ItemType Directory -Path $upd -Force)
+
+$r = Run-Update
+Check 'update: never installed = use INSTALL-ALL, nothing created' ($r.Code -eq 1 -and $r.Shown -match 'INSTALL-ALL\.cmd' -and -not $r.Calls -and -not (Test-Path $ChwDataDir) -and -not (Test-Path $ChwInstallDir)) $r.Shown
+Protect-ConfigFolder "$ChwDataDir\config"
+[void](New-Item -ItemType Directory -Path $ChwInstallDir -Force)
+Write-ChwText "$ChwInstallDir\VERSION" "sha1 2026-12-20`r`n"
+$dbSecret = 'App-Sekret-66'
+$dbJson = "{ `"server`": `"localhost\\CHWSERVER2019`", `"database`": `"CHR-Nexus-CHW-Trial`", `"user`": `"app`", `"password`": `"$dbSecret`" }"
+$installJson = '{ "address": "192.168.1.20", "name": "CHW-SRV", "port": 3200, "apiPort": 45080, "webPort": 43000 }'
+Write-ChwText "$ChwDataDir\config\database.json" $dbJson
+$r = Run-Update
+Check 'update: install.json missing = use INSTALL-ALL' ($r.Code -eq 1 -and $r.Shown -match 'INSTALL-ALL\.cmd' -and -not $r.Calls) $r.Shown
+foreach ($f in 'install.json', 'database.json') {
+    Write-ChwText "$ChwDataDir\config\install.json" $installJson
+    Write-ChwText "$ChwDataDir\config\$f" "{ `"password`": `"$dbSecret`", oops"
+    $r = Run-Update
+    Check "update: $f unreadable = stop, content not shown" ($r.Code -eq 1 -and -not $r.Calls -and $r.Shown.Contains($f) -and -not "$($r.Shown)$($r.Logs)".Contains($dbSecret)) $r.Shown
+    Write-ChwText "$ChwDataDir\config\database.json" $dbJson
+}
+Write-ChwText "$ChwDataDir\config\install.json" $installJson
+Write-Running
+
+Rename-Item "$ChwRoot\scripts\update.ps1" 'u.ps1'
+$r = Run-Update
+Rename-Item "$ChwRoot\scripts\u.ps1" 'update.ps1'
+Check 'update: package incomplete = stop' ($r.Code -eq 1 -and -not $r.Calls -and $r.Shown -match 'scripts\\update\.ps1') $r.Shown
+$script:DbError = 'stub: database not reached'
+$r = Run-Update
+$script:DbError = ''
+Check 'update: database not reached = stop before any step' ($r.Code -eq 1 -and -not $r.Calls -and $r.Shown -match 'database not reached' -and -not $script:Asked) $r.Shown
+
+$r = Run-Update
+Check 'update: same day run, no new scripts = backup, install' ($r.Code -is [int] -and $r.Code -eq 0 -and $r.Steps -eq 'backup,install' -and ($r.Calls -join "`n") -ceq "backup | Unattended=True`ninstall | Unattended=True") ($r.Calls -join "`n")
+Check 'update: one question, versions, database, address, count' ($script:Asked.Count -eq 1 -and $r.Shown.Contains('sha1 2026-12-20') -and $r.Shown.Contains('sha2 2026-12-23') -and $r.Shown.Contains('CHR-Nexus-CHW-Trial') -and $r.Shown.Contains('localhost\CHWSERVER2019') -and $r.Shown.Contains('http://192.168.1.20:3200') -and $r.Shown -match 'ใหม่\s+0 ') $r.Shown
+Check 'update: health check on the installed port, backup place shown' (($script:Urls -join ' ') -match '127\.0\.0\.1:3200/api/health' -and $r.Shown.Contains('X:\Backup\stub.bak'))
+Check 'update: steps in the log, no password' ($r.Logs -match 'inside backup' -and $r.Logs -match 'inside install' -and -not "$($r.Logs)$($r.Shown)".Contains($dbSecret))
+
+$script:Todo = @('900_a.sql', '901_b.sql')
+$r = Run-Update
+Check 'update: new scripts = backup, database, install with the saved server and database' ($r.Code -eq 0 -and $r.Steps -eq 'backup,database,install' -and $r.Calls[1] -ceq 'database | Database=CHR-Nexus-CHW-Trial | SqlServer=localhost\CHWSERVER2019 | Unattended=True' -and $r.Shown -match 'ใหม่\s+2 ') ($r.Calls -join "`n")
+$r = Run-Update -Say @() -Unattended
+Check 'update: -Unattended asks nothing' ($r.Code -eq 0 -and $r.Steps -eq 'backup,database,install' -and -not $script:Asked) $r.Shown
+foreach ($x in '', 'n', 'yes') {
+    $r = Run-Update -Say @($x)
+    Check "update: answer '$x' = nothing done, exit 1" ($r.Code -eq 1 -and -not $r.Calls -and $r.Shown -match 'ยกเลิก') $r.Shown
+}
+
+foreach ($mode in 'code', 'throw', 'noexit') {
+    $r = Run-Update -Fail "backup $mode"
+    Check "update: backup fails ($mode) = stop, database and program untouched" ($r.Code -eq 1 -and $r.Steps -eq 'backup' -and $r.Shown -match 'สำรองข้อมูลไม่สำเร็จ') "$($r.Steps) $($r.Shown)"
+    $r = Run-Update -Fail "database $mode"
+    Check "update: database fails ($mode) = program untouched, says UPDATE.cmd and the .bak" ($r.Code -eq 1 -and $r.Steps -eq 'backup,database' -and $r.Shown -match 'รุ่นเดิมยังไม่ถูกแตะ' -and $r.Shown -match 'UPDATE\.cmd' -and $r.Shown.Contains('X:\Backup\stub.bak')) "$($r.Steps) $($r.Shown)"
+    $r = Run-Update -Fail "install $mode"
+    Check "update: install fails ($mode) = old version answers, database not rolled back, .bak" ($r.Code -eq 1 -and $r.Steps -eq 'backup,database,install' -and $r.Shown -match 'รุ่นเดิม \(sha1 2026-12-20\)' -and $r.Shown -match 'ไม่ย้อนกลับ' -and $r.Shown.Contains('X:\Backup\stub.bak')) "$($r.Steps) $($r.Shown)"
+}
+$r = Run-Update -Fail 'backup unverified'
+Check 'update: backup not verified = goes on with a note, exit 2' ($r.Code -eq 2 -and $r.Steps -eq 'backup,database,install' -and $r.Shown -match 'ยังไม่ได้ตรวจ') "$($r.Code) $($r.Steps)"
+$script:Web = $false
+$r = Run-Update
+Check 'update: web does not answer after install = exit 1' ($r.Code -eq 1 -and $r.Shown -match 'เว็บไม่ตอบ' -and $r.Shown -notmatch 'อัปเดตเสร็จแล้ว') $r.Shown
+$r = Run-Update -Fail 'install code'
+Check 'update: install fails and nothing answers = says so, not "old version works"' ($r.Code -eq 1 -and $r.Shown -match 'เว็บยังไม่ตอบ' -and $r.Shown -notmatch 'ยังใช้งานได้') $r.Shown
+$script:Web = $true
+
+# the Windows login lacks the rights
+$script:Rights = @{ '' = 'stub: no rights' }
+$r = Run-Update -Say @('sa', $sqlSecret, 'Y')
+Check 'update: missing rights = SQL login asked once, then Y; it reaches backup and database' ($r.Code -eq 0 -and $script:Asked.Count -eq 3 -and $r.Calls[0] -ceq "backup | SqlPassword=secure:$sqlSecret | SqlUser=sa | Unattended=True" -and $r.Calls[1] -match 'SqlUser=sa' -and $r.Calls[2] -ceq 'install | Unattended=True') ($r.Calls -join "`n")
+Check 'update: SQL password not in any log' (-not "$($r.Logs)$($r.Shown)".Contains($sqlSecret))
+$r = Run-Update -Say @('')
+Check 'update: missing rights, no login given = nothing done' ($r.Code -eq 1 -and -not $r.Calls) $r.Shown
+$script:Rights['bad'] = 'stub: wrong password'
+$r = Run-Update -Say @('bad', 'x')
+Check 'update: wrong SQL login = stop before the backup' ($r.Code -eq 1 -and -not $r.Calls -and $r.Shown -match 'wrong password' -and $script:Asked.Count -eq 2) $r.Shown
+$r = Run-Update -Say @() -Unattended
+Check 'update: missing rights with -Unattended = stop, no question' ($r.Code -eq 1 -and -not $r.Calls -and -not $script:Asked) $r.Shown
+$r = Run-Update -Say @() -Unattended -SqlUser sa -SqlPassword (New-Secure $sqlSecret)
+Check 'update: -SqlUser given = used' ($r.Code -eq 0 -and $r.Calls[1] -match 'SqlUser=sa') ($r.Calls -join "`n")
+$script:Todo = @()
+$r = Run-Update
+Check 'update: no new scripts = rights not needed, no login question' ($r.Code -eq 0 -and $script:Asked.Count -eq 1 -and $r.Steps -eq 'backup,install') $r.Shown
+$script:Rights = @{}
+
+Write-ChwText "$ChwInstallDir\VERSION" "sha9 2027-01-05`r`n"
+$r = Run-Update -Say @('n')
+Check 'update: older package = warning before the question' ($r.Code -eq 1 -and $r.Shown -match '2026-12-23 เก่ากว่า 2027-01-05') $r.Shown
+Write-ChwText "$ChwInstallDir\VERSION" "sha2 2026-12-23`r`n"
+$r = Run-Update
+Check 'update: same version = repair, allowed' ($r.Code -eq 0 -and $r.Shown -match 'ซ่อม' -and $r.Shown -notmatch 'เก่ากว่า') $r.Shown
+$r = Run-Update
+Check 'update: run again from the same folder' ($r.Code -eq 0 -and $r.Steps -eq 'backup,install') $r.Shown
+
+$other = [PowerShell]::Create()
+[void]$other.AddScript('param($n) $script:m = New-Object Threading.Mutex($false, $n); [void]$script:m.WaitOne(0)').AddArgument($ChwUpdateMutex)
+$space = [RunspaceFactory]::CreateRunspace(); $space.ThreadOptions = 'ReuseThread'; $space.Open(); $other.Runspace = $space
+[void]$other.Invoke()
+$r = Run-Update
+Check 'update: a second window at the same time does nothing' ($r.Code -eq 1 -and -not $r.Calls) $r.Shown
+$other.Commands.Clear(); [void]$other.AddScript('$script:m.ReleaseMutex(); $script:m.Dispose()').Invoke(); $other.Dispose(); $space.Dispose()
+
+# 1: English beside the Thai at the question and at the end
+$r = Run-Update
+Check 'update: normal run on the site values = exactly one question, exit 0' ($r.Code -eq 0 -and $script:Asked.Count -eq 1 -and $r.Steps -eq 'backup,install') "$($r.Code) $($r.Shown)"
+Check 'update: English at the question, the warning and the end' ("$($script:Asked)" -match 'Type Y' -and $r.Shown -match 'DO NOT CLICK' -and $r.Shown -match 'UPDATE FINISHED') $r.Shown
+
+# 2: the running program uses another database than database.json
+function Test-Stopped([string]$Name) {
+    $r = Run-Update
+    Check "update: $Name = stop, nothing changed" ($r.Code -eq 1 -and -not $r.Calls -and -not $script:Asked -and $r.Shown -match 'INSTALL-ALL\.cmd' -and -not "$($r.Shown)$($r.Logs)".Contains($dbSecret)) "$($r.Code) $($r.Calls) $($r.Shown)"
+    return $r
+}
+Write-ChwText "$ChwDataDir\config\database.json" $dbJson.Replace('CHR-Nexus-CHW-Trial', 'CHR-Nexus-CHW')
+$r = Test-Stopped 'database.json names the real database, the program runs on the trial'
+Check 'update: both databases are named' ($r.Shown -match 'CHR-Nexus-CHW-Trial' -and $r.Shown -match 'CHR-Nexus-CHW(?![-\w])') $r.Shown
+Write-Running -Database 'CHR-Nexus-CHW' -Where 'config'
+[void](Test-Stopped 'only the copy beside the API differs')
+Write-Running; Write-Running -Database 'CHR-Nexus-CHW' -Where 'app'
+[void](Test-Stopped 'only the copy in config differs')
+Write-ChwText "$ChwDataDir\config\database.json" $dbJson
+foreach ($s in 'otherhost\CHWSERVER2019', 'localhost\SQLEXPRESS', 'localhost', 'localhost\CHWSERVER2019,1500') {
+    Write-Running -Server $s
+    [void](Test-Stopped "running server '$s'")
+}
+foreach ($s in 'LOCALHOST\chwserver2019', '.\CHWSERVER2019', "$env:COMPUTERNAME\CHWSERVER2019", '(local)\CHWSERVER2019', 'tcp:127.0.0.1\CHWSERVER2019') {
+    Write-Running -Server $s -Database 'chr-nexus-chw-trial'
+    $r = Run-Update
+    Check "update: same server written '$s' = no false stop" ($r.Code -eq 0 -and $r.Steps -eq 'backup,install') $r.Shown
+}
+foreach ($w in 'config', 'app') {
+    Write-Running
+    $file = "$ChwDataDir\config\$ChwSettingsName"; if ($w -eq 'app') { $file = "$ChwInstallDir\app\api\$ChwSettingsName" }
+    Write-ChwText $file "{ `"password`": `"$dbSecret`", oops"
+    [void](Test-Stopped "settings ($w) unreadable")
+    [IO.File]::Delete($file)
+    [void](Test-Stopped "settings ($w) missing")
+    Write-Running
+    [void](Invoke-ChwNative $icacls @($file, '/grant', '*S-1-5-32-545:(M)'))
+    [void](Test-Stopped "settings ($w) writable for users")
+    [IO.File]::Delete($file)
+}
+# an update that was cut off: app.previous is the good copy
+Write-Running; Write-Running -Database 'CHR-Nexus-CHW' -Where 'app'; Write-Running -Where 'app.previous'
+Write-ChwText "$ChwDataDir\config\$ChwSettingsName" ([IO.File]::ReadAllText("$ChwInstallDir\app.previous\api\$ChwSettingsName"))
+Write-ChwText "$ChwInstallDir\update.pending" 'x'
+$r = Run-Update
+Check 'update: cut off update = the good copy in app.previous is compared, update goes on' ($r.Code -eq 0) $r.Shown
+[IO.File]::Delete("$ChwInstallDir\update.pending")
+[IO.Directory]::Delete("$ChwInstallDir\app.previous", $true)
+Write-Running
+
+# 3: disk space, before the question and the backup
+$script:Free = 100MB
+$r = Run-Update
+Check 'update: too little free space = stop before the question' ($r.Code -eq 1 -and -not $r.Calls -and -not $script:Asked -and $r.Shown -match 'พื้นที่ว่างไม่พอ') $r.Shown
+[void](New-Item -ItemType Directory -Path "$ChwDataDir\storage\CHR-Nexus-CHW-Trial" -Force)
+[IO.File]::WriteAllBytes("$ChwDataDir\storage\CHR-Nexus-CHW-Trial\big.bin", (New-Object byte[] 3MB))
+$script:Free = 501MB
+$r = Run-Update
+Check 'update: the ZIP of the storage folder is counted' ($r.Code -eq 1 -and -not $r.Calls) $r.Shown
+[IO.File]::Delete("$ChwDataDir\storage\CHR-Nexus-CHW-Trial\big.bin")
+$r = Run-Update
+Check 'update: the same space is enough without that file' ($r.Code -eq 0) $r.Shown
+$script:Free = 2GB
+$script:DbNeed = @{ Folder = "$([IO.Path]::GetPathRoot($ChwInstallDir))Backup"; Bytes = 10GB }
+$r = Run-Update
+Check 'update: database backup on the same drive is counted' ($r.Code -eq 1 -and -not $r.Calls -and $r.Shown -match 'พื้นที่ว่างไม่พอ') $r.Shown
+$script:DbNeed = @{ Folder = 'Q:\Backup'; Bytes = 10GB }
+$r = Run-Update
+Check 'update: database backup on another drive is not counted' ($r.Code -eq 0) $r.Shown
+$script:Free = 1TB; $script:DbNeed = $null
+
+# 4: "old version" only when it is proven
+$script:Todo = @()
+$r = Run-Update -Fail 'install half'
+Check 'update: install left app\ unproven = no claim of the old version' ($r.Code -eq 1 -and $r.Shown -notmatch 'รุ่นเดิม \(sha' -and $r.Shown -match 'เว็บตอบ' -and $r.Shown -match 'UPDATE\.cmd อีกครั้ง') $r.Shown
+[IO.File]::Delete("$ChwInstallDir\update.pending")
+
+# 5: the firewall rule is there after the update
+$script:Firewall = $false
+$r = Run-Update
+Check 'update: firewall rule missing = message and exit 3' ($r.Code -eq 3 -and $r.Shown -match 'firewall' -and $r.Shown -notmatch 'UPDATE FINISHED') "$($r.Code) $($r.Shown)"
+$r = Run-Update -Fail 'backup unverified'
+Check 'update: firewall rule missing and backup not verified = both said, exit 3' ($r.Code -eq 3 -and $r.Shown -match 'firewall' -and $r.Shown.Contains('รัน BACKUP.cmd อีกครั้ง')) "$($r.Code) $($r.Shown)"
+$script:Firewall = $true
+
+# the real scripts must know every parameter that update hands over
+$script:Todo = @('900_a.sql'); $script:Rights = @{ '' = 'stub' }
+$r = Run-Update -Say @('sa', 'x', 'Y')
+foreach ($line in $r.Calls) {
+    $n, $rest = $line -split ' \| '
+    $known = (Get-Command (Join-Path $chw "scripts\$n.ps1")).Parameters
+    $unknown = $rest | ForEach-Object { $_.Split('=')[0] } | Where-Object { -not $known.ContainsKey($_) }
+    Check "update: $n.ps1 accepts the parameters it gets" (-not $unknown) "$unknown"
+}
+$ChwDataDir = $keepData; $ChwInstallDir = $keepInstall
+Remove-Item Env:CHW_TEST_MARK
+
+# ---------- 5c. the build refuses modified tracked files ----------
+# A throw-away repository in the temp folder with the parts that -AssembleOnly needs and a tiny stand-in payload
+$br = Join-Path ([IO.Path]::GetTempPath()) ('chw-build-test-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+function Invoke-TestGit { Invoke-ChwNative 'git' (@("--git-dir=$br\.git", "--work-tree=$br", '-c', 'user.name=test', '-c', 'user.email=test@localhost', '-c', 'core.autocrlf=false') + $args) }
+try {
+    foreach ($d in 'scripts', 'installer', 'database\nexus', 'database\install') { [void](New-Item -ItemType Directory -Path "$br\$d" -Force) }
+    Copy-Item "$repo\scripts\build-chw-package.ps1" "$br\scripts"
+    Copy-Item "$repo\installer\chw" "$br\installer" -Recurse
+    Copy-Item "$repo\database\install\*.sql" "$br\database\install"
+    foreach ($s in (Read-ChwJson "$repo\installer\chw\scripts\db-order.json").scripts) { Copy-Item "$repo\database\nexus\$($s.file)" "$br\database\nexus" }
+    Write-ChwText "$br\.gitignore" "dist/`n"
+    $init = Invoke-ChwNative 'git' @('init', '-q', $br)
+    [void](Invoke-TestGit add -A)
+    $c = Invoke-TestGit commit -q -m test
+    $head = (Invoke-TestGit rev-parse --short HEAD).Output.Trim()
+    $pay = "$br\dist\chw-build\payload"
+    foreach ($f in 'app\api\CHR.Nexus.Api.exe', 'app\web\server.js', 'app\node\node.exe', 'app\caddy\caddy.exe', 'app\caddy\Caddyfile', 'services\WinSW-x64.exe', 'services\chr-nexus-api.xml', 'services\chr-nexus-web.xml', 'services\chr-nexus-caddy.xml', 'notices\a.txt') {
+        [void](New-Item -ItemType Directory -Path (Split-Path -Parent "$pay\$f") -Force)
+        Write-ChwText "$pay\$f" 'x'
+    }
+    Write-ChwText "$pay\VERSION" "$head 2026-12-23`r`n"
+    function Invoke-Build([string[]]$More) {
+        $r = Invoke-ChwNative $ps (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$br\scripts\build-chw-package.ps1", '-AssembleOnly') + $More)
+        $pkg = @(Get-ChildItem "$br\dist\chw-package" -Directory -ErrorAction SilentlyContinue)
+        $version = ''; if ($pkg.Count) { $version = [IO.File]::ReadAllText("$($pkg[0].FullName)\VERSION").Trim() }
+        $result = [pscustomobject]@{ Code = $r.ExitCode; Output = $r.Output; Name = "$($pkg.Name)"; Version = $version }
+        if ($pkg.Count) { [IO.Directory]::Delete("$br\dist\chw-package", $true) }
+        return $result
+    }
+    Write-ChwText "$br\untracked.txt" 'x'
+    $b = Invoke-Build
+    Check 'build: clean tracked files (untracked ones ignored) = package with UPDATE.cmd, sha as before' ($b.Code -eq 0 -and $b.Version -ceq "$head 2026-12-23" -and $b.Name -like "CHR-Nexus-CHW-$head-*" -and $b.Output -notmatch 'HEAD is') $b.Output
+    [IO.File]::AppendAllText("$br\installer\chw\INSTALL-GUIDE.html", "`n")
+    $b = Invoke-Build
+    Check 'build: modified tracked file = refused, no package' ($b.Code -ne 0 -and -not $b.Name -and $b.Output -match 'AllowDirty') $b.Output
+    $b = Invoke-Build @('-AllowDirty')
+    Check 'build: -AllowDirty marks VERSION and the name with -dirty, head comparison still works' ($b.Code -eq 0 -and $b.Version -ceq "$head-dirty 2026-12-23" -and $b.Name -like "CHR-Nexus-CHW-$head-dirty-*" -and $b.Output -notmatch 'HEAD is') "$($b.Version) $($b.Name) $($b.Output)"
+    Try-Check 'update reads the date of a -dirty version' { (Get-ChwVersionDate "$head-dirty 2026-12-23") -eq '2026-12-23' }
+} finally {
+    if (Test-Path -LiteralPath $br) {
+        Get-ChildItem -LiteralPath $br -Recurse -File -Force | ForEach-Object { $_.Attributes = 'Normal' }     # git objects are read-only
+        [IO.Directory]::Delete($br, $true)
+    }
+}
+
 # ---------- 6. the scripts themselves, without admin rights ----------
 if (-not (Test-ChwAdmin)) {
-    foreach ($n in 'install', 'uninstall', 'install-all') {
+    foreach ($n in 'install', 'uninstall', 'install-all', 'update') {
         $x = & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $chw "scripts\$n.ps1")
         Check "$n.ps1 without admin rights: exit code 1, nothing created" ($LASTEXITCODE -eq 1 -and -not (Test-Path "$env:ProgramFiles\CHR-Nexus") -and -not (Test-Path "$env:ProgramData\CHR-Nexus")) "$x"
     }

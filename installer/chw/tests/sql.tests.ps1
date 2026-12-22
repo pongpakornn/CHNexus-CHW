@@ -16,7 +16,7 @@ function global:New-Secret([string]$Text) { $s = New-Object Security.SecureStrin
 function global:Get-TestAnswer([string]$Prompt) { if (-not $global:Answers.Count) { throw "unexpected question: $Prompt" }; $a = $global:Answers[0]; $global:Answers.RemoveAt(0); return $a }
 
 # ---------- parser and encoding ----------
-foreach ($f in 'lib\sql.ps1', 'lib\stores.ps1', 'database.ps1', 'finish.ps1', 'backup.ps1') {
+foreach ($f in 'lib\sql.ps1', 'lib\stores.ps1', 'database.ps1', 'finish.ps1', 'backup.ps1', 'update.ps1') {
     $tokens = $null; $errors = $null
     [void][Management.Automation.Language.Parser]::ParseFile((Join-Path $src $f), [ref]$tokens, [ref]$errors)
     Check "parse $f" (-not $errors) "$errors"
@@ -359,6 +359,78 @@ try {
     $global:Sql.ErrorOn = 'BACKUP DATABASE @db'; Start-Sleep -Milliseconds 1100
     Invoke-Script 'backup.ps1' @{ Unattended = $true }
     Check 'backup: failed = exit 1' ($code -eq 1) $out
+
+    # ---------- update.ps1: its two read-only questions, then a whole run with the real backup.ps1 and database.ps1 ----------
+    $all = @($order | ForEach-Object { $_.file })
+    function Reset-Update([string[]]$Done) {
+        Reset-Finish
+        foreach ($s in @('BASE') + $Done) { $global:Sql.Done.Add($s) }
+        $global:Sql.Marker = $true
+    }
+    Reset-Update $all[0..($all.Count - 3)]
+    . "$scripts\update.ps1"
+    $ChwUpdateMutex = "Local\chw-update-sqltest-$PID"
+    $db = Get-ChwDatabaseConfig "$global:TestData\config\database.json"
+    $todo = @(Get-ChwUpdateScripts $db)
+    Check 'update: the two newest scripts are listed' (($todo -join '|') -ceq ($all[-2..-1] -join '|')) "$todo"
+    Check 'update: listing changes nothing' (-not @(Get-Changes).Count)
+    Check 'update: Windows login with rights accepted' ((Test-ChwUpdateLogin $db '' $null) -eq '')
+    $global:Sql.CanDb = 0
+    Check 'update: login without rights refused' ((Test-ChwUpdateLogin $db '' $null) -match 'ไม่มีสิทธิ์สร้างฐานข้อมูล')
+    $global:Sql.CanDb = 1
+    Check 'update: wrong SQL password refused' ((Test-ChwUpdateLogin $db 'sa' (New-Secret 'wrong')) -match '18456')
+    Check 'update: asking changed nothing' (-not @(Get-Changes).Count)
+    function Try-Check([string]$Name, [scriptblock]$Test) { $ok = $false; $d = ''; try { $ok = [bool](& $Test) } catch { $d = $_.Exception.Message }; Check $Name $ok $d }
+    Try-Check 'update: size and folder of the database backup' { $n = Get-ChwDbBackupNeed $db; $n.Folder -eq 'C:\Backup' -and $n.Bytes -eq 8192000 }
+    # no SQL login is asked for what another login cannot solve: these stop with their own text
+    $global:Sql.FreeMB = 10
+    Check 'update: low disk on the SQL Server stops, no login question' ((Get-Failure { Test-ChwUpdateLogin $db '' $null }) -match 'MB')
+    $global:Sql.CanDb = 0
+    Check 'update: low disk and no rights = the disk stops it' ((Get-Failure { Test-ChwUpdateLogin $db '' $null }) -match 'MB')
+    $global:Sql.FreeMB = 50000; $global:Sql.CanDb = 1; $global:Sql.Version = '13.0.1000.0'
+    Check 'update: old SQL Server stops, no login question' ((Get-Failure { Test-ChwUpdateLogin $db '' $null }) -match '2016')
+    $global:Sql.Version = '15.0.2000.5'; $global:Sql.WindowsOnly = 1
+    Check 'update: Windows-only mode stops, no login question' ((Get-Failure { Test-ChwUpdateLogin $db '' $null }) -match 'Windows login')
+    $global:Sql.WindowsOnly = 0
+    $port = $global:Sql.Port; $global:Sql.Port = 1
+    Check 'update: SQL Server not reached stops, no login question' ((Get-Failure { Test-ChwUpdateLogin $db '' $null }) -ne '')
+    $global:Sql.Port = $port
+    $global:Sql.Marker = $false
+    Check 'update: a database of another system is refused' ((Get-Failure { Get-ChwUpdateScripts $db }) -match 'ไม่ใช่ฐานที่ตัวติดตั้ง')
+
+    Reset-Update $all[0..($all.Count - 3)]
+    $ChwDataDir = $global:TestData; $ChwInstallDir = $global:TestInstall
+    foreach ($f in 'VERSION', 'payload\app\api\CHR.Nexus.Api.exe', 'payload\app\api\appsettings.json', 'payload\app\web\server.js', 'payload\app\web\.next\static\a.js',
+                   'payload\app\node\node.exe', 'payload\app\caddy\caddy.exe', 'payload\app\caddy\Caddyfile', 'payload\services\WinSW-x64.exe',
+                   'payload\services\chr-nexus-api.xml', 'payload\services\chr-nexus-web.xml', 'payload\services\chr-nexus-caddy.xml') {
+        New-Item -ItemType Directory -Force (Split-Path -Parent "$tmp\$f") | Out-Null
+        [IO.File]::WriteAllText("$tmp\$f", 'x 2026-12-23')
+    }
+    $realInstall = [IO.File]::ReadAllText("$scripts\install.ps1")
+    [IO.File]::WriteAllText("$scripts\install.ps1", "param([switch]`$Unattended)`r`nWrite-Host 'stub install'`r`nexit 0")
+    function Get-ChwUrl([string]$Url) { return [pscustomobject]@{ Status = 200; Body = '{"ok":true}' } }
+    $ChwStepDir = $scripts
+    [IO.File]::WriteAllText("$global:TestData\config\install.json", '{"address":"192.168.1.20","port":3200}')
+    New-Item -ItemType Directory -Force "$global:TestInstall\app\api" | Out-Null
+    foreach ($f in "$global:TestData\config\$ChwSettingsName", "$global:TestInstall\app\api\$ChwSettingsName") {
+        [IO.File]::WriteAllText($f, '{"ConnectionStrings":{"Main":"Data Source=localhost;Initial Catalog=CHR-Nexus-CHW;User ID=chrnexus_chw_app;Password=AppPw1"}}')
+        Set-ChwAcl -Path $f          # as install.ps1 leaves them
+    }
+    function Test-ChwFirewall([int]$LanPort) { return $true }
+    $keepLog = "$global:TestData\screen.log"
+    Start-Transcript -LiteralPath $keepLog | Out-Null
+    try { $code = Invoke-ChwUpdate '' $null $true } catch { $code = 1; Write-Host $_.Exception.Message } finally { Stop-ChwLog; while ($true) { try { Stop-Transcript | Out-Null } catch { break } } }
+    $out = [IO.File]::ReadAllText($keepLog)
+    Check 'update: whole run, exit 0' ($code -eq 0 -and $out -match 'stub install') $out
+    Check 'update: database has all scripts' ($global:Sql.Done.Count -eq $all.Count + 1) $global:Sql.Done.Count
+    $copy = @($global:Sql.Log | ForEach-Object { $_ })
+    $backupAt = 0..($copy.Count - 1) | Where-Object { $copy[$_] -match 'BACKUP DATABASE @db' } | Select-Object -First 1
+    $firstScript = 0..($copy.Count - 1) | Where-Object { $copy[$_] -match 'INSERT INTO dbo\.ChwInstallLog' } | Select-Object -First 1
+    Check 'update: backup before the first script' ($null -ne $backupAt -and $backupAt -lt $firstScript) "$backupAt $firstScript"
+    Check 'update: place of the .bak repeated at the end' ($out -match 'ไฟล์สำรองก่อนอัปเดต: .+\.bak')
+    Check 'update: no password on screen or in logs' (-not "$out$(Get-Logs)".Contains('AppPw1'))
+    [IO.File]::WriteAllText("$scripts\install.ps1", $realInstall, (New-Object Text.UTF8Encoding $true))
+    $global:SqlSent += @($global:Sql.Log)
 
     # ---------- parameters install-all.ps1 passes ----------
     foreach ($f in 'database.ps1', 'finish.ps1') {

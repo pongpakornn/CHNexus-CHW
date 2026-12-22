@@ -9,13 +9,14 @@
     -SkipNpmCi     reuse frontend\node_modules
     -SkipApi       keep the API already in the payload, rebuild the rest
     -ToolsDir      folder with the pinned third-party tools (default: <repo>\tools)
+    -AllowDirty    build although tracked files are modified; VERSION and the package name then say <sha>-dirty
 
   Payload build needs (build PC only): .NET SDK 10, Node + npm, and in ToolsDir:
     caddy\bin\caddy.exe (+LICENSE), node\dl\node.zip (Node 22 win-x64), winsw\WinSW-x64.exe (+LICENSE.txt)
   Native commands are called plain (no 2>&1) so PowerShell 5.1 does not turn stderr into errors; exit codes are checked.
   Keep this file ASCII: PowerShell 5.1 reads a file without BOM as ANSI.
 #>
-param([switch]$SkipNpmCi, [switch]$PayloadOnly, [switch]$AssembleOnly, [switch]$SkipApi, [string]$ToolsDir)
+param([switch]$SkipNpmCi, [switch]$PayloadOnly, [switch]$AssembleOnly, [switch]$SkipApi, [string]$ToolsDir, [switch]$AllowDirty)
 $ErrorActionPreference = 'Stop'
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $root = Split-Path -Parent $PSScriptRoot
@@ -32,6 +33,12 @@ function Reset-Dir([string]$p) {
   New-Item -ItemType Directory -Force $p | Out-Null
 }
 function Get-SizeMB([string]$p) { (Get-ChildItem $p -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB }
+
+# VERSION is "<HEAD sha> <date>": with modified files a build would look like the one that is installed already.
+# Read once, before the build. Untracked files do not count.
+$modified = @(git -C $root status --porcelain --untracked-files=no); Assert-Exit 'git status'
+if ($modified.Count -and -not $AllowDirty) { throw "tracked files are modified, commit them first or use -AllowDirty:`r`n  $($modified -join "`r`n  ")" }
+$dirtyMark = ''; if ($modified.Count) { $dirtyMark = '-dirty' }
 
 # ---- Leak gate --------------------------------------------------------------------------------
 # File-name rules apply to the whole tree. -Content also scans file bytes (our build output).
@@ -271,7 +278,7 @@ function Build-Payload {
   Copy-Item "$root\frontend\THIRD_PARTY_NOTICES.md" "$payload\notices\Frontend-THIRD_PARTY_NOTICES.md"
 
   $sha = (git -C $root rev-parse --short HEAD); Assert-Exit 'git rev-parse'
-  Set-Content "$payload\VERSION" "$sha $(Get-Date -Format 'yyyy-MM-dd')" -Encoding ascii
+  Set-Content "$payload\VERSION" "$sha$dirtyMark $(Get-Date -Format 'yyyy-MM-dd')" -Encoding ascii
 
   Write-Host '== Leak gate (payload)'
   Test-LeakGate $payload -Content
@@ -283,10 +290,10 @@ function Build-Payload {
 # ---- Package ----------------------------------------------------------------------------------
 function Build-Package {
   $chw = Join-Path $root 'installer\chw'
-  $top = '1-CHECK.cmd', '2-DATABASE.cmd', '3-INSTALL.cmd', '4-FINISH.cmd', 'INSTALL-ALL.cmd', 'BACKUP.cmd', 'UNINSTALL.cmd', 'INSTALL-GUIDE.html'
+  $top = '1-CHECK.cmd', '2-DATABASE.cmd', '3-INSTALL.cmd', '4-FINISH.cmd', 'INSTALL-ALL.cmd', 'UPDATE.cmd', 'BACKUP.cmd', 'UNINSTALL.cmd', 'INSTALL-GUIDE.html'
   # every contract file is checked first, so the error lists all that is missing
   $need = @($top | ForEach-Object { Join-Path $chw $_ })
-  $need += "$chw\scripts\db-order.json", "$chw\scripts\install-all.ps1", "$payload\VERSION", "$payload\app\api\CHR.Nexus.Api.exe", "$payload\app\web\server.js",
+  $need += "$chw\scripts\db-order.json", "$chw\scripts\install-all.ps1", "$chw\scripts\update.ps1", "$payload\VERSION", "$payload\app\api\CHR.Nexus.Api.exe", "$payload\app\web\server.js",
            "$payload\app\node\node.exe", "$payload\app\caddy\caddy.exe", "$payload\app\caddy\Caddyfile", "$payload\services\WinSW-x64.exe",
            "$payload\services\chr-nexus-api.xml", "$payload\services\chr-nexus-web.xml", "$payload\services\chr-nexus-caddy.xml", "$payload\notices"
   $missing = @($need | Where-Object { -not (Test-Path $_) })
@@ -309,7 +316,9 @@ function Build-Package {
   $ver = (Get-Content "$payload\VERSION" -Raw).Trim()
   $sha = ($ver -split ' ')[0]
   $head = (git -C $root rev-parse --short HEAD); Assert-Exit 'git rev-parse'
-  if ($sha -ne $head) { Write-Warning "payload was built from $sha, HEAD is $head" }
+  $built = $sha -replace '-dirty$', ''
+  if ($built -ne $head) { Write-Warning "payload was built from $sha, HEAD is $head" }
+  if ($dirtyMark -and $sha -eq $built) { $ver = $ver.Replace($sha, "$sha$dirtyMark"); $sha = "$sha$dirtyMark" }
   $name = "CHR-Nexus-CHW-$sha-$(Get-Date -Format 'yyyyMMdd')"
   $outRoot = Join-Path $root 'dist\chw-package'
   $pkg = Join-Path $outRoot $name
@@ -324,7 +333,7 @@ function Build-Package {
   Copy-Item "$root\database\install\*.sql" "$pkg\db\install"
   foreach ($f in $later) { Copy-Item -LiteralPath $f "$pkg\db\later" }
   foreach ($d in 'app', 'services', 'notices') { Copy-Item "$payload\$d" "$pkg\payload\$d" -Recurse }
-  Copy-Item "$payload\VERSION" "$pkg\VERSION"
+  Set-Content "$pkg\VERSION" $ver -Encoding ascii
 
   Write-Host '== Leak gate (package)'
   Test-LeakGate "$pkg\payload" -Content

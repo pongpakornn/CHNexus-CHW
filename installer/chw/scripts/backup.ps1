@@ -74,6 +74,7 @@ function Backup-ChwDatabase([string]$Stamp) {
         } else { Write-Note 'สำรองฐานข้อมูลแล้ว แต่ยังไม่ได้ตรวจไฟล์ เพราะ login นี้ไม่มีสิทธิ์ ให้รันใหม่ด้วย login ของผู้ดูแล SQL Server' }
         Write-Host "  ไฟล์ .bak อยู่ในเครื่อง SQL Server ชื่อ $($r.Machine) (ไม่ใช่เครื่องนี้ ถ้าเป็นคนละเครื่อง):" -ForegroundColor Yellow
         Write-Host "      $file" -ForegroundColor Yellow
+        $global:ChwBackupFile = "$file (ในเครื่อง SQL Server $($r.Machine))"      # update.ps1 repeats it at the end
         return $s.CanVerify
     } finally { $s.Connection.Dispose() }
 }

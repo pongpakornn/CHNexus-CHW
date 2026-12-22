@@ -14,7 +14,7 @@ public class FakeSql
 {
     public int Port;
     public string Version = "15.0.2000.5";
-    public int WindowsOnly = 0, CanDb = 1, CanLogin = 1, FreeMB = 50000, Access = 1, HashPending = 0, Parts = 0;
+    public int DbPages = 1000, WindowsOnly = 0, CanDb = 1, CanLogin = 1, FreeMB = 50000, Access = 1, HashPending = 0, Parts = 0;
     public bool Marker, PlainCleared, CanVerify = true;
     public string Db = null, MainStore = null, FailCheck = null, ErrorOn = null, ErrorText = "stub error", BatchReply = null;
     public Dictionary<string, string> Logins = new Dictionary<string, string>();
@@ -125,6 +125,7 @@ public class FakeSql
             DoneTok(w, 0); return;
         }
         if (has("SERVERPROPERTY('ProductVersion')")) One(w, "Version", Version, "Edition", "Stub", "WindowsOnly", WindowsOnly, "ServerName", "STUB", "DataPath", @"C:\Data\", "CanCreateDb", CanDb, "CanCreateLogin", CanLogin, "UserDatabases", 3);
+        else if (has("FROM sys.database_files")) One(w, "Folder", @"C:\Backup", "Pages", DbPages);
         else if (has("xp_fixeddrives")) One(w, "drive", "C", "MB free", FreeMB);
         else if (has("DB_ID(@db) AS Id")) One(w, "Id", p["@db"] == Db ? "7" : null, "Access", Access);
         else if (has("DB_NAME() AS Name, IS_ROLEMEMBER")) One(w, "Name", db, "IsOwner", 1, "IsSysadmin", 0, "OtherDatabases", 0);

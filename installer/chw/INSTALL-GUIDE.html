@@ -42,7 +42,8 @@ svg{display:block;width:100%;height:auto;max-width:700px;margin:10px auto}
 <div>บริษัท ซีเอชวัฒนายนต์ จำกัด (CH. WATANAYONT CO., LTD.) · ชื่อไฟล์ โฟลเดอร์ บริการ และฐานข้อมูลยังขึ้นต้นด้วย <code>CHR-Nexus</code> ห้ามเปลี่ยน</div>
 <div>สำหรับช่างที่ติดตั้งบน Windows Server ในวง LAN ไม่ต้องใช้อินเทอร์เน็ต</div>
 
-<div class="warn"><strong>ต้องทดลองติดตั้งก่อนใช้จริง:</strong> สคริปต์ฐานข้อมูลของชุดนี้ <strong>ยังไม่เคยรันกับ SQL Server จริง</strong> ให้ทำรอบทดลองด้วยชื่อฐาน <code>CHR-Nexus-CHW-Trial</code> ให้ผ่านก่อน</div>
+<div class="warn"><strong>สถานะ:</strong> ชุด <code>bd53fa3</code> ติดตั้งที่ CHW แล้วเมื่อ 2026-12-22 (Windows Server 2016, SQL Server 2019 Express, ฐานทดลอง <code>CHR-Nexus-CHW-Trial</code>) แต่ <code>UPDATE.cmd</code> <strong>ยังไม่เคยรันบน server จริง</strong></div>
+<div class="warn"><strong>ห้ามคลิกในหน้าต่างสีดำขณะทำงาน:</strong> ถ้าชื่อหน้าต่างขึ้นต้นด้วย Select โปรแกรมหยุดรออยู่ ให้กด Esc</div>
 
 <svg viewBox="0 0 700 170" width="700" height="170" role="img" aria-label="PC ในวง LAN ต่อเข้าพอร์ต 3200 บน server แล้ว server ต่อ SQL Server" xmlns="http://www.w3.org/2000/svg" font-family="Leelawadee UI, Tahoma, sans-serif" font-size="15" text-anchor="middle">
   <rect x="5" y="45" width="165" height="80" rx="8" fill="#f0f4f8" stroke="#627d98"/>
@@ -213,14 +214,28 @@ svg{display:block;width:100%;height:auto;max-width:700px;margin:10px auto}
 </ul>
 <p>คัดลอกไปเก็บเครื่องอื่น ควรทำทุกวัน และก่อนอัปเดตทุกครั้ง</p>
 
-<h3>อัปเดต</h3>
+<h3 id="update">อัปเดต หรือแก้ไขโปรแกรม: ดับเบิลคลิก UPDATE.cmd</h3>
 <ol>
-<li>รัน <code>BACKUP.cmd</code></li>
-<li>คัดลอก zip รุ่นใหม่ไป Desktop ของ Administrator ตรวจ SHA-256 แล้วแตกเป็นคนละโฟลเดอร์กับรุ่นเดิม</li>
-<li>รัน <code>2-DATABASE.cmd</code> จากชุดใหม่ <strong>พิมพ์ชื่อฐานเดิมที่ใช้อยู่</strong> ฐานที่ติดตั้งด้วยชุดก่อน (24 ไฟล์) จะได้เพิ่มเฉพาะ 2 สคริปต์ของ Pallet Control</li>
-<li>รัน <code>3-INSTALL.cmd</code> จากชุดใหม่ ถ้ารุ่นใหม่ไม่ตอบ จะใส่รุ่นเดิมกลับให้</li>
+<li>คัดลอก <strong>zip รุ่นใหม่</strong> ไปไว้บน <strong>Desktop ของบัญชีผู้ดูแลเครื่อง (Administrator)</strong> ห้ามวางใต้ <code>C:\</code> โดยตรงหรือรันจาก USB</li>
+<li>คลิกขวาที่ไฟล์ zip &gt; Extract All แตกเป็น<strong>โฟลเดอร์ใหม่</strong> (ไม่ทับโฟลเดอร์รุ่นเดิม)</li>
+<li>ดับเบิลคลิก <code>UPDATE.cmd</code> ในโฟลเดอร์ใหม่ แล้วกด Yes</li>
+<li>ดูรุ่น ฐานข้อมูล และที่อยู่เว็บบนหน้าจอ แล้ว<strong>พิมพ์ <code>Y</code></strong> กด Enter</li>
 </ol>
-<p>การใส่รุ่นเดิมกลับ<strong>ไม่ย้อนฐานข้อมูล</strong></p>
+<p>โปรแกรมทำต่อเอง: สำรองข้อมูล, ปรับฐานข้อมูล (เฉพาะเมื่อมีสคริปต์ใหม่), ลงโปรแกรม, ตรวจว่าเว็บตอบ ผู้ใช้เข้าเว็บไม่ได้เฉพาะช่วงลงโปรแกรม 1-3 นาที ไม่ต้องพิมพ์ชื่อฐานหรือ IP</p>
+<p class="ok"><strong>สำเร็จ:</strong> ขึ้น "อัปเดตเสร็จแล้ว" พร้อมที่อยู่เว็บและที่อยู่ไฟล์สำรอง</p>
+<details>
+<summary>ถ้าขึ้นข้อความอื่น</summary>
+<ul>
+<li>ถาม SQL login: บัญชี Windows นี้ปรับฐานข้อมูลไม่ได้ ใส่บัญชีผู้ดูแล SQL Server (เช่น <code>sa</code>) รหัสไม่แสดงบนจอ</li>
+<li>"ยังไม่เคยติดตั้งโปรแกรม": ใช้ <code>INSTALL-ALL.cmd</code></li>
+<li>สำรองหรือปรับฐานข้อมูลไม่สำเร็จ: รุ่นเดิมยังทำงานอยู่ แก้ตาม <code>[FAIL]</code> แล้วดับเบิลคลิก <code>UPDATE.cmd</code> อีกครั้ง</li>
+<li>ลงโปรแกรมไม่สำเร็จ: ตัวติดตั้งจะใส่รุ่นเดิมกลับ ดูข้อความว่าเว็บยังใช้งานได้หรือไม่ <strong>ฐานข้อมูลไม่ย้อนกลับ</strong> ไฟล์ <code>.bak</code> อยู่บนเครื่อง SQL Server ตามที่อยู่บนหน้าจอ</li>
+<li>"โปรแกรมที่ทำงานอยู่ใช้ฐาน ... แต่ database.json ชี้ไปที่ ...": ยังไม่ได้เปลี่ยนอะไร ถ้าตั้งใจย้ายฐาน ให้ทำให้จบด้วย <code>INSTALL-ALL.cmd</code> ถ้าไม่ได้ตั้งใจ ถามผู้พัฒนา</li>
+<li>บรรทัดสุดท้ายภาษาอังกฤษ: <code>UPDATE OK</code> = สำเร็จ, <code>BACKUP FILE NOT VERIFIED</code> = สำเร็จแต่ไฟล์สำรองยังไม่ได้ตรวจ, <code>FIREWALL RULE MISSING</code> = เครื่องอื่นอาจเข้าเว็บไม่ได้, <code>UPDATE NOT COMPLETED</code> = อ่านข้อความด้านบน</li>
+<li>"ชุดนี้เก่ากว่ารุ่นที่ติดตั้งอยู่": ถ้าไม่ได้ตั้งใจถอยรุ่น ให้ตอบอย่างอื่นที่ไม่ใช่ <code>Y</code></li>
+<li>ต้องการติดตั้งซ้ำเพื่อซ่อม: รัน <code>UPDATE.cmd</code> จากชุดเดิมได้</li>
+</ul>
+</details>
 
 <h3>เริ่มบริการใหม่</h3>
 <p>เปิด PowerShell แบบ Administrator</p>
@@ -243,11 +258,10 @@ Get-Service chr-nexus-*</pre>
 
 <h2>ข้อจำกัดที่ทราบ</h2>
 <ul>
-<li><strong>Packing Card ยังไม่มีข้อมูล:</strong> ที่ CHR การ์ดมาจาก ERP แต่ CHW ยังไม่ได้ต่อ ERP และยังไม่ได้ตัดสินใจว่าจะใช้ข้อมูลจากไหน</li>
-<li>Pallet Control ไม่มีฐานพาเลทเดิมให้ดึง ลงทะเบียนพาเลทที่ PALLET MASTER ทีละรายการ หรือด้วย IMPORT EXCEL (ปุ่ม SYNC ถูกซ่อน)</li>
+<li>รุ่น CHW ปิดไว้: Check Pallet ใน Multi-Scanner, Packing Card, Pallet Control และ Pallet Master</li>
 <li>เปิดใช้เฉพาะ MASTER DATA, CIMS และ USER MANAGEMENT ระบบอื่นถูกซ่อนและเปิดตามที่อยู่เว็บไม่ได้</li>
 <li>ใช้ <code>http</code> เท่านั้น ใช้ภายในวง LAN <strong>ห้ามเปิดพอร์ต 3200 ออกอินเทอร์เน็ต</strong></li>
-<li>ตัวติดตั้งและสคริปต์ฐานข้อมูล (รวม Pallet Control 156, 157) ยังไม่เคยรันบน Windows Server และ SQL Server จริง ต้องทดลองก่อน</li>
+<li><code>UPDATE.cmd</code> ยังไม่เคยรันบน server จริง ครั้งแรกให้ทำตอนที่ไม่มีคนใช้งาน</li>
 </ul>
 
 <p>เมื่อแจ้งปัญหา ให้ส่ง: ไฟล์ <code>CHECK-RESULT</code>, รูปข้อความในหน้าต่าง, ไฟล์ใน <code>logs</code> และเนื้อหาไฟล์ <code>VERSION</code> (ห้ามส่งรหัสผ่าน)</p>
