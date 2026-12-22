@@ -537,3 +537,6 @@ button.kb-pill:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
+
+/* KANBAN MANAGEMENT tabs = DarkGray like the table heads (.data-table th) · corners use the bottom colour */
+.st.st--dark { --bar: #3f3c47; --text-active: #3f3c47; background: linear-gradient(180deg, #55515e 0%, #3f3c47 100%); }
