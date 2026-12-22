@@ -72,7 +72,8 @@ function Test-ChwWindows {
 
 function Test-ChwPackage {
     $missing = Get-ChwPackageMissing
-    if ($missing) { Add-ChwResult FAIL "ไฟล์ในชุดติดตั้งไม่ครบ ขาด: $($missing -join ', ')" 'แตก ZIP ใหม่ทั้งชุดลงบน Desktop ของบัญชีผู้ดูแลเครื่อง' }
+    if (Test-ChwSmallPackage) { Add-ChwResult FAIL (Get-ChwMissingText $missing) 'ดับเบิลคลิก UPDATE.cmd' }
+    elseif ($missing) { Add-ChwResult FAIL "ไฟล์ในชุดติดตั้งไม่ครบ ขาด: $($missing -join ', ')" 'แตก ZIP ใหม่ทั้งชุดลงบน Desktop ของบัญชีผู้ดูแลเครื่อง' }
     else { Add-ChwResult OK "ไฟล์ในชุดติดตั้งครบ รุ่น $(Get-ChwVersion $ChwRoot)" }
     $local = $false
     try { $local = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($ChwRoot))).DriveType -eq 'Fixed' } catch { }     # throws for \\server\share

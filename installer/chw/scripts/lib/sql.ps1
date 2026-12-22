@@ -242,8 +242,8 @@ function Get-ChwErrorText($ErrorRecord) {
 
 # Reads config\database.json (written by database.ps1). The password comes back as a SecureString.
 function Get-ChwDatabaseConfig([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path)) { throw "ไม่พบไฟล์ $Path ให้รัน 2-DATABASE.cmd ก่อน" }
+    if (-not (Test-Path -LiteralPath $Path)) { throw "ไม่พบไฟล์ $Path ให้รัน $(Get-ChwCmd '2-DATABASE.cmd') ก่อน" }
     $j = Read-ChwJson $Path
-    if (-not $j.server -or -not $j.user -or -not $j.password -or -not (Test-ChwDatabaseName $j.database)) { throw "ข้อมูลในไฟล์ $Path ไม่ครบ หรือชื่อฐานไม่ถูก ให้รัน 2-DATABASE.cmd ใหม่" }
+    if (-not $j.server -or -not $j.user -or -not $j.password -or -not (Test-ChwDatabaseName $j.database)) { throw "ข้อมูลในไฟล์ $Path ไม่ครบ หรือชื่อฐานไม่ถูก ให้รัน $(Get-ChwCmd '2-DATABASE.cmd') ใหม่" }
     return [pscustomobject]@{ Server = "$($j.server)"; Database = "$($j.database)"; User = "$($j.user)"; Password = (ConvertTo-ChwSecure "$($j.password)") }
 }

@@ -87,12 +87,12 @@ function Test-ChwDatabase([string]$ConnectionString) {
         $c.Open()
         $cmd = $c.CreateCommand()
         $cmd.CommandText = "SELECT CASE WHEN OBJECT_ID(N'Nexus.Users', N'U') IS NULL THEN 0 ELSE 1 END"
-        if ([int]$cmd.ExecuteScalar() -ne 1) { return 'ฐานข้อมูลยังไม่มีตารางของ CHR-Nexus ให้รัน 2-DATABASE.cmd ให้ผ่านก่อน' }
+        if ([int]$cmd.ExecuteScalar() -ne 1) { return "ฐานข้อมูลยังไม่มีตารางของ CHR-Nexus ให้รัน $(Get-ChwCmd '2-DATABASE.cmd') ให้ผ่านก่อน" }
         return ''
     } catch {
         $e = $_.Exception
         while ($e.InnerException) { $e = $e.InnerException }
-        return "ต่อฐานข้อมูลไม่ได้: $($e.Message)`n         ตรวจว่า SQL Server เปิดอยู่ แล้วรัน 2-DATABASE.cmd อีกครั้ง"
+        return "ต่อฐานข้อมูลไม่ได้: $($e.Message)`n         ตรวจว่า SQL Server เปิดอยู่ แล้วรัน $(Get-ChwCmd '2-DATABASE.cmd' -Again) อีกครั้ง"
     } finally { $c.Dispose() }
 }
 
@@ -103,13 +103,6 @@ function Assert-ChwInside([string]$Path) {
     $full = [IO.Path]::GetFullPath($Path)
     if (-not $full.StartsWith($ChwInstallDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "หยุด: $full อยู่นอกโฟลเดอร์ติดตั้ง" }
     return $full
-}
-
-# A virus scanner can hold a file for a moment: try again for a few seconds
-function Invoke-ChwRetry([scriptblock]$Action, [int]$Times = 10) {
-    for ($i = 1; ; $i++) {
-        try { & $Action; return } catch { if ($i -ge $Times) { throw }; Start-Sleep -Milliseconds 700 }
-    }
 }
 
 function Remove-ChwDir([string]$Path) {
@@ -380,16 +373,18 @@ function Invoke-ChwInstall {
     Write-Step 'ตรวจก่อนติดตั้ง'
     if (Test-ChwOwnPath "$ChwRoot\") { throw "ชุดติดตั้งอยู่ใน $ChwInstallDir ให้ลบโฟลเดอร์ชุดติดตั้งนี้ แล้วแตกไฟล์ ZIP ต้นฉบับใหม่บน Desktop ของบัญชีผู้ดูแลเครื่อง และรันจากที่นั่น" }
     $missing = Get-ChwPackageMissing
-    if ($missing) { throw "ไฟล์ในชุดติดตั้งไม่ครบ ให้แตก ZIP ใหม่ทั้งชุด ที่ขาด: $($missing -join ', ')" }
+    if ($missing) { throw (Get-ChwMissingText $missing) }
     Test-ChwServiceFiles
+    $list = $null       # packages before files.json existed: no file check, and no word about it
+    if (Test-Path -LiteralPath (Join-Path $ChwRoot 'files.json')) { $list = Read-ChwFileList }
     Assert-ChwDataDir
     $newVersion = Get-ChwVersion $ChwRoot
     Write-Ok "ไฟล์ครบ รุ่น $newVersion"
 
     $db = Read-ChwJson (Join-Path $config 'database.json')
-    foreach ($k in 'server', 'database', 'user', 'password') { if (-not "$($db.$k)") { throw "database.json ไม่มีค่า $k ให้รัน 2-DATABASE.cmd ใหม่" } }
+    foreach ($k in 'server', 'database', 'user', 'password') { if (-not "$($db.$k)") { throw "database.json ไม่มีค่า $k ให้รัน $(Get-ChwCmd '2-DATABASE.cmd') ใหม่" } }
     # Same rule as sql.ps1 (CHR-Nexus alone is the database of another company) and within what Program.cs and StorePcWrite.cs accept
-    if ($db.database -cnotmatch '^CHR-Nexus-CHW[A-Za-z0-9_-]{0,80}$') { throw "ชื่อฐานข้อมูล '$($db.database)' ใช้ไม่ได้ ต้องขึ้นต้นด้วย CHR-Nexus-CHW ให้รัน 2-DATABASE.cmd ใหม่" }
+    if ($db.database -cnotmatch '^CHR-Nexus-CHW[A-Za-z0-9_-]{0,80}$') { throw "ชื่อฐานข้อมูล '$($db.database)' ใช้ไม่ได้ ต้องขึ้นต้นด้วย CHR-Nexus-CHW ให้รัน $(Get-ChwCmd '2-DATABASE.cmd') ใหม่" }
     $why = Test-ChwDatabase (New-ChwConnectionString $db)
     if ($why) { throw $why }
     Write-Ok "ต่อฐานข้อมูล $($db.database) ที่ $($db.server) ได้"
@@ -435,9 +430,10 @@ function Invoke-ChwInstall {
     if (-not $WebPort) { $WebPort = [int]$last.webPort }
     foreach ($p in $Port, $ApiPort, $WebPort) { if ($p -lt 1 -or $p -gt 65535) { throw "พอร์ตต้องอยู่ระหว่าง 1-65535: $p" } }
     if (@($Port, $ApiPort, $WebPort | Select-Object -Unique).Count -ne 3) { throw "พอร์ต $Port ชนกับพอร์ตภายใน ($ApiPort, $WebPort) ให้เลือกพอร์ตอื่น" }
-    Assert-ChwPortFree $Port 'ให้รันใหม่แล้วเลือกพอร์ตอื่น เช่น 3201' -Lan
-    Assert-ChwPortFree $ApiPort 'ให้รันในหน้าต่าง cmd แบบนี้: INSTALL-ALL.cmd -ApiPort 5081 (หรือ 3-INSTALL.cmd -ApiPort 5081)'
-    Assert-ChwPortFree $WebPort 'ให้รันในหน้าต่าง cmd แบบนี้: INSTALL-ALL.cmd -WebPort 3001 (หรือ 3-INSTALL.cmd -WebPort 3001)'
+    $other = 'ให้รันใหม่แล้วเลือกพอร์ตอื่น เช่น 3201'; if (Test-ChwSmallPackage) { $other = Get-ChwPortHint '-Port 3201' }
+    Assert-ChwPortFree $Port $other -Lan
+    Assert-ChwPortFree $ApiPort (Get-ChwPortHint '-ApiPort 5081')
+    Assert-ChwPortFree $WebPort (Get-ChwPortHint '-WebPort 3001')
     Write-Ok "พอร์ต $Port $ApiPort $WebPort ใช้ได้"
 
     # ----- 3. copy beside the running program: users notice nothing yet -----
@@ -448,6 +444,16 @@ function Invoke-ChwInstall {
     foreach ($d in $new, (Join-Path $ChwInstallDir 'app.failed')) { Remove-ChwDir $d }
     Copy-ChwDir (Join-Path $ChwRoot 'payload\app') $new
     Write-Ok 'คัดลอกแล้ว'
+    if ($list) {
+        Write-Host '  ตรวจไฟล์ที่คัดลอกมา อาจใช้เวลา 1-2 นาที (checking the copied files)'
+        $check = Test-ChwProgram $list $new
+        if ($check.Wrong.Count) {
+            try { Remove-ChwDir $new } catch { }        # the next run removes it as well
+            throw "ไฟล์โปรแกรมที่คัดลอกมาไม่ถูกต้อง $($check.Wrong.Count) ไฟล์ (copied files are wrong):`n           $(Format-ChwNames $check.Wrong)" +
+                "`n         ยังไม่ได้หยุดหรือเปลี่ยนโปรแกรมที่ติดตั้งอยู่ ให้รัน $(Get-ChwCmd '3-INSTALL.cmd' -Again) อีกครั้ง ถ้ายังขึ้นอีก ให้ลบโฟลเดอร์ชุดนี้ แล้วแตก ZIP ใหม่ และตรวจว่าโปรแกรมกำจัดไวรัสไม่ได้ลบไฟล์"
+        }
+        Write-Ok "ไฟล์ที่คัดลอกมาถูกต้องครบ $($check.Total) ไฟล์"
+    }
 
     # ----- 4. swap and start. In an update every error from here on leads back to the old version -----
     $done = $false
@@ -513,18 +519,35 @@ function Invoke-ChwInstall {
             $back = $false
             try { $back = Restore-ChwPrevious ([int]$last.port) } catch { Write-Bad $_.Exception.Message }
             if ($back) { throw "อัปเดตไม่สำเร็จ แต่ใส่รุ่นเดิม ($oldVersion) กลับและใช้งานได้แล้ว ให้ส่งโฟลเดอร์ $ChwDataDir\logs ให้ผู้พัฒนา" }
-            throw "อัปเดตไม่สำเร็จ และรุ่นเดิมยังไม่ตอบ ให้รัน 3-INSTALL.cmd อีกครั้ง ถ้ายังไม่ได้ให้ส่งโฟลเดอร์ $ChwDataDir\logs ให้ผู้พัฒนา"
+            throw "อัปเดตไม่สำเร็จ และรุ่นเดิมยังไม่ตอบ ให้รัน $(Get-ChwCmd '3-INSTALL.cmd' -Again) อีกครั้ง ถ้ายังไม่ได้ให้ส่งโฟลเดอร์ $ChwDataDir\logs ให้ผู้พัฒนา"
         }
-        if ($isUpdate) { throw "ยังไม่ได้อัปเดต รุ่นเดิม ($oldVersion) ไม่ถูกแตะ ให้รัน 3-INSTALL.cmd อีกครั้ง" }
+        if ($isUpdate) { throw "ยังไม่ได้อัปเดต รุ่นเดิม ($oldVersion) ไม่ถูกแตะ ให้รัน $(Get-ChwCmd '3-INSTALL.cmd' -Again) อีกครั้ง" }
         try { Stop-ChwServices } catch { Write-Bad $_.Exception.Message }
         throw "ติดตั้งไม่สำเร็จ แก้ตามข้อความด้านบนแล้วรัน 3-INSTALL.cmd อีกครั้ง หรือส่งโฟลเดอร์ $ChwDataDir\logs ให้ผู้พัฒนา"
     }
 
+    # ----- 4b. the program as it is installed now. The web is up already: this costs no downtime -----
+    # No rollback here: the same files were right before the switch, so the cause is outside the package and can hit the old version
+    # too, and users would be cut off a second time. The mark stays: app\ is not proven, the next run takes app.previous for the good one.
+    if ($list) {
+        $check = Test-ChwProgram $list $app -Installed
+        if ($check.Wrong.Count) {
+            if (-not $isUpdate) { try { Stop-ChwServices } catch { Write-Bad $_.Exception.Message } }
+            $state = 'เว็บรุ่นใหม่เปิดอยู่ แต่บางหน้าอาจใช้ไม่ได้'; if (-not $isUpdate) { $state = 'จึงหยุดโปรแกรมไว้' }
+            throw "ไฟล์ที่ติดตั้งไม่ถูกต้อง $($check.Wrong.Count) ไฟล์ $state (INSTALLED FILES WRONG $($check.Good)/$($check.Total)):`n           $(Format-ChwNames $check.Wrong)" +
+                "`n         ให้รัน $(Get-ChwCmd '3-INSTALL.cmd' -Again) อีกครั้งเพื่อซ่อม ถ้ายังขึ้นอีก ให้ตรวจโปรแกรมกำจัดไวรัส และส่งโฟลเดอร์ $ChwDataDir\logs ให้ผู้พัฒนา"
+        }
+        $global:ChwFilesLine = Get-ChwFilesLine $check $newVersion      # update.ps1 and install-all.ps1 repeat it at the end
+        Write-Ok $global:ChwFilesLine
+    }
+
     # ----- 5. it works: remember that, open the firewall -----
+    # The mark goes first: with a mark the next run takes app.previous for the good copy and throws app\ away. A stop between the
+    # two lines leaves only the old text in VERSION.
+    [IO.File]::Delete($mark)
     Write-ChwText (Join-Path $ChwInstallDir 'VERSION') $newVersion
     Write-ChwText $installFile ([ordered]@{ address = $Address; name = $HostName; port = $Port; apiPort = $ApiPort; webPort = $WebPort } | ConvertTo-Json)
     Set-ChwOwner $installFile
-    [IO.File]::Delete($mark)
     Write-Ok 'เว็บตอบแล้ว'
 
     Write-Step 'เปิด firewall ให้เครื่องใน LAN'

@@ -1,6 +1,7 @@
 ﻿<#
   Updates an installed CHR-Nexus from the package it lies in: backup, new database scripts, program, health check.
   Usually started by UPDATE.cmd. One question (Y) in the normal case. Running it again repairs or finishes.
+  A small package (update.json) has only the changed files: the others are taken from the installed program (lib\package.ps1).
     -Unattended                no questions (tests and automation)
     -SqlUser / -SqlPassword    login for the database scripts and the backup, only when the Windows login lacks the rights
   Server, database, address and ports are read from the data dir, nothing is typed.
@@ -55,7 +56,7 @@ function Assert-ChwSameDatabase($Db) {
         elseif ($now.Database -ne $Db.Database -or (ConvertTo-ChwServerKey $now.Server) -ne (ConvertTo-ChwServerKey $Db.Server)) {
             $what = "โปรแกรมที่ทำงานอยู่ใช้ฐาน $($now.Database) ที่ $($now.Server)`n         แต่ database.json ชี้ไปที่ฐาน $($Db.Database) ที่ $($Db.Server)"
         }
-        if ($what) { throw "$what`n         ยังไม่ได้เปลี่ยนอะไร ถ้าตั้งใจย้ายฐาน ให้ทำให้จบด้วย INSTALL-ALL.cmd ถ้าไม่ได้ตั้งใจ ให้ถามผู้พัฒนา" }
+        if ($what) { throw "$what`n         ยังไม่ได้เปลี่ยนอะไร ถ้าตั้งใจย้ายฐาน ให้ทำให้จบด้วย $(Get-ChwCmd 'INSTALL-ALL.cmd') ถ้าไม่ได้ตั้งใจ ให้ถามผู้พัฒนา" }
     }
 }
 
@@ -69,11 +70,16 @@ function Get-ChwDbBackupNeed($Db) {
     } catch { return $null }
 }
 
-# Room for the new program, the ZIP of the uploaded files and, on the same drive, the database backup
-function Assert-ChwUpdateSpace($Db) {
+# Room for the new program, the ZIP of the uploaded files and, on the same drive, the database backup.
+# Small package ($Plan): the whole new program counts, not only what is in the folder, and the copies on the drive of the package.
+function Assert-ChwUpdateSpace($Db, $Plan) {
     $need = @{}
     $program = [IO.Path]::GetPathRoot($ChwInstallDir)
-    $need[$program] = [long](Get-ChwInstallNeed)
+    if ($Plan) { $need[$program] = [long](Get-ChwInstallNeed $Plan.AppBytes) } else { $need[$program] = [long](Get-ChwInstallNeed) }
+    if ($Plan -and $Plan.CopyBytes) {
+        $folder = [IO.Path]::GetPathRoot($ChwRoot)
+        if ($folder -match '^[A-Za-z]:') { $need[$folder] = [long]$need[$folder] + $Plan.CopyBytes }
+    }
     $data = [IO.Path]::GetPathRoot($ChwDataDir)
     $storage = Join-Path $ChwDataDir 'storage'
     if (Test-Path -LiteralPath $storage) { $need[$data] = [long]$need[$data] + [long](Get-ChildItem -LiteralPath $storage -Recurse -File -Force | Measure-Object Length -Sum).Sum }
@@ -148,22 +154,29 @@ function Write-ChwBackupPlace {
 # Returns the exit code
 function Invoke-ChwUpdateSteps([string]$SqlUser, [Security.SecureString]$SqlPassword, [bool]$Unattended) {
     # ----- 1. nothing is changed in this part -----
-    $missing = Get-ChwPackageMissing
+    $small = Test-ChwSmallPackage
+    if ($small -and (Test-ChwOwnPath "$ChwRoot\")) { throw "ชุดอัปเดตอยู่ใน $ChwInstallDir ยังไม่ได้เปลี่ยนอะไร ให้ย้ายไปวางบน Desktop แล้วรันใหม่" }
+    $missing = Get-ChwPackageMissing -BeforeCopy
     if ($missing) { throw "ไฟล์ในชุดติดตั้งไม่ครบ ให้แตก ZIP ใหม่ทั้งชุด ที่ขาด: $($missing -join ', ')" }
     Assert-ChwDataDir
     $dbFile = Join-Path $ChwDataDir 'config\database.json'
     $installFile = Join-Path $ChwDataDir 'config\install.json'
     if (@($ChwInstallDir, $dbFile, $installFile | Where-Object { -not (Test-Path -LiteralPath $_) }).Count) {
-        throw 'เครื่องนี้ยังไม่เคยติดตั้งโปรแกรม (หรือติดตั้งไม่ครบ) จึงอัปเดตไม่ได้ ยังไม่ได้เปลี่ยนอะไร ให้ดับเบิลคลิก INSTALL-ALL.cmd แทน'
+        throw "เครื่องนี้ยังไม่เคยติดตั้งโปรแกรม (หรือติดตั้งไม่ครบ) จึงอัปเดตไม่ได้ ยังไม่ได้เปลี่ยนอะไร ให้ดับเบิลคลิก $(Get-ChwCmd 'INSTALL-ALL.cmd') แทน"
     }
     $db = Get-ChwDatabaseConfig $dbFile
     $last = Get-ChwLastInstall
-    if (-not (Test-ChwIPv4Text "$($last.address)")) { throw "ไฟล์ตั้งค่าไม่มี IP ของเว็บ: $installFile ให้รัน 3-INSTALL.cmd" }
+    if (-not (Test-ChwIPv4Text "$($last.address)")) { throw "ไฟล์ตั้งค่าไม่มี IP ของเว็บ: $installFile ให้รัน $(Get-ChwCmd '3-INSTALL.cmd')" }
     [void](Start-ChwLog -Name 'update')
 
+    $oldVersion = Get-ChwVersion $ChwInstallDir
+    $newVersion = Get-ChwVersion $ChwRoot
+    if ($small) { Assert-ChwUpdateFits $oldVersion }
     Assert-ChwSameDatabase $db
     $todo = @(Get-ChwUpdateScripts $db)
-    Assert-ChwUpdateSpace $db
+    $plan = $null       # full packages before files.json existed are not checked here
+    if ($small -or (Test-Path -LiteralPath (Join-Path $ChwRoot 'files.json'))) { $plan = Get-ChwPackagePlan }
+    Assert-ChwUpdateSpace $db $plan
     if ($todo.Count) {
         $why = Test-ChwUpdateLogin $db $SqlUser $SqlPassword
         if ($why -and -not $Unattended -and -not $SqlUser) {
@@ -177,13 +190,12 @@ function Invoke-ChwUpdateSteps([string]$SqlUser, [Security.SecureString]$SqlPass
     }
 
     # ----- 2. the only question -----
-    $oldVersion = Get-ChwVersion $ChwInstallDir
-    $newVersion = Get-ChwVersion $ChwRoot
     $suffix = ":$($last.port)"; if ([int]$last.port -eq 80) { $suffix = '' }
     $url = "http://$($last.address)$suffix"
     Write-Step 'ตรวจสิ่งที่จะอัปเดต'
     Write-Host "    รุ่นที่ติดตั้ง     $oldVersion"
     Write-Host "    รุ่นใหม่          $newVersion"
+    if ($small) { Write-Host "    แบบชุด          ชุดเล็ก (small package): เปลี่ยน $($plan.Changes) จาก $($plan.List.Count) ไฟล์" }
     Write-Host "    SQL Server      $($db.Server)"
     Write-Host "    ฐานข้อมูล       $($db.Database)"
     Write-Host "    เว็บ            $url"
@@ -199,13 +211,26 @@ function Invoke-ChwUpdateSteps([string]$SqlUser, [Security.SecureString]$SqlPass
     $login = @{}
     if ($SqlUser) { $login = @{ SqlUser = $SqlUser; SqlPassword = $SqlPassword } }
 
+    # ----- 2b. small package: make the folder complete. Only the package folder changes, the program keeps running -----
+    if ($small -and $plan.Copy.Count) {
+        Write-Host ''
+        Write-Host '######## เตรียมไฟล์ ########' -ForegroundColor Cyan
+        Write-Host "  คัดลอกไฟล์ที่ไม่เปลี่ยน $($plan.Copy.Count) ไฟล์จากโปรแกรมที่ติดตั้งอยู่ (copying unchanged files)"
+        try { Copy-ChwInstalledFiles $plan } catch {
+            Write-Bad "เตรียมไฟล์ไม่สำเร็จ จึงหยุด ยังไม่ได้แตะฐานข้อมูลและโปรแกรมที่ติดตั้ง (database and program were not touched): $($_.Exception.Message)"
+            Write-Host "  ตรวจพื้นที่ว่าง แล้วดับเบิลคลิก UPDATE.cmd อีกครั้ง จะทำต่อจากที่ค้าง (log: $ChwDataDir\logs)"
+            return 1
+        }
+        Write-Ok 'ไฟล์ครบทั้งชุดแล้ว'
+    }
+
     # ----- 3. backup: the program keeps running -----
     Write-Host ''
     Write-Host '######## สำรองข้อมูล ########' -ForegroundColor Cyan
     $global:ChwBackupFile = ''       # backup.ps1 puts the place of the .bak here
     $backup = Invoke-ChwStepCode 'backup.ps1' $login
     if ($backup -ne 0 -and $backup -ne 2) {
-        Write-Bad 'สำรองข้อมูลไม่สำเร็จ จึงหยุด ยังไม่ได้เปลี่ยนฐานข้อมูลและโปรแกรม รุ่นเดิมยังทำงานอยู่'
+        Write-Bad 'สำรองข้อมูลไม่สำเร็จ จึงหยุด ยังไม่ได้แตะฐานข้อมูลและโปรแกรมที่ติดตั้ง (database and program were not touched)'
         Write-Host "  แก้ตามข้อความ [FAIL] ด้านบน แล้วดับเบิลคลิก UPDATE.cmd อีกครั้ง (log: $ChwDataDir\logs)"
         return 1
     }
@@ -226,6 +251,7 @@ function Invoke-ChwUpdateSteps([string]$SqlUser, [Security.SecureString]$SqlPass
     # ----- 5. program: install.ps1 puts the old version back when the new one does not answer -----
     Write-Host ''
     Write-Host '######## ลงโปรแกรมรุ่นใหม่ ########' -ForegroundColor Cyan
+    $global:ChwFilesLine = ''        # install.ps1 puts the result of its file check here
     if ((Invoke-ChwStepCode 'install.ps1' @{}) -ne 0) {
         Write-Host ''
         Write-Bad 'ลงโปรแกรมรุ่นใหม่ไม่สำเร็จ (ดูข้อความ [FAIL] ของตัวติดตั้งด้านบน)'
@@ -250,7 +276,8 @@ function Invoke-ChwUpdateSteps([string]$SqlUser, [Security.SecureString]$SqlPass
         return 1
     }
     Write-Ok 'เว็บตอบแล้ว'
-    $unverified = 'ไฟล์สำรองฐานข้อมูลยังไม่ได้ตรวจ ให้ผู้ดูแล SQL Server รัน BACKUP.cmd อีกครั้ง'
+    if ($small) { Remove-ChwCopies $plan }       # not after a failure: the next run then has the files already
+    $unverified = "ไฟล์สำรองฐานข้อมูลยังไม่ได้ตรวจ ให้ผู้ดูแล SQL Server รัน $(Get-ChwCmd 'BACKUP.cmd') อีกครั้ง"
     if (-not (Test-ChwFirewall ([int]$last.port))) {
         Write-Bad "อัปเดตแล้ว แต่ไม่พบกฎ firewall ของพอร์ต $($last.port) เครื่องอื่นใน LAN อาจเข้าเว็บไม่ได้ (firewall rule missing)"
         Write-Host "  ให้ดับเบิลคลิก UPDATE.cmd อีกครั้ง ถ้ายังขึ้นข้อความนี้ ให้ผู้ดูแลระบบเปิดพอร์ต TCP $($last.port) ขาเข้า (Domain, Private)"
@@ -261,6 +288,7 @@ function Invoke-ChwUpdateSteps([string]$SqlUser, [Security.SecureString]$SqlPass
     Write-Host ''
     Write-Host '######## อัปเดตเสร็จแล้ว (UPDATE FINISHED) ########' -ForegroundColor Green
     Write-Host "  รุ่น $newVersion  ฐานข้อมูล $($db.Database)"
+    if ($global:ChwFilesLine) { Write-Host "  $global:ChwFilesLine" -ForegroundColor Green }
     Write-Host "  ให้ผู้ใช้เปิดเว็บที่  $url"
     if ($global:ChwBackupFile) { Write-Host "  ไฟล์สำรองก่อนอัปเดต: $global:ChwBackupFile" }
     if ($backup -eq 2) { Write-Note $unverified; return 2 }

@@ -110,6 +110,7 @@ function Invoke-ChwAll($Answers, [int]$ApiPort, [int]$WebPort) {
         @{ Name = 'ติดตั้งโปรแกรม'; Script = 'install.ps1'; Cmd = '3-INSTALL.cmd'; Then = 'แล้วรัน 4-FINISH.cmd'; Parameters = $ports + @{ Address = $Answers.Address } }
         @{ Name = 'สร้างคลังและตั้งค่าสุดท้าย'; Script = 'finish.ps1'; Cmd = '4-FINISH.cmd'; Then = ''; Parameters = $admin }     # reads the database from config\database.json
     )
+    $global:ChwFilesLine = ''        # install.ps1 puts the result of its file check here
     for ($i = 0; $i -lt $steps.Count; $i++) {
         $s = $steps[$i]
         Write-Host ''
@@ -125,6 +126,7 @@ function Invoke-ChwAll($Answers, [int]$ApiPort, [int]$WebPort) {
     }
     Write-Host ''
     Write-Host '######## ติดตั้งครบทุกขั้นแล้ว ########' -ForegroundColor Green
+    if ($global:ChwFilesLine) { Write-Host "  $global:ChwFilesLine" -ForegroundColor Green }
     $suffix = ":$($Answers.Port)"; if ($Answers.Port -eq 80) { $suffix = '' }
     Write-Host "  ให้ผู้ใช้เปิดเว็บที่  http://$($Answers.Address)$suffix"
     Write-Host "  login ครั้งแรกด้วยชื่อ $($Answers.AdminUser) และรหัสผ่านที่ตั้งไว้"
@@ -137,7 +139,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         Disable-ChwQuickEdit
         if (-not (Test-ChwAdmin)) { throw 'ต้องใช้สิทธิ์ผู้ดูแลเครื่อง ให้ดับเบิลคลิก INSTALL-ALL.cmd แล้วกด Yes' }
         $missing = Get-ChwPackageMissing
-        if ($missing) { throw "ไฟล์ในชุดติดตั้งไม่ครบ ให้แตก ZIP ใหม่ทั้งชุด ที่ขาด: $($missing -join ', ')" }
+        if ($missing -or (Test-ChwSmallPackage)) { throw (Get-ChwMissingText $missing) }
         Write-Host 'ติดตั้ง CHR-Nexus ทั้งหมด: ตอบคำถามชุดเดียว แล้วโปรแกรมทำต่อเองจนเสร็จ' -ForegroundColor Cyan
         Write-Host 'ค่าใน [ ] คือค่าที่แนะนำ กด Enter ได้เลย'
         Assert-ChwDataDir       # before the questions: old settings there become suggested answers

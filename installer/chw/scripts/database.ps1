@@ -199,7 +199,7 @@ function Invoke-ChwLaterScripts($Setup, $Plan, [string[]]$Done) {
                 [void](Invoke-ChwSql $c 'INSERT INTO dbo.ChwInstallLog (Script) VALUES (@s)' @{ s = $s.file })
             } finally { $c.Dispose() }
         } catch {
-            throw "หยุดที่ $($s.file):`n$(Get-ChwErrorText $_)`n         ส่วนก่อนหน้านี้บันทึกแล้ว รัน 2-DATABASE.cmd อีกครั้งเพื่อทำต่อจากจุดนี้ ถ้ายังไม่ผ่านให้ส่งโฟลเดอร์ $ChwDataDir\logs ให้ผู้พัฒนา"
+            throw "หยุดที่ $($s.file):`n$(Get-ChwErrorText $_)`n         ส่วนก่อนหน้านี้บันทึกแล้ว รัน $(Get-ChwCmd '2-DATABASE.cmd' -Again) อีกครั้งเพื่อทำต่อจากจุดนี้ ถ้ายังไม่ผ่านให้ส่งโฟลเดอร์ $ChwDataDir\logs ให้ผู้พัฒนา"
         }
     }
 }
@@ -328,7 +328,7 @@ BEGIN SET @s = N'ALTER ROLE db_owner ADD MEMBER ' + QUOTENAME(@l) + N';'; EXEC (
 "@ @{ l = $app.User })
     } finally { $c.Dispose() }
     $why = Test-ChwAppLogin $Setup $app.User $app.Password
-    if ($why) { throw "ลองใช้ login $($app.User) ไม่ผ่าน: $why`n         แก้ตามข้อความนี้แล้วรัน 2-DATABASE.cmd อีกครั้ง" }
+    if ($why) { throw "ลองใช้ login $($app.User) ไม่ผ่าน: $why`n         แก้ตามข้อความนี้แล้วรัน $(Get-ChwCmd '2-DATABASE.cmd' -Again) อีกครั้ง" }
     Write-Ok "ลอง login $($app.User) ผ่าน และบันทึก $file แล้ว"
 }
 
