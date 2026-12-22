@@ -1,5 +1,6 @@
 import { computeLeadTime, fmt } from "./leadtime";
 import type { ChartDetail, MifcNode } from "./types";
+import { COMPANY_SHORT } from "@/lib/edition";
 
 const FONT = `"Noto Sans Thai", "Leelawadee UI", Tahoma, "Segoe UI", sans-serif`;
 
@@ -174,7 +175,7 @@ export async function exportFlowPdf(opts: {
   ctx.font = `500 24px ${FONT}`;
   ctx.textBaseline = "middle";
   ctx.fillText(
-    `CHR-MIFC · ${chart.code} · v${chart.version} · แก้ไขล่าสุดโดย ${chart.updatedBy} · พิมพ์เมื่อ ${new Date().toLocaleString("th-TH-u-ca-gregory")}`,
+    `${COMPANY_SHORT}-MIFC · ${chart.code} · v${chart.version} · แก้ไขล่าสุดโดย ${chart.updatedBy} · พิมพ์เมื่อ ${new Date().toLocaleString("th-TH-u-ca-gregory")}`,
     M + 30,
     H - M - footH / 2,
   );
@@ -182,6 +183,6 @@ export async function exportFlowPdf(opts: {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a3", compress: true });
   pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 420, 297);
-  pdf.setProperties({ title: `${chart.code} ${chart.name}`, subject: "Material & Information Flow Chart", creator: "CHR-MIFC" });
+  pdf.setProperties({ title: `${chart.code} ${chart.name}`, subject: "Material & Information Flow Chart", creator: `${COMPANY_SHORT}-MIFC` });
   pdf.save(`${chart.code}.pdf`);
 }

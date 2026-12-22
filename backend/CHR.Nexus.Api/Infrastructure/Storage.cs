@@ -5,7 +5,7 @@ using System.Linq;
 namespace Nexus.Core
 {
     // 🔒 CHR-Nexus แยกจากระบบที่ใช้งานจริง: ไฟล์ของเว็บอยู่ในโฟลเดอร์ storage ของตัวเอง
-    //    WPF เดิมอ่าน / เขียนที่ Share ของ Server จริง (\\192.168.10.56\ProgramCHR, \\192.168.10.3 ...)
+    //    WPF เดิมอ่าน / เขียนที่ Share ของ Server จริง
     //    เว็บเขียน Excel ที่ Share ได้เฉพาะโฟลเดอร์ใน DirectExcelRoots / อ่านรูปจาก Share ได้อย่างเดียว (ImageFallback)
     //    storage\images\stock   = รูปสินค้าแบบใหม่ (<STOCK CODE>\<STOCK CODE>-01.png)
     //    storage\images\legacy  = รูปเก่า (ชื่อไฟล์อย่างเดียว)
@@ -23,7 +23,7 @@ namespace Nexus.Core
         //    ไม่ได้ตั้ง = ใช้เฉพาะรูปใน storage / อัปโหลดรูปจากเว็บเขียนลง storage เสมอ
         public static (string Local, string Fallback)[] ImageFallbacks { get; private set; } = Array.Empty<(string, string)>();
 
-        // 🖼 โฟลเดอร์รูปสินค้ากลาง (Storage:ImagesRoot) เช่น \192.168.10.56\ProgramCHR\11. CHR Nexus\2. CHR Nexus - Images
+        // 🖼 โฟลเดอร์รูปสินค้ากลาง (Storage:ImagesRoot)
         //    ตั้งแล้ว: <ImagesRoot>\<STOCK CODE>\ = รูปของแต่ละคลัง · \StorePC = รูป StorePC · \EDP Planing = รูปจากโปรแกรม EDP
         //    ไม่ได้ตั้ง = storage\images\… ในเครื่องเหมือนเดิม
         public static string ImagesRoot { get; private set; }
@@ -80,7 +80,7 @@ namespace Nexus.Core
         public static string NpiFiles => ImagesRoot != null ? Path.Combine(ImagesRoot, "NPI Files") : Path.Combine(Root, "images", "NPI Files");
         public static string MifcTools => ImagesRoot != null ? Path.Combine(ImagesRoot, "MIFC Tools") : Path.Combine(Root, "images", "MIFC Tools");
 
-        // Path ที่ตั้งไว้ในฐานข้อมูล (เช่น \\192.168.10.56\...\RPA - PR-StoreSP.xlsx) -> storage\excel\RPA - PR-StoreSP.xlsx
+        // Path ที่ตั้งไว้ในฐานข้อมูล (เช่น Share ของ Server เดิม ...\RPA - PR-StoreSP.xlsx) -> storage\excel\RPA - PR-StoreSP.xlsx
         //   Path ที่อยู่ใน storage อยู่แล้ว = ใช้ตามเดิม / ไม่ออกนอก storage ไม่ว่ากรณีใด
         public static string MapExternal(string path)
         {

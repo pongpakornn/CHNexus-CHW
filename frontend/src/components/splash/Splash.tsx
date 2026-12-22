@@ -1,13 +1,10 @@
 import "./splash.css";
 import { SPLASH_SCRIPT } from "./splashScript";
+import { APP_NAME, COMPANY_EN, COMPANY_TH } from "@/lib/edition";
 
 // 🚀 Splash Screen ตอนเปิดเว็บ (วางเป็นลูกตัวแรกของ <body> ใน app/layout.tsx)
 //   Server Component: markup มากับ HTML เลย -> เห็นทันที ก่อน JS ของ Next โหลด
 //   สคริปต์แก้ class ของกล่องนี้ก่อน React เริ่ม = suppressHydrationWarning (React ไม่แตะกล่องนี้อีก)
-const TITLE = "CHR-Nexus";
-const SUB = "CH.RADIATORS COMPANY LIMITED";
-const SUB_TH = "บริษัท ซีเอช เรดิเอเตอร์ จำกัด";
-
 export function Splash() {
   return (
     <>
@@ -22,14 +19,14 @@ export function Splash() {
             </div>
           </div>
           <div className="cs-title">
-            {TITLE.split("").map((ch, i) => (
+            {APP_NAME.split("").map((ch, i) => (
               <span key={i} className={ch === "-" ? "cs-dash" : undefined} style={{ animationDelay: `${380 + i * 55}ms` }}>
                 {ch}
               </span>
             ))}
           </div>
-          <div className="cs-sub">{SUB}</div>
-          <div className="cs-th">{SUB_TH}</div>
+          <div className="cs-sub">{COMPANY_EN}</div>
+          <div className="cs-th">{COMPANY_TH}</div>
           <div className="cs-bar">
             <i id="cs-fill" suppressHydrationWarning />
           </div>

@@ -48,6 +48,10 @@
     { "file": "203_Kanban_Main.sql", "commit": true,
       "check": "OBJECT_ID(N'Kanban.FlowStepKanbans', N'U') IS NOT NULL AND EXISTS (SELECT 1 FROM Kanban.KanbanTypes WHERE Code = N'MAIN')" },
     { "file": "204_Kanban_SubZone.sql", "commit": true,
-      "check": "COL_LENGTH(N'Kanban.Kanbans', N'SubZone') IS NOT NULL" }
+      "check": "COL_LENGTH(N'Kanban.Kanbans', N'SubZone') IS NOT NULL" },
+    { "file": "156_Pallet_Control.sql", "commit": false,
+      "check": "OBJECT_ID(N'Pallet.Pallets', N'U') IS NOT NULL AND EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'Pallet.Pallets') AND name = N'IX_Pallet_Pallets_Customer')" },
+    { "file": "157_Pallet_Master_Scan.sql", "commit": false,
+      "check": "COL_LENGTH(N'Pallet.Pallets', N'Origin') IS NOT NULL AND COL_LENGTH(N'Pallet.Pallets', N'CreatedAt') IS NOT NULL AND COL_LENGTH(N'Pallet.Pallets', N'CreatedBy') IS NOT NULL AND COL_LENGTH(N'Pallet.Pallets', N'LocalUpdatedAt') IS NOT NULL AND COL_LENGTH(N'Pallet.Pallets', N'LocalUpdatedBy') IS NOT NULL AND OBJECT_ID(N'Pallet.PalletMoves', N'U') IS NOT NULL AND EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'Pallet.PalletMoves') AND name = N'IX_Pallet_PalletMoves_Code')" }
   ]
 }

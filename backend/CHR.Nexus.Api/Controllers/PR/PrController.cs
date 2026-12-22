@@ -15,9 +15,6 @@ public sealed class PrController : AppController
     private const string KeyPrStock = "PR.Stock";
     private readonly PRService _svc = new();
 
-    // ค่าเริ่มต้นเดิมเมื่อไม่ได้กรอก (PRViewModel)
-    private const string FixedDept = "41304134-บำรุงรักษาแม่พิมพ์", FixedRemark = "ซ่อมแม่พิมพ์/ประตู2B", FixedTarget = "ชนนิกานต์";
-
     private static object Row(PRModel x) => new
     {
         x.ID, x.PRNumber, date = x.PR_DATE_Display, x.Requester, x.PartCode, x.PartName, x.QTY, x.Unit, x.Status, x.Remark, x.Department, x.TargetDept,
@@ -103,11 +100,11 @@ public sealed class PrController : AppController
         if (req.Qty <= 0) return Fail("กรุณาใส่ QTY เป็นตัวเลขมากกว่า 0");
         if (string.IsNullOrWhiteSpace(req.Requester) || string.IsNullOrWhiteSpace(req.Dept) || string.IsNullOrWhiteSpace(req.Target))
             return Fail("กรุณากรอก Requester, Department และ Target Dept ให้ครบถ้วน");
-        string reqName = req.Requester.Trim(), dept = req.Dept.Trim(), remark = string.IsNullOrWhiteSpace(req.Remark) ? FixedRemark : req.Remark.Trim(), target = req.Target.Trim();
+        string reqName = req.Requester.Trim(), dept = req.Dept.Trim(), remark = (req.Remark ?? "").Trim(), target = req.Target.Trim();
         try
         {
             string prNo = _svc.GetNextPRNo();
-            bool ok = _svc.InsertPR(prNo, Uid, string.IsNullOrWhiteSpace(dept) ? FixedDept : dept, part.Name, req.Qty, remark, string.IsNullOrWhiteSpace(target) ? FixedTarget : target, reqName, part.PartId, req.StkId);
+            bool ok = _svc.InsertPR(prNo, Uid, dept, part.Name, req.Qty, remark, target, reqName, part.PartId, req.StkId);
             if (!ok) return Fail("บันทึก PR ไม่สำเร็จ");
             _svc.SaveLookupValues(new Dictionary<string, string> { ["REQUESTER"] = reqName, ["DEPT"] = dept, ["REMARK"] = remark, ["TARGET"] = target });
             LogService.WriteLog(Uid, "CREATE_PR", $"Issued PR | NO: {prNo}", prNo);
@@ -329,7 +326,7 @@ public sealed class PrController : AppController
         if (Me?.CanViewPR != true) return Deny();
         if (!new StockService().GetPrExcelLayouts().TryGetValue(stkId, out var l) || !l.HasPath) return NotFound();
         string path = global::Nexus.Core.Storage.MapExternal(l.Path);
-        return System.IO.File.Exists(path) ? Download(path) : NotFound(new { message = "ยังไม่มีไฟล์ใน CHR-Nexus - กด UPLOAD FILE ก่อน" });
+        return System.IO.File.Exists(path) ? Download(path) : NotFound(new { message = "ยังไม่มีไฟล์ในระบบ - กด UPLOAD FILE ก่อน" });
     }
 
     [HttpPost("file/{stkId:int}")]

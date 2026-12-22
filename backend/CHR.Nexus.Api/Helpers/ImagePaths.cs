@@ -6,9 +6,9 @@ using System.Text.RegularExpressions;
 namespace Nexus.Helpers
 {
     // 🖼 ที่เก็บรูปสินค้า
-    //   ใหม่: \\192.168.10.56\ProgramCHR\2. Store Only\1. CIMS - Inventory Management\1. Image Stock\<STOCK CODE>\<STOCK CODE>-01.png
+    //   ใหม่: <ImagesRoot>\<STOCK CODE>\<STOCK CODE>-01.png
     //         ImageFileName เก็บเป็น "<STOCK CODE>\<STOCK CODE>-01.png"
-    //   เดิม: ...\2. Store Only\StoreSteels\Image\<ชื่อไฟล์>  (ImageFileName ไม่มี "\" = รูปเก่า ยังเปิดได้เหมือนเดิม)
+    //   เดิม: <legacy image folder>\<ชื่อไฟล์>  (ImageFileName ไม่มี "\" = รูปเก่า ยังเปิดได้เหมือนเดิม)
     public static class ImagePaths
     {
         // Web (CHR-Nexus): รูปอยู่ใน storage ของตัวเอง ไม่แตะ Share ของ Server จริง

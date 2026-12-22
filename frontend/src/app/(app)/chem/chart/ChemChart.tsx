@@ -22,6 +22,7 @@ import { DateField } from "@/components/forms/DateField";
 import { ClockField } from "@/components/forms/ClockField";
 import { RecentInput } from "@/components/forms/RecentInput";
 import "../chem.css";
+import { APP_NAME, COMPANY_EN } from "@/lib/edition";
 
 // 📈 CHEMICAL CONTROL › CONTROL CHART (แผนภูมิควบคุมรายเดือน + ใบบันทึก + อนุมัติ)
 //   เลือกพารามิเตอร์ + เดือน -> สถิติ (n · Mean · σ · Min · Max · Cp · Cpk · นอกข้อกำหนด) · แผนภูมิควบคุม (ทั้งหมด / กลางวัน / กลางคืน)
@@ -516,7 +517,7 @@ function PrintSheet({ d, st, month, nd, dayT, nightT, byKey, points }: { d: Data
     <>
       <div className="ps-head">
         <div>
-          <small>CH RADIATORS CO., LTD. · CHEMICAL CONTROL · ED PAINT LINE</small>
+          <small>{COMPANY_EN} · CHEMICAL CONTROL · ED PAINT LINE</small>
           <h1>บันทึกผลการตรวจวัดค่าน้ำยาเคมี</h1>
           <h2>
             {p.name} {p.nameTh ? `· ${p.nameTh}` : ""}
@@ -621,7 +622,7 @@ function PrintSheet({ d, st, month, nd, dayT, nightT, byKey, points }: { d: Data
           ))}
       </div>
       <div className="ps-foot">
-        พิมพ์จาก CHR-Nexus · {new Date().toLocaleString("th-TH")} · สถานะเอกสาร {d.sheet?.status ?? "DRAFT"}
+        พิมพ์จาก {APP_NAME} · {new Date().toLocaleString("th-TH")} · สถานะเอกสาร {d.sheet?.status ?? "DRAFT"}
       </div>
     </>
   );

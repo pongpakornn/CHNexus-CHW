@@ -9,6 +9,7 @@ import { MenuSelect } from "@/components/dropdowns/MenuSelect";
 import { Loading } from "@/components/layout/Page";
 import { QrImage } from "@/components/print/QrImage";
 import { api } from "@/lib/api";
+import { pathAllowed } from "@/lib/editionMenu";
 import { stockIcon, tileStyle } from "@/lib/stockIcons";
 import type { Layout } from "./types";
 
@@ -661,7 +662,7 @@ export function AdminModal({ ticked, onClose, initialTab }: { ticked: number[]; 
               )}
               {cfMode === "TYPES" &&
                 (!data.hasPresets ? (
-                  <div className="adm-sum is-warn">ฐานข้อมูลยังไม่รองรับ - รัน database/nexus/15_Custom_Field_Types_Units.sql บนฐาน CHR-Nexus</div>
+                  <div className="adm-sum is-warn">ฐานข้อมูลยังไม่รองรับ - รัน database/nexus/15_Custom_Field_Types_Units.sql บนฐานข้อมูลของระบบ</div>
                 ) : (
                   <div className="grid gap-4 xl:grid-cols-2">
                     <div className="adm-box grid content-start gap-2">
@@ -759,7 +760,7 @@ export function AdminModal({ ticked, onClose, initialTab }: { ticked: number[]; 
                 )}
               </div>
               {!data.hasCustomFields ? (
-                <div className="adm-sum is-warn">ฐานข้อมูลยังไม่รองรับ - รัน database/nexus/12_Custom_Fields.sql บนฐาน CHR-Nexus</div>
+                <div className="adm-sum is-warn">ฐานข้อมูลยังไม่รองรับ - รัน database/nexus/12_Custom_Fields.sql บนฐานข้อมูลของระบบ</div>
               ) : cur ? (
                 <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
                   <div className="adm-box grid content-start gap-2">
@@ -878,7 +879,7 @@ export function AdminModal({ ticked, onClose, initialTab }: { ticked: number[]; 
                 )}
               </div>
               {!data.hasDropdown ? (
-                <div className="adm-sum is-warn">ฐานข้อมูลยังไม่รองรับ - รัน database/nexus/13_Custom_Field_Unit_Dropdown.sql บนฐาน CHR-Nexus</div>
+                <div className="adm-sum is-warn">ฐานข้อมูลยังไม่รองรับ - รัน database/nexus/13_Custom_Field_Unit_Dropdown.sql บนฐานข้อมูลของระบบ</div>
               ) : !listField ? (
                 <div className="adm-sum">คลัง {stockOf(cur)?.code} ยังไม่มีช่อง DROPDOWN - เพิ่มที่เมนู CUSTOM FIELDS (เลือกชนิด DROPDOWN)</div>
               ) : (
@@ -1009,7 +1010,7 @@ export function AdminModal({ ticked, onClose, initialTab }: { ticked: number[]; 
                   </div>
                   {(() => {
                     const edp = cfOpts(cur).filter((o) => EDP_LABELS.includes(o.label.trim().toUpperCase()));
-                    if (edp.length === 0) return null;
+                    if (edp.length === 0 || !pathAllowed("/edp/planning")) return null;
                     const keys = edp.map((o) => o.key);
                     const on = keys.filter((k) => l.columns.includes(k)).length;
                     return (

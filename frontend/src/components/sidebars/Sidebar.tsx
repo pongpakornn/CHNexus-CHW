@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { findItem, type MenuItem } from "@/lib/menu";
+import { APP_NAME, COMPANY_EN, COMPANY_TH, CREDIT, CREDIT_BY, CREDIT_NAME } from "@/lib/edition";
 
 // 🧭 ชิ้นส่วน Sidebar (โลโก้ / เมนู / ท้าย) - Shell วางทั้งแบบ Desktop (กาง 260 / พับ 80) และ Drawer มือถือ
 //   เมนูหลัก = แถบ glider เลื่อนไหลไปหาเมนูที่เลือก · เมนูย่อย (MASTER DATA) = กาง / พับนุ่ม ๆ (.fold) ตามหน้าที่อยู่
@@ -209,25 +210,29 @@ export function SidebarBrand({ compact, system }: { compact: boolean; system?: s
   return (
     <div className="flex h-[92px] shrink-0 items-center gap-2.5 px-5">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/icons/logo.png" alt="CHR-Nexus" className="h-10 w-10 shrink-0 object-contain" />
+      <img src="/icons/logo.png" alt={APP_NAME} className="h-10 w-10 shrink-0 object-contain" />
       <div className={`sb-text min-w-0 leading-tight ${hide(compact)}`}>
         <div className="flex items-center gap-1.5 whitespace-nowrap text-lg font-extrabold text-white">
-          CHR-Nexus
+          {APP_NAME}
           {system && <span className="sb-sys">{system}</span>}
         </div>
-        <div className="whitespace-nowrap text-[9.5px] font-semibold text-white/75">CH.RADIATORS COMPANY LIMITED</div>
-        <div className="whitespace-nowrap text-[10px] font-medium text-white/55">บริษัท ซีเอช เรดิเอเตอร์ จำกัด</div>
+        <div className="whitespace-nowrap text-[9.5px] font-semibold text-white/75">{COMPANY_EN}</div>
+        <div className="whitespace-nowrap text-[10px] font-medium text-white/55">{COMPANY_TH}</div>
       </div>
     </div>
   );
 }
 
-// ท้าย Sidebar: "P.U." (กลาง 80) กับข้อความเต็ม (กลาง 260) จางสลับกัน
+// ท้าย Sidebar: ชื่อผู้ทำ (กลาง 80) กับข้อความเต็ม (กลาง 260) จางสลับกัน
 export function SidebarFooter({ compact }: { compact: boolean }) {
   return (
     <div className="relative h-9 shrink-0 whitespace-nowrap text-[10px] text-white/45">
-      <span className={`sb-text absolute left-0 top-1 w-20 text-center ${compact ? "opacity-100" : "opacity-0"}`}>P.U.</span>
-      <span className={`sb-text absolute inset-x-0 top-1 text-center ${hide(compact)}`}>© 2026 CHR-Nexus • Pongpakorn Urang</span>
+      <span className={`sb-text absolute left-0 top-1 w-20 text-center text-[9.5px] ${compact ? "opacity-100" : "opacity-0"}`}>{CREDIT_NAME}</span>
+      <span className={`sb-text absolute inset-x-0 top-1 text-center leading-tight ${hide(compact)}`}>
+        {CREDIT}
+        <br />
+        {CREDIT_BY}
+      </span>
     </div>
   );
 }

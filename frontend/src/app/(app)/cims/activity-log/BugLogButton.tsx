@@ -144,7 +144,7 @@ function BugLogModal({ ready, onClose }: { ready: boolean; onClose: () => void }
             NEW ONLY
           </label>
         </div>
-        {!isReady && <div className="rounded-xl bg-[#fff7e6] px-3 py-2 text-sm font-bold text-warning">⚠ ยังไม่ได้รัน database/nexus/10_BugLog.sql บนฐาน CHR-Nexus - ยังไม่มีการบันทึก BUG LOG</div>}
+        {!isReady && <div className="rounded-xl bg-[#fff7e6] px-3 py-2 text-sm font-bold text-warning">⚠ ยังไม่ได้รัน database/nexus/10_BugLog.sql บนฐานข้อมูลของระบบ - ยังไม่มีการบันทึก BUG LOG</div>}
         {!rows ? (
           <Loading />
         ) : rows.length === 0 ? (

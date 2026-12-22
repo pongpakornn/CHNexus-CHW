@@ -8,7 +8,7 @@ import { BreakTimes } from "@/components/workdays/BreakTimes";
 import { ShiftTimes } from "@/components/workdays/ShiftTimes";
 import { api } from "@/lib/api";
 
-// 📅 MASTER DATA › WORKDAYS: วันทำงานของบริษัท (CH RADIATORS) · 🕗 SHIFT TIMES · ⏸ BREAK TIMES (เวลาหยุดนับชั่วคราว)
+// 📅 MASTER DATA › WORKDAYS: วันทำงานของบริษัท (COMPANY) · 🕗 SHIFT TIMES · ⏸ BREAK TIMES (เวลาหยุดนับชั่วคราว)
 export default function Page() {
   const [canEdit, setCanEdit] = useState(false);
   useEffect(() => {

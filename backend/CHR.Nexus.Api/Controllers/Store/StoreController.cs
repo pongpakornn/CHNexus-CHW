@@ -457,7 +457,7 @@ public sealed class StoreController : AppController
     [HttpPost("{stkId:int}/products/{partId:int}/adjust-out")]
     public IActionResult AdjustOut(int stkId, int partId, [FromBody] AdjustOutRequest req)
     {
-        if (partId <= 0) return Fail("ไม่พบสินค้านี้ใน CHR-Nexus");
+        if (partId <= 0) return Fail("ไม่พบสินค้านี้ในระบบ");
         var s = ManageStock(stkId, "ADJUST", out var deny);
         if (s == null) return deny;
         if (s.CountCoil) return Fail($"คลัง {s.Code} นับ Coil - ใช้ ADJUST ของทะเบียน Coil แทน");
@@ -473,7 +473,7 @@ public sealed class StoreController : AppController
         {
             var scan = new ScanService();
             var (code, _) = scan.PartLabel(partId);
-            if (code == null) return Fail("ไม่พบสินค้านี้ใน CHR-Nexus");
+            if (code == null) return Fail("ไม่พบสินค้านี้ในระบบ");
             int boxes = 0;
             decimal pcs = qty;
             if (mode == "BOX")
@@ -916,7 +916,7 @@ public sealed class StoreController : AppController
         if (s == null) return deny;
         var ids = (req?.PartIds ?? new()).Where(i => i > 0).Distinct().ToList();
         int notInNexus = (req?.PartIds ?? new()).Count(i => i < 0);   // live rows of StorePC parts not in CHR-Nexus (vw_StorePcLive PartID = -PT_ID)
-        if (ids.Count == 0) return Fail(notInNexus > 0 ? "สินค้าที่เลือกยังไม่มีใน CHR-Nexus - พิมพ์การ์ดไม่ได้ครับ" : "กรุณาเลือกสินค้าที่ต้องการพิมพ์อย่างน้อย 1 รายการครับ");
+        if (ids.Count == 0) return Fail(notInNexus > 0 ? "สินค้าที่เลือกยังไม่มีในระบบ - พิมพ์การ์ดไม่ได้ครับ" : "กรุณาเลือกสินค้าที่ต้องการพิมพ์อย่างน้อย 1 รายการครับ");
         if (ids.Count > 5000) return Fail("เลือกได้ไม่เกิน 5,000 รายการต่อครั้งครับ");
         try
         {
@@ -941,7 +941,7 @@ public sealed class StoreController : AppController
                 items.Add(new { partId = p.PtId, partA = T(p.PartA), partB = T(p.PartB), model = T(p.Model), customer = T(p.Customer), partNo = T(p.PartNo), name = T(p.PartName), packSize = T(p.PackSize), qr });
             }
             if (gone > 0) skipped.Add($"{gone} รายการ: ไม่อยู่ในคลัง {s.Code}");
-            if (notInNexus > 0) skipped.Add($"{notInNexus} รายการ: ยังไม่มีใน CHR-Nexus");
+            if (notInNexus > 0) skipped.Add($"{notInNexus} รายการ: ยังไม่มีในระบบ");
             LogService.WriteLog(Uid, "STORE_PRINT_PACKING", $"| Stock: {s.Code} | {items.Count:N0} cards | PartID: {string.Join(",", ids.Take(100))}{(ids.Count > 100 ? " ..." : "")}", s.Code);
             return Ok(new { items, skipped });
         }

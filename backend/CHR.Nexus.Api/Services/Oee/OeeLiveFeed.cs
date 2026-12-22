@@ -128,15 +128,15 @@ public sealed class OeeLiveFeed : BackgroundService
     public OeeLiveFeed(IConfiguration cfg, IHostEnvironment env, ILogger<OeeLiveFeed> log)
     {
         _log = log;
-        _host = cfg["Oee:FeedHost"] ?? "192.168.10.158";
+        _host = cfg["Oee:FeedHost"]?.Trim() ?? "";
         _port = int.TryParse(cfg["Oee:FeedPort"], out var p) ? p : 7008;
         try { _hello = string.IsNullOrWhiteSpace(cfg["Oee:FeedHello"]) ? null : Convert.FromBase64String(cfg["Oee:FeedHello"]); } catch { _hello = null; }
-        _on = _hello != null && (env.IsProduction() || string.Equals(cfg["Oee:FeedForce"], "true", StringComparison.OrdinalIgnoreCase));
+        _on = _host.Length > 0 && _hello != null && (env.IsProduction() || string.Equals(cfg["Oee:FeedForce"], "true", StringComparison.OrdinalIgnoreCase));
     }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        if (!_on) { _log.LogInformation("OeeLiveFeed off (needs Oee:FeedHello + Production API)"); return; }
+        if (!_on) { _log.LogInformation("OeeLiveFeed off (needs Oee:FeedHost + Oee:FeedHello + Production API)"); return; }
         _startUtc = DateTime.UtcNow;
         int fails = 0;
         while (!ct.IsCancellationRequested)

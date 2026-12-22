@@ -1,11 +1,11 @@
 -- ============================================================================
 -- 201_Bom_Step_Zone_Locations.sql : BOM ROUTING step gets ZONE / CUSTOMER / QC POINT + OUTSOURCE locations  (CHR-Nexus only)
---   นนท์ ขอ: ขั้นตอนใน ROUTING เก็บ ZONE ของขั้นตอน, รหัสลูกค้า (ส่งลูกค้า / เบิก FG), จุดตรวจ QC (placeholder)
+--   ความต้องการ: ขั้นตอนใน ROUTING เก็บ ZONE ของขั้นตอน, รหัสลูกค้า (ส่งลูกค้า / เบิก FG), จุดตรวจ QC (placeholder)
 --            และ OUTSOURCE ระบุ "สถานที่" ได้ 0-10 แห่ง (ZONE + STORE ต่อแห่ง) เก็บในตารางใหม่ Bom.StepLocations
 --   Bom.Steps + ZoneCode NVARCHAR(50) / CustomerCode NVARCHAR(20) / PointCode NVARCHAR(100)  (ทุกคอลัมน์ NULL ได้)
 --   ตารางใหม่ Bom.StepLocations (StepLocationID PK, StepID FK -> Bom.Steps ON DELETE CASCADE, SeqNo, ZoneCode, StockID NULL FK Nexus.Stocks, CreatedBy, CreatedDate)
 --   add-only: ไม่ UPDATE / DELETE แถวเดิม · ขั้นตอนเดิมที่ไม่มีค่าเหล่านี้ยังใช้ได้ตามปกติ
---   วิธีใช้ซ้ำ: รันกับ CHR-Nexus ได้ทุกเครื่อง (.56 และ local) รันซ้ำได้ (ข้ามสิ่งที่มีแล้ว) · dry-run: ครอบด้วย BEGIN TRAN ... ROLLBACK
+--   วิธีใช้ซ้ำ: รันกับ CHR-Nexus ได้ทุกเครื่อง รันซ้ำได้ (ข้ามสิ่งที่มีแล้ว) · dry-run: ครอบด้วย BEGIN TRAN ... ROLLBACK
 --   Rollback: 201_Bom_Step_Zone_Locations_rollback.sql (ลบตาราง + คอลัมน์ที่สคริปต์นี้เพิ่ม)
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;

@@ -1,17 +1,18 @@
 namespace Nexus.Services;
 
 // ✍ ลายเซ็นของผู้ใช้ (โปรไฟล์ › ลายเซ็น): ไฟล์ <UserID>-Signature.png ในโฟลเดอร์ Storage:Signatures
-//   ค่าเริ่มต้น = \\192.168.10.56\ProgramCHR\11. CHR Nexus\2. CHR Nexus - Signature (โฟลเดอร์เดียวกับไฟล์แชทของ CHR Nexus)
+//   ค่าเริ่มต้น (ไม่ได้ตั้ง) = <Storage:Root>\signatures
 //   ฐานข้อมูลไม่เก็บรูป · เปิดรูปผ่าน API ที่ต้อง Login เท่านั้น · บันทึกใหม่ = ทับไฟล์เดิมของตัวเอง
 public static class SignatureStore
 {
-    public const string DefaultRoot = @"\\192.168.10.56\ProgramCHR\11. CHR Nexus\2. CHR Nexus - Signature";
     public const int MaxBytes = 2 * 1024 * 1024;
-    public static string Root { get; private set; } = DefaultRoot;
+    public static string DefaultRoot => Path.Combine(Nexus.Core.Storage.Root, "signatures");
+    private static string _root;
+    public static string Root => _root ?? DefaultRoot;
 
     public static void Init(string root)
     {
-        if (!string.IsNullOrWhiteSpace(root)) Root = root.Trim();
+        _root = string.IsNullOrWhiteSpace(root) ? null : root.Trim();
     }
 
     private static string Safe(string uid) => string.Concat((uid ?? "").Where(ch => !Path.GetInvalidFileNameChars().Contains(ch))).Trim('.', ' ');

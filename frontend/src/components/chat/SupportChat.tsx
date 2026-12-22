@@ -14,6 +14,7 @@ import { DirectChat } from "@/components/chat/DirectChat";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { Icon } from "@/components/icons";
 import { useToast } from "@/components/notifications/Toasts";
+import { APP_NAME } from "@/lib/edition";
 
 // 💬 กล่องแชทมุมขวาล่าง 2 แท็บ: "แจ้ง Admin" (เรื่องของฉัน / Admin เห็นร่วมกันทุกเรื่อง) · "แชท" (คุยกันหนึ่งต่อหนึ่ง เห็นเฉพาะของตัวเอง)
 //   ผู้ใช้: เลือกเรื่อง (ปัญหา / อัพเดท / ขอสิทธิ์) -> ระบบแจ้งขั้นตอน -> พิมพ์รายละเอียดแล้วส่ง
@@ -412,7 +413,7 @@ export function SupportChat() {
                   <div className="flex min-h-full flex-col justify-end gap-2.5">
                   {active === "new" && (
                     <>
-                      <Bubble side="bot" meta="CHR-Nexus">
+                      <Bubble side="bot" meta={APP_NAME}>
                         สวัสดีครับ 👋 ต้องการแจ้งเรื่องอะไรถึง Admin?
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           {TOPICS.map((o) => (
@@ -433,7 +434,7 @@ export function SupportChat() {
                   )}
                   {curTopic &&
                     botLines(curTopic, phones).map((l, i) => (
-                      <Bubble key={i} side="bot" tone={t?.color} meta={i === botLines(curTopic, phones).length - 1 ? "CHR-Nexus" : undefined}>
+                      <Bubble key={i} side="bot" tone={t?.color} meta={i === botLines(curTopic, phones).length - 1 ? APP_NAME : undefined}>
                         {l}
                       </Bubble>
                     ))}

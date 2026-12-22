@@ -168,7 +168,7 @@ public sealed partial class OeeAnalyticsService
         }
         ImportTemplateService.Body(mp, pr - 1, 4);
 
-        ImportTemplateService.Guide(wb, $"CHR-Nexus - OEE › PRODUCTION PLAN › CAPACITY (IMPORT M/C ACTUAL จาก OEE) • {m1.ToString("MMMM yyyy", inv).ToUpperInvariant()}", new[]
+        ImportTemplateService.Guide(wb, $"{(global::Nexus.Core.Edition.AppName)} - OEE › PRODUCTION PLAN › CAPACITY (IMPORT M/C ACTUAL จาก OEE) • {m1.ToString("MMMM yyyy", inv).ToUpperInvariant()}", new[]
         {
             ("ใช้ยังไง", "ไฟล์นี้อยู่ในรูปแบบเดียวกับ ACTUAL TEMPLATE → หน้า PRODUCTION PLAN › CAPACITY กด IMPORT ACTUAL แล้วเลือกไฟล์นี้ได้เลย (ดูพรีวิว ยอดเดิม → ยอดใหม่ ก่อนกดยืนยัน)"),
             ("WORKING HOUR", "ชั่วโมงที่เครื่องมีงานจริงจาก OEE = เวลาทั้งหมด - PLAN DOWNTIME / BREAK TIME / POWER OFF · ทศนิยม 2 ตำแหน่ง · วันที่ OEE ไม่มีข้อมูลเวลา = เว้นว่าง (คงยอดเดิม) · ถ้าอยากใช้ชั่วโมงตามกะเดิม (7.75 / 10.75) ให้ลบแถว WORKING HOUR ก่อน IMPORT"),

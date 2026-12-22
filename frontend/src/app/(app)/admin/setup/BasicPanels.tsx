@@ -10,6 +10,11 @@ import { stockIcon, tileStyle } from "@/lib/stockIcons";
 import { StockTile } from "@/components/cards/StockTile";
 import { useDebounced } from "@/lib/useDebounced";
 import { Modal } from "@/components/modals/Modal";
+import { APP_NAME } from "@/lib/edition";
+import { pathAllowed } from "@/lib/editionMenu";
+
+// CHW edition: no PR page = no PR tab in EXCEL SETUP (it starts on MULTI-SCANNER) and no USERS button in DEPARTMENTS (PR department of a user)
+const PR_ON = pathAllowed("/cims/pr");
 
 const L = "mb-1 block text-[11px] font-extrabold uppercase text-ink-soft";
 
@@ -147,7 +152,7 @@ export function ExcelPanel({ onDirty }: { onDirty: (v: boolean) => void }) {
   const [pr, setPr] = useState<XRow[]>([]);
   const [rpa, setRpa] = useState<XRow[]>([]);
   const [orig, setOrig] = useState<Record<string, string>>({});
-  const [isRpa, setIsRpa] = useState(false);
+  const [isRpa, setIsRpa] = useState(!PR_ON);
   const [cur, setCur] = useState<number | null>(null);
   const [sheets, setSheets] = useState<string[]>([]);
   const [preview, setPreview] = useState("");
@@ -203,7 +208,7 @@ export function ExcelPanel({ onDirty }: { onDirty: (v: boolean) => void }) {
       const r = await upload<{ path: string; sheets: string[] }>("/setup/excel/file", file);
       patch({ path: r.path, fileFound: true });
       setSheets(r.sheets);
-      toast.show("Uploaded", `อัปโหลด ${r.path} เข้า CHR-Nexus แล้ว`, "ok");
+      toast.show("Uploaded", `อัปโหลด ${r.path} เข้า ${APP_NAME} แล้ว`, "ok");
     } catch (e) {
       toast.show("ERROR", (e as Error).message, "error");
     }
@@ -267,7 +272,7 @@ export function ExcelPanel({ onDirty }: { onDirty: (v: boolean) => void }) {
             [false, "🧾 PR", "PR page → APPROVED LIST → EXPORT → EXPORT PATH"],
             [true, "📡 MULTI-SCANNER (EXPORT RPA)", "Multi-Scanner → HISTORY → EXPORT → EXPORT RPA"],
           ] as const
-        ).map(([v, l, tip]) => (
+        ).filter(([v]) => v || PR_ON).map(([v, l, tip]) => (
           <button
             key={String(v)}
             title={tip}
@@ -320,7 +325,7 @@ export function ExcelPanel({ onDirty }: { onDirty: (v: boolean) => void }) {
             <div>
               <span className={L}>2. EXCEL FILE</span>
               <div className="flex flex-wrap gap-2">
-                <input className="field fx-in min-w-0 flex-1" value={row.path} placeholder="ชื่อไฟล์ใน CHR-Nexus (storage/excel)" onChange={(e) => patch({ path: e.target.value })} />
+                <input className="field fx-in min-w-0 flex-1" value={row.path} placeholder={`ชื่อไฟล์ใน ${APP_NAME} (storage/excel)`} onChange={(e) => patch({ path: e.target.value })} />
                 <button className="cta-btn" onClick={() => fileRef.current?.click()}>
                   ⤒ UPLOAD
                 </button>
@@ -336,7 +341,7 @@ export function ExcelPanel({ onDirty }: { onDirty: (v: boolean) => void }) {
                   }}
                 />
               </div>
-              {row.path.trim() && <div className={`mt-1 text-[11px] font-bold ${row.fileFound ? "text-success" : "text-warning"}`}>{row.fileFound ? "✓ file is in CHR-Nexus" : "⚠ file not uploaded to CHR-Nexus yet"}</div>}
+              {row.path.trim() && <div className={`mt-1 text-[11px] font-bold ${row.fileFound ? "text-success" : "text-warning"}`}>{row.fileFound ? `✓ file is in ${APP_NAME}` : `⚠ file not uploaded to ${APP_NAME} yet`}</div>}
             </div>
 
             {isRpa && (
@@ -595,7 +600,7 @@ export function DeptPanel({ onDirty }: { onDirty: (v: boolean) => void }) {
               <span className="dept-no">{i + 1}</span>
               <input className="field fx-in !h-9 min-w-0 flex-1" title="Click to edit the name" value={n} onChange={(e) => setNames((ns) => ns!.map((x, j) => (j === i ? e.target.value : x)))} />
               <span className="dept-acts">
-                {canUsers && (
+                {canUsers && PR_ON && (
                   <button type="button" className="pill-btn !h-8 shrink-0" title="USERS of this department (PR department)" disabled={dirty} onClick={() => setPick(deptKey(n))}>
                     👥 {Object.values(members).filter((d) => d === deptKey(n)).length}
                   </button>

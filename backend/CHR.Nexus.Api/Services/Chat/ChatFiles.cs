@@ -33,8 +33,17 @@ public static class ChatFiles
 
     public static void Init(string filesRoot, string imagesRoot)
     {
-        FilesRoot = filesRoot ?? "";
-        ImagesRoot = imagesRoot ?? "";
+        // not set = local folder below Storage:Root (created); a configured folder is never created here
+        FilesRoot = OrLocal(filesRoot, "files");
+        ImagesRoot = OrLocal(imagesRoot, "images");
+    }
+
+    private static string OrLocal(string configured, string leaf)
+    {
+        if (!string.IsNullOrWhiteSpace(configured)) return configured;
+        string dir = System.IO.Path.Combine(global::Nexus.Core.Storage.Root, "chat", leaf);
+        Directory.CreateDirectory(dir);
+        return dir;
     }
 
     public sealed record Saved(string Name, string Path, long Size, string Kind);

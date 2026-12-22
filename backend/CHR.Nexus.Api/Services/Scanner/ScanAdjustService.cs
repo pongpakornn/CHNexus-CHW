@@ -152,7 +152,7 @@ namespace Nexus.Services
                                 txDate = Convert.ToDateTime(r["TransactionDate"]);
                                 // STORE-FG scans were also written to StorePC: undo / edit there (StorePC program) so both stay equal
                                 if (string.Equals(r["LiveSource"].ToString(), "StorePC", StringComparison.OrdinalIgnoreCase))
-                                    throw new InvalidOperationException($"รายการ #{txId} เป็นของคลัง {r["StockCode"]} (บันทึกลง StorePC แล้ว) - ยกเลิก / แก้จำนวนไม่ได้ใน CHR-Nexus");
+                                    throw new InvalidOperationException($"รายการ #{txId} เป็นของคลัง {r["StockCode"]} (บันทึกลง StorePC แล้ว) - ยกเลิก / แก้จำนวนไม่ได้ในระบบ");
                             }
                         }
                         if (cancelled) throw new InvalidOperationException($"รายการ #{txId} ถูกยกเลิกไปแล้ว");

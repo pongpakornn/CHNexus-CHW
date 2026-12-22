@@ -3,7 +3,7 @@
 #        powershell -ExecutionPolicy Bypass -File scripts\create-shortcut.ps1 -Url http://<IP เครื่องที่รันระบบ>:3000
 #   โลโก้ดาวน์โหลดจากระบบ (<Url>/favicon.ico) มาเก็บที่ %LocalAppData%\CHR-Nexus\chr-nexus.ico
 param(
-    [string]$Url = "http://192.168.10.56:3003",
+    [Parameter(Mandatory = $true)][string]$Url,
     [string]$Name = "CHR-Nexus"
 )
 $ErrorActionPreference = "Stop"

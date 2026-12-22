@@ -12,9 +12,9 @@ namespace Nexus.Services
     // ไม่มีการเขียน/แก้ไขข้อมูลกลับเข้า ERP เด็ดขาด (SELECT อย่างเดียว + WITH (NOLOCK) ไม่ล็อกตารางของ ERP)
     public class PackingCardErpService
     {
-        // Web (CHR-Nexus): ERP 192.168.10.10 อ่านอย่างเดียว (ErpReadOnly) - ไม่ได้ตั้ง ConnectionStrings:Erp = Pick List ใช้ข้อมูลใน CHR-Nexus
+        // Web (CHR-Nexus): ERP อ่านอย่างเดียว (ErpReadOnly) - ไม่ได้ตั้ง ConnectionStrings:Erp = Pick List ใช้ข้อมูลใน CHR-Nexus
         private readonly string _erpConnStr = string.IsNullOrWhiteSpace(GlobalConfig.ErpConnStr)
-            ? throw new InvalidOperationException("Pick List ยังไม่ได้เชื่อมแหล่งข้อมูล ERP (CHR-Nexus ปิดการเชื่อม ERP ของระบบที่ใช้งานจริงไว้)")
+            ? throw new InvalidOperationException("Packing Card ยังไม่ได้เชื่อมแหล่งข้อมูล ERP (ระบบปิดการเชื่อม ERP ของระบบที่ใช้งานจริงไว้)")
             : GlobalConfig.ErpConnStr;
         private readonly PackingPrintLogService _printLogService;
 
@@ -80,7 +80,7 @@ namespace Nexus.Services
                 ORDER BY src.FMDATE DESC, src.FTRNNO, src.FITEMNO";
 
             // หมายเหตุ: เดิมสเปกให้ทำ NOT EXISTS (...dbo.PackingPrintLog...) ในคิวรีนี้เลย แต่ทำไม่ได้จริง
-            // เพราะ ERP (192.168.10.10) กับ Stock DB คนละเครื่องกัน การ query ข้ามเซิร์ฟเวอร์แบบนี้ต้อง
+            // เพราะ ERP กับ Stock DB คนละเครื่องกัน การ query ข้ามเซิร์ฟเวอร์แบบนี้ต้อง
             // ตั้ง Linked Server ก่อนซึ่งยังไม่มี จึงกรองรายการที่พิมพ์ไปแล้วออกด้วยโค้ดฝั่งแอปแทน (ผลลัพธ์
             // เหมือนกันทุกประการ) ผ่าน PackingPrintLogService ด้านบน
             using (var conn = new SqlConnection(_erpConnStr))

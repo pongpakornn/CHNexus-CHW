@@ -8,26 +8,20 @@ import { useToast } from "@/components/notifications/Toasts";
 import { QrImage } from "@/components/print/QrImage";
 import { type CardOpts, type Layout, LAYOUTS, LayoutOption, SheetPreview, Sheets, fitTexts, makePdf } from "@/components/print/PickSheets";
 import { api } from "@/lib/api";
+import { COMPANY_EN, COMPANY_LOGO } from "@/lib/edition";
 
 // ▣ EXPORT QR › PICKING: การ์ดรูปแบบ Pick List ของสินค้า (Inventory Registration)
 //   Bill -> RUNNING (PREFIX + ปี ค.ศ. 2 หลัก + ลำดับ 4 หลัก เช่น A26-0001) นับต่อคลัง ต่อปี ที่ฐานข้อมูล · Group เหมือนเดิม
 //   Work Order -> PART A (ขึ้นไปบรรทัดบน) + CUSTOMER บรรทัดเดียวกัน · Product Code -> PART NO. · Product Name เหมือนเดิม
 //   ตัด LOT NO. / Part Name · Production date / Inspection date / Delivery date = เว้นว่างไว้เขียนมือ · Quantity / Packsize + หน่วย
-//   QR = รูปแบบ QR ที่ตั้งไว้ของคลัง (ADMIN > QR CODE) · LOGO = CHW อย่างเดียว
+//   QR = รูปแบบ QR ที่ตั้งไว้ของคลัง (ADMIN > QR CODE) · LOGO = โลโก้บริษัท
 export type PickingReq = { mode: "SELECTED" | "ALL"; ids: number[]; stkId: number | null; stockName: string; customer?: string };
 
 type Row = { ptId: number; code: string; partNo: string; name: string; partA: string; customer: string; packSize: string; group: string; qr: string };
 type Card = Row & { run: string; qty: string };
 
-// โลโก้บนการ์ด: CHR = ซีเอช เรดิเอเตอร์ (ตัวเดิมของ Pick List) · CHW = ซีเอชวัฒนายนต์
-export type Logo = "CHR" | "CHW";
-export const LOGOS: { key: Logo; src: string; alt: string }[] = [
-  { key: "CHR", src: "/images/picklist/ch-logo.png", alt: "CH. RADIATORS CO.,LTD." },
-  { key: "CHW", src: "/images/picklist/chw-logo.png", alt: "CH WATANAYONT CO.,LTD." },
-];
-export const logoKey = (stkId: number | null) => `picking-logo-${stkId ?? 0}`;
-// CHW line: the PICKING card always prints the CHW logo (LOGOS stays exported for Packing / Panta exports)
-const LOGO = LOGOS.find(l => l.key === "CHW")!;
+// the one company logo printed on PICKING / PACKING / PANTA cards
+export const LOGO = { src: COMPANY_LOGO, alt: COMPANY_EN };
 
 const LAYOUT_KEY = "picking-layout";
 const runKey = (stkId: number | null) => `picking-run-${stkId ?? 0}`; // จำแค่ PREFIX ของคลังนี้ · เลขรันอยู่ในฐานข้อมูล

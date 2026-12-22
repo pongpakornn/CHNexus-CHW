@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowed, findItem, MASTER_ITEM, menuOf, MFG_MENU, PP, ROOT_MENU, SETUP_GROUPS, startPage, stationOnly, systemOf, WORKSTATION_HREF } from "./menu";
+import { allowed, findItem, MASTER_ITEM, MFG_MENU, PP, ROOT_MENU, SETUP_GROUPS, startPage, stationOnly, systemOf } from "./menu";
 
 const setupHrefs = (can: Record<string, boolean>) =>
   allowed(ROOT_MENU, can).flatMap((m) => m.children ?? []).flatMap((c) => c.children ?? []).map((i) => i.href);
@@ -29,17 +29,17 @@ describe("SETUP menu gate (level1)", () => {
   });
 });
 
-describe("start page (station-only users land on หน้างาน)", () => {
-  it("only the WORKSTATION right -> หน้างาน, no launcher", () => {
-    expect(stationOnly({ mfgWorkstation: true })).toBe(true);
-    expect(startPage({ mfgWorkstation: true })).toBe(WORKSTATION_HREF);
+describe("start page (CHW edition: MANUFACTURING is hidden, so no station-only user)", () => {
+  it("rights of hidden systems alone open nothing -> /no-permission", () => {
+    for (const k of ["mfgWorkstation", "mfgKanban", "mfgStation", "mfgPlanning", "ppDashboard", "oee", "npi", "PC_WOF"]) {
+      expect(stationOnly({ [k]: true })).toBe(false);
+      expect(startPage({ [k]: true })).toBeNull();
+    }
   });
   it("open (no-right) screens alone do not count as a system", () => {
     expect(startPage({})).toBeNull();
   });
-  it("more Manufacturing rights or another system -> launcher", () => {
-    expect(stationOnly({ mfgWorkstation: true, mfgKanban: true })).toBe(false);
-    expect(startPage({ mfgWorkstation: true, mfgKanban: true })).toBe("/systems");
+  it("a right of a visible system -> launcher", () => {
     expect(startPage({ mfgWorkstation: true, userMgmt: true })).toBe("/systems");
   });
 });
@@ -59,11 +59,6 @@ describe("MANUFACTURING fine rights (T7)", () => {
     expect(hrefs({ mfgKanbanBoard: true })).toEqual(expect.arrayContaining(["/mfg/kanban/board"]));
     expect(hrefs({ mfgKanbanBoard: true })).not.toContain("/mfg/kanban/stock");
     expect(hrefs({ mfgKanbanAcc: true })).toEqual(expect.arrayContaining(["/mfg/kanban/stock"]));
-  });
-  it("a new MFG key next to WORKSTATION -> launcher, not station-only", () => {
-    expect(stationOnly({ mfgWorkstation: true, mfgPlanning: true })).toBe(false);
-    expect(stationOnly({ mfgWorkstation: true, mfgKanbanBoard: true })).toBe(false);
-    expect(startPage({ mfgPlanning: true })).toBe("/systems");
   });
 });
 
@@ -97,23 +92,16 @@ describe("MANUFACTURING round 1207 (station accounts, problem check list, kanban
     expect(allowed([MASTER_ITEM], { mfgProblems: true }).flatMap(flat)).toContain("/master/problems");
     expect(allowed(MFG_MENU, { mfgProblems: true }).flatMap(flat)).not.toContain("/mfg/station");
   });
-  it("a station account (only mfgWorkstation from the server) lands on หน้างาน; a head with MFG_STATION gets the launcher", () => {
-    expect(startPage({ mfgWorkstation: true, mfgWorkstationUse: true })).toBe(WORKSTATION_HREF);
-    expect(stationOnly({ mfgWorkstation: true, mfgStation: true })).toBe(false);
-  });
 });
 
 describe("menu rearranged (2026-12-17)", () => {
   it("PRODUCTION PLAN lives in the MANUFACTURING sidebar, between Dashboard and Production Planning System", () => {
     expect(MFG_MENU.slice(2).map((m) => m.label)).toEqual(["Dashboard", "Capacity & Workload", "OEE - Real Time", "Production Planning", "Production", "Kanban"]);
     expect(systemOf("/pp/capacity/press1")).toBe("mfg");
-    expect(menuOf("mfg")).toBe(MFG_MENU);
     expect(findItem("/pp/capacity/workload", "")?.title).toBe("PRODUCTION PLAN • WORKLOAD");
     expect(findItem("/pp/dashboard", "")?.title).toBe("PRODUCTION PLAN • DASHBOARD");
   });
-  it("PRODUCTION PLAN rights alone still open the launcher, and no other Manufacturing page shows", () => {
-    expect(startPage({ ppDashboard: true })).toBe("/systems");
-    expect(stationOnly({ mfgWorkstation: true, ppCapacity: true })).toBe(false);
+  it("PRODUCTION PLAN rights alone show no other Manufacturing page", () => {
     expect(allowed(MFG_MENU, { ppDashboard: true }).slice(2).map((m) => m.label)).toEqual(["Capacity & Workload"]);
   });
   it("MASTER DATA order", () => {
@@ -124,7 +112,7 @@ describe("menu rearranged (2026-12-17)", () => {
     expect(MASTER_ITEM.children!.some((m) => m.caption === "Planning")).toBe(false);
   });
   it("a hidden first item hands its heading to the next visible one", () => {
-    const kids = allowed([MASTER_ITEM], { equipment: true })[0].children!;
-    expect(kids.map((m) => [m.href, m.caption])).toEqual([["/master/machines", "Production"], ["/master/molds", undefined]]);
+    const kids = allowed([MASTER_ITEM], { equipment: true, palletControl: true })[0].children!;
+    expect(kids.map((m) => [m.href, m.caption])).toEqual([["/master/machines", "Production"], ["/master/molds", undefined], ["/master/pallets", "Pallet"]]);
   });
 });

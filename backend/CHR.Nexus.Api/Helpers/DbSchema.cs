@@ -241,10 +241,27 @@ namespace Nexus.Helpers
         // database/nexus/91_Lg_Delivery_Schedule.sql: Delivery & Logistics > DELIVERY SCHEDULE (schema LG)
         private static bool _lgDelivery;
         public static bool HasLgDelivery => _lgDelivery || (_lgDelivery = TableExists("LG.DsFiles") == true && TableExists("LG.DsRows") == true);
+        // database/nexus/156_Pallet_Control.sql: PALLET CONTROL (schema Pallet)
+        private static bool _pallet;
+        public static bool HasPallet => _pallet || (_pallet = TableExists("Pallet.Pallets") == true);
         // database/nexus/190_NPI_Schema.sql: NPI • New Product Introduction (schema NPI)
         private static bool _npi;
         public static bool HasNpi => _npi || (_npi = TableExists("NPI.Projects") == true && TableExists("NPI.Tasks") == true && TableExists("NPI.Files") == true
                                                    && ColumnIn("NPI.Files", "CheckID") == true);
+        // 157_Pallet_Master_Scan.sql: LocalUpdatedAt column + Pallet.PalletMoves
+        private static bool _palletMaster;
+        public static bool HasPalletMaster => _palletMaster || (_palletMaster = HasPallet && PalletMasterReady());
+        private static bool PalletMasterReady()
+        {
+            try
+            {
+                using var conn = new SqlConnection(GlobalConfig.ConnStr);
+                using var cmd = new SqlCommand("SELECT CASE WHEN COL_LENGTH('Pallet.Pallets', 'LocalUpdatedAt') IS NOT NULL AND OBJECT_ID('Pallet.PalletMoves', 'U') IS NOT NULL THEN 1 ELSE 0 END", conn);
+                conn.Open();
+                return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
+            }
+            catch { return false; }
+        }
 
         // 🗂 MASTER DATA (24_Master_Data.sql): Master.Customers / Master.Suppliers (Schema ของระบบ)
         private static bool _master;

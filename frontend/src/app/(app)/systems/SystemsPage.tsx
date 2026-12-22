@@ -5,16 +5,16 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { PageBody } from "@/components/layout/Page";
 import { useAuth } from "@/lib/auth";
-import { useDialogs } from "@/components/modals/Dialogs";
+import { APP_NAME } from "@/lib/edition";
 import { stationOnly, systemsFor, WORKSTATION_HREF } from "@/lib/menu";
-import { firstHref, SOON, soonAlert } from "./launch";
+import { firstHref } from "./launch";
 
 // 🧭 เลือกระบบ (หลัง Login): แผงพื้นฟ้าอ่อน = หัวข้อซ้าย + ภาพ Smart Factory Stamping Cell ขวา + การ์ดระบบด้านล่าง
 //   เปิดหน้า: แสงกวาดผ่านแผง · หัวข้อโผล่ทีละคำ · ขีดยืดออก · ภาพเลื่อนเข้าจากขวาแล้วลอยเบา ๆ · การ์ดลอยขึ้นทีละใบ
 //   กดการ์ด = เข้าหน้าแรกของระบบนั้น (Sidebar เปลี่ยนตามระบบ) · ระบบใหม่ = เพิ่มใน lib/menu.ts (SYSTEMS)
 const TITLE = ["Choose Your", "Workspace"];
 
-// Launcher groups (key = live system in lib/menu.ts SYSTEMS, or a SOON card) · group hidden when the user has none of it
+// Launcher groups (key = live system in lib/menu.ts SYSTEMS) · group hidden when the user has none of it
 //   department groups = Capacity Workload units (Master.ProductionZones, script 82)
 const GROUPS: { key: string; title: string; th: string; items: string[] }[] = [
   // นนท์ 2026-11-30: DELIVERY & LOGISTICS -> core · Chemical Control joins PC in the department group · New Model (ON PLAN) next to CIMS
@@ -47,11 +47,10 @@ export default function SystemsPage() {
   const groups = GROUPS.map((g, gi) => ({
     ...g,
     cards: [...(gi === 0 ? all.filter((x) => !known.has(x.key)).map((x) => x.key) : []), ...g.items].filter(
-      (k) => all.some((x) => x.key === k) || SOON.some((x) => x.key === k),
+      (k) => all.some((x) => x.key === k),
     ),
   })).filter((g) => g.cards.length > 0);
   let n = 0; // card index across groups (stagger)
-  const dlg = useDialogs();
   let w = 0; // ลำดับคำ (หน่วงทีละคำ)
 
   const sysCard = (s: (typeof all)[number], i: number) => (
@@ -80,39 +79,12 @@ export default function SystemsPage() {
     </Link>
   );
 
-  const soonCard = (s: (typeof SOON)[number], i: number) => (
-    <button
-      key={s.key}
-      type="button"
-      title={`${s.name} · อยู่ระหว่างดำเนินงานตามแผน`}
-      className="sys-card is-soon"
-      style={{ "--i": i, "--c": s.color } as React.CSSProperties}
-      onClick={() => dlg.alert(soonAlert(s.name))}
-    >
-      <span className="sys-art" aria-hidden>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={s.art} alt="" />
-      </span>
-      <span className="sys-tx">
-        <b>
-          {s.name}
-        </b>
-        <span>{s.sub}</span>
-      </span>
-      <span className="sys-go" aria-hidden>
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M9 6l6 6-6 6" />
-        </svg>
-      </span>
-    </button>
-  );
-
   return (
     <PageBody>
       <section className="sys-stage" data-reveal="own">
         <div className="sys-hero">
           <div className="sys-hero-tx">
-            <small>CHR-NEXUS · SMART FACTORY PLATFORM</small>
+            <small>{APP_NAME.toUpperCase()} · SMART FACTORY PLATFORM</small>
             <h2>
               {TITLE.map((line) => (
                 <span key={line} className="sys-line">
@@ -142,10 +114,7 @@ export default function SystemsPage() {
                   <span>{g.th}</span>
                 </h3>
                 <div className="sys-grid">
-                  {g.cards.map((k) => {
-                    const live = all.find((x) => x.key === k);
-                    return live ? sysCard(live, n++) : soonCard(SOON.find((x) => x.key === k)!, n++);
-                  })}
+                  {g.cards.map((k) => sysCard(all.find((x) => x.key === k)!, n++))}
                 </div>
               </div>
             ))}

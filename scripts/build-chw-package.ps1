@@ -70,6 +70,52 @@ function Test-LeakGate([string]$dir, [switch]$Content) {
   Write-Host "leak gate: PASS ($dir)"
 }
 
+# Nothing of the source company may ship: server addresses, share paths, and (in our own program) its name.
+function Test-SourceLeak([string]$dir) {
+  # harmless: the documented example address, loopback, and the generic share name in a comment of check.ps1
+  $harmless = '192.168.1.20', '127.0.0.1', '\\server\share'
+  # UNC: \\host\share as raw text, or \\\\host\\share as written in JSON / JavaScript strings
+  $addrRx = [regex]'(?<![\d.])192\.168\.\d{1,3}\.\d{1,3}(?!\d)|(?<!\\)(\\{4}[A-Za-z0-9][\w.-]+\\{2}[\w$]+|\\{2}[A-Za-z0-9][\w.-]+\\[\w$]+)|(?i:ProgramCHR)'
+  $credit = 'BY CH. RADIATORS CO., LTD.'   # the one place the web app may name the source company
+  # other private ranges. Versions look the same: hosts ending .0 and *.deps.json (package metadata) are not addresses
+  $privRx = [regex]'(?<![\d.])(10(\.(25[0-5]|2[0-4]\d|1?\d?\d)){2}|172\.(1[6-9]|2\d|3[01])\.(25[0-5]|2[0-4]\d|1?\d?\d))\.(25[0-4]|2[0-4]\d|1\d\d|[1-9]\d?)(?!\.?\d)'
+  $textExt = '.json', '.js', '.mjs', '.cjs', '.txt', '.config', '.xml', '.html', '.css', '.md', '.yml', '.yaml', '.env', '.ps1', '.cmd', '.sql', '.rsc', '.body', '.meta', '.svg', '.webmanifest'
+  $latin = [Text.Encoding]::GetEncoding(28591)
+  $base = (Get-Item -LiteralPath $dir).FullName.TrimEnd('\')
+  $bad = New-Object Collections.Generic.List[string]
+  foreach ($f in Get-ChildItem -LiteralPath $base -Recurse -File -Force) {
+    $rel = $f.FullName.Substring($base.Length + 1)
+    $isDll = $f.Name -like 'CHR.Nexus*.dll'
+    if (-not ($isDll -or $textExt -contains $f.Extension.ToLower() -or $f.Extension -eq '')) { continue }
+    if ($f.Length -ge 150MB) { continue }
+    $b = [IO.File]::ReadAllBytes($f.FullName)
+    $texts = @($latin.GetString($b))
+    # .NET keeps string literals as UTF-16: read the dll from both byte offsets
+    if ($isDll) { $texts += [Text.Encoding]::Unicode.GetString($b); $texts += [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1) }
+    $hit = $null
+    foreach ($s in $texts) {
+      foreach ($m in $addrRx.Matches($s)) { if ($harmless -notcontains $m.Value) { $hit = $m.Value; break } }
+      if (-not $hit -and $f.Name -notlike '*.deps.json') { $m = $privRx.Match($s); if ($m.Success) { $hit = $m.Value } }
+      if ($hit) { break }
+    }
+    if ($hit) { $bad.Add("source address: $rel : $hit") }
+    # company name: our dll, its settings and the web app; licence texts and the model-line files are not ours
+    $isWeb = $rel -match '(^|\\)web\\'
+    $isApiCfg = $rel -match '(^|\\)api\\appsettings[^\\]*\.json$'
+    if (-not ($isDll -or $isWeb -or $isApiCfg)) { continue }
+    if ($f.Name -match '^(LICEN[CS]E|NOTICE|COPYING|THIRD[-_]PARTY)' -or $rel -match '(^|\\)(notices|public\\model-line)\\') { continue }
+    foreach ($s in $texts) {
+      if ($isWeb -and -not $isDll) { $s = $s.Replace($credit, '') }
+      if ($s.IndexOf('RADIATORS', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $bad.Add("source company name: $rel"); break }
+    }
+  }
+  if ($bad.Count) {
+    $bad | Select-Object -First 200 | ForEach-Object { Write-Host "LEAK $_" -ForegroundColor Red }
+    throw "source company gate failed: $($bad.Count) hit(s) in $dir"
+  }
+  Write-Host "source company gate: PASS ($dir)"
+}
+
 # Nothing that identifies the build PC may ship: its name, IPv4 addresses, user, profile folder, repo path.
 function Test-BuildPcLeak([string]$dir) {
   $repo = Split-Path -Parent (git -C $root rev-parse --path-format=absolute --git-common-dir); Assert-Exit 'git rev-parse'
@@ -84,11 +130,9 @@ function Test-BuildPcLeak([string]$dir) {
     $parts.Add((($p -split '[\\/]+' | Where-Object { $_ } | ForEach-Object { [regex]::Escape($_) }) -join '[\\/]+'))
   }
   $rx = New-Object regex (($parts -join '|'), [Text.RegularExpressions.RegexOptions]'IgnoreCase, Compiled')
-  # addresses that come from the application source: reported, not fatal (to be removed in a later change)
-  $srcRx = [regex]'192\.168\.\d+\.\d+|\\{2,4}192\.'
   $binary = '.exe', '.png', '.jpg', '.jpeg', '.gif', '.ico', '.webp', '.woff', '.woff2', '.ttf', '.node', '.wasm', '.gz', '.glb', '.xlsx'
   $latin = [Text.Encoding]::GetEncoding(28591)
-  $bad = New-Object Collections.Generic.List[string]; $warn = New-Object Collections.Generic.List[string]
+  $bad = New-Object Collections.Generic.List[string]
   foreach ($f in Get-ChildItem $dir -Recurse -File -Force) {
     $rel = $f.FullName.Substring($dir.Length + 1)
     $isDll = $f.Name -eq 'CHR.Nexus.Api.dll'
@@ -97,11 +141,7 @@ function Test-BuildPcLeak([string]$dir) {
     $texts = @($latin.GetString($b))
     if ($isDll) { $texts += [Text.Encoding]::Unicode.GetString($b); $texts += [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1) }
     foreach ($s in $texts) { $m = $rx.Match($s); if ($m.Success) { $bad.Add("$rel : $($m.Value)"); break } }
-    if ($isDll -or $rel -match '(^|\\)web\\\.next\\') {
-      foreach ($s in $texts) { if ($srcRx.IsMatch($s)) { $warn.Add($rel); break } }
-    }
   }
-  if ($warn.Count) { Write-Warning "internal IP / UNC from application source in $($warn.Count) file(s):"; $warn | ForEach-Object { Write-Host "  $_" } }
   if ($bad.Count) {
     $bad | Select-Object -First 200 | ForEach-Object { Write-Host "LEAK $_" -ForegroundColor Red }
     throw "build PC identity found: $($bad.Count) hit(s) in $dir"
@@ -160,8 +200,8 @@ function Build-Payload {
   } | ForEach-Object { Remove-Item $_.FullName -Force }
   }
 
-  # shipped appsettings.json carries no CHR folder paths (source file is not touched).
-  # Empty = storage under Storage:Root, except ChatFiles / ChatImages / Signatures: the installer must set those three.
+  # shipped appsettings.json carries no folder paths, whatever the source file holds (source file is not touched).
+  # Empty = folders below Storage:Root.
   $cfgFile = Join-Path $api 'appsettings.json'
   $cfg = [IO.File]::ReadAllText($cfgFile, [Text.Encoding]::UTF8) | ConvertFrom-Json
   $st = $cfg.Storage
@@ -235,6 +275,7 @@ function Build-Payload {
 
   Write-Host '== Leak gate (payload)'
   Test-LeakGate $payload -Content
+  Test-SourceLeak $payload
   Test-BuildPcLeak $payload
   Write-Host ("payload done: {0}, {1:n0} MB, {2:n0}s" -f (Get-Content "$payload\VERSION"), (Get-SizeMB $payload), $sw.Elapsed.TotalSeconds)
 }
@@ -288,11 +329,9 @@ function Build-Package {
   Write-Host '== Leak gate (package)'
   Test-LeakGate "$pkg\payload" -Content
   Test-LeakGate $pkg
+  Test-SourceLeak $pkg
   Test-BuildPcLeak $pkg
   Test-ScriptEncoding $pkg
-  # not a failure: show CHR addresses that remain in scripts / SQL so a person can look at them
-  Get-ChildItem "$pkg\scripts", "$pkg\db" -Recurse -File | Select-String -Pattern '192\.168\.' -List |
-    ForEach-Object { Write-Warning "contains 192.168.*: $($_.Path.Substring($pkg.Length + 1))" }
 
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [IO.Compression.ZipFile]::CreateFromDirectory($pkg, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)

@@ -15,6 +15,7 @@ import { api, download } from "@/lib/api";
 import { fmtDate, isoDate, today } from "@/lib/format";
 import { useDebounced } from "@/lib/useDebounced";
 import { sameData, useLive } from "@/lib/live";
+import { APP_NAME, COMPANY_EN, COMPANY_LOGO } from "@/lib/edition";
 
 type PickCard = {
   ticketNo: string;
@@ -63,8 +64,8 @@ const minDate = () => {
   return isoDate(x);
 };
 
-// 📦 PICK LIST (PackingCardView): ERP 192.168.10.10 อ่านอย่างเดียว -> การ์ดเบิก + QR / พิมพ์ A4 · ฉลาก / Export Excel
-//   บันทึกเฉพาะประวัติการพิมพ์ใน CHR-Nexus (Nexus.PickListPrintLogs) - ไม่เขียนอะไรกลับ ERP
+// 📦 PICK LIST (PackingCardView): ERP อ่านอย่างเดียว -> การ์ดเบิก + QR / พิมพ์ A4 · ฉลาก / Export Excel
+//   บันทึกเฉพาะประวัติการพิมพ์ในระบบนี้ (Nexus.PickListPrintLogs) - ไม่เขียนอะไรกลับ ERP
 export default function PickListPage() {
   const toast = useToast();
   const [from, setFrom] = useState(today());
@@ -185,7 +186,7 @@ export default function PickListPage() {
     setPrintOpen(true);
   }
 
-  // วาดการ์ด + QR ครบแล้วค่อยสั่งพิมพ์ -> บันทึกประวัติการพิมพ์ (CHR-Nexus) หลังปิดหน้าต่างพิมพ์
+  // วาดการ์ด + QR ครบแล้วค่อยสั่งพิมพ์ -> บันทึกประวัติการพิมพ์ (ระบบนี้) หลังปิดหน้าต่างพิมพ์
   useLayoutEffect(() => {
     if (!printing) return;
     let done = false;
@@ -226,12 +227,12 @@ export default function PickListPage() {
     <PageBody>
       <PageHeader
         icon="/icons/PickList.png"
-        title="PICK LIST"
-        subtitle={`${shown.length.toLocaleString()} ITEM(S) • SOURCE: ${source || "-"}`}
+        title="PACKING CARD"
+        subtitle={`${shown.length.toLocaleString()} ITEM(S) • SOURCE: ${source === "CHR-Nexus" ? APP_NAME : source || "-"}`}
         actions={
           <ActionMenu
-            caption={["PICK LIST", "EXPORT · PRINT"]}
-            label="เมนู Pick List"
+            caption={["PACKING CARD", "EXPORT · PRINT"]}
+            label="เมนู Packing Card"
             actions={[
               {
                 key: "select",
@@ -273,7 +274,7 @@ export default function PickListPage() {
         <div className="pk-note">
           <span className="pk-dot" />
           <span>
-            🔒 ยังไม่ได้ตั้งค่าการอ่านข้อมูลจาก ERP (192.168.10.10 อ่านอย่างเดียว) — รายการด้านล่างมาจากประวัติการพิมพ์ใน CHR-Nexus (ดู / พิมพ์ซ้ำ / Export ได้)
+            🔒 ยังไม่ได้เชื่อมต่อ ERP — รายการด้านล่างมาจากประวัติการพิมพ์ของระบบนี้ (ดู / พิมพ์ซ้ำ / Export ได้)
           </span>
         </div>
       ) : null}
@@ -331,7 +332,7 @@ export default function PickListPage() {
           </div>
           <div className="flex items-center gap-2 text-xs font-bold text-ink-soft">
             <span className={`pk-src ${source === "ERP" ? "is-live" : ""}`} />
-            {source === "ERP" ? "ERP 192.168.10.10 • READ ONLY • อัพเดททุก 15 วินาที" : source ? "CHR-Nexus • PRINT HISTORY" : "LOADING..."}
+            {source === "ERP" ? "ERP • READ ONLY • อัพเดททุก 15 วินาที" : source ? `${APP_NAME} • PRINT HISTORY` : "LOADING..."}
           </div>
         </Card>
 
@@ -349,7 +350,7 @@ export default function PickListPage() {
         </Card>
       </div>
 
-      <Card title={`PICK LIST • ${shown.length.toLocaleString()}`} actions={sel.length > 0 && <button className="btn-ghost px-3 py-1 text-xs" onClick={() => setSel([])}>CLEAR SELECTION ({picked.length})</button>}>
+      <Card title={`PACKING CARD • ${shown.length.toLocaleString()}`} actions={sel.length > 0 && <button className="btn-ghost px-3 py-1 text-xs" onClick={() => setSel([])}>CLEAR SELECTION ({picked.length})</button>}>
         <div className="max-h-[calc(100dvh-240px)] min-h-[360px] overflow-auto">
           {!rows ? (
             <Loading />
@@ -460,14 +461,14 @@ export default function PickListPage() {
             <LayoutOption l={LAYOUTS[4]} on={layout === "LABEL"} count={picked.length} onPick={() => pickLayout("LABEL")} />
             <p className="mt-1 text-xs font-semibold text-ink-soft">PRINT: ตั้ง Margins = None / Scale = 100% และปิด Headers and footers · เลือก Save as PDF ในหน้าต่างพิมพ์เพื่อบันทึกเป็นไฟล์</p>
           </div>
-          {printOpen && <SheetPreview fitPage items={picked} layout={layout} keyOf={keyOf} card={pickCard} foot="PICK LIST" />}
+          {printOpen && <SheetPreview fitPage items={picked} layout={layout} keyOf={keyOf} card={pickCard} foot="PACKING CARD" />}
         </div>
       </Modal>
 
       {printing &&
         createPortal(
           <div id="print-area" ref={printRef} className={L.key === "LABEL" ? "pk-print-label" : "pk-print-a4"}>
-            <Sheets items={printing.items} layout={L.key} keyOf={keyOf} card={pickCard} foot="PICK LIST" />
+            <Sheets items={printing.items} layout={L.key} keyOf={keyOf} card={pickCard} foot="PACKING CARD" />
             <style>{`
               #print-area { position: fixed; left: -10000px; top: 0; }
               @media print {
@@ -514,7 +515,7 @@ function PickCardView({ c, s, qrMm, logoMm, a4, label }: { c: PickCard | null; s
   return (
     <div className={`pk-card ${a4 ? "is-a4" : ""} ${label ? "is-label" : ""}`} style={style}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/images/picklist/ch-logo.png" alt="CH. RADIATORS CO.,LTD." className="pk-logo" draggable={false} />
+      <img src={COMPANY_LOGO} alt={COMPANY_EN} className="pk-logo" draggable={false} />
       <div className="pk-qr">{c ? <QrImage text={qrText(c)} size={label ? 64 : 96} className="pk-qr-img" /> : <span className="pk-qr-empty" />}</div>
       <div className="pk-div" />
       {row([["Bill", v(c?.ticketNo)], ["Group", v(c?.groupCode)]], { stars: [1.8, 1], full: !!label })}

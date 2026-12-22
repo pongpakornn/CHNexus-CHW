@@ -83,7 +83,7 @@ try {
 
     # ---------- splitter ----------
     $files = @(Get-ChildItem "$tmp\db\install", "$tmp\db\later" -Filter *.sql)
-    Check '29 sql files' ($files.Count -eq 29) $files.Count
+    Check '31 sql files' ($files.Count -eq 31) $files.Count
     $total = 0; $committed = 0
     foreach ($f in $files) {
         $o = @($order | Where-Object { $_.file -eq $f.Name })
@@ -122,7 +122,7 @@ try {
             if ($text -match $n -and $before -notmatch $n) { $new++ } else { Check "check $($s.file) $($m.Value)" $false }
         }
         foreach ($m in [regex]::Matches($s.check, "COL_LENGTH\(N'([\w.]+)', N'(\w+)'\)")) {
-            $add = '(?s)ALTER TABLE ' + [regex]::Escape($m.Groups[1].Value) + '\s+ADD\b[^;]*?\b' + $m.Groups[2].Value + '\s+(N?VARCHAR|FLOAT|INT|BIT|DECIMAL)'
+            $add = '(?s)ALTER TABLE ' + [regex]::Escape($m.Groups[1].Value) + '\s+ADD\b[^;]*?\b' + $m.Groups[2].Value + '\s+(N?VARCHAR|FLOAT|INT|BIT|DECIMAL|DATETIME2)'
             if ($text -match $add -and $before -notmatch $add) { $new++ } else { Check "check $($s.file) $($m.Value)" $false }
         }
         foreach ($m in [regex]::Matches($s.check, "LIKE N'%(\w+)%'")) { if ($text.Contains($m.Groups[1].Value)) { $new++ } }
@@ -162,7 +162,7 @@ try {
     Reset-Test
     Invoke-Script 'database.ps1' $new
     Check 'new: exit 0' ($code -eq 0) $out
-    Check 'new: 24 scripts in order' (($global:Sql.Done -join '|') -ceq ((@('BASE') + @($order | ForEach-Object { $_.file })) -join '|'))
+    Check 'new: 26 scripts in order' (($global:Sql.Done -join '|') -ceq ((@('BASE') + @($order | ForEach-Object { $_.file })) -join '|'))
     Check 'new: committed' (@($global:Sql.Log | Where-Object { $_ -cmatch 'DECLARE @Commit BIT = 1;' }).Count -eq $committed -and -not @($global:Sql.Log | Where-Object { $_ -cmatch '(?m)^DECLARE @Commit BIT = 0;' }).Count)
     Check 'new: nothing dropped' (-not @($global:Sql.Log | Where-Object { $_ -match '(?i)DROP\s+(DATABASE|LOGIN|USER|TABLE \w)' }).Count) (@($global:Sql.Log | Where-Object { $_ -match '(?i)DROP\s+(DATABASE|LOGIN|USER|TABLE \w)' })[0])
     $file = "$global:TestData\config\database.json"
@@ -211,7 +211,23 @@ try {
     Check 'other computer: one certificate note' ([regex]::Matches($out, 'ใบรับรอง').Count -eq 1) $out
     $global:Sql.FailCheck = $null
     Invoke-Script 'database.ps1' $q
-    Check 'resume: complete, no second base' ($code -eq 0 -and $global:Sql.Done.Count -eq 25 -and @($global:Sql.Log | Where-Object { $_ -match 'DECLARE @n sysname = N' }).Count -eq 1) $out
+    Check 'resume: complete, no second base' ($code -eq 0 -and $global:Sql.Done.Count -eq 27 -and @($global:Sql.Log | Where-Object { $_ -match 'DECLARE @n sysname = N' }).Count -eq 1) $out
+
+    # a database installed with the first package (24 later scripts) gets only the two new ones
+    Reset-Test
+    $orderFile = "$scripts\db-order.json"; $orderText = [IO.File]::ReadAllText($orderFile)
+    $first = $orderText | ConvertFrom-Json; $first.scripts = @($first.scripts | Select-Object -First 24)
+    try {
+        [IO.File]::WriteAllText($orderFile, ($first | ConvertTo-Json -Depth 5))
+        Invoke-Script 'database.ps1' $new
+        Check 'first package: 24 later scripts' ($code -eq 0 -and $global:Sql.Done.Count -eq 25 -and $global:Sql.Done[-1] -eq '204_Kanban_SubZone.sql') $out
+    } finally { [IO.File]::WriteAllText($orderFile, $orderText) }
+    $j = Read-ChwJson "$global:TestData\config\database.json"; $global:Sql.Log.Clear()
+    Invoke-Script 'database.ps1' $new
+    Check 'next package: only 156 and 157' ($code -eq 0 -and (@($global:Sql.Done | Select-Object -Skip 25) -join '|') -ceq '156_Pallet_Control.sql|157_Pallet_Master_Scan.sql') "$($global:Sql.Done -join '|') $out"
+    $made = @($global:Sql.Log | ForEach-Object { [regex]::Matches($_, 'CREATE TABLE ([\w.]+)') } | ForEach-Object { $_.Groups[1].Value }) -join '|'
+    Check 'next package: no older script sent again' ($made -ceq 'Pallet.Pallets|Pallet.PalletMoves' -and -not @($global:Sql.Log | Where-Object { $_ -match '@Commit BIT|CREATE LOGIN' }).Count) $made
+    Check 'next package: login kept' ((Read-ChwJson "$global:TestData\config\database.json").password -ceq $j.password)
 
     # error in the base part: secret in the server text stays out of screen and log
     Reset-Test

@@ -1,3 +1,6 @@
+// ไม่ตรวจ Instant Navigation ของ Next.js (AppGate วาดหน้าหลัง Login)
+export const instant = false;
+
 export default function NoPermission() {
   return (
     <div className="grid h-full place-items-center p-6">

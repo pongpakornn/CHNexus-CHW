@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 190_NPI_Schema.sql : NPI • New Product Introduction (SPTT) - schema NPI (CHR-Nexus only, add-only)
---   นนท์ ขอ: ระบบติดตามการเตรียมผลิตชิ้นงานใหม่ (แทน SPTT ของบริษัทพี่น้อง Power Apps + SPTTWebApp.xlsm)
+--   ความต้องการ: ระบบติดตามการเตรียมผลิตชิ้นงานใหม่ (แทน SPTT ของบริษัทพี่น้อง Power Apps + SPTTWebApp.xlsm)
 --     โครงการ (Project) -> งาน SPTT#1-#4 (ส่งตรวจ SEND / หัวหน้า ACCEPT / REJECT + ประวัติแก้ไข) -> Production Preparation
 --     -> Part Accuracy -> ปัญหา / Top issue -> ไฟล์หลักฐาน / รูป / 3D (PLAN-npi.md ข้อ 2 + ข้อ 9)
 --   เปลี่ยนอะไร: สร้าง schema NPI และ 11 ตารางใหม่ (ว่างทั้งหมด) ไม่แตะตาราง / ข้อมูลเดิมของระบบอื่น
@@ -8,7 +8,7 @@
 --     ผู้ใช้เก็บเป็น UserID NVARCHAR(50) (แสดงชื่อจาก Nexus.Users.FullName) · ลูกค้า = Master.Customers.CustomerCode (ไม่มี FK เหมือน Pallet)
 --     ลบ = IsDeleted (soft delete) · สิทธิ์ NpiProject / NpiApprove / NpiAdmin ลงทะเบียนในโค้ด (ไม่เพิ่มแถวใน Nexus.Permissions)
 --     ข้อ 9.4: AccuracyChecks มี DieValue / JigValue (ข้อความ 1 / 2 / 3 / N/A) และ Files มี CheckID (รูป / 3D ของแต่ละแถวตรวจ)
---   วิธีใช้ซ้ำ: รันกับ CHR-Nexus ได้ทุกเครื่อง (.56 และ local) รันซ้ำได้ (สร้างเฉพาะตารางที่ยังไม่มี)
+--   วิธีใช้ซ้ำ: รันกับ CHR-Nexus ได้ทุกเครื่อง รันซ้ำได้ (สร้างเฉพาะตารางที่ยังไม่มี)
 --            @Commit = 0 -> dry-run (สร้างแล้ว ROLLBACK แสดงจำนวนตาราง) · ตั้ง @Commit = 1 แล้วรันอีกครั้ง = สร้างจริง
 --            ต่อด้วย 191_NPI_Seed.sql (สัญลักษณ์สถานะ + รายการงานมาตรฐาน SPTT)
 --   Rollback: 190_NPI_Schema_rollback.sql (ลบทั้ง schema NPI - ข้อมูลโครงการทั้งหมดหาย)

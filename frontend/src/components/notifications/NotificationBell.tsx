@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { api } from "@/lib/api";
+import { editionNotices } from "@/lib/editionMenu";
 import { fadeUp } from "@/lib/motion";
 import { useLive } from "@/lib/live";
 import { NOTIFY_REFRESH, openChat, openSupport } from "@/lib/support";
@@ -28,7 +29,7 @@ export function NotificationBell() {
   const box = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
-    api<Data>("/notifications").then(setData).catch(() => {});
+    api<Data>("/notifications").then((d) => setData({ ...d, items: editionNotices(d.items) })).catch(() => {});
   }, []);
 
   useEffect(() => {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>คู่มือติดตั้ง CHR-Nexus (CHW)</title>
+<title>คู่มือติดตั้ง CHW-Nexus</title>
 <style>
 body{font-family:"Leelawadee UI",Tahoma,sans-serif;background:#fff;color:#1f2933;line-height:1.65;font-size:16px;margin:0}
 .page{max-width:760px;margin:0 auto;padding:24px 18px 60px}
@@ -38,7 +38,8 @@ svg{display:block;width:100%;height:auto;max-width:700px;margin:10px auto}
 <body>
 <div class="page">
 
-<h1>คู่มือติดตั้ง CHR-Nexus (CHW)</h1>
+<h1>คู่มือติดตั้ง CHW-Nexus</h1>
+<div>บริษัท ซีเอชวัฒนายนต์ จำกัด (CH. WATANAYONT CO., LTD.) · ชื่อไฟล์ โฟลเดอร์ บริการ และฐานข้อมูลยังขึ้นต้นด้วย <code>CHR-Nexus</code> ห้ามเปลี่ยน</div>
 <div>สำหรับช่างที่ติดตั้งบน Windows Server ในวง LAN ไม่ต้องใช้อินเทอร์เน็ต</div>
 
 <div class="warn"><strong>ต้องทดลองติดตั้งก่อนใช้จริง:</strong> สคริปต์ฐานข้อมูลของชุดนี้ <strong>ยังไม่เคยรันกับ SQL Server จริง</strong> ให้ทำรอบทดลองด้วยชื่อฐาน <code>CHR-Nexus-CHW-Trial</code> ให้ผ่านก่อน</div>
@@ -50,7 +51,7 @@ svg{display:block;width:100%;height:auto;max-width:700px;margin:10px auto}
   <path d="M272 85l-13-7v14z" fill="#1f5f99"/>
   <text x="220" y="72" font-size="13">พอร์ต 3200</text>
   <rect x="275" y="30" width="190" height="110" rx="8" fill="#e6f0fa" stroke="#1f5f99" stroke-width="2"/>
-  <text x="370" y="68" font-weight="bold">Server CHR-Nexus</text><text x="370" y="94" font-size="13">บริการ 3 ตัว</text><text x="370" y="116" font-size="13">api / web / caddy</text>
+  <text x="370" y="68" font-weight="bold">Server CHW-Nexus</text><text x="370" y="94" font-size="13">บริการ 3 ตัว</text><text x="370" y="116" font-size="13">api / web / caddy</text>
   <line x1="465" y1="85" x2="522" y2="85" stroke="#1f5f99" stroke-width="3"/>
   <path d="M532 85l-13-7v14z" fill="#1f5f99"/>
   <rect x="535" y="45" width="160" height="80" rx="8" fill="#f0f4f8" stroke="#627d98"/>
@@ -145,7 +146,7 @@ svg{display:block;width:100%;height:auto;max-width:700px;margin:10px auto}
 <div class="step">
 <div class="num">2</div>
 <h3><code>2-DATABASE.cmd</code> สร้างฐานข้อมูล</h3>
-<p>ถาม SQL Server, บัญชีติดตั้ง, ชื่อฐาน, ผู้ดูแลคนแรก (เฉพาะฐานใหม่) แล้ว<strong>ให้พิมพ์ชื่อฐานอีกครั้งเพื่อยืนยัน</strong> สร้างฐาน รันสคริปต์ 24 ไฟล์ และสร้าง login ของโปรแกรม ไม่แตะฐานอื่น</p>
+<p>ถาม SQL Server, บัญชีติดตั้ง, ชื่อฐาน, ผู้ดูแลคนแรก (เฉพาะฐานใหม่) แล้ว<strong>ให้พิมพ์ชื่อฐานอีกครั้งเพื่อยืนยัน</strong> สร้างฐาน รันสคริปต์ชุดหลัง 26 ไฟล์ และสร้าง login ของโปรแกรม ไม่แตะฐานอื่น ถ้าเป็นฐานที่ตัวติดตั้งนี้ทำไว้แล้ว จะรันเฉพาะสคริปต์ที่ยังไม่เคยรัน</p>
 <p class="ok"><strong>สำเร็จ:</strong> ขึ้น "ฐานข้อมูลพร้อมแล้ว"</p>
 <details>
 <summary>ปัญหาที่พบบ่อย</summary>
@@ -216,9 +217,10 @@ svg{display:block;width:100%;height:auto;max-width:700px;margin:10px auto}
 <ol>
 <li>รัน <code>BACKUP.cmd</code></li>
 <li>คัดลอก zip รุ่นใหม่ไป Desktop ของ Administrator ตรวจ SHA-256 แล้วแตกเป็นคนละโฟลเดอร์กับรุ่นเดิม</li>
+<li>รัน <code>2-DATABASE.cmd</code> จากชุดใหม่ <strong>พิมพ์ชื่อฐานเดิมที่ใช้อยู่</strong> ฐานที่ติดตั้งด้วยชุดก่อน (24 ไฟล์) จะได้เพิ่มเฉพาะ 2 สคริปต์ของ Pallet Control</li>
 <li>รัน <code>3-INSTALL.cmd</code> จากชุดใหม่ ถ้ารุ่นใหม่ไม่ตอบ จะใส่รุ่นเดิมกลับให้</li>
 </ol>
-<p>การใส่รุ่นเดิมกลับ<strong>ไม่ย้อนฐานข้อมูล</strong> ถ้าทีมพัฒนาแจ้งว่ามีสคริปต์ฐานข้อมูลเพิ่ม ให้ถามวิธีรันก่อน</p>
+<p>การใส่รุ่นเดิมกลับ<strong>ไม่ย้อนฐานข้อมูล</strong></p>
 
 <h3>เริ่มบริการใหม่</h3>
 <p>เปิด PowerShell แบบ Administrator</p>
@@ -241,13 +243,16 @@ Get-Service chr-nexus-*</pre>
 
 <h2>ข้อจำกัดที่ทราบ</h2>
 <ul>
-<li>หน้า Packing Card จะว่าง ถ้าไม่มีการต่อกับ ERP</li>
-<li>ชื่อบริษัท เมนู และ PALLET CONTROL ยังไม่ได้ปรับสำหรับ CHW</li>
+<li><strong>Packing Card ยังไม่มีข้อมูล:</strong> ที่ CHR การ์ดมาจาก ERP แต่ CHW ยังไม่ได้ต่อ ERP และยังไม่ได้ตัดสินใจว่าจะใช้ข้อมูลจากไหน</li>
+<li>Pallet Control ไม่มีฐานพาเลทเดิมให้ดึง ลงทะเบียนพาเลทที่ PALLET MASTER ทีละรายการ หรือด้วย IMPORT EXCEL (ปุ่ม SYNC ถูกซ่อน)</li>
+<li>เปิดใช้เฉพาะ MASTER DATA, CIMS และ USER MANAGEMENT ระบบอื่นถูกซ่อนและเปิดตามที่อยู่เว็บไม่ได้</li>
 <li>ใช้ <code>http</code> เท่านั้น ใช้ภายในวง LAN <strong>ห้ามเปิดพอร์ต 3200 ออกอินเทอร์เน็ต</strong></li>
-<li>สคริปต์ฐานข้อมูลยังไม่เคยรันกับ SQL Server จริง ต้องทดลองก่อน</li>
+<li>ตัวติดตั้งและสคริปต์ฐานข้อมูล (รวม Pallet Control 156, 157) ยังไม่เคยรันบน Windows Server และ SQL Server จริง ต้องทดลองก่อน</li>
 </ul>
 
 <p>เมื่อแจ้งปัญหา ให้ส่ง: ไฟล์ <code>CHECK-RESULT</code>, รูปข้อความในหน้าต่าง, ไฟล์ใน <code>logs</code> และเนื้อหาไฟล์ <code>VERSION</code> (ห้ามส่งรหัสผ่าน)</p>
+
+<p>© 2026 CHW-Nexus • CH. WATANAYONT CO., LTD.<br>BY CH. RADIATORS CO., LTD. • Pongpakorn</p>
 
 </div>
 </body>

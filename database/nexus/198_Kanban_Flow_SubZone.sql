@@ -1,12 +1,12 @@
 -- ============================================================================
 -- 198_Kanban_Flow_SubZone.sql : KANBAN FLOW - ผูกแต่ละจุดของ FLOW กับ SUB ZONE / จุดบนผัง Model Line (CHR-Nexus only)
---   นนท์ ขอ: ตอน Preview Kanban บน Model Line ให้แสดงเฉพาะจุดที่ตั้งไว้ใน FLOW (ลำดับ 1, 2, 3 ...) เลือก SUB ZONE ได้
+--   ความต้องการ: ตอน Preview Kanban บน Model Line ให้แสดงเฉพาะจุดที่ตั้งไว้ใน FLOW (ลำดับ 1, 2, 3 ...) เลือก SUB ZONE ได้
 --     และถ้าชื่อจุด (เช่น STORE-WIP) ตรงกับหลายจุดบนผัง ให้เลือกได้ว่าจะใช้จุดไหน
 --   เปลี่ยนอะไร: เพิ่ม 2 คอลัมน์ใน Kanban.FlowSteps (ว่างได้ = Kanban เดิมไม่เปลี่ยน)
 --     SubZone  NVARCHAR(100) NULL = ชื่อ SUB ZONE ของ ZONE นั้น (Master.ZoneAreas.Name)
 --     MapPoint NVARCHAR(150) NULL = จุดที่เลือก รูปแบบ "ZONE/POINT NAME" (Master.ZonePoints) · NULL = ผูกตามชื่ออัตโนมัติ
 --     ไม่แก้ / ไม่ลบข้อมูลเดิม · API ทำงานได้ทั้งก่อนและหลังรันสคริปต์นี้
---   วิธีใช้ซ้ำ: รันกับ CHR-Nexus ได้ทุกเครื่อง (.56 และ local) รันซ้ำได้
+--   วิธีใช้ซ้ำ: รันกับ CHR-Nexus ได้ทุกเครื่อง รันซ้ำได้
 --     @Commit = 0 -> dry-run (ทำแล้ว ROLLBACK แสดงจำนวน) · ตั้ง @Commit = 1 แล้วรันอีกครั้ง = ทำจริง
 --   Rollback: 198_Kanban_Flow_SubZone_rollback.sql (ลบ 2 คอลัมน์ - ค่าที่เลือกไว้จะหาย, FLOW เดิมไม่กระทบ)
 -- ============================================================================

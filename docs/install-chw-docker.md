@@ -1,10 +1,17 @@
-# ติดตั้ง CHR-Nexus (CHW) ด้วย Docker บน server ใหม่ ฐานข้อมูลเปล่า
+# ติดตั้ง CHW-Nexus ด้วย Docker บน server ใหม่ ฐานข้อมูลเปล่า
 
 > **สถานะจริง (2026-12-22) ให้ทดลองติดตั้งก่อนใช้จริง**
 > - ตัวติดตั้งฐานข้อมูลทดสอบบน SQL Server 2022 เมื่อ 2026-12-10 ด้วย**โค้ดเก่า**
 > - สคริปต์ชุดหลัง (ขั้นที่ 3) **ยังไม่เคยรันเลย**
 > - Docker image ยังไม่เคย build ด้วยโค้ดปัจจุบัน (ผ่านแค่คำสั่ง build ชุดเดียวกันแบบไม่ใช้ Docker)
-> - PALLET CONTROL อยู่ในแผนของ CHW แต่**ยังไม่มีในโค้ด** และเมนูยังไม่ได้จำกัดตามที่ CHW สั่ง
+> - PALLET CONTROL และเมนูของ CHW อยู่ในโค้ดแล้ว แต่สคริปต์ 156, 157 **ยังไม่เคยรันกับ SQL Server จริง**
+
+บริษัท ซีเอชวัฒนายนต์ จำกัด (CH. WATANAYONT CO., LTD.) ชื่อฐานข้อมูลและชื่อทางเทคนิคยังขึ้นต้นด้วย `CHR-Nexus`
+
+**เมนูที่เปิดใช้** (ระบบอื่นถูกซ่อนและเปิดตามที่อยู่เว็บไม่ได้)
+- MASTER DATA: Forecast / Order, Customer, Supplier, Part Information, WIP Information, Material Information, Pallet Master
+- CIMS: Dashboard, Stock Intelligence, Store (Max-Min) (STORE-FG, STORE-WIP, STORE-MAT, STORE-PANTA), Multi-Scanner, Packing Card, Max-Min Calculator, Pallet Control
+- USER MANAGEMENT และ Setup Center (วันทำงานของลูกค้าและของบริษัทเปิดจาก Setup Center)
 
 **เลือกวิธีทำ image**
 - **วิธี B (แนะนำ):** build บน PC อีกเครื่อง แล้วคัดลอกไป เพราะ server ไม่ต้องมีอินเทอร์เน็ตหรือซอร์สโค้ด
@@ -96,6 +103,10 @@ ALTER ROLE db_owner ADD MEMBER chrnexus_chw_app;
 | 22 | 201_Bom_Step_Zone_Locations | ไม่มี |  |
 | 23 | 203_Kanban_Main | 1 |  |
 | 24 | 204_Kanban_SubZone | 1 | คู่กับ 171 + 175 |
+| 25 | 156_Pallet_Control | ไม่มี | PALLET CONTROL รันหลัง 204 |
+| 26 | 157_Pallet_Master_Scan | ไม่มี | 156 |
+
+ฐานที่รันลำดับ 1-24 ไปแล้ว ให้รันเพิ่มเฉพาะ 156 และ 157
 
 ## 4. ค่าเริ่มต้น Max-Min
 ถ้าไม่มีสูตรเริ่มต้น การคำนวณ Max-Min จะไม่อัปเดตอะไรเลย รันใน SSMS (**SQL นี้ยังไม่เคยรันกับฐานจริง**)
@@ -175,7 +186,7 @@ sqlcmd -S "<SQL-IP>,1433" -E -b -f 65001 -v DbName="CHR-Nexus-CHW" -i 40_after_f
 ใช้ SQL login: ตัด `-E` และตั้ง `$env:SQLCMDUSER` / `$env:SQLCMDPASSWORD` · certificate error: เติม `-C`
 
 ## 9. สร้างคลัง
-ล็อกอินเป็น `admin` ไปที่เมนู CIMS > **Store ( Max - Min )** > **Add Stock** > **NEW STOCK** สร้าง 4 คลัง ใช้ STOCK CODE ตามนี้เป๊ะ ๆ
+ล็อกอินเป็น `admin` ไปที่เมนู CIMS > **Store (Max-Min)** > **All Stores** > **Add Stock** > **NEW STOCK** สร้าง 4 คลัง ใช้ STOCK CODE ตามนี้เป๊ะ ๆ
 
 | STOCK CODE | STOCK TYPE (แนะนำ) | STOCK (COIL) |
 |---|---|---|
@@ -195,7 +206,9 @@ UPDATE Nexus.Stocks SET IsMain = 1 WHERE StockCode = 'STORE-MAT' AND NOT EXISTS 
 ถ้าสำเร็จจะเห็น `1 row affected`
 เหตุผล: คลังหลักเก็บยอดไว้คนละตารางกับคลังอื่น เปลี่ยนทีหลังยอดสต็อกจะปนกัน
 
-**Packing Card / Pick List:** การ์ดมาจาก ERP ของ CHR เท่านั้น ถ้าไม่มีการต่อ ERP หน้านี้จะว่าง (รอตัดสินใจ)
+**Packing Card:** ยังไม่มีข้อมูล ที่ CHR การ์ดมาจาก ERP แต่ CHW ยังไม่ได้ต่อ ERP และยังไม่ได้ตัดสินใจว่าจะใช้ข้อมูลจากไหน
+
+**Pallet Control:** ไม่มีฐานพาเลทเดิมให้ดึง ลงทะเบียนพาเลทที่ MASTER DATA > **Pallet Master** ทีละรายการ หรือด้วย **IMPORT EXCEL** (ปุ่ม SYNC ถูกซ่อน)
 
 ## 10. เปิดพอร์ต 3200
 PowerShell แบบ Administrator บน server
@@ -235,3 +248,7 @@ git pull; docker compose up -d --build
 - วิธี A: แก้ `IMAGE_TAG` กลับเป็นค่าเก่า แล้ว `docker compose up -d` (**ไม่ใส่** `--build`)
 
 ถ้าสำเร็จจะเห็น ระบบกลับเป็นรุ่นเดิม การย้อน image **ไม่ย้อนฐานข้อมูล** ถ้ารันสคริปต์ไปแล้ว ให้ปรึกษาทีมพัฒนาก่อน (restore `.bak` จะเสียข้อมูลที่กรอกหลังสำรอง)
+
+---
+© 2026 CHW-Nexus • CH. WATANAYONT CO., LTD.  
+BY CH. RADIATORS CO., LTD. • Pongpakorn

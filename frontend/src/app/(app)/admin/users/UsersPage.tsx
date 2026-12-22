@@ -21,6 +21,8 @@ import ActivityLogPage from "../../cims/activity-log/ActivityLogPage";
 import { useLive } from "@/lib/live";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
+import { APP_NAME } from "@/lib/edition";
+import { pathAllowed } from "@/lib/editionMenu";
 
 const LEVEL_TONE: Record<number, string> = { 1: "var(--danger)", 2: "var(--accent)", 3: "var(--info)" };
 
@@ -179,7 +181,7 @@ export default function UsersPage() {
                 ...(can.contact
                   ? [{ key: "alert", title: "ALERT CONTACT", detail: "ผู้ติดต่อ Admin ที่แสดงให้ผู้ใช้ที่ยังไม่ได้กำหนดคลังสแกน / ไม่มีสิทธิ์ เห็นว่าต้องติดต่อใคร", color: "#dc2626", icon: "alert" as const, onClick: () => editContacts() }]
                   : []),
-                ...(canLog ? [{ key: "log", title: "ACTIVITY LOG", detail: "ประวัติการใช้งานทุกระบบ (CIMS · MASTER DATA · EDP PLANNING · USER MANAGEMENT): ใคร เพิ่ม / แก้ไข / ลบ / อัพเดท อะไร เมื่อไร เครื่องไหน", color: "#0284c7", icon: "calendar" as const, onClick: () => setLogOpen(true) }] : []),
+                ...(canLog ? [{ key: "log", title: "ACTIVITY LOG", detail: `ประวัติการใช้งานทุกระบบ (CIMS · MASTER DATA${pathAllowed("/edp/planning") ? " · EDP PLANNING" : ""} · USER MANAGEMENT): ใคร เพิ่ม / แก้ไข / ลบ / อัพเดท อะไร เมื่อไร เครื่องไหน`, color: "#0284c7", icon: "calendar" as const, onClick: () => setLogOpen(true) }] : []),
                 ...(can.add ? [{ key: "add", title: "ADD USER", detail: "เพิ่มผู้ใช้ใหม่ กำหนดระดับ (Level) และสิทธิ์การใช้งานแต่ละหน้า", color: "#16a34a", icon: "user" as const, onClick: () => setEdit({ user: null }) }] : []),
               ]}
             />
@@ -213,7 +215,7 @@ export default function UsersPage() {
                   <ImportReview
                     preview={preview}
                     applyUrl="/users/import/apply"
-                    warn="การนำเข้าสิทธิ์มีผลทันทีกับผู้ใช้ทั้ง CHR-Nexus และ CIMS"
+                    warn={`การนำเข้าสิทธิ์มีผลทันทีกับผู้ใช้ทั้ง ${APP_NAME} และ CIMS`}
                     onClose={() => setPreview(null)}
                     onDone={() => {
                       setPreview(null);
@@ -238,15 +240,17 @@ export default function UsersPage() {
             🔓 LOGIN LOCKS ({locks.length})
           </button>
         )}
-        <button
-          type="button"
-          aria-pressed={stView}
-          onClick={() => setStView((v) => !v)}
-          className={`rounded-full px-3 py-1 text-xs font-extrabold transition ${stView ? "bg-accent text-white" : "border border-accent text-accent hover:bg-accent-soft"}`}
-          title="สลับตารางเป็นบัญชีเครื่องหน้างาน (แยกตาม ZONE)"
-        >
-          🖥 {stView ? "SHOW USERS" : "STATION ACCOUNTS"}
-        </button>
+        {pathAllowed("/mfg/station") && (
+          <button
+            type="button"
+            aria-pressed={stView}
+            onClick={() => setStView((v) => !v)}
+            className={`rounded-full px-3 py-1 text-xs font-extrabold transition ${stView ? "bg-accent text-white" : "border border-accent text-accent hover:bg-accent-soft"}`}
+            title="สลับตารางเป็นบัญชีเครื่องหน้างาน (แยกตาม ZONE)"
+          >
+            🖥 {stView ? "SHOW USERS" : "STATION ACCOUNTS"}
+          </button>
+        )}
       </div>
 
       {stView ? (

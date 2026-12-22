@@ -1,20 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { allowed, findItem, menuOf, PC_PERM, systemOf, type SystemKey } from "@/lib/menu";
+import { APP_NAME } from "@/lib/edition";
+import { pathAllowed, SETUP_RIGHTS } from "@/lib/editionMenu";
+import { allowed, findItem, menuOf, systemOf, type SystemKey } from "@/lib/menu";
+import { Loading } from "@/components/layout/Page";
 import { Icon } from "@/components/icons";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { MinReportAlert } from "@/components/notifications/MinReportAlert";
-import { EdpAlert } from "@/components/notifications/EdpAlert";
-import { PcwofSignHost } from "@/components/notifications/PcwofSignHost";
 import { MinSignHost } from "@/components/notifications/MinSignHost";
-import { NpiSignHost } from "@/components/notifications/NpiSignHost";
 import { MinSignAlert } from "@/components/notifications/MinSignAlert";
-import { ChemSignAlert } from "@/components/notifications/ChemSignAlert";
 import { ProfileBubble } from "@/components/profile/ProfileBubble";
 import { SupportButton } from "@/components/chat/SupportButton";
 import { SupportChat } from "@/components/chat/SupportChat";
@@ -34,14 +33,38 @@ function PageTitle({ uid }: { uid?: string }) {
     logged.current = k;
     api("/log/page", { method: "POST", body: { title } }).catch(() => {});
   }, [path, search, title, uid]);
-  return <h1 className="truncate text-base font-extrabold uppercase tracking-wide text-primary md:text-lg">{title ?? "CHR-NEXUS"}</h1>;
+  return <h1 className="truncate text-base font-extrabold uppercase tracking-wide text-primary md:text-lg">{title ?? APP_NAME}</h1>;
+}
+
+// CHW edition: a page outside the allow list (typed address, old link) goes to /systems; nothing of it is drawn before that
+export function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<FullLoading />}>
+      <EditionGuard>
+        <ShellFrame>{children}</ShellFrame>
+      </EditionGuard>
+    </Suspense>
+  );
+}
+const FullLoading = () => (
+  <div className="grid h-dvh place-items-center">
+    <Loading />
+  </div>
+);
+function EditionGuard({ children }: { children: React.ReactNode }) {
+  const ok = pathAllowed(usePathname(), useSearchParams().toString());
+  const router = useRouter();
+  useEffect(() => {
+    if (!ok) router.replace("/systems");
+  }, [ok, router]);
+  return ok ? children : <FullLoading />;
 }
 
 // 🧭 หน้าหลัก: Sidebar (กาง 260 / พับ 80 แบบเดิม) + แถบชื่อหน้า - จอเล็ก (มือถือ / แท็บเล็ต) = เมนูเลื่อนออกด้านซ้าย
 //   Sidebar ตามระบบ: /cims = เมนู CIMS · /systems /master = เมนูหลัก (เลือกระบบ · MASTER DATA · USER MANAGEMENT)
 //   /admin (ใช้ร่วมทุกระบบ) = คง Sidebar ของระบบที่กดมา
 //   ปุ่มแฮมเบอร์เกอร์เคลื่อนไหว: เมนูเปิด = X · ปิด / พับ = สามขีด
-export function Shell({ children }: { children: React.ReactNode }) {
+function ShellFrame({ children }: { children: React.ReactNode }) {
   const { me, logout } = useAuth();
   const path = usePathname();
   const [open, setOpen] = useState(true);
@@ -53,7 +76,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const c = me?.can ?? {};
   const level1 = me?.userLevel === 1;
   // level1 = SYSTEM CONFIGURATION (Admin Level 1) · setupAny = SETUP CENTER (any setup right; same keys as its tiles)
-  const can = { ...c, level1, setupAny: level1 || ["storeAdd", "storeEdit", "maxMinCalc", "layout", "forecastImport", "ppSetup", "edpSetting", "chemSetup", "npiAdmin", "masterData", "mfgKanbanBoard", "mfgStation", "mfgProblems", "zone", "equipment", PC_PERM].some((k) => !!c[k]) };
+  const can = { ...c, level1, setupAny: level1 || SETUP_RIGHTS.some((k) => !!c[k]) };
   const items = allowed(menuOf(sys), can);
 
   // หน้าต่างแคบกว่า 1500 -> พับ Sidebar ให้เหลือแต่ไอคอนเอง (เหมือน SidebarAutoWidth ของ WPF)
@@ -146,12 +169,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <SupportChat />
       <ChatFeed />
       <MinReportAlert />
-      <EdpAlert />
       <MinSignAlert />
-      <ChemSignAlert />
       <MinSignHost />
-      <NpiSignHost />
-      <PcwofSignHost />
     </div>
   );
 }

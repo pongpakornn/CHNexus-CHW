@@ -137,7 +137,7 @@ public sealed class SetupController : AppController
                 if (string.IsNullOrWhiteSpace(r.TxTypes)) return Fail($"{sys} {code}: เลือก TYPE อย่างน้อย 1 อย่าง (OUT / IN / RETURN)");
             }
             if (path.Length > 0 && !System.IO.File.Exists(Storage.MapExternal(path)))
-                confirms.Add($"{sys} {code}: ยังไม่มีไฟล์ \"{Path.GetFileName(Storage.MapExternal(path))}\" ใน CHR-Nexus (กด UPLOAD ภายหลังได้)");
+                confirms.Add($"{sys} {code}: ยังไม่มีไฟล์ \"{Path.GetFileName(Storage.MapExternal(path))}\" ในระบบ (กด UPLOAD ภายหลังได้)");
         }
         if (confirms.Count > 0 && !confirmed) return Ok(new { confirm = string.Join("\n\n", confirms) + "\n\nบันทึกต่อหรือไม่?" });
         try
@@ -224,7 +224,7 @@ public sealed class SetupController : AppController
     {
         if (!IsAdmin) return AdminOnly();
         string full = Storage.MapExternal(path ?? "");
-        if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(full)) return Fail("ไม่พบไฟล์ Excel ใน CHR-Nexus\n" + Path.GetFileName(full));
+        if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(full)) return Fail("ไม่พบไฟล์ Excel ในระบบ\n" + Path.GetFileName(full));
         try { return Ok(ScanRpaService.SheetNames(full)); }
         catch (Exception ex) { return Fail(ex, "อ่านชื่อชีทไม่สำเร็จ"); }
     }

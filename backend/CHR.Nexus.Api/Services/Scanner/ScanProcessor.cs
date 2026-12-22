@@ -990,7 +990,7 @@ public sealed class ScanProcessor
     {
         string dir = isOut ? "จ่ายออก" : "รับเข้า";
         if (stock.IsLiveView && !stock.WritesStorePc)
-            return $"คลัง {stock.Code} ไม่เปิดให้สแกน{dir}ใน CHR-Nexus ชั่วคราว\n{StockModel.LiveViewMessage}";
+            return $"คลัง {stock.Code} ไม่เปิดให้สแกน{dir}ในระบบ ชั่วคราว\n{StockModel.LiveViewMessage}";
         if (isPickList)
             return (isOut ? stock.OutPickList : stock.InPickList) ? null : $"คลัง {stock.Code} ไม่ได้เปิดให้{dir}ด้วย Pick List QR";
         if (supplierFmt != null)

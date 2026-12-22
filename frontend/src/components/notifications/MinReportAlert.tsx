@@ -7,6 +7,7 @@ import { useLive } from "@/lib/live";
 import { sharedGet } from "@/lib/sharedGet";
 import { ReportPreview, dt, n0, span, titleOf, useNow, type MinItem, type SheetData } from "@/components/print/MinReportSheet";
 import { IC, Ico, PendingRow, type ReasonGroup } from "@/components/notifications/MinPending";
+import { COMPANY_EN, COMPANY_LOGO } from "@/lib/edition";
 
 // ⚠ MIN REPORT : หน้าต่างแจ้งเตือนกลางจอ เมื่อมีสินค้าค้างอยู่ใต้ค่า MIN ต่อเนื่องครบตามวันที่ตั้ง (SETUP > MIN REPORT)
 //   แสดงเฉพาะในระบบ CIMS (/cims/*) · เห็นเฉพาะคลังที่มีสิทธิ์ดู
@@ -132,7 +133,7 @@ function MinReportAlertHost() {
             </span>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/picklist/ch-logo.png" alt="CH. RADIATORS CO.,LTD." draggable={false} />
+          <img src={COMPANY_LOGO} alt={COMPANY_EN} draggable={false} />
         </div>
         <div className="mrp is-soft mr-alert-body">
           <div className="mrp-stats">

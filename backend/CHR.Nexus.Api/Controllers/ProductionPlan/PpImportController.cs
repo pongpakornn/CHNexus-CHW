@@ -169,7 +169,7 @@ public sealed class PpImportController : AppController
             for (int rr = 4; rr <= last; rr += 3) ws.Range(rr, 1, rr, heads.Count).Style.Border.BottomBorder = XLBorderStyleValues.Medium;
             ws.SheetView.Freeze(1, 5);
 
-            ImportTemplateService.Guide(wb, $"CHR-Nexus - PRODUCTION PLAN › CAPACITY › {d} (IMPORT M/C ACTUAL) • {m.ToString("MMMM yyyy", Inv).ToUpperInvariant()}", new[]
+            ImportTemplateService.Guide(wb, $"{(global::Nexus.Core.Edition.AppName)} - PRODUCTION PLAN › CAPACITY › {d} (IMPORT M/C ACTUAL) • {m.ToString("MMMM yyyy", Inv).ToUpperInvariant()}", new[]
             {
                 ("DEPT / MONTH / MACHINE / ITEM", "ใส่ให้แล้ว ห้ามแก้ (ระบบใช้จับคู่เครื่องและเดือน) · MONTH = ปี-เดือน เช่น " + mk),
                 ("ITEM", "WORKING HOUR (ชั่วโมงเครื่องรวมทุกไลน์ ไม่เกิน 24 × Q'ty Line) / STROKE / MAN (คน) · 1 เครื่อง = 3 แถว"),
@@ -375,7 +375,7 @@ public sealed class PpImportController : AppController
             var input = ws.Range(2, 6, last, 8);
             input.Style.NumberFormat.Format = "#,##0.##";
             input.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2CC");
-            ImportTemplateService.Guide(wb, $"CHR-Nexus - PRODUCTION PLAN › WORKLOAD › Current ({m.ToString("MMM", Inv)}) คนที่มีจริง (IMPORT) • {m.ToString("MMMM yyyy", Inv).ToUpperInvariant()}", new[]
+            ImportTemplateService.Guide(wb, $"{(global::Nexus.Core.Edition.AppName)} - PRODUCTION PLAN › WORKLOAD › Current ({m.ToString("MMM", Inv)}) คนที่มีจริง (IMPORT) • {m.ToString("MMMM yyyy", Inv).ToUpperInvariant()}", new[]
             {
                 ("MONTH / CODE", "ใส่ให้แล้ว ห้ามแก้ (ระบบใช้จับคู่หน่วยงานและเดือน) · MONTH = ปี-เดือน เช่น " + mk),
                 ("DIRECT / IND1 / IND2", "จำนวนคนที่มีจริงของเดือน (ช่องสีเหลือง) · 0 - 9,999 · ทศนิยมได้ 2 ตำแหน่ง (เกินจะปัด)"),

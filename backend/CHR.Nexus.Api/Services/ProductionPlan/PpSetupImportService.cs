@@ -547,7 +547,7 @@ public sealed class PpSetupImportService
         Fill(ss, 2, 2, sr, 3, Yellow);
         Fill(ss, 2, 1, sr, 1, Gray);
 
-        ImportTemplateService.Guide(wb, "CHR-Nexus - MASTER DATA > PRODUCTION PLAN > MACHINE STD (IMPORT EXCEL)", new[]
+        ImportTemplateService.Guide(wb, global::Nexus.Core.Edition.AppName + " - MASTER DATA > PRODUCTION PLAN > MACHINE STD (IMPORT EXCEL)", new[]
         {
             ("DEPT + MACHINE CODE", $"ใช้จับคู่ (สีเทา) ห้ามแก้ในแถวที่มีอยู่แล้ว · DEPT = {string.Join(" / ", Depts)} · MACHINE CODE ใหม่ = เพิ่มเครื่องใหม่ (ACTIVE)"),
             ("GROUP / Q'TY LINE / TARGET EFF (%) / STD MAN", "เครื่องใหม่ต้องกรอกครบ · TARGET EFF ใส่เป็น % เช่น 85 (1 - 150) · Q'TY > 0"),
@@ -595,7 +595,7 @@ public sealed class PpSetupImportService
         Fill(ws, 2, 12, last, 13, Gray);
         ws.SheetView.Freeze(1, 3);
 
-        ImportTemplateService.Guide(wb, "CHR-Nexus - MASTER DATA > PRODUCTION PLAN > MACHINE PRODUCTS (IMPORT EXCEL)", new[]
+        ImportTemplateService.Guide(wb, global::Nexus.Core.Edition.AppName + " - MASTER DATA > PRODUCTION PLAN > MACHINE PRODUCTS (IMPORT EXCEL)", new[]
         {
             ("DEPT + MACHINE CODE + PART A + PART B + PROCESS", "ใช้จับคู่ (สีเทา) ห้ามแก้ในแถวที่มีอยู่แล้ว · ชุดใหม่ = เพิ่ม Product ใหม่ให้เครื่อง (เครื่องต้องมีอยู่ใน MACHINE STD ก่อน)"),
             ("PART A / PART B", "PART A = รหัส PART A ใน STORE-FG · PART B = PART B (หรือ PRODUCT CODE) ใน STORE-WIP · ว่าง = ชิ้นเดียวกับ PART A"),

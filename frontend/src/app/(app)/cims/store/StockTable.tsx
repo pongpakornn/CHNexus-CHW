@@ -28,6 +28,7 @@ import { flashKeys } from "@/lib/liveRows";
 import { ImportReview } from "@/components/import/ImportReview";
 import type { ImportPreview } from "@/components/import/types";
 import { AddCoilModal, AdjustCoilModal, EditCoilModal, GeneralHistoryModal, ManageBar, ManageHistoryModal, type ManageMode } from "./CoilManage";
+import { APP_NAME } from "@/lib/edition";
 
 type Meta = {
   stock: Stock;
@@ -639,7 +640,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         }
       },
       addCoil: (p) => setMAdd(p),
-      adjustOut: (p) => (p.partId > 0 ? setMOut(p) : toast.show("ADJUST STOCK", "สินค้านี้ยังไม่มีใน CHR-Nexus - ตัดยอดไม่ได้", "warn")),
+      adjustOut: (p) => (p.partId > 0 ? setMOut(p) : toast.show("ADJUST STOCK", `สินค้านี้ยังไม่มีใน ${APP_NAME} - ตัดยอดไม่ได้`, "warn")),
       flow: (p) => setFlowPart(p),
       pick: (p) =>
         setPicked((cur) => {
@@ -904,7 +905,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
                 {
                   key: "penta",
                   title: pentaBusy ? "กำลังตรวจไฟล์…" : "IMPORT PENTA STOCK",
-                  detail: `ตรวจไฟล์ PentaOnlineStock (.xlsx) เทียบกับ Coil ของ CHR-Nexus · กรอง ใหม่ / น้ำหนักเปลี่ยน / เหมือนเดิม / ผิด · IMPORT = อัพเดทน้ำหนัก / เพิ่ม Coil (ใส่ PD CODE) ที่เลือก`,
+                  detail: `ตรวจไฟล์ PentaOnlineStock (.xlsx) เทียบกับ Coil ของ ${APP_NAME} · กรอง ใหม่ / น้ำหนักเปลี่ยน / เหมือนเดิม / ผิด · IMPORT = อัพเดทน้ำหนัก / เพิ่ม Coil (ใส่ PD CODE) ที่เลือก`,
                   color: "#ea580c",
                   icon: "import",
                   busy: pentaBusy,

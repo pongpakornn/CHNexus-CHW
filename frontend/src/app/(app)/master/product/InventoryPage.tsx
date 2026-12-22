@@ -24,6 +24,7 @@ import { stockIcon } from "@/lib/stockIcons";
 import { api, download, upload } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { useLive } from "@/lib/live";
+import { pathAllowed } from "@/lib/editionMenu";
 import { AdminModal } from "./AdminModal";
 import { LayoutPanel } from "../../admin/users/LayoutPanel";
 import { CoilPanel, type CoilRow } from "./CoilPanel";
@@ -958,7 +959,7 @@ export default function InventoryPage({ type, stk, title }: { type?: string; stk
                   onChange={(v) => (setGrp(v), setPage(0))}
                 />
               )}
-              {!!filterStock?.edpCol && (
+              {!!filterStock?.edpCol && pathAllowed("/edp/planning") && (
                 <button
                   type="button"
                   className={`fill-btn ${edpOnly ? "is-on" : ""}`}

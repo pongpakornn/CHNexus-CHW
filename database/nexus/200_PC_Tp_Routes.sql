@@ -1,14 +1,14 @@
 -- ============================================================================
 -- 200_PC_Tp_Routes.sql : PC DIGITAL WORKSPACE > TP-MAN ROUTE (Milk Run Material Delivery Route)  (CHR-Nexus only)
---   นนท์ขอ (2026-12-21): การ์ดระบบ TP-MAN ROUTE กดแล้วเห็น Model Line, ADD ROUTE, เลือกรถ 3 แบบ
+--   ความต้องการ (2026-12-21): การ์ดระบบ TP-MAN ROUTE กดแล้วเห็น Model Line, ADD ROUTE, เลือกรถ 3 แบบ
 --     FORKLIFT / TUGGER 1 CART / TUGGER 2 CARTS (PLAN-tp-route.md)
 --   สคริปต์นี้ "เพิ่มอย่างเดียว" (ไม่แก้ / ไม่ลบข้อมูลเดิม):
 --     PC.TpRoutes      1 แถว = 1 เส้นทาง (รหัส TR-001.., ชื่อ, รถ, สี, Cycle นาที, หมายเหตุ) ลบ = IsActive 0 (soft)
 --     PC.TpRouteStops  จุดจอดของเส้นทาง (Seq, ชื่อ, X/Z เมตรบน Model Line, MapPoint "ZONE/POINT", DwellSec)
 --   วิธีใช้ซ้ำ: รันได้ซ้ำ (IF NOT EXISTS) · @Commit = 0 -> dry-run (แสดงผลแล้ว ROLLBACK) · @Commit = 1 -> สร้างจริง
---     รันบน CHR-Nexus ทั้ง .56 และ local (DESKTOP-TJ7525D\SQLEXPRESS)
+--     รันบน CHR-Nexus ได้ทุกเครื่อง
 --   สิทธิ์: SystemID PC_TPROUTE (กำหนดใน PermissionModal กลุ่ม PC DIGITAL WORKSPACE)
---   Rollback: 200_PC_Tp_Routes_rollback.sql (DROP ตาราง -> ข้อมูลหาย: ถามนนท์ + BACKUP ก่อน)
+--   Rollback: 200_PC_Tp_Routes_rollback.sql (DROP ตาราง -> ข้อมูลหาย: BACKUP ก่อน)
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON;
 GO

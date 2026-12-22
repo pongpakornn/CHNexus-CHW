@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { PageBody } from "@/components/layout/Page";
+import { APP_NAME } from "@/lib/edition";
 
 // 🗂 PC DIGITAL WORKSPACE: hero exactly like the main Systems page (title word-by-word, stamping-cell art, light sweep) + system cards below
 //   new PC system = add a card to CARDS
@@ -22,7 +23,7 @@ export default function Page() {
       <section className="sys-stage" data-reveal="own">
         <div className="sys-hero">
           <div className="sys-hero-tx">
-            <small>CHR-NEXUS · PRODUCTION PLANNING & TPS</small>
+            <small>{APP_NAME.toUpperCase()} · PRODUCTION PLANNING & TPS</small>
             <h2>
               {TITLE.map((line) => (
                 <span key={line} className="sys-line">

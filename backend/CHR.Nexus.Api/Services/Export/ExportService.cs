@@ -201,7 +201,7 @@ namespace Nexus.Services
             ws.Row(1).InsertRowsAbove(1);
             var band = ws.Range(1, 1, 1, cols);
             band.Merge();
-            band.FirstCell().Value = $"CHR-Nexus - PURCHASE REQUISITION • {(string.IsNullOrWhiteSpace(stockCode) ? "ALL STOCKS" : stockCode.Trim())} • {count:N0} ITEMS • {DateTime.Today:dd/MM/yyyy}";
+            band.FirstCell().Value = $"{(global::Nexus.Core.Edition.AppName)} - PURCHASE REQUISITION • {(string.IsNullOrWhiteSpace(stockCode) ? "ALL STOCKS" : stockCode.Trim())} • {count:N0} ITEMS • {DateTime.Today:dd/MM/yyyy}";
             band.Style.Fill.BackgroundColor = XLColor.FromHtml("#002060");
             band.Style.Font.FontColor = XLColor.White;
             band.Style.Font.Bold = true;
@@ -287,11 +287,14 @@ namespace Nexus.Services
 
         #region === [ Export PR to Excel ] ===
 
-        // ใน ExportService.cs
+        public static string PrExcelTarget { get; set; }
+
         public void ExportPRToExcel(IEnumerable<PRModel> dataList)
         {
-            // Web: Path เดิมของ WPF - เขียนตรงเฉพาะเมื่ออนุญาตใน Storage:DirectExcelRoots ไม่งั้นอยู่ใน storage\excel
-            string targetPath = Nexus.Core.Storage.MapExternal(@"\\192.168.10.3\01_นารีพร 31-10-15 17.00\1.Pongpakorn_Non\5. RPA - Product ( All Part )\RPA - PR\RPA - PR Spare Part\PR StoreSP.xlsx");
+            // Target comes from Storage:PrExcelTarget only; written directly when below Storage:DirectExcelRoots, else into storage\excel
+            if (string.IsNullOrWhiteSpace(PrExcelTarget))
+                throw new InvalidOperationException("ยังไม่ได้ตั้งค่าไฟล์ Excel ปลายทางของ PR (Storage:PrExcelTarget) กรุณาติดต่อ Admin");
+            string targetPath = Nexus.Core.Storage.MapExternal(PrExcelTarget);
 
             try
             {
@@ -324,8 +327,7 @@ namespace Nexus.Services
                         worksheet.Cell(currentRow, 4).Value = item.PartName;
                         worksheet.Cell(currentRow, 5).Value = item.QTY;
                         worksheet.Cell(currentRow, 6).Value = item.Remark;
-                        worksheet.Cell(currentRow, 7).Value = "ชนนิกานต์";
-                        worksheet.Cell(currentRow, 8).Value = "41304131-ปั๊ม 1@469214,403";           // <-- เพิ่มเติม : ถ้าเป็นค่า Fix นอกเหนือจากโปรแกรมสามารถเพิ่มเข้าไปที่ช่องนี้ได้เลยครับ
+                        worksheet.Cell(currentRow, 7).Value = item.TargetDept;
 
                         worksheet.Range(currentRow, 1, currentRow, 8).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
                         currentRow++;
