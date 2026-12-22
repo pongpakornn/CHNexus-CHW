@@ -1,0 +1,33 @@
+<!-- WinSW 2.x service definition. Placeholders replaced by the installer (3-INSTALL):
+     @@INSTALL_DIR@@ = install root (contains app\), no trailing backslash
+     @@DATA_DIR@@    = C:\ProgramData\CHR-Nexus (config, storage, logs; survives upgrade)
+     @@API_PORT@@ @@WEB_PORT@@ @@LAN_PORT@@ = service ports
+     Runs as NT AUTHORITY\LocalService: it needs read on INSTALL_DIR and modify on DATA_DIR. -->
+<service>
+  <id>chr-nexus-web</id>
+  <name>CHR-Nexus Web</name>
+  <description>CHR-Nexus Next.js web (127.0.0.1:@@WEB_PORT@@)</description>
+  <executable>@@INSTALL_DIR@@\app\node\node.exe</executable>
+  <arguments>server.js</arguments>
+  <workingdirectory>@@INSTALL_DIR@@\app\web</workingdirectory>
+  <env name="HOSTNAME" value="127.0.0.1" />
+  <env name="PORT" value="@@WEB_PORT@@" />
+  <env name="NODE_ENV" value="production" />
+  <env name="TZ" value="Asia/Bangkok" />
+  <env name="NEXT_TELEMETRY_DISABLED" value="1" />
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+  <startmode>Automatic</startmode>
+  <stoptimeout>30 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="restart" delay="60 sec" />
+  <resetfailure>1 hour</resetfailure>
+  <logpath>@@DATA_DIR@@\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>
