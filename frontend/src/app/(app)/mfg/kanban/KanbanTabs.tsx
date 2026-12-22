@@ -22,7 +22,7 @@ function Tabs() {
   return (
     <>
       <div className="px-4 pt-4 md:px-6">
-        <SlidingTabs variant="folder" ariaLabel="KANBAN MANAGEMENT" items={TABS} value={tab} onChange={(v) => router.replace(v === "sub" ? `${path}?tab=sub` : path, { scroll: false })} />
+        <SlidingTabs variant="folder" className="st--dark" ariaLabel="KANBAN MANAGEMENT" items={TABS} value={tab} onChange={(v) => router.replace(v === "sub" ? `${path}?tab=sub` : path, { scroll: false })} />
       </div>
       {tab === "sub" ? <SetKanban /> : <MainKanban />}
     </>
