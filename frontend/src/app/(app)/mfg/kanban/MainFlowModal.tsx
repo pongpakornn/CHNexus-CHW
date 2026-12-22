@@ -6,7 +6,7 @@ import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { FlowPreview } from "./FlowPreview";
 import { ModelPreview } from "./ModelPreview";
 import { SubKanbanPicker } from "./SubKanbanPicker";
-import { ALL_STATIONS, FlowChips, FlowEditor, n0, TypePill, useRun, type Kanban, type KanbanData, type Step } from "./shared";
+import { ALL_STATIONS, FlowChips, FlowEditor, n0, TypePill, useRun, type Kanban, type KanbanData, type Step, zonePoint } from "./shared";
 
 // SET FLOW of a MAIN kanban: zone / point per step (auto-mapped to the Model Line) · drag to reorder · SUB KANBAN chips under every step
 export const EYE = (
@@ -51,7 +51,7 @@ export function MainFlowModal({ k, all, options, canSave, onClose, onSaved }: { 
     const z = x.zone ?? "";
     if (!z) return { zone: "", point: "" };
     if (x.kanbanType === "SETUP" && x.machineCode) return { zone: z, subZone: x.subZone ?? null, point: x.machineCode };
-    return { zone: z, subZone: x.subZone ?? null, point: options.stations.some((t) => t.zone === z) ? ALL_STATIONS : (options.machines.find((m) => m.zone === z)?.code ?? z) };
+    return { zone: z, subZone: x.subZone ?? null, point: options.stations.some((t) => t.zone === z) ? ALL_STATIONS : zonePoint(z, options.zoneInfo) }; // no station -> the whole zone, not a random machine
   };
   const done = (ids: number[]) => {
     if (pick === "new") {
