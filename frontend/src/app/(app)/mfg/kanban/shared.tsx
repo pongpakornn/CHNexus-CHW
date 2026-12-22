@@ -86,6 +86,8 @@ export type FlowStore = { code: string; name: string | null; type: "STORE" | "FI
 export type Formula = { id: number; name: string; roundMode: "UP" | "NEAREST" | "DOWN"; allowancePct: number; isDefault: boolean; used: number; updatedBy: string | null; updatedDate: string };
 /** flow point = every workstation of the zone (parallel) */
 export const ALL_STATIONS = "ALL";
+/** point = the whole zone (no machine / station), e.g. STORE-MAT -> "STORE MATERIAL" (zone name, else the code) */
+export const zonePoint = (zone: string, info: ZoneInfo[]) => (info.find((x) => x.code === zone)?.name?.trim() || zone).toUpperCase();
 export const STEP_STORE = "STORE";
 export const STEP_FINAL = "FINAL";
 /** a flow step whose zone is STEP_STORE (STORE-WIP / STORE-FG) or STEP_FINAL (FINAL-xxx) is a point step, not a zone workstation */
@@ -333,8 +335,9 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20, reord
       const st = options.stations.filter((x) => x.zone === zone);
       const all = st.length ? [{ value: ALL_STATIONS, label: "ALL · ทุกสถานีงานในโซน", sub: `${st.length} สถานี · ${st.reduce((a, x) => a + x.operators, 0)} คน` }] : [];
       const ws = st.map((x) => ({ value: x.code, label: x.code, sub: ["สถานีงาน", x.name, x.machine, `${x.operators} คน`].filter(Boolean).join(" · ") }));
+      const whole = zone ? [{ value: zonePoint(zone, options.zoneInfo), label: zonePoint(zone, options.zoneInfo), sub: "ทั้ง ZONE · ไม่ระบุเครื่อง" }] : [];
       const m = options.machines.filter((x) => (!zone || x.zone === zone) && !ws.some((w) => w.value === x.code)).map((x) => ({ value: x.code, label: x.code, sub: ["เครื่องจักร", x.name, x.type].filter(Boolean).join(" · ") }));
-      const used = [...all, ...ws, ...m];
+      const used = [...whole, ...all, ...ws, ...m.filter((x) => !whole.some((w) => w.value === x.value))];
       const extra = options.points.filter((p) => p !== ALL_STATIONS && !options.stores?.some((x) => x.code === p) && !used.some((x) => x.value === p)).map((p) => ({ value: p, label: p }));
       return [...used, ...extra];
     },
