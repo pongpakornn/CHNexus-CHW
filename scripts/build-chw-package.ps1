@@ -1,6 +1,8 @@
 <#
   Builds the offline Windows package of CHR-Nexus for CHW (no source, no pdb, no maps).
-  Output:  dist\chw-package\CHR-Nexus-CHW-<sha>-<yyyyMMdd>\  + .zip + .zip.sha256
+  Output:  dist\chw-package\CHR-Nexus-CHW-<sha>-<yyyyMMdd>\  + .zip + .zip.sha256   (full: first install, repair)
+           dist\chw-package\CHW-UPDATE-<sha>-<yyyyMMdd>\     + .zip + .zip.sha256   (small: only with -UpdateFrom)
+  Keep the .zip and .zip.sha256 of every full package that was delivered: small packages are made from them.
 
   Usage:   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-chw-package.ps1 [switches]
     (no switch)    build the payload, then assemble the package
@@ -10,13 +12,20 @@
     -SkipApi       keep the API already in the payload, rebuild the rest
     -ToolsDir      folder with the pinned third-party tools (default: <repo>\tools)
     -AllowDirty    build although tracked files are modified; VERSION and the package name then say <sha>-dirty
+    -UpdateFrom <sha>  also make the small update package for a server that has version <sha>. It works from that
+                   version and from every clean full package built after it and before the target.
+    -UpdateOnly    no build: only make the small package from existing full packages (needs -UpdateFrom)
+    -To <sha>      with -UpdateOnly: the target version (default: the newest clean full package)
+    -PackageDir    folder with the full packages (default: dist\chw-package)
+    -OutDir        folder for the small package (default: PackageDir)
 
   Payload build needs (build PC only): .NET SDK 10, Node + npm, and in ToolsDir:
     caddy\bin\caddy.exe (+LICENSE), node\dl\node.zip (Node 22 win-x64), winsw\WinSW-x64.exe (+LICENSE.txt)
   Native commands are called plain (no 2>&1) so PowerShell 5.1 does not turn stderr into errors; exit codes are checked.
   Keep this file ASCII: PowerShell 5.1 reads a file without BOM as ANSI.
 #>
-param([switch]$SkipNpmCi, [switch]$PayloadOnly, [switch]$AssembleOnly, [switch]$SkipApi, [string]$ToolsDir, [switch]$AllowDirty)
+param([switch]$SkipNpmCi, [switch]$PayloadOnly, [switch]$AssembleOnly, [switch]$SkipApi, [string]$ToolsDir, [switch]$AllowDirty,
+  [string]$UpdateFrom, [switch]$UpdateOnly, [string]$To, [string]$PackageDir, [string]$OutDir)
 $ErrorActionPreference = 'Stop'
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $root = Split-Path -Parent $PSScriptRoot
@@ -25,6 +34,16 @@ $payload = Join-Path $build 'payload'
 $utf8 = New-Object Text.UTF8Encoding $false
 if ($PayloadOnly -and $AssembleOnly) { throw 'use only one of -PayloadOnly / -AssembleOnly' }
 if (-not $ToolsDir) { $ToolsDir = Join-Path $root 'tools' }
+if ($UpdateOnly -and -not $UpdateFrom) { throw '-UpdateOnly needs -UpdateFrom <sha on the server>' }
+if ($UpdateOnly -and ($PayloadOnly -or $AssembleOnly)) { throw '-UpdateOnly builds nothing: do not combine it with -PayloadOnly / -AssembleOnly' }
+if ($PayloadOnly -and $UpdateFrom) { throw '-UpdateFrom needs a package: do not combine it with -PayloadOnly' }
+if ($To -and -not $UpdateOnly) { throw '-To is only used with -UpdateOnly' }
+if (-not $PackageDir) { $PackageDir = Join-Path $root 'dist\chw-package' }
+if (-not $OutDir) { $OutDir = $PackageDir }
+# .NET calls below do not follow the PowerShell location
+$PackageDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PackageDir)
+$OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 function Assert-Exit([string]$what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" } }
 function Need([string]$p) { if (-not (Test-Path $p)) { throw "missing: $p" } }
@@ -36,7 +55,8 @@ function Get-SizeMB([string]$p) { (Get-ChildItem $p -Recurse -File -Force | Meas
 
 # VERSION is "<HEAD sha> <date>": with modified files a build would look like the one that is installed already.
 # Read once, before the build. Untracked files do not count.
-$modified = @(git -C $root status --porcelain --untracked-files=no); Assert-Exit 'git status'
+$modified = @()
+if (-not $UpdateOnly) { $modified = @(git -C $root status --porcelain --untracked-files=no); Assert-Exit 'git status' }
 if ($modified.Count -and -not $AllowDirty) { throw "tracked files are modified, commit them first or use -AllowDirty:`r`n  $($modified -join "`r`n  ")" }
 $dirtyMark = ''; if ($modified.Count) { $dirtyMark = '-dirty' }
 
@@ -287,7 +307,209 @@ function Build-Payload {
   Write-Host ("payload done: {0}, {1:n0} MB, {2:n0}s" -f (Get-Content "$payload\VERSION"), (Get-SizeMB $payload), $sw.Elapsed.TotalSeconds)
 }
 
+# ---- Shared by the full and the small package --------------------------------------------------
+function Test-PackageGates([string]$pkg) {
+  Test-LeakGate "$pkg\payload" -Content
+  Test-LeakGate $pkg
+  Test-SourceLeak $pkg
+  Test-BuildPcLeak $pkg
+  Test-ScriptEncoding $pkg
+}
+
+# "Extract All" on the Desktop gives <name>\<name>\ ; Server 2016 stops at 260 characters (248 for a folder)
+function Test-PathLength([string]$name, [string[]]$rels) {
+  $base = "C:\Users\Administrator\Desktop\$name\$name\"
+  $file = ''; $dir = ''
+  foreach ($r in $rels) {
+    $r = $r.Replace('/', '\')
+    if ($r.Length -gt $file.Length) { $file = $r }
+    $i = $r.LastIndexOf('\')
+    if ($i -gt $dir.Length) { $dir = $r.Substring(0, $i) }
+  }
+  if ($base.Length + $file.Length -ge 260) { throw "path too long for Windows ($($base.Length + $file.Length) characters, limit 259): $base$file" }
+  if ($base.Length + $dir.Length -ge 248) { throw "folder path too long for Windows ($($base.Length + $dir.Length) characters, limit 247): $base$dir" }
+  Write-Host "longest path: $($base.Length + $file.Length) characters ($name)"
+}
+
+# UTF-8 without BOM. Windows PowerShell 5.1 cannot read JSON text above 2 MB (ConvertFrom-Json), so stay below.
+function Write-Json([string]$file, $value) {
+  $json = ConvertTo-Json -InputObject $value -Depth 5 -Compress
+  if ($json.Length -ge 2000000) { throw "$(Split-Path -Leaf $file) is too big for PowerShell 5.1: $($json.Length) characters" }
+  [IO.File]::WriteAllText($file, $json, $utf8)
+}
+
+# ---- Small update package ----------------------------------------------------------------------
+# A full package is read from its ZIP, never from the folder: the folder may have been changed after the
+# build, the ZIP is what was delivered and its .sha256 proves it did not change.
+function Get-ZipRel($entry) {
+  $n = $entry.FullName.Replace('\', '/')
+  return $n.Substring($n.IndexOf('/') + 1)   # without the leading <package name>/
+}
+
+# Version and build time of every full package (time = VERSION inside the ZIP, so copying a file does not matter)
+function Get-FullPackages {
+  if (-not (Test-Path -LiteralPath $PackageDir)) { throw "no folder with full packages: $PackageDir" }
+  $list = @()
+  foreach ($z in Get-ChildItem -LiteralPath $PackageDir -File -Filter 'CHR-Nexus-CHW-*.zip') {
+    $zip = $null
+    try {
+      $zip = [IO.Compression.ZipFile]::OpenRead($z.FullName)
+      $v = @($zip.Entries | Where-Object { (Get-ZipRel $_) -eq 'VERSION' })
+      if (-not $v.Count) { throw 'no VERSION inside' }
+      $r = New-Object IO.StreamReader($v[0].Open())
+      try { $text = $r.ReadToEnd().Trim() } finally { $r.Dispose() }
+      $list += [pscustomobject]@{ Zip = $z.FullName; Version = $text; Sha = ($text -split ' ')[0]; Time = $v[0].LastWriteTime.DateTime }
+    } catch { throw "cannot read full package $($z.FullName): $($_.Exception.Message)" }
+    finally { if ($zip) { $zip.Dispose() } }
+  }
+  foreach ($d in Get-ChildItem -LiteralPath $PackageDir -Directory -Filter 'CHR-Nexus-CHW-*') {
+    if (-not (Test-Path -LiteralPath "$($d.FullName).zip")) { Write-Warning "folder without .zip is ignored (unfinished build?): $($d.Name)" }
+  }
+  return $list
+}
+
+# The full package of the version on the server: the oldest one with that sha
+function Find-Base($packages, [string]$sha) {
+  if ($sha -like '*-dirty') { throw "a -dirty build cannot be the base of an update: $sha" }
+  $hit = @($packages | Where-Object { $_.Sha -eq $sha } | Sort-Object Time)
+  if (-not $hit.Count) { throw "no full package of version $sha (.zip) in $PackageDir : keep the delivered full packages, or use the full package on the server" }
+  return $hit[0]
+}
+
+# Checks the ZIP against its .sha256, then returns size and SHA-256 of every payload file
+function Read-Package($pkg) {
+  $sumFile = "$($pkg.Zip).sha256"
+  if (-not (Test-Path -LiteralPath $sumFile)) { throw "missing: $sumFile" }
+  $want = (([IO.File]::ReadAllText($sumFile)).Trim() -split '\s+')[0]
+  if ((Get-FileHash -LiteralPath $pkg.Zip).Hash -ne $want) { throw "the ZIP does not match its .sha256 (changed or incomplete): $($pkg.Zip)" }
+  $files = New-Object 'Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
+  $hasList = $false
+  $algo = [Security.Cryptography.SHA256]::Create()
+  $zip = [IO.Compression.ZipFile]::OpenRead($pkg.Zip)
+  try {
+    foreach ($e in $zip.Entries) {
+      $rel = Get-ZipRel $e
+      if ($rel -eq 'files.json') { $hasList = $true }
+      if ($rel -notlike 'payload/*' -or $rel.EndsWith('/')) { continue }
+      $s = $e.Open()
+      try { $hash = [BitConverter]::ToString($algo.ComputeHash($s)).Replace('-', '').ToLower() } finally { $s.Dispose() }
+      $files[$rel] = [pscustomobject]@{ path = $rel; size = $e.Length; sha256 = $hash }
+    }
+  } finally { $zip.Dispose(); $algo.Dispose() }
+  foreach ($p in 'payload/app/api/CHR.Nexus.Api.exe', 'payload/app/web/server.js', 'payload/app/node/node.exe') {
+    if (-not $files.ContainsKey($p)) { throw "incomplete full package, $p is not in $($pkg.Zip)" }
+  }
+  return [pscustomobject]@{ Files = $files; HasList = $hasList }
+}
+
+function Get-DbScripts($zip) {
+  $e = @($zip.Entries | Where-Object { (Get-ZipRel $_) -eq 'scripts/db-order.json' })
+  if (-not $e.Count) { return @() }
+  $r = New-Object IO.StreamReader($e[0].Open())
+  try { return @((($r.ReadToEnd()) | ConvertFrom-Json).scripts | ForEach-Object { "$($_.file)" }) } finally { $r.Dispose() }
+}
+
+function Build-Update($target) {
+  $packages = @(Get-FullPackages)
+  if (-not $target) {
+    if ($To) {
+      $hit = @($packages | Where-Object { $_.Sha -eq $To } | Sort-Object Time)
+      if (-not $hit.Count) { throw "no full package of version $To (.zip) in $PackageDir" }
+      $target = $hit[-1]
+    } else {
+      $hit = @($packages | Where-Object { $_.Sha -notlike '*-dirty' } | Sort-Object Time)
+      if (-not $hit.Count) { throw "no clean full package (.zip) in $PackageDir" }
+      $target = $hit[-1]
+    }
+  }
+  $base = Find-Base $packages $UpdateFrom
+  if ($base.Version -eq $target.Version) { throw "nothing to update: base and target are both '$($target.Version)'" }
+  if ($base.Time -ge $target.Time) { throw "base '$($base.Version)' was not built before target '$($target.Version)'" }
+  # the base and every clean package built between it and the target, oldest first
+  $from = @($packages | Where-Object { $_.Time -ge $base.Time -and $_.Time -lt $target.Time -and $_.Sha -notlike '*-dirty' -and $_.Version -ne $target.Version } | Sort-Object Time)
+  if ($target.Sha -like '*-dirty') { Write-Warning "the target is a -dirty build ($($target.Version)): for tests, not for the customer" }
+
+  Write-Host '== Update package: reading full packages'
+  $new = Read-Package $target
+  $changed = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+  foreach ($o in $from) {
+    $old = (Read-Package $o).Files
+    foreach ($k in $new.Files.Keys) {
+      $was = $null
+      if (-not $old.TryGetValue($k, [ref]$was) -or $was.sha256 -ne $new.Files[$k].sha256) { [void]$changed.Add($k) }
+    }
+  }
+  if (-not $new.HasList) { Write-Warning "$($target.Version) has no files.json: it was built before small updates existed, so its scripts CANNOT apply this small package. Test only." }
+
+  $name = "CHW-UPDATE-$($target.Sha)-$(Get-Date -Format 'yyyyMMdd')"
+  $rels = @($new.Files.Keys)
+  Test-PathLength $name ($rels + 'scripts\db-order.json')
+  $tmp = Join-Path $OutDir "_tmp-$PID"
+  $stage = Join-Path $tmp $name
+  try {
+    Reset-Dir $stage
+    $zip = [IO.Compression.ZipFile]::OpenRead($target.Zip)
+    try {
+      foreach ($e in $zip.Entries) {
+        $rel = Get-ZipRel $e
+        if ($rel.EndsWith('/')) { continue }
+        $take = 'UPDATE.cmd', 'VERSION', 'INSTALL-GUIDE.html' -contains $rel -or $rel -like 'scripts/*' -or $rel -like 'db/*' -or
+          $rel -like 'payload/services/*.xml' -or $rel -like 'payload/notices/*' -or $changed.Contains($rel)
+        if (-not $take) { continue }
+        $out = Join-Path $stage $rel.Replace('/', '\')
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $out))
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $out)
+      }
+      $newScripts = @(Get-DbScripts $zip)
+    } finally { $zip.Dispose() }
+    foreach ($p in 'UPDATE.cmd', 'INSTALL-GUIDE.html', 'scripts\update.ps1') {
+      if (-not (Test-Path -LiteralPath (Join-Path $stage $p))) { throw "the target package has no $p : $($target.Zip)" }
+    }
+    $zip = [IO.Compression.ZipFile]::OpenRead($base.Zip)
+    try { $oldScripts = @(Get-DbScripts $zip) } finally { $zip.Dispose() }
+    $added = @($newScripts | Where-Object { $oldScripts -notcontains $_ })
+
+    $list = [object[]]@($new.Files.Keys | Sort-Object | ForEach-Object { $new.Files[$_] })
+    Write-Json "$stage\files.json" ([ordered]@{ version = $target.Version; files = $list })
+    $versions = [string[]]@($from | ForEach-Object { $_.Version } | Select-Object -Unique)
+    Write-Json "$stage\update.json" ([ordered]@{ from = $versions; to = $target.Version })
+
+    Write-Host '== Leak gate (update package)'
+    Test-PackageGates $stage
+    $sizeMB = Get-SizeMB $stage
+    $tmpZip = "$tmp\$name.zip"
+    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $tmpZip, [IO.Compression.CompressionLevel]::Optimal, $true)
+    $hash = (Get-FileHash -LiteralPath $tmpZip).Hash.ToLower()
+
+    # everything is made and checked: put it in place
+    $pkg = Join-Path $OutDir $name
+    foreach ($p in $pkg, "$pkg.zip", "$pkg.zip.sha256") { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force } }
+    Move-Item -LiteralPath $stage $pkg
+    Move-Item -LiteralPath $tmpZip "$pkg.zip"
+    Set-Content "$pkg.zip.sha256" "$hash  $name.zip" -Encoding ascii
+  } finally {
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+  }
+  Write-Host "update package: $pkg"
+  Write-Host "  from:  $($versions -join ' | ')"
+  Write-Host "  to:    $($target.Version)"
+  Write-Host ("  changed payload files: {0} of {1}" -f $changed.Count, $new.Files.Count)
+  Write-Host ("  size: {0:n1} MB, zip {1:n1} MB" -f $sizeMB, ((Get-Item -LiteralPath "$pkg.zip").Length / 1MB))
+  Write-Host "  database scripts added since $($base.Sha): $($added.Count) $($added -join ' ')"
+  Write-Host "  sha256: $hash"
+}
+
 # ---- Package ----------------------------------------------------------------------------------
+# A delivered full package is the base of later small ones: never write over its ZIP. -dirty test builds are no
+# base, so they may be replaced. A folder without a ZIP is the leftover of a failed run and is replaced.
+function Get-PackageName([string]$sha) { return "CHR-Nexus-CHW-$sha-$(Get-Date -Format 'yyyyMMdd')" }
+function Assert-NotBuilt([string]$sha) {
+  $zip = Join-Path $PackageDir "$(Get-PackageName $sha).zip"
+  if ($sha -notlike '*-dirty' -and (Test-Path -LiteralPath $zip)) {
+    throw "this package already exists and is not built again: $zip`r`n  Only the small package: -UpdateOnly -UpdateFrom <sha on the server>. A new full package needs a new commit."
+  }
+}
+
 function Build-Package {
   $chw = Join-Path $root 'installer\chw'
   $top = '1-CHECK.cmd', '2-DATABASE.cmd', '3-INSTALL.cmd', '4-FINISH.cmd', 'INSTALL-ALL.cmd', 'UPDATE.cmd', 'BACKUP.cmd', 'UNINSTALL.cmd', 'INSTALL-GUIDE.html'
@@ -319,12 +541,12 @@ function Build-Package {
   $built = $sha -replace '-dirty$', ''
   if ($built -ne $head) { Write-Warning "payload was built from $sha, HEAD is $head" }
   if ($dirtyMark -and $sha -eq $built) { $ver = $ver.Replace($sha, "$sha$dirtyMark"); $sha = "$sha$dirtyMark" }
-  $name = "CHR-Nexus-CHW-$sha-$(Get-Date -Format 'yyyyMMdd')"
-  $outRoot = Join-Path $root 'dist\chw-package'
-  $pkg = Join-Path $outRoot $name
+  Assert-NotBuilt $sha
+  $name = Get-PackageName $sha
+  $pkg = Join-Path $PackageDir $name
   $zip = "$pkg.zip"
   Reset-Dir $pkg
-  if (Test-Path $zip) { Remove-Item $zip -Force }
+  foreach ($p in $zip, "$zip.sha256", "$zip.tmp") { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } }
 
   foreach ($t in $top) { Copy-Item (Join-Path $chw $t) $pkg }
   New-Item -ItemType Directory -Force "$pkg\scripts\lib", "$pkg\db\install", "$pkg\db\later", "$pkg\payload" | Out-Null
@@ -335,22 +557,46 @@ function Build-Package {
   foreach ($d in 'app', 'services', 'notices') { Copy-Item "$payload\$d" "$pkg\payload\$d" -Recurse }
   Set-Content "$pkg\VERSION" $ver -Encoding ascii
 
-  Write-Host '== Leak gate (package)'
-  Test-LeakGate "$pkg\payload" -Content
-  Test-LeakGate $pkg
-  Test-SourceLeak $pkg
-  Test-BuildPcLeak $pkg
-  Test-ScriptEncoding $pkg
+  # every payload file with size and hash: a small update package is checked against this list on the server
+  $algo = [Security.Cryptography.SHA256]::Create()
+  $files = [object[]]@(foreach ($f in Get-ChildItem -LiteralPath "$pkg\payload" -Recurse -File -Force | Sort-Object FullName) {
+    $s = [IO.File]::OpenRead($f.FullName)
+    try { $h = [BitConverter]::ToString($algo.ComputeHash($s)).Replace('-', '').ToLower() } finally { $s.Dispose() }
+    [pscustomobject]@{ path = $f.FullName.Substring($pkg.Length + 1).Replace('\', '/'); size = $f.Length; sha256 = $h }
+  })
+  $algo.Dispose()
+  Write-Json "$pkg\files.json" ([ordered]@{ version = $ver; files = $files })
 
-  Add-Type -AssemblyName System.IO.Compression.FileSystem
-  [IO.Compression.ZipFile]::CreateFromDirectory($pkg, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+  Write-Host '== Leak gate (package)'
+  Test-PackageGates $pkg
+  Test-PathLength $name @(Get-ChildItem -LiteralPath $pkg -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($pkg.Length + 1) })
+
+  # a cut off run must not leave a half ZIP with the final name
+  [IO.Compression.ZipFile]::CreateFromDirectory($pkg, "$zip.tmp", [IO.Compression.CompressionLevel]::Optimal, $true)
+  Move-Item -LiteralPath "$zip.tmp" $zip
   $hash = (Get-FileHash $zip).Hash.ToLower()
   Set-Content "$zip.sha256" "$hash  $name.zip" -Encoding ascii
   Write-Host ("package: {0} ({1:n0} MB, {2} db\later files)" -f $pkg, (Get-SizeMB $pkg), $later.Count)
   Write-Host ("zip:     {0} ({1:n0} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
   Write-Host "sha256:  $hash"
+  $script:built = [pscustomobject]@{ Zip = $zip; Version = $ver; Sha = $sha; Time = $null }
 }
 
-if (-not $AssembleOnly) { Build-Payload }
-if (-not $PayloadOnly) { Build-Package }
+if ($UpdateOnly) { Build-Update $null }
+else {
+  if ($UpdateFrom) { [void](Find-Base @(Get-FullPackages) $UpdateFrom) }   # fail before the long build
+  if (-not $PayloadOnly) {
+    # known before the long build: HEAD, or with -AssembleOnly the version of the payload that is there
+    if (-not $AssembleOnly) { $next = (git -C $root rev-parse --short HEAD); Assert-Exit 'git rev-parse' }
+    else { Need "$payload\VERSION"; $next = ((Get-Content "$payload\VERSION" -Raw).Trim() -split ' ')[0] }
+    if ($dirtyMark -and $next -notlike '*-dirty') { $next = "$next$dirtyMark" }
+    Assert-NotBuilt $next
+  }
+  if (-not $AssembleOnly) { Build-Payload }
+  if (-not $PayloadOnly) { Build-Package }
+  if ($UpdateFrom) {
+    # same time source as the other packages: VERSION inside the ZIP
+    Build-Update @(Get-FullPackages | Where-Object { $_.Zip -eq $script:built.Zip })[0]
+  }
+}
 Write-Host ("DONE in {0:n0}s" -f $sw.Elapsed.TotalSeconds)

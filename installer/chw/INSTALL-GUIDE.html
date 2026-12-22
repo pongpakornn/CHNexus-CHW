@@ -42,7 +42,7 @@ svg{display:block;width:100%;height:auto;max-width:700px;margin:10px auto}
 <div>บริษัท ซีเอชวัฒนายนต์ จำกัด (CH. WATANAYONT CO., LTD.) · ชื่อไฟล์ โฟลเดอร์ บริการ และฐานข้อมูลยังขึ้นต้นด้วย <code>CHR-Nexus</code> ห้ามเปลี่ยน</div>
 <div>สำหรับช่างที่ติดตั้งบน Windows Server ในวง LAN ไม่ต้องใช้อินเทอร์เน็ต</div>
 
-<div class="warn"><strong>สถานะ:</strong> ชุด <code>bd53fa3</code> ติดตั้งที่ CHW แล้วเมื่อ 2026-12-22 (Windows Server 2016, SQL Server 2019 Express, ฐานทดลอง <code>CHR-Nexus-CHW-Trial</code>) แต่ <code>UPDATE.cmd</code> <strong>ยังไม่เคยรันบน server จริง</strong></div>
+<div class="warn"><strong>สถานะ:</strong> ติดตั้งที่ CHW แล้วเมื่อ 2026-12-22 (Windows Server 2016, SQL Server 2019 Express, ฐานทดลอง <code>CHR-Nexus-CHW-Trial</code>) รุ่นที่ติดตั้งคือ <code>ecf0835</code> และ <code>UPDATE.cmd</code> เคยใช้บน server นั้นแล้ว 1 ครั้ง</div>
 <div class="warn"><strong>ห้ามคลิกในหน้าต่างสีดำขณะทำงาน:</strong> ถ้าชื่อหน้าต่างขึ้นต้นด้วย Select โปรแกรมหยุดรออยู่ ให้กด Esc</div>
 
 <svg viewBox="0 0 700 170" width="700" height="170" role="img" aria-label="PC ในวง LAN ต่อเข้าพอร์ต 3200 บน server แล้ว server ต่อ SQL Server" xmlns="http://www.w3.org/2000/svg" font-family="Leelawadee UI, Tahoma, sans-serif" font-size="15" text-anchor="middle">
@@ -216,13 +216,17 @@ svg{display:block;width:100%;height:auto;max-width:700px;margin:10px auto}
 
 <h3 id="update">อัปเดต หรือแก้ไขโปรแกรม: ดับเบิลคลิก UPDATE.cmd</h3>
 <ol>
-<li>คัดลอก <strong>zip รุ่นใหม่</strong> ไปไว้บน <strong>Desktop ของบัญชีผู้ดูแลเครื่อง (Administrator)</strong> ห้ามวางใต้ <code>C:\</code> โดยตรงหรือรันจาก USB</li>
+<li>คัดลอก <strong>zip อัปเดต</strong> (ชุดเล็ก ชื่อ <code>CHW-UPDATE-...zip</code>) ไปไว้บน <strong>Desktop ของบัญชีผู้ดูแลเครื่อง (Administrator)</strong> ห้ามวางใต้ <code>C:\</code> โดยตรงหรือรันจาก USB</li>
 <li>คลิกขวาที่ไฟล์ zip &gt; Extract All แตกเป็น<strong>โฟลเดอร์ใหม่</strong> (ไม่ทับโฟลเดอร์รุ่นเดิม)</li>
 <li>ดับเบิลคลิก <code>UPDATE.cmd</code> ในโฟลเดอร์ใหม่ แล้วกด Yes</li>
 <li>ดูรุ่น ฐานข้อมูล และที่อยู่เว็บบนหน้าจอ แล้ว<strong>พิมพ์ <code>Y</code></strong> กด Enter</li>
 </ol>
+<p><strong>ชุดเล็กกับชุดเต็ม:</strong> ชุดเล็กมีเฉพาะส่วนที่เปลี่ยน ไฟล์ที่เหลือโปรแกรมเอาจากที่ติดตั้งอยู่ในเครื่อง โดยตรวจรุ่นที่ติดตั้งก่อน ถ้าขึ้น <strong>"ชุดเล็กนี้ใช้กับรุ่นที่ติดตั้งอยู่ไม่ได้ ยังไม่ได้เปลี่ยนอะไร"</strong> (this update package does not fit the installed version) หรือข้อความว่า <strong>"จึงใช้ชุดเล็กไม่ได้ หรือแตก ZIP ไม่ครบ"</strong> (ลองแตก ZIP ใหม่ก่อน) ให้แตกชุดเต็ม (<code>CHR-Nexus-CHW-...zip</code>) เป็นโฟลเดอร์ใหม่ แล้วดับเบิลคลิก <code>UPDATE.cmd</code> ของชุดเต็มแทน</p>
+<p class="warn">ก่อนไปหน้างาน เตรียม<strong>ชุดเต็ม</strong>ของรุ่นเดียวกันไปด้วย เผื่อชุดเล็กใช้ไม่ได้</p>
+<p>ชุดเล็กมีแค่ <code>UPDATE.cmd</code> ส่วน <code>INSTALL-ALL.cmd</code>, <code>BACKUP.cmd</code> และ <code>UNINSTALL.cmd</code> อยู่ในชุดเต็ม (ใช้ติดตั้งครั้งแรกและซ่อม)</p>
 <p>โปรแกรมทำต่อเอง: สำรองข้อมูล, ปรับฐานข้อมูล (เฉพาะเมื่อมีสคริปต์ใหม่), ลงโปรแกรม, ตรวจว่าเว็บตอบ ผู้ใช้เข้าเว็บไม่ได้เฉพาะช่วงลงโปรแกรม 1-3 นาที ไม่ต้องพิมพ์ชื่อฐานหรือ IP</p>
-<p class="ok"><strong>สำเร็จ:</strong> ขึ้น "อัปเดตเสร็จแล้ว" พร้อมที่อยู่เว็บและที่อยู่ไฟล์สำรอง</p>
+<p class="ok"><strong>สำเร็จ:</strong> ขึ้น "อัปเดตเสร็จแล้ว" พร้อมที่อยู่เว็บและที่อยู่ไฟล์สำรอง และต้องมีบรรทัด <strong>"ตรวจไฟล์ที่ติดตั้ง: ครบและถูกต้อง ... จาก ... ไฟล์ (รุ่น ...) - INSTALLED FILES OK n/n"</strong> ให้ดูว่ามีบรรทัดนี้ แล้ว<strong>ถ่ายรูปเก็บไว้</strong></p>
+<p class="warn">ถ้าขึ้น <strong>INSTALLED FILES WRONG</strong>: เว็บยังเปิดอยู่ แต่บางหน้าอาจใช้ไม่ได้ ให้ดับเบิลคลิก <code>UPDATE.cmd</code> อีกครั้ง ถ้ายังขึ้นอีก ให้ถ่ายรูปข้อความ และส่งรูปกับโฟลเดอร์ <code>logs</code> ให้ผู้พัฒนา</p>
 <details>
 <summary>ถ้าขึ้นข้อความอื่น</summary>
 <ul>
@@ -233,7 +237,7 @@ svg{display:block;width:100%;height:auto;max-width:700px;margin:10px auto}
 <li>"โปรแกรมที่ทำงานอยู่ใช้ฐาน ... แต่ database.json ชี้ไปที่ ...": ยังไม่ได้เปลี่ยนอะไร ถ้าตั้งใจย้ายฐาน ให้ทำให้จบด้วย <code>INSTALL-ALL.cmd</code> ถ้าไม่ได้ตั้งใจ ถามผู้พัฒนา</li>
 <li>บรรทัดสุดท้ายภาษาอังกฤษ: <code>UPDATE OK</code> = สำเร็จ, <code>BACKUP FILE NOT VERIFIED</code> = สำเร็จแต่ไฟล์สำรองยังไม่ได้ตรวจ, <code>FIREWALL RULE MISSING</code> = เครื่องอื่นอาจเข้าเว็บไม่ได้, <code>UPDATE NOT COMPLETED</code> = อ่านข้อความด้านบน</li>
 <li>"ชุดนี้เก่ากว่ารุ่นที่ติดตั้งอยู่": ถ้าไม่ได้ตั้งใจถอยรุ่น ให้ตอบอย่างอื่นที่ไม่ใช่ <code>Y</code></li>
-<li>ต้องการติดตั้งซ้ำเพื่อซ่อม: รัน <code>UPDATE.cmd</code> จากชุดเดิมได้</li>
+<li>ต้องการติดตั้งซ้ำเพื่อซ่อม: รัน <code>UPDATE.cmd</code> ของชุดเล็กชุดเดิมอีกครั้งได้ ถ้าขึ้น "จึงใช้ชุดเล็กไม่ได้" ให้ใช้ <code>UPDATE.cmd</code> จาก<strong>ชุดเต็ม</strong>ของรุ่นนั้น</li>
 </ul>
 </details>
 
@@ -261,7 +265,7 @@ Get-Service chr-nexus-*</pre>
 <li>รุ่น CHW ปิดไว้: Check Pallet ใน Multi-Scanner, Packing Card, Pallet Control และ Pallet Master</li>
 <li>เปิดใช้เฉพาะ MASTER DATA, CIMS และ USER MANAGEMENT ระบบอื่นถูกซ่อนและเปิดตามที่อยู่เว็บไม่ได้</li>
 <li>ใช้ <code>http</code> เท่านั้น ใช้ภายในวง LAN <strong>ห้ามเปิดพอร์ต 3200 ออกอินเทอร์เน็ต</strong></li>
-<li><code>UPDATE.cmd</code> ยังไม่เคยรันบน server จริง ครั้งแรกให้ทำตอนที่ไม่มีคนใช้งาน</li>
+<li><code>UPDATE.cmd</code> เคยใช้บน server จริงครั้งเดียว ชุดอัปเดตเล็กยังไม่เคยใช้บน server จริง ให้ทำตอนที่ไม่มีคนใช้งาน</li>
 </ul>
 
 <p>เมื่อแจ้งปัญหา ให้ส่ง: ไฟล์ <code>CHECK-RESULT</code>, รูปข้อความในหน้าต่าง, ไฟล์ใน <code>logs</code> และเนื้อหาไฟล์ <code>VERSION</code> (ห้ามส่งรหัสผ่าน)</p>

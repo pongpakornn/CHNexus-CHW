@@ -1,3 +1,15 @@
+# HANDOFF — CHW: small update package (2026-12-22)
+
+Branch feature/chw-small-update.
+- `scripts\build-chw-package.ps1 -UpdateFrom <sha on server>` = full package (now with files.json) + `CHW-UPDATE-<sha>-<date>.zip`; `-UpdateOnly` = no build. Keep every delivered full .zip + .sha256.
+- Tested: scripts\tests\build-update.tests.ps1 43/0; a full package ZIP that exists is never rebuilt; bd53fa3 -> ecf0835 = 791 changed files, zip 4.7 MB.
+- Not usable with target ecf0835 (old scripts): the target must be built with the new installer scripts (commit, then build with -UpdateFrom ecf0835).
+- NOT proven: applying a small package on a real server (never run there).
+- Open, LOW: install.ps1:548 writes VERSION without a retry.
+- Open, LOW: lib\package.ps1:165-168: a file locked longer than about 2 s counts as wrong (exit 1 on a healthy server, a second run repairs).
+- Open: files.json does not cover scripts\ and db\.
+- Next: build with -UpdateFrom ecf0835.
+
 # HANDOFF — CHW: pallet modules off + UPDATE.cmd (2026-12-22)
 
 Branch feature/chw-edition, not committed.
