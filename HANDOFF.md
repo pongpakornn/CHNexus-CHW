@@ -1,3 +1,11 @@
+# HANDOFF — CHW: pallet modules off + UPDATE.cmd (2026-12-22)
+
+Branch feature/chw-edition, not committed.
+- Off in the CHW edition: Check Pallet (Multi-Scanner), Packing Card, Pallet Control, Pallet Master. Bring back: backend/CHR.Nexus.Api/Core/Edition.cs + frontend/src/lib/editionMenu.ts. Scripts 156/157 stay in db-order.json.
+- Update on site: new ZIP -> Extract All to a new folder on the Administrator Desktop -> UPDATE.cmd -> Y (installer/chw/scripts/update.ps1: backup, new database scripts, install, health check).
+- Tested with stubs: install.tests.ps1 267/0, sql.tests.ps1 277/0. Package build now refuses modified tracked files: commit first.
+- NOT proven: UPDATE.cmd on a real Windows Server / SQL Server; package not rebuilt (run scripts/build-chw-package.ps1).
+
 # HANDOFF — CHW edition: CHW-Nexus name, menus, Pallet Control (2026-12-22)
 
 Branch feature/chw-edition, not committed.

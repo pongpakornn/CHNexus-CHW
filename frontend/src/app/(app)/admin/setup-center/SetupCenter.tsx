@@ -26,7 +26,7 @@ type Item = { key: string; title: string; detail: string; group: string; show: b
 
 const GROUPS: [key: string, title: string, th: string, color: string, icon: string][] = [
   ["CIMS", "CIMS · INVENTORY", "คลังสินค้า · บาร์โค้ด · MAX-MIN", "#6750a4", "/icons/StoreMaxMin.png"],
-  ["MASTER", "MASTER DATA", "ข้อมูลกลาง · Product Control · Workdays · Pallet", "#2563eb", "/icons/ProductControl.png"],
+  ["MASTER", "MASTER DATA", `ข้อมูลกลาง · Product Control · Workdays${pathAllowed("/master/pallets") ? " · Pallet" : ""}`, "#2563eb", "/icons/ProductControl.png"],
   ["EDP", "EDP PLANNING", "แผนผลิต EDP · การแจ้งเตือน", "#7c3aed", "/icons/ForecastOrder.png"],
   ["CHEM", "CHEMICAL CONTROL", "พารามิเตอร์น้ำยา · ลำดับผู้ลงนาม", "#0d9488", "/icons/DashboardChart.png"],
   ["PC", "PC DIGITAL WORKSPACE", "Work Order Follow · ผู้อนุมัติ", "#4f46e5", "/icons/ForecastOrder.png"],

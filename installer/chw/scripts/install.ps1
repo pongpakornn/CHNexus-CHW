@@ -23,10 +23,7 @@ if ($TestRoot) {
     $ChwInstallDir = Join-Path $TestRoot 'install\CHR-Nexus'
     $ChwDataDir = Join-Path $TestRoot 'data\CHR-Nexus'
 }
-$ChwHealthSeconds = 90
 $ChwLeftoverSeconds = 10
-$ChwFirewallName = 'CHR-Nexus-LAN'      # unique rule name: only this rule is ever changed or removed
-$ChwUpdateMark = 'update.pending'       # present while app\ is not proven: app.previous is then the good copy
 
 # =====================================================================================================
 # System calls. The tests replace the functions in this block.
@@ -74,6 +71,7 @@ function Unregister-ChwService([string]$Name) {
 }
 
 function Set-ChwFirewall([int]$LanPort) {
+    if (Test-ChwFirewall $LanPort) { return }      # a right rule stays: removing it first could leave the PCs shut out
     Remove-ChwFirewall
     New-NetFirewallRule -Name $ChwFirewallName -DisplayName "CHR-Nexus $LanPort" -Direction Inbound -Action Allow -Protocol TCP -LocalPort $LanPort -Profile Domain, Private | Out-Null
 }
@@ -98,29 +96,7 @@ function Test-ChwDatabase([string]$ConnectionString) {
     } finally { $c.Dispose() }
 }
 
-# HTTP status and body, without the proxy of the computer. Status 0 = no answer.
-function Get-ChwUrl([string]$Url) {
-    try {
-        $q = [Net.HttpWebRequest]::Create($Url)
-        $q.Proxy = $null; $q.Timeout = 10000; $q.ReadWriteTimeout = 10000
-        $a = $q.GetResponse()
-        try {
-            $sr = New-Object IO.StreamReader($a.GetResponseStream())
-            return [pscustomobject]@{ Status = [int]$a.StatusCode; Body = $sr.ReadToEnd() }
-        } finally { $a.Dispose() }
-    } catch { return [pscustomobject]@{ Status = 0; Body = '' } }
-}
 # =====================================================================================================
-
-function Wait-ChwHealth([int]$LanPort) {
-    $until = [DateTime]::UtcNow.AddSeconds($ChwHealthSeconds)
-    do {
-        $api = Get-ChwUrl "http://127.0.0.1:$LanPort/api/health"
-        if ($api.Status -eq 200 -and $api.Body -match '"ok"\s*:\s*true' -and (Get-ChwUrl "http://127.0.0.1:$LanPort/login").Status -eq 200) { return $true }
-        Start-Sleep -Milliseconds 1000
-    } while ([DateTime]::UtcNow -lt $until)
-    return $false
-}
 
 # ---------- folders (only below the install dir) ----------
 function Assert-ChwInside([string]$Path) {
@@ -351,7 +327,16 @@ function Show-ChwServiceLogs {
 function Restore-ChwPrevious([int]$OldPort) {
     Write-Step 'ใส่โปรแกรมรุ่นเดิมกลับ'
     $app = Join-Path $ChwInstallDir 'app'; $prev = Join-Path $ChwInstallDir 'app.previous'; $failed = Join-Path $ChwInstallDir 'app.failed'
-    Stop-ChwServices
+    try { Stop-ChwServices }
+    catch {
+        # The new program hangs. Stop the others the normal way, then end what still runs from our install dir (never by name).
+        Write-Note $_.Exception.Message
+        $names = @($ChwServices); [array]::Reverse($names)
+        foreach ($n in $names) { try { Stop-ChwService $n } catch { Write-Note "$n ไม่ยอมหยุด จะปิดโปรเซสของโปรแกรมเราแทน" } }
+        try { Stop-ChwLeftover } catch { Write-Note $_.Exception.Message }
+        # nothing was moved yet: app.previous and the mark stay when we give up here
+        if (@(Get-Process | Where-Object { Test-ChwOwnPath $_.Path }).Count) { throw 'ปิดโปรแกรมรุ่นใหม่ไม่ได้ จึงยังใส่รุ่นเดิมกลับไม่ได้ ให้ restart เครื่องแล้วรันใหม่' }
+    }
     if (Test-Path -LiteralPath $prev) {
         Remove-ChwDir $failed
         if (Test-Path -LiteralPath $app) { Move-ChwDir $app $failed }
@@ -409,9 +394,8 @@ function Invoke-ChwInstall {
     if ($why) { throw $why }
     Write-Ok "ต่อฐานข้อมูล $($db.database) ที่ $($db.server) ได้"
 
-    $size = (Get-ChildItem -LiteralPath (Join-Path $ChwRoot 'payload\app') -Recurse -File -Force | Measure-Object Length -Sum).Sum
-    $free = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($ChwInstallDir))).AvailableFreeSpace
-    if ($free -lt $size * 2 + 500MB) { throw ('พื้นที่ว่างไม่พอ ต้องมีอย่างน้อย {0:n1} GB' -f (($size * 2 + 500MB) / 1GB)) }
+    $need = Get-ChwInstallNeed
+    if ((Get-ChwFreeSpace $ChwInstallDir) -lt $need) { throw ('พื้นที่ว่างไม่พอ ต้องมีอย่างน้อย {0:n1} GB' -f ($need / 1GB)) }
 
     $oldVersion = Get-ChwVersion $ChwInstallDir          # written only after a good health check
     $isUpdate = [bool]$oldVersion -and ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $prev))
@@ -469,6 +453,7 @@ function Invoke-ChwInstall {
     $done = $false
     $problem = ''
     $swapping = $false
+    $untouched = $false       # app\ is still the good program and only services may be stopped
     try {
         if ($isUpdate) {
             Write-Step 'หยุดโปรแกรมรุ่นเดิม'
@@ -480,8 +465,10 @@ function Invoke-ChwInstall {
                 Copy-ChwDir $services $svcPrev
                 Write-ChwText $mark $newVersion
                 $swapping = $true
+                $untouched = $true
                 Stop-ChwServices
                 Move-ChwDir $app $prev
+                $untouched = $false
             } else {
                 # the last update was cut off (power failure): app.previous is the good copy, app\ is not
                 $swapping = $true
@@ -515,6 +502,13 @@ function Invoke-ChwInstall {
     if (-not $done) {
         Write-Bad $problem
         Show-ChwServiceLogs
+        if ($untouched) {
+            # Restore-ChwPrevious would stop at the same service and start nothing: just start what was stopped
+            foreach ($n in $ChwServices) { try { Start-ChwService $n } catch { Write-Bad "เปิด service $n ไม่ได้: $($_.Exception.Message)" } }
+            [IO.File]::Delete($mark)
+            if (Wait-ChwHealth ([int]$last.port)) { throw "ยังไม่ได้อัปเดต โปรแกรมรุ่นเดิม ($oldVersion) ไม่ถูกแตะ และเปิดกลับใช้งานได้แล้ว ให้รอ 1 นาทีแล้วรันใหม่" }
+            throw "ยังไม่ได้อัปเดต โปรแกรมรุ่นเดิม ($oldVersion) ไม่ถูกแตะ แต่เว็บยังไม่ตอบหลังเปิดกลับ ให้ restart เครื่องแล้วรันใหม่ หรือส่งโฟลเดอร์ $ChwDataDir\logs ให้ผู้พัฒนา"
+        }
         if ($isUpdate -and $swapping) {
             $back = $false
             try { $back = Restore-ChwPrevious ([int]$last.port) } catch { Write-Bad $_.Exception.Message }
@@ -551,6 +545,7 @@ function Invoke-ChwInstall {
 if ($MyInvocation.InvocationName -ne '.') {
     $code = 1
     try {
+        Disable-ChwQuickEdit
         if (-not (Test-ChwAdmin)) { throw 'ต้องใช้สิทธิ์ผู้ดูแลเครื่อง ให้ดับเบิลคลิก 3-INSTALL.cmd แล้วกด Yes' }
         if (-not (Test-Path -LiteralPath (Join-Path $ChwDataDir 'config\database.json'))) { throw 'ยังไม่ได้ตั้งฐานข้อมูล ให้รัน 2-DATABASE.cmd ก่อน' }
         [void](Start-ChwLog -Name 'install')

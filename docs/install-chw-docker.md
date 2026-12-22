@@ -4,14 +4,16 @@
 > - ตัวติดตั้งฐานข้อมูลทดสอบบน SQL Server 2022 เมื่อ 2026-12-10 ด้วย**โค้ดเก่า**
 > - สคริปต์ชุดหลัง (ขั้นที่ 3) **ยังไม่เคยรันเลย**
 > - Docker image ยังไม่เคย build ด้วยโค้ดปัจจุบัน (ผ่านแค่คำสั่ง build ชุดเดียวกันแบบไม่ใช้ Docker)
-> - PALLET CONTROL และเมนูของ CHW อยู่ในโค้ดแล้ว แต่สคริปต์ 156, 157 **ยังไม่เคยรันกับ SQL Server จริง**
+> - เมนูของ CHW และโค้ด PALLET CONTROL (ตอนนี้ปิดไว้) อยู่ในโค้ดแล้ว แต่สคริปต์ 156, 157 **ยังไม่เคยรันกับ SQL Server จริง**
 
 บริษัท ซีเอชวัฒนายนต์ จำกัด (CH. WATANAYONT CO., LTD.) ชื่อฐานข้อมูลและชื่อทางเทคนิคยังขึ้นต้นด้วย `CHR-Nexus`
 
 **เมนูที่เปิดใช้** (ระบบอื่นถูกซ่อนและเปิดตามที่อยู่เว็บไม่ได้)
-- MASTER DATA: Forecast / Order, Customer, Supplier, Part Information, WIP Information, Material Information, Pallet Master
-- CIMS: Dashboard, Stock Intelligence, Store (Max-Min) (STORE-FG, STORE-WIP, STORE-MAT, STORE-PANTA), Multi-Scanner, Packing Card, Max-Min Calculator, Pallet Control
+- MASTER DATA: Forecast / Order, Customer, Supplier, Part Information, WIP Information, Material Information
+- CIMS: Dashboard, Stock Intelligence, Store (Max-Min) (STORE-FG, STORE-WIP, STORE-MAT, STORE-PANTA), Multi-Scanner, Max-Min Calculator
 - USER MANAGEMENT และ Setup Center (วันทำงานของลูกค้าและของบริษัทเปิดจาก Setup Center)
+
+**ปิดไว้ก่อน:** Packing Card, Pallet Control, Pallet Master และ CHECK PALLET ใน Multi-Scanner (โค้ด ตาราง และสิทธิ์ที่บันทึกไว้ยังอยู่) เปิดคืนที่ `backend/CHR.Nexus.Api/Core/Edition.cs` และ `frontend/src/lib/editionMenu.ts` (วิธีเขียนไว้ในคอมเมนต์หัวไฟล์) แล้ว build image ใหม่
 
 **เลือกวิธีทำ image**
 - **วิธี B (แนะนำ):** build บน PC อีกเครื่อง แล้วคัดลอกไป เพราะ server ไม่ต้องมีอินเทอร์เน็ตหรือซอร์สโค้ด
@@ -205,10 +207,6 @@ UPDATE Nexus.Stocks SET IsMain = 1 WHERE StockCode = 'STORE-MAT' AND NOT EXISTS 
 ```
 ถ้าสำเร็จจะเห็น `1 row affected`
 เหตุผล: คลังหลักเก็บยอดไว้คนละตารางกับคลังอื่น เปลี่ยนทีหลังยอดสต็อกจะปนกัน
-
-**Packing Card:** ยังไม่มีข้อมูล ที่ CHR การ์ดมาจาก ERP แต่ CHW ยังไม่ได้ต่อ ERP และยังไม่ได้ตัดสินใจว่าจะใช้ข้อมูลจากไหน
-
-**Pallet Control:** ไม่มีฐานพาเลทเดิมให้ดึง ลงทะเบียนพาเลทที่ MASTER DATA > **Pallet Master** ทีละรายการ หรือด้วย **IMPORT EXCEL** (ปุ่ม SYNC ถูกซ่อน)
 
 ## 10. เปิดพอร์ต 3200
 PowerShell แบบ Administrator บน server

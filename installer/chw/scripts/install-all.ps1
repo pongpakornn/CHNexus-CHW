@@ -93,10 +93,7 @@ function Confirm-ChwAnswers($Answers) {
 
 # Runs one step script in this process. $true only when it ended with exit code 0.
 function Invoke-ChwStep([string]$Script, [hashtable]$Parameters) {
-    $global:LASTEXITCODE = $null      # a script that ends without "exit" must not inherit an old 0
-    try { & (Join-Path $ChwStepDir $Script) @Parameters -Unattended | Out-Host }
-    catch { Write-Bad $_.Exception.Message; return $false }
-    return $global:LASTEXITCODE -eq 0 -and $null -ne $global:LASTEXITCODE
+    return (Invoke-ChwStepCode $Script $Parameters) -eq 0
 }
 
 function Invoke-ChwAll($Answers, [int]$ApiPort, [int]$WebPort) {
@@ -137,6 +134,7 @@ function Invoke-ChwAll($Answers, [int]$ApiPort, [int]$WebPort) {
 if ($MyInvocation.InvocationName -ne '.') {
     $code = 1
     try {
+        Disable-ChwQuickEdit
         if (-not (Test-ChwAdmin)) { throw 'ต้องใช้สิทธิ์ผู้ดูแลเครื่อง ให้ดับเบิลคลิก INSTALL-ALL.cmd แล้วกด Yes' }
         $missing = Get-ChwPackageMissing
         if ($missing) { throw "ไฟล์ในชุดติดตั้งไม่ครบ ให้แตก ZIP ใหม่ทั้งชุด ที่ขาด: $($missing -join ', ')" }

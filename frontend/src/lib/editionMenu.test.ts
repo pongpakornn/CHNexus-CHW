@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { editionNotices, editionRights, editionRightText, pathAllowed, SETUP_RIGHTS } from "./editionMenu";
+import { editionNotices, editionRights, editionRightText, PALLET_ON, pathAllowed, SETUP_RIGHTS } from "./editionMenu";
 import { allowed, findItem, menuOf, SETUP_GROUPS, startPage, systemsFor, type MenuItem, type SystemKey } from "./menu";
 
 const all = new Proxy({}, { get: () => true }) as Record<string, boolean>; // admin with every right, also those a later merge adds
@@ -9,20 +9,20 @@ const leaves = (items: MenuItem[]): string[] => items.flatMap((m) => (m.children
 const sidebar = (sys: SystemKey, can: Record<string, boolean>) => leaves(allowed(menuOf(sys), can));
 
 const STORES = ["/cims/store", "/cims/store?code=STORE-FG", "/cims/store?code=STORE-WIP", "/cims/store?code=STORE-MAT", "/cims/store?code=STORE-PANTA"];
-const CIMS = ["/cims/dashboard", "/cims/stock-intel", ...STORES, "/cims/scanner", "/cims/pick-list", "/cims/max-min", "/cims/pallet"];
-const MASTER = ["/master/forecast", "/master/customers", "/master/suppliers", "/master/product?type=PRODUCT", "/master/product?type=WIP", "/master/product?type=MATERIAL", "/master/pallets"];
+const CIMS = ["/cims/dashboard", "/cims/stock-intel", ...STORES, "/cims/scanner", "/cims/max-min"];
+const MASTER = ["/master/forecast", "/master/customers", "/master/suppliers", "/master/product?type=PRODUCT", "/master/product?type=WIP", "/master/product?type=MATERIAL"];
 const SETUP = ["min-report", "min-reasons", "sign-flow-min", "excel", "departments", "organization"].map((s) => `/admin/setup/${s}`);
 
 describe("CHW menu, admin with all rights", () => {
   it("CIMS sidebar = the ordered list", () => {
     expect(sidebar("cims", all)).toEqual(["/systems", ...CIMS]);
     const top = allowed(menuOf("cims"), all);
-    expect(top.map((m) => m.label)).toEqual(["Systems", "Dashboard", "Stock Intelligence", "Store ( Max - Min )", "Multi-Scanner", "Packing Card", "Max-Min Calculator", "Pallet Control"]);
+    expect(top.map((m) => m.label)).toEqual(["Systems", "Dashboard", "Stock Intelligence", "Store ( Max - Min )", "Multi-Scanner", "Max-Min Calculator"]);
     expect(top[3].children!.map((m) => m.label)).toEqual(["All Stores", "Store-FG", "Store-WIP", "Store-Material", "Store-Panta"]);
   });
   it("every other sidebar = Systems, Master Data, User Management", () => {
     for (const s of ["root", "edp", "chem", "pc", "wof", "mifc", "mfg", "lg", "model-line", "npi"] as SystemKey[]) expect(sidebar(s, all)).toEqual(["/systems", ...MASTER, "/admin/users", "/admin/access", "/admin/setup-center", ...SETUP]);
-    expect(menuOf("root").find((m) => m.href === "/master")!.children!.map((m) => m.caption)).toEqual([undefined, undefined, undefined, "Product Control", undefined, undefined, "Pallet"]);
+    expect(menuOf("root").find((m) => m.href === "/master")!.children!.map((m) => m.caption)).toEqual([undefined, undefined, undefined, "Product Control", undefined, undefined]);
   });
   it("launcher = CIMS, MASTER DATA, USER MANAGEMENT, without CHR in the texts", () => {
     const s = systemsFor(all);
@@ -64,10 +64,19 @@ describe("guard", () => {
     expect(pages.filter((p) => pathAllowed(p, "type=PRODUCT")).sort()).toEqual(
       [
         ...["/systems", "/no-permission", "/admin/users", "/admin/access", "/admin/setup-center"],
-        ...["/cims/dashboard", "/cims/stock-intel", "/cims/store", "/cims/scanner", "/cims/pick-list", "/cims/max-min", "/cims/max-min/forecast", "/cims/forecast", "/cims/activity-log", "/cims/pallet"],
-        ...["/master/forecast", "/master/forecast/file", "/master/customers", "/master/suppliers", "/master/product", "/master/pallets", "/master/workdays", "/master/workdays/company"],
+        ...["/cims/dashboard", "/cims/stock-intel", "/cims/store", "/cims/scanner", "/cims/max-min", "/cims/max-min/forecast", "/cims/forecast", "/cims/activity-log"],
+        ...["/master/forecast", "/master/forecast/file", "/master/customers", "/master/suppliers", "/master/product", "/master/workdays", "/master/workdays/company"],
       ].sort(),
     );
+  });
+  it("Packing Card, Pallet Control and Pallet Master are taken out", () => {
+    const removed = ["/cims/pick-list", "/cims/pallet", "/master/pallets"];
+    for (const p of removed) expect(pathAllowed(p), p).toBe(false);
+    const shown = [...sidebar("cims", all), ...sidebar("root", all), ...systemsFor(all).flatMap((s) => leaves(s.menu))];
+    expect(shown.filter((h) => removed.includes(h.split("?")[0]))).toEqual([]);
+    expect(JSON.stringify(systemsFor(all).map((s) => s.desc))).not.toMatch(/Pallet|Packing/);
+    expect(PALLET_ON).toBe(false); // no CHECK PALLET in Multi-Scanner
+    expect(SETUP_RIGHTS).not.toContain("palletControl");
   });
   it("every sidebar entry and launcher target passes and has a page", () => {
     for (const h of [...sidebar("cims", all), ...sidebar("root", all)]) {
@@ -91,7 +100,7 @@ describe("findItem", () => {
     for (const q of ["", "?stk=5", "?code=STORE-XX"]) expect(findItem("/cims/store", q)?.label).toBe("All Stores");
   });
   it("CHW titles win, linked pages keep theirs", () => {
-    expect(findItem("/cims/pick-list", "")?.title).toBe("PACKING CARD");
+    expect(findItem("/cims/store", "?code=STORE-FG")?.title).toBe("STORE ( MAX - MIN ) • STORE-FG");
     expect(findItem("/master/product", "?type=WIP&stk=2")?.href).toBe("/master/product?type=WIP");
     expect(findItem("/master/workdays/company", "")?.title).toBe("MASTER DATA • COMPANY WORKDAYS");
     expect(findItem("/admin/setup/excel", "")?.title).toBe("CIMS · INVENTORY • EXCEL SETUP");
@@ -124,7 +133,9 @@ describe("ACCESS CONTROL", () => {
     const g = ["CIMS", "STOCK", "MASTER", "EDP", "MFG", "ADMIN", "OTHER"].map((key) => ({ key, sub: "CHR", ids: ["PR", "MD_ZONE"] }));
     const r = editionRights(g);
     expect(r.map((x) => x.key)).toEqual(["CIMS", "STOCK", "MASTER", "ADMIN"]);
-    expect(r[0].ids).toEqual(["DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "PalletControl", "MultiScanner", "PalletScan", "ReadyOut", "PackingCard", "MAXMINCALC"]);
+    expect(r[0].ids).toEqual(["DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "MultiScanner", "ReadyOut", "MAXMINCALC"]);
+    for (const id of ["PalletControl", "PalletScan", "PackingCard"]) expect(r.flatMap((x) => x.ids ?? []), id).not.toContain(id);
+    expect(JSON.stringify(r.map((x) => x.sub))).not.toMatch(/Pallet|Packing/);
     expect(r[2].ids).toEqual(["MasterData", "ProductControl", "LayoutSetup", "ForecastOrder"]);
     expect(r[3].sub).toBe("CHR"); // no own text = the original
   });
