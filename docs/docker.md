@@ -110,7 +110,7 @@ docker run --rm -v chr-nexus_chr_data:/data -v "${PWD}/backup:/backup" alpine ta
   - เปลี่ยนเป็น Production: ตั้ง `ASPNETCORE_ENVIRONMENT: Production` ใน compose พร้อม override Storage ให้ครบตามหัวไฟล์ (ไม่งั้นใช้ path UNC `\\192.168.10.56` จาก `appsettings.json:19-29`) และ `StorePc__Database` ให้เป็นฐานจริงของปลายทาง
 
 ## 10. ข้อจำกัดที่รู้แล้ว
-- ไม่มีสคริปต์สร้างฐานข้อมูลตั้งแต่ศูนย์ — ปลายทางต้องมีฐานที่โครงสร้างพร้อมแล้ว
+- สร้างฐานข้อมูลเปล่าจากศูนย์ได้ด้วย `database/install/` (โครงสร้าง ณ 2026-12-10 ต้องรันสคริปต์ชุดหลังต่อ)
 - `ExportPRToExcel` ฝังพาธ `\\192.168.10.3` ไว้ในโค้ด — ใช้ไม่ได้ใน container
 - สินค้าเดิมใน `CHR-Nexus-Test` รูปหาย เพราะไฟล์รูปอยู่บน share ซึ่ง Docker ชุดนี้ไม่ได้ต่อ
 - มี warning ว่า DataProtection keys ไม่ถูกเก็บถาวร (ยังไม่ได้แก้)
@@ -118,3 +118,8 @@ docker run --rm -v chr-nexus_chr_data:/data -v "${PWD}/backup:/backup" alpine ta
 - IP ผู้ใช้: บน Docker Desktop (Windows/Mac) พอร์ตที่เปิดออกผ่าน NAT/proxy ทำให้ container อาจเห็นทุกเครื่องใน LAN เป็น IP gateway เดียวกัน `X-Forwarded-For` จึงมี IP นั้น และ lockout/rate limit ของ LoginGuard ถูกใช้ร่วมกันทั้งระบบ · บน Linux server ที่ใช้ Docker Engine IP จริงของลูกข่ายถูกเก็บไว้ · ยังไม่ได้ตรวจทั้งสองกรณี
 - production pm2 บน .56 ยังมีปัญหา `X-Forwarded-For` ปลอมได้แบบเดิม (Next ไม่เติม/ไม่เขียนทับ) — เป็นงานแยก ชุด nginx นี้ครอบเฉพาะ Docker
 - 502 หลังเปลี่ยน IP: nginx resolve `web`/`api` ครั้งเดียวตอนสตาร์ต ถ้าเปลี่ยน `API_IP` / `WEB_IP` / `PROXY_IP` หรือ subnet ให้ `docker compose up -d` แล้ว `docker compose restart proxy` · recreate api/web ปกติ (IP เดิม) ไม่ต้อง restart proxy (ตรวจแล้ว: recreate api -> 200 ผ่าน nginx) · `PROXY_IP` ต้อง `up` ใหม่ด้วย (api อ่านค่านี้ตอนสตาร์ต)
+
+## 11. Phase 2 — install at another company (CHW)
+- Step-by-step Docker install (Thai): `docs/install-chw-docker.md`
+- Empty database installer, rules and dropped objects: `database/install/README.md`
+- Status: installer schema is as of 2026-12-10 and needs the later scripts; try a trial install first.
