@@ -8,6 +8,7 @@ import { Select } from "@/components/dropdowns/Select";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { PC_PERM, SETUP_GROUPS } from "@/lib/menu";
+import { pathAllowed } from "@/lib/editionMenu";
 import { StockEditor } from "../../cims/store/StockEditor";
 import { FormatsModal } from "../../cims/store/FormatsModal";
 import { FormulaModal } from "../../cims/max-min/FormulaModal";
@@ -24,22 +25,22 @@ type Open = "stock" | "formats" | "formula" | "pcadmin" | "panta" | "layout";
 type Item = { key: string; title: string; detail: string; group: string; show: boolean; icon: string; href?: string; open?: Open; sys?: boolean };
 
 const GROUPS: [key: string, title: string, th: string, color: string, icon: string][] = [
-  ["CIMS", "CIMS · INVENTORY", "คลังสินค้า · บาร์โค้ด · MAX-MIN · PR", "#6750a4", "/icons/StoreMaxMin.png"],
-  ["MASTER", "MASTER DATA", "ข้อมูลกลาง · Product Control · Production Plan", "#2563eb", "/icons/ProductControl.png"],
+  ["CIMS", "CIMS · INVENTORY", "คลังสินค้า · บาร์โค้ด · MAX-MIN", "#6750a4", "/icons/StoreMaxMin.png"],
+  ["MASTER", "MASTER DATA", "ข้อมูลกลาง · Product Control · Workdays · Pallet", "#2563eb", "/icons/ProductControl.png"],
   ["EDP", "EDP PLANNING", "แผนผลิต EDP · การแจ้งเตือน", "#7c3aed", "/icons/ForecastOrder.png"],
   ["CHEM", "CHEMICAL CONTROL", "พารามิเตอร์น้ำยา · ลำดับผู้ลงนาม", "#0d9488", "/icons/DashboardChart.png"],
   ["PC", "PC DIGITAL WORKSPACE", "Work Order Follow · ผู้อนุมัติ", "#4f46e5", "/icons/ForecastOrder.png"],
   ["NPI", "NPI · NEW PRODUCT", "แม่แบบงาน SPTT · สัญลักษณ์ · Response Pool · Tooling", "#db2777", "/icons/ProductControl.png"],
   ["MFG", "KANBAN · PRODUCTION", "Kanban · Setup Board · เครื่องหน้างาน · Problem Check List", "#ea580c", "/icons/Kanban.png"],
   ["OEE", "OEE", "การแจ้งเตือน OEE", "#0891b2", "/icons/Capacity.png"],
-  ["SIGN", "SIGN FLOW · ลำดับการเซ็น", "ลำดับผู้ลงนาม / ผู้อนุมัติของทุกระบบ", "#be123c", "/icons/management.png"],
+  ["SIGN", "SIGN FLOW · ลำดับการเซ็น", "ลำดับผู้ลงนาม / ผู้อนุมัติ", "#be123c", "/icons/management.png"],
   ["USER", "USER MANAGEMENT", "โครงสร้างองค์กร", "#475569", "/icons/management.png"],
 ];
 // SYSTEM CONFIGURATION pages: short Thai detail (fallback = group name)
 const SYS_DETAIL: Record<string, string> = {
   "pr-settings": "คลังที่เก็บ PR และ Export Path",
-  excel: "รูปแบบไฟล์ Excel ของใบ PR",
-  departments: "รายชื่อแผนกที่ใช้ใน PR",
+  excel: "รูปแบบไฟล์ Excel ที่ EXPORT จาก Multi-Scanner",
+  departments: "รายชื่อแผนกที่ให้เลือกตอนสแกนใน Multi-Scanner",
   "min-report": "คลังที่ติดตาม MIN และผู้รับแจ้งเตือน",
   "min-reasons": "กลุ่มเหตุผลเมื่อยอดถึง MIN",
   "sign-flow-min": "ลำดับผู้ลงนามรายงาน MIN",
@@ -79,6 +80,7 @@ export default function SetupCenter() {
       { key: "bom", icon: "/icons/ProductControl.png", title: "PRODUCT STRUCTURE (BOM)", detail: "โครงสร้างสินค้า · เส้นทางผลิตบน Model Line · เลือกเครื่องจักร", group: "MASTER", show: !!c.ppSetup, href: "/master/bom" },
       { key: "machines", icon: "/icons/64engine_motorFF.png", title: "MACHINE INFORMATION", detail: "ข้อมูลเครื่องจักร และตำแหน่งบน Model Line", group: "MASTER", show: !!c.equipment, href: "/master/machines" },
       { key: "molds", icon: "/icons/Capacity.png", title: "MOLD INFORMATION", detail: "ข้อมูลแม่พิมพ์", group: "MASTER", show: !!c.equipment, href: "/master/molds" },
+      { key: "pallets", icon: "/icons/StoreMaxMin.png", title: "PALLET MASTER", detail: "ข้อมูลหลักพาเลท", group: "MASTER", show: !!c.palletControl, href: "/master/pallets" },
       { key: "wd-cus", icon: "/icons/CalculatorMxMn.png", title: "CUSTOMER WORKDAYS", detail: "วันทำงานของลูกค้า (ใช้คำนวณ MAX-MIN)", group: "MASTER", show: !!c.maxMinCalc, href: "/master/workdays" },
       { key: "wd-com", icon: "/icons/Dashboard.png", title: "COMPANY WORKDAYS", detail: "วันทำงาน / วันหยุดของบริษัท", group: "MASTER", show: !!c.maxMinCalc, href: "/master/workdays/company" },
       { key: "npi-setup", icon: "/icons/management.png", title: "NPI SETUP", detail: "แม่แบบงาน SPTT · สัญลักษณ์สถานะ · RESPONSE POOL", group: "NPI", show: !!c.npiAdmin, href: "/npi/setup" },
@@ -90,7 +92,7 @@ export default function SetupCenter() {
       { key: "oee-alert", icon: "/icons/Capacity.png", title: "OEE ALERT SETTINGS", detail: "ตำแหน่งที่รับแจ้งเตือน OEE (ปุ่ม ALERT SETTINGS ในหน้า Dashboard)", group: "OEE", show: admin, href: "/oee/dashboard" },
       // SYSTEM CONFIGURATION pages (Admin Level 1, as before)
       ...SETUP_GROUPS.flatMap((g) => g.items.map(([slug, label]) => ({ key: slug, icon: "/icons/management.png", title: SYS_TITLE[slug] ?? label, detail: SYS_DETAIL[slug] ?? g.name, group: slug.startsWith("sign-flow") ? "SIGN" : (SYS_GROUP[g.key] ?? "USER"), show: admin, href: `/admin/setup/${slug}`, sys: true }))),
-    ].filter((i) => i.show);
+    ].filter((i) => i.show && (!i.href || pathAllowed(i.href))); // CHW edition: no tile for a page that is not on the allow list
   }, [me]);
 
   if (loading || !me) return <Loading />;

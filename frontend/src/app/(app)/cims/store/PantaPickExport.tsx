@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/forms/Checkbox";
 import { GroupRow, useCollapsed } from "@/components/tables/GroupRow";
 import { QrImage } from "@/components/print/QrImage";
 import { type CardOpts, type Layout, LAYOUTS, LayoutOption, SheetPreview, Sheets, fitTexts, makePdf } from "@/components/print/PickSheets";
-import { LOGOS, type Logo, logoKey, readJson, writeJson } from "@/app/(app)/master/product/PickingExport";
+import { LOGO, readJson, writeJson } from "@/app/(app)/master/product/PickingExport";
 import { api } from "@/lib/api";
 
 // 🏷 PICKLIST PANTA (IMPORT PENTA STOCK review): step 1 = pick rows, step 2 = LOGO + layout + PRINT / EXPORT PDF
@@ -17,7 +17,7 @@ import { api } from "@/lib/api";
 export type PantaCard = { key: string; ptId: number; code: string; name: string; master: string; coilNo: string; date: string; coil: string; weight: number | string; qr: string };
 // tickAll false = start with nothing ticked (PRINT PICK LIST of the whole stock)
 export type PantaReq = { stkId: number; stockName: string; items: PantaCard[]; tickAll?: boolean };
-type Printed = PantaCard & { logo: Logo };
+type Printed = PantaCard;
 
 const LAYOUT_KEY = "panta-layout";
 const keyOf = (c: Printed) => c.key;
@@ -38,15 +38,11 @@ function Inner({ req, onClose, startAt }: { req: PantaReq; onClose: () => void; 
     const l = readJson<Layout>(LAYOUT_KEY);
     return l && LAYOUTS.some((x) => x.key === l) ? l : "A4-10";
   });
-  const [logo, setLogo] = useState<Logo>(() => {
-    const lg = readJson<Logo>(logoKey(req.stkId));
-    return lg === "CHR" || lg === "CHW" ? lg : /CHW/i.test(req.stockName) ? "CHW" : "CHR";
-  });
   const [printing, setPrinting] = useState<{ items: Printed[]; layout: Layout; mode: "print" | "pdf" } | null>(null);
   const printRef = useRef<HTMLDivElement>(null);
 
   const picked = useMemo(() => req.items.filter((i) => on.has(i.key)), [req.items, on]);
-  const cards = useMemo<Printed[]>(() => picked.map((c) => ({ ...c, logo })), [picked, logo]);
+  const cards: Printed[] = picked;
   const n = cards.length;
   // SEARCH: word-split AND over code / name / master coil / number coil
   const shown = useMemo(() => {
@@ -235,27 +231,6 @@ function Inner({ req, onClose, startAt }: { req: PantaReq; onClose: () => void; 
         ) : (
           <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
             <div className="grid content-start gap-2">
-              <div className="text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">LOGO</div>
-              <div className="grid grid-cols-2 gap-2">
-                {LOGOS.map((l) => (
-                  <button
-                    key={l.key}
-                    type="button"
-                    title={l.alt}
-                    className={`pk-opt !p-2 ${logo === l.key ? "is-on" : ""}`}
-                    onClick={() => {
-                      setLogo(l.key);
-                      writeJson(logoKey(req.stkId), l.key);
-                    }}
-                  >
-                    <span className="grid w-full gap-1">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={l.src} alt={l.alt} className="h-7 w-full object-contain" draggable={false} />
-                      <b className="text-center text-[12px] font-black text-primary">{l.key}</b>
-                    </span>
-                  </button>
-                ))}
-              </div>
               <div className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">A4 LAYOUT • เครื่องพิมพ์ทั่วไป</div>
               <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
                 {LAYOUTS.filter((l) => l.key !== "LABEL").map((l) => (
@@ -306,12 +281,11 @@ function PantaCardView({ c, s, qrMm, logoMm, a4, label }: { c: Printed } & CardO
       ))}
     </div>
   );
-  const lg = LOGOS.find((x) => x.key === c.logo) ?? LOGOS[0];
   const style = { ...(s ? { "--s": s } : {}), ...(qrMm ? { "--qr": `${qrMm}mm` } : {}), ...(logoMm ? { "--logo": `${logoMm}mm` } : {}) } as React.CSSProperties;
   return (
     <div className={`pk-card is-picking ${a4 ? "is-a4" : ""} ${label ? "is-label" : ""}`} style={style}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={lg.src} alt={lg.alt} className="pk-logo" draggable={false} />
+      <img src={LOGO.src} alt={LOGO.alt} className="pk-logo" draggable={false} />
       <div className="pk-qr">{c.qr ? <QrImage text={c.qr} size={label ? 64 : 96} className="pk-qr-img" /> : <span className="pk-qr-empty" />}</div>
       <div className="pk-div" />
       {row([["Product Code", c.code]])}

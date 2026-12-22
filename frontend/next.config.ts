@@ -54,7 +54,7 @@ const nextConfig: NextConfig = {
     const cims = ["dashboard", "store", "scanner", "pick-list", "max-min", "forecast", "pr", "activity-log"];
     return [
       ...cims.map((p) => ({ source: `/${p}`, destination: `/cims/${p}`, permanent: false })),
-      { source: "/inventory", destination: "/master/product", permanent: false },
+      { source: "/inventory", destination: "/master/product?type=PRODUCT", permanent: false },
       { source: "/users", destination: "/admin/users", permanent: false },
     ];
   },

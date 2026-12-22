@@ -3861,6 +3861,47 @@ div.swap-in:has(> .show-strip) {
   grid-template-rows: auto auto 1fr 1fr 1fr 1fr 1fr 1fr;
 }
 
+/* PALLET (Master Data › Pallet Master › EXPORT QR › PACKING):
+   left = logo · divider · Customer / Type / Pallet Code (3 even rows, label + underlined value), right = QR as tall as the card.
+   QR = card content height (pk-hold / label page are size containers), capped at 46% of the width on narrow cards. */
+.pk-hold:has(> .pk-card.is-pallet),
+.pk-label-page:has(> .pk-card.is-pallet) {
+  container-type: size;
+}
+.pk-card.is-pallet {
+  --q: var(--qr); /* no size container around the card = the fixed size from PalletLabelPrint */
+  grid-template-rows: auto auto 1fr 1fr 1fr;
+}
+.pk-hold > .pk-card.is-pallet,
+.pk-label-page > .pk-card.is-pallet {
+  --q: min(calc(100cqh - 4.2mm * var(--s) - 2.4px), 46cqw);
+}
+.pk-card.is-pallet .pk-qr {
+  grid-row: 1 / -1;
+  width: var(--q);
+  height: var(--q);
+  align-self: center;
+  margin-bottom: 0;
+}
+.pk-card.is-pallet .pk-div {
+  align-self: end;
+}
+.pk-card.is-pallet .pk-row {
+  align-self: center;
+  margin-bottom: 0;
+}
+.pk-card.is-pallet .pk-l {
+  min-width: 5.4em;
+  font-size: calc(12.5px * var(--s));
+  font-weight: 600;
+}
+.pk-card.is-pallet .pk-v {
+  font-size: calc(14px * var(--s));
+}
+.pk-card.is-pallet .pk-code .pk-v {
+  font-weight: 900;
+}
+
 /* แผ่น A4: ตาราง cols × rows · เส้นประรอบช่อง = แนวตัด · เลขหน้าด้านล่าง */
 .pk-page {
   position: relative;

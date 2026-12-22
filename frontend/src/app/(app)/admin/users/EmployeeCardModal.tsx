@@ -10,6 +10,7 @@ import { QrImage } from "@/components/print/QrImage";
 import { type CardOpts, BIG_LAYOUTS, LAYOUTS, type Layout, LayoutOption, SheetPreview, Sheets, fitTexts, makePdf } from "@/components/print/PickSheets";
 import { api } from "@/lib/api";
 import type { User } from "./types";
+import { COMPANY_EN, COMPANY_LOGO } from "@/lib/edition";
 
 // 🪪 PRINT EMPLOYEE CARD: pick users · cards per A4 (4 / 6 / 8 / 10 / 28) · live preview · PRINT / EXPORT PDF
 //   QR = "CHR-EMP:<UserID>[:<version>]:<sig>" signed by the server (POST /users/employee-cards) so a typed UserID is not a login card
@@ -282,7 +283,7 @@ function EmployeeCardView({ c, s, qrMm, logoMm }: { c: Card } & CardOpts) {
   return (
     <div className="pk-card is-a4 is-emp" style={style}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/images/picklist/ch-logo.png" alt="CH. RADIATORS CO.,LTD." className="pk-logo" draggable={false} />
+      <img src={COMPANY_LOGO} alt={COMPANY_EN} className="pk-logo" draggable={false} />
       <div className="pk-qr">
         <QrImage text={c.qr} size={96} className="pk-qr-img" />
       </div>

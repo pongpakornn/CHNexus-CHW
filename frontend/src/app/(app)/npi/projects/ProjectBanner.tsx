@@ -1,6 +1,7 @@
 "use client";
 
 import { Reveal } from "@/components/motion/Reveal";
+import { APP_NAME } from "@/lib/edition";
 
 const TITLE = ["NEW PRODUCT", "INTRODUCTION"];
 
@@ -15,7 +16,7 @@ export function ProjectBanner() {
         <div aria-hidden className="absolute inset-y-0 left-0 w-[78%] bg-[linear-gradient(90deg,rgb(255_255_255/0.92)_0%,rgb(255_255_255/0.75)_55%,transparent_100%)] sm:w-[60%]" />
         <div className="absolute inset-y-0 left-0 flex max-w-[75%] items-center pl-4 sm:max-w-[55%] sm:pl-7 lg:pl-9">
         <div className="sys-hero-tx !py-0">
-          <small className="!mb-1 !text-[9px] sm:!text-[11px]">CHR-NEXUS · NPI · SPTT</small>
+          <small className="!mb-1 !text-[9px] sm:!text-[11px]">{APP_NAME.toUpperCase()} · NPI · SPTT</small>
           <h1 className="!text-[19px] sm:!text-[26px] lg:!text-[34px]" style={{ fontWeight: 800, lineHeight: 1.12, letterSpacing: "-0.02em", color: "#172b6b" }}>
             {TITLE.map((line) => (
               <span key={line} className="sys-line">

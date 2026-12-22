@@ -7,6 +7,7 @@ import { Empty, Loading } from "@/components/layout/Page";
 import { api, download, upload } from "@/lib/api";
 import { isoDate } from "@/lib/format";
 import { tileStyle } from "@/lib/stockIcons";
+import { COMPANY_SHORT } from "@/lib/edition";
 
 type Customer = { customer: string; yearDays: number; monthsSet: number };
 const MONTHS = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
@@ -24,7 +25,7 @@ const HUES = ["#6750a4", "#2563eb", "#0891b2", "#0d9488", "#7c3aed", "#db2777", 
 const hueOf = (name: string) => HUES[[...name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % HUES.length];
 const stateOf = (months: number) =>
   months >= 12 ? { cls: "is-full", text: "ครบทั้งปี" } : months > 0 ? { cls: "is-part", text: `ตั้งแล้ว ${months} เดือน` } : { cls: "is-none", text: "ยังไม่ตั้ง" };
-const nameOf = (c: string) => (c === COMPANY_CODE ? "CH RADIATORS (COMPANY)" : c);
+const nameOf = (c: string) => (c === COMPANY_CODE ? `${COMPANY_SHORT} (COMPANY)` : c);
 export function WorkdayBoard({ canEdit, fixed, onChanged = () => {} }: { canEdit: boolean; fixed?: string; onChanged?: () => void }) {
   const open = true;
   const toast = useToast();

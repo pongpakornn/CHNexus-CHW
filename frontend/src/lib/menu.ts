@@ -3,6 +3,9 @@
 //   ROOT  = เลือกระบบ · MASTER DATA (Customer / Supplier / Product Control) · USER MANAGEMENT
 //   CIMS  = ระบบคลังเดิมทั้งหมด (ไม่มี Inventory Registration แล้ว -> ย้ายไป MASTER DATA › Product Control)
 //   เพิ่มระบบใหม่ = เพิ่มใน SYSTEMS + โฟลเดอร์ app/(app)/<system>/
+//   CHW edition: this file keeps the full CHR definitions; what is shown = allow list in editionMenu.ts
+import { editionCims, editionRoot, editionSetup, editionSystems } from "./editionMenu";
+
 export type MenuItem = {
   href: string;
   label: string;
@@ -41,13 +44,13 @@ const TOP: MenuItem[] = [SYSTEMS_ITEM, MD_LINE_ITEM];
 const USERS_ITEM: MenuItem = { href: "/admin/users", label: "User Management", title: "USER MANAGEMENT", icon: "/icons/management.png", can: "userMgmt" };
 
 // ⚙ SYSTEM CONFIGURATION (Admin Level 1 เท่านั้น = ตรงกับ SetupController): แต่ละรายการ = /admin/setup/<slug> (แผงเดิมจาก SetupModal)
-export const SETUP_GROUPS: { key: string; name: string; items: [slug: string, label: string][] }[] = [
+export const SETUP_GROUPS: { key: string; name: string; items: [slug: string, label: string][] }[] = editionSetup([
   { key: "pr", name: "PR MANAGEMENT", items: [["pr-settings", "PR SETTINGS"], ["excel", "EXCEL SETUP"], ["departments", "DEPARTMENTS"]] },
   { key: "cims", name: "CIMS · INVENTORY", items: [["min-report", "MIN REPORT"], ["min-reasons", "MIN REASONS"], ["sign-flow-min", "SIGN FLOW"]] }, // LAYOUT SETUP moved to Master Data › Product Control (main material stock)
   { key: "chem", name: "CHEMICAL CONTROL", items: [["sign-flow-chem", "SIGN FLOW"]] },
   { key: "edp", name: "EDP PLANNING", items: [["edp-alert", "EDP ALERT"]] },
   { key: "user", name: "USER MANAGEMENT", items: [["organization", "ORGANIZATION MASTER"]] },
-];
+]);
 const SETUP_MENU: MenuItem[] = SETUP_GROUPS.map((g, i) => ({
   href: `#setup-${g.key}`,
   label: g.name,
@@ -105,6 +108,8 @@ export const MASTER_ITEM: MenuItem = {
     // 📈 PRODUCTION PLAN STD: เครื่องจักร + Target Eff + Plan SPH · ตาราง Product ของเครื่อง (PART A / PART B / Process)
     { href: "/master/production-plan", label: "Machine STD", title: "MASTER DATA • PRODUCTION PLAN STD", icon: "/icons/64engine_motorFF.png", can: "ppSetup", caption: "Production Plan" },
     { href: "/master/production-plan/products", label: "Machine Products", title: "MASTER DATA • MACHINE PRODUCTS", icon: "/icons/InventoryRegistration.png", can: "ppSetup" },
+    // PALLET MASTER (returnable pallets from CheckPallet): rights = PALLET CONTROL
+    { href: "/master/pallets", label: "Pallet Master", title: "MASTER DATA • PALLET MASTER", icon: "/icons/StoreMaxMin.png", can: "palletControl", caption: "Pallet" },
   ],
 };
 
@@ -122,6 +127,7 @@ export const CIMS: SystemDef = {
     { href: "/cims/dashboard", label: "Dashboard", title: "DASHBOARD", icon: "/icons/Dashboard.png", can: "dashboard" },
     { href: "/cims/stock-intel", label: "Stock Intelligence", title: "CIMS • STOCK INTELLIGENCE", icon: "/icons/StockIntel.png", can: "stockIntel" },
     { href: "/cims/store", label: "Store ( Max - Min )", title: "STORE ( MAX - MIN )", icon: "/icons/StoreMaxMin.png", can: "store" },
+    { href: "/cims/pallet", label: "Pallet Control", title: "PALLET CONTROL", icon: "/icons/PalletStackLine.png", can: "palletControl" },
     { href: "/cims/scanner", label: "Multi-Scanner", title: "MULTI-SCANNER", icon: "/icons/MultiScanner.png", can: "scanner" },
     { href: "/cims/pick-list", label: "Pick List ERP", title: "PICK LIST (ERP)", icon: "/icons/PickList.png", can: "pickList" },
     { href: "/cims/max-min", label: "Max-Min Calculator", title: "MAX-MIN CALCULATOR", icon: "/icons/CalculatorMxMn.png", can: "maxMinCalc" },
@@ -424,8 +430,12 @@ export const MIFC_MENU: MenuItem[] = [...TOP, ...MIFC_ITEMS];
 export const MFG_MENU: MenuItem[] = [...TOP, ...MFG.menu];
 export const MODEL_LINE_MENU: MenuItem[] = [...TOP, ...MODEL_LINE.menu];
 export const NPI_MENU: MenuItem[] = [...TOP, ...NPI.menu];
+// CHW edition: what is really shown (launcher cards · the two sidebars)
+const EDITION_SYSTEMS = editionSystems(SYSTEMS);
+const EDITION_CIMS = editionCims(CIMS_MENU);
+const EDITION_ROOT = editionRoot(ROOT_MENU);
 // Sidebar ของแต่ละระบบ
-export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "chem" ? CHEM_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : sys === "model-line" ? MODEL_LINE_MENU : sys === "npi" ? NPI_MENU : ROOT_MENU);
+export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? EDITION_CIMS : EDITION_ROOT);
 
 // เห็นเมนูไหนบ้างตามสิทธิ์ (กลุ่มที่ไม่มีเมนูย่อยเหลือ = ซ่อนทั้งกลุ่ม)
 //   หัวข้อกลุ่ม (caption) อยู่ที่รายการแรกของกลุ่ม: รายการแรกถูกซ่อน -> ส่งหัวข้อให้รายการถัดไปที่เห็น
@@ -442,24 +452,24 @@ export function allowed(items: MenuItem[], can: Record<string, boolean>): MenuIt
   });
 }
 
-export const systemsFor = (can: Record<string, boolean>) => SYSTEMS.filter((s) => allowed(s.menu, can).length > 0);
+export const systemsFor = (can: Record<string, boolean>) => EDITION_SYSTEMS.filter((s) => allowed(s.menu, can).length > 0);
 
 // ระบบของหน้าปัจจุบัน: /cims = CIMS · /master = คงระบบที่มา (ไม่ระบุ) · /admin และอื่น ๆ = ROOT
 export const systemOf = (path: string): SystemKey | null =>
   path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "mfg" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "mfg" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path === "/model-line" || path.startsWith("/model-line/") ? "model-line" : path.startsWith("/npi") ? "npi" : path.startsWith("/master") ? null : "root";
 
-// หน้า (รวมเมนูย่อย) ที่ตรงกับ URL ปัจจุบัน - เมนูที่มี ?type= ต้องตรง query ด้วย
+// หน้า (รวมเมนูย่อย) ที่ตรงกับ URL ปัจจุบัน - เมนูที่มี ?type= / ?code= ต้องตรง query ด้วย
 export function findItem(path: string, search: string): MenuItem | undefined {
   const flat = (m: MenuItem): MenuItem[] => [...(m.children ?? []).flatMap(flat), m]; // เมนูย่อยก่อน = ตรงที่สุด
-  const all = [...CIMS_MENU, ...EDP_MENU, ...CHEM_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...MODEL_LINE.menu, ...NPI_MENU, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
-  const type = new URLSearchParams(search).get("type");
+  const all = [...EDITION_CIMS, ...EDITION_ROOT, ...CIMS_MENU, ...EDP_MENU, ...CHEM_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...MODEL_LINE.menu, ...NPI_MENU, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
+  const query = new URLSearchParams(search);
   // ตรงที่สุดก่อน: path ตรงเป๊ะ > path ยาวกว่า (เช่น /master/workdays/company ไม่ไปไฮไลต์ /master/workdays)
   let best: MenuItem | undefined;
   let score = -1;
   for (const m of all) {
     const [p, q] = m.href.split("?");
     if (path !== p && !path.startsWith(p + "/")) continue;
-    if (q && new URLSearchParams(q).get("type") !== type) continue;
+    if (q && [...new URLSearchParams(q)].some(([k, v]) => query.get(k)?.toUpperCase() !== v)) continue;
     const sc = (path === p ? 10000 : 0) + p.length * 2 + (q ? 1 : 0);
     if (sc > score) {
       best = m;

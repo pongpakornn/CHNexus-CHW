@@ -15,6 +15,7 @@ import { stamp } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { useDebounced } from "@/lib/useDebounced";
 import { builtInModel } from "../model-line/plantLayout";
+import { COMPANY_SHORT } from "@/lib/edition";
 
 // three.js stays out of this page's bundle until a viewer is opened
 const PartModelViewer = dynamic(() => import("./product/model3d/PartModelViewer"), { ssr: false });
@@ -58,7 +59,7 @@ const META = {
   molds: { title: "MOLD INFORMATION", label: "MOLD", icon: "/icons/Capacity.png", hint: "ข้อมูลแม่พิมพ์ · จัดกลุ่มตามเจ้าของ (CUSTOMER / COMPANY)", tabs: ["ALL", "CUSTOMER", "COMPANY"] },
 } as const;
 const STATUS_LABEL: Record<string, string> = { ACTIVE: "ACTIVE", REPAIR: "UNDER REPAIR", INACTIVE: "INACTIVE" };
-const COMPANY = "COMPANY (CHR)";
+const COMPANY = `COMPANY (${COMPANY_SHORT})`;
 const num = (v: number | null | undefined) => (v == null ? "-" : v.toLocaleString());
 const toNum = (s: string) => (s.trim() === "" ? null : Number(s));
 const uniq = (a: (string | null | undefined)[]) => [...new Set(a.filter((x): x is string => !!x))].sort().map((v) => ({ value: v, label: v }));

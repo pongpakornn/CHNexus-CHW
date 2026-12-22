@@ -264,7 +264,7 @@ export function HistoryModal({ onClose, initialStkId }: { onClose: () => void; i
           >
             <div className="font-extrabold text-primary">🤖 EXPORT RPA</div>
             <div className="text-sm">Scans of the chosen day → the RPA Excel file of each stock</div>
-            <div className="text-xs text-ink-soft"><Link href="/admin/setup/excel" className="underline">User Management › System Configuration › PR Management › Excel Setup › Multi-Scanner</Link></div>
+            <div className="text-xs text-ink-soft"><Link href="/admin/setup/excel" className="underline">USER MANAGEMENT › SETUP CENTER › EXCEL SETUP</Link></div>
           </button>
         </div>
       </Modal>

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Modal } from "@/components/modals/Modal";
 import { ApprovalFlowButton } from "@/components/flow/ApprovalFlowPreview";
 import { useToast } from "@/components/notifications/Toasts";
+import { COMPANY_EN, COMPANY_LOGO } from "@/lib/edition";
 
 // 📋 MIN REPORT : ชนิดข้อมูล + เอกสาร FM-EN-04-22 "Improvement Plan / All" (A4 แนวนอน · 7 รายการ / หน้า · แยกหน้าตาม Customer / Supplier)
 //   + หน้าต่าง PREVIEW (เห็นทั้งแผ่น) -> EXPORT PDF (วาดในเครื่อง) / EXCEL (แบบฟอร์มเดียวกัน จาก Server: MinReportForm.cs)
@@ -238,7 +239,7 @@ function Sheets({ data, now, signing, interactive = false }: { data: SheetData; 
                 <tr className="fm-h">
                   <td rowSpan={3} colSpan={2} className="fm-logo">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/images/picklist/ch-logo.png" alt="CH. RADIATORS CO.,LTD." draggable={false} />
+                    <img src={COMPANY_LOGO} alt={COMPANY_EN} draggable={false} />
                   </td>
                   <td rowSpan={3} colSpan={2} className="fm-title">
                     Improvement Plan / All

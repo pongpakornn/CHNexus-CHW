@@ -7,6 +7,7 @@ import { useToast } from "@/components/notifications/Toasts";
 import { Loading } from "@/components/layout/Page";
 import { MenuSelect } from "@/components/dropdowns/MenuSelect";
 import { api } from "@/lib/api";
+import { editionRights, editionRightText } from "@/lib/editionMenu";
 import type { PermData, PermRow, ScanStock } from "./types";
 
 const FLAGS = ["view", "add", "edit", "delete", "approve"] as const;
@@ -17,7 +18,8 @@ const HEAD: Record<(typeof FLAGS)[number], string> = { view: "VIEW", add: "ADD",
 // 🗂 กลุ่มตามระบบ (หน้าเลือกระบบ): CIMS · คลังของ CIMS · MASTER DATA · EDP PLANNING · USER MANAGEMENT
 //   ระบบใหม่ = เพิ่มกลุ่มที่นี่ (SystemID ที่ไม่อยู่ในกลุ่มไหน = กลุ่ม OTHER ท้ายสุด)
 type Grp = { key: string; title: string; sub: string; color: string; icon: string; ids?: string[] };
-export const GROUPS: Grp[] = [
+//   CHW edition: editionMenu.ts picks the groups / SystemIDs that are shown (no OTHER)
+export const GROUPS: Grp[] = editionRights<Grp>([
   { key: "CIMS", title: "CIMS", sub: "CHR Inventory Management · Dashboard · Store · Scanner · Pick List · Max-Min · PR", color: "#6750a4", icon: "/icons/StoreMaxMin.png", ids: ["DASHBOARD", "STOCK_INTEL", "StoreMaxMin", "MultiScanner", "ReadyOut", "PackingCard", "MAXMINCALC", "PR"] },
   { key: "STOCK", title: "CIMS • STOCKS", sub: "สิทธิ์รายคลัง (ดู / Import / แก้ Max-Min)", color: "#0ea5e9", icon: "/icons/StoreWarehouse.png" },
   { key: "MASTER", title: "MASTER DATA", sub: "Customer · Supplier · Machine / Mold · Model Line · Product Control · Layout · Kanban Mgmt · Forecast · Production Plan STD · Problem Check List", color: "#2563eb", icon: "/icons/ProductControl.png", ids: ["MasterData", "MD_EQUIPMENT", "MD_ZONE", "ProductControl", "LayoutSetup", "ForecastOrder", "PpSetup", "MFG_PROBLEMS"] },
@@ -31,7 +33,7 @@ export const GROUPS: Grp[] = [
   { key: "MFG", title: "MANUFACTURING", sub: "Production Planning · หน้างาน · สร้างเครื่องหน้างาน · หัวหน้า Control · Kanban · Kanban Board · สะสมยอด / รับยอด · Production Dashboard", color: "#2563eb", icon: "/icons/PickList.png", ids: ["MFG_DASHBOARD", "MFG_PLANNING", "MFG_WORKSTATION", "MFG_STATION", "MFG_KANBAN_ASSIGN", "MFG_KANBAN", "MFG_KANBAN_BOARD", "MFG_KANBAN_ACC"] },
   { key: "ADMIN", title: "USER MANAGEMENT", sub: "ผู้ใช้ · สิทธิ์ · Activity Log", color: "#4f46e5", icon: "/icons/management.png", ids: ["UserManagement", "ActivityLog"] },
   { key: "OTHER", title: "OTHER", sub: "ระบบอื่น ๆ", color: "#71717a", icon: "/icons/Systems.png" },
-];
+]);
 // stock rights split like the Store page: STORE (MAX-MIN) · SUBCONTRACT STORE · STORE SIDELINE · FINAL (server sends group STOCK / STOCK_<group>)
 const STOCK_SUBS: Grp[] = [
   { key: "STOCK_COATING", title: "CIMS • SUBCONTRACT STORE", sub: "คลังงานจ้างทำ (COAT / ZINC)", color: "#0891b2", icon: "/icons/StoreWarehouse.png" },
@@ -128,7 +130,9 @@ export function PermissionModal({
       const d = await api<PermData>(`/users/${encodeURIComponent(userId)}/permissions`);
       setData(d);
       // LEVEL 1 (ADMIN) = every right ticked automatically (นนท์ 2026-12-01) · stored when SAVE is pressed
-      setRows(d.user?.level === 1 ? d.rows.map((r) => ({ ...r, view: true, add: true, edit: true, delete: true, approve: true })) : d.rows);
+      // rights of hidden systems never enter `rows`: not listed, not counted, not ticked and not sent on SAVE (the server changes only the rows it receives)
+      const shown = d.rows.filter((r) => groupOf(r) !== "OTHER").map(editionRightText);
+      setRows(d.user?.level === 1 ? shown.map((r) => ({ ...r, view: true, add: true, edit: true, delete: true, approve: true })) : shown);
       setStocks(d.scanner?.stocks ?? []);
     } catch (e) {
       toast.show("ERROR", "โหลดสิทธิ์ไม่สำเร็จ\n" + (e as Error).message, "error");

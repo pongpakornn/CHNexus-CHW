@@ -74,7 +74,7 @@ function AlertSettings({ open, onClose }: { open: boolean; onClose: () => void }
       ) : !v ? (
         <p className="text-xs font-semibold text-ink-soft">กำลังโหลด…</p>
       ) : !v.ready ? (
-        <p className="text-sm font-bold text-[var(--danger)]">ยังไม่ได้รันสคริปต์ 170_Oee_Alert_Settings.sql บนฐานข้อมูล CHR-Nexus</p>
+        <p className="text-sm font-bold text-[var(--danger)]">ยังไม่ได้รันสคริปต์ 170_Oee_Alert_Settings.sql บนฐานข้อมูลของระบบ</p>
       ) : (
         <div className="grid gap-4">
           <p className="text-xs font-semibold leading-relaxed text-ink-soft">

@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/forms/Checkbox";
 import { api, ApiError } from "@/lib/api";
 import { useAuth, type Me } from "@/lib/auth";
 import { startPage } from "@/lib/menu";
+import { APP_NAME, COMPANY_EN, COMPANY_TH, CREDIT, CREDIT_BY } from "@/lib/edition";
 
 // REMEMBER ME: จำบัญชี (User ID + ชื่อ) ในเครื่องนี้ - ไม่เก็บรหัสผ่าน
 type Saved = { id: string; name: string };
@@ -104,10 +105,10 @@ export default function LoginPage() {
         <form onSubmit={submit} className="lg-card" data-reveal="own">
           <div className="mb-6 flex flex-col items-center gap-2 text-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icons/app-192.png" alt="CHR-Nexus" className="h-20 w-20 rounded-2xl object-cover shadow-lg" />
-            <div className="text-2xl font-extrabold text-white">CHR-Nexus</div>
-            <div className="text-xs font-bold tracking-wide text-white/70">CH.RADIATORS COMPANY LIMITED</div>
-            <div className="-mt-1.5 text-xs font-medium text-white/70">บริษัท ซีเอช เรดิเอเตอร์ จำกัด</div>
+            <img src="/icons/app-192.png" alt={APP_NAME} className="h-20 w-20 rounded-2xl object-cover shadow-lg" />
+            <div className="text-2xl font-extrabold text-white">{APP_NAME}</div>
+            <div className="text-xs font-bold tracking-wide text-white/70">{COMPANY_EN}</div>
+            <div className="-mt-1.5 text-xs font-medium text-white/70">{COMPANY_TH}</div>
           </div>
           <label htmlFor={`${fid}-user`} className="mb-1 block text-xs font-bold uppercase text-white/80">User ID</label>
           <input id={`${fid}-user`} className="lg-field mb-4" autoComplete="username" value={userId} onChange={(e) => setUserId(e.target.value)} />
@@ -135,7 +136,11 @@ export default function LoginPage() {
           <button className="btn w-full bg-accent py-3 text-base" disabled={busy}>
             {busy ? "กำลังเข้าสู่ระบบ…" : "LOGIN"}
           </button>
-          <div className="mt-6 text-center text-[11px] text-white/70">© 2026 CHR-Nexus • Pongpakorn Urang</div>
+          <div className="mt-6 text-center text-[11px] text-white/70">
+            {CREDIT}
+            <br />
+            {CREDIT_BY}
+          </div>
         </form>
 
         {saved.length > 0 && (

@@ -13,6 +13,7 @@ import { stockIcon } from "@/lib/stockIcons";
 import { monthStart, today } from "@/lib/format";
 import { useDebounced } from "@/lib/useDebounced";
 import type { Pr } from "./types";
+import { APP_NAME } from "@/lib/edition";
 
 type PathStock = { stkId: number; code: string; name: string; file: string; fileFound: boolean; fields: string; startRow: number };
 type Data = { rows: Pr[]; hasCoil: boolean; exportStocks: { stkId: number; code: string; name: string }[]; pathStocks: PathStock[] };
@@ -211,7 +212,7 @@ export function ApprovedModal({
                 color="#0284c7"
                 icon={<Glyph d={GLYPH.sheet} />}
                 title="📥 EXPORT PATH"
-                detail="ต่อข้อมูลลงไฟล์ Excel ของคลัง ตามช่องที่ตั้งไว้ (ไฟล์ของ CHR-Nexus)"
+                detail={`ต่อข้อมูลลงไฟล์ Excel ของคลัง ตามช่องที่ตั้งไว้ (ไฟล์ของ ${APP_NAME})`}
                 meta={data?.pathStocks.map((s) => s.code).join("  •  ") || "ยังไม่มีคลังที่ตั้งไฟล์"}
                 onClick={() => ((data?.pathStocks.length ?? 0) > 0 ? setChoose("PATH") : toast.show("WARNING", "ยังไม่มีคลังที่ตั้งไฟล์ Excel\nตั้งได้ที่ User Management › System Configuration › PR Management › Excel Setup (Admin)", "warn"))}
               />
@@ -240,7 +241,7 @@ export function ApprovedModal({
                   title={s.code}
                   detail={choose === "PATH" ? `📊 ${(s as PathStock).file}` : s.name}
                   meta={choose === "PATH" ? (missing ? "⚠ ยังไม่มีไฟล์ - กด UPLOAD ก่อน" : "✓ FILE READY") : undefined}
-                  onClick={() => (missing ? toast.show("WARNING", "ยังไม่มีไฟล์ใน CHR-Nexus - กด UPLOAD ก่อน", "warn") : doExport(choose, s))}
+                  onClick={() => (missing ? toast.show("WARNING", `ยังไม่มีไฟล์ใน ${APP_NAME} - กด UPLOAD ก่อน`, "warn") : doExport(choose, s))}
                 />
                 {choose === "PATH" && (
                   <label className="fill-btn is-xs absolute bottom-3 right-12 cursor-pointer bg-surface">
