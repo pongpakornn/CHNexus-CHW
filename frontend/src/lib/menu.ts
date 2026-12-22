@@ -15,7 +15,7 @@ export type MenuItem = {
   stockType?: string; // เมนูย่อยเป็นรายชื่อคลังประเภทนี้ (โหลดจาก /master/menu)
 };
 
-export type SystemKey = "root" | "cims" | "edp" | "pp" | "chem" | "pc" | "wof" | "mifc" | "mfg" | "lg";
+export type SystemKey = "root" | "cims" | "edp" | "chem" | "pc" | "wof" | "mifc" | "mfg" | "lg" | "model-line" | "npi";
 
 // การ์ดหน้าเลือกระบบ: name = ชื่อบนการ์ด · sub = คำอธิบายสั้น · art = ภาพประกอบการ์ด · color = สีแถบ/เงาการ์ด · desc = tooltip
 export type SystemDef = { key: string; label: string; name: string; sub: string; art: string; title: string; desc: string; icon: string; color: string; menu: MenuItem[]; soon?: boolean };
@@ -35,6 +35,9 @@ export const STOCK_TYPES: { type: string; label: string; icon: string }[] = [
 ];
 
 const SYSTEMS_ITEM: MenuItem = { href: "/systems", label: "Systems", title: "SELECT SYSTEM", icon: "/icons/Systems.png" };
+// choose a system on the plant model (test page · the card launcher /systems stays) · right after Systems in every menu
+const MD_LINE_ITEM: MenuItem = { href: "/systems/model-line", label: "MD LINE - System", title: "SELECT SYSTEM • MD LINE", icon: "/icons/64engine_motorFF.png" };
+const TOP: MenuItem[] = [SYSTEMS_ITEM, MD_LINE_ITEM];
 const USERS_ITEM: MenuItem = { href: "/admin/users", label: "User Management", title: "USER MANAGEMENT", icon: "/icons/management.png", can: "userMgmt" };
 
 // ⚙ SYSTEM CONFIGURATION (Admin Level 1 เท่านั้น = ตรงกับ SetupController): แต่ละรายการ = /admin/setup/<slug> (แผงเดิมจาก SetupModal)
@@ -72,6 +75,8 @@ export const MASTER_ITEM: MenuItem = {
   title: "MASTER DATA",
   icon: "/icons/ProductControl.png",
   children: [
+    // 📦 FORECAST / ORDER / DELIVERY (ย้ายมาจาก CIMS): ข้อมูลกลางที่ CIMS (Max-Min) และ Production Plan (PCS) ใช้ร่วมกัน · นนท์ 2026-12-17: first item, no heading
+    { href: "/master/forecast", label: "Forecast / Order", title: "MASTER DATA • FORECAST / ORDER / DELIVERY", icon: "/icons/ForecastOrder.png", can: "forecast" },
     { href: "/master/customers", label: "Customer Information", title: "MASTER DATA • CUSTOMER INFORMATION", icon: "/icons/user.png", can: "masterData" },
     { href: "/master/suppliers", label: "Supplier Information", title: "MASTER DATA • SUPPLIER INFORMATION", icon: "/icons/StoreWarehouse.png", can: "masterData" },
     ...STOCK_TYPES.map((t, i) => ({
@@ -83,26 +88,23 @@ export const MASTER_ITEM: MenuItem = {
       stockType: t.type,
       caption: i === 0 ? "Product Control" : undefined,
     })),
-    // 📦 FORECAST / ORDER / DELIVERY (ย้ายมาจาก CIMS): ข้อมูลกลางที่ CIMS (Max-Min) และ Production Plan (PCS) ใช้ร่วมกัน
-    { href: "/master/forecast", label: "Forecast / Order", title: "MASTER DATA • FORECAST / ORDER / DELIVERY", icon: "/icons/ForecastOrder.png", can: "forecast", caption: "Planning" },
     // 📅 WORKDAYS (ย้ายมาจาก CIMS › Max-Min Calculator): ลูกค้า · บริษัท
     { href: "/master/workdays", label: "Customer Workdays", title: "MASTER DATA • CUSTOMER WORKDAYS", icon: "/icons/CalculatorMxMn.png", can: "maxMinCalc", caption: "Workdays" },
     { href: "/master/workdays/company", label: "Company Workdays", title: "MASTER DATA • COMPANY WORKDAYS", icon: "/icons/Dashboard.png", can: "maxMinCalc" },
-    // 🏭 MACHINE / MOLD INFORMATION (script 71): rights = MASTER DATA (same as Customer / Supplier)
-    { href: "/master/machines", label: "Machine Information", title: "PRODUCT CONTROL • MACHINE INFORMATION", icon: "/icons/64engine_motorFF.png", can: "equipment", caption: "Production" },
-    { href: "/master/molds", label: "Mold Information", title: "PRODUCT CONTROL • MOLD INFORMATION", icon: "/icons/Capacity.png", can: "equipment" },
     // 🏭 ZONE & WORKSTATION INFORMATION (script 74): production zones · workstations · line-side stores (used by Kanban Set Flow)
-    { href: "/master/zones", label: "Zone & Workstation", title: "PRODUCT CONTROL • ZONE & WORKSTATION INFORMATION", icon: "/icons/StoreWarehouse.png", can: "zone" },
+    { href: "/master/model-line", label: "Model Line", title: "PRODUCT CONTROL • MODEL LINE (MASTER)", icon: "/icons/StoreWarehouse.png", can: "zone", caption: "Production" },
+    { href: "/master/bom", label: "Product Structure (BOM)", title: "MASTER DATA • PRODUCT STRUCTURE (BOM)", icon: "/icons/ProductControl.png", can: "ppSetup" },
+    // 🏭 MACHINE / MOLD INFORMATION (script 71): rights = MASTER DATA (same as Customer / Supplier)
+    { href: "/master/machines", label: "Machine Information", title: "PRODUCT CONTROL • MACHINE INFORMATION", icon: "/icons/64engine_motorFF.png", can: "equipment" },
+    { href: "/master/molds", label: "Mold Information", title: "PRODUCT CONTROL • MOLD INFORMATION", icon: "/icons/Capacity.png", can: "equipment" },
     // 📋 KANBAN MANAGEMENT (ย้ายมาจาก Manufacturing): ข้อมูลกลางของการ์ด Kanban · สิทธิ์ MASTER DATA
     { href: "/master/kanban", label: "Kanban Management", title: "MASTER DATA • KANBAN MANAGEMENT", icon: "/icons/Kanban.png", can: "masterData" },
     { href: "/master/documents", label: "Document Control", title: "MASTER DATA • DOCUMENT CONTROL", icon: "/icons/Kanban.png", can: "masterData" },
+    // PROBLEM CHECK LIST (MFG_PROBLEMS, นนท์ 2026-12-06): reasons are set up here, หน้างาน reads them
+    { href: "/master/problems", label: "Problem Check List", title: "MASTER DATA • PROBLEM CHECK LIST", icon: "/icons/registration.png", can: "mfgProblems" },
     // 📈 PRODUCTION PLAN STD: เครื่องจักร + Target Eff + Plan SPH · ตาราง Product ของเครื่อง (PART A / PART B / Process)
     { href: "/master/production-plan", label: "Machine STD", title: "MASTER DATA • PRODUCTION PLAN STD", icon: "/icons/64engine_motorFF.png", can: "ppSetup", caption: "Production Plan" },
     { href: "/master/production-plan/products", label: "Machine Products", title: "MASTER DATA • MACHINE PRODUCTS", icon: "/icons/InventoryRegistration.png", can: "ppSetup" },
-    // moved from MANUFACTURING (นนท์ 2026-11-30): same Production Plan group
-    { href: "/master/bom", label: "Product Structure (BOM)", title: "MASTER DATA • PRODUCT STRUCTURE (BOM)", icon: "/icons/ProductControl.png", can: "ppSetup" },
-    // PROBLEM CHECK LIST (MFG_PROBLEMS, นนท์ 2026-12-06): reasons are set up here, หน้างาน reads them
-    { href: "/master/problems", label: "Problem Check List", title: "MASTER DATA • PROBLEM CHECK LIST", icon: "/icons/registration.png", can: "mfgProblems" },
   ],
 };
 
@@ -118,7 +120,7 @@ export const CIMS: SystemDef = {
   color: "#6750a4",
   menu: [
     { href: "/cims/dashboard", label: "Dashboard", title: "DASHBOARD", icon: "/icons/Dashboard.png", can: "dashboard" },
-    { href: "/cims/stock-intel", label: "Stock Intelligence", title: "CIMS • STOCK INTELLIGENCE", icon: "/icons/DashboardChart.png", can: "stockIntel" },
+    { href: "/cims/stock-intel", label: "Stock Intelligence", title: "CIMS • STOCK INTELLIGENCE", icon: "/icons/StockIntel.png", can: "stockIntel" },
     { href: "/cims/store", label: "Store ( Max - Min )", title: "STORE ( MAX - MIN )", icon: "/icons/StoreMaxMin.png", can: "store" },
     { href: "/cims/scanner", label: "Multi-Scanner", title: "MULTI-SCANNER", icon: "/icons/MultiScanner.png", can: "scanner" },
     { href: "/cims/pick-list", label: "Pick List ERP", title: "PICK LIST (ERP)", icon: "/icons/PickList.png", can: "pickList" },
@@ -187,6 +189,7 @@ const PP_DEPTS = [
   { slug: "qc", name: "QC" },
 ];
 
+// นนท์ 2026-12-17: shown inside the MANUFACTURING sidebar, no launcher card (SystemsPage HIDDEN) · still a system of its own for the MD LINE pins
 export const PP: SystemDef = {
   key: "pp",
   label: "PRODUCTION PLANNING",
@@ -198,14 +201,14 @@ export const PP: SystemDef = {
   icon: "/icons/DashboardChart.png",
   color: "#0d9488",
   menu: [
-    { href: "/pp/dashboard", label: "Dashboard", title: "PRODUCTION PLAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "ppDashboard" },
     {
       href: "/pp/capacity",
-      label: "Capacity",
+      label: "Capacity & Workload",
       title: "PRODUCTION PLAN • CAPACITY",
       icon: "/icons/Capacity.png",
       // WORKLOAD (สรุปอัตรากำลังคน แผน, ผล) ต่อจากหน่วยงานสุดท้าย · ดึง P1 / P9 / A1 จาก Capacity ทุกหน่วยงาน
       children: [
+        { href: "/pp/dashboard", label: "Dashboard", title: "PRODUCTION PLAN • DASHBOARD", icon: "/icons/Dashboard.png", can: "ppDashboard" },
         ...PP_DEPTS.map((d) => ({ href: `/pp/capacity/${d.slug}`, label: d.name, title: `CAPACITY • ${d.name}`, icon: "/icons/Capacity.png", can: "ppCapacity" })),
         { href: "/pp/capacity/workload", label: "WORKLOAD", title: "PRODUCTION PLAN • WORKLOAD", icon: "/icons/management.png", can: "ppCapacity" },
       ],
@@ -229,6 +232,34 @@ export const CHEM: SystemDef = {
     { href: "/chem/record", label: "Inspection Record", title: "CHEMICAL CONTROL • INSPECTION RECORD", icon: "/icons/registration.png", can: "chemRecord" },
     { href: "/chem/chart", label: "Control Chart", title: "CHEMICAL CONTROL • CONTROL CHART", icon: "/icons/ControlChart.png", can: "chemRecord" },
     { href: "/chem/setup", label: "Parameter Setup", title: "CHEMICAL CONTROL • PARAMETER SETUP", icon: "/icons/ProductControl.png", can: "chemSetup" },
+  ],
+};
+
+// ⚙️ OEE: Overall Equipment Effectiveness (Availability × Performance × Quality) · data = CHR-OEE (mirror of G'TEK FiSMaC)
+// นนท์ 2026-12-18: shown inside the MANUFACTURING sidebar after CAPACITY & WORKLOAD, no launcher card (SystemsPage HIDDEN) · kept in SYSTEMS for the MD LINE pins
+export const OEE: SystemDef = {
+  key: "oee",
+  label: "OEE - Real Time",
+  name: "OEE - Real Time",
+  sub: "Overall Equipment Effectiveness",
+  art: "/images/systems/oee.webp",
+  title: "OEE • REAL TIME",
+  desc: "ประสิทธิภาพโดยรวมของเครื่องจักร: Availability · Performance · Quality",
+  icon: "/icons/DashboardChart.png",
+  color: "#1d4ed8",
+  menu: [
+    {
+      href: "#oee",
+      label: "OEE - Real Time",
+      title: "OEE • REAL TIME",
+      icon: "/icons/DashboardChart.png",
+      children: [
+        { href: "/oee/dashboard", label: "Dashboard", title: "OEE • DASHBOARD", icon: "/icons/DashboardChart.png", can: "oee" },
+        { href: "/oee/model-line", label: "Model Line", title: "OEE • MODEL LINE", icon: "/icons/StoreWarehouse.png", can: "oee" },
+        { href: "/oee/machine", label: "Machine Result", title: "OEE • MACHINE RESULT", icon: "/icons/64engine_motorFF.png", can: "oee" },
+        { href: "/oee/group", label: "Group Monitor", title: "OEE • GROUP MONITOR", icon: "/icons/Capacity.png", can: "oee" },
+      ],
+    },
   ],
 };
 
@@ -296,23 +327,40 @@ export const MFG: SystemDef = {
   color: "#2563eb",
   menu: [
     { href: "/mfg/dashboard", label: "Dashboard", title: "MANUFACTURING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgDashboard" },
-    // 🗓 PRODUCTION PLANNING SYSTEM (นนท์ 2026-11-30, was "Production Scheduling & Work Order"): group like Kanban · screens prepared, no data yet (PLAN-production-planning.md)
+    ...PP.menu, // CAPACITY & WORKLOAD
+    ...OEE.menu, // OEE - REAL TIME
+    // นนท์ 2026-12-21: PRODUCTION PLANNING / PRODUCTION / KANBAN = three own sidebar dropdowns (were headings inside one)
     {
       href: "#mfg-planning",
-      label: "Production Planning System",
-      title: "MANUFACTURING • PRODUCTION PLANNING SYSTEM",
+      label: "Production Planning",
+      title: "MANUFACTURING • PRODUCTION PLANNING",
       icon: "/icons/ForecastOrder.png",
       children: [
-        { href: "/mfg/planning", label: "Dashboard", title: "PRODUCTION PLANNING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgPlanning", caption: "Production Planning" },
+        { href: "/mfg/planning", label: "Dashboard", title: "PRODUCTION PLANNING • DASHBOARD", icon: "/icons/Dashboard.png", can: "mfgPlanning" },
         { href: "/mfg/planning/work-order", label: "Work Order", title: "PRODUCTION PLANNING • WORK ORDER", icon: "/icons/ForecastOrder.png", can: "mfgPlanningManage" },
         { href: "/mfg/planning/downtime", label: "Machine Downtime", title: "PRODUCTION PLANNING • MACHINE DOWNTIME", icon: "/icons/64engine_motorFF.png", can: "mfgPlanningManage" },
-        // 🏭 PRODUCTION + KANBAN (นนท์ 2026-12-03): same dropdown, a heading then the pages · one หน้างาน
-        { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", can: "mfgPlanning", caption: "Production" },
+      ],
+    },
+    {
+      href: "#mfg-production",
+      label: "Production",
+      title: "MANUFACTURING • PRODUCTION",
+      icon: "/icons/ProductControl.png",
+      children: [
+        { href: "/mfg/planning/status", label: "Plan Status", title: "PRODUCTION • PLAN STATUS", icon: "/icons/ProductControl.png", can: "mfgPlanning" },
         { href: WORKSTATION_HREF, label: "หน้างาน", title: "PRODUCTION • หน้างาน (WORKSTATION)", icon: "/icons/MultiScanner.png", can: "mfgWorkstation" },
         // PLAN-1207 S: station PC accounts (MFG_STATION) · problem reasons live in MASTER DATA › Problem Check List
         { href: "/mfg/station", label: "สร้างเครื่องหน้างาน", title: "PRODUCTION • STATION ACCOUNTS (สร้างเครื่องหน้างาน)", icon: "/icons/user.png", can: "mfgStation" },
+      ],
+    },
+    {
+      href: "#mfg-kanban",
+      label: "Kanban",
+      title: "MANUFACTURING • KANBAN",
+      icon: "/icons/Kanban.png",
+      children: [
         // Kanban dashboard merged into /mfg/dashboard (#kanban) - /mfg/kanban redirects there
-        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard", caption: "Kanban" },
+        { href: "/mfg/kanban/board", label: "Kanban Board", title: "KANBAN • KANBAN BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard" },
         { href: "/mfg/kanban/setup-board", label: "Setup Board", title: "KANBAN • SETUP BOARD", icon: "/icons/DashboardChart.png", can: "mfgKanbanBoard" },
         { href: "/mfg/kanban/stock", label: "สะสมยอด / รับยอด", title: "KANBAN • สะสมยอด / รับยอด", icon: "/icons/MultiScanner.png", can: "mfgKanbanAcc" },
         { href: "/mfg/kanban/orders", label: "สั่งผลิต", title: "KANBAN • สั่งผลิต", icon: "/icons/ForecastOrder.png", can: "mfgKanban" },
@@ -321,30 +369,76 @@ export const MFG: SystemDef = {
   ],
 };
 
-export const SYSTEMS: SystemDef[] = [CIMS, EDP, PP, CHEM, PC, LG, MFG, MASTER, ADMIN];
+// 🏭 MODEL LINE INTERACTIVE (PREVIEW): 3D digital twin of the plant line · no `can` = preview open to everyone (no SystemID yet)
+export const MODEL_LINE: SystemDef = {
+  key: "model-line",
+  label: "MODEL LINE INTERACTIVE",
+  name: "Model Line Interactive",
+  sub: "3D Digital Twin of the Production Line",
+  art: "/images/systems/model-line.webp",
+  title: "MODEL LINE • INTERACTIVE",
+  desc: "โมเดล 3 มิติของไลน์ผลิต: กดอาคารเพื่อซูม · กดเครื่องจักรเพื่อดูข้อมูลและการทำงาน (ตัวอย่าง)",
+  icon: "/icons/64engine_motorFF.png",
+  color: "#0f766e",
+  soon: true,
+  menu: [
+    { href: "/model-line", label: "Line View", title: "MODEL LINE • INTERACTIVE", icon: "/icons/64engine_motorFF.png" },
+    { href: "/model-line/zones", label: "ZONE VIEW", title: "MODEL LINE • ZONE VIEW", icon: "/icons/StoreWarehouse.png" },
+  ],
+};
+
+// 📐 NPI: New Product Introduction (SPTT) - launcher key stays "newmodel" (MD LINE pins use it) · PROJECT REGISTER is the start page
+export const NPI: SystemDef = {
+  key: "newmodel",
+  label: "NPI",
+  name: "NPI",
+  sub: "New Product Introduction (SPTT)",
+  art: "/images/systems/npi.webp",
+  title: "NPI • PROJECT REGISTER",
+  desc: "ติดตามการเตรียมผลิตชิ้นงานใหม่: SPTT#1-4 · Production Preparation · Part Accuracy · หัวหน้าตรวจอนุมัติ · แดชบอร์ดภาพรวม",
+  icon: "/icons/registration.png",
+  color: "#7c3aed",
+  menu: [
+    { href: "/npi/projects", label: "PROJECT REGISTER", title: "NPI • PROJECT REGISTER", icon: "/icons/registration.png", can: "npi" },
+    { href: "/npi/dashboard", label: "DASHBOARD", title: "NPI • DASHBOARD", icon: "/icons/DashboardChart.png", can: "npi" },
+    { href: "/npi/review", label: "REVIEW QUEUE", title: "NPI • REVIEW QUEUE", icon: "/icons/PickList.png", can: "npiApprove" },
+    { href: "/npi/setup", label: "SETUP", title: "NPI • SETUP", icon: "/icons/management.png", can: "npiAdmin" },
+    { href: "/npi/tooling-setup", label: "TOOLING SETUP", title: "NPI • TOOLING SETUP", icon: "/icons/ProductControl.png", can: "npiAdmin" },
+  ],
+};
+
+export const SYSTEMS: SystemDef[] = [CIMS, EDP, PP, CHEM, OEE, PC, LG, MFG, MODEL_LINE, NPI, MASTER, ADMIN];
 
 // Sidebar นอกระบบ CIMS: เลือกระบบ · MASTER DATA (เมนูย่อย) · USER MANAGEMENT
 // USER MANAGEMENT ใต้ MASTER DATA (เห็นเฉพาะผู้มีสิทธิ์ userMgmt) + เข้าได้จาก SELECT SYSTEM เหมือนเดิม
-export const ROOT_MENU: MenuItem[] = [SYSTEMS_ITEM, MASTER_ITEM, USER_GROUP];
-export const CIMS_MENU: MenuItem[] = [SYSTEMS_ITEM, ...CIMS.menu];
-export const EDP_MENU: MenuItem[] = [SYSTEMS_ITEM, ...EDP.menu];
-export const PP_MENU: MenuItem[] = [SYSTEMS_ITEM, ...PP.menu];
-export const CHEM_MENU: MenuItem[] = [SYSTEMS_ITEM, ...CHEM.menu];
-export const PC_MENU: MenuItem[] = [SYSTEMS_ITEM, PC.menu[1]];
-export const LG_MENU: MenuItem[] = [SYSTEMS_ITEM, LG.menu[1]];
-export const WOF_MENU: MenuItem[] = [SYSTEMS_ITEM, ...WOF_ITEMS];
-export const MIFC_MENU: MenuItem[] = [SYSTEMS_ITEM, ...MIFC_ITEMS];
-export const MFG_MENU: MenuItem[] = [SYSTEMS_ITEM, ...MFG.menu];
+export const ROOT_MENU: MenuItem[] = [...TOP, MASTER_ITEM, USER_GROUP];
+export const CIMS_MENU: MenuItem[] = [...TOP, ...CIMS.menu];
+export const EDP_MENU: MenuItem[] = [...TOP, ...EDP.menu];
+export const CHEM_MENU: MenuItem[] = [...TOP, ...CHEM.menu];
+// TP-MAN ROUTE (Milk Run) sits in the PC sidebar · key in Me.can (backend MeDto pcTpRoute)
+const TP_ROUTE_ITEM: MenuItem = { href: "/pc/tp-route", label: "TP-MAN ROUTE", title: "PC • TP-MAN ROUTE • MILK RUN", icon: "/icons/ForecastOrder.png", can: "pcTpRoute" };
+export const PC_MENU: MenuItem[] = [...TOP, PC.menu[1], TP_ROUTE_ITEM];
+export const LG_MENU: MenuItem[] = [...TOP, LG.menu[1]];
+export const WOF_MENU: MenuItem[] = [...TOP, ...WOF_ITEMS];
+export const MIFC_MENU: MenuItem[] = [...TOP, ...MIFC_ITEMS];
+export const MFG_MENU: MenuItem[] = [...TOP, ...MFG.menu];
+export const MODEL_LINE_MENU: MenuItem[] = [...TOP, ...MODEL_LINE.menu];
+export const NPI_MENU: MenuItem[] = [...TOP, ...NPI.menu];
 // Sidebar ของแต่ละระบบ
-export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "pp" ? PP_MENU : sys === "chem" ? CHEM_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : ROOT_MENU);
+export const menuOf = (sys: SystemKey): MenuItem[] => (sys === "cims" ? CIMS_MENU : sys === "edp" ? EDP_MENU : sys === "chem" ? CHEM_MENU : sys === "pc" ? PC_MENU : sys === "wof" ? WOF_MENU : sys === "mifc" ? MIFC_MENU : sys === "mfg" ? MFG_MENU : sys === "lg" ? LG_MENU : sys === "model-line" ? MODEL_LINE_MENU : sys === "npi" ? NPI_MENU : ROOT_MENU);
 
 // เห็นเมนูไหนบ้างตามสิทธิ์ (กลุ่มที่ไม่มีเมนูย่อยเหลือ = ซ่อนทั้งกลุ่ม)
+//   หัวข้อกลุ่ม (caption) อยู่ที่รายการแรกของกลุ่ม: รายการแรกถูกซ่อน -> ส่งหัวข้อให้รายการถัดไปที่เห็น
 export function allowed(items: MenuItem[], can: Record<string, boolean>): MenuItem[] {
+  let caption: string | undefined;
   return items.flatMap((m) => {
+    caption = m.caption ?? caption;
     if (m.can && !can[m.can]) return [];
-    if (!m.children) return [m];
-    const kids = allowed(m.children, can);
-    return kids.length ? [{ ...m, children: kids }] : [];
+    const kids = m.children && allowed(m.children, can);
+    if (kids && !kids.length) return [];
+    const item = { ...m, ...(kids && { children: kids }), ...(caption && { caption }) };
+    caption = undefined;
+    return [item];
   });
 }
 
@@ -352,12 +446,12 @@ export const systemsFor = (can: Record<string, boolean>) => SYSTEMS.filter((s) =
 
 // ระบบของหน้าปัจจุบัน: /cims = CIMS · /master = คงระบบที่มา (ไม่ระบุ) · /admin และอื่น ๆ = ROOT
 export const systemOf = (path: string): SystemKey | null =>
-  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "pp" : path.startsWith("/chem") ? "chem" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path.startsWith("/master") ? null : "root";
+  path.startsWith("/cims") ? "cims" : path.startsWith("/edp") ? "edp" : path.startsWith("/pp") ? "mfg" : path.startsWith("/chem") ? "chem" : path.startsWith("/oee") ? "mfg" : path.startsWith("/pc/wof") ? "wof" : path.startsWith("/pc/mifc") ? "mifc" : path.startsWith("/pc/") || path === "/pc" ? "pc" : path.startsWith("/mfg") ? "mfg" : path.startsWith("/logistics") ? "lg" : path === "/model-line" || path.startsWith("/model-line/") ? "model-line" : path.startsWith("/npi") ? "npi" : path.startsWith("/master") ? null : "root";
 
 // หน้า (รวมเมนูย่อย) ที่ตรงกับ URL ปัจจุบัน - เมนูที่มี ?type= ต้องตรง query ด้วย
 export function findItem(path: string, search: string): MenuItem | undefined {
   const flat = (m: MenuItem): MenuItem[] => [...(m.children ?? []).flatMap(flat), m]; // เมนูย่อยก่อน = ตรงที่สุด
-  const all = [...CIMS_MENU, ...EDP_MENU, ...PP_MENU, ...CHEM_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
+  const all = [...CIMS_MENU, ...EDP_MENU, ...CHEM_MENU, ...PC.menu, ...PC_MENU, ...LG.menu, ...LG_MENU, ...WOF_MENU, ...MIFC_MENU, ...MFG_MENU, ...MODEL_LINE.menu, ...NPI_MENU, ...ROOT_MENU, ...ADMIN.menu].flatMap(flat);
   const type = new URLSearchParams(search).get("type");
   // ตรงที่สุดก่อน: path ตรงเป๊ะ > path ยาวกว่า (เช่น /master/workdays/company ไม่ไปไฮไลต์ /master/workdays)
   let best: MenuItem | undefined;

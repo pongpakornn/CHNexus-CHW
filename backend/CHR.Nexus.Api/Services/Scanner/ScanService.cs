@@ -15,6 +15,21 @@ namespace Nexus.Services
         // ขนาดคอลัมน์ Nexus.ScanTransactions.ReferenceNo (varchar 200) - บาร์โค้ด Panta ยาว ~115 ตัวอักษร ต้องเก็บได้ครบ
         private const int RefNoMaxLength = 200;
 
+        // Thai reason of the last refused UpdateStockOut (balance too low / StorePC mismatch) · null = no known reason
+        public string LastError { get; private set; }
+
+        // a scan of a part that is hidden in that stock shows it again (same transaction) - HIDE still works afterwards
+        //   main stock (or no stock) = Parts.MainHidden · other stock = PartStocks.IsShow · StoreLive / GetChangeToken checksum both columns
+        private static void AutoShow(SqlConnection conn, SqlTransaction trans, StockModel stock, int ptId)
+        {
+            using var cmd = new SqlCommand(stock == null || stock.IsMain
+                ? "UPDATE Nexus.Parts SET MainHidden = 0 WHERE PartID = @p AND MainHidden = 1"
+                : "UPDATE Nexus.PartStocks SET IsShow = 1 WHERE StockID = @s AND PartID = @p AND ISNULL(IsShow, 0) = 0", conn, trans);
+            cmd.Parameters.Add("@p", SqlDbType.Int).Value = ptId;
+            cmd.Parameters.Add("@s", SqlDbType.Int).Value = stock?.StkId ?? 0;
+            cmd.ExecuteNonQuery();
+        }
+
         public ScanItemModel GetPartByScan(string barcode)
         {
             using (SqlConnection conn = new SqlConnection(_connectionString))
@@ -288,6 +303,9 @@ namespace Nexus.Services
                         using (var r = cmd.ExecuteReader()) while (r.Read()) map[r.GetInt32(0)] = r.GetString(1);
                     }
             }
+            // stock table shows the PART A / B column (Store setting) -> the scanner shows "A / B" too, unless a user / stock picked another field
+            foreach (var st in new Nexus.Services.StockService().GetStocks().Where(x => x.HasColumn("PARTAB")))
+                if (!map.TryGetValue(st.StkId, out var cur) || cur == "PartA" || cur == "PartB") map[st.StkId] = Helpers.ScanDisplay.PartAB;
             // PRODUCT CODE (ค่าเริ่มต้น) ที่ผู้ใช้เลือกเอง = แสดงรหัสปกติ
             foreach (var k in map.Where(kv => kv.Value == Helpers.ScanDisplay.Default).Select(kv => kv.Key).ToList()) map.Remove(k);
             return map;
@@ -352,11 +370,11 @@ namespace Nexus.Services
         //    ฐานที่ยังไม่รัน Update_20261010c.sql (ไม่มี StockTransfers.ScanTransactionID) = รายการสแกนอย่างเดียว
         public static string ScanRowsSource => Nexus.Helpers.DbSchema.HasTransferScanTx ? @"(
                 SELECT t.TransactionID, t.TransactionDate, t.StockID, t.TransactionType, t.PartID, t.PartACode, t.Quantity,
-                       t.UserID, t.ReferenceNo, t.IsCancelled" + WhoCols("t") + @"
+                       t.UserID, t.ReferenceNo, t.IsCancelled, t.BoxChange" + WhoCols("t") + @"
                 FROM Nexus.ScanTransactions t
                 UNION ALL
                 SELECT -st.TransferID, st.TransferDate, st.FromStockID, 'OUT', ISNULL(st.SourcePartID, st.PartID), sc.PartACode, st.Quantity,
-                       sc.UserID, sc.ReferenceNo, sc.IsCancelled" + WhoCols("sc") + @"
+                       sc.UserID, sc.ReferenceNo, sc.IsCancelled, CAST(NULL AS int)" + WhoCols("sc") + @"
                 FROM Nexus.StockTransfers st
                 JOIN Nexus.ScanTransactions sc ON sc.TransactionID = st.ScanTransactionID
                 WHERE st.TransferMode = 'SCAN')" : "Nexus.ScanTransactions";
@@ -386,7 +404,7 @@ namespace Nexus.Services
                                     ISNULL(m.PartNumber, '') AS PartNumber,
                                     ISNULL(m.Model, '') AS Model,
                                     ISNULL(t.ReferenceNo, '') AS ReferenceNo,
-                                    t.TransactionID, " + (Nexus.Helpers.DbSchema.HasTransferScanTx || Nexus.Helpers.DbSchema.HasLayout ? "t.Layout" : "CAST(NULL AS nvarchar(120)) AS Layout") + @"
+                                    t.TransactionID, t.BoxChange, " + (Nexus.Helpers.DbSchema.HasTransferScanTx || Nexus.Helpers.DbSchema.HasLayout ? "t.Layout" : "CAST(NULL AS nvarchar(120)) AS Layout") + @"
                                FROM " + ScanRowsSource + @" t
                                LEFT JOIN Nexus.Parts m ON t.PartID = m.PartID
                                WHERE t.TransactionDate >= CAST(CAST(GETDATE() AS DATE) AS DATETIME)
@@ -420,7 +438,8 @@ namespace Nexus.Services
                                 Model = rdr["Model"].ToString(),
                                 RefNo = rdr["ReferenceNo"].ToString(),
                                 IsDeductOut = Convert.ToInt64(rdr["TransactionID"]) < 0,
-                                Layout = rdr["Layout"] as string
+                                Layout = rdr["Layout"] as string,
+                                BoxChange = rdr["BoxChange"] == DBNull.Value ? (int?)null : Convert.ToInt32(rdr["BoxChange"])
                             });
                         }
                     }
@@ -446,7 +465,7 @@ namespace Nexus.Services
         {
             if (stock != null && stock.CountCoil) return remainder ? 0 : 1;
             bool isOtherStock = stock != null && !stock.IsMain;
-            return !isOtherStock || txType == "RETURN" ? (object)DBNull.Value : (remainder ? 0 : 1);
+            return !isOtherStock || txType == "RETURN" || txType == "READYOUT" ? (object)DBNull.Value : (remainder ? 0 : 1);
         }
 
         // ==========================================
@@ -737,14 +756,21 @@ namespace Nexus.Services
 
         // one-stock flow (script 131, STORE-OUTS): RETURN = back from the subcontractor = "พร้อมใช้งาน", the flow ends there
         //   -> the RETURN scan row is kept but the stock is NOT raised (else the part would show "รอส่ง" again); cancel / edit of it moves no stock either
+        //   READYOUT (READY OUT = take the ready amount away) is the same: scan row only, ready = RETURN - READYOUT (StoreProductService.FlowSumsSql)
         public static bool ReturnKeepsStock(StockModel stock, string txType) =>
-            string.Equals(txType, "RETURN", StringComparison.OrdinalIgnoreCase) && stock != null && !stock.IsMain && stock.IsSelfFlow;
+            (string.Equals(txType, "RETURN", StringComparison.OrdinalIgnoreCase) || string.Equals(txType, "READYOUT", StringComparison.OrdinalIgnoreCase))
+            && stock != null && !stock.IsMain && stock.IsSelfFlow;
 
         public bool UpdateStock(int ptId, string partCode, string partACode, decimal qty, string userId, string refNo, string txType = "IN", StockModel stock = null, bool remainder = false, CoilLabel coil = null,
-                                ScanWho who = null)
+                                ScanWho who = null) =>
+            UpdateStockRows(ptId, partACode, userId, new[] { new StockRow(qty, refNo, txType, stock) }, remainder, coil, who);
+
+        // one row of a multi-row scan (RETURN / READY OUT by boxes / all): written exactly like one UpdateStock scan
+        public sealed record StockRow(decimal Qty, string RefNo, string TxType, StockModel Stock);
+
+        // all rows in ONE transaction: every row saved or none
+        public bool UpdateStockRows(int ptId, string partACode, string userId, IReadOnlyList<StockRow> rows, bool remainder = false, CoilLabel coil = null, ScanWho who = null)
         {
-            // กันพลาด: ปัดตาม DECIMAL QTY ของคลัง (คลังที่ไม่เปิด = จำนวนเต็มเสมอ)
-            if (stock != null) qty = Nexus.Helpers.Qty.Round(qty, stock.AllowDecimal);
             using (SqlConnection conn = new SqlConnection(_connectionString))
             {
                 conn.Open();
@@ -752,73 +778,7 @@ namespace Nexus.Services
 
                 try
                 {
-                    int pcPt = stock?.WritesStorePc == true ? StorePcWrite.Begin(conn, trans, stock.StkId, ptId) : 0;   // STORE-FG: StorePC changes in this transaction too
-                    // คลังหลักที่นับ Coil (STOCK-4C): Coil ของคลังหลักเก็บที่ Nexus.Parts.CoilQuantity
-                    string updateSql = @"UPDATE Nexus.Parts
-                                 SET StockQuantity = ISNULL(StockQuantity, 0) + @Qty, CoilQuantity = CoilQuantity + @Coil
-                                 WHERE PartID = @PtId";
-                    if (!Nexus.Helpers.DbSchema.HasCountCoil) updateSql = updateSql.Replace(", CoilQuantity = CoilQuantity + @Coil", "");
-
-                    // ✅ เพิ่มคอลัมน์ ReferenceNo + StockID (คลังที่แสกน)
-                    string insertLogSql = @"INSERT INTO Nexus.ScanTransactions (UserID, Quantity, TransactionType, TransactionDate, PartID, PartACode, ReferenceNo, StockID, BoxChange)
-                                    VALUES (@UserId, @Qty, @TxType, GETDATE(), @PtId, @PtACode, @RefNo, @StkId, @Box);
-                                    SELECT CAST(SCOPE_IDENTITY() AS INT);";
-
-                    // กล่อง / Coil ที่รายการนี้ขยับ: ดู BoxMove()
-                    object boxMove = BoxMove(stock, txType, remainder);
-
-                    if (ReturnKeepsStock(stock, txType)) { }   // one-stock flow: scan row only (see ReturnKeepsStock)
-                    else if (stock != null && !stock.IsMain)
-                    {
-                        using (SqlCommand cmdAdd = new SqlCommand("Nexus.sp_Stock_AddQty", conn, trans) { CommandType = CommandType.StoredProcedure })
-                        {
-                            cmdAdd.Parameters.AddWithValue("@StkId", stock.StkId);
-                            cmdAdd.Parameters.AddWithValue("@PtId", ptId);
-                            cmdAdd.Parameters.Add(Nexus.Helpers.QtyParam.Of("@Qty", qty));
-                            cmdAdd.Parameters.Add(Nexus.Helpers.QtyParam.Of("@NewBal", 0m)).Direction = ParameterDirection.Output;
-                            // แบบ StorePC: สแกน 1 ป้าย = +1 กล่อง (ชิ้น = ตามป้าย) / คืนเหล็ก (กรอกจำนวนเอง) = กล่องคิดจากชิ้น
-                            cmdAdd.Parameters.AddWithValue("@Box", boxMove);
-                            cmdAdd.ExecuteNonQuery();
-                        }
-                    }
-                    else
-                    {
-                        using (SqlCommand cmdUpdate = new SqlCommand(updateSql, conn, trans))
-                        {
-                            cmdUpdate.Parameters.Add(Nexus.Helpers.QtyParam.Of("@Qty", qty));
-                            cmdUpdate.Parameters.AddWithValue("@PtId", ptId);
-                            cmdUpdate.Parameters.AddWithValue("@Coil", boxMove is int c ? c : 0);
-                            cmdUpdate.ExecuteNonQuery();
-                        }
-                    }
-
-                    using (SqlCommand cmdLog = new SqlCommand(WithWho(insertLogSql), conn, trans))
-                    {
-                        AddWho(cmdLog, who);
-                        cmdLog.Parameters.Add("@StkId", SqlDbType.Int).Value = (object)stock?.StkId ?? DBNull.Value;
-                        cmdLog.Parameters.AddWithValue("@UserId", userId);
-                        cmdLog.Parameters.Add(Nexus.Helpers.QtyParam.Of("@Qty", qty));
-                        cmdLog.Parameters.AddWithValue("@TxType", string.IsNullOrWhiteSpace(txType) ? "IN" : txType);
-                        cmdLog.Parameters.Add("@Box", SqlDbType.Int).Value = boxMove;
-                        cmdLog.Parameters.AddWithValue("@PtId", ptId);
-                        cmdLog.Parameters.AddWithValue("@PtACode", string.IsNullOrWhiteSpace(partACode) ? DBNull.Value : (object)partACode.Trim());
-
-                        // 🛡️ กัน Truncate Error เผื่อบาร์โค้ดยาวเกินขนาดคอลัมน์ ReferenceNo (varchar 200)
-                        string safeRefNo = string.IsNullOrWhiteSpace(refNo)
-                            ? null
-                            : (refNo.Length > RefNoMaxLength ? refNo.Substring(0, RefNoMaxLength) : refNo);
-                        cmdLog.Parameters.AddWithValue("@RefNo", (object)safeRefNo ?? DBNull.Value);
-
-                        int txId = Convert.ToInt32(cmdLog.ExecuteScalar());
-                        // 🧲 ป้ายที่มีเลข Coil ลูก: เก็บ / ย้าย Coil ลูกเข้าคลังนี้ (สแกนเศษไม่นับ Coil)
-                        if (stock != null && stock.CountCoil && !remainder)
-                        {
-                            CoilReceive(conn, trans, coil, ptId, stock.StkId, qty, txId, userId);
-                            CoilImportService.RecountCoils(conn, trans, ptId, stock.StkId, stock.IsMain);   // KG / COIL ตามทะเบียน
-                        }
-                    }
-
-                    if (pcPt > 0) StorePcWrite.Apply(conn, trans, pcPt, qty, false, boxMove is int bm ? bm : 0, userId, partACode, refNo);
+                    foreach (var r in rows) WriteStockRow(conn, trans, ptId, partACode, r.Qty, userId, r.RefNo, r.TxType, r.Stock, remainder, coil, who);
                     trans.Commit();
                     return true;
                 }
@@ -829,6 +789,80 @@ namespace Nexus.Services
                     return false;
                 }
             }
+        }
+
+        private void WriteStockRow(SqlConnection conn, SqlTransaction trans, int ptId, string partACode, decimal qty, string userId, string refNo, string txType, StockModel stock, bool remainder, CoilLabel coil, ScanWho who)
+        {
+            // กันพลาด: ปัดตาม DECIMAL QTY ของคลัง (คลังที่ไม่เปิด = จำนวนเต็มเสมอ)
+            if (stock != null) qty = Nexus.Helpers.Qty.Round(qty, stock.AllowDecimal);
+            int pcPt = stock?.WritesStorePc == true ? StorePcWrite.Begin(conn, trans, stock.StkId, ptId) : 0;   // STORE-FG: StorePC changes in this transaction too
+            // คลังหลักที่นับ Coil (STOCK-4C): Coil ของคลังหลักเก็บที่ Nexus.Parts.CoilQuantity
+            string updateSql = @"UPDATE Nexus.Parts
+                         SET StockQuantity = ISNULL(StockQuantity, 0) + @Qty, CoilQuantity = CoilQuantity + @Coil
+                         WHERE PartID = @PtId";
+            if (!Nexus.Helpers.DbSchema.HasCountCoil) updateSql = updateSql.Replace(", CoilQuantity = CoilQuantity + @Coil", "");
+
+            // ✅ เพิ่มคอลัมน์ ReferenceNo + StockID (คลังที่แสกน)
+            string insertLogSql = @"INSERT INTO Nexus.ScanTransactions (UserID, Quantity, TransactionType, TransactionDate, PartID, PartACode, ReferenceNo, StockID, BoxChange)
+                            VALUES (@UserId, @Qty, @TxType, GETDATE(), @PtId, @PtACode, @RefNo, @StkId, @Box);
+                            SELECT CAST(SCOPE_IDENTITY() AS INT);";
+
+            // กล่อง / Coil ที่รายการนี้ขยับ: ดู BoxMove()
+            object boxMove = BoxMove(stock, txType, remainder);
+
+            if (ReturnKeepsStock(stock, txType)) { }   // one-stock flow: scan row only (see ReturnKeepsStock)
+            else if (stock != null && !stock.IsMain)
+            {
+                using (SqlCommand cmdAdd = new SqlCommand("Nexus.sp_Stock_AddQty", conn, trans) { CommandType = CommandType.StoredProcedure })
+                {
+                    cmdAdd.Parameters.AddWithValue("@StkId", stock.StkId);
+                    cmdAdd.Parameters.AddWithValue("@PtId", ptId);
+                    cmdAdd.Parameters.Add(Nexus.Helpers.QtyParam.Of("@Qty", qty));
+                    cmdAdd.Parameters.Add(Nexus.Helpers.QtyParam.Of("@NewBal", 0m)).Direction = ParameterDirection.Output;
+                    // แบบ StorePC: สแกน 1 ป้าย = +1 กล่อง (ชิ้น = ตามป้าย) / คืนเหล็ก (กรอกจำนวนเอง) = กล่องคิดจากชิ้น
+                    cmdAdd.Parameters.AddWithValue("@Box", boxMove);
+                    cmdAdd.ExecuteNonQuery();
+                }
+            }
+            else
+            {
+                using (SqlCommand cmdUpdate = new SqlCommand(updateSql, conn, trans))
+                {
+                    cmdUpdate.Parameters.Add(Nexus.Helpers.QtyParam.Of("@Qty", qty));
+                    cmdUpdate.Parameters.AddWithValue("@PtId", ptId);
+                    cmdUpdate.Parameters.AddWithValue("@Coil", boxMove is int c ? c : 0);
+                    cmdUpdate.ExecuteNonQuery();
+                }
+            }
+
+            using (SqlCommand cmdLog = new SqlCommand(WithWho(insertLogSql), conn, trans))
+            {
+                AddWho(cmdLog, who);
+                cmdLog.Parameters.Add("@StkId", SqlDbType.Int).Value = (object)stock?.StkId ?? DBNull.Value;
+                cmdLog.Parameters.AddWithValue("@UserId", userId);
+                cmdLog.Parameters.Add(Nexus.Helpers.QtyParam.Of("@Qty", qty));
+                cmdLog.Parameters.AddWithValue("@TxType", string.IsNullOrWhiteSpace(txType) ? "IN" : txType);
+                cmdLog.Parameters.Add("@Box", SqlDbType.Int).Value = boxMove;
+                cmdLog.Parameters.AddWithValue("@PtId", ptId);
+                cmdLog.Parameters.AddWithValue("@PtACode", string.IsNullOrWhiteSpace(partACode) ? DBNull.Value : (object)partACode.Trim());
+
+                // 🛡️ กัน Truncate Error เผื่อบาร์โค้ดยาวเกินขนาดคอลัมน์ ReferenceNo (varchar 200)
+                string safeRefNo = string.IsNullOrWhiteSpace(refNo)
+                    ? null
+                    : (refNo.Length > RefNoMaxLength ? refNo.Substring(0, RefNoMaxLength) : refNo);
+                cmdLog.Parameters.AddWithValue("@RefNo", (object)safeRefNo ?? DBNull.Value);
+
+                int txId = Convert.ToInt32(cmdLog.ExecuteScalar());
+                // 🧲 ป้ายที่มีเลข Coil ลูก: เก็บ / ย้าย Coil ลูกเข้าคลังนี้ (สแกนเศษไม่นับ Coil)
+                if (stock != null && stock.CountCoil && !remainder)
+                {
+                    CoilReceive(conn, trans, coil, ptId, stock.StkId, qty, txId, userId);
+                    CoilImportService.RecountCoils(conn, trans, ptId, stock.StkId, stock.IsMain);   // KG / COIL ตามทะเบียน
+                }
+            }
+
+            AutoShow(conn, trans, stock, ptId);
+            if (pcPt > 0) StorePcWrite.Apply(conn, trans, pcPt, qty, false, boxMove is int bm ? bm : 0, userId, partACode, refNo);
         }
 
         // ==========================================
@@ -1072,6 +1106,7 @@ namespace Nexus.Services
                                 cmd.Parameters.Add("@Box", SqlDbType.Int).Value = boxMove;
                                 txId = Convert.ToInt32(cmd.ExecuteScalar());
                             }
+                            AutoShow(conn, trans, stock, ptId);
                         }
                         else
                             using (var cmd = new SqlCommand(stock.IsMain ? "SELECT StockQuantity FROM Nexus.Parts WHERE PartID = @p"
@@ -1202,9 +1237,11 @@ namespace Nexus.Services
         // ==========================================
         // 📤 ขาออก: UpdateStockOut
         // ==========================================
+        // boxes: labels taken out in this one row (scanner = 1 · MANAGE STOCK > ADJUST BOX = n, refused when the stock has fewer boxes)
         public bool UpdateStockOut(int ptId, string partCode, string partACode, decimal qty, string userId, string refNo, StockModel stock = null, bool remainder = false, CoilLabel coil = null,
-                                   ScanWho who = null)
+                                   ScanWho who = null, int boxes = 1, decimal loosePack = 0)
         {
+            LastError = null;
             if (stock != null) qty = Nexus.Helpers.Qty.Round(qty, stock.AllowDecimal);
             bool isOther = stock != null && !stock.IsMain;
 
@@ -1237,10 +1274,19 @@ namespace Nexus.Services
                                 }
                         }
                         // กล่อง / Coil ที่ลดจริง: สแกนป้าย = -1 (ถ้ายังเหลือ) / สแกนเศษ = 0
-                        int boxOut = (isOther || mainCoil) && !remainder && currentBox > 0 ? -1 : 0;
+                        int boxOut = (isOther || mainCoil) && !remainder && currentBox > 0 ? -Math.Min(Math.Max(boxes, 1), currentBox) : 0;
 
-                        if (currentStock < qty)
+                        // MANAGE ADJUST PCS (loosePack = pack size): only the loose pieces outside counted boxes, else box count and pieces drift apart
+                        if (remainder && isOther && loosePack > 0 && qty > currentStock - currentBox * loosePack)
                         {
+                            LastError = $"ตัดเศษได้ไม่เกิน {Nexus.Helpers.Qty.Text(Math.Max(0, currentStock - currentBox * loosePack), stock?.AllowDecimal == true)} ชิ้น (ที่เหลือ {currentBox:N0} กล่องเต็ม - ใช้โหมด PACKING)";
+                            trans.Rollback();
+                            return false;
+                        }
+                        if (currentStock < qty || (boxes > 1 && isOther && !remainder && currentBox < boxes))
+                        {
+                            LastError = $"ยอดคงเหลือไม่พอ (คงเหลือ {Nexus.Helpers.Qty.Text(currentStock, stock?.AllowDecimal == true)} ชิ้น"
+                                        + (isOther ? $" / {currentBox:N0} กล่อง)" : ")");
                             trans.Rollback();
                             return false;
                         }
@@ -1291,6 +1337,7 @@ namespace Nexus.Services
                             }
                         }
 
+                        AutoShow(conn, trans, stock, ptId);
                         if (pcPt > 0) StorePcWrite.Apply(conn, trans, pcPt, qty, true, boxOut, userId, partACode, refNo);
                         trans.Commit();
                         if (stock?.WritesStorePc == true) KanbanAccumService.OnFgOut(txId);   // STORE-FG OUT -> KANBAN สะสมยอด (after commit, background, never fails the scan)
@@ -1299,6 +1346,7 @@ namespace Nexus.Services
                     catch (Exception ex)
                     {
                         System.Diagnostics.Debug.WriteLine($"UpdateStockOut Error: {ex.Message}");
+                        if (ex is InvalidOperationException) LastError = ex.Message;   // StorePcWrite.Begin: Thai reason (part not / twice in StorePC)
                         trans.Rollback();
                         return false;
                     }

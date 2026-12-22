@@ -9,6 +9,7 @@ import { useLive } from "@/lib/live";
 import { NOTIFY_REFRESH, openChat, openSupport } from "@/lib/support";
 import { wofHref } from "@/lib/pcwof";
 import { openMinHistory, openMinSign } from "@/lib/minSign";
+import { openNpiSign } from "@/lib/npiSign";
 import { Icon, type IconName } from "@/components/icons";
 import { SlideDetail, SlideMenu, SlideRow, type Tone } from "@/components/menus/SlideMenu";
 
@@ -17,7 +18,7 @@ type Row = { label: string; sub?: string; count: number; href: string };
 type Item = { key: string; tone: Tone; title: string; count: number; detail: string; rows: Row[] };
 type Data = { total: number; items: Item[]; time: string };
 
-const ICON: Record<string, IconName> = { MIN: "triangle", MINREPORT: "document", MINSIGN: "pencil", WOFSIGN: "pencil", PR: "docCheck", DEDUCT: "sync", SUPPORT: "chat", CHAT: "chat" };
+const ICON: Record<string, IconName> = { MIN: "triangle", MINREPORT: "document", MINSIGN: "pencil", WOFSIGN: "pencil", NPISIGN: "pencil", NPIDONE: "docCheck", PR: "docCheck", DEDUCT: "sync", SUPPORT: "chat", CHAT: "chat", OEE: "trendUp" };
 const POLL_MS = 30000;
 
 export function NotificationBell() {
@@ -42,6 +43,13 @@ export function NotificationBell() {
     };
   }, [load]);
   useLive(["minreport", "pcwof"], load); // มีรายการค้าง MIN ใหม่ / รายงานแล้ว = ตัวเลขอัพเดททันที
+  // npi events: refetch at most once per 2 s (trailing)
+  const npiT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const npiSoon = useCallback(() => {
+    if (!npiT.current) npiT.current = setTimeout(() => ((npiT.current = null), load()), 2000);
+  }, [load]);
+  useEffect(() => () => { if (npiT.current) clearTimeout(npiT.current); }, []);
+  useLive(["npi"], npiSoon);
 
   // ปิดเมื่อกดนอกกล่อง / Esc
   useEffect(() => {
@@ -63,6 +71,7 @@ export function NotificationBell() {
     if (href.startsWith("#chat:")) return openChat(href.slice(6));
     // #minsign:ID = เปิดเอกสาร MIN REPORT ใบนั้นให้ลงลายเซ็น
     if (href.startsWith("#minsign:")) return openMinSign(Number(href.slice(9)));
+    if (href.startsWith("#npisign:")) return openNpiSign(Number(href.slice(9))); // NPI task review / decision
     if (href.startsWith("#wofsign:")) {
       const [pid, m, sq] = href.slice(9).split(":"); // #wofsign:planId:yyyy-MM[:seq]
       return router.push(wofHref(Number(pid), m, Number(sq) || undefined));
@@ -70,7 +79,7 @@ export function NotificationBell() {
     router.push(href);
   };
   const total = data?.items.reduce((s, i) => s + i.count, 0) ?? 0;
-  const msgs = (data?.items ?? []).filter((n) => n.key === "CHAT" || n.key === "SUPPORT").flatMap((n) => n.rows.map((r) => ({ ...r, key: n.key + r.href })));
+  const msgs = (data?.items ?? []).filter((n) => n.key === "CHAT" || n.key === "SUPPORT").flatMap((n) => n.rows.map((r, i) => ({ ...r, key: `${n.key}${r.href}#${i}` })));
 
   return (
     <div ref={box} className="relative">
@@ -143,7 +152,7 @@ export function NotificationBell() {
               detail: (
                 <SlideDetail side="right">
                   {n.rows.map((r) => (
-                    <SlideRow key={r.label} title={r.label} sub={r.sub} value={r.count.toLocaleString()} onClick={() => go(r.href)} />
+                    <SlideRow key={r.label} title={r.label} sub={r.sub} value={r.count ? r.count.toLocaleString() : undefined} onClick={() => go(r.href)} />
                   ))}
                 </SlideDetail>
               ),

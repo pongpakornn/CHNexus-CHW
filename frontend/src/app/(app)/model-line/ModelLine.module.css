@@ -1,0 +1,115 @@
+/* MODEL LINE HUD motion = house drop (.ms-menu / .ms-item): clip-path wipe 0.45s --ease-drop + rows glide 26px, stagger 60ms after 120ms
+   only transform / opacity / clip-path, no infinite animations, no backdrop-filter */
+.mln-panel {
+  clip-path: inset(0 0 0 100% round 16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: clip-path 0.25s var(--ease-drop), opacity 0.25s var(--ease-drop);
+}
+.mln-panel.is-open {
+  clip-path: inset(0 0 0 0 round 16px);
+  opacity: 1;
+  pointer-events: auto;
+  transition: clip-path 0.45s var(--ease-drop), opacity 0.3s var(--ease-drop);
+}
+.mln-sheet {
+  transform: translateY(100%);
+  pointer-events: none;
+  transition: transform 0.25s var(--ease-drop);
+}
+.mln-sheet.is-open {
+  transform: none;
+  pointer-events: auto;
+  transition: transform 0.45s var(--ease-drop);
+}
+.mln-row {
+  transform: translateY(26px);
+  opacity: 0;
+  transition: transform 0.2s var(--ease-drop), opacity 0.15s var(--ease-drop);
+}
+.is-open .mln-row {
+  transform: none;
+  opacity: 1;
+  transition: transform 0.45s var(--ease-drop) calc(0.12s + var(--i, 0) * 0.06s), opacity 0.4s var(--ease-drop) calc(0.12s + var(--i, 0) * 0.06s);
+}
+.mln-fade {
+  animation: mln-fade 0.15s var(--ease-drop) both;
+}
+@keyframes mln-fade {
+  from {
+    opacity: 0;
+  }
+}
+.mln-pop {
+  clip-path: inset(100% 0 0 0 round 16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: clip-path 0.25s var(--ease-drop), opacity 0.2s var(--ease-drop);
+}
+.mln-pop.is-open {
+  clip-path: inset(0 0 0 0 round 16px);
+  opacity: 1;
+  pointer-events: auto;
+  transition: clip-path 0.45s var(--ease-drop), opacity 0.3s var(--ease-drop);
+}
+.mln-load {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.4s var(--ease-drop), transform 0.4s var(--ease-drop);
+}
+.mln-load.is-on {
+  opacity: 1;
+  transform: none;
+}
+.mln-bar {
+  transform-origin: left center;
+  transition: transform 0.3s var(--ease-drop);
+}
+.mln-tip {
+  opacity: 0;
+  transition: opacity 0.15s var(--ease-drop);
+}
+.mln-tip.is-on {
+  opacity: 1;
+}
+.mln-scroll {
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+.mln-scroll::-webkit-scrollbar {
+  display: none;
+}
+.mln-scroll > * {
+  scroll-snap-align: start;
+}
+.mln-chip {
+  transition: background-color 0.2s var(--ease-drop), color 0.2s var(--ease-drop), border-color 0.2s var(--ease-drop), opacity 0.2s var(--ease-drop);
+}
+.mln-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mln-panel,
+  .mln-panel.is-open,
+  .mln-pop,
+  .mln-pop.is-open {
+    clip-path: none;
+    transition: opacity 0.15s linear;
+  }
+  .mln-sheet,
+  .mln-sheet.is-open {
+    transform: none;
+    opacity: 0;
+    transition: opacity 0.15s linear;
+  }
+  .mln-sheet.is-open {
+    opacity: 1;
+  }
+  .mln-row,
+  .is-open .mln-row {
+    transform: none;
+    transition: opacity 0.15s linear;
+  }
+}

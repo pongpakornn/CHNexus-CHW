@@ -115,34 +115,40 @@ namespace Nexus.Models
         // script 131: one-stock flow (STORE-OUTS): FlowTo = own code · IN = waiting · OUT = sent · RETURN at the same stock = ready (ends the flow)
         public bool IsSelfFlow => !string.IsNullOrEmpty(FlowTo) && string.Equals(FlowTo, Code, StringComparison.OrdinalIgnoreCase);
 
-        // script 131: MANAGE STOCK menus this stock uses (comma list of ManageMenuKeys) · NULL = as before (coil stock: DefaultCoilMenus · other stock: none)
+        // script 131: MANAGE STOCK menus this stock uses (comma list of ManageMenuKeys) · NULL = default of the stock type (DefaultCoilMenus / DefaultGeneralMenus)
         public string ManageMenus { get; set; }
         public static readonly string[] ManageMenuKeys = { "ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST", "PACKING" };
         // work on the Coil register only -> never for a stock that does not count coils (HISTORY: coil log on coil stocks, HIDE/SHOW + scans on others)
-        public static readonly string[] CoilOnlyMenus = { "ADD", "ADJUST", "PICKLIST" };
+        //   ADJUST fits both: coil stock = coil ADJUST (CoilManageController) · other stock = adjust-out (StoreController.AdjustOut)
+        public static readonly string[] CoilOnlyMenus = { "ADD", "PICKLIST" };
         // product cards (PRINT PACKING) -> only for stocks that do not count coils
         public static readonly string[] GeneralOnlyMenus = { "PACKING" };
-        // NULL ManageMenus = as before script 131 (coil stock: these · other stock: none) - PICKLIST on by default (replaced the Excel PRINT PICK LIST of MAT / PANTA)
+        // NULL ManageMenus on a coil stock - PICKLIST on by default (replaced the Excel PRINT PICK LIST of MAT / PANTA)
         public static readonly string[] DefaultCoilMenus = { "ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST" };
+        // NULL ManageMenus on a stock that does not count coils
+        public static readonly string[] DefaultGeneralMenus = { "ADJUST", "HIDE", "HISTORY", "PACKING" };
+        // live view that writes StorePC (STORE-FG): ADJUST = scanner OUT (approved StorePcWrite path), HISTORY / PACKING only read.
+        //   HIDE stays off: the live list follows StorePC IS_SHOW_MST (vw_StorePcLive), not PartStocks.IsShow
+        public static readonly string[] LiveStorePcMenus = { "ADJUST", "HISTORY", "PACKING" };
+        private static string[] DefaultMenus(bool countCoil) => countCoil ? DefaultCoilMenus : DefaultGeneralMenus;
         private static bool MenuFits(string k, bool countCoil) => countCoil ? !GeneralOnlyMenus.Contains(k) : !CoilOnlyMenus.Contains(k);
         public string[] ManageMenusOn
         {
             get
             {
-                if (!ShowManageStock || IsLiveView) return Array.Empty<string>();
-                var keys = ManageMenus == null ? (CountCoil ? DefaultCoilMenus : Array.Empty<string>())
+                if (!ShowManageStock || (IsLiveView && !WritesStorePc)) return Array.Empty<string>();
+                var keys = ManageMenus == null ? DefaultMenus(CountCoil)
                     : ManageMenus.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(k => k.ToUpperInvariant());
-                return ManageMenuKeys.Where(k => keys.Contains(k) && MenuFits(k, CountCoil)).ToArray();
+                return ManageMenuKeys.Where(k => keys.Contains(k) && MenuFits(k, CountCoil) && (!IsLiveView || LiveStorePcMenus.Contains(k))).ToArray();
             }
         }
         public bool ManageAllows(string menu) => ManageMenusOn.Contains(menu);
-        /// <summary>value to store: NULL when it equals the default of this stock (MAT / PANTA stay NULL)</summary>
+        /// <summary>value to store: NULL when it equals the default of this stock type (MAT / PANTA stay NULL)</summary>
         public static string NormManageMenus(string v, bool countCoil)
         {
             if (v == null) return null;
             var keys = ManageMenuKeys.Where(k => v.Split(',').Any(x => string.Equals(x.Trim(), k, StringComparison.OrdinalIgnoreCase)) && MenuFits(k, countCoil)).ToArray();
-            var def = countCoil ? DefaultCoilMenus : Array.Empty<string>();
-            return keys.SequenceEqual(def) ? null : string.Join(",", keys);
+            return keys.SequenceEqual(DefaultMenus(countCoil)) ? null : string.Join(",", keys);
         }
         public string[] ShareCodes => string.IsNullOrWhiteSpace(SharePartsFrom) ? System.Array.Empty<string>()
             : SharePartsFrom.Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries);
@@ -164,7 +170,7 @@ namespace Nexus.Models
         public string ColumnOrder { get; set; }
         public static readonly string[] DefaultColumnOrder = { "NO", "IMAGE", "CUSTOMER", "CODE", "PARTA", "PARTB", "PARTNO", "MODEL", "NAME", "MAXMIN", "QTY", "BOX", "COIL", "PCS", "REMARK" };
         // ช่องข้อมูลสินค้าจาก Product Control ที่เลือกแสดงในตาราง Store ได้ (ไม่มีคอลัมน์ Col* ในฐาน - ติ๊ก = อยู่ใน ColumnOrder)
-        public static readonly string[] ExtraColumns = { "SUPPLIER", "CATEGORY", "PACKSIZE", "BIN" };
+        public static readonly string[] ExtraColumns = { "SUPPLIER", "CATEGORY", "PACKSIZE", "BIN", "PARTAB" };   // PARTAB = PART A / B in one column
         public bool HasColumn(string key) =>
             (ColumnOrder ?? "").Split(',').Any(k => string.Equals(k.Trim(), key, StringComparison.OrdinalIgnoreCase));
         public List<string> ColumnOrderList()

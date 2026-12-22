@@ -40,7 +40,9 @@ export type ScannerContext = {
   /** 📍 LAYOUT: คลังที่เปิดปุ่ม LAYOUT (สิทธิ์ SCAN STOCKS) -> ช่อง LAYOUT + QR ตำแหน่งทั้งหมด (จับคู่ที่ Browser) */
   layout?: { enabled: boolean; hint: string; stocks: number[]; items: LayoutQr[] };
   /** RETURN method remembered for this user ("" = never chosen) */
-  returnMode?: "" | "TYPE" | "PACK";
+  returnMode?: "" | "TYPE" | "PACK" | "BOXES" | "ALL";
+  /** READY OUT destinations (backend); missing = STORE-FG / STORE-WIP / PRODUCTION */
+  readyDests?: { code: string; name: string }[];
   codeHeader: string;
   contacts: string;
   formats: ScanFormat[];
@@ -76,6 +78,8 @@ export type SummaryRow = {
   totalOutQty: number;
   finalStock: number;
   imageUrl: string | null;
+  /** today's scans per type (IN excludes RETURN / REMAINDER); StorePC stocks: IN / OUT only */
+  types?: Record<string, { count: number; qty: number }>;
 };
 
 export type Today = { signature: string; rows: ScanRow[]; summary: SummaryRow[] };
@@ -90,6 +94,10 @@ export type ScanResult = {
   qtyDecimal: boolean;
   /** NeedQty of RETURN: the part's Packing (popup choice "qty = PACKING"), null = not set */
   packSize?: number | null;
+  /** NeedQty: "BOX" = the entered number is boxes (BOXES method), otherwise pieces */
+  qtyUnit?: "BOX" | null;
+  /** every row written by this scan (BOXES / ALL); `item` stays the last one */
+  items?: ScanRow[] | null;
   toastTitle: string | null;
   toastMessage: string | null;
   toastOk: boolean | null;

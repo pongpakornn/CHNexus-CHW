@@ -9,6 +9,7 @@ import { PageBody } from "@/components/layout/Page";
 const CARDS: { href: string; name: string; sub: string; art: string; color: string; can?: string }[] = [
   { href: "/pc/wof", name: "Work Order Follow", sub: "Monthly Part Production Follow", art: "/images/systems/work-order-follow.webp", color: "#4f46e5" },
   { href: "/pc/mifc", name: "MIFC", sub: "Material & Information Flow Chart", art: "/images/systems/mifc.webp", color: "#2563eb", can: "pcMifc" },
+  { href: "/pc/tp-route", name: "TP-MAN ROUTE", sub: "Milk Run Material Delivery Route", art: "/images/systems/logistics.webp", color: "#0d9488", can: "pcTpRoute" },
 ];
 const TITLE = ["PC Digital", "Workspace"];
 

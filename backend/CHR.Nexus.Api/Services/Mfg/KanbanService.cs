@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.RegularExpressions;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Nexus.Core;
@@ -9,7 +10,9 @@ namespace Nexus.Services;
 // 🏭 MANUFACTURING › KANBAN (schema Kanban, scripts 72 + 73 part columns)
 //   accumulated qty = sum(Scans) - sum(Receipts) per Kanban · cards per order = ceil(qty / pcs per box)
 //   every write that depends on the accumulated qty locks the Kanban row first (UPDLOCK) so two screens can't take the same pieces
-public sealed record KStep(string Zone, string Point);
+// SubZone = sub zone name of Zone (Master.ZoneAreas.Name) · MapPoint = "ZONE/POINT NAME" of Master.ZonePoints (script 198, NULL = auto by name)
+// Subs = sub kanban ids bound to this step of a MAIN kanban flow (script 203, null = none / not loaded)
+public sealed record KStep(string Zone, string Point, string SubZone = null, string MapPoint = null, List<int> Subs = null);
 
 public sealed class KanbanRow
 {
@@ -40,6 +43,10 @@ public sealed class KanbanRow
     public decimal? WipQty { get; set; }
     /// <summary>Kanban.KanbanTypes code (script 117): PRODUCTION (สั่งผลิต) / WITHDRAWAL (สั่งเบิก) / SETUP (สั่ง Setup เครื่องจักร, script 135)</summary>
     public string KanbanType { get; set; }
+    /// <summary>script 203: MAIN kanban (KB-CUSTOMER-00001, SET FLOW + sub kanbans per step) · false = sub kanban (no flow)</summary>
+    public bool IsMain => KanbanType == "MAIN";
+    /// <summary>script 204: Model Line sub zone of Zone (null = whole zone)</summary>
+    public string SubZone { get; set; }
     /// <summary>script 139: set when the master was auto-made from a BOM (hidden from manual edit) · null otherwise</summary>
     public int? BomId { get; set; }
     // script 141: fields of the KANBAN TYPE forms (null for the other types)
@@ -110,6 +117,7 @@ public sealed partial class KanbanService
         : "";
     private static SqlConnection Conn() => new(GlobalConfig.ConnStr);
     private sealed record StepRow(int Id, int Seq, string Zone, string Point);
+    private sealed record FlowStepRow(int Id, int Seq, string Zone, string Point, string SubZone, string MapPoint);
 
     // script 129: - SUM(AccClears) (CLEAR markers) · AccExtra = SCAN part since the last CLEAR + when it was cleared
     private static string AccSql => @"ISNULL((SELECT SUM(s.Qty) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID), 0)
@@ -129,7 +137,7 @@ public sealed partial class KanbanService
                    {AccSql} AS Acc, {AccExtra}
                    (SELECT COUNT(1) FROM Kanban.Orders o WHERE o.KanbanID = k.KanbanID) + (SELECT COUNT(1) FROM Kanban.Scans s WHERE s.KanbanID = k.KanbanID)
                    + (SELECT COUNT(1) FROM Kanban.Receipts r WHERE r.KanbanID = k.KanbanID) AS Used,
-                   k.UpdatedBy, k.UpdatedDate, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType, {(DbSchema.HasBomPlan ? "k.BomID" : "CAST(NULL AS INT)")} AS BomId, {TypeFieldCols}
+                   k.UpdatedBy, k.UpdatedDate, {(DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType, {(DbSchema.HasBomPlan ? "k.BomID" : "CAST(NULL AS INT)")} AS BomId, {(DbSchema.HasKanbanSubZone ? "k.SubZone" : "CAST(NULL AS NVARCHAR(100)) AS SubZone")}, {TypeFieldCols}
                    (SELECT SUM(ps.Quantity) FROM Nexus.PartStocks ps JOIN Nexus.Stocks st ON st.StockID = ps.StockID AND st.StockCode = 'STORE-WIP' WHERE ps.PartID = k.PartID) AS WipQty
             FROM Kanban.Kanbans k
             LEFT JOIN Kanban.Rules ru ON ru.KanbanID = k.KanbanID
@@ -139,13 +147,51 @@ public sealed partial class KanbanService
             {AccExtraJoin}
             WHERE @id IS NULL OR k.KanbanID = @id
             ORDER BY k.KanbanCode", new { id }).ToList();
-        var steps = c.Query<StepRow>("SELECT KanbanID AS Id, Seq, Zone, Point FROM Kanban.FlowSteps WHERE @id IS NULL OR KanbanID = @id ORDER BY KanbanID, Seq", new { id })
+        var steps = c.Query<FlowStepRow>($"SELECT KanbanID AS Id, Seq, Zone, Point, {(DbSchema.HasFlowSubZone ? "SubZone, MapPoint" : "CAST(NULL AS NVARCHAR(100)) AS SubZone, CAST(NULL AS NVARCHAR(150)) AS MapPoint")} FROM Kanban.FlowSteps WHERE @id IS NULL OR KanbanID = @id ORDER BY KanbanID, Seq", new { id })
                      .ToLookup(s => s.Id);
-        foreach (var r in rows) r.Steps = steps[r.Id].Select(s => new KStep(s.Zone, s.Point)).ToList();
+        var subs = DbSchema.HasFlowStepKanbans
+            ? c.Query<(int Id, int Seq, int Sub)>("SELECT KanbanID, Seq, SubKanbanID FROM Kanban.FlowStepKanbans WHERE @id IS NULL OR KanbanID = @id ORDER BY KanbanID, Seq, SubKanbanID", new { id }).ToLookup(x => (x.Id, x.Seq), x => x.Sub)
+            : null;
+        foreach (var r in rows) r.Steps = steps[r.Id].Select(s => new KStep(s.Zone, s.Point, s.SubZone, s.MapPoint, subs?[(r.Id, s.Seq)].ToList() ?? new())).ToList();
         return rows;
     }
 
-    /// <summary>per-type form rules (pure): WITHDRAWAL needs kind + part, CUSTOM needs StdQty &gt; 0 · SETUP needs an existing machine · fields of other types are nulled · Thai error or null</summary>
+    /// <summary>pure (script 203): Thai error for the first step whose sub kanbans are not allowed · each id must be an existing non-MAIN kanban (typeOf = KanbanType or null when missing), no duplicates, max 50 per step · null = all ok</summary>
+    public static string CleanSubs(IReadOnlyList<KStep> steps, Func<int, string> typeOf)
+    {
+        for (int i = 0; i < steps.Count; i++)
+        {
+            var subs = steps[i].Subs ?? new();
+            if (subs.Count > 50) return $"จุดที่ {i + 1}: ผูก Kanban ย่อยได้ไม่เกิน 50 ใบต่อจุด";
+            if (subs.Distinct().Count() != subs.Count) return $"จุดที่ {i + 1}: เลือก Kanban ย่อยซ้ำ";
+            foreach (int sid in subs)
+            {
+                string t = sid > 0 ? typeOf(sid) : null;
+                if (t == null) return $"จุดที่ {i + 1}: ไม่พบ Kanban ย่อย (อาจถูกลบไปแล้ว) กรุณาเลือกใหม่";
+                if (t == "MAIN") return $"จุดที่ {i + 1}: เลือก Kanban หลักเป็น Kanban ย่อยไม่ได้";
+            }
+        }
+        return null;
+    }
+
+    /// <summary>KanbanType of each id (missing ids are absent) for CleanSubs</summary>
+    public Dictionary<int, string> TypesOf(IEnumerable<int> ids)
+    {
+        var all = ids.Distinct().ToArray();
+        if (all.Length == 0) return new();
+        using var c = Conn();
+        return c.Query<(int Id, string Type)>($"SELECT KanbanID, {(DbSchema.HasKanbanType ? "KanbanType" : "N'PRODUCTION'")} FROM Kanban.Kanbans WHERE KanbanID IN @all", new { all }).ToDictionary(x => x.Id, x => x.Type);
+    }
+
+    /// <summary>codes of the MAIN kanbans whose flow uses this sub kanban (delete is blocked while any)</summary>
+    public List<string> MainsUsing(int subId)
+    {
+        if (!DbSchema.HasFlowStepKanbans) return new();
+        using var c = Conn();
+        return c.Query<string>("SELECT DISTINCT k.KanbanCode FROM Kanban.FlowStepKanbans f JOIN Kanban.Kanbans k ON k.KanbanID = f.KanbanID WHERE f.SubKanbanID = @subId ORDER BY 1", new { subId }).ToList();
+    }
+
+    /// <summary>per-type form rules (pure): WITHDRAWAL needs kind + part (no qty: QtyMode / StdQty always null, นนท์ 2026-12-21) · SETUP needs an existing machine · fields of other types are nulled · Thai error or null</summary>
     public static string CleanTypeFields(string type, int? partId, KanbanTypeFields f, Func<string, bool> machineExists, out KanbanTypeFields clean)
     {
         f ??= new(null, null, null, null, null);
@@ -155,10 +201,7 @@ public sealed partial class KanbanService
             string kind = (f.WithdrawKind ?? "").Trim().ToUpperInvariant();
             if (!BomService.WithdrawKinds.Contains(kind)) return "กรุณาเลือกชนิดการเบิก (MAT / COMPONENT / WIP / FG)";
             if (partId is null or <= 0) return "กรุณาเลือกรายการที่เบิก";
-            string mode = string.IsNullOrWhiteSpace(f.QtyMode) ? "STD" : f.QtyMode.Trim().ToUpperInvariant();
-            if (mode is not ("STD" or "CUSTOM")) return "QTY MODE ต้องเป็น STD หรือ CUSTOM";
-            if (mode == "CUSTOM" && (f.StdQty is null or <= 0 or > BomService.MaxQty)) return "QTY ต้องมากกว่า 0";
-            clean = new(kind, mode, mode == "CUSTOM" ? Math.Round(f.StdQty.Value, 3) : null, null, null);
+            clean = new(kind, null, null, null, null);
         }
         else if (type == "SETUP")
         {
@@ -174,12 +217,72 @@ public sealed partial class KanbanService
 
     public KanbanRow Kanban(int id) => Kanbans(id).FirstOrDefault();
 
+    // ---------------------------------------------------------------- server-generated codes (นนท์ 2026-12-21)
+    //   WITHDRAWAL KBB-<zone suffix>-00001 (STORE-MAT -> MAT) · PRODUCTION KBPI-<customer>-00001 · SETUP KBS-<machine code> (one per machine)
+    //   running = smallest free number per prefix (deleted numbers are reused)
+    private static readonly Regex CodeShape = new(@"^[A-Z0-9][A-Z0-9 ._/&()\-]{0,49}$", RegexOptions.Compiled);
+    private static string Slug(string s) => Regex.Replace((s ?? "").Trim().ToUpperInvariant(), @"\s+", "-");
+
+    /// <summary>code prefix of the numbered types · null = input missing / type has no running number</summary>
+    public static string CodePrefix(string type, string zone, string customer)
+    {
+        string z = Slug(zone), cu = Slug(customer);
+        return type switch
+        {
+            "WITHDRAWAL" when z.Length > 0 => "KBB-" + (z.StartsWith("STORE-") && z.Length > 6 ? z[6..] : z) + "-",
+            "PRODUCTION" when cu.Length > 0 => "KBPI-" + cu + "-",
+            "MAIN" when cu.Length > 0 => "KB-" + cu + "-",
+            _ => null,
+        };
+    }
+
+    /// <summary>prefix + smallest free 5-digit number among the existing codes (pure)</summary>
+    public static string NextFreeCode(string prefix, IEnumerable<string> codes)
+    {
+        var used = new HashSet<int>();
+        foreach (var cd in codes)
+            if (cd != null && cd.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && cd.Length > prefix.Length && cd[prefix.Length..].All(char.IsAsciiDigit) && int.TryParse(cd[prefix.Length..], out int n)) used.Add(n);
+        int next = 1;
+        while (used.Contains(next)) next++;
+        return prefix + next.ToString("D5");
+    }
+
+    private static string Like(string s) => s.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
+
+    /// <summary>(code, Thai message) · tx != null (insert) takes UPDLOCK, HOLDLOCK so two saves cannot get the same number</summary>
+    private static (string Code, string Message) BuildCode(SqlConnection c, IDbTransaction tx, string type, string zone, string customer, string machine)
+    {
+        string hint = tx == null ? "" : " WITH (UPDLOCK, HOLDLOCK)";
+        string code, prefix = null;
+        if (type == "SETUP")
+        {
+            string m = Slug(machine);
+            if (m.Length == 0) return (null, "กรุณาเลือกเครื่องจักร");
+            code = "KBS-" + m;
+            if (c.ExecuteScalar<int>($"SELECT COUNT(1) FROM Kanban.Kanbans{hint} WHERE KanbanCode = @code", new { code }, tx) > 0) return (null, $"เครื่อง {m} มี Kanban Setup แล้ว ({code})");
+        }
+        else
+        {
+            prefix = CodePrefix(type, zone, customer);
+            if (prefix == null) return (null, type == "WITHDRAWAL" ? "กรุณาเลือก ZONE" : type is "PRODUCTION" or "MAIN" ? "กรุณาเลือก CUSTOMER" : "ประเภทนี้ต้องกรอกรหัสเอง");
+            code = NextFreeCode(prefix, c.Query<string>($"SELECT KanbanCode FROM Kanban.Kanbans{hint} WHERE KanbanCode LIKE @like", new { like = Like(prefix) + "%" }, tx));
+        }
+        return CodeShape.IsMatch(code) ? (code, null) : (null, $"รหัสงาน \"{code}\" ใช้ไม่ได้ (ยาวเกิน 50 ตัว หรือมีอักขระที่ไม่รองรับ)");
+    }
+
+    /// <summary>preview for the form (no lock): code = null + Thai message when the input is missing or the machine already has a SETUP Kanban</summary>
+    public (string Code, string Message) NextCode(string type, string zone, string customer, string machine)
+    {
+        using var c = Conn();
+        return BuildCode(c, null, type, zone, customer, machine);
+    }
+
     /// <summary>KANBAN TYPE list (script 117) · empty before the script</summary>
     public List<dynamic> Types()
     {
         if (!DbSchema.HasKanbanType) return new();
         using var c = Conn();
-        return c.Query("SELECT Code AS code, NameTh AS name, SortOrder AS sortOrder, IsActive AS isActive FROM Kanban.KanbanTypes ORDER BY SortOrder, Code").ToList();
+        return c.Query("SELECT Code AS code, NameTh AS name, SortOrder AS sortOrder, IsActive AS isActive FROM Kanban.KanbanTypes WHERE Code NOT IN (N'MAIN', N'SETUP') ORDER BY SortOrder, Code").ToList();   // MAIN has its own tab · SETUP is no longer created (script 204: Setup comes from the BOM machine)
     }
 
     public static bool TypeActive(string code)
@@ -246,7 +349,7 @@ public sealed partial class KanbanService
     {
         using var c = Conn();
         var machines = DbSchema.HasEquipment
-            ? c.Query("SELECT ISNULL(MachineZone, '-') AS zone, MachineCode AS code, MachineName AS name, MachineType AS type FROM Master.Machines WHERE Status = 'ACTIVE' ORDER BY MachineZone, MachineCode").ToList()
+            ? c.Query($"SELECT ISNULL({BomService.MachineZoneSql}, '-') AS zone, m.MachineCode AS code, m.MachineName AS name, m.MachineType AS type FROM Master.Machines m WHERE m.Status = 'ACTIVE' ORDER BY 1, 2").ToList()
             : new List<dynamic>();
         var points = c.Query<string>("SELECT Point FROM Kanban.FlowSteps UNION SELECT Point FROM Kanban.OrderSteps").ToList();
         // script 74: zones come from Zone & Workstation Information (active) + their workstations / line-side store for the flow preview
@@ -254,11 +357,63 @@ public sealed partial class KanbanService
         {
             var zs = new ZoneService();
             var (master, stations) = zs.FlowOptions();
-            return new { zones = master.Where(z => (string)z.status == "ACTIVE").Select(z => (string)z.code).ToList(), machines, points, zoneInfo = master, stations, stores = zs.FlowStores(), zoneMaster = true };
+            var (subZones, mapPoints) = MapPlaces(c);
+            return new { zones = master.Where(z => (string)z.status == "ACTIVE").Select(z => (string)z.code).ToList(), machines, points, zoneInfo = master, stations, stores = zs.FlowStores(), zoneMaster = true, subZones, mapPoints };
         }
         var zones = c.Query<string>(@"SELECT Zone FROM Kanban.Kanbans WHERE Zone IS NOT NULL UNION SELECT Zone FROM Kanban.FlowSteps
                                       UNION SELECT Zone FROM Kanban.OrderSteps" + (DbSchema.HasEquipment ? " UNION SELECT MachineZone FROM Master.Machines WHERE MachineZone IS NOT NULL" : "")).OrderBy(z => z).ToList();
-        return new { zones, machines, points, zoneInfo = new List<object>(), stations = new List<object>(), zoneMaster = false };
+        return new { zones, machines, points, zoneInfo = new List<object>(), stations = new List<object>(), zoneMaster = false, subZones = new List<object>(), mapPoints = new List<object>() };
+    }
+
+    /// <summary>Model Line places a flow step can bind to (script 198): sub zones {zone, name} + map points {zone, name, type}; empty when the Model Line tables are missing</summary>
+    private static (List<object> SubZones, List<object> Points) MapPlaces(SqlConnection c)
+    {
+        if (!DbSchema.HasZoneModel) return (new(), new());
+        var sub = DbSchema.HasSubZones
+            ? c.Query("SELECT z.ZoneCode AS zone, a.Name AS name FROM Master.ZoneAreas a JOIN Master.ProductionZones z ON z.ZoneID = a.ZoneID WHERE a.Name IS NOT NULL GROUP BY z.ZoneCode, a.Name ORDER BY z.ZoneCode, a.Name").Cast<object>().ToList()
+            : new List<object>();
+        var pts = c.Query("SELECT z.ZoneCode AS zone, p.PointName AS name, p.PointType AS type FROM Master.ZonePoints p JOIN Master.ProductionZones z ON z.ZoneID = p.ZoneID ORDER BY z.ZoneCode, p.SortNo, p.PointID").Cast<object>().ToList();
+        return (sub, pts);
+    }
+
+    /// <summary>the sub zone exists under that zone code in Model Line (true when the Model Line tables are missing)</summary>
+    public static bool SubZoneExists(string zone, string name)
+    {
+        if (!DbSchema.HasZoneModel || !DbSchema.HasSubZones) return true;
+        using var c = Conn();
+        return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.ZoneAreas a JOIN Master.ProductionZones z ON z.ZoneID = a.ZoneID WHERE z.ZoneCode = @zone AND a.Name = @name", new { zone, name }) > 0;
+    }
+
+    /// <summary>pure (script 204): sub kanban SubZone -> trimmed value (blank = null = whole zone) · Thai error when too long, no zone, or not a Model Line sub zone of the zone · null = ok</summary>
+    public static string CleanSubZone(string zone, string subZone, Func<string, string, bool> subOk, out string clean)
+    {
+        clean = string.IsNullOrWhiteSpace(subZone) ? null : subZone.Trim();
+        if (clean == null) return null;
+        if (clean.Length > 100) return "SUB ZONE ยาวเกิน 100 ตัวอักษร";
+        if (string.IsNullOrEmpty(zone) || ZoneService.IsStoreStep(zone) || !subOk(zone, clean)) return $"ไม่พบ SUB ZONE \"{clean}\" ใน ZONE {zone ?? "-"} ของ Master Data › Model Line";
+        return null;
+    }
+
+    /// <summary>"ZONE/POINT NAME" is a Master.ZonePoints row (true when the Model Line tables are missing)</summary>
+    public static bool MapPointExists(string mapPoint)
+    {
+        if (!DbSchema.HasZoneModel) return true;
+        int i = mapPoint.IndexOf('/');
+        if (i <= 0 || i == mapPoint.Length - 1) return false;
+        using var c = Conn();
+        return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.ZonePoints p JOIN Master.ProductionZones z ON z.ZoneID = p.ZoneID WHERE z.ZoneCode = @zone AND p.PointName = @name", new { zone = mapPoint[..i], name = mapPoint[(i + 1)..] }) > 0;
+    }
+
+    /// <summary>pure (script 198): Thai error for the first step whose SubZone / MapPoint is not allowed · SubZone needs a zone step (not STORE / FINAL) · null = all ok</summary>
+    public static string CleanFlowPlaces(IReadOnlyList<KStep> steps, Func<string, string, bool> subOk, Func<string, bool> pointOk)
+    {
+        for (int i = 0; i < steps.Count; i++)
+        {
+            var s = steps[i];
+            if (s.SubZone != null && (ZoneService.IsStoreStep(s.Zone) || !subOk(s.Zone, s.SubZone))) return $"จุดที่ {i + 1}: ไม่พบ SUB ZONE \"{s.SubZone}\" ใน ZONE {s.Zone} ของ Master Data › Model Line";
+            if (s.MapPoint != null && !pointOk(s.MapPoint)) return $"จุดที่ {i + 1}: ไม่พบตำแหน่ง \"{s.MapPoint}\" ใน Master Data › Model Line";
+        }
+        return null;
     }
 
     // PART = PART A (finished goods) or PART B of Part Information · stored in Kanbans.PartA
@@ -276,15 +431,19 @@ public sealed partial class KanbanService
                          ORDER BY 2").ToList();
     }
 
-    public sealed record PartPick(string PartA, string PartNo, string Name, string Customer);
+    // WITHDRAWAL: any active part (MAT / COMPONENT have only PartCode) -> PartA ?? PartB ?? PartCode, "-" = empty
+    private static string PartCode(bool any) => any ? $"COALESCE({PartSql}, NULLIF(NULLIF(LTRIM(RTRIM(p.PartCode)), ''), '-'))" : PartSql;
+
+    public sealed record PartPick(string PartA, string PartNo, string Name, string Customer, int PackSize);
 
     /// <summary>the part picked in Kanban Management (null = not found / inactive / no PART A or B)</summary>
-    public PartPick Part(int id)
+    public PartPick Part(int id, bool anyPart = false)
     {
         using var c = Conn();
         return c.QueryFirstOrDefault<PartPick>(
-            $@"SELECT {PartSql} AS PartA, NULLIF(LTRIM(RTRIM(p.PartNumber)), '') AS PartNo, LTRIM(RTRIM(p.Description)) AS Name, NULLIF(LTRIM(RTRIM(p.Customer)), '') AS Customer
-               FROM Nexus.Parts p WHERE p.PartID = @id AND p.IsActive = 1 AND {PartSql} IS NOT NULL", new { id });
+            $@"SELECT {PartCode(anyPart)} AS PartA, NULLIF(LTRIM(RTRIM(p.PartNumber)), '') AS PartNo, LTRIM(RTRIM(p.Description)) AS Name, NULLIF(LTRIM(RTRIM(p.Customer)), '') AS Customer,
+                      CAST(CASE WHEN p.PackSize > 0 THEN p.PackSize ELSE 0 END AS INT) AS PackSize
+               FROM Nexus.Parts p WHERE p.PartID = @id AND p.IsActive = 1 AND {PartCode(anyPart)} IS NOT NULL", new { id });
     }
 
     // ---------------------------------------------------------------- card formulas (script 75)
@@ -333,17 +492,31 @@ public sealed partial class KanbanService
         return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Kanban.Kanbans WHERE KanbanCode = @code AND KanbanID <> @exceptId", new { code, exceptId }) > 0;
     }
 
+    /// <summary>new Kanban (id 0) with a blank Code = generated inside the insert transaction (r.Code is filled in) · edit never changes the code</summary>
     public int Save(int id, KanbanRow r, string uid)
     {
         using var c = Conn();
-        var p = new { id, r.Code, r.Name, r.PartId, r.PartA, r.PartNo, r.Customer, r.PerBox, r.OrderQty, r.Zone, r.Note, r.FormulaId, r.KanbanType, r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode, uid };
-        bool tf = DbSchema.HasKanbanTypeFields;
+        c.Open();
+        using var tx = c.BeginTransaction();
+        if (id == 0 && string.IsNullOrEmpty(r.Code))
+        {
+            var (code, msg) = BuildCode(c, tx, r.KanbanType, r.Zone, r.Customer, r.MachineCode);
+            if (code == null) throw new InvalidOperationException(msg);
+            r.Code = code;
+        }
+        var p = new { id, r.Code, r.Name, r.PartId, r.PartA, r.PartNo, r.Customer, r.PerBox, r.OrderQty, r.Zone, r.Note, r.FormulaId, r.KanbanType, r.WithdrawKind, r.QtyMode, r.StdQty, r.MachineType, r.MachineCode, r.SubZone, uid };
+        bool tf = DbSchema.HasKanbanTypeFields, sz = DbSchema.HasKanbanSubZone;
         bool kt = DbSchema.HasKanbanType;
         if (id == 0)
-            return c.QuerySingle<int>(@"INSERT INTO Kanban.Kanbans (KanbanCode, KanbanName, PartID, PartA, PartNo, CustomerCode, PerBox, OrderQty, Zone, Note, FormulaID, " + (kt ? "KanbanType, " : "") + (tf ? "WithdrawKind, QtyMode, StdQty, MachineType, MachineCode, " : "") + @"CreatedBy, UpdatedBy)
-                                        OUTPUT INSERTED.KanbanID VALUES (@Code, @Name, @PartId, @PartA, @PartNo, @Customer, @PerBox, @OrderQty, @Zone, @Note, @FormulaId, " + (kt ? "@KanbanType, " : "") + (tf ? "@WithdrawKind, @QtyMode, @StdQty, @MachineType, @MachineCode, " : "") + "@uid, @uid)", p);
-        c.Execute(@"UPDATE Kanban.Kanbans SET KanbanCode = @Code, KanbanName = @Name, PartID = @PartId, PartA = @PartA, PartNo = @PartNo, CustomerCode = @Customer, PerBox = @PerBox, OrderQty = @OrderQty,
-                           Zone = @Zone, Note = @Note, FormulaID = @FormulaId, " + (kt ? "KanbanType = @KanbanType, " : "") + (tf ? "WithdrawKind = @WithdrawKind, QtyMode = @QtyMode, StdQty = @StdQty, MachineType = @MachineType, MachineCode = @MachineCode, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE KanbanID = @id", p);
+        {
+            int nid = c.QuerySingle<int>(@"INSERT INTO Kanban.Kanbans (KanbanCode, KanbanName, PartID, PartA, PartNo, CustomerCode, PerBox, OrderQty, Zone, Note, FormulaID, " + (kt ? "KanbanType, " : "") + (tf ? "WithdrawKind, QtyMode, StdQty, MachineType, MachineCode, " : "") + (sz ? "SubZone, " : "") + @"CreatedBy, UpdatedBy)
+                                        OUTPUT INSERTED.KanbanID VALUES (@Code, @Name, @PartId, @PartA, @PartNo, @Customer, @PerBox, @OrderQty, @Zone, @Note, @FormulaId, " + (kt ? "@KanbanType, " : "") + (tf ? "@WithdrawKind, @QtyMode, @StdQty, @MachineType, @MachineCode, " : "") + (sz ? "@SubZone, " : "") + "@uid, @uid)", p, tx);
+            tx.Commit();
+            return nid;
+        }
+        c.Execute(@"UPDATE Kanban.Kanbans SET KanbanName = @Name, PartID = @PartId, PartA = @PartA, PartNo = @PartNo, CustomerCode = @Customer, PerBox = @PerBox, OrderQty = @OrderQty,
+                           Zone = @Zone, Note = @Note, FormulaID = @FormulaId, " + (kt ? "KanbanType = @KanbanType, " : "") + (tf ? "WithdrawKind = @WithdrawKind, QtyMode = @QtyMode, StdQty = @StdQty, MachineType = @MachineType, MachineCode = @MachineCode, " : "") + (sz ? "SubZone = @SubZone, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE KanbanID = @id", p, tx);
+        tx.Commit();
         return id;
     }
 
@@ -359,8 +532,15 @@ public sealed partial class KanbanService
         c.Open();
         using var tx = c.BeginTransaction();
         c.Execute("DELETE FROM Kanban.FlowSteps WHERE KanbanID = @id", new { id }, tx);
-        c.Execute("INSERT INTO Kanban.FlowSteps (KanbanID, Seq, Zone, Point) VALUES (@id, @seq, @Zone, @Point)",
-                  steps.Select((s, i) => new { id, seq = i + 1, s.Zone, s.Point }), tx);
+        c.Execute(DbSchema.HasFlowSubZone ? "INSERT INTO Kanban.FlowSteps (KanbanID, Seq, Zone, Point, SubZone, MapPoint) VALUES (@id, @seq, @Zone, @Point, @SubZone, @MapPoint)"
+                                          : "INSERT INTO Kanban.FlowSteps (KanbanID, Seq, Zone, Point) VALUES (@id, @seq, @Zone, @Point)",
+                  steps.Select((s, i) => new { id, seq = i + 1, s.Zone, s.Point, s.SubZone, s.MapPoint }), tx);
+        if (DbSchema.HasFlowStepKanbans)
+        {
+            c.Execute("DELETE FROM Kanban.FlowStepKanbans WHERE KanbanID = @id", new { id }, tx);
+            c.Execute("INSERT INTO Kanban.FlowStepKanbans (KanbanID, Seq, SubKanbanID, CreatedBy) VALUES (@id, @seq, @sub, @uid)",
+                      steps.SelectMany((s, i) => (s.Subs ?? new()).Select(sub => new { id, seq = i + 1, sub, uid })), tx);
+        }
         c.Execute("UPDATE Kanban.Kanbans SET UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE KanbanID = @id", new { id, uid }, tx);
         tx.Commit();
     }

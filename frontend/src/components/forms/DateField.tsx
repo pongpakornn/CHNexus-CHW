@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 const MONTHS = [
@@ -40,6 +40,25 @@ const parse = (v: string) => {
   return d && !Number.isNaN(d.getTime()) ? d : null;
 };
 
+type Pos = { top: number | "auto"; bottom: number | "auto"; left: number; up: boolean };
+/** Place a fixed popup (pw x ph, measured) under / over the field rect r, always inside the viewport (margin m). */
+export function placePopup(
+  r: { top: number; bottom: number; left: number; right: number },
+  pw: number,
+  ph: number,
+  vw: number,
+  vh: number,
+  m = 8,
+): Pos {
+  const gap = 8;
+  const below = vh - r.bottom - gap - m;
+  const above = r.top - gap - m;
+  const up = ph > below && above > below;
+  const left = Math.max(m, Math.min(r.left + pw > vw - m ? r.right - pw : r.left, vw - pw - m));
+  if (up) return { top: "auto", bottom: Math.max(m, Math.min(vh - r.top + gap, vh - m - ph)), left, up };
+  return { top: Math.max(m, Math.min(r.bottom + gap, vh - m - ph)), bottom: "auto", left, up };
+}
+
 // 📅 ช่องวันที่ + ปฏิทินของระบบ (แทนปฏิทินของเบราว์เซอร์ที่แต่งไม่ได้)
 //    กด = ปฏิทินกางลงจากช่อง (อนิเมชันเดียวกับ Dropdown) แถววันที่ทยอยขึ้น · เลือกวัน = พับกลับนุ่ม ๆ
 //    ‹ › = เดือนก่อน / ถัดไป (ตารางเลื่อนตามทิศ) · กดหัว เดือน ปี = เลือกเดือน -> กดปีอีกครั้ง = เลือกปี · TODAY = วันนี้ · Esc / กดนอกกล่อง = ปิด
@@ -48,11 +67,14 @@ export function DateField({
   value,
   onChange,
   className = "",
+  compact = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   className?: string;
+  /** shorter field for tight rows (tables / forms) */
+  compact?: boolean;
 }) {
   const sel = parse(value);
   const [open, setOpen] = useState(false);
@@ -62,15 +84,25 @@ export function DateField({
   });
   const [dir, setDir] = useState(0); // ทิศเลื่อนเดือน (-1 ก่อน / 1 ถัดไป) สำหรับอนิเมชัน
   const [mode, setMode] = useState<"day" | "month" | "year">("day"); // หน้าที่แสดงในปฏิทิน
-  const [right, setRight] = useState(false); // ชิดขวาจอ / หน้าต่าง = กางปฏิทินไปทางซ้ายแทน (ไม่ถูกตัด)
   const box = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   // ตำแหน่งปฏิทิน (fixed บน body) - ไม่ถูกตัดโดยหน้าต่าง / การ์ด · ด้านล่างไม่พอ = กางขึ้นบน
-  const [pos, setPos] = useState<{ top: number; left: number; up: boolean }>({
-    top: -9999,
-    left: -9999,
-    up: false,
-  });
+  const [pos, setPos] = useState<Pos>({ top: -9999, bottom: "auto", left: -9999, up: false });
+
+  // วัดขนาดจริงของปฏิทินก่อนวาดภาพ (กล่องอยู่ใน DOM ตลอด แค่ซ่อน) แล้วหาที่วาง/พลิกขึ้น-ลง จากความสูงจริง = ไม่เด้งหลุดจอ
+  const placed = useRef(false); // placed during THIS open (reset on close, so a reopen never reuses an old position)
+  useLayoutEffect(() => {
+    if (!open) {
+      placed.current = false;
+      return;
+    }
+    if (!box.current || !pop.current) return;
+    const r = box.current.getBoundingClientRect(), w = pop.current.offsetWidth, h = pop.current.offsetHeight;
+    // view/mode change the popup height while open: re-place when below the field; bottom-anchored (up) grows upward by itself
+    const keep = placed.current;
+    placed.current = true;
+    setPos((p) => (keep && p.up ? p : placePopup(r, w, h, window.innerWidth, window.innerHeight)));
+  }, [open, view, mode]);
 
   useEffect(() => {
     if (!open) return;
@@ -97,31 +129,6 @@ export function DateField({
   }, [open]);
 
   const toggle = () => {
-    if (!open && box.current) {
-      // ขอบขวาที่ปฏิทินห้ามเกิน: กล่องที่ตัดเนื้อหา (หน้าต่าง / การ์ด) ที่ใกล้ที่สุด หรือขอบจอ
-      const r = box.current.getBoundingClientRect();
-      let limit = window.innerWidth - 8;
-      for (let el = box.current.parentElement; el; el = el.parentElement) {
-        const cs = getComputedStyle(el);
-        if (cs.overflowX !== "visible" || cs.overflowY !== "visible") {
-          limit = Math.min(limit, el.getBoundingClientRect().right - 8);
-          break;
-        }
-      }
-      const toRight = r.left + 300 > limit && r.right - 300 >= 8;
-      setRight(toRight);
-      const H = 390;
-      const below = window.innerHeight - r.bottom;
-      const up = below < H + 12 && r.top > below;
-      setPos({
-        top: up ? Math.max(8, r.top - 8 - H) : r.bottom + 8,
-        left: Math.min(
-          Math.max(8, toRight ? r.right - 300 : r.left),
-          window.innerWidth - 308,
-        ),
-        up,
-      });
-    }
     if (!open && sel) setView(new Date(sel.getFullYear(), sel.getMonth(), 1)); // เปิด = ไปเดือนของวันที่เลือกอยู่
     setDir(0);
     setMode("day");
@@ -162,7 +169,7 @@ export function DateField({
   return (
     <div
       ref={box}
-      className={`dp ${open ? "is-open" : ""} ${right ? "is-right" : ""} ${className}`}
+      className={`dp ${open ? "is-open" : ""} ${compact ? "dp-compact" : ""} ${className}`}
     >
       <button
         type="button"
@@ -219,7 +226,7 @@ export function DateField({
           <div
             ref={pop}
             className={`dp-pop is-float ${open ? "is-open" : ""} ${pos.up ? "is-up" : ""}`}
-            style={{ top: pos.top, left: pos.left }}
+            style={{ top: pos.top, bottom: pos.bottom, left: pos.left }}
             role="dialog"
             aria-label={label}
           >

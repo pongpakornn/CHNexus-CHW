@@ -13,7 +13,7 @@ import "./kanban.css";
 export { formulaCards };
 
 // 🏭 MANUFACTURING › KANBAN: shared types · one data hook for the 4 pages (GET /api/kanban, live topic "kanban") · flow editor · entrance motion
-export type Step = { zone: string; point: string };
+export type Step = { zone: string; point: string; subZone?: string | null; mapPoint?: string | null /* "ZONE/POINT NAME" of the Model Line master */; subs?: number[] /* MAIN kanban: sub kanban ids held by this step */ };
 export type Kanban = {
   id: number;
   code: string;
@@ -46,7 +46,9 @@ export type Kanban = {
   stdQty?: number | null;
   machineType?: string | null;
   machineCode?: string | null;
+  subZone?: string | null;
   setupMin?: number | null;
+  isMain?: boolean; // KANBAN หลัก (type MAIN): holds the flow + sub kanbans per step
 };
 export type Order = {
   id: number;
@@ -75,7 +77,7 @@ export type Receipt = { id: number; kanbanId: number; code: string; name: string
 export type Scan = { id: number; kanbanId: number; code: string; name: string; qty: number; ref: string | null; by: string | null; at: string; source?: string | null };
 export type Stuck = { id: number; code: string; partA: string | null; seq: number; total: number; point: string; zone: string; minutes: number };
 export type Machine = { zone: string; code: string; name: string | null; type: string };
-/** Zone & Workstation Information (script 74): zone + its workstations · active workstations */
+/** Model Line (script 74): zone + its workstations · active workstations */
 export type ZoneInfo = { code: string; name: string | null; status: string; store: string | null; storeName: string | null };
 export type Station = { zone: string; code: string; name: string | null; machine: string | null; machineName: string | null; operators: number; store?: string | null; final?: string | null };
 /** STORE-WIP / STORE-FG (type STORE) and FINAL points = flow points too */
@@ -84,6 +86,8 @@ export type FlowStore = { code: string; name: string | null; type: "STORE" | "FI
 export type Formula = { id: number; name: string; roundMode: "UP" | "NEAREST" | "DOWN"; allowancePct: number; isDefault: boolean; used: number; updatedBy: string | null; updatedDate: string };
 /** flow point = every workstation of the zone (parallel) */
 export const ALL_STATIONS = "ALL";
+/** point = the whole zone (no machine / station), e.g. STORE-MAT -> "STORE MATERIAL" (zone name, else the code) */
+export const zonePoint = (zone: string, info: ZoneInfo[]) => (info.find((x) => x.code === zone)?.name?.trim() || zone).toUpperCase();
 export const STEP_STORE = "STORE";
 export const STEP_FINAL = "FINAL";
 /** a flow step whose zone is STEP_STORE (STORE-WIP / STORE-FG) or STEP_FINAL (FINAL-xxx) is a point step, not a zone workstation */
@@ -95,7 +99,7 @@ export type KanbanData = {
   orders: Order[];
   receipts: Receipt[];
   scans: Scan[];
-  options: { zones: string[]; machines: Machine[]; points: string[]; zoneInfo: ZoneInfo[]; stations: Station[]; stores?: FlowStore[]; zoneMaster: boolean };
+  options: { zones: string[]; machines: Machine[]; points: string[]; zoneInfo: ZoneInfo[]; stations: Station[]; stores?: FlowStore[]; zoneMaster: boolean; subZones?: { zone: string; name: string }[]; mapPoints?: { zone: string; name: string; type: string }[] };
   stuck: Stuck[];
   formulas: Formula[];
 };
@@ -244,7 +248,7 @@ export const STAGES = [
 
 /** Kanban card preview (like the Pick List label preview): picture left · W/O / customer / PART / PART NO / product name · creation stage
  *  (production progress is shown where the card is used: สั่งผลิต · KANBAN BOARD) */
-export function KanbanCard({ k, stage }: { k: { code: string; partId: number | null; partA: string | null; partNo: string | null; name: string; customer: string | null; zone: string | null; perBox: number; formula: string | null }; stage: 0 | 1 | 2 }) {
+export function KanbanCard({ k, stage }: { k: { code: string; partId: number | null; partA: string | null; partNo: string | null; name: string; customer: string | null; zone: string | null; subZone?: string | null; perBox: number; formula: string | null }; stage: 0 | 1 | 2 }) {
   const st = STAGES[stage];
   return (
     <article className="kb-card" aria-label="KANBAN PREVIEW">
@@ -271,7 +275,7 @@ export function KanbanCard({ k, stage }: { k: { code: string; partId: number | n
         <p className="kb-card-meta">
           <span className="font-mono">{k.code || "KANBAN CODE"}</span>
           <span>
-            {k.zone || "-"} · PACKING <b>{n0(k.perBox)}</b>
+            {k.zone || "-"}{k.subZone ? ` / ${k.subZone}` : ""} · PACKING <b>{n0(k.perBox)}</b>
           </span>
         </p>
         {k.formula && <p className="mt-1 truncate text-[11px] font-bold text-ink-soft">ƒx {k.formula}</p>}
@@ -281,7 +285,36 @@ export function KanbanCard({ k, stage }: { k: { code: string; partId: number | n
 }
 
 /** flow step editor: N update points, each = ZONE + point (machine code of that zone or typed) */
-export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { steps: Step[]; onChange: (s: Step[]) => void; options: KanbanData["options"]; disabled?: boolean; max?: number }) {
+/** reorder = drag handle (pointer) + up / down buttons · stepExtra(i) = content under step i (MAIN kanban: SUB KANBAN chips) */
+export function FlowEditor({ steps, onChange, options, disabled, max = 20, reorder, stepExtra, addSlot }: { steps: Step[]; onChange: (s: Step[]) => void; options: KanbanData["options"]; disabled?: boolean; max?: number; reorder?: boolean; stepExtra?: (i: number) => React.ReactNode; addSlot?: React.ReactNode /* replaces the default ＋ เพิ่มจุด button */ }) {
+  const olRef = useRef<HTMLOListElement>(null);
+  const [drag, setDrag] = useState<{ i: number; dy: number } | null>(null);
+  const move = (from: number, to: number) => {
+    if (to === from || to < 0 || to >= steps.length) return;
+    const n = [...steps];
+    n.splice(to, 0, n.splice(from, 1)[0]);
+    onChange(n);
+  };
+  // pointer drag: the row follows the pointer (transform only) · on release it lands where its centre is
+  const startDrag = (e: React.PointerEvent, i: number) => {
+    if (disabled || e.button > 0) return;
+    e.preventDefault();
+    const y0 = e.clientY;
+    const mv = (ev: PointerEvent) => setDrag({ i, dy: ev.clientY - y0 });
+    const end = () => {
+      window.removeEventListener("pointermove", mv);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      const lis = Array.from(olRef.current?.children ?? []) as HTMLElement[];
+      const mid = (l: HTMLElement) => l.getBoundingClientRect().top + l.offsetHeight / 2;
+      const at = lis[i] ? mid(lis[i]) : 0; // rect already includes the drag transform
+      move(i, lis.filter((l, j) => j !== i && mid(l) < at).length);
+      setDrag(null);
+    };
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
   const zoneOpts = useMemo(() => {
     const base = options.zones.map((z) => ({ value: z, label: z, sub: options.zoneInfo.find((x) => x.code === z)?.name ?? undefined }));
     const has = (t: "STORE" | "FINAL") => options.stores?.some((x) => x.type === t);
@@ -302,43 +335,70 @@ export function FlowEditor({ steps, onChange, options, disabled, max = 20 }: { s
       const st = options.stations.filter((x) => x.zone === zone);
       const all = st.length ? [{ value: ALL_STATIONS, label: "ALL · ทุกสถานีงานในโซน", sub: `${st.length} สถานี · ${st.reduce((a, x) => a + x.operators, 0)} คน` }] : [];
       const ws = st.map((x) => ({ value: x.code, label: x.code, sub: ["สถานีงาน", x.name, x.machine, `${x.operators} คน`].filter(Boolean).join(" · ") }));
+      const whole = zone ? [{ value: zonePoint(zone, options.zoneInfo), label: zonePoint(zone, options.zoneInfo), sub: "ทั้ง ZONE · ไม่ระบุเครื่อง" }] : [];
       const m = options.machines.filter((x) => (!zone || x.zone === zone) && !ws.some((w) => w.value === x.code)).map((x) => ({ value: x.code, label: x.code, sub: ["เครื่องจักร", x.name, x.type].filter(Boolean).join(" · ") }));
-      const used = [...all, ...ws, ...m];
+      const used = [...whole, ...all, ...ws, ...m.filter((x) => !whole.some((w) => w.value === x.value))];
       const extra = options.points.filter((p) => p !== ALL_STATIONS && !options.stores?.some((x) => x.code === p) && !used.some((x) => x.value === p)).map((p) => ({ value: p, label: p }));
       return [...used, ...extra];
     },
     [options],
   );
+  // Model Line master: sub zones of a zone · ZonePoints named like the point / zone (> 1 = the user picks which one: D2)
+  const subOpts = (zone: string) => [{ value: "", label: "- ทั้ง ZONE -" }, ...(options.subZones ?? []).filter((x) => x.zone === zone).map((x) => ({ value: x.name, label: x.name }))];
+  const mapOpts = (s: Step) => {
+    const names = [s.point, s.zone].map((x) => x.trim().toUpperCase()).filter(Boolean);
+    return (options.mapPoints ?? []).filter((m) => names.includes(m.name.trim().toUpperCase())).map((m) => ({ value: `${m.zone}/${m.name}`, label: `${m.zone} / ${m.name}`, sub: m.type }));
+  };
   const up = (t: string) => t.trim().toUpperCase().slice(0, 50) || null;
   const free = (t: string) => t.trim().slice(0, 100) || null;
   const set = (i: number, p: Partial<Step>) => onChange(steps.map((s, j) => (j === i ? { ...s, ...p } : s)));
   return (
     <div className="grid gap-2">
-      <ol className="grid gap-2">
+      <ol ref={olRef} className="grid gap-2">
         {steps.map((s, i) => (
-          <li key={i} className="kb-step">
+          <li key={i} className={`kb-step ${stepExtra ? "flex-wrap" : ""} ${drag?.i === i ? "relative z-10 shadow-xl ring-2 ring-primary/40" : ""}`} style={drag?.i === i ? { transform: `translateY(${drag.dy}px)`, transition: "none", animation: "none" } : undefined}>
+            {reorder && !disabled && steps.length > 1 && (
+              <span className="flex shrink-0 flex-col items-center">
+                <button type="button" className="h-4 w-6 text-[10px] leading-none text-ink-soft hover:text-ink disabled:opacity-30" aria-label={`เลื่อนจุดที่ ${i + 1} ขึ้น`} disabled={i === 0} onClick={() => move(i, i - 1)}>
+                  ▲
+                </button>
+                <span role="img" aria-label={`ลากเพื่อเรียงจุดที่ ${i + 1}`} title="ลากเพื่อเรียงลำดับ" className="grid h-6 w-6 cursor-grab touch-none select-none place-items-center text-base font-black text-ink-soft active:cursor-grabbing" onPointerDown={(e) => startDrag(e, i)}>
+                  ⠿
+                </span>
+                <button type="button" className="h-4 w-6 text-[10px] leading-none text-ink-soft hover:text-ink disabled:opacity-30" aria-label={`เลื่อนจุดที่ ${i + 1} ลง`} disabled={i === steps.length - 1} onClick={() => move(i, i + 1)}>
+                  ▼
+                </button>
+              </span>
+            )}
             <span className="kb-step-no">{i + 1}</span>
             <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
               <ComboBox
                 value={s.zone}
-                onChange={(v) => set(i, { zone: v, ...(v !== s.zone && (s.point === ALL_STATIONS || !!storeStepType(v) !== !!storeStepType(s.zone)) ? { point: "" } : {}) })}
+                onChange={(v) => set(i, { zone: v, ...(v !== s.zone ? { subZone: null, mapPoint: null } : {}), ...(v !== s.zone && (s.point === ALL_STATIONS || !!storeStepType(v) !== !!storeStepType(s.zone)) ? { point: "" } : {}) })}
                 options={zoneOpts}
                 free={options.zoneMaster ? undefined : up}
                 disabled={disabled}
                 ariaLabel={`ZONE จุดที่ ${i + 1}`}
                 placeholder={options.zoneMaster ? (zoneOpts.length ? "เลือก ZONE" : "ยังไม่มี ZONE · เพิ่มที่ Master Data") : "เลือก / พิมพ์ ZONE"}
               />
-              <ComboBox value={s.point} onChange={(v) => set(i, { point: v })} options={pointOpts(s.zone, steps[i - 1]?.zone)} free={storeStepType(s.zone) ? undefined : free} disabled={disabled} ariaLabel={`สถานีงาน / เครื่องจักร จุดที่ ${i + 1}`} placeholder={storeStepType(s.zone) ? `เลือก ${s.zone}` : s.zone ? "เลือกสถานีงาน / เครื่องจักร" : "เลือก ZONE ก่อน"} mono />
+              <ComboBox value={s.point} onChange={(v) => set(i, { point: v, mapPoint: null })} options={pointOpts(s.zone, steps[i - 1]?.zone)} free={storeStepType(s.zone) ? undefined : free} disabled={disabled} ariaLabel={`สถานีงาน / เครื่องจักร จุดที่ ${i + 1}`} placeholder={storeStepType(s.zone) ? `เลือก ${s.zone}` : s.zone ? "เลือกสถานีงาน / เครื่องจักร" : "เลือก ZONE ก่อน"} mono />
+              {!storeStepType(s.zone) && s.zone && subOpts(s.zone).length > 1 && (
+                <ComboBox value={s.subZone ?? ""} onChange={(v) => set(i, { subZone: v || null, mapPoint: null })} options={subOpts(s.zone)} disabled={disabled} ariaLabel={`SUB ZONE จุดที่ ${i + 1}`} placeholder="SUB ZONE (ไม่บังคับ)" />
+              )}
+              {s.point && mapOpts(s).length > 1 && (
+                <ComboBox value={s.mapPoint ?? ""} onChange={(v) => set(i, { mapPoint: v || null })} options={mapOpts(s)} disabled={disabled} ariaLabel={`จุดบนผัง จุดที่ ${i + 1}`} placeholder="จุดบนผัง (มีหลายจุดชื่อตรงกัน · เลือก)" mono />
+              )}
             </div>
             {!disabled && steps.length > 1 && (
               <button type="button" className="kb-step-x" aria-label={`ลบจุดที่ ${i + 1}`} onClick={() => onChange(steps.filter((_, j) => j !== i))}>
                 ✕
               </button>
             )}
+            {stepExtra && <div className="basis-full">{stepExtra(i)}</div>}
           </li>
         ))}
       </ol>
-      {!disabled && steps.length < max && (
+      {addSlot !== undefined ? addSlot : !disabled && steps.length < max && (
         <button type="button" className="btn-ghost w-fit" onClick={() => onChange([...steps, { zone: steps.at(-1)?.zone ?? "", point: "" }])}>
           ＋ เพิ่มจุด
         </button>

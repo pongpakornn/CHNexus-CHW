@@ -36,11 +36,14 @@ namespace Nexus.Services
             : " OUTER APPLY (SELECT CAST(NULL AS INT) AS o) os";
         //    one-stock flow (script 131, @fa = @fb, e.g. STORE-OUTS): "done" = RETURN scans at the same stock instead of IN at the next one
         internal const string FlowDoneSql = "StockID = @fb AND ((@fa <> @fb AND TransactionType = 'IN' AND os.o IS NULL) OR (@fa = @fb AND TransactionType = 'RETURN'))";
+        //    one-stock flow READY OUT (READYOUT scan at the same stock) takes the ready amount away: subtracted from BOTH sums
+        //    -> ready (done) = RETURN - READYOUT, sent = OUT - RETURN unchanged
+        internal const string FlowReadyOutSql = "@fa = @fb AND StockID = @fa AND TransactionType = 'READYOUT'";
         private static string FlowSumsSql => @"SELECT PartID,
-                SUM(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN Quantity ELSE 0 END) AS OutFirst,
-                SUM(CASE WHEN " + FlowDoneSql + @" THEN Quantity ELSE 0 END) AS InNext
+                SUM(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN Quantity WHEN " + FlowReadyOutSql + @" THEN -Quantity ELSE 0 END) AS OutFirst,
+                SUM(CASE WHEN " + FlowDoneSql + @" THEN Quantity WHEN " + FlowReadyOutSql + @" THEN -Quantity ELSE 0 END) AS InNext
             FROM Nexus.ScanTransactions t" + OtherSrcApply + @"
-            WHERE ISNULL(IsCancelled, 0) = 0 AND ((StockID = @fa AND TransactionType = 'OUT') OR (StockID = @fb AND TransactionType IN ('IN', 'RETURN')))
+            WHERE ISNULL(IsCancelled, 0) = 0 AND ((StockID = @fa AND TransactionType = 'OUT') OR (StockID = @fb AND TransactionType IN ('IN', 'RETURN')) OR (" + FlowReadyOutSql + @"))
             GROUP BY PartID";
 
         // stock id of the NEXT stock when this stock starts a flow (FlowTo), else 0
@@ -91,8 +94,8 @@ namespace Nexus.Services
                 const string ret = FlowDoneSql;   // same rule as FlowSumsSql: IN cut from another stock is not a return · one-stock flow = RETURN
                 using (var c = new SqlCommand(@"
                     SELECT ISNULL((SELECT SUM(Quantity) FROM Nexus.PartStocks WHERE StockID = @fa AND PartID = @p), 0),
-                           ISNULL(SUM(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN Quantity END), 0),
-                           ISNULL(SUM(CASE WHEN " + ret + @" THEN Quantity END), 0),
+                           ISNULL(SUM(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN Quantity WHEN " + FlowReadyOutSql + @" THEN -Quantity END), 0),
+                           ISNULL(SUM(CASE WHEN " + ret + @" THEN Quantity WHEN " + FlowReadyOutSql + @" THEN -Quantity END), 0),
                            MAX(CASE WHEN StockID = @fa AND TransactionType = 'IN' THEN TransactionDate END),
                            MAX(CASE WHEN StockID = @fa AND TransactionType = 'OUT' THEN TransactionDate END),
                            MAX(CASE WHEN " + ret + @" THEN TransactionDate END)
@@ -220,10 +223,10 @@ namespace Nexus.Services
                     FROM Nexus.vw_StorePcLive"
                 : @"SELECT COUNT(*), CHECKSUM_AGG(CHECKSUM(ps.PartID, ps.Quantity, ps.BoxQuantity, ps.MaxQuantity, ps.MinQuantity, ps.Remark, ps.IsShow, p.PackSize, p.IsActive))
                     FROM Nexus.PartStocks ps JOIN Nexus.Parts p ON p.PartID = ps.PartID WHERE ps.StockID IN (@stk, @partner)";
-            // one-stock flow: a RETURN scan does not change PartStocks -> watch those scans too (a 2nd token part)
+            // one-stock flow: a RETURN / READYOUT scan does not change PartStocks -> watch those scans too (a 2nd token part)
             if (!stock.IsMain && !stock.IsLiveView && stock.IsSelfFlow)
                 sql += @" UNION ALL SELECT COUNT(*), CHECKSUM_AGG(CHECKSUM(TransactionID, Quantity, IsCancelled))
-                    FROM Nexus.ScanTransactions WHERE StockID = @stk AND TransactionType = 'RETURN'";
+                    FROM Nexus.ScanTransactions WHERE StockID = @stk AND TransactionType IN ('RETURN', 'READYOUT')";
             using (var conn = new SqlConnection(GlobalConfig.ConnStr))
             using (var cmd = new SqlCommand(sql, conn) { CommandTimeout = 10 })   // ช้าเกิน 10 วิ = ข้ามรอบ
             {

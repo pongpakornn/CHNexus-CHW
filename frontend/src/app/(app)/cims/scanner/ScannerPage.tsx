@@ -7,7 +7,7 @@ import { Modal } from "@/components/modals/Modal";
 import { ChoiceCard } from "@/components/buttons/ChoiceCard";
 import { useToast } from "@/components/notifications/Toasts";
 import { api } from "@/lib/api";
-import { hasThai, toEnglish } from "@/lib/thaiKeyboard";
+import { thaiLayoutFixer } from "@/lib/thaiKeyboard";
 import { AdjustModal } from "./AdjustModal";
 import { DeductModal } from "./DeductModal";
 import { DisplayModal } from "./DisplayModal";
@@ -15,15 +15,20 @@ import { HistoryModal } from "./HistoryModal";
 import { ScopeModal } from "./ScopeModal";
 import { CategoryPicker } from "../store/Toolbar";
 import { StatusPill } from "./Pill";
+import { ReadyOutModal, readReadyPick, READY_KEY, QTY_CARDS, QTY_LABEL, type ReadyPick, type ReadyQty } from "./ReadyOutModal";
 import { qtyText, type LayoutQr, type ScanFormat, type ScannerContext, type ScanResult, type ScanRow, type Today } from "./types";
 import { useLive } from "@/lib/live";
 
 // 📷 MULTI-SCANNER (ScanInView + ScanInViewModel) - เงื่อนไขทั้งหมดอยู่ที่ API (ScanProcessor) หน้านี้ส่งบาร์โค้ด + โหมด แล้วแสดงผล
+const SUM_TYPE_KEY = "chr-scanner-sum-type";
+const SUM_TYPES = ["IN", "OUT", "RETURN", "READY OUT", "REMAINDER"];
+const SUM_TYPE_KEY_OF: Record<string, string> = { IN: "IN", OUT: "OUT", RETURN: "RETURN", "READY OUT": "READYOUT", REMAINDER: "REMAINDER" };
 const SCOPE_KEY = "chr-scanner-scope"; // ฐานที่ยังไม่ให้ Admin กำหนดคลัง = จำคลังไว้ที่ Browser (แทนไฟล์ scanner_stock.txt)
 const TURBO_MS = 120;
 const MAX_WAIT_INCOMPLETE_MS = 1500;
 
 type Modes = { out: boolean; return: boolean; remainder: boolean; test: boolean };
+const sameModes = (a: Modes, b: Modes) => a.out === b.out && a.return === b.return && a.remainder === b.remainder && a.test === b.test;
 type Pending = { barcode: string; chosenStockId?: number; enteredQty?: number };
 
 // 📍 QR LAYOUT (ตำแหน่งจัดเก็บ): รับได้ทุกรูปแบบที่ตั้งใน LAYOUT SETUP + ป้ายเก่าที่พิมพ์ก่อนเปลี่ยนรูปแบบ
@@ -90,7 +95,7 @@ function looksIncomplete(raw: string, formats: ScanFormat[]) {
   return withDelim.some((f) => split(f).length < f.minFields);
 }
 
-export default function ScannerPage() {
+export default function ScannerPage({ readyOut = false }: { readyOut?: boolean } = {}) {
   const toast = useToast();
   const [ctx, setCtx] = useState<ScannerContext | null>(null);
   const [today, setToday] = useState<Today | null>(null);
@@ -105,6 +110,7 @@ export default function ScannerPage() {
   const layoutRef = useRef("");
   const [busy, setBusy] = useState(false);
   const [summaryStk, setSummaryStk] = useState<number | null>(null);
+  const [summaryType, setSummaryTypeState] = useState(""); // TYPE picker of the summary table ("" = ALL), remembered per browser
   const [choose, setChoose] = useState<{ result: ScanResult; pending: Pending } | null>(null);
   const [qtyAsk, setQtyAsk] = useState<{ result: ScanResult; pending: Pending } | null>(null);
   const [qtyValue, setQtyValue] = useState("");
@@ -117,6 +123,12 @@ export default function ScannerPage() {
   const [showAdjust, setShowAdjust] = useState(false);
   const [move, setMove] = useState(false); // 📍 MOVE LOCATION: สแกน QR LAYOUT ปลายทาง แล้วสแกน Coil ทีละม้วน = ย้ายตำแหน่ง (ไม่แตะยอด)
   const moveRef = useRef(false);
+  // READY OUT mode (client-side only, like MOVE): null = off · pick = method + destination (remembered in localStorage)
+  const [ready, setReady] = useState<ReadyPick | null>(null);
+  const readyRef = useRef<ReadyPick | null>(null);
+  const [pickReady, setPickReady] = useState(false);
+  const [readyKey, setReadyKey] = useState(0); // new key per open = the popup starts from the saved pick
+  const [readyPref, setReadyPref] = useState<ReadyPick>({ qty: "PACK", dest: "" });
 
   const inputRef = useRef<HTMLInputElement>(null);
   const empRef = useRef<HTMLInputElement>(null);
@@ -125,7 +137,10 @@ export default function ScannerPage() {
   const lastChange = useRef(0);
   const lastScanAt = useRef(0);
   // RETURN method remembered per user on the server (Nexus.UserSettings SCAN_RETURN_MODE): TYPE = typed qty · PACK = PackSize per scan
-  const [retMode, setRetMode] = useState<"" | "TYPE" | "PACK">("");
+  const [retSaved, setRetMode] = useState<"" | ReadyQty>("");
+  // BOXES / ALL exist only at STORE-OUTS; any other stock keeps PACK / TYPE (a saved BOXES / ALL = PACK)
+  const isOuts = !!ctx?.stocks.some((s) => s.code === "STORE-OUTS");
+  const retMode: "" | ReadyQty = !isOuts && (retSaved === "BOXES" || retSaved === "ALL") ? "PACK" : retSaved;
   const [pickRet, setPickRet] = useState(false);
   const retModeRef = useRef(retMode);
   const modesRef = useRef(modes);
@@ -163,6 +178,23 @@ export default function ScannerPage() {
   //   - กดปุ่ม / คลิกพื้นที่ว่างในหน้านี้เสร็จ = กลับมาที่ช่องสแกนเอง
   //   - ยิงเครื่องสแกนตอนเคอร์เซอร์ไม่ได้อยู่ในช่องไหน = ตัวอักษรเข้าช่องสแกนให้ (ไม่หายตัวแรก)
   //   - ไม่ยุ่งตอนพิมพ์ในช่องอื่น (EMPLOYEE / DEPARTMENT / ค้นหา) · ตอนเปิดหน้าต่าง / Dropdown / ปฏิทิน · ตอนลากเลือกข้อความ
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(SUM_TYPE_KEY);
+      if (v && SUM_TYPES.includes(v)) queueMicrotask(() => setSummaryTypeState(v));
+    } catch {
+      /* no storage = ALL */
+    }
+  }, []);
+  const setSummaryType = (v: string) => {
+    setSummaryTypeState(v);
+    try {
+      if (v) localStorage.setItem(SUM_TYPE_KEY, v);
+      else localStorage.removeItem(SUM_TYPE_KEY);
+    } catch {
+      /* not remembered */
+    }
+  };
   const [lockScan, setLockScan] = useState(true);
   useEffect(() => {
     try {
@@ -227,7 +259,9 @@ export default function ScannerPage() {
     const mm = m ?? modesRef.current;
     const c = await api<ScannerContext>("/scanner/context", { query: { scope: readScope(), ...mm } });
     setCtx(c);
-    setRetMode(c.returnMode === "PACK" || c.returnMode === "TYPE" ? c.returnMode : "");
+    // a reply to a request sent with older modes (e.g. the live reload fired by POST /return-mode) must not undo a newer mode choice
+    const fresh = sameModes(mm, modesRef.current);
+    if (fresh) setRetMode(c.returnMode ?? "");
     // ตำแหน่งที่จำไว้เป็นข้อความรูปแบบเก่า (Admin เปลี่ยนรูปแบบ QR) = แปลงเป็นข้อความตามรูปแบบปัจจุบัน
     if (c.layout?.enabled && layoutRef.current) {
       const m = matchLayout(layoutRef.current, c.layout.items);
@@ -241,10 +275,11 @@ export default function ScannerPage() {
         }
       }
     }
-    setModes((cur) => {
-      const next = { out: c.modes.out, return: c.modes.return, remainder: c.modes.remainder, test: c.modes.test };
-      return cur.out === next.out && cur.return === next.return && cur.remainder === next.remainder && cur.test === next.test ? cur : next;
-    });
+    if (fresh)
+      setModes((cur) => {
+        const next = { out: c.modes.out, return: c.modes.return, remainder: c.modes.remainder, test: c.modes.test };
+        return sameModes(cur, next) ? cur : next;
+      });
     if (c.who.askDepartment) setDepartment((d) => (d && !c.who.departments.includes(d) ? "" : d));
     return c;
   }, []);
@@ -300,10 +335,15 @@ export default function ScannerPage() {
       case "SavedWarning":
       case "Test":
         if (r.item) {
+          // BOXES / ALL: server sends every written row in order; add each as if scanned one by one (newest first)
+          const newest = [...(r.items && r.items.length > 0 ? r.items : [r.item])].reverse();
           setLast(r.item);
-          if (r.kind === "Test" || r.item.status === "MOVE") setTestRows((l) => [{ ...r.item!, layout: ctxRef.current?.layout?.enabled ? layoutRef.current || null : null }, ...l].slice(0, 12));
+          if (r.kind === "Test" || r.item.status === "MOVE") setTestRows((l) => [...newest.map((it) => ({ ...it, layout: ctxRef.current?.layout?.enabled ? layoutRef.current || null : null })), ...l].slice(0, 12));
           else {
-            setToday((t) => (t ? { ...t, rows: [r.item!, ...t.rows] } : t));
+            setToday((t) => (t ? { ...t, rows: [...newest, ...t.rows] } : t));
+            // multi-stock scope: both tables follow the stock just scanned (the STOCK picker still overrides)
+            const c = ctxRef.current;
+            if (c && (c.scope.auto ? c.stocks.length : c.scope.ids.length) > 1) setSummaryStk(r.item.stkId);
             loadToday(false).catch(() => {});
           }
         }
@@ -337,7 +377,7 @@ export default function ScannerPage() {
       case "NeedQty": {
         const chosenStockId = p.chosenStockId ?? r.candidates?.[0]?.stkId;
         // RETURN + PACKING: every scan = the part's PackSize, no popup (no PackSize -> typed popup for this scan only)
-        if (modesRef.current.return && retModeRef.current === "PACK") {
+        if (((modesRef.current.return && retModeRef.current === "PACK") || readyRef.current?.qty === "PACK") && r.qtyUnit !== "BOX") {
           if (r.packSize && r.packSize > 0 && (r.qtyDecimal || Number.isInteger(r.packSize))) {
             send({ ...p, chosenStockId, enteredQty: r.packSize });
             return;
@@ -365,7 +405,7 @@ export default function ScannerPage() {
     try {
       const r = await api<ScanResult>("/scanner/scan", {
         method: "POST",
-        body: { ...p, ...modesRef.current, ...(moveRef.current ? { out: false, return: false, remainder: false, move: true } : {}), employeeId: employee, department, layout: c.layout?.enabled ? layoutRef.current : "", clientScope: readScope() },
+        body: { ...p, ...modesRef.current, ...(modesRef.current.return && retModeRef.current ? { returnMode: retModeRef.current } : {}), ...(readyRef.current ? { readyOut: true, readyDest: readyRef.current.dest, readyQty: readyRef.current.qty } : {}), ...(moveRef.current ? { out: false, return: false, remainder: false, move: true } : {}), employeeId: employee, department, layout: c.layout?.enabled ? layoutRef.current : "", clientScope: readScope() },
       });
       handle(r, p);
     } catch (e) {
@@ -399,10 +439,13 @@ export default function ScannerPage() {
   useEffect(() => {
     onBarcodeChangeRef.current = onBarcodeChange;
   });
+  const fixLayout = useRef(thaiLayoutFixer());
   function onBarcodeChange(v: string) {
-    if (v && hasThai(v)) v = toEnglish(v);
+    v = fixLayout.current(v);
     setBarcode(v);
     if (!v) return;
+    // typed by hand on the phone keyboard (finger tap opened it): commit on Enter / Go only, no auto-commit timer
+    if (inputRef.current?.inputMode === "text") return;
     // ✨ ป้ายที่ลงท้ายด้วย "piece" (เช่น StorePC) -> ตัดรอบทันที
     if (v.trimEnd().toLowerCase().endsWith("piece")) return commit(v);
     lastChange.current = Date.now();
@@ -427,6 +470,7 @@ export default function ScannerPage() {
       setMove(false);
       setTestRows([]);
     } // เปิดโหมดอื่น = ออกจาก MOVE
+    if (readyRef.current && key !== "test") setReadyOn(null); // any other mode turns READY OUT off
     if (key === "out") {
       if (m.out && ctx?.modes.outOnly) return;
       m.out = !m.out;
@@ -441,6 +485,7 @@ export default function ScannerPage() {
       m.remainder = !m.remainder;
       if (m.remainder) m.return = false;
     } else m.test = !m.test;
+    modesRef.current = m; // now, not after the render: a live reload / scan sent before the commit must see the new mode
     setModes(m);
     if (key === "test" && !m.test) setTestRows([]);
     loadContext(m).catch(() => {});
@@ -453,7 +498,7 @@ export default function ScannerPage() {
     setPickRet(true);
   }
 
-  async function chooseReturn(m: "TYPE" | "PACK") {
+  async function chooseReturn(m: ReadyQty) {
     setPickRet(false);
     // save first: toggle() reloads the context, which would otherwise overwrite the mode with the old server value
     try {
@@ -468,12 +513,50 @@ export default function ScannerPage() {
     toggle("return");
   }
 
+  function setReadyOn(v: ReadyPick | null) {
+    readyRef.current = v;
+    setReady(v);
+  }
+
+  // READY OUT button: off -> popup (method + destination) · on -> turn off
+  function pressReady() {
+    if (ready) {
+      setReadyOn(null);
+      return focusScan();
+    }
+    setReadyPref(readReadyPick());
+    setReadyKey((k) => k + 1);
+    setPickReady(true);
+  }
+
+  function confirmReady(p: ReadyPick) {
+    setPickReady(false);
+    try {
+      localStorage.setItem(READY_KEY, JSON.stringify(p));
+    } catch {
+      /* not remembered */
+    }
+    if (moveRef.current) {
+      moveRef.current = false;
+      setMove(false);
+      setTestRows([]);
+    }
+    const m = { ...modesRef.current, out: false, return: false, remainder: false };
+    modesRef.current = m;
+    setModes(m);
+    setReadyOn(p);
+    loadContext(m).catch(() => {});
+    focusScan();
+  }
+
   function toggleMove() {
     const on = !moveRef.current;
     moveRef.current = on;
     setMove(on);
     if (on) {
+      if (readyRef.current) setReadyOn(null);
       const m = { ...modes, out: false, return: false, remainder: false };
+      modesRef.current = m;
       setModes(m);
       loadContext(m).catch(() => {});
       toast.show("📍 MOVE LOCATION", layoutRef.current ? `ย้ายไปที่ : ${layoutRef.current}
@@ -483,23 +566,35 @@ export default function ScannerPage() {
   }
 
   // ---------------------------------------------------------------- แสดงผล
-  const modeStatus = modes.out ? "OUT" : modes.return ? "RETURN" : "IN";
-  const retLabel = retMode === "PACK" ? "PACKING" : retMode === "TYPE" ? "TYPE QTY" : "";
+  const modeStatus = ready ? "READYOUT" : modes.out ? "OUT" : modes.return ? "RETURN" : "IN";
+  const qtyBox = qtyAsk?.result.qtyUnit === "BOX";
+  const retLabel = retMode ? QTY_LABEL[retMode] : "";
+  const retHint = { BOXES: "กรอกจำนวนกล่องที่รับกลับ", PACK: "คืนเข้าคลังทีละ PACKING (สแกนต่อเนื่อง ไม่ต้องกรอก)", ALL: "สแกน 1 กล่อง = รับกลับทั้งหมดที่ส่งออกไป", TYPE: "คืนเข้าคลัง (กรอกจำนวนเอง)", "": "คืนเข้าคลัง (กรอกจำนวนเอง)" }[retMode];
   const rows = useMemo(
     // the STOCK picker filters BOTH tables (daily scan + movement summary) · นนท์ 2026-12-01
-    () => (today?.rows ?? []).filter((r) => (r.status === modeStatus || (r.isDeductOut && modeStatus === "IN")) && (summaryStk == null || r.stkId === summaryStk)),
+    () => (today?.rows ?? []).filter((r) => (r.status === modeStatus || (r.isDeductOut && modeStatus === "IN") || (r.status === "READYOUT" && modeStatus === "OUT")) && (summaryStk == null || r.stkId === summaryStk)),
     [today, modeStatus, summaryStk],
   );
   const scopeStocks = useMemo(
     () => (ctx ? (ctx.scope.auto ? ctx.stocks : ctx.stocks.filter((s) => ctx.scope.ids.includes(s.stkId))) : []),
     [ctx],
   );
-  const summary = useMemo(() => (today?.summary ?? []).filter((s) => summaryStk == null || s.stkId === summaryStk), [today, summaryStk]);
+  const summary = useMemo(() => {
+    const list = (today?.summary ?? []).filter((s) => summaryStk == null || s.stkId === summaryStk);
+    if (!summaryType) return list;
+    const key = SUM_TYPE_KEY_OF[summaryType];
+    const inSide = key === "IN" || key === "RETURN" || key === "REMAINDER";
+    return list.flatMap((s) => {
+      const t = s.types?.[key];
+      if (!t || t.count === 0) return [];
+      return [{ ...s, inCount: inSide ? t.count : 0, totalInQty: inSide ? t.qty : 0, outCount: inSide ? 0 : t.count, totalOutQty: inSide ? 0 : t.qty }];
+    });
+  }, [today, summaryStk, summaryType]);
   const multi = !!ctx?.scope.isMulti;
   const notAssigned = !!ctx?.scope.notAssigned;
   // สีประจำโหมด (ช่องสแกน / ป้ายโหมด / ตัวเลข QTY) + ชื่อโหมดบนหัว
-  const tone = move ? "var(--info)" : modes.test ? "var(--warning)" : modes.out ? "var(--scanout)" : modes.return ? "var(--return)" : modes.remainder ? "var(--teal)" : "var(--success)";
-  const modeLabel = move ? "MOVE" : modes.test ? "TEST" : modes.out ? "OUT" : modes.return ? "RETURN" : modes.remainder ? "REMAINDER" : "IN";
+  const tone = move ? "var(--info)" : modes.test ? "var(--warning)" : ready ? "var(--teal)" : modes.out ? "var(--scanout)" : modes.return ? "var(--return)" : modes.remainder ? "var(--teal)" : "var(--success)";
+  const modeLabel = move ? "MOVE" : modes.test ? "TEST" : ready ? "READY OUT" : modes.out ? "OUT" : modes.return ? "RETURN" : modes.remainder ? "REMAINDER" : "IN";
   const codeHeader = ctx?.codeHeader ?? "PRODUCT CODE";
   const layoutOn = !!ctx?.layout?.enabled;
   const extras = (ctx?.who.askEmployee ? 1 : 0) + (ctx?.who.askDepartment ? 1 : 0) + (layoutOn ? 1 : 0);
@@ -553,6 +648,11 @@ export default function ScannerPage() {
             <ToolBtn color="var(--info)" icon="history" onClick={() => setShowHistory(true)} disabled={notAssigned}>
               HISTORY
             </ToolBtn>
+            {readyOut && (
+              <ModeBtn color="var(--teal)" on={!!ready} icon="return" onClick={pressReady} disabled={notAssigned}>
+                {ready ? `CANCEL READY OUT · ${ready.qty === "PACK" ? "PACKING" : "TYPE QTY"} → ${ready.dest}` : "READY OUT"}
+              </ModeBtn>
+            )}
             {ctx.buttons.display && (
               <ToolBtn color="var(--accent)" icon="display" onClick={() => setShowDisplay(true)} disabled={notAssigned}>
                 DISPLAY
@@ -580,8 +680,9 @@ export default function ScannerPage() {
         <div className="mt-3 flex flex-col gap-2 empty:hidden">
           {modes.test && <Banner color="var(--warning)" icon="test">TEST MODE ACTIVE (NOT SAVED) — ทดลองสแกน ไม่บันทึกยอด</Banner>}
           {move && <Banner color="var(--info)" icon="adjust">MOVE LOCATION MODE — สแกน QR LAYOUT ปลายทาง แล้วสแกนป้าย Coil ทีละม้วน (ไม่เปลี่ยนยอดคลัง)</Banner>}
+          {ready && <Banner color="var(--teal)" icon="return">READY OUT MODE · {QTY_LABEL[ready.qty]} → {ready.dest} — ตัดยอดพร้อมใช้งาน STORE-OUTS {ready.dest === "PRODUCTION" ? "แล้วส่งออกไปผลิต" : `แล้วรับเข้า ${ready.dest}`}</Banner>}
           {modes.out && !move && <Banner color="var(--scanout)" icon="out">SCAN OUT MODE — ตัดสต็อกออก</Banner>}
-          {modes.return && <Banner color="var(--return)" icon="return">RETURN MODE{retLabel ? ` · ${retLabel}` : ""} — {retMode === "PACK" ? "คืนเข้าคลังทีละ PACKING (สแกนต่อเนื่อง ไม่ต้องกรอก)" : "คืนเข้าคลัง (กรอกจำนวนเอง)"}</Banner>}
+          {modes.return && <Banner color="var(--return)" icon="return">RETURN MODE{retLabel ? ` · ${retLabel}` : ""} — {retHint}</Banner>}
           {modes.remainder && <Banner color="var(--teal)" icon="remainder">REMAINDER MODE — กรอกจำนวนเศษเอง ไม่นับกล่อง</Banner>}
           {notAssigned && <Banner color="var(--danger)" icon="not">{ctx?.scope.canChange ? "ยังไม่ได้เลือกคลังที่จะสแกน กดที่ช่อง STOCK เพื่อเลือกคลัง" : "ยังไม่ได้เลือกคลังของ UserID นี้ กรุณาติดต่อ Admin"}</Banner>}
         </div>
@@ -613,6 +714,13 @@ export default function ScannerPage() {
                 autoComplete="off"
                 spellCheck={false}
                 inputMode="none"
+                // phone: a finger tap on the box shows the keyboard (auto-focus / scanner guns keep it hidden)
+                onPointerDown={(e) => {
+                  if (e.pointerType === "touch") e.currentTarget.inputMode = "text";
+                }}
+                onBlur={(e) => {
+                  e.currentTarget.inputMode = "none";
+                }}
                 placeholder={busy ? "กำลังบันทึก..." : "ยิงบาร์โค้ด / QR ที่นี่"}
                 onChange={(e) => onBarcodeChange(e.target.value)}
                 onKeyDown={(e) => {
@@ -815,6 +923,7 @@ export default function ScannerPage() {
                 onChange={(code) => setSummaryStk(scopeStocks.find((s) => s.code === code)?.stkId ?? null)}
               />
             )}
+            <CategoryPicker label="TYPE" allLabel="ALL" options={SUM_TYPES} value={summaryType} onChange={setSummaryType} />
           </div>
           <div className="max-h-[min(520px,60dvh)] overflow-auto">
             <table className="data-table t-center w-full">
@@ -880,10 +989,13 @@ export default function ScannerPage() {
       <Modal open={pickRet} title="RETURN" onClose={() => (setPickRet(false), focusScan())} footer={<button className="btn-ghost" onClick={() => (setPickRet(false), focusScan())}>CANCEL</button>}>
         <p className="mb-3 text-sm font-semibold">เลือกวิธีรับคืน</p>
         <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="RETURN METHOD">
-          <ChoiceCard color="#2563eb" icon={<span aria-hidden>⌨️</span>} title="TYPE QTY" detail="กรอกจำนวนเองทุกครั้งที่สแกน" on={retMode === "TYPE"} onClick={() => chooseReturn("TYPE")} />
-          <ChoiceCard color="#16a34a" icon={<span aria-hidden>📦</span>} title="PACKING" detail="สแกนต่อเนื่อง จำนวน = PACKING ของสินค้า" on={retMode === "PACK"} delay={1} onClick={() => chooseReturn("PACK")} />
+          {QTY_CARDS.filter((c) => isOuts || c.code === "PACK" || c.code === "TYPE").map((c, i) => (
+            <ChoiceCard key={c.code} color={c.color} icon={<span aria-hidden>{c.icon}</span>} title={c.title} detail={c.detail} on={retMode === c.code} delay={i} onClick={() => chooseReturn(c.code)} />
+          ))}
         </div>
       </Modal>
+
+      <ReadyOutModal key={readyKey} open={pickReady} pick={readyPref} dests={ctx.readyDests} onClose={() => (setPickReady(false), focusScan())} onConfirm={confirmReady} />
 
       {/* 🔢 กรอกจำนวน (เศษ / คืนเหล็ก) */}
       <Modal
@@ -907,7 +1019,8 @@ export default function ScannerPage() {
             e.preventDefault();
             const v = Number(qtyValue);
             if (!Number.isFinite(v) || v <= 0) return toast.show("WARNING", "กรุณากรอกจำนวนที่มากกว่า 0", "warn");
-            if (!qtyAsk!.result.qtyDecimal && !Number.isInteger(v)) return toast.show("WARNING", "คลังนี้กรอกได้เฉพาะจำนวนเต็ม", "warn");
+            if (qtyBox && !Number.isInteger(v)) return toast.show("WARNING", "กรอกจำนวนกล่องเป็นเลขจำนวนเต็ม", "warn");
+            if (!(qtyBox || qtyAsk!.result.qtyDecimal) && !Number.isInteger(v)) return toast.show("WARNING", "คลังนี้กรอกได้เฉพาะจำนวนเต็ม", "warn");
             const p = { ...qtyAsk!.pending, enteredQty: v };
             setQtyAsk(null);
             send(p);
@@ -917,11 +1030,16 @@ export default function ScannerPage() {
             <input
               autoFocus
               className="field !h-14 !text-center !text-2xl"
-              inputMode="decimal"
-              aria-label="QTY"
+              inputMode={qtyBox ? "numeric" : "decimal"}
+              aria-label={qtyBox ? "BOXES" : "QTY"}
               value={qtyValue}
-              onChange={(e) => setQtyValue(e.target.value.replace(/[^0-9.]/g, ""))}
+              onChange={(e) => setQtyValue(e.target.value.replace(qtyBox ? /[^0-9]/g : /[^0-9.]/g, ""))}
             />
+          {qtyBox && (
+            <p className="mt-2 text-center text-sm font-semibold text-ink-soft">
+              {qtyAsk?.result.packSize && Number(qtyValue) > 0 ? `= ${qtyText(Number(qtyValue))} × ${qtyText(qtyAsk.result.packSize)} = ${qtyText(Number(qtyValue) * qtyAsk.result.packSize)} pcs` : "กรอกจำนวนกล่อง (เลขจำนวนเต็ม)"}
+            </p>
+          )}
         </form>
       </Modal>
 
@@ -1007,7 +1125,7 @@ function Svg({ icon, className = "size-4" }: { icon: Ic; className?: string }) {
 }
 
 // ปุ่มโหมด (SCAN OUT / RETURN / REMAINDER / TEST): ปิด = ขอบสี · เปิด = พื้นสีเต็ม + แสง + จุดกะพริบ
-function ModeBtn({ color, on, icon, children, ...rest }: { color: string; on: boolean; icon: Ic; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+export function ModeBtn({ color, on, icon, children, ...rest }: { color: string; on: boolean; icon: Ic; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" className={`sc-mode ${on ? "is-on" : ""}`} style={{ "--c": color } as React.CSSProperties} aria-pressed={on} {...rest}>
       <Svg icon={icon} />
@@ -1018,7 +1136,7 @@ function ModeBtn({ color, on, icon, children, ...rest }: { color: string; on: bo
 }
 
 // ปุ่มเครื่องมือ (HISTORY / DISPLAY / DEDUCTED / NOT DEDUCTED / ADJUST): ปุ่มขาว ไอคอนสี · count = ป้ายจำนวน (alert = กะพริบเตือน)
-function ToolBtn({ color, icon, count, alert, children, ...rest }: { color: string; icon: Ic; count?: number; alert?: boolean; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+export function ToolBtn({ color, icon, count, alert, children, ...rest }: { color: string; icon: Ic; count?: number; alert?: boolean; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" className="sc-tool" style={{ "--c": color } as React.CSSProperties} {...rest}>
       <span className="sc-tool-ic">

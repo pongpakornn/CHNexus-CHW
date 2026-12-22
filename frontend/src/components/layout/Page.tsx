@@ -4,15 +4,21 @@ export function PageHeader({
   title,
   subtitle,
   actions,
+  iconFull = false,
 }: {
   icon?: string;
+  iconFull?: boolean; // icon is a finished colour app icon -> shown as is (no tile, no white filter)
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {icon && (
+      {icon && iconFull && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={icon} alt="" className="h-12 w-12 shrink-0 object-contain drop-shadow-md" />
+      )}
+      {icon && !iconFull && (
         <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent to-primary shadow-md">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={icon} alt="" className="h-7 w-7 object-contain brightness-0 invert" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowed, MASTER_ITEM, MFG_MENU, PP, ROOT_MENU, SETUP_GROUPS, startPage, stationOnly, WORKSTATION_HREF } from "./menu";
+import { allowed, findItem, MASTER_ITEM, menuOf, MFG_MENU, PP, ROOT_MENU, SETUP_GROUPS, startPage, stationOnly, systemOf, WORKSTATION_HREF } from "./menu";
 
 const setupHrefs = (can: Record<string, boolean>) =>
   allowed(ROOT_MENU, can).flatMap((m) => m.children ?? []).flatMap((c) => c.children ?? []).map((i) => i.href);
@@ -77,18 +77,18 @@ describe("SETUP BOARD menu", () => {
 
 describe("PRODUCTION ORDER removed from PRODUCTION PLAN (2026-12-09)", () => {
   it("the PP menu has no PRODUCTION ORDER item, even with ppOrder", () => {
-    expect(allowed(PP.menu, { ppOrder: true }).map((m) => m.href)).not.toContain("/pp/orders");
+    expect(allowed(PP.menu, { ppOrder: true, ppDashboard: true, ppCapacity: true }).flatMap((m) => m.children ?? []).map((m) => m.href)).not.toContain("/pp/orders");
   });
 });
 
 describe("MANUFACTURING round 1207 (station accounts, problem check list, kanban dashboard merged)", () => {
   const flat = (m: { href: string; children?: { href: string }[] }): string[] => (m.children ? m.children.flatMap(flat) : [m.href]);
-  const leaves = (can: Record<string, boolean>) => allowed(MFG_MENU, can).flatMap((m) => (m.children ?? []).concat(m.children ? [] : [m]));
   it("the KANBAN • DASHBOARD sidebar item is gone (merged into /mfg/dashboard)", () => {
     expect(allowed(MFG_MENU, { mfgKanban: true, mfgKanbanBoard: true }).flatMap(flat)).not.toContain("/mfg/kanban");
   });
-  it("the Kanban heading moved to Kanban Board", () => {
-    expect(leaves({ mfgKanbanBoard: true }).find((m) => m.href === "/mfg/kanban/board")?.caption).toBe("Kanban");
+  it("Kanban pages sit in their own KANBAN dropdown (นนท์ 2026-12-21, no heading)", () => {
+    const k = allowed(MFG_MENU, { mfgKanbanBoard: true }).find((m) => m.label === "Kanban");
+    expect(k?.children?.map((m) => m.href)).toEqual(["/mfg/kanban/board", "/mfg/kanban/setup-board"]);
   });
   it("STATION ACCOUNTS / PROBLEM CHECK LIST sit behind their own keys", () => {
     expect(allowed(MFG_MENU, {}).flatMap(flat)).not.toContain("/mfg/station");
@@ -100,5 +100,31 @@ describe("MANUFACTURING round 1207 (station accounts, problem check list, kanban
   it("a station account (only mfgWorkstation from the server) lands on หน้างาน; a head with MFG_STATION gets the launcher", () => {
     expect(startPage({ mfgWorkstation: true, mfgWorkstationUse: true })).toBe(WORKSTATION_HREF);
     expect(stationOnly({ mfgWorkstation: true, mfgStation: true })).toBe(false);
+  });
+});
+
+describe("menu rearranged (2026-12-17)", () => {
+  it("PRODUCTION PLAN lives in the MANUFACTURING sidebar, between Dashboard and Production Planning System", () => {
+    expect(MFG_MENU.slice(2).map((m) => m.label)).toEqual(["Dashboard", "Capacity & Workload", "OEE - Real Time", "Production Planning", "Production", "Kanban"]);
+    expect(systemOf("/pp/capacity/press1")).toBe("mfg");
+    expect(menuOf("mfg")).toBe(MFG_MENU);
+    expect(findItem("/pp/capacity/workload", "")?.title).toBe("PRODUCTION PLAN • WORKLOAD");
+    expect(findItem("/pp/dashboard", "")?.title).toBe("PRODUCTION PLAN • DASHBOARD");
+  });
+  it("PRODUCTION PLAN rights alone still open the launcher, and no other Manufacturing page shows", () => {
+    expect(startPage({ ppDashboard: true })).toBe("/systems");
+    expect(stationOnly({ mfgWorkstation: true, ppCapacity: true })).toBe(false);
+    expect(allowed(MFG_MENU, { ppDashboard: true }).slice(2).map((m) => m.label)).toEqual(["Capacity & Workload"]);
+  });
+  it("MASTER DATA order", () => {
+    const l = MASTER_ITEM.children!.map((m) => m.href);
+    expect(l.slice(0, 3)).toEqual(["/master/forecast", "/master/customers", "/master/suppliers"]);
+    const p = l.indexOf("/master/model-line");
+    expect(l.slice(p, p + 7)).toEqual(["/master/model-line", "/master/bom", "/master/machines", "/master/molds", "/master/kanban", "/master/documents", "/master/problems"]);
+    expect(MASTER_ITEM.children!.some((m) => m.caption === "Planning")).toBe(false);
+  });
+  it("a hidden first item hands its heading to the next visible one", () => {
+    const kids = allowed([MASTER_ITEM], { equipment: true })[0].children!;
+    expect(kids.map((m) => [m.href, m.caption])).toEqual([["/master/machines", "Production"], ["/master/molds", undefined]]);
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { SlidingTabs, type SlidingTabItem } from "@/components/tabs/SlidingTabs";
 import "./bom.css";
 
 // shared look of the BOM pages: DarkGray section head (like the table head) + product thumbnail
@@ -33,5 +34,40 @@ export function Thumb({ src, size = 40 }: { src?: string | null; size?: number }
         </svg>
       )}
     </span>
+  );
+}
+
+/** segmented control with the sliding glider of the Capacity Dashboard department tabs (.md-seg, globals.css) */
+export function GlideSeg<T extends string>({ label, value, opts, ro, onPick }: { label: string; value: string; opts: readonly { v: T; l: string }[]; ro: boolean; onPick: (v: T) => void }) {
+  const n = opts.length;
+  const at = opts.findIndex((o) => o.v === value);
+  return (
+    <div className="md-seg" role="group" aria-label={label} style={{ "--n": Math.max(at, 0), gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, minWidth: `min(${n * 96}px, 100%)`, width: "fit-content", maxWidth: "100%" } as React.CSSProperties}>
+      <span className="md-seg-glider" aria-hidden style={{ width: `calc((100% - 8px) / ${n})`, opacity: at < 0 ? 0 : 1 }} />
+      {opts.map((o) => (
+        <button key={o.v} type="button" disabled={ro} aria-pressed={value === o.v} className={value === o.v ? "is-on" : ""} onClick={() => value !== o.v && onPick(o.v)}>
+          {o.l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** STEP TYPE tab bar = the NPI SPTT stage tabs (SlidingTabs); `off` tabs are greyed and cannot be clicked (SlidingTabs has no disabled prop, so the buttons are flagged here) */
+export function KindTabs({ items, value, off, ro, onPick }: { items: SlidingTabItem[]; value: string; off: ReadonlySet<string>; ro: boolean; onPick: (v: string) => void }) {
+  const pre = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const key = items.map((i) => i.value + (off.has(i.value) ? "0" : "1")).join();
+  useEffect(() => {
+    box.current?.querySelectorAll<HTMLButtonElement>(".st-item").forEach((b) => {
+      const v = items.find((i) => b.id === `${pre}-${i.value}`)?.value ?? "";
+      b.disabled = ro || off.has(v);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, ro, pre]);
+  return (
+    <div ref={box} className="bom-kt">
+      <SlidingTabs variant="folder-sm" mode="filter" ariaLabel="STEP TYPE" idPrefix={pre} items={items} value={value} onChange={(v) => !ro && !off.has(v) && onPick(v)} />
+    </div>
   );
 }

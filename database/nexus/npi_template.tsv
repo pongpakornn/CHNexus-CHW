@@ -1,0 +1,159 @@
+158 tasks
+1	Feasibility production study	Simultaneous Engineering Study Request (SESR)	PE,RD
+1	Feasibility production study	Design Study Request (DSR)	PE,RD
+1	Feasibility production study	Technical data for SE (Cad data, dwg, requirement)	RD
+1	Feasibility production study	Technical data for SE (Cad data, dwg, requirement)  [Review cost]	Mkt.
+1	Feasibility production study	Technical data for SE (Cad data, dwg, requirement) [Review process]	RD
+1	Feasibility production study	Simulation forming result	RD
+1	Feasibility production study	Accuracy data c/o model	QC
+1	Feasibility production study	='[1]Feasibility production study'!B7	PE
+1	Feasibility production study	- Review process	PE
+1	Feasibility production study	='[1]Feasibility production study'!B10	PE
+1	Feasibility production study	- Review cost	Mkt.
+1	Kick off and part preparation schedule	Part List & Master Schedule	Mkt.
+1	Kick off and part preparation schedule	Part Over View	PE,RD
+1	Kick off and part preparation schedule	Tooling Order / LOI	Mkt.
+1	Kick off and part preparation schedule	Project Organize	Mkt.
+1	Kick off and part preparation schedule	Supply Chain	Mkt.
+1	Kick off and part preparation schedule	Production Preparation Schedule (PPS)	PE,RD
+1	Kick off and part preparation schedule	Tooling Progressive Report (TPR) [Die]	Die
+1	Kick off and part preparation schedule	Tooling Progressive Report (TPR) [Jig]	Eng
+1	Kick off and part preparation schedule	Tooling Chain Map [Die]	Die
+1	Kick off and part preparation schedule	Tooling Chain Map [Jig]	Eng
+1	Kick off and part preparation schedule	Tooling Making Capacity [Die]	Die
+1	Kick off and part preparation schedule	Tooling Making Capacity [Jig]	Eng
+1	Kick off and part preparation schedule	Casting Load Survey	Die
+1	Kick off and part preparation schedule	Part Evaluation Status Sheet (PESS)	PE,RD
+1	Kick off and part preparation schedule	Part Change Point Management (CPM)	PE,RD
+1	Kick off and part preparation schedule	Production Process Confirmation Sheet (PPC)	PE,RD
+1	Kick off and part preparation schedule	Capacity Study Sheet	PE,PD,RD,PRESS,Assy
+1	Kick off and part preparation schedule	Internal Project Kick Off	Mkt., PE,RD
+1	Kick off and part preparation schedule	Technical Data Receive (CAD, R-Sheet, Dwg, TS)	Mkt.
+1	Kick off and part preparation schedule	Technical Data Review (CAD, R-Sheet, Dwg, TS) [Die review process]	Die
+1	Kick off and part preparation schedule	Technical Data Review (CAD, R-Sheet, Dwg, TS) [Jig Spec]	Eng
+1	Kick off and part preparation schedule	ECI  History & Control List	PE,RD
+1	Kick off and part preparation schedule	Technical Material Making & Submit  [Jig Spec]	Eng
+1	Kick off and part preparation schedule	Technical Material Making & Submit  [Hinpyou (CF Concept)]	Die
+1	Kick off and part preparation schedule	Technical Material Making & Submit  [Die Lay - Out]	Die
+1	Kick off and part preparation schedule	Technical Material Making & Submit  [Process Sheet]	Die
+1	Kick off and part preparation schedule	PFMEA	PE,RD
+1	Kick off and part preparation schedule	Project Review or Lesson Learned	R&D,RD
+1	Kick off and part preparation schedule	Line Lay - Out	Eng
+1	Kick off and part preparation schedule	Simulation Check List and Result	DIE,Die
+1	Kick off and part preparation schedule	Material and Sub - Material Order & Progressive	Mkt.
+1	Kick off and part preparation schedule	Tooling Progressive Report (TPR)	
+1	Kick off and part preparation schedule	- Die	Die
+1	Kick off and part preparation schedule	Tooling Chain Map	
+1	Kick off and part preparation schedule	Tooling Making Capacity	
+1	Kick off and part preparation schedule	- Die review process	Die
+1	Kick off and part preparation schedule	- Hinpyou (CF Concept)	Die
+1	Kick off and part preparation schedule	- Process Sheet	Die
+1	Kick off and part preparation schedule	- Die Lay - Out	Die
+1	Kick off and part preparation schedule	- Jig	
+1	Kick off and part preparation schedule	Technical Data Review (CAD, R-Sheet, Dwg, TS)	
+1	Kick off and part preparation schedule	- Jig Spec	
+1	Kick off and part preparation schedule	Technical Material Making & Submit	
+2	Quality Readiness for Production	Inspection Standard (from Approved PIS)	PE,RD
+2	Quality Readiness for Production	Checking Fixture approved, and meets latest ECI level	DIE
+2	Quality Readiness for Production	QA Network or FMEA	PE,RD
+2	Quality Readiness for Production	Process Flow Chart	PE, ENG,RD, ENG
+2	Quality Readiness for Production	Quality Control Process Chart (QCPC)	QC
+2	Tooling and Equipment / Fixtures	Tool matches latest ECI	PE,RD
+2	Tooling and Equipment / Fixtures	Required Checking Fixture complete & Approved	PE,RD
+2	Tooling and Equipment / Fixtures	Tool meets Quality requirements	PE,RD
+2	Tooling and Equipment / Fixtures	All required Stamping tools (including Blank die) complete	DIE
+2	Tooling and Equipment / Fixtures	All required additional tooling are completed (For support capacity)	DIE
+2	Tooling and Equipment / Fixtures	Tool Graining is complete	PE,RD
+2	Tooling and Equipment / Fixtures	Tool & Machine is in Mass Production location	DIE
+2	Tooling and Equipment / Fixtures	Tooling is Mass Production Capable	DIE, PRESS
+2	Tooling and Equipment / Fixtures	Tool change over / setup, Initial production procedure in place	PRESS
+2	Tooling and Equipment / Fixtures	Hand over to Plant / Production is complete.	DIE,ENG
+2	Tooling and Equipment / Fixtures	All Equipment matches latest ECI	PE,RD
+2	Tooling and Equipment / Fixtures	Jigs / Fixtures etc. tuned and meets Quality requirements	PE, ENG,RD, ENG
+2	Tooling and Equipment / Fixtures	All Equipment in Mass Production location	ENG
+2	Tooling and Equipment / Fixtures	Equipment is Mass Production Capable	ENG
+2	Tooling and Equipment / Fixtures	Jig, Equipment change over / setup, Initial production procedure in place	ENG, ASSY
+3	Inspection planning	Critical Inspection points identified and training plan set	QC
+3	Inspection planning	All Shifts / All Inspectors members trained	QC
+3	Inspection planning	Inpsectors skills matrix established & Up to date	QC
+3	Inspection planning	Inspector follow work instruction / adherence check in place	QC
+3	Inspection planning	Supervisors can identify abnormality to W.I / STDW	QC
+3	Inspection planning	Inspection Plan	QC
+3	Inspection planning	Checking system prevent defect flow-out for critical process ( Safety , Emission , Regulation , Rank A )	PE,RD
+3	Inspection planning	Clear Standardized Work for Inspection	QC
+3	Inspection planning	Inspection Equipment is available for Trial	QC
+3	Inspection planning	Have Inspector Identification process	QC
+3	Inspection planning	Color / Grain / Gross part control standard approval	QC
+3	Inspection planning	Boundary Sample Prepared, Visible with review schedule	QC
+3	Inspection planning	Incoming Inspection Plan (supplier parts & materials)	QC
+3	Inspection planning	Complete Final inspection sheet(Method,Man,Machine,Material)	QC
+3	Part Evaluation (PESS)	All Required Testing complete	QC, PE,RD
+3	Part Evaluation (PESS)	PESS Submission submitted to ICF and Designer	PE,RD
+3	Part and Process Approval	Part and Process Approval (TMT : PPAP/ STM : Approval Sheet)	PE,RD
+3	Quality Assurance	Daily Quality Management Established	QC
+3	Quality Assurance	Engineering Change Information (ECI) Control	QC
+3	Quality Assurance	Process Change Control	QC
+3	Quality Assurance	Customer Feedback process in place	QC
+3	Quality Assurance	Have Change Management Process	QC
+3	Tooling and Equipment / Fixtures	Critical Processes Identified	QC
+3	Tooling and Equipment / Fixtures	QA network evaluation of Critical process	QC
+3	Tooling and Equipment / Fixtures	Check Fixture Process confirmed - How to use	DIE, QC
+3	Tooling and Equipment / Fixtures	Check Fixture/Inspection equipment is completely hand over to Plant	DIE
+3	Tooling and Equipment / Fixtures	Inspection Equipment & Check Fixture Calibration & GRR study result	DIE
+3	Tooling and Equipment / Fixtures	Inspection Equipment&Check Fixture PM Schedule	PE, QA,RD
+3	Tooling and Equipment / Fixtures	Key Documents (STDW, Q Point) available at Prod'n Line	QC
+3	Tooling and Equipment / Fixtures	Part Sampling Frequency Established	QC
+3	Tooling and Equipment / Fixtures	Process capability (Cp, Cpk) confirmed for all process	PE,RD
+3	Tooling and Equipment / Fixtures	Pokayoke for critical process & operation Confirmed	ENG, ASSY,ENG, PD
+3	Tooling and Equipment / Fixtures	Abnormal Handling procedure in place	PD,PRESS,ASSY,QC,PC
+3	Tooling and Equipment / Fixtures	Working area has concern sheet to record abnormality	PD,PRESS,ASSY,QC,PC
+3	Tooling and Equipment / Fixtures	Complete Abnormal part handling confirmation sheet	PD,PRESS,ASSY,QC,PC
+3	Tooling and Equipment / Fixtures	Backup Procedure and plan in place	MKT
+3	Tooling and Equipment / Fixtures	Have defect part tracability process	Prod. (Assy)
+3	Tooling and Equipment / Fixtures	Daily Asakai for Quality Problems	QC
+3	Tooling and Equipment / Fixtures	Standardised Defect analysis Method	QC
+3	Tooling and Equipment / Fixtures	Clear Problem Handling / Correction Cycle (i.e. PDCA)	QC
+3	Tooling and Equipment / Fixtures	Scrap Handling Procedure	QC
+3	Tooling and Equipment / Fixtures	Rework / Sort Handling Procedure with Quarantine Area	QC
+3	Tooling and Equipment / Fixtures	Problem visualised / reported	QC, PD, PRESS
+4	Capacity & Operational readiness	Tier2+ Receiving store of raw material / components is fixed location	PC
+4	Capacity & Operational readiness	Tier 2+ WIP parts locations b/w processes confirmed	PC
+4	Capacity & Operational readiness	FG store of Tier2+ has fixed location	PC
+4	Capacity & Operational readiness	Tier 2 + Capacity confirmed	PC
+4	Capacity & Operational readiness	Raw Materials and Tier 2+ parts ordered for each milestone.	PC
+4	Capacity & Operational readiness	Tooling / Production equipment safe from Hazard	PD
+4	Capacity & Operational readiness	All operators equipped with required PPE	PD
+4	Capacity & Operational readiness	Work Instruction includes Safety Key Point and PPE std	PD,PRESS,ASSY,QC,PC
+4	Capacity & Operational readiness	Receiving store is fixed location with Max / Min levels	PC
+4	Capacity & Operational readiness	WIP part locations between processes confirmed	PC
+4	Capacity & Operational readiness	Material conveyance and flow method established refer MIFC	PC
+4	Capacity & Operational readiness	Raw Material / component FIFO process confirmed	PC
+4	Capacity & Operational readiness	All work instructions include approved packaging	PC
+4	Capacity & Operational readiness	All Internal Packaging / Dunnage prepared	PC
+4	Capacity & Operational readiness	All External Returnable Packaging / Dunnage prepared	PC
+4	Capacity & Operational readiness	Production Plan of each milestone is developed	PC
+4	Capacity & Operational readiness	Finished goods store has fixed location and max/min level in place	PC
+4	Capacity & Operational readiness	Final inspection within Cycle time	QC
+4	Capacity & Operational readiness	Clear Standardized Work for Quality Gate / Dock audit	QC
+4	Capacity & Operational readiness	Photo Identification for new part in work instruction	QC
+4	Capacity & Operational readiness	3 Points check in place (K/Ban=Supplier tag, Actual part, Qty)	QC
+4	Employment and Training	Required Labour confirmed	PD, QC, PRESS, PC,PRESS,ASSY,QC,PC
+4	Employment and Training	Actual hiring confirmed to plan	PD, QC, PRESS, PC,PRESS,ASSY,QC,PC,QC
+4	Employment and Training	New member Induction completed (Safety training / PPE)	PD, QC, PRESS, PC,PRESS,ASSY,QC,PC
+4	Employment and Training	Required Inspection Labour confirmed	QC
+4	Employment and Training	Operator Training plan established for new process	PD, QC, PRESS, PC,PRESS,ASSY,QC,PC
+4	Employment and Training	Supervisory / Management skills are trained for Supervisor / Line leader	PD, QC, PRESS, PC,PRESS,ASSY,QC,PC
+4	Employment and Training	All Shifts / All Team Members trained	PD, QC, PRESS, PC,PRESS,ASSY,QC,PC
+4	Employment and Training	Skills matrix established & Up to date	PD, QC, PRESS, PC,PRESS,ASSY,QC,PC
+4	Other	Maintenance procedure / Frequency Confirmed	MT, PRESS
+4	Other	Tracking procedure in place	MT, PRESS
+4	Other	Maintenance members trained on new equipment	MT, PRESS
+4	Other	Spare parts identified and available	MT, PRESS
+4	Production Process and Process Documentation	Clear Work instruction complete & Approved	PD,PRESS,ASSY,QC,PC
+4	Production Process and Process Documentation	Work Instruction visualized at process	PD,PRESS,ASSY,QC,PC
+4	Production Process and Process Documentation	Operators follow work instruction / adherence check in place	PD,PRESS,ASSY,QC,PC
+4	Production Process and Process Documentation	Supervisors can identify abnormality to W.I / STDW	PD,PRESS,ASSY,QC,PC
+4	Production Process and Process Documentation	Critical process clearly identified	PD,PRESS,ASSY,QC,PC
+4	Production Process and Process Documentation	Document is complete and available line side	PD
+4	Production Process and Process Documentation	Actual operating condition within parameter range	PD,PRESS,ASSY,QC,PC
+4	Production Process and Process Documentation	Line balance plan drafted	ENG

@@ -100,7 +100,7 @@ public sealed class BomController : AppController
         {
             var h = _svc.One(id);
             if (h == null) return NotFound(new { message = "ไม่พบ BOM นี้" });
-            return Ok(new { head = new { id = h.Id, partId = h.PartId, customer = h.Customer, partA = h.PartA, partNo = h.PartNo, partName = h.PartName, perBox = h.PerBox, packSize = h.PackSize, packing = h.PackSize, finalId = h.FinalId, imageUrl = BomService.ImageUrl(h.ImageFile) }, steps = _svc.Routing(id), options = _svc.Options() });
+            return Ok(new { head = new { id = h.Id, partId = h.PartId, customer = h.Customer, partA = h.PartA, partNo = h.PartNo, partName = h.PartName, perBox = h.PerBox, packSize = h.PackSize, packing = h.PackSize, finalId = h.FinalId, imageUrl = BomService.ImageUrl(h.ImageFile) }, steps = _svc.Routing(id), mainKanban = _svc.MainKanban(h.PartId), options = _svc.Options(Me?.CanEditPpSetup == true) });
         }
         catch (Exception ex) { return Fail(ex, "โหลด ROUTING ไม่สำเร็จ"); }
     }
@@ -110,10 +110,10 @@ public sealed class BomController : AppController
 
     // item picker (kind MAT / COMPONENT / WIP / FG) and coil list of a MAT item - read only, same right as the routing page
     [HttpGet("items")]
-    public IActionResult Items(string kind, string q)
+    public IActionResult Items(string kind, string q, string customer = null)
     {
         if (Guard(Me?.CanViewPpSetup == true) is { } g) return g;
-        try { return Ok(_svc.Items(kind, q)); }
+        try { return Ok(_svc.Items(kind, q, string.IsNullOrWhiteSpace(customer) ? null : customer.Trim().ToUpperInvariant())); }
         catch (Exception ex) { return Fail(ex, "ค้นหารายการไม่สำเร็จ"); }
     }
 

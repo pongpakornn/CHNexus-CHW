@@ -8,6 +8,7 @@ import { mergeList } from "@/lib/liveRows";
 import { Rise } from "./shared";
 import { CardDetail } from "./BoardDetail";
 import type { Status } from "./boardRules";
+import { setupOrder } from "./boardGroups";
 import "./board.css";
 import "./setup-board.css";
 
@@ -30,6 +31,9 @@ type SCard = {
   estFinish?: string | null;
   plannedStart?: string | null;
   nextPart?: string | null;
+  partNo?: string | null;
+  nextPartNo?: string | null;
+  dieNo?: string | null;
 };
 type Board = { date: string; today: boolean; zones: { code: string; name: string | null }[]; cards: SCard[] };
 
@@ -135,18 +139,30 @@ const SetupCard = memo(function SetupCard({ c, onOpen }: { c: SCard; onOpen: (c:
       </div>
       <div className="sb-info">
         <span title={c.name}>
-          <i>PART</i>
+          <i>CURRENT</i>
           {c.partA ?? "-"}
           {c.name ? ` · ${c.name}` : ""}
+          {c.partNo && c.partNo !== c.partA && <small> · ID {c.partNo}</small>}
         </span>
-        <span>
-          <i>NEXT</i>
-          {c.nextPart || "-"}
-        </span>
-        <span>
-          <i>STD</i>
-          {c.setupMin != null ? `${c.setupMin} MIN` : "-"}
-        </span>
+        {c.nextPart && (
+          <span>
+            <i>NEXT PLAN</i>
+            {c.nextPart}
+            {c.nextPartNo && c.nextPartNo !== c.nextPart && <small> · ID {c.nextPartNo}</small>}
+          </span>
+        )}
+        {c.dieNo && (
+          <span>
+            <i>MOLD / DIE</i>
+            {c.dieNo}
+          </span>
+        )}
+        {c.setupMin != null && (
+          <span>
+            <i>STD</i>
+            {c.setupMin} MIN
+          </span>
+        )}
       </div>
       {c.status === "RUN" && c.startedAt && c.setupMin ? <Progress startedAt={c.startedAt} setupMin={c.setupMin} /> : null}
     </div>
@@ -187,8 +203,10 @@ export default function SetupBoard() {
     const order = new Map((data?.zones ?? []).map((z, i) => [z.code, i]));
     const zones = [...new Set(cards.map((c) => c.zone))].sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999) || a.localeCompare(b));
     const slots = [...new Set(cards.map(slotKey))].sort((a, b) => (a === UNS ? -1 : b === UNS ? 1 : a.localeCompare(b)));
-    const at = (s: string, z: string) => cards.filter((c) => slotKey(c) === s && c.zone === z).sort((a, b) => (when(a) ?? "").localeCompare(when(b) ?? "") || a.cardId - b.cardId);
-    return { cards, zones, slots, at };
+    // earliest estimated finish first (then planned start, card id): the machine that must set up soonest is on top of its cell
+    const at = (s: string, z: string) => cards.filter((c) => slotKey(c) === s && c.zone === z).sort(setupOrder);
+    const zname = new Map((data?.zones ?? []).map((z) => [z.code, z.name]));
+    return { cards, zones, slots, at, zname };
   }, [data]);
 
   return (
@@ -244,7 +262,10 @@ export default function SetupBoard() {
                     <tr>
                       <th>TIME</th>
                       {grid.zones.map((z) => (
-                        <th key={z}>{z}</th>
+                        <th key={z}>
+                          ZONE {z}
+                          {grid.zname.get(z) && <small className="sb-zname">({grid.zname.get(z)})</small>}
+                        </th>
                       ))}
                     </tr>
                   </thead>
@@ -278,7 +299,10 @@ export default function SetupBoard() {
                       const l = grid.at(s, z);
                       return l.length === 0 ? null : (
                         <Fragment key={z}>
-                          <div className="sb-phone-zone">ZONE {z}</div>
+                          <div className="sb-phone-zone">
+                            ZONE {z}
+                            {grid.zname.get(z) ? ` (${grid.zname.get(z)})` : ""}
+                          </div>
                           {l.map((c) => (
                             <SetupCard key={c.cardId} c={c} onOpen={onOpen} />
                           ))}

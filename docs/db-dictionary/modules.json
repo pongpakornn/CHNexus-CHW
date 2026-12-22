@@ -1,0 +1,497 @@
+[
+ {
+  "n": "EDP.vw_Parts",
+  "t": "VIEW",
+  "created": "2026-11-09",
+  "modified": "2026-11-16",
+  "def": "-- 2) View: prefer the EDP stock that has HG values\nCREATE   VIEW EDP.vw_Parts\nAS\nSELECT P.PartID                       AS PT_ID,\n       P.Category                     AS PT_CAT,\n       P.Customer                     AS CUST_CODE,\n       P.ImageFileName                AS PT_IMG,\n       CASE E.PartCol WHEN 'PARTB' THEN P.PartB ELSE P.PartA END AS PT_CODE,\n       P.PartNumber                   AS PT_NO,\n       P.Description                  AS PT_NAME,\n       F.HG_TYPE,\n       F.PCS_HG,\n       F.QTY_HG,\n       F.STD_CT,\n       P.WeightKG                     AS STD_WT,\n       ISNULL(F.STD_TIME_HG, 3.25)    AS STD_TIME_HG,\n       F.PCS_HG * F.QTY_HG            AS TOTAL_PCS,\n       CAST(ISNULL(P.IsActive, 1) AS BIT) AS IS_ACTIVE,\n       E.StockID                      AS PT_STOCK,\n       E.PartCol                      AS PT_COL\nFROM Nexus.Parts P\nCROSS APPLY (\n    SELECT TOP 1 X.StockID, X.PartCol\n    FROM EDP.PartStocks X\n    JOIN Nexus.PartStocks S ON S.StockID = X.StockID AND S.PartID = P.PartID\n    ORDER BY CASE WHEN EXISTS (SELECT 1 FROM Nexus.PartFieldDefs D\n                               JOIN Nexus.PartFieldValues V ON V.FieldID = D.FieldID AND V.PartID = P.PartID\n                               WHERE D.StockID = X.StockID AND D.Label IN ('PCS/HG', 'HG QTY')\n                                 AND ISNULL(TRY_CAST(V.Value AS INT), 0) > 0) THEN 0 ELSE 1 END,\n             X.SortNo, X.StockID\n) E\nOUTER APPLY (\n    SELECT MAX(CASE WHEN D.Label = 'HG TYPE'         THEN V.Value END)                                 AS HG_TYPE,\n           MAX(CASE WHEN D.Label = 'PCS/HG'          THEN TRY_CAST(V.Value AS INT) END)                AS PCS_HG,\n           MAX(CASE WHEN D.Label = 'HG QTY'          THEN TRY_CAST(V.Value AS INT) END)                AS QTY_HG,\n           MAX(CASE WHEN D.Label = 'CT (SEC)'        THEN TRY_CAST(V.Value AS DECIMAL(10,2)) END)      AS STD_CT,\n           MAX(CASE WHEN D.Label = 'STD TIME (MIN.)' THEN TRY_CAST(V.Value AS DECIMAL(10,2)) END)      AS STD_TIME_HG\n    FROM Nexus.PartFieldDefs D\n    JOIN Nexus.PartFieldValues V ON V.FieldID = D.FieldID AND V.PartID = P.PartID\n    WHERE D.StockID = E.StockID\n) F;\n",
+  "refs": [
+   {
+    "r": "EDP.PartStocks"
+   },
+   {
+    "r": "Nexus.PartFieldDefs"
+   },
+   {
+    "r": "Nexus.PartFieldValues"
+   },
+   {
+    "r": "Nexus.Parts"
+   },
+   {
+    "r": "Nexus.PartStocks"
+   }
+  ]
+ },
+ {
+  "n": "EDP.vw_PlanCards",
+  "t": "VIEW",
+  "created": "2026-11-09",
+  "modified": "2026-11-09",
+  "def": "\n/* รͺจรԧขͧการ์ด (การ์ดเก่ҷี่ไม่มี ROUND_ID = คԴจҡชั่วโมงขͧเวลาเริ่ม) */\nCREATE   VIEW EDP.vw_PlanCards\nAS\nSELECT D.PLD_ID, D.PLH_ID, D.PT_ID, D.TIME_START, D.TIME_END, D.QTY_PLAN, D.HG_PLAN, D.QTY_ACT, D.HG_ACT,\n       D.IS_DONE, D.IS_VISIBLE, D.IS_PROBLEM, D.REMARK, D.ROUND_ID, D.OP_NAME, D.CUR_STD_TIME_HG, D.TOTAL_TIME_MIN,\n       EFF_ROUND_ID =\n           CASE WHEN EXISTS (SELECT 1 FROM EDP.Rounds R WHERE R.ROUND_ID = D.ROUND_ID) THEN D.ROUND_ID\n                ELSE (SELECT TOP 1 R2.ROUND_ID FROM EDP.Rounds R2\n                       WHERE TRY_CAST(LEFT(D.TIME_START, 2) AS INT) % 24 >= R2.START_HOUR\n                         AND TRY_CAST(LEFT(D.TIME_START, 2) AS INT) % 24 <  R2.END_HOUR\n                       ORDER BY R2.ROUND_ID)\n           END\nFROM EDP.PlanCards D;\n",
+  "refs": [
+   {
+    "r": "EDP.PlanCards"
+   },
+   {
+    "r": "EDP.Rounds"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.fn_MaxMin_Round",
+  "t": "SQL_SCALAR_FUNCTION",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- 7) views / procedures / function / triggers with the new names ----------------------------------------\r\n-- rounding used by Nexus.sp_MaxMin_Calculate (UP / NEAREST / DOWN)\r\nCREATE   FUNCTION Nexus.fn_MaxMin_Round (@v DECIMAL(18,6), @mode VARCHAR(10))\r\nRETURNS DECIMAL(18,0)\r\nAS\r\nBEGIN\r\n    RETURN CASE @mode WHEN 'DOWN' THEN FLOOR(@v) WHEN 'NEAREST' THEN ROUND(@v, 0) ELSE CEILING(@v) END;\r\nEND\r\n"
+ },
+ {
+  "n": "Nexus.sp_GetPartByScan",
+  "t": "SQL_STORED_PROCEDURE",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- -----------------------------------------------------------------------------------------------------\r\n-- 11) Scan lookup: also by PART A / PART NO (like StorePC, so supplier labels that carry the Part A work)\r\n-- -----------------------------------------------------------------------------------------------------\r\nCREATE   PROCEDURE Nexus.sp_GetPartByScan\r\n    @BarcodeInput NVARCHAR(200)\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n    DECLARE @CleanInput NVARCHAR(200) = LTRIM(RTRIM(@BarcodeInput));\r\n\r\n    SELECT TOP 1 PartID, PartCode, Description, StockQuantity, PackSize, Category, IsActive, ImageFileName\r\n    FROM Nexus.Parts WITH (NOLOCK)\r\n    WHERE IsActive = 1\r\n      AND (   LTRIM(RTRIM(PartCode)) = @CleanInput\r\n           OR LTRIM(RTRIM(QRCode)) = @CleanInput\r\n           OR LTRIM(RTRIM(ISNULL(PartA, ''))) = @CleanInput\r\n           OR LTRIM(RTRIM(ISNULL(PartNumber, ''))) = @CleanInput\r\n           OR LTRIM(RTRIM(Description)) = @CleanInput)\r\n    -- PD CODE first, then QR CODE, PART A, PART NO, name\r\n    ORDER BY CASE WHEN LTRIM(RTRIM(PartCode)) = @CleanInput THEN 0\r\n                  WHEN LTRIM(RTRIM(QRCode)) = @CleanInput THEN 1\r\n                  WHEN LTRIM(RTRIM(ISNULL(PartA, ''))) = @CleanInput THEN 2\r\n                  WHEN LTRIM(RTRIM(ISNULL(PartNumber, ''))) = @CleanInput THEN 3 ELSE 4 END, PartID;\r\nEND\r\n",
+  "refs": [
+   {
+    "r": "Nexus.Parts"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.sp_GetPartForQR",
+  "t": "SQL_STORED_PROCEDURE",
+  "created": "2026-10-22",
+  "modified": "2026-11-27",
+  "def": "-- @StkId: show only the parts in that stock (main = IsShowInMaster / other = row in Nexus.PartStocks), NULL = all\nCREATE   PROCEDURE Nexus.sp_GetPartForQR\n    @SearchText NVARCHAR(100) = '',\n    @StkId INT = NULL\nAS\nBEGIN\n    SET NOCOUNT ON;\n    SET @SearchText = ISNULL(TRIM(@SearchText), '');\n    DECLARE @isMain BIT = ISNULL((SELECT IsMain FROM Nexus.Stocks WHERE StockID = @StkId), 0);\n    -- 79: search words (spaces / tabs split, empty pieces dropped, max 6)\n    DECLARE @w TABLE (W NVARCHAR(110) NOT NULL);\n    INSERT INTO @w (W)\n    SELECT TOP (6) N'%' + value + N'%' FROM STRING_SPLIT(REPLACE(@SearchText, CHAR(9), N' '), N' ') WHERE value <> N'';\n\n    -- IS_SHOW_VIEW: SHOW/HIDE of the filtered stock (other stock = Nexus.PartStocks.IsShow / main or all = IsShowInMaster)\n    SELECT v.*,\n           CASE WHEN @StkId IS NOT NULL AND @isMain = 0\n                THEN ISNULL((SELECT ps.IsShow FROM Nexus.PartStocks ps WHERE ps.StockID = @StkId AND ps.PartID = v.PartID), 1)\n                -- main / all: in STORE-MAT and not hidden (MainHidden = HIDE that keeps the part in STORE-MAT, Master Data still lists it)\n                ELSE CASE WHEN v.IsShowInMaster = 1 AND NOT EXISTS (SELECT 1 FROM Nexus.Parts hp WHERE hp.PartID = v.PartID AND hp.MainHidden = 1) THEN 1 ELSE 0 END END AS IS_SHOW_VIEW\n    FROM Nexus.vw_PartQRReady v\n    WHERE\n        (@StkId IS NULL\n         OR (@isMain = 1 AND v.IsShowInMaster = 1)\n         OR (@isMain = 0 AND EXISTS (SELECT 1 FROM Nexus.PartStocks ps WHERE ps.StockID = @StkId AND ps.PartID = v.PartID)))\n    -- every word must be found somewhere (no word = no filter)\n    AND NOT EXISTS (\n        SELECT 1 FROM @w x\n        WHERE NOT (\n               ISNULL(v.PartCode, '')       LIKE x.W\n            OR ISNULL(v.Description, '')    LIKE x.W\n            OR ISNULL(v.Supplier, '')       LIKE x.W\n            OR ISNULL(v.Bin, '')            LIKE x.W\n            OR ISNULL(v.Category, '')       LIKE x.W\n            OR ISNULL(v.Customer, '')       LIKE x.W\n            OR ISNULL(v.PartA, '')          LIKE x.W\n            OR ISNULL(v.PartB, '')          LIKE x.W\n            OR ISNULL(v.PartNumber, '')     LIKE x.W\n            OR ISNULL(v.Model, '')          LIKE x.W\n            OR ISNULL(v.PT_QR_DISPLAY, '')  LIKE x.W\n            OR CAST(ISNULL(v.PackSize, 0) AS NVARCHAR(30)) LIKE x.W\n            -- custom fields (ช่ͧกร͡เพิ่มเͧ)\n            OR EXISTS (SELECT 1 FROM Nexus.PartFieldValues pv WHERE pv.PartID = v.PartID AND pv.Value LIKE x.W)\n            -- COIL NO / MASTER COIL of the coils in stock\n            OR EXISTS (SELECT 1 FROM Nexus.Coils c\n                       WHERE c.PartID = v.PartID AND c.Status = 'IN' AND (@StkId IS NULL OR c.StockID = @StkId)\n                         AND (c.CoilNo LIKE x.W OR ISNULL(c.MotherCoil, '') LIKE x.W))\n        )\n    )\n    ORDER BY Category ASC, PartCode ASC\n    OPTION (MAX_GRANT_PERCENT = 5);   -- small memory grant: does not wait behind other queries (SQL Express)\nEND\n",
+  "refs": [
+   {
+    "r": "Nexus.Coils"
+   },
+   {
+    "r": "Nexus.PartFieldValues"
+   },
+   {
+    "r": "Nexus.Parts"
+   },
+   {
+    "r": "Nexus.PartStocks"
+   },
+   {
+    "r": "Nexus.Stocks"
+   },
+   {
+    "r": "Nexus.vw_PartQRReady"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.sp_GetPRList",
+  "t": "SQL_STORED_PROCEDURE",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- @StkId: one stock (NULL = all)\nCREATE   PROCEDURE Nexus.sp_GetPRList\n    @SearchText NVARCHAR(100) = '',\n    @StkId INT = NULL\nAS\nBEGIN\n    SET NOCOUNT ON;\n    SET @SearchText = ISNULL(@SearchText, '');\n    SELECT * FROM Nexus.vw_PRReady\n    WHERE (@StkId IS NULL OR StockID = @StkId)\n      AND (PRNumber LIKE '%' + @SearchText + '%'\n       OR PartCode LIKE '%' + @SearchText + '%'\n       OR Description LIKE '%' + @SearchText + '%'\n       OR REQUESTER LIKE '%' + @SearchText + '%'\n       OR RequestDepartment LIKE '%' + @SearchText + '%'\n       OR Status LIKE '%' + @SearchText + '%')\n    ORDER BY PRDate DESC, PRNumber DESC;   -- newest first\nEND\n",
+  "refs": [
+   {
+    "r": "Nexus.vw_PRReady"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.sp_MaxMin_Calculate",
+  "t": "SQL_STORED_PROCEDURE",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- 5) Calculation -----------------------------------------------------------------------------------------\r\n--    @StkId NULL = every stock with AutoCalc = 1 (after import) / a stock id = that stock (CALCULATE NOW)\r\n--    @PtId  NULL = every part shown in the Store (Max-Min) of the stock / a part = only that part (after SAVE)\r\n--    Formula of the stock (Nexus.MaxMinStockSettings) or the default formula when the stock has not chosen one.\r\n--    Month used: the latest month <= this month that has an Order (or Forecast) for the customer + part.\r\n--    Parts without an Order / Forecast are left unchanged (reported as skipped).\r\n--    MAX = Round(Qty / Workdays [/ PackSize when the stock MAX / MIN is in BOX]) x MAX DAYS  (MIN the same)\r\nCREATE   PROCEDURE Nexus.sp_MaxMin_Calculate\r\n    @StkId  INT = NULL,\r\n    @PtId   INT = NULL,\r\n    @UserId VARCHAR(20) = NULL\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n    SET XACT_ABORT ON;\r\n\r\n    DECLARE @thisMonth DATE = DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1);\r\n    DECLARE @defFormula INT = (SELECT TOP 1 FormulaID FROM Nexus.MaxMinFormulas WHERE IsDefault = 1 ORDER BY FormulaID);\r\n\r\n    SELECT s.StockID, s.IsMain, s.MaxMinBasis, f.QuantitySource, f.RoundMode, f.DefaultMaxDays, f.DefaultMinDays, f.DefaultWorkdays\r\n    INTO #stk\r\n    FROM Nexus.Stocks s\r\n    LEFT JOIN Nexus.MaxMinStockSettings cs ON cs.StockID = s.StockID\r\n    JOIN Nexus.MaxMinFormulas f ON f.FormulaID = ISNULL(cs.FormulaID, @defFormula)\r\n    WHERE (@StkId IS NULL AND cs.AutoCalc = 1) OR s.StockID = @StkId;\r\n\r\n    -- parts shown in the Store (Max-Min) of those stocks\r\n    SELECT v.StkId AS StockID, v.PartID, LTRIM(RTRIM(ISNULL(p.Customer, ''))) AS CUST,\r\n           LTRIM(RTRIM(ISNULL(p.PartA, ''))) AS PARTA, LTRIM(RTRIM(ISNULL(p.PartNumber, ''))) AS PARTNO, LTRIM(RTRIM(p.PartCode)) AS CODE,\r\n           CASE WHEN ISNULL(p.PackSize, 0) > 0 THEN p.PackSize ELSE 1 END AS PSZ,\r\n           ISNULL(c.MaxDays, k.DefaultMaxDays) AS DMAX, ISNULL(c.MinDays, k.DefaultMinDays) AS DMIN,\r\n           k.QuantitySource, k.RoundMode, k.DefaultWorkdays, k.IsMain,\r\n           CASE WHEN k.MaxMinBasis IN ('BOX', 'COIL') THEN 1 ELSE 0 END AS IN_BOX   -- COIL: PACK SIZE = KG per coil\r\n    INTO #parts\r\n    FROM Nexus.vw_StockMonitoring v\r\n    JOIN #stk k ON k.StockID = v.StkId\r\n    JOIN Nexus.Parts p ON p.PartID = v.PartID\r\n    LEFT JOIN Nexus.MaxMinPartConfigs c ON c.StockID = v.StkId AND c.PartID = v.PartID\r\n    WHERE @PtId IS NULL OR v.PartID = @PtId;\r\n\r\n    -- monthly quantity per part (latest month <= this month)\r\n    SELECT x.StockID, x.PartID, m.MON, m.Quantity, m.WD_IMPORT\r\n    INTO #qty\r\n    FROM #parts x\r\n    CROSS APPLY (\r\n        SELECT TOP 1 DATEFROMPARTS(YEAR(st.TargetDate), MONTH(st.TargetDate), 1) AS MON,\r\n               CASE WHEN x.QuantitySource = 'FORECAST' THEN SUM(ISNULL(st.ForecastQuantity, 0)) ELSE SUM(ISNULL(st.OrderQuantity, 0)) END AS Quantity,\r\n               MAX(st.WorkDays) AS WD_IMPORT\r\n        FROM Nexus.ForecastOrderImports st\r\n        WHERE LTRIM(RTRIM(ISNULL(st.CustomerCode, ''))) = x.CUST\r\n          AND LTRIM(RTRIM(ISNULL(st.PartACode, ''))) <> ''\r\n          AND LTRIM(RTRIM(st.PartACode)) IN (x.PARTA, x.PARTNO, x.CODE)\r\n          AND st.TargetDate < DATEADD(MONTH, 1, @thisMonth)\r\n        GROUP BY DATEFROMPARTS(YEAR(st.TargetDate), MONTH(st.TargetDate), 1)\r\n        HAVING CASE WHEN x.QuantitySource = 'FORECAST' THEN SUM(ISNULL(st.ForecastQuantity, 0)) ELSE SUM(ISNULL(st.OrderQuantity, 0)) END > 0\r\n        ORDER BY DATEFROMPARTS(YEAR(st.TargetDate), MONTH(st.TargetDate), 1) DESC\r\n    ) m;\r\n\r\n    -- workdays: customer calendar > WORK DAYS in the import > formula default\r\n    SELECT x.StockID, x.PartID, x.IsMain, x.DMAX, x.DMIN,\r\n           -- per day (/ pack size when the stock MAX / MIN is in BOX), rounded as set in the formula\r\n           Nexus.fn_MaxMin_Round(q.Quantity / CAST(COALESCE(NULLIF(wd.CNT, 0), NULLIF(q.WD_IMPORT, 0), NULLIF(x.DefaultWorkdays, 0), 1) AS DECIMAL(18,6))\r\n                               / CASE WHEN x.IN_BOX = 1 THEN x.PSZ ELSE 1 END, x.RoundMode) AS PER_DAY\r\n    INTO #per\r\n    FROM #parts x\r\n    JOIN #qty q ON q.StockID = x.StockID AND q.PartID = x.PartID\r\n    OUTER APPLY (SELECT COUNT(*) AS CNT FROM Nexus.CustomerWorkdays w\r\n                 WHERE w.CustomerCode = x.CUST AND w.WorkDate >= q.MON AND w.WorkDate < DATEADD(MONTH, 1, q.MON)) wd;\r\n\r\n    SELECT StockID, PartID, IsMain, CAST(PER_DAY * DMAX AS INT) AS NEW_MAX, CAST(PER_DAY * DMIN AS INT) AS NEW_MIN\r\n    INTO #result FROM #per;\r\n\r\n    BEGIN TRAN;\r\n        UPDATE mp SET mp.MaxQuantity = r.NEW_MAX, mp.MinQuantity = r.NEW_MIN\r\n        FROM Nexus.Parts mp JOIN #result r ON r.PartID = mp.PartID AND r.IsMain = 1;\r\n\r\n        UPDATE ps SET ps.MaxQuantity = r.NEW_MAX, ps.MinQuantity = r.NEW_MIN, ps.UpdatedDate = GETDATE()\r\n        FROM Nexus.PartStocks ps JOIN #result r ON r.StockID = ps.StockID AND r.PartID = ps.PartID AND r.IsMain = 0;\r\n\r\n        IF @PtId IS NULL\r\n        BEGIN\r\n            UPDATE cs SET cs.LastCalc = GETDATE() FROM Nexus.MaxMinStockSettings cs JOIN #stk k ON k.StockID = cs.StockID;\r\n            INSERT INTO Nexus.MaxMinStockSettings (StockID, FormulaID, AutoCalc, LastCalc, UpdatedBy, UpdatedDate)\r\n            SELECT k.StockID, NULL, 0, GETDATE(), @UserId, GETDATE() FROM #stk k\r\n            WHERE NOT EXISTS (SELECT 1 FROM Nexus.MaxMinStockSettings cs WHERE cs.StockID = k.StockID);\r\n        END\r\n    COMMIT;\r\n\r\n    SELECT (SELECT COUNT(*) FROM #result) AS Updated,\r\n           (SELECT COUNT(*) FROM #parts) - (SELECT COUNT(*) FROM #result) AS Skipped,\r\n           (SELECT COUNT(*) FROM #stk) AS Stocks;\r\nEND\r\n",
+  "refs": [
+   {
+    "r": "dbo.cs"
+   },
+   {
+    "r": "dbo.mp"
+   },
+   {
+    "r": "dbo.ps"
+   },
+   {
+    "r": "Nexus.CustomerWorkdays"
+   },
+   {
+    "r": "Nexus.fn_MaxMin_Round"
+   },
+   {
+    "r": "Nexus.ForecastOrderImports"
+   },
+   {
+    "r": "Nexus.MaxMinFormulas"
+   },
+   {
+    "r": "Nexus.MaxMinPartConfigs"
+   },
+   {
+    "r": "Nexus.MaxMinStockSettings"
+   },
+   {
+    "r": "Nexus.Parts"
+   },
+   {
+    "r": "Nexus.PartStocks"
+   },
+   {
+    "r": "Nexus.Stocks"
+   },
+   {
+    "r": "Nexus.vw_StockMonitoring"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.sp_PR_SaveLookup",
+  "t": "SQL_STORED_PROCEDURE",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- 3) Save / bump a typed value ----------------------------------------------------------------------------\nCREATE   PROCEDURE Nexus.sp_PR_SaveLookup\n    @Field VARCHAR(20),\n    @Value NVARCHAR(200)\nAS\nBEGIN\n    SET NOCOUNT ON;\n    SET @Value = LTRIM(RTRIM(ISNULL(@Value, N'')));\n    IF @Value = N'' RETURN;\n\n    UPDATE Nexus.PRLookups SET UseCount = UseCount + 1, LastUsed = GETDATE()\n    WHERE FieldName = @Field AND LookupValue = @Value;\n\n    IF @@ROWCOUNT = 0\n        INSERT INTO Nexus.PRLookups (FieldName, LookupValue) VALUES (@Field, @Value);\nEND\r\n",
+  "refs": [
+   {
+    "r": "Nexus.PRLookups"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.sp_Stock_AddQty",
+  "t": "SQL_STORED_PROCEDURE",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- Add quantity to a stock (non-main: creates the part row on first receive). Returns the new balance.\n-- @Box: scan = +1 box / coil per label (NULL = box count follows Quantity / PACK SIZE)\nCREATE   PROCEDURE Nexus.sp_Stock_AddQty\n    @StkId  INT,\n    @PtId   INT,\n    @Qty    DECIMAL(18,3),\n    @NewBal DECIMAL(18,3) OUTPUT,\n    @Box    INT = NULL\nAS\nBEGIN\n    SET NOCOUNT ON;\n\n    IF EXISTS (SELECT 1 FROM Nexus.Stocks WHERE StockID = @StkId AND IsMain = 1)\n    BEGIN\n        UPDATE Nexus.Parts SET StockQuantity = ISNULL(StockQuantity, 0) + @Qty,\n               CoilQuantity = CASE WHEN @Box IS NOT NULL AND EXISTS (SELECT 1 FROM Nexus.Stocks WHERE StockID = @StkId AND CountCoil = 1)\n                                   THEN CASE WHEN CoilQuantity + @Box < 0 THEN 0 ELSE CoilQuantity + @Box END ELSE CoilQuantity END\n         WHERE PartID = @PtId;\n        SELECT @NewBal = ISNULL(StockQuantity, 0) FROM Nexus.Parts WHERE PartID = @PtId;\n        RETURN;\n    END\n\n    IF @Box IS NULL\n        UPDATE Nexus.PartStocks WITH (UPDLOCK, HOLDLOCK)\n           SET Quantity = Quantity + @Qty, UpdatedDate = GETDATE()\n         WHERE StockID = @StkId AND PartID = @PtId;\n    ELSE\n        UPDATE Nexus.PartStocks WITH (UPDLOCK, HOLDLOCK)\n           SET Quantity = Quantity + @Qty, BoxQuantity = CASE WHEN BoxQuantity + @Box < 0 THEN 0 ELSE BoxQuantity + @Box END, UpdatedDate = GETDATE()\n         WHERE StockID = @StkId AND PartID = @PtId;\n\n    IF @@ROWCOUNT = 0\n        INSERT INTO Nexus.PartStocks (StockID, PartID, Quantity, BoxQuantity) VALUES (@StkId, @PtId, @Qty, CASE WHEN ISNULL(@Box, 0) > 0 THEN @Box ELSE 0 END);\n\n    SELECT @NewBal = Quantity FROM Nexus.PartStocks WHERE StockID = @StkId AND PartID = @PtId;\nEND\n",
+  "refs": [
+   {
+    "r": "Nexus.Parts"
+   },
+   {
+    "r": "Nexus.PartStocks"
+   },
+   {
+    "r": "Nexus.Stocks"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.sp_Stock_Delete",
+  "t": "SQL_STORED_PROCEDURE",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- Delete a stock and everything that belongs to it. Reason is mandatory and kept in Nexus.StockDeleteLogs.\r\n-- Kept: Nexus.StockTransfers history (it also explains Stock-CHR increases) and Nexus.SystemLogs.\r\nCREATE   PROCEDURE Nexus.sp_Stock_Delete\r\n    @StkId  INT,\r\n    @Reason NVARCHAR(500),\r\n    @UserId VARCHAR(20)\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n    SET XACT_ABORT ON;\r\n\r\n    DECLARE @Code VARCHAR(30), @Name NVARCHAR(100), @IsMain BIT, @Items INT, @Total DECIMAL(18,3);\r\n    SELECT @Code = StockCode, @Name = StockName, @IsMain = IsMain FROM Nexus.Stocks WHERE StockID = @StkId;\r\n\r\n    IF @Code IS NULL THROW 50011, N'ไม辺คลѧที่ต้ͧการź', 1;\r\n    IF @IsMain = 1   THROW 50012, N'ไม่สามาöźคลѧหลѡ (Stock-CHR) ได้', 1;\r\n    IF LEN(LTRIM(RTRIM(ISNULL(@Reason, N'')))) = 0 THROW 50013, N'กรسารкุเ˵ؼล㹡ารźคลѧ', 1;\r\n\r\n    SELECT @Items = COUNT(*), @Total = ISNULL(SUM(Quantity), 0) FROM Nexus.PartStocks WHERE StockID = @StkId;\r\n\r\n    BEGIN TRAN;\r\n\r\n    INSERT INTO Nexus.StockDeleteLogs (StockID, StockCode, StockName, ItemCount, TotalQuantity, Reason, UserID)\r\n    VALUES (@StkId, @Code, @Name, @Items, @Total, LTRIM(RTRIM(@Reason)), @UserId);\r\n\r\n    DELETE FROM Nexus.Permissions WHERE SystemID = @Code;\r\n    DELETE FROM Nexus.ScanTransactions WHERE StockID = @StkId;\r\n    DELETE FROM Nexus.Stocks WHERE StockID = @StkId;   -- cascades Nexus.PartStocks, Nexus.StockBarcodeFormats, Nexus.StockImports\r\n\r\n    INSERT INTO Nexus.SystemLogs (UserID, ActionType, Description, Reference, LogDate)\r\n    VALUES (@UserId, 'STOCK_DELETE',\r\n            CONCAT(N'Deleted stock ', @Code, N' (', @Name, N') | Items: ', @Items, N' | Total qty: ', @Total,\r\n                   N' | Reason: ', LTRIM(RTRIM(@Reason))),\r\n            @Code, GETDATE());\r\n\r\n    COMMIT;\r\nEND\r\n",
+  "refs": [
+   {
+    "r": "Nexus.PartStocks"
+   },
+   {
+    "r": "Nexus.Permissions"
+   },
+   {
+    "r": "Nexus.ScanTransactions"
+   },
+   {
+    "r": "Nexus.StockDeleteLogs"
+   },
+   {
+    "r": "Nexus.Stocks"
+   },
+   {
+    "r": "Nexus.SystemLogs"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.sp_Stock_GrantViewAll",
+  "t": "SQL_STORED_PROCEDURE",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- -----------------------------------------------------------------------------------------------------\r\n-- 8) Stored procedures\r\n-- -----------------------------------------------------------------------------------------------------\r\n\r\n-- Give every user VIEW on one stock (called right after a stock is created)\r\nCREATE   PROCEDURE Nexus.sp_Stock_GrantViewAll\r\n    @StkId INT\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n    DECLARE @SysId VARCHAR(30) = (SELECT StockCode FROM Nexus.Stocks WHERE StockID = @StkId AND IsMain = 0);\r\n    IF @SysId IS NULL RETURN;\r\n\r\n    INSERT INTO Nexus.Permissions (UserID, SystemID, CanView, CanAdd, CanEdit, CanDelete, CanApprove)\r\n    SELECT u.UserID, @SysId, 'Y', 'N', 'N', 'N', 'N'\r\n    FROM Nexus.Users u\r\n    WHERE NOT EXISTS (SELECT 1 FROM Nexus.Permissions p WHERE p.UserID = u.UserID AND p.SystemID = @SysId);\r\n\r\n    -- user already had a row (e.g. re-created stock id) -> make sure VIEW is on\r\n    UPDATE Nexus.Permissions SET CanView = 'Y' WHERE SystemID = @SysId AND ISNULL(CanView, 'N') <> 'Y';\r\n    -- ADD / EDIT in a new stock are granted by an admin per person (section 16 permission model)\r\nEND\r\n",
+  "refs": [
+   {
+    "r": "Nexus.Permissions"
+   },
+   {
+    "r": "Nexus.Stocks"
+   },
+   {
+    "r": "Nexus.Users"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.sp_Stock_Transfer",
+  "t": "SQL_STORED_PROCEDURE",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- Transfer from a non-main stock into Stock-CHR.  @Qty NULL = transfer everything.\r\n-- Result set: TransferID, Quantity, FromBalanceAfter, ToBalanceAfter.  Errors are raised with Thai messages.\r\nCREATE   PROCEDURE Nexus.sp_Stock_Transfer\r\n    @FromStkId  INT,\r\n    @PtId       INT,\r\n    @Qty        DECIMAL(18,3) = NULL,\r\n    @UserId     VARCHAR(20)\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n    SET XACT_ABORT ON;\r\n\r\n    DECLARE @FromCode VARCHAR(30), @ToId INT, @ToCode VARCHAR(30), @PtCode VARCHAR(50);\r\n    DECLARE @Bal DECIMAL(18,3), @Mode VARCHAR(10), @FromAfter DECIMAL(18,3), @ToAfter DECIMAL(18,3);\r\n\r\n    SELECT @FromCode = StockCode FROM Nexus.Stocks WHERE StockID = @FromStkId AND IsMain = 0;\r\n    SELECT @ToId = StockID, @ToCode = StockCode FROM Nexus.Stocks WHERE IsMain = 1;\r\n    SELECT @PtCode = PartCode FROM Nexus.Parts WHERE PartID = @PtId;\r\n\r\n    IF @FromCode IS NULL THROW 50001, N'ไม辺คลѧต鹷ҧ หรืͤลѧต鹷ҧเป繤ลѧหลѡ', 1;\r\n    IF @ToId IS NULL     THROW 50002, N'ไม辺คลѧหลѡ (Stock-CHR)', 1;\r\n    IF @PtCode IS NULL   THROW 50003, N'ไม辺ข้อมูลสԹค้าในรкบ', 1;\r\n\r\n    BEGIN TRAN;\r\n\r\n    SELECT @Bal = Quantity FROM Nexus.PartStocks WITH (UPDLOCK, HOLDLOCK)\r\n    WHERE StockID = @FromStkId AND PartID = @PtId;\r\n\r\n    IF ISNULL(@Bal, 0) <= 0\r\n    BEGIN\r\n        ROLLBACK;\r\n        THROW 50004, N'สԹค้ารา¡าùี้ไม่มียʹคงเหลือ㹤ลѧต鹷ҧ', 1;\r\n    END\r\n\r\n    IF @Qty IS NULL SET @Qty = @Bal;\r\n    SET @Mode = CASE WHEN @Qty = @Bal THEN 'ALL' ELSE 'PARTIAL' END;\r\n\r\n    IF @Qty <= 0\r\n    BEGIN\r\n        ROLLBACK;\r\n        THROW 50005, N'จӹǹที่โ͹ต้ͧมҡกว่า 0', 1;\r\n    END\r\n\r\n    IF @Qty > @Bal\r\n    BEGIN\r\n        ROLLBACK;\r\n        THROW 50006, N'จӹǹที่โ͹มҡกว่ายʹคงเหลือ㹤ลѧต鹷ҧ', 1;\r\n    END\r\n\r\n    UPDATE Nexus.PartStocks SET Quantity = Quantity - @Qty, UpdatedDate = GETDATE()\r\n    WHERE StockID = @FromStkId AND PartID = @PtId;\r\n\r\n    UPDATE Nexus.Parts SET StockQuantity = ISNULL(StockQuantity, 0) + @Qty WHERE PartID = @PtId;\r\n\r\n    SELECT @FromAfter = Quantity FROM Nexus.PartStocks WHERE StockID = @FromStkId AND PartID = @PtId;\r\n    SELECT @ToAfter = ISNULL(StockQuantity, 0) FROM Nexus.Parts WHERE PartID = @PtId;\r\n\r\n    INSERT INTO Nexus.StockTransfers (FromStockID, FromStockCode, ToStockID, ToStockCode, PartID, PartCode,\r\n                                  Quantity, TransferMode, FromBalanceAfter, ToBalanceAfter, UserID)\r\n    VALUES (@FromStkId, @FromCode, @ToId, @ToCode, @PtId, @PtCode, @Qty, @Mode, @FromAfter, @ToAfter, @UserId);\r\n\r\n    DECLARE @TrfId INT = SCOPE_IDENTITY();\r\n\r\n    INSERT INTO Nexus.SystemLogs (UserID, ActionType, Description, Reference, LogDate)\r\n    VALUES (@UserId, 'STOCK_TRANSFER',\r\n            CONCAT('[', @Mode, '] ', @FromCode, ' -> ', @ToCode, ' | PD: ', @PtCode, ' | Quantity: ', @Qty,\r\n                   ' | BAL ', @FromCode, ': ', @FromAfter, ' | BAL ', @ToCode, ': ', @ToAfter),\r\n            @PtCode, GETDATE());\r\n\r\n    COMMIT;\r\n\r\n    SELECT @TrfId AS TransferID, @Qty AS Quantity, @Mode AS TransferMode, @FromAfter AS FromBalanceAfter, @ToAfter AS ToBalanceAfter;\r\nEND\r\n",
+  "refs": [
+   {
+    "r": "Nexus.Parts"
+   },
+   {
+    "r": "Nexus.PartStocks"
+   },
+   {
+    "r": "Nexus.Stocks"
+   },
+   {
+    "r": "Nexus.StockTransfers"
+   },
+   {
+    "r": "Nexus.SystemLogs"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.trg_PartStocks_BoxSync",
+  "t": "SQL_TRIGGER",
+  "on": "Nexus.PartStocks",
+  "created": "2026-10-22",
+  "modified": "2026-10-26",
+  "def": "\n-- box <-> pieces sync, except coil stocks (coils = scans, not KG / pack size)\nCREATE   TRIGGER Nexus.trg_PartStocks_BoxSync\nON Nexus.PartStocks\nAFTER INSERT, UPDATE\nAS\nBEGIN\n    SET NOCOUNT ON;\n    IF TRIGGER_NESTLEVEL(@@PROCID) > 1 RETURN;\n    IF NOT EXISTS (SELECT 1 FROM inserted) RETURN;\n\n    IF NOT EXISTS (SELECT 1 FROM deleted)\n    BEGIN\n        -- new row without a box count -> derive it from the pieces\n        UPDATE ps SET BoxQuantity = CASE WHEN ISNULL(p.PackSize, 0) > 0 THEN CAST(FLOOR(ps.Quantity / p.PackSize) AS INT) ELSE 0 END\n        FROM Nexus.PartStocks ps\n        JOIN inserted i ON i.StockID = ps.StockID AND i.PartID = ps.PartID\n        JOIN Nexus.Parts p ON p.PartID = ps.PartID\n        JOIN Nexus.Stocks s ON s.StockID = ps.StockID AND s.CountCoil = 0\n        WHERE i.BoxQuantity = 0 AND i.Quantity > 0;\n        RETURN;\n    END\n\n    IF UPDATE(Quantity) AND NOT UPDATE(BoxQuantity)\n        UPDATE ps SET BoxQuantity = CASE WHEN ISNULL(p.PackSize, 0) > 0 THEN CAST(FLOOR(ps.Quantity / p.PackSize) AS INT) ELSE 0 END\n        FROM Nexus.PartStocks ps\n        JOIN inserted i ON i.StockID = ps.StockID AND i.PartID = ps.PartID\n        JOIN deleted d  ON d.StockID = i.StockID AND d.PartID = i.PartID\n        JOIN Nexus.Parts p ON p.PartID = ps.PartID\n        JOIN Nexus.Stocks s ON s.StockID = ps.StockID AND s.CountCoil = 0\n        WHERE i.Quantity <> d.Quantity;\n    ELSE IF UPDATE(BoxQuantity) AND NOT UPDATE(Quantity)\n        UPDATE ps SET Quantity = ps.BoxQuantity * CASE WHEN ISNULL(p.PackSize, 0) > 0 THEN p.PackSize ELSE 1 END\n        FROM Nexus.PartStocks ps\n        JOIN inserted i ON i.StockID = ps.StockID AND i.PartID = ps.PartID\n        JOIN deleted d  ON d.StockID = i.StockID AND d.PartID = i.PartID\n        JOIN Nexus.Parts p ON p.PartID = ps.PartID\n        JOIN Nexus.Stocks s ON s.StockID = ps.StockID AND s.CountCoil = 0\n        WHERE i.BoxQuantity <> d.BoxQuantity;\nEND\n",
+  "refs": [
+   {
+    "r": "dbo.deleted"
+   },
+   {
+    "r": "dbo.inserted"
+   },
+   {
+    "r": "Nexus.Parts"
+   },
+   {
+    "r": "Nexus.PartStocks"
+   },
+   {
+    "r": "Nexus.Stocks"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.trg_ScanAdjustments_Rolling3Months",
+  "t": "SQL_TRIGGER",
+  "on": "Nexus.ScanAdjustments",
+  "created": "2026-10-22",
+  "modified": "2026-10-26",
+  "def": "\nCREATE   TRIGGER Nexus.trg_ScanAdjustments_Rolling3Months ON Nexus.ScanAdjustments AFTER INSERT AS\nBEGIN\n    SET NOCOUNT ON;\n    DECLARE @cut DATETIME = DATEADD(DAY, 1, CAST(DATEADD(MONTH, -3, CAST(GETDATE() AS DATE)) AS DATETIME));\n    IF EXISTS (SELECT 1 FROM Nexus.ScanAdjustments WHERE AdjustDate < @cut)\n        DELETE TOP (500) FROM Nexus.ScanAdjustments WHERE AdjustDate < @cut;\nEND\n",
+  "refs": [
+   {
+    "r": "Nexus.ScanAdjustments"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.trg_ScanTransactions_AutoPR",
+  "t": "SQL_TRIGGER",
+  "on": "Nexus.ScanTransactions",
+  "created": "2026-10-22",
+  "modified": "2026-11-17",
+  "def": "-- SCAN OUT -> \"Waiting\" PR (same as before + StockID / PartID)\r\n-- Department / Target Dept = the values used most recently on the PR page (fallback: the old defaults).\r\n-- Wrapped in TRY/CATCH so a PR problem can never block the scan itself.\r\nCREATE   TRIGGER Nexus.trg_ScanTransactions_AutoPR\r\nON Nexus.ScanTransactions\r\nAFTER INSERT\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n    SET XACT_ABORT OFF;\r\n\r\n    IF NOT EXISTS (SELECT 1 FROM inserted WHERE TransactionType = 'OUT') RETURN;\r\n\r\n    BEGIN TRY\r\n        DECLARE @prefix VARCHAR(4) = RIGHT(CAST(YEAR(GETDATE()) AS VARCHAR(4)), 2) + 'PR';\r\n\r\n        DECLARE @dept NVARCHAR(200) = ISNULL((SELECT TOP 1 LookupValue FROM Nexus.PRLookups WHERE FieldName = 'DEPT' ORDER BY LastUsed DESC), N'41304134-บำรاรѡษาแม่พิมพ์');\r\n        DECLARE @target NVARCHAR(200) = ISNULL((SELECT TOP 1 LookupValue FROM Nexus.PRLookups WHERE FieldName = 'TARGET' ORDER BY LastUsed DESC), N'ชนนԡҹต์');\r\n\r\n        DECLARE @last INT = ISNULL((\r\n            SELECT MAX(TRY_CAST(RIGHT(PRNumber, 8) AS INT))\r\n            FROM Nexus.PRHeaders WITH (UPDLOCK, HOLDLOCK)\r\n            WHERE PRNumber LIKE @prefix + '%' AND LEN(PRNumber) = 12), 0);\r\n\r\n        DECLARE @rows TABLE (RN INT, TransactionID INT, UserID VARCHAR(20), Description NVARCHAR(200), Quantity INT, UNIT NVARCHAR(20), StockCode VARCHAR(30),\r\n                             StockID INT, PartID INT);\r\n\r\n        INSERT INTO @rows (RN, TransactionID, UserID, Description, Quantity, UNIT, StockCode, StockID, PartID)\r\n        SELECT ROW_NUMBER() OVER (ORDER BY i.TransactionID), i.TransactionID, i.UserID, p.Description, i.Quantity,\r\n               ISNULL(s.Unit, 'KG'), ISNULL(s.StockCode, 'Stock-CHR'), s.StockID, i.PartID\r\n        FROM inserted i\r\n        JOIN Nexus.Parts p       ON p.PartID = i.PartID\r\n        -- old rows without StockID belong to the main stock\r\n        LEFT JOIN Nexus.Stocks s ON s.StockID = ISNULL(i.StockID, (SELECT TOP 1 m.StockID FROM Nexus.Stocks m WHERE m.IsMain = 1))\r\n        WHERE i.TransactionType = 'OUT'\r\n          AND ISNULL(s.AutoPR, 1) = 1;      -- only stocks switched ON in PR SETTINGS\r\n\r\n        IF NOT EXISTS (SELECT 1 FROM @rows) RETURN;\r\n\r\n        INSERT INTO Nexus.PRHeaders (PRNumber, PRDate, UserID, RequesterName, RequestDepartment, TargetDepartment, Status, Remark,\r\n                                  IsExported, Source, ScanTransactionID, CreatedAt, StockID)\r\n        SELECT @prefix + RIGHT('00000000' + CAST(@last + r.RN AS VARCHAR(8)), 8),\r\n               CAST(GETDATE() AS DATE), r.UserID, u.FullName, ISNULL(du.DepartmentName, @dept), @target, N'Waiting',\r\n               N'AUTO: SCAN OUT (' + r.StockCode + N')', 'N', 'SCAN_OUT', r.TransactionID, GETDATE(), r.StockID\r\n        FROM @rows r\r\n        LEFT JOIN Nexus.Users u ON u.UserID = r.UserID\r\n        LEFT JOIN Nexus.DepartmentUsers du ON du.UserID = r.UserID;   -- 58: requester's department (User Management > SETUP > DEPARTMENTS)\r\n\r\n        INSERT INTO Nexus.PRDetails (PRNumber, Description, RequestQuantity, Unit, PartID)\r\n        SELECT @prefix + RIGHT('00000000' + CAST(@last + r.RN AS VARCHAR(8)), 8), r.Description, r.Quantity, r.UNIT, r.PartID\r\n        FROM @rows r;\r\n    END TRY\r\n    BEGIN CATCH\r\n        IF XACT_STATE() <> -1\r\n            INSERT INTO Nexus.SystemLogs (UserID, ActionType, Description, Reference, LogDate)\r\n            VALUES (NULL, 'AUTO_PR_ERROR', N'Scan out -> PR failed: ' + ERROR_MESSAGE(), '', GETDATE());\r\n    END CATCH\r\nEND\r\n",
+  "refs": [
+   {
+    "r": "dbo.inserted"
+   },
+   {
+    "r": "Nexus.DepartmentUsers"
+   },
+   {
+    "r": "Nexus.Parts"
+   },
+   {
+    "r": "Nexus.PRDetails"
+   },
+   {
+    "r": "Nexus.PRHeaders"
+   },
+   {
+    "r": "Nexus.PRLookups"
+   },
+   {
+    "r": "Nexus.Stocks"
+   },
+   {
+    "r": "Nexus.SystemLogs"
+   },
+   {
+    "r": "Nexus.Users"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.trg_ScanTransactions_Rolling3Months",
+  "t": "SQL_TRIGGER",
+  "on": "Nexus.ScanTransactions",
+  "created": "2026-10-22",
+  "modified": "2026-10-26",
+  "def": "\nCREATE   TRIGGER Nexus.trg_ScanTransactions_Rolling3Months ON Nexus.ScanTransactions AFTER INSERT AS\nBEGIN\n    SET NOCOUNT ON;\n    -- e.g. today 1 Apr -> cut 2 Jan -> rows dated 1 Jan and older are removed\n    DECLARE @cut DATETIME = DATEADD(DAY, 1, CAST(DATEADD(MONTH, -3, CAST(GETDATE() AS DATE)) AS DATETIME));\n    IF EXISTS (SELECT 1 FROM Nexus.ScanTransactions WHERE TransactionDate < @cut)\n        DELETE TOP (500) FROM Nexus.ScanTransactions WHERE TransactionDate < @cut;\nEND\n",
+  "refs": [
+   {
+    "r": "Nexus.ScanTransactions"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.trg_SystemLogs_Rolling3Months",
+  "t": "SQL_TRIGGER",
+  "on": "Nexus.SystemLogs",
+  "created": "2026-10-22",
+  "modified": "2026-10-26",
+  "def": "\nCREATE   TRIGGER Nexus.trg_SystemLogs_Rolling3Months ON Nexus.SystemLogs AFTER INSERT AS\nBEGIN\n    SET NOCOUNT ON;\n    DECLARE @cut DATETIME = DATEADD(DAY, 1, CAST(DATEADD(MONTH, -3, CAST(GETDATE() AS DATE)) AS DATETIME));\n    IF EXISTS (SELECT 1 FROM Nexus.SystemLogs WHERE LogDate < @cut)\n        DELETE TOP (500) FROM Nexus.SystemLogs WHERE LogDate < @cut;\nEND\n",
+  "refs": [
+   {
+    "r": "Nexus.SystemLogs"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.trg_Users_GrantStockView",
+  "t": "SQL_TRIGGER",
+  "on": "Nexus.Users",
+  "created": "2026-10-22",
+  "modified": "2026-10-26",
+  "def": "\n-- -----------------------------------------------------------------------------------------------------\r\n-- 9) Trigger: a newly created user automatically gets VIEW on the Store (Max-Min) page (SystemID STORE)\r\n--    and VIEW on every stock, main stock included (SystemID = stock code)\r\n-- -----------------------------------------------------------------------------------------------------\r\nCREATE   TRIGGER Nexus.trg_Users_GrantStockView\r\nON Nexus.Users\r\nAFTER INSERT\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n\r\n    INSERT INTO Nexus.Permissions (UserID, SystemID, CanView, CanAdd, CanEdit, CanDelete, CanApprove)\r\n    SELECT i.UserID, s.StockCode, 'Y', 'N', 'N', 'N', 'N'\r\n    FROM inserted i\r\n    CROSS JOIN Nexus.Stocks s\r\n    WHERE NOT EXISTS (SELECT 1 FROM Nexus.Permissions p\r\n                      WHERE p.UserID = i.UserID AND p.SystemID = s.StockCode);\r\n\r\n    INSERT INTO Nexus.Permissions (UserID, SystemID, CanView, CanAdd, CanEdit, CanDelete, CanApprove)\r\n    SELECT i.UserID, 'StoreMaxMin', 'Y', 'N', 'N', 'N', 'N'\r\n    FROM inserted i\r\n    WHERE NOT EXISTS (SELECT 1 FROM Nexus.Permissions p WHERE p.UserID = i.UserID AND p.SystemID = 'StoreMaxMin');\r\nEND\r\n",
+  "refs": [
+   {
+    "r": "dbo.inserted"
+   },
+   {
+    "r": "Nexus.Permissions"
+   },
+   {
+    "r": "Nexus.Stocks"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.vw_DashboardBarChart",
+  "t": "VIEW",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- bar: Forecast / Order / Delivery per month of the current year\r\nCREATE   VIEW Nexus.vw_DashboardBarChart AS\r\nSELECT LEFT(DATENAME(MONTH, DATEFROMPARTS(YEAR(GETDATE()), MONTH(TargetDate), 1)), 3) AS MonthName,\r\n       MONTH(TargetDate) AS MonthOrder,\r\n       SUM(ISNULL(ForecastQuantity, 0)) AS ForecastValue,\r\n       SUM(ISNULL(OrderQuantity, 0))    AS OrderValue,\r\n       SUM(ISNULL(DeliveryQuantity, 0)) AS DeliveryValue\r\nFROM Nexus.ForecastOrderImports\r\nWHERE YEAR(TargetDate) = YEAR(GETDATE())\r\nGROUP BY MONTH(TargetDate);\r\n",
+  "refs": [
+   {
+    "r": "Nexus.ForecastOrderImports"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.vw_DashboardPieChart",
+  "t": "VIEW",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- 6) Dashboard charts -----------------------------------------------------------------------------------\r\n-- pie: orders per customer of the current month; on the 1st day of a month that has not been imported yet,\r\n--      the previous month is still shown\r\nCREATE   VIEW Nexus.vw_DashboardPieChart AS\r\nWITH mon AS (\r\n    SELECT CASE\r\n             WHEN EXISTS (SELECT 1 FROM Nexus.ForecastOrderImports WHERE TargetDate >= DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)\r\n                                                               AND TargetDate <  DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)))\r\n                  OR DAY(GETDATE()) > 1\r\n             THEN DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)\r\n             ELSE DATEADD(MONTH, -1, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1))\r\n           END AS M\r\n),\r\nrows_ AS (\r\n    SELECT s.CustomerCode, ISNULL(s.OrderQuantity, 0) AS OrderQuantity\r\n    FROM Nexus.ForecastOrderImports s CROSS JOIN mon\r\n    WHERE s.TargetDate >= mon.M AND s.TargetDate < DATEADD(MONTH, 1, mon.M)\r\n)\r\nSELECT CustomerCode AS CustomerName,\r\n       SUM(OrderQuantity) AS OrderAmount,\r\n       SUM(OrderQuantity) * 100.0 / NULLIF((SELECT SUM(OrderQuantity) FROM rows_), 0) AS Percentage\r\nFROM rows_\r\nGROUP BY CustomerCode\r\nHAVING SUM(OrderQuantity) > 0;\r\n",
+  "refs": [
+   {
+    "r": "Nexus.ForecastOrderImports"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.vw_PartQRReady",
+  "t": "VIEW",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- Inventory Registration list: + PART B\nCREATE   VIEW Nexus.vw_PartQRReady AS\nSELECT\n    PartID,\n    Category,\n    Supplier,\n    PartCode,\n    Description,\n    PackSize,\n    ISNULL(QRCode, '-') AS PT_QR_DISPLAY,\n    'CAT:'   + ISNULL(Category, '-') +\n    ' | CD:' + ISNULL(PartCode, '-') +\n    ' | NM:' + ISNULL(Description, '-') +\n    ' | Q:'  + CAST(ISNULL(PackSize, 0) AS VARCHAR) +\n    ' | BC:' + ISNULL(QRCode, '-') AS PT_QR_FULL,\n    StockQuantity,\n    MaxQuantity,\n    MinQuantity,\n    Bin,\n    IsActive,\n    IsShowInMaster,\n    ImageFileName,\n    Customer,\n    PartA,\n    PartNumber,\n    Model,\n    PartB\nFROM Nexus.Parts\nWHERE IsActive = 1;\n",
+  "refs": [
+   {
+    "r": "Nexus.Parts"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.vw_PRReady",
+  "t": "VIEW",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\nCREATE   VIEW Nexus.vw_PRReady AS\nSELECT\n    h.PRNumber,\n    h.PRDate,\n    h.UserID,\n    COALESCE(NULLIF(LTRIM(RTRIM(h.RequesterName)), N''), u.FullName, N'N/A') AS REQUESTER,\n    ISNULL(ISNULL(pp.PartCode, p.PartCode), 'N/A') AS PartCode,\n    d.Description,\n    d.RequestQuantity,\n    d.Unit,\n    h.RequestDepartment,\n    h.TargetDepartment,\n    h.Status,\n    h.Remark,\n    h.ApprovedBy,\n    h.ApprovedDate,\n    ISNULL(h.IsExported, 'N')     AS IsExported,\n    h.ExportRemark,\n    h.ExportDate,\n    ISNULL(h.Source, 'MANUAL') AS Source,\n    h.ScanTransactionID,\n    h.StockID,\n    s.StockCode,\n    d.PartID,\n    -- extra fields for SETUP EXCEL PATH (product of the PR / coil of the scan)\n    ISNULL(pp.Bin, p.Bin)               AS Bin,\n    ISNULL(pp.PartA, p.PartA)           AS PartA,\n    ISNULL(pp.PartB, p.PartB)           AS PartB,\n    ISNULL(pp.PartNumber, p.PartNumber) AS PartNumber,\n    ISNULL(pp.Model, p.Model)           AS Model,\n    CAST(ISNULL(pp.Supplier, p.Supplier) AS NVARCHAR(200)) AS Supplier,\n    ISNULL(pp.Customer, p.Customer)     AS Customer,\n    ISNULL(pp.Category, p.Category)     AS Category,\n    c.CoilNo,\n    c.MotherCoil\nFROM Nexus.PRHeaders h\nJOIN Nexus.PRDetails d      ON d.PRNumber = h.PRNumber\nLEFT JOIN Nexus.Users u     ON u.UserID = h.UserID\nLEFT JOIN Nexus.Stocks s    ON s.StockID = h.StockID\nLEFT JOIN Nexus.Parts pp    ON pp.PartID = d.PartID\n-- old rows store the product by name (Description) only: pick one matching product for display\nOUTER APPLY (SELECT TOP 1 mp.PartCode, mp.Bin, mp.PartA, mp.PartB, mp.PartNumber, mp.Model, mp.Supplier, mp.Customer, mp.Category\n             FROM Nexus.Parts mp WHERE d.PartID IS NULL AND mp.Description = d.Description ORDER BY mp.IsActive DESC, mp.PartID) p\n-- coil scanned out by the SCAN OUT that created the PR\nOUTER APPLY (SELECT TOP 1 co.CoilNo, co.MotherCoil FROM Nexus.CoilMoves m JOIN Nexus.Coils co ON co.CoilID = m.CoilID\n             WHERE h.ScanTransactionID IS NOT NULL AND m.ScanTransactionID = h.ScanTransactionID ORDER BY m.MoveID) c;\n",
+  "refs": [
+   {
+    "r": "Nexus.CoilMoves"
+   },
+   {
+    "r": "Nexus.Coils"
+   },
+   {
+    "r": "Nexus.Parts"
+   },
+   {
+    "r": "Nexus.PRDetails"
+   },
+   {
+    "r": "Nexus.PRHeaders"
+   },
+   {
+    "r": "Nexus.Stocks"
+   },
+   {
+    "r": "Nexus.Users"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.vw_StockMonitoring",
+  "t": "VIEW",
+  "created": "2026-10-22",
+  "modified": "2026-11-30",
+  "def": "CREATE   VIEW Nexus.vw_StockMonitoring AS\r\nWITH base AS (\r\n    -- main stock: balance / max / min / remark live in Nexus.Parts\r\n    SELECT s.StockID, s.UseMaxMin, s.MaxMinBasis, s.GroupBy, p.PartID,\r\n           p.MaxQuantity AS QMAX, p.MinQuantity AS QMIN, ISNULL(p.StockQuantity, 0) AS Quantity, p.Remark AS RMK,\r\n           CASE WHEN s.CountCoil = 1 THEN p.CoilQuantity ELSE CAST(NULL AS INT) END AS BOXQ,   -- KG stock: QTY (COIL) = coils scanned\r\n           p.Category, p.Supplier, p.ImageFileName, p.PartCode, p.Description, p.PackSize, p.Status, p.Bin, p.Customer, p.PartA, p.PartNumber, p.Model, p.SteelForm, p.Unit\r\n    FROM Nexus.Stocks s\r\n    JOIN Nexus.Parts p ON s.IsMain = 1\r\n    WHERE p.IsActive = 1 AND p.IsShowInMaster = 1 AND p.MainHidden = 0   -- 66: hidden rows stay in STORE-MAT (Master Data) but not in the Store table\r\n\r\n    UNION ALL\r\n\r\n    -- other stocks: balance per part in Nexus.PartStocks\r\n    SELECT s.StockID, s.UseMaxMin, s.MaxMinBasis, s.GroupBy, p.PartID,\r\n           ps.MaxQuantity, ps.MinQuantity, ps.Quantity, ps.Remark, ps.BoxQuantity,\r\n           p.Category, p.Supplier, p.ImageFileName, p.PartCode, p.Description, p.PackSize, p.Status, p.Bin, p.Customer, p.PartA, p.PartNumber, p.Model, p.SteelForm, p.Unit\r\n    FROM Nexus.PartStocks ps\r\n    JOIN Nexus.Stocks s ON s.StockID = ps.StockID AND s.IsMain = 0 AND s.LiveSource IS NULL\r\n    JOIN Nexus.Parts p  ON p.PartID  = ps.PartID\r\n    WHERE p.IsActive = 1 AND ps.IsShow = 1\r\n\r\n    UNION ALL\r\n\r\n    -- TEMPORARY: stock shown live from the old StorePC program (read only)\r\n    SELECT s.StockID, s.UseMaxMin, s.MaxMinBasis, s.GroupBy, l.PartID,\r\n           l.QMAX, l.QMIN, l.Quantity, l.RMK, l.BOXQ,\r\n           l.Category, l.Supplier, l.ImageFileName, l.PartCode, l.Description, l.PackSize, l.Status, l.Bin, l.Customer, l.PartA, l.PartNumber, l.Model, CAST(NULL AS CHAR(1)), CAST(NULL AS NVARCHAR(20))\r\n    FROM Nexus.vw_StorePcLive l\r\n    JOIN Nexus.Stocks s ON s.LiveSource = N'StorePC' AND s.IsMain = 0\r\n),\r\ncalc AS (\r\n    SELECT b.*,\r\n           -- STOCK (BOX): other stocks keep their own box count (scan = +1 / -1 box), main stock = balance / pack size\r\n           CASE WHEN b.BOXQ IS NOT NULL THEN b.BOXQ WHEN ISNULL(b.PackSize, 0) > 0 THEN CAST(FLOOR(b.Quantity / b.PackSize) AS INT) ELSE 0 END AS BoxQuantity\r\n    FROM base b\r\n)\r\nSELECT\r\n    c.StockID        AS StkId,\r\n    c.PartID,\r\n    c.Category       AS Category,\r\n    c.Supplier       AS Supplier,\r\n    c.ImageFileName  AS ImageFileName,\r\n    c.PartCode       AS PartCode,\r\n    c.Description    AS PartName,\r\n    c.PackSize       AS PackSize,\r\n    c.QMAX           AS [Max],\r\n    c.QMIN           AS [Min],\r\n    c.Quantity       AS QtyStkb,\r\n    c.RMK            AS Remark,\r\n    c.Status         AS Priority,\r\n    c.Bin            AS Bin,\r\n    c.Customer       AS Customer,\r\n    c.PartA          AS PartA,\r\n    c.PartNumber     AS PartNo,\r\n    c.Model          AS Model,\r\n    c.BoxQuantity    AS StockBox,\r\n    c.Quantity       AS StockPcs,\r\n    c.Unit           AS Unit,          -- 101: unit of the part (KG / TON / SHEET / PCS), NULL = not set\r\n    -- group header of the Store table: Category (default) / Customer / Supplier / Material\r\n    -- fixed length (NVARCHAR(200)): Supplier is NVARCHAR(MAX) - a MAX GroupKey makes DISTINCT / ORDER BY ask for a huge memory grant\r\n    CAST(CASE WHEN c.GroupBy = 'CUSTOMER' THEN ISNULL(NULLIF(c.Customer, ''), '-')\r\n              WHEN c.GroupBy = 'SUPPLIER' THEN ISNULL(NULLIF(CAST(c.Supplier AS NVARCHAR(200)), ''), '-')\r\n              -- 70: MATERIAL = steel grade = first word of the part name, cut at ',' or '(' (SPCE 3.2x100xC -> SPCE, SAPH45-P,440P -> SAPH45-P)\r\n              -- 77: steel form first (COIL (M) / SLIT (S) / SHEET (C)), then the grade -> COIL (M) - SPCC-SD\r\n              -- 101: STEEL = steel type only (COIL (M) / SLIT (S) / SHEET (C)), no grade\r\n              WHEN c.GroupBy = 'STEEL' THEN CASE c.SteelForm WHEN 'M' THEN N'COIL (M)' WHEN 'S' THEN N'SLIT (S)' WHEN 'C' THEN N'SHEET (C)' ELSE N'STEEL TYPE NOT SET' END\r\n              WHEN c.GroupBy = 'MATERIAL' THEN CASE c.SteelForm WHEN 'M' THEN N'COIL (M) - ' WHEN 'S' THEN N'SLIT (S) - ' WHEN 'C' THEN N'SHEET (C) - ' ELSE N'' END\r\n                                               + ISNULL(NULLIF(LEFT(g.W, PATINDEX('%[,(]%', g.W + ',') - 1), ''), '-')\r\n              ELSE ISNULL(NULLIF(c.Category, ''), '-') END AS NVARCHAR(200)) AS GroupKey,\r\n    CASE\r\n        WHEN c.UseMaxMin = 0 THEN 'NORMAL'      -- stock without Max/Min: plain rows (not the grey NO_CONFIG look)\r\n        WHEN ISNULL(c.QMAX, 0) = 0 AND ISNULL(c.QMIN, 0) = 0 THEN 'NO_CONFIG'\r\n        -- MAX / MIN compared with Quantity (stock unit) or with STOCK (BOX)\r\n        WHEN (CASE WHEN c.MaxMinBasis IN ('BOX', 'COIL') THEN c.BoxQuantity ELSE c.Quantity END) < ISNULL(c.QMIN, 0) THEN 'UNDER_MIN'\r\n        WHEN (CASE WHEN c.MaxMinBasis IN ('BOX', 'COIL') THEN c.BoxQuantity ELSE c.Quantity END) > ISNULL(c.QMAX, 0) AND ISNULL(c.QMAX, 0) > 0 THEN 'OVER_MAX'\r\n        WHEN (CASE WHEN c.MaxMinBasis IN ('BOX', 'COIL') THEN c.BoxQuantity ELSE c.Quantity END) BETWEEN ISNULL(c.QMIN, 0) AND ISNULL(c.QMAX, 0) THEN 'NORMAL_GOOD'\r\n        ELSE 'NORMAL'\r\n    END AS StockStatus\r\nFROM calc c\r\nCROSS APPLY (SELECT LEFT(LTRIM(ISNULL(c.Description, '')), CHARINDEX(' ', LTRIM(ISNULL(c.Description, '')) + ' ') - 1) AS W) g;\r\n",
+  "refs": [
+   {
+    "r": "Nexus.Parts"
+   },
+   {
+    "r": "Nexus.PartStocks"
+   },
+   {
+    "r": "Nexus.Stocks"
+   },
+   {
+    "r": "Nexus.vw_StorePcLive"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.vw_StockSummary",
+  "t": "VIEW",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\n-- Card summary: number of items (not quantity) per stock\r\nCREATE   VIEW Nexus.vw_StockSummary AS\r\nSELECT\r\n    s.StockID, s.StockCode, s.StockName, s.Unit, s.IsMain, s.SortNo,\r\n    ISNULL(c.ItemCount, 0) AS ItemCount\r\nFROM Nexus.Stocks s\r\nLEFT JOIN (SELECT StkId, COUNT(*) AS ItemCount FROM Nexus.vw_StockMonitoring GROUP BY StkId) c\r\n       ON c.StkId = s.StockID;\r\n",
+  "refs": [
+   {
+    "r": "Nexus.Stocks"
+   },
+   {
+    "r": "Nexus.vw_StockMonitoring"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.vw_StoreMonitoring",
+  "t": "VIEW",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\nCREATE   VIEW Nexus.vw_StoreMonitoring AS\nSELECT\n    PartID,\n    Category AS Category,        -- ใช้จัดกลุ่มแทน CustomerCode เดิม\n    Supplier AS Supplier,\n    ImageFileName AS ImageFileName,\n    PartCode AS PartCode,\n    Description AS PartName,\n    PackSize AS PackSize,\n    MaxQuantity AS [Max],\n    MinQuantity AS [Min],\n    StockQuantity AS QtyStkb,       -- ตอนนี้เป็นค่าน้ำหนัก (กก.) ตัวเดียว ไม่มี QTY_STK แยกอีกต่อไป\n    Remark AS Remark,\n    Status AS Priority,\n    Bin AS Bin,\n    CASE\n        WHEN ISNULL(MaxQuantity, 0) = 0 AND ISNULL(MinQuantity, 0) = 0 THEN 'NO_CONFIG'\n        WHEN ISNULL(StockQuantity, 0) < ISNULL(MinQuantity, 0) THEN 'UNDER_MIN'\n        WHEN ISNULL(StockQuantity, 0) > ISNULL(MaxQuantity, 0) AND ISNULL(MaxQuantity, 0) > 0 THEN 'OVER_MAX'\n        WHEN ISNULL(StockQuantity, 0) >= ISNULL(MinQuantity, 0) AND ISNULL(StockQuantity, 0) <= ISNULL(MaxQuantity, 0) THEN 'NORMAL_GOOD'\n        ELSE 'NORMAL'\n    END AS StockStatus\nFROM Nexus.Parts\nWHERE IsActive = 1\n  AND IsShowInMaster = 1;\r\n",
+  "refs": [
+   {
+    "r": "Nexus.Parts"
+   }
+  ]
+ },
+ {
+  "n": "Nexus.vw_StorePcLive",
+  "t": "VIEW",
+  "created": "2026-10-22",
+  "modified": "2026-10-22",
+  "def": "\nCREATE   VIEW Nexus.vw_StorePcLive AS\nSELECT ISNULL(cp.PartID, -m.PT_ID) AS PartID,\n       m.PT_ID,\n       CAST(m.QTY_MAX AS DECIMAL(18,3)) AS QMAX,\n       CAST(m.QTY_MIN AS DECIMAL(18,3)) AS QMIN,\n       CAST(ISNULL(m.QTY_STK, 0) AS DECIMAL(18,3)) AS Quantity,\n       m.PT_REMARK COLLATE DATABASE_DEFAULT AS RMK,\n       ISNULL(m.QTY_STKB, 0) AS BOXQ,\n       m.PT_CAT COLLATE DATABASE_DEFAULT AS Category,\n       CAST(NULL AS NVARCHAR(MAX)) AS Supplier,\n       CASE WHEN ISNULL(m.PT_IMG, '') = '' THEN NULL ELSE N'STOREPC:' + m.PT_IMG COLLATE DATABASE_DEFAULT END AS ImageFileName,\n       ISNULL(NULLIF(LTRIM(RTRIM(m.PT_CODE)), ''), '-') COLLATE DATABASE_DEFAULT AS PartCode,\n       m.PT_DESC COLLATE DATABASE_DEFAULT AS Description,\n       m.PT_PSZ AS PackSize,\n       m.LIT_STAT AS Status,\n       m.PT_LOC COLLATE DATABASE_DEFAULT AS Bin,\n       m.PT_CUST COLLATE DATABASE_DEFAULT AS Customer,\n       m.PT_ACODE COLLATE DATABASE_DEFAULT AS PartA,\n       m.PT_NO COLLATE DATABASE_DEFAULT AS PartNumber,\n       m.PT_MODEL COLLATE DATABASE_DEFAULT AS Model\nFROM StorePC.dbo.MST_PART m\nOUTER APPLY (SELECT TOP 1 p.PartID FROM Nexus.Parts p\n             WHERE p.PartCode = ISNULL(NULLIF(LTRIM(RTRIM(m.PT_CODE)), ''), '-') COLLATE DATABASE_DEFAULT\n               AND ISNULL(p.PartA, '') = ISNULL(LTRIM(RTRIM(m.PT_ACODE)), '') COLLATE DATABASE_DEFAULT\n             ORDER BY p.PartID) cp\nWHERE m.IS_ACTIVE = 1 AND ISNULL(m.IS_SHOW_MST, 1) = 1",
+  "refs": [
+   {
+    "r": "Nexus.Parts"
+   }
+  ],
+  "ext": [
+   {
+    "r": "StorePC.dbo.MST_PART"
+   }
+  ]
+ }
+]
