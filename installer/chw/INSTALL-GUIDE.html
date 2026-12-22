@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>คู่มือติดตั้ง CHR-Nexus (CHW)</title>
+<style>
+body{font-family:"Leelawadee UI",Tahoma,sans-serif;background:#fff;color:#1f2933;line-height:1.65;font-size:16px;margin:0}
+.page{max-width:760px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:21px;margin:36px 0 10px;border-bottom:2px solid #d9e2ec;padding-bottom:4px}
+h3{font-size:19px;margin:0 0 8px}
+code{font-family:Consolas,monospace;background:#f0f4f8;padding:0 4px;border-radius:3px;word-break:break-word}
+pre{background:#f0f4f8;padding:10px 12px;border-radius:6px;white-space:pre-wrap;word-break:break-word;font-family:Consolas,monospace;font-size:14px}
+pre code{padding:0}
+table{border-collapse:collapse;width:100%;margin:10px 0}
+th,td{border:1px solid #bcccdc;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#f0f4f8}
+.warn{border-left:5px solid #c05621;background:#fff5eb;padding:10px 14px;margin:14px 0}
+.step{position:relative;border:1px solid #bcccdc;border-radius:8px;padding:16px 16px 10px 82px;margin:18px 0}
+.num{position:absolute;left:16px;top:16px;width:48px;height:48px;border-radius:24px;background:#1f5f99;color:#fff;font-size:26px;font-weight:bold;text-align:center;line-height:48px}
+.ok{color:#22643b}
+details{border:1px solid #d9e2ec;border-radius:6px;padding:6px 12px;margin:8px 0}
+summary{cursor:pointer;font-weight:bold}
+svg{display:block;width:100%;height:auto;max-width:700px;margin:10px auto}
+@media (max-width:520px){.step{padding-left:16px}.num{position:static;margin-bottom:8px}}
+@media print{
+ body{font-size:12pt}
+ .page{max-width:none;padding:0}
+ .step,table,pre,.warn{page-break-inside:avoid}
+ h2,h3{page-break-after:avoid}
+ .num{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media print{details::details-content{content-visibility:visible;display:block}}
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>คู่มือติดตั้ง CHR-Nexus (CHW)</h1>
+<div>สำหรับช่างที่ติดตั้งบน Windows Server ในวง LAN ไม่ต้องใช้อินเทอร์เน็ต</div>
+
+<div class="warn"><strong>ต้องทดลองติดตั้งก่อนใช้จริง:</strong> สคริปต์ฐานข้อมูลของชุดนี้ <strong>ยังไม่เคยรันกับ SQL Server จริง</strong> ให้ทำรอบทดลองด้วยชื่อฐาน <code>CHR-Nexus-CHW-Trial</code> ให้ผ่านก่อน</div>
+
+<svg viewBox="0 0 700 170" width="700" height="170" role="img" aria-label="PC ในวง LAN ต่อเข้าพอร์ต 3200 บน server แล้ว server ต่อ SQL Server" xmlns="http://www.w3.org/2000/svg" font-family="Leelawadee UI, Tahoma, sans-serif" font-size="15" text-anchor="middle">
+  <rect x="5" y="45" width="165" height="80" rx="8" fill="#f0f4f8" stroke="#627d98"/>
+  <text x="87" y="80">PC ในวง LAN</text><text x="87" y="104" font-size="13">เปิดด้วยเบราว์เซอร์</text>
+  <line x1="170" y1="85" x2="262" y2="85" stroke="#1f5f99" stroke-width="3"/>
+  <path d="M272 85l-13-7v14z" fill="#1f5f99"/>
+  <text x="220" y="72" font-size="13">พอร์ต 3200</text>
+  <rect x="275" y="30" width="190" height="110" rx="8" fill="#e6f0fa" stroke="#1f5f99" stroke-width="2"/>
+  <text x="370" y="68" font-weight="bold">Server CHR-Nexus</text><text x="370" y="94" font-size="13">บริการ 3 ตัว</text><text x="370" y="116" font-size="13">api / web / caddy</text>
+  <line x1="465" y1="85" x2="522" y2="85" stroke="#1f5f99" stroke-width="3"/>
+  <path d="M532 85l-13-7v14z" fill="#1f5f99"/>
+  <rect x="535" y="45" width="160" height="80" rx="8" fill="#f0f4f8" stroke="#627d98"/>
+  <text x="615" y="80">SQL Server</text><text x="615" y="104" font-size="13">ฐานข้อมูล</text>
+</svg>
+
+<h2>สิ่งที่ต้องมีก่อน</h2>
+<table>
+<tr><th>ต้องมี</th><th>รายละเอียด</th></tr>
+<tr><td>สิทธิ์ Administrator</td><td>บน server ที่จะติดตั้ง (Windows Server 2016 ขึ้นไป 64-bit)</td></tr>
+<tr><td>SQL Server</td><td>2019 ขึ้นไป อยู่เครื่องเดียวกันหรือคนละเครื่องก็ได้</td></tr>
+<tr><td>บัญชี SQL สำหรับติดตั้ง</td><td>มีสิทธิ์สร้างฐานข้อมูลและสร้าง login</td></tr>
+<tr><td>SQL login</td><td>SQL Server ต้องอนุญาต (Mixed Mode)</td></tr>
+<tr><td>IP ของ server</td><td>เป็น IP คงที่ ไม่เปลี่ยนเอง จดไว้ เพราะผู้ใช้จะเปิด <code>http://&lt;IP server&gt;:3200</code></td></tr>
+</table>
+
+<h2>คัดลอกชุดติดตั้งไปที่ server</h2>
+<ol>
+<li>คัดลอก<strong>ไฟล์ zip ต้นฉบับ</strong>ไปไว้บน <strong>Desktop ของบัญชีผู้ดูแลเครื่อง (Administrator)</strong></li>
+<li>ตรวจว่าไฟล์ตรงกับต้นฉบับ: เปิด PowerShell ที่ Desktop แล้วเทียบค่า SHA-256 กับค่าในไฟล์ <code>.zip.sha256</code> ที่ได้มาคู่กัน ถ้าไม่ตรง ห้ามใช้
+<pre>Get-FileHash .\CHR-Nexus-CHW-*.zip</pre></li>
+<li>แตกไฟล์บน Desktop นั้น (คลิกขวา &gt; Extract All) แล้วรัน <code>INSTALL-ALL.cmd</code> จากโฟลเดอร์ที่แตก</li>
+<li><strong>ห้ามรันจาก USB หรือจากข้างในไฟล์ zip</strong> และอย่าคัดลอกโฟลเดอร์ที่แตกแล้วจากที่อื่นมาใช้</li>
+</ol>
+<details>
+<summary>ถูกหยุด "เพื่อความปลอดภัย"</summary>
+<ul>
+<li>"ผู้ใช้อื่นแก้ไฟล์ในชุดติดตั้งได้": ลบโฟลเดอร์นั้น แล้วแตกไฟล์ zip ต้นฉบับใหม่บน Desktop ของ Administrator</li>
+<li>แจ้งว่า <code>C:\ProgramData\CHR-Nexus</code> มีเจ้าของไม่ใช่ผู้ดูแลเครื่อง: เปลี่ยนชื่อโฟลเดอร์ เช่นเป็น <code>CHR-Nexus-old</code> แล้วรันใหม่ (ถ้าเคยใช้งานจริงแล้ว ถามทีมพัฒนาก่อน)</li>
+</ul>
+</details>
+<details>
+<summary>ถ้า Windows เตือนหรือบล็อกไฟล์</summary>
+<p>คลิกขวาที่ไฟล์ zip &gt; Properties &gt; ติ๊ก Unblock (ถ้ามี) &gt; OK แล้วแตกไฟล์ใหม่</p>
+</details>
+
+<h2>ติดตั้ง: ดับเบิลคลิก INSTALL-ALL.cmd</h2>
+<p>กด Yes เมื่อขอสิทธิ์ Administrator ตอบคำถามชุดเดียว แล้วโปรแกรมทำต่อเอง: ตรวจเครื่อง, สร้างฐานข้อมูล, ติดตั้งโปรแกรม, สร้างคลัง 4 คลัง และตั้งค่าสุดท้าย (ประมาณ 5-15 นาที ห้ามปิดหน้าต่าง) ค่าใน <code>[ ]</code> คือค่าแนะนำ กด Enter ได้</p>
+<table>
+<tr><th>คำถาม</th><th>ตัวอย่างคำตอบ</th></tr>
+<tr><td>ชื่อ SQL Server</td><td><code>SERVER01</code> หรือ <code>SERVER01\SQLEXPRESS</code></td></tr>
+<tr><td>บัญชีสร้างฐาน: 1 = Windows นี้, 2 = บัญชี SQL</td><td><code>2</code></td></tr>
+<tr><td>ชื่อผู้ใช้ SQL และรหัสผ่าน (เฉพาะข้อ 2)</td><td><code>sa</code></td></tr>
+<tr><td>ชื่อฐานข้อมูล (ต้องขึ้นต้น <code>CHR-Nexus-CHW</code>)</td><td><code>CHR-Nexus-CHW-Trial</code></td></tr>
+<tr><td>ชื่อผู้ดูแลคนแรกของเว็บ</td><td><code>admin</code></td></tr>
+<tr><td>รหัสผ่านผู้ดูแล (พิมพ์ 2 ครั้ง)</td><td>8 ตัวขึ้นไป อังกฤษ/ตัวเลข/เครื่องหมาย ห้ามมี <code>'</code> และ <code>$(</code></td></tr>
+<tr><td>IP ที่ผู้ใช้จะพิมพ์ (เลขข้อ หรือ IP)</td><td><code>192.168.1.20</code></td></tr>
+<tr><td>พอร์ต</td><td><code>3200</code></td></tr>
+<tr><td>พิมพ์ Y เพื่อเริ่ม</td><td><code>Y</code></td></tr>
+</table>
+<p class="ok"><strong>สำเร็จ:</strong> ขึ้น "ติดตั้งครบทุกขั้นแล้ว" พร้อมที่อยู่เว็บ ล็อกอินด้วยชื่อและรหัสผู้ดูแลที่ตั้งไว้ (จดเก็บในที่ปลอดภัย) แล้วรัน <code>BACKUP.cmd</code> หนึ่งครั้ง</p>
+<p>ไม่สำเร็จ: ขึ้น <code>[FAIL]</code> และบอกว่าหยุดที่ขั้นไหน ดูหัวข้อถัดไป</p>
+
+<h2>ทดลองก่อน แล้วค่อยลงจริง</h2>
+<ol>
+<li><strong>รอบทดลอง:</strong> รัน <code>INSTALL-ALL.cmd</code> ใช้ชื่อฐาน <code>CHR-Nexus-CHW-Trial</code> แล้วลองใช้งาน</li>
+<li><strong>รอบจริง:</strong> รัน <code>INSTALL-ALL.cmd</code> อีกครั้ง <strong>พิมพ์ชื่อฐาน <code>CHR-Nexus-CHW</code></strong> (ค่าใน [ ] ยังเป็นชื่อทดลอง) และตั้งผู้ดูแลใหม่</li>
+</ol>
+<p>สิ่งที่เกิดขึ้นในรอบจริง</p>
+<ul>
+<li>ได้ฐานเปล่าใหม่ ข้อมูลที่กรอกตอนทดลองไม่ตามมา คลัง 4 คลังถูกสร้างให้ใหม่</li>
+<li>โปรแกรมเปลี่ยนไปใช้ฐานจริง หน้าจออาจเรียกว่า "อัปเดต" ซึ่งปกติ</li>
+<li>login ของทดลอง <code>chrnexus_chw_app</code> ยังอยู่ ฐานจริงจึงได้ login ชื่อ <code>chrnexus_chw_app2</code> ไฟล์ตั้งค่าฐานเดิมถูกเก็บไว้ใน <code>C:\ProgramData\CHR-Nexus\config</code></li>
+</ul>
+<p>รอบจริงให้รัน <code>INSTALL-ALL.cmd</code> อีกครั้งด้วยชื่อฐานจริง ฐานทดลองและไฟล์ของมันยังอยู่แยกต่างหาก ผู้ดูแลเครื่องลบภายหลังได้ และ<strong>ทุกคนต้องล็อกอินใหม่</strong></p>
+
+<h2>ถ้าหยุดกลางทาง / ซ่อม</h2>
+<p>แก้ตามข้อความ <code>[FAIL]</code> แล้วรัน <code>INSTALL-ALL.cmd</code> ใหม่ทั้งหมดได้ ส่วนที่เสร็จแล้วไม่เสียหาย <strong>ถ้าใช้ฐานเดิม ต้องใส่ชื่อและรหัสผู้ดูแลเดิม</strong> หรือรันทีละไฟล์ตามตาราง</p>
+<table>
+<tr><th>หยุดที่</th><th>รันต่อ</th></tr>
+<tr><td>ตรวจเครื่อง</td><td><code>1-CHECK.cmd</code> ให้ผ่าน แล้ว <code>INSTALL-ALL.cmd</code></td></tr>
+<tr><td>สร้างฐานข้อมูล</td><td><code>2-DATABASE.cmd</code> &gt; <code>3-INSTALL.cmd</code> &gt; <code>4-FINISH.cmd</code></td></tr>
+<tr><td>ติดตั้งโปรแกรม</td><td><code>3-INSTALL.cmd</code> &gt; <code>4-FINISH.cmd</code></td></tr>
+<tr><td>สร้างคลังและตั้งค่าสุดท้าย</td><td><code>4-FINISH.cmd</code></td></tr>
+</table>
+
+<div class="step">
+<div class="num">1</div>
+<h3><code>1-CHECK.cmd</code> ตรวจเครื่อง (ไม่เปลี่ยนอะไร)</h3>
+<p>ถามชื่อ SQL Server และว่าจะลอง login ไหม (y/n)</p>
+<p class="ok"><strong>สำเร็จ:</strong> ขึ้น <code>READY</code> ผลอยู่ในไฟล์ <code>CHECK-RESULT-ชื่อเครื่อง.txt</code> ในโฟลเดอร์ชุดติดตั้ง <strong>ส่งให้ทีมพัฒนาได้</strong></p>
+<details>
+<summary>ปัญหาที่พบบ่อย (NOT READY)</summary>
+<ul>
+<li>ต้องมี Windows Server 2016 ขึ้นไป 64-bit, RAM 4 GB, ดิสก์ว่าง 5 GB ขึ้นไป</li>
+<li>พอร์ตถูกใช้อยู่: <strong>ห้ามปิดโปรแกรมนั้น</strong> ให้เลือกพอร์ตอื่น เช่น 3201</li>
+<li>ต่อ SQL Server ไม่ได้: ตรวจชื่อเครื่อง, SQL Server เปิดอยู่, เปิด TCP/IP แล้ว และ firewall ของเครื่องนั้น</li>
+</ul>
+</details>
+</div>
+
+<div class="step">
+<div class="num">2</div>
+<h3><code>2-DATABASE.cmd</code> สร้างฐานข้อมูล</h3>
+<p>ถาม SQL Server, บัญชีติดตั้ง, ชื่อฐาน, ผู้ดูแลคนแรก (เฉพาะฐานใหม่) แล้ว<strong>ให้พิมพ์ชื่อฐานอีกครั้งเพื่อยืนยัน</strong> สร้างฐาน รันสคริปต์ 24 ไฟล์ และสร้าง login ของโปรแกรม ไม่แตะฐานอื่น</p>
+<p class="ok"><strong>สำเร็จ:</strong> ขึ้น "ฐานข้อมูลพร้อมแล้ว"</p>
+<details>
+<summary>ปัญหาที่พบบ่อย</summary>
+<ul>
+<li>SQL Server เก่ากว่า 2019 หรือรับเฉพาะ Windows login: ให้ผู้ดูแล SQL Server จัดการ (การเปลี่ยนต้อง restart SQL Server กระทบโปรแกรมอื่น)</li>
+<li>หยุดที่สคริปต์ใดสคริปต์หนึ่ง: <strong>รันไฟล์เดิมซ้ำ</strong> จะทำต่อจากจุดนั้น</li>
+<li>แจ้งว่ามีฐานชื่อนี้อยู่แล้ว หรือสร้างไม่เสร็จ: ใช้ชื่ออื่น เช่น <code>CHR-Nexus-CHW2</code> หรือให้ผู้ดูแล SQL Server ตรวจก่อนลบเอง</li>
+<li>มี login ชื่อนี้อยู่แล้ว: พิมพ์ชื่อ login ใหม่</li>
+</ul>
+</details>
+</div>
+
+<div class="step">
+<div class="num">3</div>
+<h3><code>3-INSTALL.cmd</code> ติดตั้งโปรแกรม</h3>
+<p>ถาม IP, ชื่อเครื่อง, พอร์ต ติดตั้งบริการ <code>chr-nexus-api</code>, <code>chr-nexus-web</code>, <code>chr-nexus-caddy</code> (เปิดเองหลัง restart) และเปิด firewall เฉพาะเครือข่าย Domain และ Private</p>
+<p class="ok"><strong>สำเร็จ:</strong> ขึ้น "เว็บตอบแล้ว" และที่อยู่เว็บ</p>
+<details>
+<summary>ปัญหาที่พบบ่อย</summary>
+<ul>
+<li>เว็บไม่ตอบ: ดู log ใน <code>C:\ProgramData\CHR-Nexus\logs</code></li>
+<li>พอร์ตภายใน 5080 หรือ 3000 ถูกใช้: เปิด cmd ในโฟลเดอร์ชุดติดตั้ง รัน <code>3-INSTALL.cmd -ApiPort 5081</code> หรือ <code>-WebPort 3001</code></li>
+<li>อัปเดตแล้วรุ่นใหม่ไม่ตอบ: ตัวติดตั้งจะใส่รุ่นเดิมกลับให้</li>
+</ul>
+</details>
+</div>
+
+<div class="step">
+<div class="num">4</div>
+<h3><code>4-FINISH.cmd</code> สร้างคลังและปิดงาน</h3>
+<p>ถามชื่อและรหัสผู้ดูแล สร้างคลัง <code>STORE-FG</code>, <code>STORE-WIP</code>, <code>STORE-MAT</code>, <code>STORE-PANTA</code> ให้เอง ตั้ง <code>STORE-MAT</code> เป็นคลังหลัก และลบรหัสผ่านแบบอ่านได้ออกจากฐาน รันซ้ำได้</p>
+<p class="ok"><strong>สำเร็จ:</strong> ขึ้น "เสร็จครบแล้ว" (ห้ามใส่สินค้าก่อนถึงจุดนี้)</p>
+<details>
+<summary>ปัญหาที่พบบ่อย</summary>
+<ul>
+<li>รหัสผิด: ใส่ให้ถูก (ผิด 5 ครั้ง ล็อก 15 นาที)</li>
+<li>มีคนใช้บัญชีนี้อยู่: ปิดหน้าเว็บ รอ 3 นาที</li>
+<li>ยังไม่มีคลังหลักแต่มีสินค้าแล้ว: ห้ามแก้เอง ส่งข้อความให้ทีมพัฒนา</li>
+</ul>
+</details>
+</div>
+
+<h2>เปิดใช้จาก PC อื่นในวง LAN</h2>
+<p>ที่ PC อื่น เปิดเบราว์เซอร์ไปที่ <code>http://&lt;IP server&gt;:3200</code> ต้องเห็นหน้าล็อกอิน</p>
+<details>
+<summary>เปิดจาก PC อื่นไม่ได้</summary>
+<p><strong>ก.</strong> บน server เปิด <code>http://localhost:3200</code> ถ้าไม่ขึ้น ปัญหาอยู่ที่โปรแกรม ดูหัวข้อ "เริ่มบริการใหม่" และ log</p>
+<p><strong>ข. IP ถูกไหม:</strong> รัน <code>ipconfig</code> บน server ดูค่า IPv4 ของการ์ดที่ต่อ LAN</p>
+<p><strong>ค. ทดสอบพอร์ต</strong> จาก PC อื่น (PowerShell) ดูว่า <code>TcpTestSucceeded</code> เป็น <code>True</code></p>
+<pre>Test-NetConnection &lt;IP server&gt; -Port 3200</pre>
+<p><strong>ง. network profile เป็น Public:</strong> ดูบน server ด้วยคำสั่งนี้ ถ้าเป็น Public เครื่องอื่นจะเข้าไม่ได้ firewall ที่ตัวติดตั้งเปิดไว้ใช้กับ Domain และ Private เท่านั้น ให้ผู้ดูแลระบบเปลี่ยนเป็น Private</p>
+<pre>Get-NetConnectionProfile</pre>
+<p><strong>จ. firewall อื่น:</strong> ตรวจ antivirus/firewall บน server และอุปกรณ์เครือข่ายระหว่าง PC กับ server (เช่น คนละ VLAN)</p>
+</details>
+
+<h2>งานประจำ</h2>
+
+<h3>สำรองข้อมูล</h3>
+<p>ดับเบิลคลิก <code>BACKUP.cmd</code> อาจถามโฟลเดอร์เก็บ <code>.bak</code> และ SQL login ของผู้ดูแล ได้ 3 อย่าง</p>
+<ul>
+<li>ฐานข้อมูล <code>.bak</code> อยู่<strong>บนเครื่อง SQL Server</strong> (ที่อยู่ไฟล์ขึ้นบนหน้าจอ)</li>
+<li>ไฟล์รูป แชท ลายเซ็น เป็น <code>.zip</code> ใน <code>C:\ProgramData\CHR-Nexus\backup</code> (ต้นฉบับอยู่ใน <code>C:\ProgramData\CHR-Nexus\storage\ชื่อฐานข้อมูล</code>)</li>
+<li>ไฟล์ตั้งค่า ในโฟลเดอร์ backup เดียวกัน <strong>มีรหัสผ่านและกุญแจลับ ห้ามส่งทางแชทหรืออีเมล</strong></li>
+</ul>
+<p>คัดลอกไปเก็บเครื่องอื่น ควรทำทุกวัน และก่อนอัปเดตทุกครั้ง</p>
+
+<h3>อัปเดต</h3>
+<ol>
+<li>รัน <code>BACKUP.cmd</code></li>
+<li>คัดลอก zip รุ่นใหม่ไป Desktop ของ Administrator ตรวจ SHA-256 แล้วแตกเป็นคนละโฟลเดอร์กับรุ่นเดิม</li>
+<li>รัน <code>3-INSTALL.cmd</code> จากชุดใหม่ ถ้ารุ่นใหม่ไม่ตอบ จะใส่รุ่นเดิมกลับให้</li>
+</ol>
+<p>การใส่รุ่นเดิมกลับ<strong>ไม่ย้อนฐานข้อมูล</strong> ถ้าทีมพัฒนาแจ้งว่ามีสคริปต์ฐานข้อมูลเพิ่ม ให้ถามวิธีรันก่อน</p>
+
+<h3>เริ่มบริการใหม่</h3>
+<p>เปิด PowerShell แบบ Administrator</p>
+<pre>Get-Service chr-nexus-*
+Restart-Service chr-nexus-api, chr-nexus-web -Force
+Start-Service chr-nexus-caddy
+Get-Service chr-nexus-*</pre>
+<p class="ok">สำเร็จเมื่อทั้ง 3 ตัวเป็น <code>Running</code> (หรือใช้หน้าต่าง Services)</p>
+
+<h3>ที่เก็บไฟล์</h3>
+<table>
+<tr><th>อะไร</th><th>ที่ไหน</th></tr>
+<tr><td>ตัวโปรแกรม</td><td><code>C:\Program Files\CHR-Nexus</code></td></tr>
+<tr><td>ข้อมูลและไฟล์ที่อัปโหลด</td><td><code>C:\ProgramData\CHR-Nexus</code></td></tr>
+<tr><td>log</td><td><code>C:\ProgramData\CHR-Nexus\logs</code></td></tr>
+</table>
+
+<h3>ถอนการติดตั้ง</h3>
+<p>ดับเบิลคลิก <code>UNINSTALL.cmd</code> แล้วพิมพ์ <code>REMOVE</code> จะลบโปรแกรม แต่<strong>เก็บข้อมูลและฐานข้อมูลไว้</strong></p>
+
+<h2>ข้อจำกัดที่ทราบ</h2>
+<ul>
+<li>หน้า Packing Card จะว่าง ถ้าไม่มีการต่อกับ ERP</li>
+<li>ชื่อบริษัท เมนู และ PALLET CONTROL ยังไม่ได้ปรับสำหรับ CHW</li>
+<li>ใช้ <code>http</code> เท่านั้น ใช้ภายในวง LAN <strong>ห้ามเปิดพอร์ต 3200 ออกอินเทอร์เน็ต</strong></li>
+<li>สคริปต์ฐานข้อมูลยังไม่เคยรันกับ SQL Server จริง ต้องทดลองก่อน</li>
+</ul>
+
+<p>เมื่อแจ้งปัญหา ให้ส่ง: ไฟล์ <code>CHECK-RESULT</code>, รูปข้อความในหน้าต่าง, ไฟล์ใน <code>logs</code> และเนื้อหาไฟล์ <code>VERSION</code> (ห้ามส่งรหัสผ่าน)</p>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,308 @@
+<#
+  Builds the offline Windows package of CHR-Nexus for CHW (no source, no pdb, no maps).
+  Output:  dist\chw-package\CHR-Nexus-CHW-<sha>-<yyyyMMdd>\  + .zip + .zip.sha256
+
+  Usage:   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-chw-package.ps1 [switches]
+    (no switch)    build the payload, then assemble the package
+    -PayloadOnly   build dist\chw-build\payload only
+    -AssembleOnly  package the existing payload with installer\chw and the database files
+    -SkipNpmCi     reuse frontend\node_modules
+    -SkipApi       keep the API already in the payload, rebuild the rest
+    -ToolsDir      folder with the pinned third-party tools (default: <repo>\tools)
+
+  Payload build needs (build PC only): .NET SDK 10, Node + npm, and in ToolsDir:
+    caddy\bin\caddy.exe (+LICENSE), node\dl\node.zip (Node 22 win-x64), winsw\WinSW-x64.exe (+LICENSE.txt)
+  Native commands are called plain (no 2>&1) so PowerShell 5.1 does not turn stderr into errors; exit codes are checked.
+  Keep this file ASCII: PowerShell 5.1 reads a file without BOM as ANSI.
+#>
+param([switch]$SkipNpmCi, [switch]$PayloadOnly, [switch]$AssembleOnly, [switch]$SkipApi, [string]$ToolsDir)
+$ErrorActionPreference = 'Stop'
+$sw = [Diagnostics.Stopwatch]::StartNew()
+$root = Split-Path -Parent $PSScriptRoot
+$build = Join-Path $root 'dist\chw-build'
+$payload = Join-Path $build 'payload'
+$utf8 = New-Object Text.UTF8Encoding $false
+if ($PayloadOnly -and $AssembleOnly) { throw 'use only one of -PayloadOnly / -AssembleOnly' }
+if (-not $ToolsDir) { $ToolsDir = Join-Path $root 'tools' }
+
+function Assert-Exit([string]$what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" } }
+function Need([string]$p) { if (-not (Test-Path $p)) { throw "missing: $p" } }
+function Reset-Dir([string]$p) {
+  if (Test-Path $p) { Remove-Item $p -Recurse -Force }
+  New-Item -ItemType Directory -Force $p | Out-Null
+}
+function Get-SizeMB([string]$p) { (Get-ChildItem $p -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB }
+
+# ---- Leak gate --------------------------------------------------------------------------------
+# File-name rules apply to the whole tree. -Content also scans file bytes (our build output).
+function Test-LeakGate([string]$dir, [switch]$Content) {
+  $bad = New-Object Collections.Generic.List[string]
+  $all = Get-ChildItem $dir -Recurse -Force
+  $connRx = [regex]'(?is)(Server|Data Source)\s*=\s*[^;<\s][^;"]*;[^"]{0,200}?(Database|Initial Catalog|User ID|Password|Pwd)\s*='
+  $textExt = '.json', '.js', '.mjs', '.cjs', '.txt', '.config', '.xml', '.html', '.css', '.md', '.yml', '.yaml', '.env'
+  $latin = [Text.Encoding]::GetEncoding(28591)
+  $marker = 'CHR-Nexus-Test'
+  $marker16 = $latin.GetString([Text.Encoding]::Unicode.GetBytes($marker))
+  foreach ($f in $all) {
+    $rel = $f.FullName.Substring($dir.Length + 1)
+    if ($f.PSIsContainer) {
+      if ($f.Name -eq '.git' -or ($f.Name -eq 'src' -and $rel -notlike '*node_modules*')) { $bad.Add("dir: $rel") }
+      continue
+    }
+    if ($f.Name -match '\.(cs|tsx|ts|map|pdb)$' -or $f.Name -match '^appsettings\..*\.json$' -or $f.Name -eq 'secrets.json' -or $f.Name -like '.env*') { $bad.Add("file: $rel") }
+    if ($f.Name -eq 'gen_schema.js') { $bad.Add("schema generator: $rel") }
+    if ($f.Name -eq 'appsettings.json' -and $rel -notlike '*node_modules*') {
+      $t = [IO.File]::ReadAllText($f.FullName)
+      # \\\\ in the regex = two backslashes = how a UNC prefix looks inside JSON
+      if ($t -match '192\.168\.' -or $t -match '\\\\\\\\') { $bad.Add("internal IP / UNC path: $rel") }
+    }
+    if (-not $Content -or $f.Length -ge 150MB) { continue }
+    $isDll = $f.Name -eq 'CHR.Nexus.Api.dll'
+    $isText = $isDll -or $textExt -contains $f.Extension.ToLower() -or $f.Name -eq 'Caddyfile'
+    $b = [IO.File]::ReadAllBytes($f.FullName); $s = $latin.GetString($b)
+    if ($s.Contains($marker) -or $s.Contains($marker16)) { $bad.Add("string ${marker}: $rel") }
+    if ($isText -and ($connRx.IsMatch($s) -or ($isDll -and $connRx.IsMatch([Text.Encoding]::Unicode.GetString($b))))) { $bad.Add("connection-string text: $rel") }
+  }
+  if ($bad.Count) {
+    $bad | Select-Object -First 200 | ForEach-Object { Write-Host "LEAK $_" -ForegroundColor Red }
+    throw "leak gate failed: $($bad.Count) hit(s) in $dir"
+  }
+  Write-Host "leak gate: PASS ($dir)"
+}
+
+# Nothing that identifies the build PC may ship: its name, IPv4 addresses, user, profile folder, repo path.
+function Test-BuildPcLeak([string]$dir) {
+  $repo = Split-Path -Parent (git -C $root rev-parse --path-format=absolute --git-common-dir); Assert-Exit 'git rev-parse'
+  $parts = New-Object Collections.Generic.List[string]
+  foreach ($n in @($env:COMPUTERNAME, $env:USERNAME, (Split-Path -Leaf $env:USERPROFILE)) | Select-Object -Unique) {
+    $parts.Add('(?<![A-Za-z0-9])' + [regex]::Escape($n) + '(?![A-Za-z0-9])')
+  }
+  Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' } |
+    ForEach-Object { $parts.Add('(?<![\d.])' + [regex]::Escape($_.IPAddress) + '(?![\d.])') }
+  foreach ($p in @($root, $repo)) {
+    # any separator: \  \\ (JSON)  /
+    $parts.Add((($p -split '[\\/]+' | Where-Object { $_ } | ForEach-Object { [regex]::Escape($_) }) -join '[\\/]+'))
+  }
+  $rx = New-Object regex (($parts -join '|'), [Text.RegularExpressions.RegexOptions]'IgnoreCase, Compiled')
+  # addresses that come from the application source: reported, not fatal (to be removed in a later change)
+  $srcRx = [regex]'192\.168\.\d+\.\d+|\\{2,4}192\.'
+  $binary = '.exe', '.png', '.jpg', '.jpeg', '.gif', '.ico', '.webp', '.woff', '.woff2', '.ttf', '.node', '.wasm', '.gz', '.glb', '.xlsx'
+  $latin = [Text.Encoding]::GetEncoding(28591)
+  $bad = New-Object Collections.Generic.List[string]; $warn = New-Object Collections.Generic.List[string]
+  foreach ($f in Get-ChildItem $dir -Recurse -File -Force) {
+    $rel = $f.FullName.Substring($dir.Length + 1)
+    $isDll = $f.Name -eq 'CHR.Nexus.Api.dll'
+    if ($binary -contains $f.Extension.ToLower() -or ($f.Extension -eq '.dll' -and -not $isDll)) { continue }
+    $b = [IO.File]::ReadAllBytes($f.FullName)
+    $texts = @($latin.GetString($b))
+    if ($isDll) { $texts += [Text.Encoding]::Unicode.GetString($b); $texts += [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1) }
+    foreach ($s in $texts) { $m = $rx.Match($s); if ($m.Success) { $bad.Add("$rel : $($m.Value)"); break } }
+    if ($isDll -or $rel -match '(^|\\)web\\\.next\\') {
+      foreach ($s in $texts) { if ($srcRx.IsMatch($s)) { $warn.Add($rel); break } }
+    }
+  }
+  if ($warn.Count) { Write-Warning "internal IP / UNC from application source in $($warn.Count) file(s):"; $warn | ForEach-Object { Write-Host "  $_" } }
+  if ($bad.Count) {
+    $bad | Select-Object -First 200 | ForEach-Object { Write-Host "LEAK $_" -ForegroundColor Red }
+    throw "build PC identity found: $($bad.Count) hit(s) in $dir"
+  }
+  Write-Host "build PC identity gate: PASS ($dir)"
+}
+
+# cmd.exe needs CRLF; PowerShell 5.1 reads a .ps1 without BOM as ANSI, which breaks Thai text
+function Test-ScriptEncoding([string]$dir) {
+  foreach ($f in Get-ChildItem $dir -File -Filter '*.cmd') {
+    if ([IO.File]::ReadAllText($f.FullName) -match '(?<!\r)\n') { throw "LF-only line endings: $($f.Name)" }
+  }
+  foreach ($f in Get-ChildItem "$dir\scripts" -Recurse -File -Filter '*.ps1') {
+    $b = [IO.File]::ReadAllBytes($f.FullName)
+    $bom = $b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF
+    if (-not $bom -and [Text.Encoding]::UTF8.GetString($b) -match '[\u0E00-\u0E7F]') { throw "Thai text without UTF-8 BOM: $($f.Name)" }
+  }
+}
+
+# ---- Payload ----------------------------------------------------------------------------------
+function Build-Payload {
+  $caddyExe = Join-Path $ToolsDir 'caddy\bin\caddy.exe'; $caddyLic = Join-Path $ToolsDir 'caddy\bin\LICENSE'
+  $nodeZip = Join-Path $ToolsDir 'node\dl\node.zip'
+  $winsw = Join-Path $ToolsDir 'winsw\WinSW-x64.exe'; $winswLic = Join-Path $ToolsDir 'winsw\LICENSE.txt'
+  foreach ($p in $caddyExe, $caddyLic, $nodeZip, $winsw, $winswLic) { Need $p }
+  # Caddy 2.11.9, Node 22.24.0, WinSW 2.14.2: refuse a tool that is not the verified one
+  $pins = @{
+    $caddyExe = '2622e239c79df700b0eb92cbd950d1edee365e155a7859f358f0e55f002df591'
+    $nodeZip  = '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366'
+    $winsw    = '77bc980a0ad882ada588d7682ad4281fcdf4a540e6dd599e35d3a28d1f622448'
+  }
+  foreach ($k in $pins.Keys) { if ((Get-FileHash $k).Hash -ne $pins[$k]) { throw "hash mismatch: $k" } }
+
+  $api = Join-Path $payload 'app\api'
+  # dist\chw-build is shared (installer tests work there too): delete only what this script made
+  $old = @("$build\node-x")
+  if ($SkipApi) {
+    Need "$api\CHR.Nexus.Api.exe"
+    $old += @(Get-ChildItem $payload -Force | Where-Object { $_.Name -ne 'app' }).FullName
+    $old += @(Get-ChildItem "$payload\app" -Force | Where-Object { $_.Name -ne 'api' }).FullName
+  } else { $old += $payload }
+  foreach ($d in $old) { if ($d -and (Test-Path -LiteralPath $d)) { Remove-Item -LiteralPath $d -Recurse -Force } }
+  New-Item -ItemType Directory -Force "$payload\app", "$payload\services", "$payload\notices" | Out-Null
+
+  # keep the build inside 4 cores / 1.5 GB per Node heap (child processes inherit both)
+  if ([Environment]::ProcessorCount -gt 4) { (Get-Process -Id $PID).ProcessorAffinity = [IntPtr]0x0F }
+  $env:NODE_OPTIONS = '--max-old-space-size=1536'
+  $env:CIRCLE_NODE_TOTAL = '4'   # Next.js takes its worker count from this instead of the CPU count
+
+  if (-not $SkipApi) {
+  Write-Host '== API publish'
+  dotnet publish "$root\backend\CHR.Nexus.Api" -c Release -r win-x64 --self-contained -m:4 -nodeReuse:false -p:UseSharedCompilation=false -p:DebugType=none -p:DebugSymbols=false -o $api
+  Assert-Exit 'dotnet publish'
+  Get-ChildItem $api -Recurse -File | Where-Object {
+    $_.Name -match '^appsettings\..+\.json$' -or $_.Extension -eq '.pdb' -or $_.Name -eq 'secrets.json'
+  } | ForEach-Object { Remove-Item $_.FullName -Force }
+  }
+
+  # shipped appsettings.json carries no CHR folder paths (source file is not touched).
+  # Empty = storage under Storage:Root, except ChatFiles / ChatImages / Signatures: the installer must set those three.
+  $cfgFile = Join-Path $api 'appsettings.json'
+  $cfg = [IO.File]::ReadAllText($cfgFile, [Text.Encoding]::UTF8) | ConvertFrom-Json
+  $st = $cfg.Storage
+  foreach ($n in 'ImagesRoot', 'ChatFiles', 'ChatImages', 'Signatures') { $st | Add-Member -NotePropertyName $n -NotePropertyValue '' -Force }
+  foreach ($n in 'Stock', 'Legacy', 'StorePc') { $st.ImageFallback | Add-Member -NotePropertyName $n -NotePropertyValue '' -Force }
+  # PowerShell 5.1 writes < > & ' as \u00xx: turn them back so the placeholders stay readable (and pass the leak gate)
+  $json = [regex]::Replace(($cfg | ConvertTo-Json -Depth 10), '\\u00(3c|3e|26|27)', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) })
+  [IO.File]::WriteAllText($cfgFile, $json, $utf8)
+
+  Write-Host '== Web build'
+  Push-Location "$root\frontend"
+  try {
+    if (-not $SkipNpmCi) { npm ci; Assert-Exit 'npm ci' }
+    $env:NEXT_OUTPUT = 'standalone'; $env:API_URL = 'http://127.0.0.1:5080'; $env:NEXT_TELEMETRY_DISABLED = '1'
+    npm run build; Assert-Exit 'npm run build'
+  } finally { Pop-Location; Remove-Item Env:NEXT_OUTPUT, Env:API_URL, Env:NODE_OPTIONS, Env:CIRCLE_NODE_TOTAL -ErrorAction SilentlyContinue }
+  $web = Join-Path $payload 'app\web'
+  Need "$root\frontend\.next\standalone\server.js"
+  Copy-Item "$root\frontend\.next\standalone" $web -Recurse
+  New-Item -ItemType Directory -Force "$web\.next" | Out-Null
+  Copy-Item "$root\frontend\.next\static" "$web\.next\static" -Recurse
+  if (Test-Path "$root\frontend\public") { Copy-Item "$root\frontend\public" "$web\public" -Recurse }
+  # server-side source maps are not needed at runtime and embed sources; .env* must never ship
+  Get-ChildItem $web -Recurse -File -Force | Where-Object { $_.Name -match '\.(map|ts)$' -or $_.Name -like '.env*' } | Remove-Item -Force
+  Need "$web\server.js"
+  # The service runs as LocalService and cannot write under Program Files. Next would save rendered pages to
+  # .next\server\route-cache at run time: keep them in memory only (experimental.isrFlushToDisk=false).
+  foreach ($f in "$web\server.js", "$web\.next\required-server-files.json") {
+    $t = [IO.File]::ReadAllText($f)
+    $rx = [regex]'("isrFlushToDisk":\s*)true'
+    if (-not $rx.IsMatch($t)) { throw "isrFlushToDisk not found in $f - check the Next.js version" }
+    [IO.File]::WriteAllText($f, $rx.Replace($t, '${1}false'), $utf8)
+  }
+  # Next writes the build folder into its config (outputFileTracingRoot, turbopack root): replace it with a neutral one
+  $rootRx = [regex]::Escape($root.Replace('\', '\\'))
+  foreach ($f in "$web\server.js", "$web\.next\required-server-files.json") {
+    $t = [regex]::Replace([IO.File]::ReadAllText($f), $rootRx, 'C:\\CHR-Nexus-build', 'IgnoreCase')
+    [IO.File]::WriteAllText($f, $t, $utf8)
+  }
+
+  Write-Host '== Bundle node / caddy / WinSW / notices'
+  $nx = Join-Path $build 'node-x'
+  Expand-Archive $nodeZip $nx -Force
+  $nd = Get-ChildItem $nx -Directory | Select-Object -First 1
+  New-Item -ItemType Directory -Force "$payload\app\node", "$payload\app\caddy" | Out-Null
+  Copy-Item "$($nd.FullName)\node.exe" "$payload\app\node\node.exe"
+  Copy-Item $caddyExe "$payload\app\caddy\caddy.exe"
+  Copy-Item "$root\installer\Caddyfile" "$payload\app\caddy\Caddyfile"
+  Copy-Item "$root\installer\winsw\*.xml" "$payload\services"
+  Copy-Item $winsw "$payload\services\WinSW-x64.exe"
+
+  # notices of the exact runtime packs that dotnet publish bundled
+  $nug = Join-Path $env:USERPROFILE '.nuget\packages'
+  $rc = Get-Content "$api\CHR.Nexus.Api.runtimeconfig.json" -Raw | ConvertFrom-Json
+  foreach ($fw in $rc.runtimeOptions.includedFrameworks) {
+    $pack = $fw.name.ToLower() + '.runtime.win-x64'
+    $src = Join-Path $nug "$pack\$($fw.version)\THIRD-PARTY-NOTICES.TXT"
+    Need $src
+    $dst = if ($fw.name -eq 'Microsoft.AspNetCore.App') { 'AspNetCore' } else { 'DotNet-Runtime' }
+    Copy-Item $src "$payload\notices\$dst-THIRD-PARTY-NOTICES.txt"
+  }
+  Need "$payload\notices\DotNet-Runtime-THIRD-PARTY-NOTICES.txt"; Need "$payload\notices\AspNetCore-THIRD-PARTY-NOTICES.txt"
+  Copy-Item "$($nd.FullName)\LICENSE" "$payload\notices\Node-LICENSE.txt"
+  Copy-Item $caddyLic "$payload\notices\Caddy-LICENSE.txt"
+  Copy-Item $winswLic "$payload\notices\WinSW-LICENSE.txt"
+  Copy-Item "$root\installer\THIRD-PARTY-NOTICES.txt" "$payload\notices\THIRD-PARTY-NOTICES.txt"
+  Copy-Item "$root\frontend\THIRD_PARTY_NOTICES.md" "$payload\notices\Frontend-THIRD_PARTY_NOTICES.md"
+
+  $sha = (git -C $root rev-parse --short HEAD); Assert-Exit 'git rev-parse'
+  Set-Content "$payload\VERSION" "$sha $(Get-Date -Format 'yyyy-MM-dd')" -Encoding ascii
+
+  Write-Host '== Leak gate (payload)'
+  Test-LeakGate $payload -Content
+  Test-BuildPcLeak $payload
+  Write-Host ("payload done: {0}, {1:n0} MB, {2:n0}s" -f (Get-Content "$payload\VERSION"), (Get-SizeMB $payload), $sw.Elapsed.TotalSeconds)
+}
+
+# ---- Package ----------------------------------------------------------------------------------
+function Build-Package {
+  $chw = Join-Path $root 'installer\chw'
+  $top = '1-CHECK.cmd', '2-DATABASE.cmd', '3-INSTALL.cmd', '4-FINISH.cmd', 'INSTALL-ALL.cmd', 'BACKUP.cmd', 'UNINSTALL.cmd', 'INSTALL-GUIDE.html'
+  # every contract file is checked first, so the error lists all that is missing
+  $need = @($top | ForEach-Object { Join-Path $chw $_ })
+  $need += "$chw\scripts\db-order.json", "$chw\scripts\install-all.ps1", "$payload\VERSION", "$payload\app\api\CHR.Nexus.Api.exe", "$payload\app\web\server.js",
+           "$payload\app\node\node.exe", "$payload\app\caddy\caddy.exe", "$payload\app\caddy\Caddyfile", "$payload\services\WinSW-x64.exe",
+           "$payload\services\chr-nexus-api.xml", "$payload\services\chr-nexus-web.xml", "$payload\services\chr-nexus-caddy.xml", "$payload\notices"
+  $missing = @($need | Where-Object { -not (Test-Path $_) })
+  if (-not (Test-Path "$chw\scripts\*.ps1")) { $missing += "$chw\scripts\*.ps1" }
+  if (-not (Test-Path "$chw\scripts\lib\*.ps1")) { $missing += "$chw\scripts\lib\*.ps1" }
+  if ($missing.Count) { throw "cannot assemble, missing:`r`n  $($missing -join "`r`n  ")" }
+
+  # database\nexus files named anywhere in db-order.json go to db\later
+  $orderText = Get-Content "$chw\scripts\db-order.json" -Raw
+  $null = $orderText | ConvertFrom-Json   # fail on broken JSON
+  $later = @()
+  foreach ($m in [regex]::Matches($orderText, '"([^"]+\.sql)"', 'IgnoreCase')) {
+    $leaf = ($m.Groups[1].Value -split '[\\/]+')[-1]
+    if (Test-Path -LiteralPath "$root\database\install\$leaf") { continue }
+    Need "$root\database\nexus\$leaf"
+    $later += "$root\database\nexus\$leaf"
+  }
+  $later = @($later | Select-Object -Unique)
+
+  $ver = (Get-Content "$payload\VERSION" -Raw).Trim()
+  $sha = ($ver -split ' ')[0]
+  $head = (git -C $root rev-parse --short HEAD); Assert-Exit 'git rev-parse'
+  if ($sha -ne $head) { Write-Warning "payload was built from $sha, HEAD is $head" }
+  $name = "CHR-Nexus-CHW-$sha-$(Get-Date -Format 'yyyyMMdd')"
+  $outRoot = Join-Path $root 'dist\chw-package'
+  $pkg = Join-Path $outRoot $name
+  $zip = "$pkg.zip"
+  Reset-Dir $pkg
+  if (Test-Path $zip) { Remove-Item $zip -Force }
+
+  foreach ($t in $top) { Copy-Item (Join-Path $chw $t) $pkg }
+  New-Item -ItemType Directory -Force "$pkg\scripts\lib", "$pkg\db\install", "$pkg\db\later", "$pkg\payload" | Out-Null
+  Copy-Item "$chw\scripts\*.ps1", "$chw\scripts\db-order.json" "$pkg\scripts"
+  Copy-Item "$chw\scripts\lib\*.ps1" "$pkg\scripts\lib"
+  Copy-Item "$root\database\install\*.sql" "$pkg\db\install"
+  foreach ($f in $later) { Copy-Item -LiteralPath $f "$pkg\db\later" }
+  foreach ($d in 'app', 'services', 'notices') { Copy-Item "$payload\$d" "$pkg\payload\$d" -Recurse }
+  Copy-Item "$payload\VERSION" "$pkg\VERSION"
+
+  Write-Host '== Leak gate (package)'
+  Test-LeakGate "$pkg\payload" -Content
+  Test-LeakGate $pkg
+  Test-BuildPcLeak $pkg
+  Test-ScriptEncoding $pkg
+  # not a failure: show CHR addresses that remain in scripts / SQL so a person can look at them
+  Get-ChildItem "$pkg\scripts", "$pkg\db" -Recurse -File | Select-String -Pattern '192\.168\.' -List |
+    ForEach-Object { Write-Warning "contains 192.168.*: $($_.Path.Substring($pkg.Length + 1))" }
+
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [IO.Compression.ZipFile]::CreateFromDirectory($pkg, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+  $hash = (Get-FileHash $zip).Hash.ToLower()
+  Set-Content "$zip.sha256" "$hash  $name.zip" -Encoding ascii
+  Write-Host ("package: {0} ({1:n0} MB, {2} db\later files)" -f $pkg, (Get-SizeMB $pkg), $later.Count)
+  Write-Host ("zip:     {0} ({1:n0} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
+  Write-Host "sha256:  $hash"
+}
+
+if (-not $AssembleOnly) { Build-Payload }
+if (-not $PayloadOnly) { Build-Package }
+Write-Host ("DONE in {0:n0}s" -f $sw.Elapsed.TotalSeconds)

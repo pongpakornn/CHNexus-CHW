@@ -21,3 +21,11 @@ storage/
 .env*
 !.env.example
 dist/
+
+# Windows package build tools (downloaded, not in git)
+/tools/caddy/
+/tools/node/
+/tools/winsw/
+
+# Result files of installer/chw/1-CHECK (name of the PC inside)
+CHECK-RESULT-*.txt

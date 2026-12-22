@@ -19,7 +19,8 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // Docker image only: NEXT_OUTPUT=standalone emits a self-contained server; unset = unchanged (pm2 deploy)
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
-  allowedDevOrigins: devOrigins,
+  // the standalone build is shipped to other companies: keep the build PC's name and IP out of it
+  allowedDevOrigins: process.env.NEXT_OUTPUT === "standalone" ? [] : devOrigins,
   // ป้าย "N / Insight" มุมจอของ Next.js (แสดงเฉพาะตอน npm run dev) - ปิดไว้ไม่ให้ผู้ใช้เห็น · Error จริงยังแสดงตามปกติ
   devIndicators: false,
   cacheComponents: true,

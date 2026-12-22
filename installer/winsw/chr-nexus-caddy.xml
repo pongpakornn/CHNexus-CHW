@@ -1,0 +1,36 @@
+<!-- WinSW 2.x service definition. Placeholders replaced by the installer (3-INSTALL):
+     @@INSTALL_DIR@@ = install root (contains app\), no trailing backslash
+     @@DATA_DIR@@    = C:\ProgramData\CHR-Nexus (config, storage, logs; survives upgrade)
+     @@API_PORT@@ @@WEB_PORT@@ @@LAN_PORT@@ = service ports
+     Runs as NT AUTHORITY\LocalService: it needs read on INSTALL_DIR and modify on DATA_DIR. -->
+<service>
+  <id>chr-nexus-caddy</id>
+  <name>CHR-Nexus Caddy</name>
+  <description>CHR-Nexus front proxy (0.0.0.0:@@LAN_PORT@@)</description>
+  <executable>@@INSTALL_DIR@@\app\caddy\caddy.exe</executable>
+  <arguments>run --config "@@INSTALL_DIR@@\app\caddy\Caddyfile" --adapter caddyfile</arguments>
+  <workingdirectory>@@INSTALL_DIR@@\app\caddy</workingdirectory>
+  <!-- keep Caddy state out of the service account profile -->
+  <env name="LISTEN_PORT" value="@@LAN_PORT@@" />
+  <env name="API_UP" value="127.0.0.1:@@API_PORT@@" />
+  <env name="WEB_UP" value="127.0.0.1:@@WEB_PORT@@" />
+  <env name="XDG_DATA_HOME" value="@@DATA_DIR@@\caddy\data" />
+  <env name="XDG_CONFIG_HOME" value="@@DATA_DIR@@\caddy\config" />
+  <depend>chr-nexus-api</depend>
+  <depend>chr-nexus-web</depend>
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+  <startmode>Automatic</startmode>
+  <stoptimeout>15 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="restart" delay="60 sec" />
+  <resetfailure>1 hour</resetfailure>
+  <logpath>@@DATA_DIR@@\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

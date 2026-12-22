@@ -1,0 +1,11 @@
+CHR-Nexus bundles the following third-party components. Full licence texts for the runtimes and tools are in this folder.
+
+- Node.js (MIT)                 Node-LICENSE.txt
+- .NET runtime / ASP.NET Core (MIT)  DotNet-Runtime-THIRD-PARTY-NOTICES.txt, AspNetCore-THIRD-PARTY-NOTICES.txt
+- Caddy (Apache-2.0)            Caddy-LICENSE.txt
+- WinSW (MIT)                   WinSW-LICENSE.txt
+- npm packages of the web app    Frontend-THIRD_PARTY_NOTICES.md
+- NuGet packages of the API: ClosedXML (MIT), Dapper (Apache-2.0), DocumentFormat.OpenXml (MIT),
+  Microsoft.AspNetCore.Authentication.JwtBearer (MIT), Microsoft.Data.SqlClient (MIT), MySqlConnector (MIT), QRCoder (MIT),
+  System.Security.Cryptography.Pkcs (MIT), QuestPDF (own licence: community vs commercial NOT yet reviewed - owner must confirm).
+- Sarabun font (SIL OFL 1.1).
