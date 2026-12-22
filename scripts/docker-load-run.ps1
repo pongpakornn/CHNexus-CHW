@@ -16,3 +16,13 @@ if ($LASTEXITCODE) { throw 'docker load failed' }
 docker compose -f docker-compose.server.yml up -d
 if ($LASTEXITCODE) { throw 'compose up failed' }
 docker compose -f docker-compose.server.yml ps
+
+# up -d returns before the API is ready (~15 s): wait for /api/health through the proxy
+$t0 = Get-Date
+while (((Get-Date) - $t0).TotalSeconds -lt 90) {
+    try { if ((Invoke-WebRequest http://localhost:3200/api/health -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200) { 'OK: API healthy after {0:N0} s' -f ((Get-Date) - $t0).TotalSeconds; exit 0 } } catch { }
+    Start-Sleep 2
+}
+Write-Warning 'API not healthy after 90 s; last api log lines:'
+docker compose -f docker-compose.server.yml logs --tail 40 api
+exit 1

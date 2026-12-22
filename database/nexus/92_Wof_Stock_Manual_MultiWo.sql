@@ -12,7 +12,7 @@
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' BEGIN RAISERROR(N'Run on CHR-Nexus only - nothing was changed', 16, 1); SET NOEXEC ON; END
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' BEGIN RAISERROR(N'Run on a CHR-Nexus database - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 IF OBJECT_ID(N'PC.WoCells', N'U') IS NULL OR OBJECT_ID(N'PC.WoMonths', N'U') IS NULL OR OBJECT_ID(N'PC.WoApprovals', N'U') IS NULL
    OR ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'PC.CK_WoCells_Row')), N'') NOT LIKE N'%''ST''%'

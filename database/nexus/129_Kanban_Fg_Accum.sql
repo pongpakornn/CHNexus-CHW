@@ -9,8 +9,8 @@
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' OR OBJECT_ID(N'Kanban.Scans', N'U') IS NULL
-BEGIN RAISERROR(N'Run on CHR-Nexus after 72 - nothing was changed', 16, 1); SET NOEXEC ON; END
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' OR OBJECT_ID(N'Kanban.Scans', N'U') IS NULL
+BEGIN RAISERROR(N'Run on a CHR-Nexus database after 72 - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 IF COL_LENGTH(N'Kanban.Scans', N'Source') IS NULL
     ALTER TABLE Kanban.Scans ADD Source VARCHAR(10) NULL CONSTRAINT CK_Scans_Source CHECK (Source IN ('SCAN'));

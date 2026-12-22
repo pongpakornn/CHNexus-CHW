@@ -21,4 +21,13 @@ public class QrExportPdfTests
         }
         finally { File.Delete(path); }
     }
+
+    // QuestPDF throws when a FontFamily names an unregistered family (Linux: no Windows fonts) - Thai name must still render
+    [Fact]
+    public void Export_pdf_with_thai_name_does_not_throw()
+    {
+        string path = new ExportService().GenerateA4Pdf(new System.Collections.Generic.List<ProductControlModel> { new ProductControlModel { PartCode = "TH-001", PartName = "เหล็กแผ่นรีดร้อน" } });
+        try { Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(path), 0, 4)); }
+        finally { File.Delete(path); }
+    }
 }

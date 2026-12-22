@@ -12,7 +12,7 @@ const STOCK_ICON: Record<string, [string, string]> = {
   WIP: [img("wip"), "#2563eb"],
   COAT: [img("wip"), "#7c3aed"],
   ZINC: [img("wip"), "#0d9488"],
-  OUTS: [img("wip"), "#ea580c"],
+  OUTS: [img("outs"), "#ea580c"], // outsource (subcontract) line art, นนท์ 2026-12-11
   PIPE: [img("pipe"), "#0284c7"],
   CONS: [img("consumables"), "#6366f1"],
   MSH: [img("coil"), "#2563eb"],
@@ -32,6 +32,7 @@ export const STOCK_TYPES = [
   { value: "CONSUMABLE", label: "Consumable", hint: "วัสดุสิ้นเปลือง (แบบ STOCK-CONS)", icon: img("consumables"), color: "#6366f1" },
   { value: "WIP", label: "WIP", hint: "งานระหว่างผลิต (แบบ STORE-WIP)", icon: img("wip"), color: "#2563eb" },
   { value: "PIPE", label: "Pipe", hint: "ท่อ / Pipe & Tube (แบบ STORE-PIPE)", icon: img("pipe"), color: "#0284c7" },
+  { value: "OUTSOURCE", label: "Outsource", hint: "ส่งผู้รับจ้างภายนอก (แบบ STORE-OUTS)", icon: img("outs"), color: "#ea580c" },
 ] as const;
 
 /** [ภาพไอคอน, สีประจำคลัง] - ไอคอนตามประเภทคลัง (ถ้ามี) · สีตามรหัสคลังเดิม ถ้าไม่รู้จักใช้สีของประเภท */

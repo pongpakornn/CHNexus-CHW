@@ -1,3 +1,60 @@
+# HANDOFF — Sync CHR-NEXUS main 3dc2e27 into CHW (2026-12-22)
+
+Merge of CHR-NEXUS `origin/main` (3dc2e27) into the CHW line (edd894f); 202 non-merge commits (2026-12-10 to 2026-12-22) brought in. Main areas: OEE, Model Line 3D, NPI, Kanban main / sub kanbans, TP-MAN ROUTE, BOM routing, READY OUT, store / scanner fixes; MCS removed.
+- PALLET (CONTROL / MASTER / CHECK PALLET) left out on purpose. CHW-only parts kept: Docker / nginx deploy, test instance, PICKING running number + CHW logo, customer filter, relaxed DB guards.
+- Database scripts 158-205 NOT run on CHW, see `database/nexus/README-CHW-158-205.md`.
+- Entries below that say "run on Main + Local" or "copied to .56" came from CHR; they do not describe a CHW database or server.
+- Not deployed.
+Verified 2026-12-22:
+- Backend: dotnet build 0 errors, 765 tests passed. Frontend: tsc 0 errors, 938 tests passed / 1 skipped, next build OK (100 static pages). eslint: 4 errors in cims/scanner/ScannerPage.tsx, the same 4 exist in CHR main.
+- Smoke run: API starts (Test env, no database) with OeeSync / OeeLiveFeed off; with a stub API and a fake user, the scanner page (READY OUT shown, no CHECK PALLET), Setup Center and NPI open in a browser; /cims/pallet and /master/pallets return 404.
+- Reviews of backend, frontend and database parts: no loss from either side.
+NOT verified: scripts 158-205 only syntax-parsed, never executed (LocalDB does not start on this PC, no Docker); no run against a CHW database; no real login; the Model Line 3D view was not seen fully rendered; Docker images not built.
+Before deploy to CHW:
+- Run 203 together with the new code (SET FLOW needs type MAIN); see database/nexus/README-CHW-158-205.md for the rest.
+- After 186 a Production API sends one OEE release chat to the Admins.
+- Non-coil stocks with ManageMenus NULL now show ADJUST / HIDE / HISTORY / PACKING.
+- Model Line shows CHR's plant layout (FACTORY 1-9).
+Known, same in CHR: PRODUCTION ORDER release needs a FLOW on each routing Kanban (ProdOrderService.cs:203), but new sub Kanbans cannot have one (KanbanController.cs:290). 188 rollback has a syntax error at line 11 (CHR only).
+
+# HANDOFF — Main Kanban + sub kanbans (2026-12-21)
+
+Released on main: feature/kanban-main. KANBAN MANAGEMENT = tabs KANBAN หลัก (WIP/FG part, KB-<customer>-NNNNN, SET FLOW with drag reorder + several sub kanbans per step, Kanban.FlowStepKanbans) | KANBAN ย่อย (KBB/KBS/KBPI, save only, no flow). Script 203 run on Main + Local. 14 files copied to .56 (cmp OK).
+- Waiting for นนท์: deploy-pm2.cmd + test. Open: drag a point on the 3D Model Line itself (needs engine.ts, other session); BOM still links sub kanbans per step independently.
+
+# HANDOFF — Kanban round 2 + BOM kanban picker (2026-12-21)
+
+Released on main: fix/kanban-round2 (MAT withdrawal save fix, MAT default, WIP like FG, MACHINE NAME instead of MACHINE TYPE, read-only KANBAN CODE, production WIP/FG part filter, BOM KanbanPicker modal). No DB change. 9 files copied to .56 (cmp OK).
+- Waiting for นนท์: deploy-pm2.cmd + test on .56.
+
+# HANDOFF — Kanban per type + BOM steps by kanban type (2026-12-21)
+
+Released on main: feature/bom-kanban-steps (auto Kanban codes KBB / KBPI / KBS, withdrawal + setup without qty/packing/formula, BOM step card kanban type first + per-kind fields, OUTSOURCE locations, MATERIAL ISSUE start node), scripts 201 (Bom.Steps zone/customer/point + Bom.StepLocations, add-only) and 202 (B129-00012 picture = B129-00013 mirrored) run on Main + Local; 18 files copied to .56 (cmp OK).
+- Waiting for นนท์: deploy-pm2.cmd + test on the real system (test site looked different, he tests on .56).
+- Open: STORE does not move stock yet (นนท์ will say), OUTSOURCE tracking, QC points; Kanban customer not checked against Master.Customers (low).
+
+# HANDOFF — Model Line flow + small fixes (2026-12-21)
+
+Released on main: feature/modelline-flow (Kanban SUB ZONE + จุดบนผัง + PREVIEW MODEL LINE, BOM ZONE -> machine ComboBox + PREVIEW MODEL LINE, Machine Information machine numbers, Setup Center new groups + SIGN FLOW), script 198 on Main + Local (Kanban.FlowSteps.SubZone / MapPoint, add-only); feature/logistics-banner (Logistics banner image, MANUFACTURING sidebar = 3 dropdowns); fix/forecast-year-npi-bold (Forecast default = this year, NPI rows bolder).
+- Waiting for นนท์: deploy-pm2.cmd + test list. Tested with stub API in a headless browser (software GL) - smoothness of the runner not measured on a real GPU.
+- engine.ts untouched (owned by the feature/model-line-flex4 session).
+
+# HANDOFF — NPI round 3 (2026-12-19)
+
+Released on main (feature/npi-3): sliding folder tabs (SlidingTabs) on NPI project / SPTT#1-4 / dept filter, DarkGray table heads, all NPI dates = DateField (popup placement bug fixed in the shared component), NPI dropdowns = MenuSelect + ComboBox stagger, RESPONSE POOL (NPI.ResponsePool, script 193 run on Main + Local, SETUP › RESPONSE POOL, server rejects a changed RESPONSE outside the pool).
+- Waiting for นนท์: deploy-pm2.cmd + test list. Not tested against the real API (stub only).
+- Open: Position self-edit question (A/B) and drop Bak_NPI_StatusSymbols_20261219 still unanswered. Other systems' plain `Select` keep the old motion (only NPI + shared ComboBox changed).
+
+# HANDOFF — NPI • New Product Introduction (SPTT) (2026-12-19)
+
+Released: merge `f140516` (feature/npi) on main, pushed, 88 files copied to .56 (cmp OK). DB scripts 190/191/192 already run on Main + Local. Routes: `NPI-API.md`.
+- Waiting for นนท์: deploy-pm2.cmd + real test (sign flow chat/bell/toast, uploads, 3D, TOOLING SETUP save, deletes).
+- Open questions: profile Position is self-editable -> anyone can make themselves a leader candidate (fix A: admin-only Position, or B: pick from list); drop `dbo.Bak_NPI_StatusSymbols_20261219` once the new symbols are confirmed.
+- Next: VIEW/ADD/EDIT/DELETE rights for the other systems (PC_WOF, LG_DELIVERY, Pallet, OEE, PpCapacity, PP_ORDER, ChemRecord, ForecastOrder, MAXMINCALC, EDP).
+- `NPI Files` folder under ImagesRoot is created on first upload.
+
+---
+
 # HANDOFF — audit fixes (2026-11-15)
 
 Branch `worktree-audit-fixes`, base 27b12fb, 8 commits (not pushed). Plan: PLAN.md.
@@ -180,10 +237,35 @@ NOT verified: browser UI, web image and nginx; SQL Server 2019/2017/2025, Expres
 Open owner decisions (nothing seeded, nothing invented):
 1. `Kanban.KanbanTypes` empty: Kanban orders cannot be created until PRODUCTION / WITHDRAWAL / SETUP exist (`KanbanService.cs:188`; source `database/nexus/117`, `135`).
 2. `ProductionPlan.Settings` / `ShiftHours` empty: saving settings updates absent rows (silent no-op).
-3. Rows the code has defaults for (MaxMinFormulas, Kanban.Formulas, PartFieldTypes/Units, MinReportSettings, EDP.AlertSettings, LayoutSettings): seed or leave to code defaults.
+3. Rows the code has defaults for (Kanban.Formulas, PartFieldTypes/Units, MinReportSettings, EDP.AlertSettings, LayoutSettings): seed or leave to code defaults.
 4. Which CHR modules CHW wants (EDP, Kanban, PC/WOF, Bom, LG, Mifc, ChemControl, ProductionPlan, Master are installed empty).
 5. Collation: server default; live DB collation not checked.
 6. `appsettings.json` still has CHR shares and the address of the CHR server; CHW must override.
 7. CHR-specific schema defaults: `ChemControl.Parameters.Line` = `ED PAINT LINE`, `ProductionPlan.Machines.Dept` = `PRESS1`, and a CHECK limiting `Nexus.Stocks.StockGroup` to `COATING` (functional restriction).
 
 2026-12-22: installer published without `tools/`; guide added (`docs/install-chw-docker.md`). The installer schema is as of 2026-12-10 and needs the later scripts (`database/nexus/README-CHW-158-205.md`). Nothing has been executed since.
+
+## 2026-12-17 · OEE dashboard per shift + shift hours in COMPANY WORKDAYS (branch feature/oee-shift)
+- Script 181 (Master.CompanyShifts) run on Main and Local. API: dashboard / export / drill take `shift` (now | all | day | night), `GET/PUT /api/maxmin/workdays/shifts`.
+- Dashboard opens on NOW; running shift uses the LIVE rules (open state, P over reported hours). OeeSyncService / OeeLiveFeed / live pages not changed.
+- Checks: backend 649 tests, vitest, tsc, eslint, next build; compared per machine with LIVE NOW on real data (no feed locally: the :7008 feed path is only exercised on .56).
+- Open: the total P pools all machines, so pieces of a machine without a RUN row (Pipe Rb 053y) push it over 100 %.
+
+## 2026-12-17 · Menus rearranged + list look of Pallet Master (branch feature/menu-rearrange)
+- Master Data: Forecast / Order first (no heading); Production = Model Line, BOM, Machine, Mold, Kanban, Document Control, Problem Check List.
+- PRODUCTION PLAN (/pp/*) lives in the MANUFACTURING sidebar as CAPACITY & WORKLOAD; launcher card hidden (`HIDDEN` in SystemsPage), PP stays in SYSTEMS for the MD LINE pins. URLs and rights unchanged.
+- `components/tables/ListKit.tsx` (FilterBar, FilterChip, TABLE_BOX) used by Pallet Master, Customer, Supplier, Problem Check List.
+- Checks: tsc, eslint, vitest 498, next build; screens looked at with a stub API (no real data).
+
+## 2026-12-18 · MCS removed (branch feature/remove-mcs)
+- Management decision: costing is not part of CHR-Nexus. Code moved to the private repo pongpakornn/Finance-Cost-Management (paths kept, README lists the host pieces it needs).
+- Removed here: /mcs pages, lib/mcs.ts, launcher card + picture, api/mcs, McsErpSyncService (no more ERP .10 reads for MCS), SystemIDs McsView / Edit / Admin from code and ACCESS CONTROL, tests, PLAN-mcs.md.
+- Kept: schema MCS tables (7, ~8,400 rows on Main) and the old Nexus.Permissions rows (unused). Drop the tables only when นนท์ says so (backup Bak_ first, new script).
+- On .56 the removed files were moved to `_removed_mcs_20261218` (outside the build).
+
+## 2026-12-18 · OEE - Real Time moved into MANUFACTURING (branch feature/oee-into-mfg)
+- OEE pages are a dropdown group "OEE - Real Time" in the MANUFACTURING sidebar, right after Capacity & Workload (same pattern as PP). OEE launcher card hidden (SystemsPage HIDDEN), OEE kept in SYSTEMS for MD LINE pins. Rights unchanged (oee).
+
+## 2026-12-18 · Launcher: no ON PLAN badge, formal NPI name · MCS tables dropped (script 189)
+- /systems cards no longer show ON PLAN (cards still only show the "in progress" message). NPI sub = "New Product Introduction System · New Model (SPTT)".
+- Script 189 ran on Main + Local: MCS.* (7 tables) + schema MCS dropped, rows kept in dbo.Bak_Mcs_<Table>_20261218 (drop those once sure). Rollback tested on Local (168 + 169 + rollback dry-run). Scripts also in the Finance-Cost-Management repo.

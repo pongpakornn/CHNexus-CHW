@@ -118,6 +118,43 @@ export default function MachineProducts() {
     });
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  // chat link [[OEE:go:..?add=<part>&ct=&pcs=]] / [[OEE:go:..?edit=<id>]]: open the form once, prefilled, then drop the params - nothing is saved until SAVE
+  const addArg = params.get("add");
+  const editArg = params.get("edit");
+  const [seed, setSeed] = useState("");
+  useEffect(() => {
+    if (!(addArg || editArg) || !machine || (editArg && !rows)) return;
+    const t = setTimeout(() => {
+    const p = new URLSearchParams(params.toString());
+    for (const x of ["add", "edit", "ct", "pcs"]) p.delete(x);
+    router.replace(`?${p.toString()}`, { scroll: false });
+    if (editArg) {
+      const r = rows?.find((x) => x.id === Number(editArg));
+      if (!can.edit) toast.show("WARNING", "คุณไม่มีสิทธิ์แก้ไข Product", "warn");
+      else if (r) open(r);
+      else toast.show("WARNING", "ไม่พบรายการที่ต้องการแก้ไข (อาจถูกลบแล้ว)", "warn");
+      return;
+    }
+    if (!can.add) return void toast.show("WARNING", "คุณไม่มีสิทธิ์เพิ่ม Product", "warn");
+    const num = (v: string | null, d: string) => (Number(v) > 0 ? String(Number(v)) : d);
+    setRow(null);
+    setF({ ...EMPTY, ct: num(params.get("ct"), EMPTY.ct), col: num(params.get("pcs"), EMPTY.col) });
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+    const want = addArg!.trim().toUpperCase();
+    (async () => {
+      for (const kind of ["A", "B"] as const) {
+        try {
+          const hits = await api<Hit[]>("/pp/part-search", { query: { kind, key: addArg! } });
+          const h = hits.find((x) => [x.code, x.pdCode].some((c) => (c ?? "").toUpperCase() === want));
+          if (h) return set(kind === "A" ? { a: { id: h.id, code: h.code, name: h.name, stock: h.stock } } : { b: { id: h.id, code: h.code, name: h.name, stock: h.stock } });
+        } catch {}
+      }
+      setSeed(addArg!); // not found: type it in the PART A search so the Admin picks
+    })();
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addArg, editArg, machine, rows]);
   async function save() {
     if (!machine) return toast.show("WARNING", "กรุณาเลือกเครื่องจักร", "warn");
     if (!f.a) return toast.show("WARNING", "กรุณาเลือก PART A (STORE-FG)", "warn");
@@ -234,7 +271,7 @@ export default function MachineProducts() {
                   <div className="pp-form is-prod">
                     <div className="is-wide">
                       <span className={lab}>PART A • STORE-FG (PRODUCT CODE) *</span>
-                      <PartSearch kind="A" value={f.a} onChange={(a) => set({ a })} />
+                      <PartSearch key={seed} seed={seed} kind="A" value={f.a} onChange={(a) => set({ a })} />
                     </div>
                     <div className="is-wide">
                       <span className={lab}>PART B • STORE-WIP</span>
@@ -397,8 +434,8 @@ export default function MachineProducts() {
 }
 
 // 🔎 เลือก PART A / PART B: พิมพ์รหัส / ชื่อ -> รายการเลื่อนลงนุ่ม ๆ · เลือกแล้วแสดงเป็นกล่องสีเขียว (กด เปลี่ยน ได้)
-function PartSearch({ kind, value, onChange, placeholder }: { kind: "A" | "B"; value: Pick; onChange: (p: Pick) => void; placeholder?: string }) {
-  const [key, setKey] = useState("");
+function PartSearch({ kind, value, onChange, placeholder, seed = "" }: { kind: "A" | "B"; value: Pick; onChange: (p: Pick) => void; placeholder?: string; seed?: string }) {
+  const [key, setKey] = useState(seed);
   const [list, setList] = useState<Hit[]>([]);
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);

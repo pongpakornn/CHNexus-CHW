@@ -49,7 +49,7 @@ function subscribeSize(cb: () => void) {
 const sizeNow = () => `${document.documentElement.clientWidth}x${document.documentElement.clientHeight}`;
 
 // menus = the menus this stock uses (EDIT STOCK > MANAGE STOCK, script 131) - the others are not shown (the API rejects them too)
-export function ManageDock({ stockCode, menus, mode, onPick, onHistory }: { stockCode: string; menus: string[]; mode: ManageMode; onPick: (m: "ADD" | "ADJUST" | "HIDE" | "PICKLIST" | "PACKING") => void; onHistory: () => void }) {
+export function ManageDock({ general = false, stockCode, menus, mode, onPick, onHistory }: { general?: boolean; stockCode: string; menus: string[]; mode: ManageMode; onPick: (m: "ADD" | "ADJUST" | "HIDE" | "PICKLIST" | "PACKING") => void; onHistory: () => void }) {
   const corner = useSyncExternalStore(subscribeCorner, readCorner, () => "br" as Corner);
   const profile = useBubbleCorner();
   const size = useSyncExternalStore(subscribeSize, sizeNow, () => "0x0");
@@ -103,7 +103,7 @@ export function ManageDock({ stockCode, menus, mode, onPick, onHistory }: { stoc
     {
       key: "ADJUST",
       title: "ADJUST STOCK",
-      detail: "เปิดปุ่ม EDIT / TRANSFER / ADJUST ที่แถว Coil ลูก · แก้ไข · โอนตัดสต็อก · ปรับยอด",
+      detail: general ? "กดแถวสินค้าเพื่อตัดยอดทีละรายการ · เป็นชิ้น (เศษ) หรือเป็นกล่อง" : "เปิดปุ่ม EDIT / TRANSFER / ADJUST ที่แถว Coil ลูก · แก้ไข · โอนตัดสต็อก · ปรับยอด",
       color: "#ea580c",
       icon: <path d="M12 4v16M7 20h10M5 7h14M5 7 2.5 13a2.5 2.5 0 0 0 5 0zM19 7l-2.5 6a2.5 2.5 0 0 0 5 0z" />,
     },

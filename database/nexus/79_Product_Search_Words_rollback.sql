@@ -2,7 +2,7 @@
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' BEGIN RAISERROR(N'Run on CHR-Nexus only - nothing was changed', 16, 1); SET NOEXEC ON; END
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' BEGIN RAISERROR(N'Run on a CHR-Nexus database - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 -- @StkId: show only the parts in that stock (main = IsShowInMaster / other = row in Nexus.PartStocks), NULL = all
 CREATE OR ALTER PROCEDURE Nexus.sp_GetPartForQR

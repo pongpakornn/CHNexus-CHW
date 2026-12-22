@@ -313,7 +313,7 @@ export default function StockIntelPage() {
     <LiveReveal>
     <PageBody>
       <PageHeader
-        icon="/icons/DashboardChart.png"
+        icon="/icons/StockIntel.png"
         title="STOCK INTELLIGENCE"
         subtitle={data ? `ข้อมูลช่วง ${data.range.from} ถึง ${data.range.to} (${data.range.days} วัน) · อัพเดท ${data.time}` : "กำลังโหลด…"}
         actions={

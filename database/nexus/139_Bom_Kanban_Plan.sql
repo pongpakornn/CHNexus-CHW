@@ -10,9 +10,9 @@
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' OR OBJECT_ID(N'Bom.Steps', N'U') IS NULL OR OBJECT_ID(N'Kanban.Kanbans', N'U') IS NULL
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' OR OBJECT_ID(N'Bom.Steps', N'U') IS NULL OR OBJECT_ID(N'Kanban.Kanbans', N'U') IS NULL
    OR OBJECT_ID(N'Master.Workstations', N'U') IS NULL OR OBJECT_ID(N'Master.LineSideStores', N'U') IS NULL OR SCHEMA_ID(N'ProductionPlan') IS NULL
-BEGIN RAISERROR(N'Run on CHR-Nexus after scripts 33 / 72 / 74 / 138 - nothing was changed', 16, 1); SET NOEXEC ON; END
+BEGIN RAISERROR(N'Run on a CHR-Nexus database after scripts 33 / 72 / 74 / 138 - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 -- ---------------------------------------------------------------- Bom.Steps
 IF COL_LENGTH(N'Bom.Steps', N'WithdrawKind') IS NULL

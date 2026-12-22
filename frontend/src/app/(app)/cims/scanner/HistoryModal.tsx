@@ -185,6 +185,7 @@ export function HistoryModal({ onClose, initialStkId }: { onClose: () => void; i
               { value: "IN", label: "IN", color: "var(--success)" },
               { value: "OUT", label: "OUT", color: "var(--scanout)" },
               { value: "RETURN", label: "RETURN", color: "var(--return)" },
+              { value: "READYOUT", label: "READY OUT", color: "var(--teal)" },
             ]}
           />
         </div>

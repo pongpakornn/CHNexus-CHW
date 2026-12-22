@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CHR.Nexus.Api.Controllers;
 
-// 🏭 MASTER DATA › ZONE & WORKSTATION INFORMATION (/api/master/zones · /stations · /stores, script 74)
+// 🏭 MASTER DATA › MODEL LINE (zones + workstations) (/api/master/zones · /stations · /stores, script 74)
 //   Production Zone -> Workstations · FINAL points (workstation-type, no stock) · rights = MASTER DATA (like Machine Information)
-//   Store Sideline cleared (script 116): flow buffers are STORE-WIP / STORE-FG · zone / FINAL codes are fixed after create (Kanban flows / machines keep the code as text),
+//   Store Sideline cleared (script 116): flow buffers are STORE-WIP / STORE-FG · FINAL codes are fixed after create · zone code can be edited while nothing uses it (ZoneService.UsedBy: Kanban flows / machines keep it as text),
 //   workstation code can be edited (nothing keeps it as text) · delete blocked while something still points at the row
 //   every write goes to Activity Log · screens refresh live ("master")
 [Route("api/master")]
@@ -17,7 +17,7 @@ public sealed class ZoneController : AppController
     private static readonly string[] Status = { "ACTIVE", "INACTIVE" };
     private readonly ZoneService _svc = new();
 
-    private IActionResult NotReady() => Fail("ฐานข้อมูลยังไม่มีตาราง ZONE & WORKSTATION (database/nexus/74_Master_Zones_Workstations.sql)");
+    private IActionResult NotReady() => Fail("ฐานข้อมูลยังไม่มีตาราง MODEL LINE (database/nexus/74_Master_Zones_Workstations.sql)");
     private IActionResult Guard(bool ok) => !ok ? Deny() : !DbSchema.HasZones ? NotReady() : null;
     private static string Text(string s, int max) { s = Regex.Replace((s ?? "").Trim(), @"\s+", " "); return s.Length == 0 ? null : s.Length > max ? s[..max] : s; }
     private static string Up(string s, int max) => Text(s, max)?.ToUpperInvariant();
@@ -89,16 +89,19 @@ public sealed class ZoneController : AppController
         if (Guard(Can(id)) is { } g) return g;
         var old = id == 0 ? null : _svc.Zone(id);
         if (id != 0 && old == null) return Fail("ไม่พบ ZONE นี้ (อาจถูกลบไปแล้ว)");
-        var r = new ZoneRow { Code = old?.Code ?? Up(q?.Code, 60) ?? "", Name = Text(q?.Name, 200), Division = Text(q?.Division, 100), StoreId = null, Status = (q?.Status ?? "ACTIVE").ToUpperInvariant() };   // no LINE-SIDE STORE any more (script 116)
+        var r = new ZoneRow { Code = Up(q?.Code, 60) ?? old?.Code ?? "", Name = Text(q?.Name, 200), Division = Text(q?.Division, 100), StoreId = null, Status = (q?.Status ?? "ACTIVE").ToUpperInvariant() };   // no LINE-SIDE STORE any more (script 116)
         if (CodeErr("ZONE CODE", r.Code) is { } e) return Fail(e);
         if (!Status.Contains(r.Status)) return Fail("STATUS ไม่ถูกต้อง");
-        if (id == 0 && _svc.Exists("ProductionZones", "ZoneCode", r.Code, "ZoneID", 0)) return Fail($"มี ZONE CODE \"{r.Code}\" อยู่แล้ว");
+        bool renamed = old != null && !string.Equals(old.Code, r.Code, StringComparison.OrdinalIgnoreCase);
+        if (old != null && !renamed) r.Code = old.Code;   // an old code in small letters is not a rename
+        if (renamed && _svc.UsedBy(id, old.Code, false) is { } used) return Fail($"เปลี่ยน ZONE CODE ไม่ได้: {old.Code} ถูกใช้อยู่ที่ {used}\nแก้ได้เฉพาะชื่อ / แผนก / สถานะ");
+        if ((id == 0 || renamed) && _svc.Exists("ProductionZones", "ZoneCode", r.Code, "ZoneID", id)) return Fail($"มี ZONE CODE \"{r.Code}\" อยู่แล้ว");
         try
         {
             _svc.SaveZone(id, r, Uid);
             string detail = old == null
                 ? $"{r.Code} | {r.Name ?? "-"} | {r.Status}"
-                : $"{r.Code} | " + Changes(("Name", old.Name, r.Name), ("Division", old.Division, r.Division), ("Store", old.StoreCode, null), ("Status", old.Status, r.Status));
+                : $"{r.Code} | " + Changes(("Code", old.Code, r.Code), ("Name", old.Name, r.Name), ("Division", old.Division, r.Division), ("Store", old.StoreCode, null), ("Status", old.Status, r.Status));
             LogService.WriteLog(Uid, old == null ? "MASTER_ZONE_ADD" : "MASTER_ZONE_EDIT", "ZONE: " + detail, r.Code);
             return Ok(new { message = old == null ? $"เพิ่ม ZONE {r.Code} แล้ว · เพิ่มสถานีงานของโซนนี้ต่อได้เลย" : $"บันทึก ZONE {r.Code} แล้ว" });
         }
@@ -114,8 +117,9 @@ public sealed class ZoneController : AppController
         if (old.Stations > 0) return Fail($"ลบไม่ได้: ZONE {old.Code} ยังมีสถานีงาน {old.Stations} สถานี\nกรุณาลบหรือย้ายสถานีงานออกก่อน");
         try
         {
-            _svc.Delete("ProductionZones", "ZoneID", id);
-            LogService.WriteLog(Uid, "MASTER_ZONE_DELETE", $"ZONE: {old.Code} | {old.Name ?? "-"}", old.Code);
+            if (_svc.UsedBy(id, old.Code, true) is { } used) return Fail($"ลบไม่ได้: ZONE {old.Code} ถูกใช้อยู่ที่ {used}\nกรุณาเอาออกจากรายการเหล่านั้นก่อน");
+            string model = _svc.DeleteZone(id);
+            LogService.WriteLog(Uid, "MASTER_ZONE_DELETE", $"ZONE: {old.Code} | {old.Name ?? "-"}{model}", old.Code);
             return Ok(new { message = $"ลบ ZONE {old.Code} แล้ว" });
         }
         catch (Exception ex) { return Fail(ex, "ลบไม่สำเร็จ"); }
@@ -180,7 +184,7 @@ public sealed class ZoneController : AppController
         if (old == null) return Fail("ไม่พบสถานีงานนี้ (อาจถูกลบไปแล้ว)");
         try
         {
-            _svc.Delete("Workstations", "StationID", id);
+            using (var ts = Tx()) { _svc.DeleteStation(id, Uid); ts.Complete(); }
             if (DbSchema.HasStationFloor) _ws.Unbind(old.Code);
             LogService.WriteLog(Uid, "MASTER_STATION_DELETE", $"WORKSTATION: {old.Code} | ZONE {old.Zone} | {old.Name ?? "-"}", old.Code);
             return Ok(new { message = $"ลบสถานีงาน {old.Code} แล้ว" });

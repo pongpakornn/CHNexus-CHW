@@ -101,6 +101,9 @@ builder.Services.AddHostedService<PresenceSweeper>(); // 🟢 ONLINE ค้า�
 builder.Services.AddHostedService<LiveWatcher>(); // ⚡ เฝ้าคลังที่มีคนเปิดดู -> แจ้งจอทันทีที่ข้อมูลเปลี่ยน
 builder.Services.AddHostedService<RemarkAutoClear>(); // 🚦 ไฟหายแดง -> ลบ REMARK ให้เอง (ทุกคลัง)
 builder.Services.AddHostedService<MinWatchService>(); // 📋 MIN REPORT: บันทึกช่วงที่สินค้าค้างใต้ MIN (คลังที่เปิดใน SETUP)
+builder.Services.AddHostedService<OeeSyncService>(); // OEE: MySQL FiSMaC -> CHR-Nexus OEE.* (idle until OeeSource is set)
+builder.Services.AddHostedService<Nexus.Services.OeeLiveFeed>(); // OEE live: FiSMaC :7008 snapshot every 2 s, read-only (Production + Oee:FeedHello)
+builder.Services.AddHostedService<OeeAlertService>(); // 🔔 OEE -> Admin chat / Toast / bell: release notice + BREAK DOWN / long STOP / SYNC stale (needs CHR-Nexus OEE.Notices, script 186)
 builder.Services.AddResponseCaching();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? new[] { "http://localhost:3000" })

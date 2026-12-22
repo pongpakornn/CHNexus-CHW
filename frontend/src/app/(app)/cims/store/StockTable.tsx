@@ -14,8 +14,9 @@ import { ShowCards } from "./ShowCards";
 import { StockHeader } from "./StockHeader";
 import { ProductRow, type CoilRow, type CoilState, type RowActions, type RowCfg } from "./TableRows";
 import { CategoryPicker, Pager, SearchField, type Suggestion } from "./Toolbar";
-import { type Counts, type PackCard, type Product, type Stock } from "./types";
+import { codeOf, type Counts, type PackCard, type Product, type Stock } from "./types";
 import { PackingPrint } from "./PackingPrint";
+import { AdjustOutModal } from "./AdjustOutModal";
 import { MinReportMenu } from "./MinReport";
 import { Layout3DButton } from "./Layout3DButton";
 import { ManageDock } from "./ManageDock";
@@ -103,6 +104,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const manageAllowed = !!meta?.canManage && meta?.stock.showManageStock !== false;
   const [mAdd, setMAdd] = useState<Product | null>(null);
   const [mCoil, setMCoil] = useState<{ kind: "edit" | "adjust"; row: CoilRow } | null>(null);
+  const [mOut, setMOut] = useState<Product | null>(null); // ADJUST of a general stock: product being cut
   const [mHistory, setMHistory] = useState(false);
   const [hideBusy, setHideBusy] = useState<number | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set()); // HIDE / PACKING mode: ticked PartIDs
@@ -417,10 +419,27 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   }, [pages, curPage]);
   // one-stock flow (STORE-OUTS): every product stays listed; SENT / READY views show their own quantity in the QTY column (read-only)
   const selfView = !!meta?.stock?.isSelfFlow && flowView !== "WAIT";
-  const pageRows = useMemo(() => {
-    const cut = rows?.slice(curPage * PAGE, (curPage + 1) * PAGE) ?? null;
-    return selfView && cut ? cut.map((p) => ({ ...p, qty: String(flowView === "SENT" ? p.flowSent ?? 0 : p.flowDone ?? 0) })) : cut;
-  }, [rows, curPage, selfView, flowView]);
+  // the view's own amount goes to QTY and to STOCK (PCS) / (BOX) too - STORE-OUTS hides QTY, so the cards / table showed the real stock (0)
+  const viewRows = useMemo(() => {
+    if (!selfView || !rows) return rows;
+    return rows.map((p) => {
+      const n = Number((flowView === "SENT" ? p.flowSent : p.flowDone) ?? 0) || 0;
+      const pack = Number(p.packSize) || 0;
+      return { ...p, qty: String(n), stockPcs: n.toLocaleString(), stockBox: pack > 0 ? (Math.round((n / pack) * 100) / 100).toLocaleString() : "0" };
+    });
+  }, [rows, selfView, flowView]);
+  // one-stock flow: items per view on the switch (every row is listed in every view, so count from the same rows; live patches recount)
+  const flowCounts = useMemo(() => {
+    if (!meta?.stock?.isSelfFlow || !rows) return undefined;
+    const c = { WAIT: 0, SENT: 0, READY: 0 } as Record<FlowView, number>;
+    for (const p of rows) {
+      if ((Number(p.qty) || 0) > 0) c.WAIT++;
+      if ((Number(p.flowSent) || 0) > 0) c.SENT++;
+      if ((Number(p.flowDone) || 0) > 0) c.READY++;
+    }
+    return c;
+  }, [rows, meta?.stock?.isSelfFlow]);
+  const pageRows = useMemo(() => viewRows?.slice(curPage * PAGE, (curPage + 1) * PAGE) ?? null, [viewRows, curPage]);
   // เปลี่ยนหน้า: ขึ้นบนสุดของตาราง + แถวทยอยเลื่อนเข้า
   const goPage = useCallback((n: number) => {
     setPage(n);
@@ -456,10 +475,17 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const mBase = meta?.columns;
   // UNIT column only when some part of this stock has a unit (other stocks stay unchanged); not saved in ColumnOrder
   const hasUnit = !!rows?.some((p) => p.unit);
+  // STORE-FG (live view) in ADJUST / PACKING mode always shows PART A so the right product can be picked
+  const needPartA = !!mStock?.isLiveView && (manage === "ADJUST" || manage === "PACKING");
   const mCols = useMemo(() => {
     const i = mBase?.indexOf("NAME") ?? -1;
-    return mBase && hasUnit && i >= 0 && !mBase.includes("UNIT") ? [...mBase.slice(0, i + 1), "UNIT", ...mBase.slice(i + 1)] : mBase;
-  }, [mBase, hasUnit]);
+    let c = mBase && hasUnit && i >= 0 && !mBase.includes("UNIT") ? [...mBase.slice(0, i + 1), "UNIT", ...mBase.slice(i + 1)] : mBase;
+    if (c && needPartA && !c.includes("PARTA") && !c.includes("PARTAB")) {
+      const j = c.indexOf("CODE");
+      c = [...c.slice(0, j + 1), "PARTA", ...c.slice(j + 1)];
+    }
+    return c;
+  }, [mBase, hasUnit, needPartA]);
   const mCoilOrder = meta?.coilRowOrder;
   const mCoilRemark = meta?.coilRemark;
   const mCanEdit = meta?.canEdit;
@@ -487,6 +513,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       canEditQty: !!mCanQty && !selfView,
       isLiveView: mStock.isLiveView,
       manage,
+      adjustRow: manage === "ADJUST" && !mStock.countCoil,
       coilOpen: mCoil ? { coilId: mCoil.row.coilId, kind: mCoil.kind } : null,
       hideBusy,
       picked,
@@ -555,6 +582,15 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         }
       },
       save: async (p, field, value) => {
+        // SENT / READY views show the view amount in QTY / STOCK -> edit and save from the real row, never the view numbers
+        const real = rowsRef.current?.find((x) => x.partId === p.partId);
+        if (real && real !== p) {
+          if (field !== "max" && field !== "min" && field !== "remark") {
+            toast.show("STOCK", "แก้ยอด STOCK ได้ที่หน้า WAIT TO SEND เท่านั้น (หน้านี้แสดงยอดส่งออก / พร้อมใช้งาน)", "warn");
+            return;
+          }
+          p = real;
+        }
         const original = { partCode: p.partCode, remark: p.remark, max: p.max, min: p.min, qty: p.qty, stockBox: p.stockBox, stockPcs: p.stockPcs };
         if ((original[field] ?? "") === value) return;
         const next = { ...original, [field]: value };
@@ -603,6 +639,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         }
       },
       addCoil: (p) => setMAdd(p),
+      adjustOut: (p) => (p.partId > 0 ? setMOut(p) : toast.show("ADJUST STOCK", "สินค้านี้ยังไม่มีใน CHR-Nexus - ตัดยอดไม่ได้", "warn")),
       flow: (p) => setFlowPart(p),
       pick: (p) =>
         setPicked((cur) => {
@@ -661,7 +698,7 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
   const s = meta.stock;
   const cols = mCols ?? meta.columns;
   const header = (c: string) =>
-    ({ NO: "NO.", IMAGE: "IMAGE", CUSTOMER: "CUSTOMER", CODE: "PD CODE", PARTA: "PART A", PARTB: "PART B", PARTNO: "PART NO", MODEL: "MODEL", NAME: "PRODUCT NAME", UNIT: "UNIT", QTY: s.qtyHeader, BOX: s.boxHeader, PCS: "STOCK (PCS)", REMARK: "REMARK", STATUS: "STATUS", SUPPLIER: "SUPPLIER", CATEGORY: "CATEGORY", PACKSIZE: "PACKING", BIN: "BIN" })[c] ??
+    ({ NO: "NO.", IMAGE: "IMAGE", CUSTOMER: "CUSTOMER", CODE: "PD CODE", PARTA: "PART A", PARTB: "PART B", PARTAB: "PART A / B", PARTNO: "PART NO", MODEL: "MODEL", NAME: "PRODUCT NAME", UNIT: "UNIT", QTY: s.qtyHeader, BOX: s.boxHeader, PCS: "STOCK (PCS)", REMARK: "REMARK", STATUS: "STATUS", SUPPLIER: "SUPPLIER", CATEGORY: "CATEGORY", PACKSIZE: "PACKING", BIN: "BIN" })[c] ??
     meta.customFields?.find((f) => f.key === c)?.label ??
     c;
   const width = cfg.width;
@@ -830,8 +867,8 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
       icon: "export",
       onClick: () => download(`/store/${stkId}/export`, { key: k, cat, filter, flow: isFlowFirst ? flowView : "" }).catch((e) => toast.show("ERROR", e.message, "error")),
     },
-    // PICKLIST PANTA stocks print from MANAGE STOCK > PRINT PICKLIST instead
-    ...(s.pentaPicking
+    // PICKLIST PANTA stocks print from MANAGE STOCK > PRINT PICKLIST · stocks with MANAGE STOCK > PRINT PACKING print there
+    ...(s.pentaPicking || (manageAllowed && meta.manageMenus?.includes("PACKING"))
       ? []
       : ([
           {
@@ -1062,11 +1099,22 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         />
       )}
 
-      {/* แถวเดียว: ค้นหา + หมวด + สวิตช์ SHOW (จอแคบตัดลงบรรทัดใหม่เอง) */}
+      {cards && rows && rows.length > 0 && (
+        <div className={`swap-${swap}`}>
+          <ShowCards rows={viewRows ?? rows} stock={s} speed={speed} />
+        </div>
+      )}
+
+      <ManageBar general={!s.countCoil} mode={manage} onExit={() => (setManage(""), clearPicks())} picked={manage === "PICKLIST" ? pickCoils.size + pickMasters.size : picked.size} busy={hideBusy !== null || printBusy} onHide={hideSelected} onPrint={printSelected} />
+      {/* 🧲 MANAGE STOCK ลอยติดวงกลมโปรไฟล์ (เฉพาะคลังนี้ + ผู้มีสิทธิ์) */}
+      {manageAllowed && <ManageDock general={!s.countCoil} stockCode={s.code} menus={meta?.manageMenus ?? []} mode={manage} onPick={pickMode} onHistory={() => setMHistory(true)} />}
+
+      {/* แถวเดียวติดตาราง: ค้นหา + หมวด + FLOW + สวิตช์ SHOW (จอแคบตัดลงบรรทัดใหม่เอง) */}
       <div className="relative z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-[#e2e4f0] bg-surface px-4 py-3 shadow-[0_1px_2px_rgb(20_25_60/0.04),0_12px_30px_-24px_rgb(40_45_110/0.28)]">
         <SearchField value={key} onChange={setKey} placeholder="Search Part Code, Part Name, Part No, Customer, Master Coil or Number Coil..." suggestions={sugg.q === key.trim() ? sugg.list : []} />
         <CategoryPicker label={meta.groupLabel} allLabel={meta.allLabel} options={meta.categories} value={cat} onChange={setCat} />
         <div className="ml-auto flex flex-wrap items-center gap-4">
+          {isFlowFirst && <FlowViewSwitch self={!!mStock?.isSelfFlow} counts={flowCounts} value={flowView} onChange={(v) => (setFlowView(v), setFlip((n) => n + 1))} />}
           <Toggle label="SHOW PRODUCTION" on={production} onChange={toggleProduction} />
           {s.cardStyle !== "OFF" && <Toggle label="SHOW CARD" on={cards} onChange={toggleCards} />}
           {coilsOn && !s.isLiveView && <Toggle label="SHOW COILS" on={showCoils} onChange={toggleShowCoils} />}
@@ -1085,21 +1133,6 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
         </div>
       </div>
 
-      {cards && rows && rows.length > 0 && (
-        <div className={`swap-${swap}`}>
-          <ShowCards rows={rows} stock={s} speed={speed} />
-        </div>
-      )}
-
-      <ManageBar mode={manage} onExit={() => (setManage(""), clearPicks())} picked={manage === "PICKLIST" ? pickCoils.size + pickMasters.size : picked.size} busy={hideBusy !== null || printBusy} onHide={hideSelected} onPrint={printSelected} />
-      {/* 🧲 MANAGE STOCK ลอยติดวงกลมโปรไฟล์ (เฉพาะคลังนี้ + ผู้มีสิทธิ์) */}
-      {manageAllowed && <ManageDock stockCode={s.code} menus={meta?.manageMenus ?? []} mode={manage} onPick={pickMode} onHistory={() => setMHistory(true)} />}
-
-      {isFlowFirst && (
-        <div className="-mb-1 flex justify-end">
-          <FlowViewSwitch self={!!mStock?.isSelfFlow} value={flowView} onChange={(v) => (setFlowView(v), setFlip((n) => n + 1))} />
-        </div>
-      )}
       <div ref={wrapRef} className={flip ? `flow-flip-${flip % 2}` : ""}>
       <div
         ref={scrollRef}
@@ -1189,6 +1222,17 @@ export function StockTable({ stkId, onBack, initialFilter = "", openMinReport = 
             const id = mCoil.row.partId;
             setMCoil(null);
             done("ADJUST STOCK", msg, id);
+          }}
+        />
+      )}
+      {mOut && (
+        <AdjustOutModal
+          stock={s}
+          product={mOut}
+          onClose={() => setMOut(null)}
+          onDone={(msg) => {
+            setMOut(null);
+            done("ADJUST STOCK", `${codeOf(mOut)}\n${msg}`, null);
           }}
         />
       )}

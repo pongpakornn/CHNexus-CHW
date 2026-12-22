@@ -1,0 +1,699 @@
+{
+ "Kanban.Kanbans": {
+  "sys": "KANBAN",
+  "desc": "Kanban master 1 แถว = 1 Kanban (รหัส/ชื่อ/ชิ้นส่วน/จำนวนต่อกล่อง/จำนวนสั่ง) ใช้เป็นต้นแบบสร้าง order และการ์ด",
+  "used": "KANBAN MANAGEMENT (master/kanban) · KanbanService.cs, BomService.cs, KanbanAccumService.cs",
+  "cols": {
+   "PartID": "อ้างอิง Nexus.Parts (ไม่มี FK) ชิ้นส่วนของ Kanban",
+   "PartA": "PART A ใช้จับคู่ยอดสแกน STORE-FG เข้าสะสมยอด",
+   "KanbanType": "ชนิด Kanban อ้าง Kanban.KanbanTypes (PRODUCTION/WITHDRAWAL/SETUP)",
+   "BomID": "มีค่า = Kanban ที่สร้างอัตโนมัติจาก BOM",
+   "WithdrawKind": "เฉพาะสั่งเบิก: MAT/COMPONENT/WIP/FG",
+   "QtyMode": "STD หรือ CUSTOM (ใช้ StdQty)",
+   "StdQty": "จำนวนเบิกเมื่อ QtyMode=CUSTOM",
+   "MachineType": "เฉพาะ SETUP: ประเภทเครื่อง",
+   "MachineCode": "เฉพาะ SETUP: รหัสเครื่องใน Master.Machines (ไม่มี FK) ใช้เวลา Setup มาตรฐาน",
+   "Zone": "โซนหลักของ Kanban (ข้อความ)",
+   "FormulaID": "สูตรปัดจำนวน Kanban.Formulas",
+   "SubZone": "SUB ZONE ของ ZONE (ชื่อ Master.ZoneAreas.Name บน Model Line) ว่าง = ทั้ง ZONE (script 204)"
+  },
+  "notes": "ลบ Kanban แล้ว FlowSteps/Rules ถูกลบตาม (cascade)"
+ },
+ "Kanban.KanbanTypes": {
+  "sys": "KANBAN",
+  "desc": "Lookup ชนิด Kanban (สั่งผลิต/สั่งเบิก/สั่ง Setup) 1 แถว = 1 ชนิด",
+  "used": "KANBAN MANAGEMENT · KanbanController.cs, KanbanService.cs, BomService.cs",
+  "cols": {
+   "Code": "PRODUCTION / WITHDRAWAL / SETUP",
+   "NameTh": "ชื่อไทยที่แสดงบนหน้าจอ"
+  },
+  "notes": "SETUP: เวลาที่หน้างานบันทึกเป็น CHANGEOVER ไม่ใช่ RUN และสแกน STORE-FG ไม่เพิ่มยอดสะสม"
+ },
+ "Kanban.FlowSteps": {
+  "sys": "KANBAN",
+  "desc": "ลำดับขั้นตอน (flow) มาตรฐานของ Kanban 1 แถว = 1 ขั้น (โซน+จุด)",
+  "used": "KANBAN MANAGEMENT · KanbanService.cs, BomService.cs, ProdOrderService.cs",
+  "cols": {
+   "Seq": "ลำดับขั้นใน flow (เริ่ม 1)",
+   "Zone": "รหัสโซน หรือ STORE",
+   "Point": "จุดทำงาน/สถานี เช่น STORE-WIP, STORE-FG หรือรหัสเครื่อง",
+   "SubZone": "SUB ZONE ใน ZONE นั้น (ชื่อ Master.ZoneAreas.Name) NULL = ทั้ง ZONE · สคริปต์ 198",
+   "MapPoint": "จุดบนผัง Model Line ที่เลือก \"ZONE/POINT NAME\" เมื่อชื่อตรงหลายจุด NULL = หาเองตามชื่อ · สคริปต์ 198"
+  },
+  "notes": "ถ้า Zone=STORE จุดต้องเป็น STORE-WIP/STORE-FG เท่านั้น (CHECK) · ห้ามใช้ LINE-SIDE STORE ใน flow"
+ },
+ "Kanban.Rules": {
+  "sys": "KANBAN",
+  "desc": "กฎรับยอดอัตโนมัติของ Kanban 1 แถว/Kanban (ยอดเป้าหมาย + รับอัตโนมัติ)",
+  "used": "KANBAN MANAGEMENT · KanbanService.cs",
+  "cols": {
+   "TargetQty": "ยอดสะสมที่ครบแล้วสร้างยอดรอสั่งผลิต",
+   "AutoReceive": "1 = ครบเป้าหมายแล้วสร้าง Receipt อัตโนมัติ"
+  }
+ },
+ "Kanban.Formulas": {
+  "sys": "KANBAN",
+  "desc": "สูตรคำนวณจำนวน Kanban/การ์ด (โหมดปัดเศษ + % เผื่อ)",
+  "used": "KANBAN MANAGEMENT (FORMULA) · KanbanService.cs",
+  "cols": {
+   "RoundMode": "DOWN / NEAREST / UP",
+   "AllowancePct": "เปอร์เซ็นต์เผื่อ 0-100",
+   "IsDefault": "1 = สูตรเริ่มต้น ลบไม่ได้"
+  },
+  "notes": "ลบไม่ได้ถ้าเป็นสูตรเริ่มต้นหรือมี Kanban ใช้อยู่"
+ },
+ "Kanban.Scans": {
+  "sys": "KANBAN",
+  "desc": "ยอดสะสมของ Kanban 1 แถว = 1 ครั้งที่เพิ่มยอด (ADD มือ หรือจากสแกน STORE-FG OUT)",
+  "used": "KANBAN MANAGEMENT · KanbanService.cs, KanbanAccumService.cs",
+  "cols": {
+   "RefNo": "เลขอ้างอิงที่ผู้ใช้กรอก/เลขสแกน",
+   "Source": "NULL = ADD มือ, SCAN = มาจากสแกน STORE-FG OUT",
+   "ScanTransactionID": "แถว Nexus.ScanTransactions ที่ทำให้เกิดยอด (ไม่มี FK) กันบวกซ้ำ"
+  },
+  "notes": "ยอดสะสมคงเหลือ = SUM(Scans) - SUM(Receipts) - SUM(AccClears)"
+ },
+ "Kanban.AccClears": {
+  "sys": "KANBAN",
+  "desc": "ตัวคั่น CLEAR ยอดสะสม 1 แถว = 1 ครั้งที่กดเคลียร์ (เก็บยอด ณ ตอนนั้น)",
+  "used": "KANBAN MANAGEMENT · KanbanService.cs, KanbanAccumService.cs",
+  "cols": {
+   "Qty": "ยอดสะสมที่ถูกเคลียร์ ณ เวลานั้น"
+  },
+  "notes": "ไม่ลบแถวประวัติ Scans เดิม ใช้แถวนี้หักออกแทน"
+ },
+ "Kanban.Receipts": {
+  "sys": "KANBAN",
+  "desc": "ยอดที่ Kanban รับครบแล้วรอสั่งผลิต/สั่งผลิตแล้ว 1 แถว = 1 ยอดรับ",
+  "used": "KANBAN MANAGEMENT · KanbanService.cs",
+  "cols": {
+   "Status": "WAITING = รอสั่งผลิต, ORDERED = สร้าง Order แล้ว",
+   "OrderID": "Order ที่สร้างจากยอดนี้ (ไม่มี FK) NULL ถ้ายังรอ",
+   "IsAuto": "1 = สร้างจาก Rules.AutoReceive"
+  },
+  "notes": "ลบได้เฉพาะ WAITING"
+ },
+ "Kanban.Orders": {
+  "sys": "KANBAN",
+  "desc": "ใบสั่งผลิตของ Kanban 1 แถว = 1 order (จำนวน, ต่อกล่อง, จำนวนการ์ด)",
+  "used": "KANBAN MANAGEMENT / PRODUCTION ORDER · KanbanService.cs, ProdOrderService.cs, WorkstationService.cs",
+  "cols": {
+   "Qty": "จำนวนชิ้นที่สั่งผลิต",
+   "PerBox": "จำนวนต่อกล่อง (ต่อการ์ด)",
+   "Cards": "จำนวนการ์ดที่สร้าง",
+   "FlowMode": "STANDARD = ใช้ flow ของ Kanban (เก็บสำเนาขั้นไว้), TEMP = flow เฉพาะ order นี้",
+   "PlannedStart": "วันเริ่มผลิตที่วางแผน"
+  },
+  "notes": "ลบ Order แล้ว OrderSteps/Cards/WorkLogs/CardMoves/CardStepPcs/StationState ถูกลบตาม (cascade)"
+ },
+ "Kanban.OrderSteps": {
+  "sys": "KANBAN",
+  "desc": "สำเนาลำดับขั้นของ order 1 แถว = 1 ขั้น (โซน+จุด) ที่การ์ดต้องผ่าน",
+  "used": "KANBAN MANAGEMENT / STATION · KanbanService.cs, WorkstationService.cs, MfgDashboardService.cs",
+  "cols": {
+   "Seq": "ลำดับขั้น เริ่ม 1 (= StepSeq ในตารางอื่น)",
+   "Point": "รหัสจุด/สถานี ที่ทำขั้นนี้"
+  },
+  "notes": "flow เปลี่ยนภายหลังไม่กระทบ order เก่า เพราะเก็บสำเนา"
+ },
+ "Kanban.Cards": {
+  "sys": "KANBAN",
+  "desc": "การ์ด Kanban 1 ใบ = 1 กล่องของ order เดินผ่านขั้นตอนต่าง ๆ",
+  "used": "STATION (mfg/station), KANBAN BOARD · KanbanService.Board.cs, WorkstationService.cs",
+  "cols": {
+   "Seq": "เลขการ์ดใน order (1..Cards)",
+   "StepIndex": "จำนวนขั้นที่ผ่านแล้ว/ขั้นปัจจุบัน (0 = ยังไม่เริ่ม)",
+   "Status": "QUEUE / RUNNING / DONE",
+   "Released": "1 = ทำที่ขั้นปัจจุบันได้, 0 = พักรอ (buffer) สั่งผลิตขั้นต่อไป",
+   "AssignedPoint": "เครื่อง/จุดที่หัวหน้าเลือก NULL = จุดประจำของขั้น"
+  },
+  "notes": "การ์ดจบขั้นสุดท้าย Status=DONE"
+ },
+ "Kanban.CardMoves": {
+  "sys": "KANBAN",
+  "desc": "ประวัติการ UPDATE FG/NG ของการ์ดที่หน้างาน 1 แถว = 1 ครั้งที่กด",
+  "used": "STATION · WorkstationService.cs, MfgDashboardService.cs",
+  "cols": {
+   "CardID": "การ์ด (ไม่มี FK, cascade ผ่าน Orders)",
+   "StepSeq": "ขั้นที่ทำ",
+   "Result": "FG หรือ NG",
+   "PointCode": "จุด/เครื่องที่ทำ",
+   "OperatorID": "พนักงานที่สแกนบัตร",
+   "StationUserID": "บัญชี station ที่ล็อกอิน",
+   "ReqKey": "GUID กันกดซ้ำ (idempotent)",
+   "ReasonID": "เหตุผล NG อ้าง ProblemReasons (ไม่มี FK)"
+  }
+ },
+ "Kanban.CardStepPcs": {
+  "sys": "KANBAN",
+  "desc": "ตัวนับชิ้นงานต่อการ์ด+ขั้น 1 แถว = 1 การ์ดใน 1 ขั้น (FG/NG สะสม)",
+  "used": "STATION · WorkstationService.cs, MfgDashboardService.cs",
+  "cols": {
+   "FgPcs": "ชิ้นดีสะสม จนเต็มกล่อง (Orders.PerBox)",
+   "NgPcs": "ชิ้นเสียสะสม แยกจาก FG",
+   "CompletedAt": "เวลากล่องเต็มและผ่านขั้นนี้"
+  },
+  "notes": "PK คู่ CardID+StepSeq"
+ },
+ "Kanban.WorkLogs": {
+  "sys": "KANBAN",
+  "desc": "บันทึกเวลาแต่ละโหมดของหน้างาน 1 แถว = 1 ช่วงเวลา (วินาที)",
+  "used": "STATION / MFG DASHBOARD · WorkstationService.cs, MfgDashboardService.cs, ProblemReasonService.cs",
+  "cols": {
+   "Kind": "RUN / IDLE / CHANGEOVER / REPAIR / BREAK",
+   "Seconds": "ระยะเวลาของช่วงนั้น (วินาที)",
+   "CardID": "การ์ดที่ทำช่วง RUN (ไม่มี FK)",
+   "Reason": "ข้อความเหตุผล (ตอนบันทึก)",
+   "ReasonID": "เหตุผลจาก ProblemReasons (ไม่มี FK)",
+   "PointCode": "จุด/เครื่อง"
+  },
+  "notes": "ใช้คำนวณ OEE/เวลาสูญเสียบน MFG DASHBOARD"
+ },
+ "Kanban.PointState": {
+  "sys": "KANBAN",
+  "desc": "โหมดปัจจุบันของแต่ละจุด/เครื่อง 1 แถว = 1 จุด (IDLE/RUN/BREAK/REPAIR/CHANGEOVER)",
+  "used": "STATION · WorkstationService.cs, MfgDashboardService.cs",
+  "cols": {
+   "PointCode": "รหัสจุด/เครื่อง (PK)",
+   "Mode": "IDLE / RUN / BREAK / REPAIR / CHANGEOVER",
+   "ModeSince": "เวลาที่เข้าโหมดนี้",
+   "CardID": "การ์ดที่กำลังทำ (ไม่มี FK)",
+   "ReasonID": "เหตุผลโหมดปัจจุบัน"
+  },
+  "notes": "เป็นสถานะสด ถูกเขียนทับ ไม่เก็บประวัติ (ประวัติอยู่ WorkLogs)"
+ },
+ "Kanban.StationState": {
+  "sys": "KANBAN",
+  "desc": "โหมดปัจจุบันต่อ (order, ขั้น) รุ่นแรกของหน้างาน",
+  "used": "(สคริปต์ 105) · ไม่พบโค้ดใช้งาน มีแค่ DbSchema.cs",
+  "cols": {
+   "StepSeq": "ขั้นของ order",
+   "Mode": "IDLE / RUN / BREAK / REPAIR / CHANGEOVER"
+  },
+  "notes": "ถูกแทนที่ด้วย Kanban.PointState (สคริปต์ 120) โค้ดปัจจุบันไม่อ่าน/เขียน"
+ },
+ "Kanban.StationAccounts": {
+  "sys": "KANBAN",
+  "desc": "ผูกบัญชีผู้ใช้ station กับจุดงาน 1 แถว = 1 บัญชีต่อ 1 จุด",
+  "used": "PRODUCTION > STATION ACCOUNTS · StationAccountService.cs, WorkstationService.cs",
+  "cols": {
+   "UserID": "Nexus.Users.UserID (ไม่มี FK) Department=STATION",
+   "PointCode": "จุด/เครื่องที่ล็อกหน้างานไว้ (unique ต่อจุด)",
+   "Zone": "โซนของจุด"
+  },
+  "notes": "ปิดบัญชี = ล็อก user + ลบแถวนี้ (ไม่ลบ Users)"
+ },
+ "Kanban.StationSessions": {
+  "sys": "KANBAN",
+  "desc": "กะการทำงานของพนักงานที่สแกนบัตรที่จุดงาน 1 แถว = 1 การล็อกอินพนักงาน",
+  "used": "STATION · WorkstationService.cs, StationAccountService.cs, MfgDashboardService.cs",
+  "cols": {
+   "OperatorUserID": "รหัสพนักงานที่สแกนบัตร",
+   "StationUserID": "บัญชี station",
+   "LogoutAt": "NULL = ยังทำงานอยู่"
+  }
+ },
+ "Kanban.ProblemReasons": {
+  "sys": "KANBAN",
+  "desc": "รายการเหตุผลปัญหา/เวลาสูญเสีย (NG, REPAIR, BREAK, CHANGEOVER) จาก OEE DOWN TIME",
+  "used": "PROBLEM CHECK LIST (master/problems) · ProblemReasonService.cs, WorkstationService.cs",
+  "cols": {
+   "GroupCode": "กลุ่มเหตุผลตาม OEE DOWN TIME",
+   "GroupSort": "ลำดับกลุ่ม",
+   "Kind": "NG / REPAIR / BREAK / CHANGEOVER / ALL (NULL = ALL) ว่าหน้างานปุ่มไหนแสดง",
+   "IsActive": "0 = ซ่อนจากตัวเลือก"
+  }
+ },
+ "Master.Machines": {
+  "sys": "MASTER",
+  "desc": "ทะเบียนเครื่องจักร 1 แถว = 1 เครื่อง (รหัส/ชื่อ/ประเภท/เวลา setup/ความเร็ว)",
+  "used": "MACHINE INFORMATION (master/machines) · EquipmentService.cs, BomService.cs, KanbanService.cs",
+  "cols": {
+   "MachineZone": "โซนของเครื่อง (ข้อความ)",
+   "SetupMin": "เวลา Setup มาตรฐาน (นาที)",
+   "ChangeMoldMin": "เวลาเปลี่ยนแม่พิมพ์ (นาที)",
+   "SpeedSph": "ความเร็วเครื่อง (SPH)",
+   "Status": "ACTIVE / INACTIVE",
+   "MachineType": "ประเภทเครื่อง"
+  },
+  "notes": "ข้อมูลตั้งต้นคัดลอกจาก CHR_Maintenance assets (สคริปต์ 104, CreatedBy SCRIPT104) · รหัสเป็นตัวพิมพ์ใหญ่"
+ },
+ "Master.Molds": {
+  "sys": "MASTER",
+  "desc": "ทะเบียนแม่พิมพ์ 1 แถว = 1 แม่พิมพ์ (เจ้าของบริษัท/ลูกค้า)",
+  "used": "MOLD INFORMATION (master/molds) · EquipmentService.cs",
+  "cols": {
+   "OwnerType": "COMPANY / CUSTOMER",
+   "CustomerCode": "รหัสลูกค้า: ต้องมีเมื่อ CUSTOMER, ต้องว่างเมื่อ COMPANY (CHECK)",
+   "PartsPerStroke": "จำนวนชิ้นต่อการปั๊ม 1 ครั้ง",
+   "Status": "ACTIVE / INACTIVE / REPAIR"
+  }
+ },
+ "Master.CompanyBreaks": {
+  "sys": "MASTER",
+  "desc": "เวลาพักของบริษัท 1 แถว = 1 ช่วงพัก (กะ + เวลาเริ่ม-สิ้นสุด)",
+  "used": "COMPANY WORKDAYS > BREAK TIMES (master/workdays/company) · BreakTimeController.cs",
+  "cols": {
+   "Shift": "DAY / NIGHT / ALL",
+   "IsActive": "0 = ไม่นำไปคำนวณ"
+  },
+  "notes": "StartTime ต้องไม่เท่ากับ EndTime (ช่วงพักข้ามเที่ยงคืนได้)"
+ },
+ "Master.CompanyShifts": {
+  "sys": "MASTER",
+  "desc": "เวลากะของบริษัท 1 แถว = 1 กะ (DAY / NIGHT) ใช้แบ่งกะบน OEE DASHBOARD",
+  "used": "COMPANY WORKDAYS > SHIFT TIMES (master/workdays/company) · ShiftTimeController.cs, OeeShifts.cs",
+  "cols": {
+   "ShiftCode": "DAY / NIGHT (PK)",
+   "ShiftName": "ชื่อกะที่แสดงบนหน้าจอ เช่น กะเช้า",
+   "StartTime": "เวลาเริ่มกะ (ชั่วโมงเต็ม) · เวลาเริ่มของ DAY = เวลาเริ่มวันผลิตของ OEE DASHBOARD",
+   "EndTime": "เวลาสิ้นสุดกะ (ชั่วโมงเต็ม) · น้อยกว่า StartTime = ข้ามเที่ยงคืน"
+  },
+  "notes": "StartTime ต้องไม่เท่ากับ EndTime (CHECK) · ชั่วโมงเต็มและสองกะไม่ทับกัน ตรวจใน API · ไม่มีตาราง/ค่าผิด = ใช้ 08-20 / 20-08 · OEE LIVE ไม่ใช้ตารางนี้ (ยึดกะของ FiSMaC)"
+ },
+ "Master.LineSideStores": {
+  "sys": "MASTER",
+  "desc": "จุดเก็บของข้างไลน์ (line-side store) และ FINAL ที่เชื่อมเป็นสายส่งต่อ 1 แถว = 1 store",
+  "used": "MODEL LINE (master/model-line) · ZoneService.cs, WorkstationService.cs",
+  "cols": {
+   "StoreType": "ค่า FINAL (CHECK) · NULL = line-side store ปกติ",
+   "NextStoreID": "store ถัดไปในสาย (FK ตัวเอง)",
+   "Status": "ACTIVE / INACTIVE"
+  }
+ },
+ "Master.ProductionZones": {
+  "sys": "MASTER",
+  "desc": "โซนการผลิต 1 แถว = 1 โซน (จัดกลุ่มตามแผนก ผูก line-side store)",
+  "used": "MODEL LINE (master/model-line) · ZoneService.cs, ZoneModelService.cs, KanbanService.Board.cs, WorkstationService.cs",
+  "cols": {
+   "StoreID": "line-side store ของโซน",
+   "Division": "แผนก (ใช้จัดกลุ่มบนหน้าจอ)",
+   "SortNo": "ลำดับแสดงผล",
+   "Status": "ACTIVE / INACTIVE"
+  },
+  "notes": "ZoneCode ซ้ำกันไม่ได้"
+ },
+ "Master.Workstations": {
+  "sys": "MASTER",
+  "desc": "สถานีงานในโซน 1 แถว = 1 สถานี (ผูกเครื่อง จำนวนคน store/final/โซนถัดไป)",
+  "used": "MODEL LINE (master/model-line), STATION · ZoneService.cs, WorkstationService.cs, ZoneModelService.cs",
+  "cols": {
+   "MachineCode": "รหัสเครื่องใน Master.Machines (ไม่มี FK)",
+   "Operators": "จำนวนพนักงาน 1-99",
+   "StoreID": "line-side store ของสถานี",
+   "FinalID": "FINAL store ปลายทาง",
+   "NextZoneID": "โซนถัดไปที่ส่งต่องาน",
+   "Status": "ACTIVE / INACTIVE"
+  }
+ },
+ "Master.Customers": {
+  "sys": "MASTER",
+  "desc": "ทะเบียนลูกค้า 1 แถว = 1 ลูกค้า (รหัส + ชื่ออังกฤษ/ไทย)",
+  "used": "CUSTOMER INFORMATION (master/customers) · PartnerService.cs · อ้างโดย PalletService, DeliveryScheduleService, KanbanService",
+  "cols": {
+   "CustomerCode": "รหัสลูกค้า ใช้อ้างอิงในหลายระบบ (ไม่มี FK)",
+   "CustomerNameThai": "ชื่อไทย (เติมจาก ERP สคริปต์ 78)",
+   "IsActive": "0 = ปิดใช้งาน"
+  }
+ },
+ "Master.Suppliers": {
+  "sys": "MASTER",
+  "desc": "ทะเบียนซัพพลายเออร์ 1 แถว = 1 ราย",
+  "used": "SUPPLIER INFORMATION (master/suppliers) · PartnerService.cs",
+  "cols": {
+   "IsActive": "0 = ปิดใช้งาน"
+  }
+ },
+ "Bom.Products": {
+  "sys": "BOM",
+  "desc": "หัว BOM 1 แถว = 1 ชิ้นส่วน (PartID ไม่ซ้ำ) มี routing หลายขั้น",
+  "used": "PRODUCT STRUCTURE (BOM) (master/bom) · BomService.cs, ProdOrderService.cs",
+  "cols": {
+   "Customer": "รหัสลูกค้า (ข้อความ)",
+   "PerBox": "จำนวนต่อกล่อง override NULL = ใช้ Nexus.Parts.PackSize",
+   "FinalID": "FINAL/FG store ปลายทาง",
+   "IsActive": "0 = ปิดใช้"
+  },
+  "notes": "ลบ BOM แล้ว Steps/StepLines ถูกลบตาม"
+ },
+ "Bom.Steps": {
+  "sys": "BOM",
+  "desc": "ขั้นตอน routing ของ BOM 1 แถว = 1 ขั้น (เรียงตาม SeqNo)",
+  "used": "PRODUCT STRUCTURE (BOM) · BomService.cs, ProdOrderService.cs",
+  "cols": {
+   "KanbanType": "ชนิด Kanban ของขั้น (PRODUCTION/WITHDRAWAL/SETUP) เป็นข้อความ",
+   "KanbanID": "Kanban ที่ขั้นนี้ใช้ (ชนิดต้องตรงกัน)",
+   "Machine": "ชื่อ/รหัสเครื่อง (ข้อความอิสระ)",
+   "Material": "วัตถุดิบ (ข้อความ)",
+   "PartB": "PART B (ข้อความ)",
+   "Output": "WIP หรือ FG",
+   "WithdrawKind": "เฉพาะขั้นเบิก: MAT/COMPONENT/WIP/FG",
+   "ItemPartID": "ชิ้นส่วนที่เบิก (Nexus.Parts)",
+   "QtyMode": "STD / CUSTOM",
+   "MotherCoil": "คอยล์แม่ (ฟอร์ม BOM ตัดออกแล้ว)",
+   "CoilNo": "เลขคอยล์ (ฟอร์ม BOM ตัดออกแล้ว)",
+   "ZoneID": "สคริปต์ 139 ไม่ใช้แล้ว (เปลี่ยนเป็น KanbanID)",
+   "StationID": "สคริปต์ 139 ไม่ใช้แล้ว",
+   "StepKind": "ชนิดขั้นตอนใน process flow: WITHDRAW/PARTB/STORE/PARTA/SUBCON/ASSY/QI/SHIPPING/DELIVERY (สคริปต์ 167)",
+   "DistanceM": "ระยะทางจากขั้นก่อนหน้า (เมตร) รวมเป็นระยะทางทั้งเส้นทาง",
+   "CycleSec": "cycle time ของขั้น (วินาที)",
+   "DieNo": "เลขไดส์ / แม่พิมพ์ที่ใช้",
+   "WiNo": "เลขเอกสาร Work Instruction",
+   "BoxQty": "จำนวนชิ้นต่อกล่องของขั้นนี้",
+   "StockID": "STORE ของขั้นนี้ (Nexus.Stocks)",
+   "Supplier": "ชื่อผู้รับจ้าง (ขั้น SUBCON)",
+   "LeadDays": "lead time ของขั้น (วัน)",
+   "OwnerUser": "ผู้รับผิดชอบขั้น (Nexus.Users.UserID)",
+   "ZoneCode": "ZONE ของขั้น (Master.ProductionZones) · STORE / QC / SHIPPING / SETUP / ASSY (script 201)",
+   "CustomerCode": "ลูกค้าของขั้น: เบิก FG / สั่งผลิต / DELIVERY (Master.Customers, script 201)",
+   "PointCode": "จุดตรวจของ QC / FINAL (เตรียมไว้ ยังไม่ใช้, script 201)"
+  },
+  "notes": "คอลัมน์ ZoneID/StationID/MotherCoil/CoilNo ยังอยู่แต่ routing ปัจจุบันไม่ใช้ · flow อยู่ใน Kanban Management"
+ },
+ "Bom.StepLines": {
+  "sys": "BOM",
+  "desc": "รายละเอียดย่อยของขั้น BOM 1 แถว = 1 บรรทัดรายละเอียด",
+  "used": "PRODUCT STRUCTURE (BOM) · BomService.cs",
+  "cols": {
+   "SeqNo": "ลำดับบรรทัดในขั้น",
+   "Detail": "ข้อความรายละเอียด"
+  }
+ },
+ "Mifc.Charts": {
+  "sys": "MIFC",
+  "desc": "แผนผัง MIFC (Material & Information Flow Chart) 1 แถว = 1 chart พร้อม FlowJson ของ canvas",
+  "used": "MIFC (pc/mifc) · MifcService.cs",
+  "cols": {
+   "Code": "รหัส MIFC-ปี-ลำดับ (ไม่ซ้ำในกลุ่มที่ยังไม่ลบ)",
+   "ChartType": "Initial / Before / After / Future",
+   "Status": "Active / Draft",
+   "FlowJson": "JSON ของ node/edge ที่ canvas เป็นเจ้าของ",
+   "NodeCount": "จำนวน node ใน FlowJson",
+   "EdgeCount": "จำนวนเส้นใน FlowJson",
+   "Version": "เลขเวอร์ชัน เพิ่มทุกครั้งที่แก้",
+   "IsDeleted": "1 = ลบแบบ soft delete",
+   "CreatedBy": "Nexus.Users.UserID"
+  },
+  "notes": "บันทึก flow ใหม่แล้วสถานะเป็น Active · 4 chart จาก Excel ใส่ด้วยสคริปต์ 143"
+ },
+ "Mifc.ChartHistories": {
+  "sys": "MIFC",
+  "desc": "ประวัติการแก้ MIFC 1 แถว = 1 การเขียน (สร้าง/แก้/บันทึก flow/ลบ)",
+  "used": "MIFC · MifcService.cs",
+  "cols": {
+   "Action": "created / updated / flowSaved / deleted",
+   "FlowJson": "snapshot flow (เก็บเฉพาะ 20 ครั้งล่าสุดของ flowSaved ต่อ chart ที่เหลือเป็น NULL)",
+   "Version": "เวอร์ชันของ chart ตอนนั้น"
+  }
+ },
+ "Mifc.Tools": {
+  "sys": "MIFC",
+  "desc": "เครื่องมือ/สัญลักษณ์และชนิดเส้นของ MIFC 1 แถว = 1 symbol หรือ line (ตัว override built-in หรือ custom)",
+  "used": "MIFC > TOOLS · MifcService.cs",
+  "cols": {
+   "Kind": "SYMBOL หรือ LINE",
+   "ToolKey": "คีย์เครื่องมือ (custom ใช้ custom-<Id>)",
+   "IsBuiltIn": "1 = override ของที่มากับระบบ",
+   "Props": "JSON คุณสมบัติ (ต้องเป็น JSON ที่ถูกต้อง)",
+   "ImageFile": "ชื่อไฟล์รูปที่อัปโหลด"
+  }
+ },
+ "Pallet.Pallets": {
+  "sys": "PALLET",
+  "desc": "ทะเบียนพาเลทที่ต้องส่งคืน 1 แถว = 1 พาเลท (สถานะ IN/OUT/REPAIR/OTHER)",
+  "used": "PALLET CONTROL (cims/pallet), PALLET MASTER (master/pallets) · PalletService.cs, PalletMasterService.cs",
+  "cols": {
+   "PalletCode": "รหัสพาเลท (PK)",
+   "CustomerShort": "ชื่อย่อลูกค้าจากต้นทาง",
+   "CustomerCode": "Master.Customers.CustomerCode ถ้าจับคู่ได้ (ไม่มี FK)",
+   "Status": "IN / OUT / REPAIR / OTHER",
+   "StatusText": "ข้อความสถานะดั้งเดิมจากต้นทาง",
+   "SourceUpdatedAt": "เวลาอัปเดตจาก PalletDB",
+   "SyncedAt": "เวลาซิงก์ล่าสุด",
+   "Origin": "PALLETDB = ซิงก์มา, NEXUS = สร้างใน Nexus",
+   "LocalUpdatedAt": "เวลาแก้/สแกนใน Nexus"
+  },
+  "notes": "ซิงก์จาก PalletDB (อ่านอย่างเดียว) แบบ upsert ไม่เขียนทับแถวที่แก้ใน Nexus ใหม่กว่า · แถวที่หายจากต้นทางไม่ถูกลบ"
+ },
+ "Pallet.PalletMoves": {
+  "sys": "PALLET",
+  "desc": "ประวัติการสแกน/ลงทะเบียนพาเลท 1 แถว = 1 การเคลื่อนไหว",
+  "used": "PALLET CONTROL (scan, board, charts) · PalletMasterService.cs, PalletService.cs",
+  "cols": {
+   "Action": "REGISTER / IN / OUT / REPAIR",
+   "StatusBefore": "สถานะก่อนสแกน",
+   "StatusAfter": "สถานะหลังสแกน",
+   "UserID": "Nexus.Users.UserID ผู้สแกน",
+   "Computer": "ชื่อเครื่องที่สแกน"
+  },
+  "notes": "บอร์ดนับความถี่ IN/OUT/REPAIR จากตารางนี้ (ไม่นับ REGISTER) · ตอนนี้ยังไม่มีแถว (ล้างข้อมูลทดสอบแล้ว)"
+ },
+ "LG.DsFiles": {
+  "sys": "LG",
+  "desc": "ประวัติการนำเข้าไฟล์ Delivery Schedule 1 แถว = 1 ครั้งที่ import",
+  "used": "DELIVERY SCHEDULE (logistics/delivery) · DeliveryScheduleService.cs",
+  "cols": {
+   "MonthRef": "เดือนของตาราง (วันที่ 1 ของเดือน)",
+   "Sheets": "รายชื่อ sheet ที่นำเข้า",
+   "Parts": "จำนวนชิ้นส่วนที่นำเข้า",
+   "Cells": "จำนวนช่องตัวเลขที่นำเข้า"
+  }
+ },
+ "LG.DsRows": {
+  "sys": "LG",
+  "desc": "ข้อมูล Delivery Schedule รุ่นแรก (สคริปต์ 91) 1 แถว = 1 ช่องวัน/ชนิดแถว",
+  "used": "(เก็บเป็น backup) · ไม่พบโค้ดอ่าน/เขียน มีแค่ DbSchema.cs",
+  "cols": {
+   "RowKind": "PLAN / ACTL / BAL / STOCK",
+   "Day": "วันที่ 1-31",
+   "Customer": "ชื่อ sheet/ลูกค้าตามไฟล์เดิม"
+  },
+  "notes": "สคริปต์ 96 ย้ายข้อมูลไป DsItems/DsCells แล้ว เก็บไว้เป็น backup + ประวัติ"
+ },
+ "LG.DsItems": {
+  "sys": "LG",
+  "desc": "ชิ้นส่วนที่ผู้ใช้เลือกใน Delivery Schedule ต่อลูกค้า 1 แถว = 1 (ลูกค้า, ชิ้นส่วน)",
+  "used": "DELIVERY SCHEDULE · DeliveryScheduleService.cs, DeliveryScheduleController.cs",
+  "cols": {
+   "Customer": "รหัสลูกค้า Master.Customers หรือชื่อ sheet (ไม่มี FK)",
+   "PartID": "Nexus.Parts NULL = ชิ้นส่วนจาก import ที่ไม่อยู่ใน Parts",
+   "PO": "เลข PO ล่าสุดจากไฟล์นำเข้า",
+   "OrderQty": "ยอด ORDER ล่าสุดจากไฟล์นำเข้า",
+   "IsDeleted": "1 = ซ่อน (soft delete) เพิ่มใหม่จะเปิดกลับ",
+   "SortNo": "ลำดับแสดงต่อลูกค้า"
+  },
+  "notes": "อยู่ข้ามเดือน (ไม่ผูกเดือน)"
+ },
+ "LG.DsCells": {
+  "sys": "LG",
+  "desc": "ตัวเลขใน Delivery Schedule 1 แถว = 1 ช่อง (ชิ้นส่วน, เดือน, ชนิดแถว, วัน)",
+  "used": "DELIVERY SCHEDULE (grid + import) · DeliveryScheduleService.cs",
+  "cols": {
+   "RowKind": "PLAN / ACTL / BAL / STOCK",
+   "Day": "วันที่ 1-31",
+   "MonthRef": "วันที่ 1 ของเดือน",
+   "Qty": "จำนวนในช่องนั้น"
+  },
+  "notes": "ช่องที่ล้างค่าจะถูกลบแถวทิ้ง ไม่เก็บ NULL"
+ },
+ "Master.ZoneModels": {
+  "sys": "MASTER",
+  "desc": "Model Line ของโซน 1 แถว = 1 โซนที่กำหนดบนโมเดลโรงงานแล้ว (ตัวแม่ของพื้นที่ / เครื่อง / จุด / Flow ด้านล่าง)",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "ZoneID": "PK + FK -> Master.ProductionZones (ลบโซน = ลบ Model Line ของโซนนั้นตาม)",
+   "Revision": "เพิ่มทีละ 1 ทุกครั้งที่บันทึก ใช้กันแก้ทับกัน (>= 1)",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  }
+ },
+ "Master.ZoneAreas": {
+  "sys": "MASTER",
+  "desc": "กรอบพื้นที่บนพื้นโรงงาน 1 แถว = 1 กรอบสี่เหลี่ยม ใช้ดูว่าเครื่องไหนอยู่ในโซน / Group",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "AreaID": "รหัสกรอบ (identity)",
+   "ZoneID": "FK -> Master.ZoneModels",
+   "StationID": "Group (Master.Workstations) ของกรอบ · NULL = ทั้งโซน · ลบสถานี = NULL",
+   "X0": "ขอบ X ต่ำ (เมตร +X = ตะวันตกจริง)",
+   "X1": "ขอบ X สูง (> X0)",
+   "Z0": "ขอบ Z ต่ำ (เมตร +Z = เหนือจริง)",
+   "Z1": "ขอบ Z สูง (> Z0)",
+   "Name": "ชื่อ SUB ZONE (กรอบย่อยในพื้นที่ของโซน ห้ามซ้ำในโซน) · NULL = พื้นที่ของโซนเอง ใช้หาเครื่องในโซน",
+   "Shape": "รูปทรงกรอบ (JSON [[x,z,bend],...] 3 ถึง 12 มุม · bend = เมตรที่ดันเส้นขอบออกด้านข้าง, 0 = ตรง) · NULL = สี่เหลี่ยม X0..Z1 · มีค่าแล้ว X0..Z1 คือกรอบที่ล้อมรูปทรงไว้ (API คำนวณให้)",
+   "SortNo": "ลำดับแสดงผล",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  },
+  "notes": "CHECK X0 < X1 และ Z0 < Z1"
+ },
+ "Master.ZoneMachines": {
+  "sys": "MASTER",
+  "desc": "เครื่องใน Zone / Group 1 แถว = 1 เครื่องในโมเดล (อยู่ในกรอบ เพิ่มเอง หรือเอาออก)",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "ZoneMachineID": "รหัสแถว (identity)",
+   "ZoneID": "FK -> Master.ZoneModels",
+   "StationID": "Group ของเครื่อง · NULL = ไม่ระบุ Group",
+   "ModelID": "id ของเครื่องในโมเดลโรงงาน",
+   "MachineCode": "รหัสเครื่องใน Master.Machines · NULL = ยังไม่ลงทะเบียน (ไม่มี FK)",
+   "Source": "AREA = อยู่ในกรอบ · ADD = เพิ่มเอง · REMOVE = เอาออกจากกรอบ (CHECK)",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  },
+  "notes": "ZoneID+ModelID ซ้ำไม่ได้ · 1 เครื่อง = 1 โซน (unique ModelID เฉพาะ Source <> REMOVE)"
+ },
+ "Master.ZonePoints": {
+  "sys": "MASTER",
+  "desc": "จุดการใช้งาน (point of use) ที่ปักบนพื้น 1 แถว = 1 จุด",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "PointID": "รหัสจุด (identity)",
+   "ZoneID": "FK -> Master.ZoneModels",
+   "StationID": "Group ของจุด · NULL = ทั้งโซน",
+   "PointName": "ชื่อจุด",
+   "PointType": "WORK / IN / OUT / STORE / QC / FINAL / OTHER (CHECK)",
+   "X": "ตำแหน่ง X (เมตร)",
+   "Z": "ตำแหน่ง Z (เมตร)",
+   "SortNo": "ลำดับแสดงผล",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  }
+ },
+ "Master.ZoneFlows": {
+  "sys": "MASTER",
+  "desc": "เส้น Flow ของโซน 1 แถว = 1 เส้น (Preview Flow ลูกศรตามทางเดินงาน)",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "FlowID": "รหัสเส้น (identity)",
+   "ZoneID": "FK -> Master.ZoneModels",
+   "FlowName": "ชื่อเส้น",
+   "LineStyle": "SOLID = ทึบ (งานหลัก) · DASH = ประ (ทางเสริม / ส่งกลับ / Kanban) default SOLID",
+   "Color": "สี #RRGGBB (CHECK)",
+   "SortNo": "ลำดับเส้นในโซน (ซ้ำไม่ได้)",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  }
+ },
+ "Master.ZoneFlowPoints": {
+  "sys": "MASTER",
+  "desc": "จุดตามลำดับของเส้น Flow 1 แถว = 1 จุดบนเส้น",
+  "used": "MODEL LINE (master/model-line) · ZoneModelService.cs, ZoneModelController.cs (GET /api/master/zones/model, PUT /api/master/zones/{id}/model)",
+  "cols": {
+   "FlowPointID": "รหัสแถว (identity)",
+   "FlowID": "FK -> Master.ZoneFlows (ลบเส้น = ลบจุดตาม)",
+   "Seq": "ลำดับจุดในเส้น (ซ้ำไม่ได้ใน Flow เดียวกัน)",
+   "ModelID": "มีค่า = จุดนี้อยู่บนเครื่องนั้น (ตามเครื่องเมื่อย้าย) · NULL = จุดลอยบนพื้น",
+   "X": "ตำแหน่ง X (เมตร)",
+   "Z": "ตำแหน่ง Z (เมตร)",
+   "Label": "ป้ายกำกับจุด",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  }
+ },
+ "Master.SystemPins": {
+  "sys": "MASTER",
+  "desc": "หมุดระบบบนโมเดลโรงงาน 1 แถว = 1 หมุด (กดหมุดในหน้า MD LINE - System เพื่อเปิดระบบนั้น ทุกคนเห็นชุดเดียวกัน)",
+  "used": "MD LINE - System (/systems/model-line) · SystemPinController.cs (api/master/system-pins)",
+  "cols": {
+   "PinID": "รหัสหมุด (identity)",
+   "SystemKey": "รหัสระบบ (เช่น master, pc, store) ตรงกับการ์ดในหน้า /systems (ไม่มี FK) · 1 ระบบมีได้หลายหมุด",
+   "X": "ตำแหน่ง X บนโมเดล (เมตร +X = ตะวันตกจริง)",
+   "Y": "ความสูง (เมตร default 0)",
+   "Z": "ตำแหน่ง Z (เมตร +Z = เหนือจริง)",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  },
+  "notes": "CHECK ความยาว SystemKey 1-40 · X,Z อยู่ใน -200..500 · Y 0..60 · API จำกัดสูงสุด 60 หมุด · แถวตัวอย่างจากสคริปต์ 172: master ที่อาคาร CANTEEN"
+ },
+ "Master.ModelItems": {
+  "sys": "MASTER",
+  "desc": "ผังโรงงานที่แก้บนโมเดล 3 มิติ: เก็บเฉพาะส่วนต่างจากผังเดิมในโค้ด 1 แถว = เครื่องเดิมที่ย้าย / หมุน / เอาออก หรือเครื่อง / อุปกรณ์ที่เพิ่มใหม่",
+  "used": "Master Data > MODEL LINE > LAYOUT (/master/model-line) · ทุกหน้าที่แสดงโมเดลโรงงาน · ModelItemController.cs (api/master/model-items)",
+  "cols": {
+   "ItemID": "รหัสแถว (identity)",
+   "ModelID": "รหัสเครื่องในโมเดล (ซ้ำไม่ได้) · ของที่เพิ่มใหม่ขึ้นต้นด้วย NEW- · ของในผังที่ย้ายได้ (ชั้น ถัง บอร์ด รั้ว แม่พิมพ์) ขึ้นต้นด้วย FX- ตาม props.json ห้ามเปลี่ยนรหัสหลังใช้งาน",
+   "FileName": "NULL = เครื่องเดิมที่ย้าย / เอาออก · มีค่า = ของที่เพิ่มใหม่ ใช้ไฟล์โมเดล .glb นี้ · ไฟล์ MEZZANINE.glb = ชั้นลอย (ชั้น 2) · STAIRS.glb = บันได · รหัส FL-... = พื้นเดิมของโรงงาน (แก้สี / เส้น / ซ่อนได้)",
+   "ItemName": "ชื่อของที่เพิ่มใหม่ (ต้องมีเมื่อมี FileName)",
+   "X": "ตำแหน่ง X บนโมเดล (เมตร +X = ตะวันตกจริง)",
+   "Z": "ตำแหน่ง Z (เมตร +Z = เหนือจริง)",
+   "Y": "ความสูงจากพื้นถึงใต้ชิ้นนี้ (เมตร 0 ถึง 20) · 0 = อยู่บนพื้น · ใช้กับของที่วางซ้อนกัน (พาเลท / กล่อง / ถัง)",
+   "RotY": "มุมหมุน (องศา 0 ถึงน้อยกว่า 360)",
+   "W": "กว้าง (เมตร 0.2 ถึง 60) หรือความยาวเส้น · มีค่าเฉพาะแถว FileName = FLOOR_FRAME.glb / FLOOR_LINE.glb / FLOOR_FILL.glb (กรอบ / เส้นบนพื้น เช่น ที่จอดรถ / พื้นทาสีเอง) · แถวอื่น = NULL",
+   "D": "ลึก (เมตร 0.2 ถึง 60) ของกรอบ / พื้นทาสีเอง (FLOOR_FILL.glb) · เส้น = NULL",
+   "LineW": "ความหนาเส้นสีของกรอบ / เส้นบนพื้น (เมตร 0.03 ถึง 1) · พื้นทาสีเอง FLOOR_FILL.glb: ขอบ 0.03 ถึง 1 หรือ NULL = ไม่มีขอบ",
+   "Color": "สี: YELLOW / ORANGE / WHITE / RED / BLUE / GREEN / HAZARD (ดำสลับเหลือง) / BLACK / GREY / WALKWAY (ทางเดินฟ้าขอบครีม ใช้กับของบนพื้นเท่านั้น script 196) · ใช้กับของทุกชิ้น (กรอบ / เส้น / กล่อง / พาเลทดำ)",
+   "GroupID": "รหัสกลุ่ม (script 195): ชิ้นที่มีรหัสเดียวกันเลือก / ย้ายไปด้วยกัน · '' = ผู้ใช้ UN GROUP ชุดตั้งต้น (รั้ว ราวท่อ) · NULL = ตามค่าตั้งต้น",
+   "IsLocked": "1 = ล็อกตำแหน่ง ย้าย / หมุนไม่ได้ (script 195) · ค่าตั้งต้น 0",
+   "Label": "ข้อความบนป้าย (script 195): รหัสลูกค้าบนกล่อง (CHR-<รหัส>) หรือเลขพาเลท NBT เช่น 136",
+   "IsHidden": "1 = เอาเครื่องเดิมออกจากผัง (ใช้ได้เฉพาะ FileName เป็น NULL)",
+   "LineStyle": "ลายเส้น (script 197): SOLID เส้นทึบ / DASH เส้นประ / REDWHITE ลายแดงขาว / HAZARD ลายเหลืองดำ · ใช้กับเส้นพื้น / กรอบ / ขอบพื้นทาสี · NULL = ค่าปกติ",
+   "Scale": "ขยาย / ย่อทั้งชิ้น 0.25 ถึง 4 เท่า เช่น ป้าย STOP ชี้นิ้ว (script 197) · NULL = 1",
+   "Layer": "ลำดับชั้นพื้น -50 ถึง 50 (script 197) · ค่าสูง = ทับอยู่บน · NULL = ตามปกติ",
+   "H": "ความสูงเมตร 0.5 ถึง 12 ของชั้นลอย MEZZANINE.glb / บันได STAIRS.glb (script 197) · NULL = ค่าปกติ",
+   "Revision": "เลขรุ่น เพิ่มทุกครั้งที่แก้ กันสองคนบันทึกทับกัน",
+   "CreatedBy": "ผู้สร้างแถว",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  },
+  "notes": "ลบแถว = เครื่องเดิมกลับที่เดิม / ของที่เพิ่มหายไป · CHECK X,Z อยู่ใน -200..500 · API จำกัดของที่เพิ่มสูงสุด 500 ชิ้น รวมทุกแถวสูงสุด 2000 · บันทึกได้ครั้งละไม่เกิน 1000 รายการ · script 194_Model_Line_Flex เพิ่มคอลัมน์ W / D / LineW / Color (NULL ได้ ใช้เฉพาะกรอบ / เส้นบนพื้น)"
+ },
+ "Master.ModelTools": {
+  "sys": "MASTER",
+  "desc": "เครื่องมือที่เพิ่มเองในกล่องเครื่องมือของผังโรงงาน 1 แถว = 1 เครื่องมือ มาจากไฟล์ .glb ที่อัปโหลด (IMPORT GLB) หรือบันทึกจากของในโรงงาน (SAVE AS TOOL) · ตารางว่างตอนสร้าง",
+  "used": "Master Data > MODEL LINE > LAYOUT (/master/model-line)",
+  "cols": {
+   "ToolID": "รหัสเครื่องมือ (identity) · ไฟล์ที่อัปโหลดเก็บเป็น TL_<ToolID>.glb ในโฟลเดอร์ 3D Machine Model",
+   "ToolName": "ชื่ออังกฤษตัวพิมพ์ใหญ่ แสดงในกล่องเครื่องมือ (ซ้ำไม่ได้)",
+   "ToolNameTh": "ชื่อภาษาไทย",
+   "SourceID": "NULL = ไฟล์ .glb ที่อัปโหลด · มีค่า = รหัสของในโรงงาน (FX-...) ที่บันทึกเป็นเครื่องมือ",
+   "Bounds": "กล่องของโมเดล [minX,minY,minZ,maxX,maxY,maxZ] เมตร (ไฟล์ที่อัปโหลด)",
+   "Tris": "จำนวนสามเหลี่ยมของโมเดล (default 0)",
+   "CreatedBy": "ผู้เพิ่ม · ลบได้เฉพาะผู้เพิ่ม / admin",
+   "CreatedDate": "วันเวลาที่สร้าง",
+   "UpdatedBy": "ผู้แก้ไขล่าสุด",
+   "UpdatedDate": "วันเวลาที่แก้ไขล่าสุด"
+  },
+  "notes": "CHECK ชื่ออังกฤษ / ไทยต้องไม่ว่าง · ต้องมี SourceID หรือ Bounds อย่างน้อยหนึ่งอย่าง"
+ },
+ "Bom.StepLocations": {
+  "sys": "BOM",
+  "desc": "สถานที่ของขั้น OUTSOURCE 1 แถว = 1 ที่ (ZONE + คลัง) ไปได้หลายที่ สูงสุด 10 (script 201)",
+  "used": "PRODUCT STRUCTURE (BOM) · BomService.cs",
+  "cols": {
+   "StepID": "ขั้นตอน (Bom.Steps) ลบขั้นแล้วลบตาม",
+   "SeqNo": "ลำดับที่ในขั้น",
+   "ZoneCode": "ZONE ปลายทาง",
+   "StockID": "คลัง (Nexus.Stocks) ไม่บังคับ"
+  },
+  "notes": "บันทึก routing = ลบแล้วใส่ใหม่ทั้งชุด"
+ },
+ "Kanban.FlowStepKanbans": {
+  "sys": "KANBAN",
+  "desc": "Kanban ย่อยที่ผูกกับแต่ละจุดใน FLOW ของ Kanban หลัก 1 แถว = 1 ใบ (script 203)",
+  "used": "KANBAN MANAGEMENT › KANBAN หลัก › SET FLOW · KanbanService.cs",
+  "cols": {
+   "KanbanID": "Kanban หลัก (KanbanType = MAIN) ลบแล้วลบตาม",
+   "Seq": "ลำดับจุดใน FLOW (ตรงกับ Kanban.FlowSteps.Seq)",
+   "SubKanbanID": "Kanban ย่อย (สั่งเบิก / Setup / สั่งผลิต) ลบไม่ได้ถ้ายังผูกอยู่",
+   "CreatedBy": "ผู้บันทึก",
+   "CreatedDate": "วันที่บันทึก"
+  },
+  "notes": "บันทึก FLOW = ลบแล้วใส่ใหม่ทั้งชุดพร้อม Kanban.FlowSteps ในรายการเดียวกัน"
+ }
+}

@@ -21,6 +21,10 @@ public sealed class ScanRequest
     public int? ChosenStockId { get; set; }
     public decimal? EnteredQty { get; set; }
     public string ClientScope { get; set; }
+    public bool ReadyOut { get; set; }        // READY OUT (one-stock flow STORE-OUTS): take the ready amount out · exclusive with Out / Return / Remainder
+    public string ReadyDest { get; set; }     // STORE-WIP | PRODUCTION (= leaves, no stock)
+    public string ReadyQty { get; set; }      // quantity mode of READY OUT: BOXES / PACK / ALL / TYPE (see QtyRows)
+    public string ReturnMode { get; set; }    // quantity mode of RETURN: BOXES / PACK / ALL / TYPE (empty = TYPE)
 }
 
 public sealed class ScanRowDto
@@ -62,7 +66,9 @@ public sealed class ScanResult
     public string Title { get; set; }
     public string Message { get; set; }
     public ScanRowDto Item { get; set; }
-    public string Focus { get; set; }                 // employee / department / layout
+    public List<ScanRowDto> Items { get; set; }       // all rows written, in order (only when more than one row: RETURN / READY OUT by BOXES / ALL)
+    public string QtyUnit { get; set; }               // NeedQty: "BOX" = ask a box count · "PCS" (or null) = pieces
+    public string Focus { get; set; }               // employee / department / layout
     public List<StockChoiceDto> Candidates { get; set; }
     public bool QtyDecimal { get; set; }
     public decimal? PackSize { get; set; }            // NeedQty of RETURN: the part's Packing (popup choice "qty = PACKING")
@@ -133,6 +139,12 @@ public sealed class ScanProcessor
             return new ScanResult { Kind = "Locked", Title = "NO SCAN STOCK", Message = ScannerSetupService.WithContacts($"ยังไม่ได้กำหนดคลังสแกนให้ {Uid}\nกรุณาติดต่อ Admin") };
 
         if (_req.Move) return ProcessMove(inputCode);
+        if (_req.ReadyOut)
+        {
+            if (!IsTestMode && !_user.CanReadyOut)
+                return new ScanResult { Kind = "Denied", Title = "ACCESS DENIED", Message = "คุณไม่มีสิทธิ์ READY OUT (ใช้ได้เฉพาะ TEST MODE)" };
+            return ProcessReadyOutScan(inputCode);
+        }
 
         if (IsReturnMode)
         {
@@ -478,34 +490,199 @@ public sealed class ScanProcessor
         var part = FindPartByCodes(matchedFmt, codes);
         if (part == null) return ScanResult.Err($"[รายการไม่สำเร็จ] ไม่พบข้อมูลสินค้าในระบบสำหรับคืนเหล็ก\nCode: {code}{LookupNoteText}");
 
-        if (_req.EnteredQty == null)
+        string mode = NormQtyMode(_req.ReturnMode);
+        // BOXES / ALL (multi-row) only at the one-stock flow STORE-OUTS; any other stock = PACK as before
+        if ((mode == "BOXES" || mode == "ALL") && (!stock.IsSelfFlow || stock.IsMain)) mode = "PACK";
+        decimal? pack = _scanService.PackSizeOf(part.PartId);
+        decimal all = 0;
+        if (mode == "ALL")
+        {
+            all = FlowNow(stock, part.PartId).Sent;   // sent OUT - RETURN (same sums as the Store page)
+            if (all <= 0) return ScanResult.Warn($"ไม่มียอดค้างรับกลับ (รับกลับครบแล้ว)\n{part.PartCode}\n\nCode: {rawBarcodeFull}");
+        }
+        var (rows, ask, warn) = QtyRows(mode, pack, _req.EnteredQty, all, stock.AllowDecimal, "จำนวนที่รับคืน");
+        if (warn != null) return ScanResult.Warn(warn + $"\n\nCode: {rawBarcodeFull}");
+        if (ask != null)
             return new ScanResult
             {
-                Kind = "NeedQty", QtyDecimal = stock.AllowDecimal, PackSize = _scanService.PackSizeOf(part.PartId),
+                Kind = "NeedQty", QtyDecimal = ask == "BOX" ? false : stock.AllowDecimal, PackSize = pack, QtyUnit = ask,
                 // one-stock flow (STORE-OUTS): RETURN = back from the subcontractor, ready to use
                 Title = stock.IsSelfFlow ? "รับกลับจากผู้รับจ้าง (พร้อมใช้งาน)" : "คืนเหล็กเข้าคลัง",
-                Message = $"{part.PartName}\nProduct Code: {part.PartCode}\n\n" + (stock.IsSelfFlow ? $"เลือกจำนวนที่รับกลับ {stock.Code}" : "เลือกจำนวนที่รับคืนเข้าคลัง"),
+                Message = $"{part.PartName}\nProduct Code: {part.PartCode}\n\n" + (ask == "BOX" ? $"กรอกจำนวนกล่องที่รับกลับ (กล่องละ {Qty.Text(pack ?? 0, stock.AllowDecimal)})"
+                          : stock.IsSelfFlow ? $"เลือกจำนวนที่รับกลับ {stock.Code}" : "เลือกจำนวนที่รับคืนเข้าคลัง"),
                 Candidates = new List<StockChoiceDto> { new() { StkId = stock.StkId, Code = stock.Code, Name = stock.Name } }
             };
-        if (_req.EnteredQty.Value > 1_000_000) return ScanResult.Warn($"จำนวนที่รับคืนมากเกินไป (สูงสุด 1,000,000)\n\nCode: {rawBarcodeFull}");
-        if (_req.EnteredQty.Value <= 0) return ScanResult.Warn($"จำนวนที่รับคืนต้องมากกว่า 0\n\nCode: {rawBarcodeFull}");
-        decimal qty = Qty.Round(_req.EnteredQty.Value, stock.AllowDecimal);
 
         if (!IsTestMode)
         {
-            // 📷 ต่อท้าย QR (DATE / REF / RUNNING) เหมือนสแกนเข้า / ออก - ป้าย Supplier ที่ตั้ง STARTS WITH = ไม่ต่อ
-            if (matchedFmt == null || (string.IsNullOrWhiteSpace(matchedFmt.MatchStart) && IsOwnQr(rawBarcodeFull, stock)))
-                rawBarcodeFull = WithQrSuffix(rawBarcodeFull, stock, part);
-            bool isSaved = _scanService.UpdateStock(part.PartId, part.PartCode, part.PartACode, qty, uid, rawBarcodeFull, "RETURN", stock, who: who);
-            if (!isSaved) return ScanResult.Err("บันทึกการคืนเหล็กไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+            // 📷 ต่อท้าย QR (DATE / REF / RUNNING) เหมือนสแกนเข้า / ออก - ป้าย Supplier ที่ตั้ง STARTS WITH = ไม่ต่อ · 1 กล่อง = 1 รายการ = running ของตัวเอง
+            bool suffix = matchedFmt == null || (string.IsNullOrWhiteSpace(matchedFmt.MatchStart) && IsOwnQr(rawBarcodeFull, stock));
+            var db = rows.Select(q => new ScanService.StockRow(q, suffix ? WithQrSuffix(rawBarcodeFull, stock, part) : rawBarcodeFull, "RETURN", stock)).ToList();
+            if (!_scanService.UpdateStockRows(part.PartId, part.PartACode, uid, db, who: who)) return ScanResult.Err("บันทึกการคืนเหล็กไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
             string returnRef = ((stock.IsMain ? "" : $"STOCK: {stock.Code}") + (who?.LogText ?? "")).TrimStart(' ', '|');
-            LogService.WriteScanLog(uid, "SCAN_RETURN", part.PartCode, part.PartACode, qty, returnRef.Length == 0 ? null : returnRef);
+            foreach (var r in db) LogService.WriteScanLog(uid, "SCAN_RETURN", part.PartCode, part.PartACode, r.Qty, returnRef.Length == 0 ? null : returnRef);
         }
 
-        part.Qty = qty;
+        return RowsResult(part, stock, IsTestMode ? "TEST" : "RETURN", inputCode, who, rows, "รับกลับ " + RowsText(mode, rows, stock.AllowDecimal));
+    }
+
+    // ---- quantity modes of RETURN / READY OUT (นนท์ 2026-12-12): every box = its own scan row, exactly like scanning each box one by one
+    public const int MaxRowsPerScan = 200;   // each row = full scan write (+ IN at STORE-WIP) in one transaction
+    public static string NormQtyMode(string mode)
+    {
+        string m = (mode ?? "").Trim().ToUpperInvariant();
+        return m == "BOXES" || m == "PACK" || m == "ALL" ? m : "TYPE";
+    }
+    // rows of one request: BOXES = entered boxes x pack · PACK = 1 pack (typed qty wins) · ALL = `all` as full packs + 1 remainder row (no pack = 1 row) · TYPE = typed qty
+    // Ask = NeedQty unit ("BOX" box count / "PCS" pieces) · Warn = Thai message, nothing written
+    public static (List<decimal> Rows, string Ask, string Warn) QtyRows(string mode, decimal? pack, decimal? entered, decimal all, bool allowDecimal, string what = "จำนวน")
+    {
+        string tooMany = $"ทำได้สูงสุด {MaxRowsPerScan} กล่อง (รายการ) ต่อครั้ง - กรุณาแบ่งทำหลายครั้ง";
+        var rows = new List<decimal>();
+        bool oddPack = pack != null && !allowDecimal && pack.Value != decimal.Truncate(pack.Value);   // e.g. 2.5 on a whole-number stock
+        switch (NormQtyMode(mode))
+        {
+            case "BOXES":
+                if (pack == null) return (null, null, "สินค้านี้ไม่มี Pack Size - กรุณาเลือกจำนวนแบบอื่น (PACK / TYPE)");
+                if (oddPack) return (null, null, "Pack Size เป็นทศนิยม แต่คลังนี้นับจำนวนเต็ม - กรุณาเลือก TYPE แล้วกรอกจำนวนเอง");
+                if (entered == null) return (null, "BOX", null);
+                if (entered <= 0) return (null, null, "จำนวนกล่องต้องมากกว่า 0");
+                if (entered != decimal.Truncate(entered.Value)) return (null, null, "จำนวนกล่องต้องเป็นจำนวนเต็ม");
+                if (entered > MaxRowsPerScan) return (null, null, tooMany);
+                for (int i = 0; i < entered; i++) rows.Add(Qty.Round(pack.Value, allowDecimal));
+                return (rows, null, null);
+            case "ALL":
+                if (all <= 0) return (null, null, "ไม่มียอดให้ทำรายการ");
+                if (pack == null || oddPack) return (new List<decimal> { Qty.Round(all, allowDecimal) }, null, null);
+                decimal full = decimal.Floor(all / pack.Value), rest = Qty.Round(all - full * pack.Value, allowDecimal);
+                if (full + (rest > 0 ? 1 : 0) > MaxRowsPerScan) return (null, null, tooMany);
+                for (int i = 0; i < full; i++) rows.Add(Qty.Round(pack.Value, allowDecimal));
+                if (rest > 0) rows.Add(rest);
+                return (rows, null, null);
+            default:   // PACK / TYPE: one row
+                if (entered == null && oddPack && NormQtyMode(mode) == "PACK") return (null, "PCS", null);   // as before: decimal pack on a whole-number stock = ask
+                decimal? q = ReadyOutQty(mode, pack, entered);
+                if (q == null) return (null, "PCS", null);
+                if (q > 1_000_000) return (null, null, $"{what}มากเกินไป (สูงสุด 1,000,000)");
+                if (q <= 0) return (null, null, $"{what}ต้องมากกว่า 0");
+                rows.Add(Qty.Round(q.Value, allowDecimal));
+                return (rows, null, null);
+        }
+    }
+    private static string RowsText(string mode, List<decimal> rows, bool dec) =>
+        (NormQtyMode(mode) == "BOXES" ? $"{rows.Count} กล่อง" : $"ทั้งหมด {Qty.Text(rows.Sum(), dec)}") + $" ({rows.Count} รายการ)";
+
+    // one-stock flow now: Sent = OUT - RETURN · Ready = RETURN - READYOUT (StoreProductService sums)
+    private static (decimal Sent, decimal Ready) FlowNow(StockModel stock, int partId)
+    {
+        using var conn = new Microsoft.Data.SqlClient.SqlConnection(global::Nexus.Core.GlobalConfig.ConnStr);
+        conn.Open();
+        var sm = StoreProductService.LoadFlowSums(conn, stock.StkId, stock.StkId).TryGetValue(partId, out var x) ? x : default;
+        var (_, sent, ready) = StoreProductService.FlowOf(0, sm.Out, sm.In);
+        return (sent, ready);
+    }
+
+    // result of a RETURN / READY OUT request: Item = first row, Items = every row (only when more than one) + Thai summary message
+    private ScanResult RowsResult(ScanItemModel part, StockModel stock, string status, string raw, ScanService.ScanWho who, List<decimal> rows, string msg)
+    {
+        part.Qty = rows[0];
         part.Layout = who?.Layout;
-        var item = NewItem(part, stock, IsTestMode ? "TEST" : "RETURN", inputCode);
-        return new ScanResult { Kind = IsTestMode ? "Test" : "Saved", Item = ScanRowDto.From(item) };
+        var item = NewItem(part, stock, status, raw);
+        var dtos = rows.Select(q => { var d = ScanRowDto.From(item); d.Qty = q; return d; }).ToList();
+        return new ScanResult { Kind = IsTestMode ? "Test" : "Saved", Item = dtos[^1], Items = dtos.Count > 1 ? dtos : null, Message = dtos.Count > 1 ? msg : null };
+    }
+
+    // READY OUT destinations (fixed list): a stock code, or PRODUCTION = leaves the stores (no receiving stock)
+    public const string ReadyDestProduction = "PRODUCTION";
+    public static readonly string[] ReadyDests = { "STORE-WIP", ReadyDestProduction };   // STORE-FG removed (นนท์ 2026-12-12)
+    public static string NormReadyDest(string dest)
+    {
+        string d = (dest ?? "").Trim().ToUpperInvariant();
+        return Array.IndexOf(ReadyDests, d) >= 0 ? d : null;
+    }
+    // qty of one READY OUT scan: typed qty wins, else PACK = pack size · null = ask (NeedQty)
+    public static decimal? ReadyOutQty(string mode, decimal? packSize, decimal? entered) =>
+        entered ?? (string.Equals(mode, "PACK", StringComparison.OrdinalIgnoreCase) && packSize > 0 ? packSize : null);
+
+    // 📤 READY OUT (one-stock flow STORE-OUTS): take the ready amount (RETURN - READYOUT) out, optionally receive it into STORE-WIP
+    private ScanResult ProcessReadyOutScan(string inputCode)
+    {
+        IsScanOutMode = true; IsReturnMode = false; IsRemainderMode = false;   // out-type: LAYOUT not forced (CheckWho)
+        string rawBarcodeFull = inputCode.Trim();
+        string uid = Uid;
+        if (string.Equals((_req.ReadyDest ?? "").Trim(), "STORE-FG", StringComparison.OrdinalIgnoreCase))   // removed destination (นนท์ 2026-12-12): old saved client value
+            return ScanResult.Warn("ปลายทาง STORE-FG ยกเลิกแล้ว\nกรุณาเลือกปลายทาง READY OUT ใหม่ (STORE-WIP / PRODUCTION)");
+        string destCode = NormReadyDest(_req.ReadyDest);
+        if (destCode == null) return ScanResult.Warn("กรุณาเลือกปลายทาง READY OUT (STORE-WIP / PRODUCTION)");
+
+        var selfFlow = ScopeStocks.Where(s => s.IsSelfFlow).ToList();
+        var stock = SelectedStock ?? (selfFlow.Count == 1 ? selfFlow[0] : null);
+        if (stock == null || !stock.IsSelfFlow || stock.IsMain) return ScanResult.Warn("READY OUT ใช้ได้เฉพาะคลัง STORE-OUTS");
+
+        StockModel dest = null;
+        if (destCode != ReadyDestProduction)
+        {
+            dest = new StockService().GetStocks().FirstOrDefault(s => string.Equals(s.Code, destCode, StringComparison.OrdinalIgnoreCase));
+            if (dest == null) return ScanResult.Warn($"ไม่พบคลังปลายทาง {destCode}");
+        }
+
+        var codes = ExtractReturnScanCodes(rawBarcodeFull, out BarcodeFormatModel matchedFmt);
+        string code = codes[0];
+
+        string channelError = CheckChannel(stock, false, false, matchedFmt);   // same label channel as RETURN
+        if (channelError != null) return ScanResult.Err(channelError + $"\n\nCode: {rawBarcodeFull}");
+
+        string whoError = CheckWho(stock, out ScanService.ScanWho who, out string focus);
+        if (whoError != null)
+        {
+            var w = ScanResult.Warn(whoError + $"\n\nCode: {rawBarcodeFull}", focus == "layout" ? "SCAN LAYOUT FIRST" : "EMPLOYEE / DEPARTMENT");
+            w.Focus = focus;
+            return w;
+        }
+
+        var part = FindPartByCodes(matchedFmt, codes);
+        if (part == null) return ScanResult.Err($"[รายการไม่สำเร็จ] ไม่พบข้อมูลสินค้าในระบบ\nCode: {code}{LookupNoteText}");
+
+        decimal? pack = _scanService.PackSizeOf(part.PartId);
+        string mode = NormQtyMode(_req.ReadyQty);
+        string destText = destCode == ReadyDestProduction ? "ออกไปผลิต (ไม่เข้าคลัง)" : $"เข้าคลัง {destCode}";
+
+        // ready now = RETURN - READYOUT (same sums as the Store page)
+        // shortcut: check-then-write without a lock, two READY OUT scans of the same part at the same moment can both pass; add UPDLOCK if that happens
+        decimal ready = FlowNow(stock, part.PartId).Ready;
+        if (mode == "ALL" && ready <= 0)
+            return ScanResult.Warn($"ไม่มียอดพร้อมใช้งาน\n{part.PartCode}\n\nCode: {rawBarcodeFull}");
+        var (rows, ask, warn) = QtyRows(mode, pack, _req.EnteredQty, ready, stock.AllowDecimal);
+        if (warn != null) return ScanResult.Warn(warn + $"\n\nCode: {rawBarcodeFull}");
+        if (ask != null)
+            return new ScanResult
+            {
+                Kind = "NeedQty", QtyDecimal = ask == "BOX" ? false : stock.AllowDecimal, PackSize = pack, QtyUnit = ask, Title = "READY OUT",
+                Message = $"{part.PartName}\nProduct Code: {part.PartCode}\n\n" + (ask == "BOX" ? $"กรอกจำนวนกล่องที่นำออก (กล่องละ {Qty.Text(pack ?? 0, stock.AllowDecimal)})" : "เลือกจำนวนที่นำออก (พร้อมใช้งาน)") + $" -> {destText}",
+                Candidates = new List<StockChoiceDto> { new() { StkId = stock.StkId, Code = stock.Code, Name = stock.Name } }
+            };
+        if (rows.Sum() > ready)
+            return ScanResult.Warn($"ยอดพร้อมใช้งานไม่พอ (พร้อมใช้งาน {Qty.Text(ready, stock.AllowDecimal)})\n{part.PartCode}\n\nCode: {rawBarcodeFull}");
+
+        if (!IsTestMode)
+        {
+            // 1 box = 1 READYOUT row (+ 1 IN row at the destination stock), all rows in ONE transaction
+            bool suffix = matchedFmt == null || (string.IsNullOrWhiteSpace(matchedFmt.MatchStart) && IsOwnQr(rawBarcodeFull, stock));
+            var outs = new List<ScanService.StockRow>();
+            var db = new List<ScanService.StockRow>();
+            foreach (decimal q in rows)
+            {
+                var o = new ScanService.StockRow(q, suffix ? WithQrSuffix(rawBarcodeFull, stock, part) : rawBarcodeFull, "READYOUT", stock);
+                outs.Add(o); db.Add(o);
+                if (dest != null) db.Add(new ScanService.StockRow(q, o.RefNo, "IN", dest));
+            }
+            if (!_scanService.UpdateStockRows(part.PartId, part.PartACode, uid, db, who: who))
+                return ScanResult.Err("บันทึก READY OUT ไม่สำเร็จ (ไม่มีการบันทึกใดๆ) กรุณาลองใหม่อีกครั้ง");
+            foreach (var o in outs)
+                LogService.WriteScanLog(uid, "SCAN_READYOUT", part.PartCode, part.PartACode, o.Qty, ($"STOCK: {stock.Code} -> {destCode}" + (who?.LogText ?? "")).Trim());
+        }
+
+        return RowsResult(part, stock, IsTestMode ? "TEST" : "READYOUT", inputCode, who, rows, $"READY OUT {RowsText(mode, rows, stock.AllowDecimal)} -> {destCode}");
     }
 
     private ScanItemModel NewItem(ScanItemModel result, StockModel stock, string status, string raw)

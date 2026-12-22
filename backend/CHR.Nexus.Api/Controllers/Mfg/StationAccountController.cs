@@ -89,7 +89,7 @@ public sealed class StationAccountController : AppController
     {
         a = _svc.One((userId ?? "").Trim());
         if (a == null) return NotFound(new { message = "ไม่พบบัญชีเครื่องหน้างาน" });
-        return a.IsStation ? null : Deny($"{a.UserId} เป็นบัญชีส่วนตัว (ผูกจาก Zone & Workstation) แก้ที่ User Management เท่านั้น");
+        return a.IsStation ? null : Deny($"{a.UserId} เป็นบัญชีส่วนตัว (ผูกจาก Model Line) แก้ที่ User Management เท่านั้น");
     }
 
     [HttpPut("{userId}")]

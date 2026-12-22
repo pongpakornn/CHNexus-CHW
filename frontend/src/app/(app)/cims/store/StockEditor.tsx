@@ -21,6 +21,7 @@ const COLUMNS: [string, string][] = [
   ["CODE", "PD CODE"],
   ["PARTA", "PART A"],
   ["PARTB", "PART B"],
+  ["PARTAB", "PART A / B"],
   ["PARTNO", "PART NO"],
   ["MODEL", "MODEL"],
   ["NAME", "PRODUCT NAME"],
@@ -64,6 +65,7 @@ const MANAGE_GROUPS: { title: string; coil: boolean; hint: string; menus: { key:
     coil: false,
     hint: "ใช้ได้เฉพาะคลังที่ปิด STOCK (COIL)",
     menus: [
+      { key: "ADJUST", label: "ADJUST STOCK (ตัดยอด / สแกนออกทีละรายการ)" },
       { key: "PACKING", label: "PRINT PACKING" },
       { key: "HIDE", label: "HIDE PRODUCT" },
       { key: "HISTORY", label: "HISTORY" },
@@ -72,6 +74,7 @@ const MANAGE_GROUPS: { title: string; coil: boolean; hint: string; menus: { key:
 ];
 // NULL ManageMenus = default: coil stock ADD / ADJUST / HIDE / HISTORY · other stock none
 const DEFAULT_COIL_MENUS = ["ADD", "ADJUST", "HIDE", "HISTORY", "PICKLIST"];
+const DEFAULT_GENERAL_MENUS = ["ADJUST", "HIDE", "HISTORY", "PACKING"];
 
 
 const NEW_STOCK: Partial<Stock> = {
@@ -114,6 +117,8 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
   const [shared, setShared] = useState<boolean | null>(stkId ? false : null);
   // ➕ ช่องกรอกเพิ่มเองของคลังนี้ (Inventory Registration > ADMIN > CUSTOM FIELDS) - เลือกแสดงเป็นคอลัมน์ได้
   const [cfCols, setCfCols] = useState<[string, string][]>([]);
+  const [dragCol, setDragCol] = useState<string | null>(null);
+  const [overCol, setOverCol] = useState<string | null>(null);
 
   const loadFormats = () => api<Fmt[]>("/store/formats/brief").then(setFormats).catch(() => {});
 
@@ -150,9 +155,9 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
   const toggleCol = (k: string) => setCols((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   const toggleSub = (k: string) => setSubs((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   const supplier = !!(s.inSupplier || s.outSupplier);
-  // MANAGE STOCK menus ticked: null = default (coil stock = all · other = none) · the API stores the default back as null
+  // MANAGE STOCK menus ticked: null = default (coil stock = all · other = ADJUST/HIDE/HISTORY/PACKING) · the API stores the default back as null
   const coil = cols.includes("COIL");
-  const menusOn = s.manageMenus == null ? (coil ? DEFAULT_COIL_MENUS : []) : s.manageMenus.split(",").filter(Boolean);
+  const menusOn = s.manageMenus == null ? (coil ? DEFAULT_COIL_MENUS : DEFAULT_GENERAL_MENUS) : s.manageMenus.split(",").filter(Boolean);
   const toggleMenu = (k: string) => set("manageMenus", (menusOn.includes(k) ? menusOn.filter((x) => x !== k) : [...menusOn, k]).join(","));
 
   async function save() {
@@ -191,15 +196,35 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
       {label}
     </button>
   );
+  // ORDER strip: drag a chip onto another to move it (desktop) · ‹ › nudge one step (tablet / phone, no HTML5 drag there)
+  const moveCol = (from: number, to: number) =>
+    setCols((l) => {
+      if (from === to || from < 0 || to < 0 || from >= l.length || to >= l.length) return l;
+      const n = [...l];
+      const [x] = n.splice(from, 1);
+      n.splice(to, 0, x);
+      return n;
+    });
   const order = (keys: string[], all: [string, string][]) => (
     <div className="col-order">
-      ORDER:
+      ORDER <em className="!text-[10px] font-bold">(ลากเพื่อสลับลำดับ)</em>:
       {keys.length === 0
         ? " -"
         : keys.map((k, i) => (
-            <span key={k} style={{ animationDelay: `${i * 25}ms` }}>
-              {i > 0 && <em>→ </em>}
+            <span
+              key={k}
+              draggable
+              onDragStart={(e) => (setDragCol(k), e.dataTransfer.setData("text/plain", k), (e.dataTransfer.effectAllowed = "move"))}
+              onDragOver={(e) => (e.preventDefault(), dragCol && dragCol !== k && setOverCol(k))}
+              onDragLeave={() => setOverCol((o) => (o === k ? null : o))}
+              onDrop={(e) => (e.preventDefault(), dragCol && moveCol(keys.indexOf(dragCol), i), setDragCol(null), setOverCol(null))}
+              onDragEnd={() => (setDragCol(null), setOverCol(null))}
+              className={`co-chip ${dragCol === k ? "is-drag" : ""} ${overCol === k ? "is-over" : ""}`}
+              style={{ animationDelay: `${i * 25}ms` }}
+            >
+              <button type="button" className="co-nudge" aria-label="ย้ายไปก่อนหน้า" disabled={i === 0} onClick={() => moveCol(i, i - 1)}>‹</button>
               {all.find((c) => c[0] === k)?.[1]}
+              <button type="button" className="co-nudge" aria-label="ย้ายไปถัดไป" disabled={i === keys.length - 1} onClick={() => moveCol(i, i + 1)}>›</button>
             </span>
           ))}
     </div>
@@ -354,7 +379,27 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
         {section(
           "TABLE COLUMNS (order = order ticked)",
           <>
-            <div className="flex flex-wrap gap-2">{[...COLUMNS, ...cfCols].map(([k, l]) => chip(k, cols.includes(k), l, () => toggleCol(k), false, cols.indexOf(k) + 1))}</div>
+            {/* ticked chips can be dragged onto another ticked chip to swap display order (e.g. 4 -> 3); click still ticks / unticks */}
+            <div className="flex flex-wrap gap-2">
+              {[...COLUMNS, ...cfCols].map(([k, l]) => {
+                const on = cols.includes(k);
+                return (
+                  <span
+                    key={k}
+                    draggable={on}
+                    onDragStart={on ? (e) => (setDragCol(k), e.dataTransfer.setData("text/plain", k), (e.dataTransfer.effectAllowed = "move")) : undefined}
+                    onDragOver={(e) => on && dragCol && (e.preventDefault(), dragCol !== k && setOverCol(k))}
+                    onDragLeave={() => setOverCol((o) => (o === k ? null : o))}
+                    onDrop={(e) => (e.preventDefault(), on && dragCol && moveCol(cols.indexOf(dragCol), cols.indexOf(k)), setDragCol(null), setOverCol(null))}
+                    onDragEnd={() => (setDragCol(null), setOverCol(null))}
+                    className={`col-drag ${on ? "is-on" : ""} ${dragCol === k ? "is-drag" : ""} ${overCol === k ? "is-over" : ""}`}
+                    title={on ? "ลากไปวางบนช่องอื่นเพื่อสลับลำดับ" : undefined}
+                  >
+                    {chip(k, on, l, () => toggleCol(k), false, cols.indexOf(k) + 1)}
+                  </span>
+                );
+              })}
+            </div>
             {order(cols, [...COLUMNS, ...cfCols])}
             <div className="mt-2 text-[11px] font-semibold text-ink-soft">
               ➕ = ช่องกรอกเพิ่มเองของคลัง · เพิ่ม / แก้ / ลบ ช่องได้ที่ MASTER DATA &gt; Product Control &gt; ADMIN &gt; CUSTOM FIELDS{stkId ? "" : " (สร้างคลังก่อนแล้วค่อยเพิ่มช่อง)"}
@@ -438,7 +483,7 @@ export function StockEditor({ stkId, canFormats, onClose, onSaved }: { stkId: nu
                   })}
                 </div>
               </div>,
-              coil ? "คลัง COIL ใช้กลุ่ม COIL" : "คลังทั่วไปใช้กลุ่ม GENERAL",
+              "ปุ่มพิมพ์ใน MANAGE STOCK: คลังนับ Coil = PICKLIST · คลังทั่วไป = PACKING",
             )}
           </div>,
         )}

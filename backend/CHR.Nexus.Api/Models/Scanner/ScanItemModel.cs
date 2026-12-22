@@ -45,6 +45,8 @@ namespace Nexus.Models
         public string RefNo { get; set; }
         // แถว OUT ของคลังต้นทางที่ถูกตัดตอนสแกนรับเข้าคลังอื่น (เช่น STOCK-PANTA ถูกตัดตอนรับเข้า STOCK-MAT) - แสดงในโหมด IN ด้วย
         public bool IsDeductOut { get; set; }
+        // ScanTransactions.BoxChange (IN with 0 = REMAINDER scan); null when not recorded
+        public int? BoxChange { get; set; }
 
         // เปลี่ยนมารับเป็น ImageSource เพื่อรองรับภาพจาก UI Thread โดยตรง
         public string ProductImagePath

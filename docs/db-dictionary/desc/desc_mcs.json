@@ -1,0 +1,126 @@
+{
+  "MCS.Materials": {
+    "sys": "MCS",
+    "desc": "ทะเบียนวัสดุของ MCS (Material & Costing System) 1 แถว = 1 วัสดุ ต่อกลุ่ม (CPN / COIL / PIPE / SUS / SUBCON / FSUP / GSUP) นำเข้าครั้งแรกจาก Excel MRP ของฝ่ายจัดซื้อ แล้วแก้ใน MCS",
+    "used": "MCS (MATERIALS & PART LIST) · McsService.cs, McsController.cs, McsImportParser.cs",
+    "cols": {
+      "Family": "กลุ่มวัสดุ: CPN ชิ้นส่วน, COIL เหล็กม้วน/แผ่น, PIPE ท่อเหล็ก, SUS สแตนเลส, SUBCON งานจ้างทำ, FSUP วัสดุสิ้นเปลืองโรงงาน (A3), GSUP วัสดุสิ้นเปลืองทั่วไป (A4)",
+      "PartID": "อ้างอิง Nexus.Parts เมื่อรหัสวัสดุตรงกับ PartCode ที่มีในคลังของเรา (ใช้ดึงยอด STOCK) ว่าง = ยังไม่มีในคลัง",
+      "MaterialCode": "รหัสวัสดุ (H222-xxxxx / CCxx-xxxx-xxxx / รหัสหลอด / รหัส ERP) ไม่ซ้ำภายในกลุ่ม",
+      "Spec": "SPEC / ขนาดตามที่ Excel ระบุ",
+      "OD": "เส้นผ่านศูนย์กลางนอก (ท่อ) มม.",
+      "ID": "เส้นผ่านศูนย์กลางใน (ท่อ) มม.",
+      "T": "ความหนา มม.",
+      "WidthMm": "ความกว้าง (คอยล์) มม.",
+      "StickLengthMm": "ความยาวหลอดท่อ มม.",
+      "KgPerStick": "น้ำหนักต่อหลอด (กก.)",
+      "Category": "หมวดวัสดุ (HR / CR / GA / EG / SUS สำหรับคอยล์ หรือกลุ่มสินค้า)",
+      "Origin": "ที่มา IMPORT (นำเข้า) หรือ LOCAL (ในประเทศ)",
+      "SupplierCode": "ผู้ขาย / ซัพพลายเออร์",
+      "PriceTHB": "ราคาต่อหน่วย (บาท) ตั้งเองใน MCS ไม่ผูกกับ ERP",
+      "PriceUSD": "ราคาต่อกก. (USD) ของท่อนำเข้า",
+      "LotSize": "LOT สั่งซื้อขั้นต่ำ / ปัดเศษ",
+      "BoxQty": "จำนวนต่อกล่อง (ปัดเศษงานจ้างทำ)",
+      "MinLotKg": "LOT ขั้นต่ำ (กก.)",
+      "StockDays": "วัน Stock ของวัสดุนี้ (ว่าง = ใช้ค่ากลาง MCS.Settings.StockDays)",
+      "StorageMonths": "อายุเก็บ (เดือน)",
+      "LeadDays": "Lead time (วัน)",
+      "GroupName": "กลุ่มย่อยตามหัวข้อใน Excel (เช่น SPOT CAP TIP)",
+      "SortNo": "ลำดับแสดง (ตามลำดับแถวใน Excel)",
+      "IsActive": "1 = ใช้งาน 0 = ปิด (ไม่ลบแถว)"
+    },
+    "notes": "ยอด STOCK ไม่เก็บในตาราง: อ่านสดจาก Nexus.PartStocks ของคลัง StockType MATERIAL / COMPONENT / CONSUMABLE / PIPE เท่านั้น (ไม่ใช้ ERP)"
+  },
+  "MCS.MaterialUses": {
+    "sys": "MCS",
+    "desc": "FG ใดใช้วัสดุนี้เท่าไร (qty ต่อ FG, น้ำหนัก blank, ความยาวท่อ, lifetime) 1 แถว = 1 FG ต่อวัสดุ เป็นฐานของรายงาน MRP ทุกกลุ่ม ยังไม่มีใน BOM จึงนำเข้าจาก Excel แล้วแก้ใน MCS",
+    "used": "MCS (MATERIALS & PART LIST, IMPORT) · McsService.cs",
+    "cols": {
+      "MaterialID": "วัสดุ อ้าง MCS.Materials",
+      "FgPartID": "FG อ้าง Nexus.Parts (จับคู่ด้วย PART A หรือเลขชิ้นส่วนลูกค้า) หาไม่เจอ = ไม่นำเข้า ไม่สร้าง Part ใหม่",
+      "FgCode": "รหัส FG ตามที่ใช้จับคู่ (PART A / เลขชิ้นส่วนลูกค้า)",
+      "QtyPerFg": "จำนวนวัสดุต่อ FG 1 ชิ้น",
+      "BlankKg": "คอยล์/แผ่น: น้ำหนัก blank ต่อชิ้น (กก.)",
+      "LengthMm": "ท่อ: ความยาวชิ้นงาน มม.",
+      "LifetimeQty": "วัสดุสิ้นเปลือง: ผลิตได้กี่ชิ้นต่อวัสดุ 1 หน่วย",
+      "SortNo": "ลำดับแสดง",
+      "IsActive": "1 = ใช้งาน"
+    },
+    "notes": "นำเข้า Excel = เพิ่ม / แก้ค่าที่เปลี่ยน ไม่ลบ FG ที่ไม่อยู่ในไฟล์ · หน้าแก้ไข PUT uses = แทนที่ทั้งรายการในทรานแซกชันเดียว"
+  },
+  "MCS.Settings": {
+    "sys": "MCS",
+    "desc": "ค่าคงที่ของ MCS ที่เคยพิมพ์อยู่ในชีต Excel (ใช้ทั้งระบบ) แก้ได้เฉพาะ Admin ของ MCS",
+    "used": "MCS (SETTINGS) · McsService.cs",
+    "cols": {
+      "SettingKey": "StockDays, WorkDays, BufferDays, SusRound, ImportVat, ImportFee, UsdRate",
+      "Value": "ค่าตัวเลข (ไม่ติดลบ)",
+      "Description": "คำอธิบายภาษาไทย"
+    },
+    "notes": "ค่าเริ่มต้นเติมเฉพาะ key ที่ยังไม่มี (สคริปต์ 168 รันซ้ำไม่ทับค่าที่ Admin แก้)"
+  },
+  "MCS.ErpPoLines": {
+    "sys": "MCS",
+    "desc": "สำเนาบรรทัด PO จาก ERP .10 (UD12POR1 / UD12POR2) 18 เดือนล่าสุด อ่านอย่างเดียว ใช้หา PO ค้างรับต่อเดือนของรายงาน MCS 1 แถว = 1 บรรทัด PO",
+    "used": "MCS (DASHBOARD + รายงาน 7 กลุ่ม) · McsErpSync.cs (ซิงก์), McsReportService.cs, McsController.cs (report / dashboard / erp/sync)",
+    "cols": {
+      "PoNo": "เลขที่ PO",
+      "ItemNo": "ลำดับบรรทัดใน PO",
+      "PdCode": "รหัสสินค้า ERP (= รหัสวัสดุ MCS)",
+      "PoDate": "วันที่ PO",
+      "DueDate": "วันกำหนดรับของบรรทัด (FDDATE ถ้าว่างใช้ FDUEDATE ของหัว PO)",
+      "SupplierCode": "รหัสผู้ขาย",
+      "Qty": "จำนวนสั่ง",
+      "VoidQty": "จำนวนที่ยกเลิก",
+      "ReceivedQty": "รับแล้ว (SD22FDLY รหัส 11 ตาม PO + รหัส แบ่งให้บรรทัดตามลำดับ)",
+      "OpenQty": "ค้างรับ = สั่ง - ยกเลิก - รับแล้ว (ไม่ต่ำกว่า 0)",
+      "UnitPrice": "ราคาต่อหน่วยตามสกุลเงินของ PO",
+      "Currency": "สกุลเงิน (ว่าง = บาท)",
+      "ExRate": "อัตราแลกเปลี่ยนใน PO",
+      "Unit": "หน่วยใน PO",
+      "SyncedAt": "เวลาซิงก์ล่าสุด"
+    },
+    "notes": "upsert อย่างเดียว ไม่ลบ: บรรทัดที่หายจาก ERP จะค้างอยู่ ยอดค้างรับเดือนแรกของรายงาน = ครบกำหนดเดือนนี้ + เดือนก่อน + รับแล้วเดือนนี้ (แบบ Excel)"
+  },
+  "MCS.ErpPrices": {
+    "sys": "MCS",
+    "desc": "ราคาจาก ERP .10 ต่อรหัสวัสดุ: ราคามาตรฐาน (SD05PDDS) และราคา PO ล่าสุด (UD12POR2) ใช้เมื่อวัสดุไม่มีราคาคีย์เองใน MCS.Materials",
+    "used": "MCS (DASHBOARD + รายงาน 7 กลุ่ม) · McsErpSync.cs (ซิงก์), McsReportService.cs, McsController.cs (report / dashboard / erp/sync)",
+    "cols": {
+      "PdCode": "รหัสสินค้า ERP",
+      "StdPrice": "ราคามาตรฐาน FSTDPRICE (บาท)",
+      "LastPoPrice": "ราคาต่อหน่วยของ PO ล่าสุดที่มีราคา",
+      "LastPoCurrency": "สกุลเงินของ PO ล่าสุด (ว่าง = บาท)",
+      "LastPoExRate": "อัตราแลกเปลี่ยนของ PO ล่าสุด",
+      "LastPoDate": "วันที่ PO ล่าสุด",
+      "LeadDays": "Lead time (วัน) FLEADTIME",
+      "SyncedAt": "เวลาซิงก์ล่าสุด"
+    },
+    "notes": "ลำดับราคาในรายงาน: MANUAL (MCS.Materials) > PO ล่าสุด > ราคามาตรฐาน · USD คูณ UsdRate · ท่อ ERP เป็นราคาต่อหลอด หารน้ำหนัก/หลอด = บาท/kg"
+  },
+  "MCS.ErpBalances": {
+    "sys": "MCS",
+    "desc": "ยอดคงเหลือปัจจุบันจาก ERP .10 ต่อรหัสวัสดุ (ผลรวม SD24STRG.FQEOH ทุกคลัง) ใช้เมื่อ StockSource_<กลุ่ม> = 1",
+    "used": "MCS (DASHBOARD + รายงาน 7 กลุ่ม) · McsErpSync.cs (ซิงก์), McsReportService.cs, McsController.cs (report / dashboard / erp/sync)",
+    "cols": {
+      "PdCode": "รหัสสินค้า ERP",
+      "OnHand": "คงเหลือรวมทุกคลัง (หน่วย ERP)",
+      "Unit": "หน่วย ERP (Piece / Kgs. ...) ท่อเหล็ก / สแตนเลสเป็นหลอด",
+      "SyncedAt": "เวลาซิงก์ล่าสุด"
+    }
+  },
+  "MCS.ErpMoves": {
+    "sys": "MCS",
+    "desc": "รับ / จ่าย / คงเหลือสิ้นเดือน ต่อรหัสวัสดุ ต่อเดือน จาก ERP .10 (SD22FDLY) 13 เดือนล่าสุด ใช้หา STOCK ต้นเดือนของรายงานและยอดใช้ย้อนหลัง",
+    "used": "MCS (DASHBOARD + รายงาน 7 กลุ่ม) · McsErpSync.cs (ซิงก์), McsReportService.cs, McsController.cs (report / dashboard / erp/sync)",
+    "cols": {
+      "PdCode": "รหัสสินค้า ERP",
+      "MonthRef": "เดือน (วันที่ 1)",
+      "RecQty": "ยอดรับเข้า (รหัสเคลื่อนไหว 1x)",
+      "IssueQty": "ยอดจ่ายออก (รหัส 4x)",
+      "EndQty": "คงเหลือสิ้นเดือน = คงเหลือปัจจุบัน - ยอดสุทธิหลังเดือนนั้น",
+      "SyncedAt": "เวลาซิงก์ล่าสุด"
+    },
+    "notes": "ตรวจแล้ว: ยอดสุทธิทั้งหมด = คงเหลือ ERP (300 รหัส) · H222-00004 คงเหลือสิ้น พ.ย. 26 = 148,000 ตรงกับ Excel AD4"
+  }
+}

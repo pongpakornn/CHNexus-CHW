@@ -73,7 +73,11 @@ namespace Nexus.Core
         // 3D part models: <ptId>.glb / <ptId>.gltf + <ptId>.json (spec call-outs); created on demand
         // 🧊 3D part models: folder "3D Part Model" next to the stock image folders (นนท์ 2026-11-30), file = <Part A>.glb
         public static string PartModels => ImagesRoot != null ? Path.Combine(ImagesRoot, "3D Part Model") : Path.Combine(Root, "images", "3D Part Model");
+        // 🏭 3D machine models: MC_<MachineID>.glb + MC_<MachineID>.json (bounds / triangles), folder next to "3D Part Model"
+        public static string MachineModels => ImagesRoot != null ? Path.Combine(ImagesRoot, "3D Machine Model") : Path.Combine(Root, "images", "3D Machine Model");
         // 🧭 MIFC TOOLS images (symbol / line type pictures): <Mifc.Tools.Id>.<png|jpg|webp>, created on demand
+        // NPI uploads (evidence / exam PDF / images / 3D): "NPI Files"\<ProjectID>\<guid>.<ext>, created on demand
+        public static string NpiFiles => ImagesRoot != null ? Path.Combine(ImagesRoot, "NPI Files") : Path.Combine(Root, "images", "NPI Files");
         public static string MifcTools => ImagesRoot != null ? Path.Combine(ImagesRoot, "MIFC Tools") : Path.Combine(Root, "images", "MIFC Tools");
 
         // Path ที่ตั้งไว้ในฐานข้อมูล (เช่น \\192.168.10.56\...\RPA - PR-StoreSP.xlsx) -> storage\excel\RPA - PR-StoreSP.xlsx

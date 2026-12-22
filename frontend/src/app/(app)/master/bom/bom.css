@@ -17,6 +17,10 @@
 .bom-step.is-open {
   box-shadow: 0 8px 22px -12px rgb(63 60 71 / 0.5);
 }
+.bom-kt .st-item:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
 .bom-thumb {
   transition: scale 0.4s var(--ease-drop);
 }
@@ -28,4 +32,83 @@
   .bom-thumb {
     transition: none;
   }
+}
+
+/* BOM FLOW: snake map of every routing step · only transform / opacity / clip-path animate */
+.bf-blue { --kc: #2563eb; }
+.bf-purple { --kc: #7c5cc4; }
+.bf-amber { --kc: #d97706; }
+.bf-teal { --kc: #0d9488; }
+.bf-slate { --kc: #64748b; }
+.bf-none { --kc: #8a8695; }
+.bf-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--kc);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 6px 10px;
+  text-align: left;
+  transition: translate 0.4s var(--ease-drop), box-shadow 0.4s var(--ease-drop), border-color 0.25s var(--ease-drop);
+}
+.bf-card.is-flow { position: relative; width: 100%; min-height: 72px; }
+.bf-card:hover { translate: 0 -2px; box-shadow: 0 8px 18px -10px rgb(63 60 71 / 0.5); }
+.bf-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bf-card.is-on { border-color: var(--kc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--kc) 35%, transparent), 0 10px 22px -12px var(--kc); }
+.bf-badge {
+  width: fit-content;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--kc);
+  background: color-mix(in srgb, var(--kc) 14%, transparent);
+}
+.bf-dist {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 9999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.bf-vline {
+  position: relative;
+  height: 34px;
+  margin-left: 24px;
+  border-left: 2px dashed #a8a3b3;
+}
+.bf-vline .bf-dist { left: 0; top: 50%; }
+.bf-detail {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--kc);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 12px 14px;
+  box-shadow: 0 14px 28px -18px rgb(40 30 90 / 0.45);
+  animation: bf-wipe 0.45s var(--ease-drop) backwards;
+}
+.bf-d-item { animation: bf-rise 0.45s var(--ease-drop) calc(0.12s + var(--i, 0) * 0.06s) backwards; }
+@keyframes bf-wipe {
+  from { clip-path: inset(0 0 100% 0 round 14px); opacity: 0; }
+  to { clip-path: inset(0 0 0 0 round 14px); opacity: 1; }
+}
+@keyframes bf-rise {
+  from { transform: translateY(26px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bf-card, .bf-detail, .bf-d-item { transition: none; animation: none; }
 }

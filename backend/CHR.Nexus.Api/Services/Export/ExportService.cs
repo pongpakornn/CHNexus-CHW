@@ -18,18 +18,24 @@ namespace Nexus.Services
         static ExportService()
         {
             QuestPDF.Settings.License = LicenseType.Community;
+            var registered = new HashSet<string> { "Lato" };   // Lato ships with QuestPDF
             // 🔤 ฟอนต์ภาษาไทย: ฟอนต์ที่มากับ QuestPDF (Lato) ไม่มีตัวอักษรไทย -> ชื่อสินค้าภาษาไทย Export ไม่ได้
             //    ลงทะเบียนฟอนต์ไทยของ Windows (Leelawadee UI / Tahoma) แล้วใช้เป็นฟอนต์ของ PDF
             foreach (var f in new[] { "LeelawUI.ttf", "LeelaUIb.ttf", "tahoma.ttf", "tahomabd.ttf", "Sarabun-Regular.ttf", "Sarabun-Bold.ttf" })   // Sarabun (OFL) ships in Fonts/ for Linux
             {
                 string path = f.StartsWith("Sarabun") ? Path.Combine(AppContext.BaseDirectory, "Fonts", f) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), f);
-                try { if (File.Exists(path)) using (var s = File.OpenRead(path)) QuestPDF.Drawing.FontManager.RegisterFont(s); }
+                try
+                {
+                    if (File.Exists(path)) { using (var s = File.OpenRead(path)) QuestPDF.Drawing.FontManager.RegisterFont(s); registered.Add(f.StartsWith("Leel") ? "Leelawadee UI" : f.StartsWith("tahoma") ? "Tahoma" : "Sarabun"); }
+                }
                 catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"PDF font {f}: {ex.Message}"); }
             }
+            // QuestPDF 2026.9+ throws if a listed family is not registered (Linux has no Windows fonts): keep only registered ones, same order
+            PdfFonts = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(new[] { "Leelawadee UI", "Tahoma", "Sarabun", "Lato" }, registered.Contains));
         }
 
         // Leelawadee UI ก่อน (อ่านง่าย) ไม่มี = Tahoma / Lato (ตัวอักษรอังกฤษ)
-        private static readonly string[] PdfFonts = { "Leelawadee UI", "Tahoma", "Sarabun", "Lato" };
+        private static readonly string[] PdfFonts;   // set in the static ctor
 
         // คืน path ของไฟล์ PDF: Desktop\CIMS_Export\Product Control\QR_<วัน-เดือน-ปี-เวลา>.pdf
         // ตั้งต่อคลังที่ปุ่ม ADMIN > QR CODE หน้า Inventory Registration:

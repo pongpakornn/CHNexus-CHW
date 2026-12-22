@@ -7,8 +7,8 @@
 -- ============================================================================
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' OR OBJECT_ID(N'Bom.Steps', N'U') IS NULL OR OBJECT_ID(N'Kanban.Kanbans', N'U') IS NULL
-BEGIN RAISERROR(N'Run on CHR-Nexus after scripts 72 / 138 - nothing was changed', 16, 1); SET NOEXEC ON; END
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' OR OBJECT_ID(N'Bom.Steps', N'U') IS NULL OR OBJECT_ID(N'Kanban.Kanbans', N'U') IS NULL
+BEGIN RAISERROR(N'Run on a CHR-Nexus database after scripts 72 / 138 - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 IF COL_LENGTH(N'Bom.Steps', N'KanbanID') IS NULL
     ALTER TABLE Bom.Steps ADD KanbanID INT NULL CONSTRAINT FK_Bom_Steps_Kanban FOREIGN KEY REFERENCES Kanban.Kanbans (KanbanID);

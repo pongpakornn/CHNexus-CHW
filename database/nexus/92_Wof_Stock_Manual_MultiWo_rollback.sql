@@ -4,7 +4,7 @@
 --   Run the API version without multi W/O BEFORE / together with this script (the new API needs WoSeq + IsManual).
 SET NOCOUNT ON; SET XACT_ABORT ON; SET QUOTED_IDENTIFIER ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' BEGIN RAISERROR(N'Run on CHR-Nexus only - nothing was changed', 16, 1); SET NOEXEC ON; END
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' BEGIN RAISERROR(N'Run on a CHR-Nexus database - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 DECLARE @multi INT = 0;   -- dynamic SQL: WoSeq may already be gone (re-run)
 IF COL_LENGTH(N'PC.WoMonths', N'WoSeq') IS NOT NULL AND COL_LENGTH(N'PC.WoCells', N'WoSeq') IS NOT NULL AND COL_LENGTH(N'PC.WoApprovals', N'WoSeq') IS NOT NULL

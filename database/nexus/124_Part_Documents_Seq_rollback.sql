@@ -3,7 +3,7 @@
    deactivate Seq > 1 rows first if both would be active. Run only on CHR-Nexus. */
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
-IF DB_NAME() <> N'CHR-Nexus'
+IF DB_NAME() NOT LIKE N'CHR-Nexus%'
 BEGIN
     RAISERROR(N'Run this script on the CHR-Nexus database only.', 16, 1);
     RETURN;

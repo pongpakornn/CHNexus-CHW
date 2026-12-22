@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Card, Empty, Loading, PageBody, PageHeader, SearchBox } from "@/components/layout/Page";
+import { Card, Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
+import { SearchField } from "../cims/store/Toolbar";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
 import { RowAction, RowActions } from "@/components/button-action/RowAction";
 import { ExcelMenu } from "@/components/import/ExcelMenu";
+import { FilterBar, FilterChip, TABLE_BOX } from "@/components/tables/ListKit";
 import { Pager } from "@/components/tables/Pager";
 import { api } from "@/lib/api";
 import { stamp } from "@/lib/format";
@@ -245,35 +247,30 @@ export function PartnerPage({ kind }: { kind: Kind }) {
           </div>
         )}
 
-        <Card title={`${label}S • ${rows.length.toLocaleString()}`}>
-          {/* แถบเครื่องมือ: มีระยะห่างจากขอบการ์ด */}
-          <div className="md-toolbar">
-            {/* แท็บสถานะ: แถบเทาเข้มเลื่อนไปหาแท็บที่เลือก */}
-            <div className="md-seg" role="tablist" style={{ "--n": STATUSES.indexOf(status) } as React.CSSProperties}>
-              <span className="md-seg-glider" aria-hidden />
-              {STATUSES.map((s) => (
-                <button key={s} type="button" role="tab" aria-selected={status === s} className={status === s ? "is-on" : ""} onClick={() => (setStatus(s), setPage(0))}>
-                  {s}
-                  <b>{counts[s].toLocaleString()}</b>
-                </button>
-              ))}
-            </div>
-            <SearchBox value={key} onChange={(v) => (setKey(v), setPage(0))} placeholder={thai ? "ค้นหา CODE / NAME / ชื่อไทย" : "ค้นหา CODE / NAME"} className="md-search ml-auto w-[340px] max-w-full" />
+        <FilterBar>
+          <SearchField value={key} onChange={(v) => (setKey(v), setPage(0))} placeholder={thai ? "ค้นหา CODE / NAME / ชื่อไทย" : "ค้นหา CODE / NAME"} />
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="FILTER BY STATUS">
+            {STATUSES.map((s) => (
+              <FilterChip key={s} on={status === s} onClick={() => (setStatus(s), setPage(0))}>
+                {s} {counts[s].toLocaleString()}
+              </FilterChip>
+            ))}
           </div>
+        </FilterBar>
+
+        <div key={`${status}-${cur}`} className={TABLE_BOX}>
           {!data ? (
             <Loading />
           ) : rows.length === 0 ? (
             <Empty>{data.rows.length ? "ไม่พบรายการที่ค้นหา" : `ยังไม่มี ${label}`}</Empty>
           ) : (
-            <>
-              <div className="overflow-auto">
-                <table className="data-table t-center w-full">
-                  <thead className="sticky top-0">
+            <table className="data-table t-center w-full">
+                  <thead className="sticky top-0 z-10">
                     <tr>
                       <th className="w-14 text-center">NO.</th>
-                      <th>{label} CODE</th>
-                      <th>{label} NAME</th>
-                      {thai && <th>{label} NAME (THAI)</th>}
+                      <th className="!text-left">{label} CODE</th>
+                      <th className="!text-left">{label} NAME</th>
+                      {thai && <th className="!text-left">{label} NAME (THAI)</th>}
                       <th>STATUS</th>
                       <th>USED IN PARTS</th>
                       <th>UPDATE DATE</th>
@@ -284,9 +281,9 @@ export function PartnerPage({ kind }: { kind: Kind }) {
                     {shown.map((r, i) => (
                       <tr key={r.id} className={`${r.isActive ? "" : "opacity-60"} ${row?.id === r.id ? "is-picked" : ""}`}>
                         <td className="text-center">{cur * PAGE + i + 1}</td>
-                        <td className="font-mono font-extrabold">{r.code}</td>
-                        <td className="font-semibold">{r.name || <span className="text-ink-soft">-</span>}</td>
-                        {thai && <td className="font-semibold">{r.nameThai || <span className="text-ink-soft">-</span>}</td>}
+                        <td className="!text-left font-mono font-extrabold">{r.code}</td>
+                        <td className="!text-left font-semibold">{r.name || <span className="text-ink-soft">-</span>}</td>
+                        {thai && <td className="!text-left font-semibold">{r.nameThai || <span className="text-ink-soft">-</span>}</td>}
                         <td>
                           <span className={`md-status ${r.isActive ? "is-on" : ""}`}>{r.isActive ? "ACTIVE" : "INACTIVE"}</span>
                         </td>
@@ -305,11 +302,9 @@ export function PartnerPage({ kind }: { kind: Kind }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
-              {pages > 1 && <Pager page={cur} pages={pages} total={rows.length} size={PAGE} onPage={setPage} />}
-            </>
           )}
-        </Card>
+        </div>
+        {rows.length > PAGE && <Pager page={cur} pages={pages} total={rows.length} size={PAGE} onPage={setPage} />}
       </div>
     </PageBody>
   );

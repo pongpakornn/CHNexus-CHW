@@ -13,7 +13,7 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET NOCOUNT ON;
 GO
-IF DB_NAME() <> N'CHR-Nexus' BEGIN RAISERROR(N'Run on CHR-Nexus only - nothing was changed', 16, 1); SET NOEXEC ON; END
+IF DB_NAME() NOT LIKE N'CHR-Nexus%' BEGIN RAISERROR(N'Run on a CHR-Nexus database - nothing was changed', 16, 1); SET NOEXEC ON; END
 GO
 IF COL_LENGTH(N'Nexus.Parts', N'SteelForm') IS NULL
     ALTER TABLE Nexus.Parts ADD SteelForm CHAR(1) NULL CONSTRAINT CK_Parts_SteelForm CHECK (SteelForm IN ('M', 'S', 'C'));
