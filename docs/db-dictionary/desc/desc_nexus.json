@@ -1,0 +1,822 @@
+{
+ "Nexus.PartDocuments": {
+  "sys": "MASTER",
+  "desc": "ไฟล์เอกสารควบคุมของสินค้า 1 แถว = 1 ไฟล์ 1 เวอร์ชัน (PDF/รูป) ผูกกับ Part ใช้เก็บเอกสารผลิต 5 ประเภท",
+  "used": "MASTER DATA › DOCUMENT CONTROL · PartDocumentService.cs",
+  "cols": {
+   "DocType": "ประเภทเอกสาร: QPOINT / WI_OP / WI_ABN / SKILL / PACKING",
+   "StoredName": "ชื่อไฟล์จริงบนดิสก์ (GUID + นามสกุล) ไม่ใช่ชื่อที่ผู้ใช้อัพ",
+   "Version": "เลขเวอร์ชัน อัพไฟล์ใหม่ = +1 (unique ต่อ Part+DocType)",
+   "IsActive": "1 = ไฟล์ปัจจุบัน, 0 = เวอร์ชันเก่า",
+   "Seq": "ลำดับไฟล์ในประเภทเดียวกัน 1-50 (แต่ละไฟล์มีเวอร์ชันของตัวเอง)"
+  },
+  "notes": "ตัวไฟล์เก็บบนดิสก์ (Storage:DocumentsRoot) ในตารางเก็บแค่ metadata. ไม่มี synonym CIMS."
+ },
+ "Nexus.Coils": {
+  "sys": "STORE",
+  "desc": "ทะเบียน Coil ลูก 1 แถว = 1 Coil (เลข CoilNo + น้ำหนัก KG) ที่อยู่ในคลังที่นับ Coil ใช้ติดตามว่า Coil ไหนอยู่คลังไหน ยัง IN หรือใช้หมดแล้ว",
+  "used": "STORE (MAX-MIN) › แถว Coil ย่อย / MANAGE STOCK · CoilService.cs, CoilManageService.cs, ScanService.cs",
+  "cols": {
+   "CoilNo": "เลข Coil ลูกจากป้าย (Number Coil)",
+   "MotherCoil": "เลข Master Coil ที่ Coil ลูกตัดมา",
+   "Status": "IN = ยังอยู่ในคลัง, OUT = ใช้หมด/ออกแล้ว",
+   "LabelDate": "วันที่บนป้าย เก็บเป็นข้อความตามที่อ่านได้",
+   "LabelName": "ชื่อวัสดุจากป้าย/Penta (MAT_SPEC + DESCRIPTION) เติมตอน IMPORT PENTA STOCK",
+   "OutDate": "เวลาที่สถานะเป็น OUT",
+   "Remark": "หมายเหตุของ Coil ลูก"
+  },
+  "notes": "ยอดน้ำหนัก Coil สรุปกลับไปที่ PartStocks / Parts.StockQuantity. มี synonym CIMS.Coils (CIMS WPF ใช้ร่วม)."
+ },
+ "Nexus.BugLogs": {
+  "sys": "ADMIN",
+  "desc": "บันทึกข้อผิดพลาดของระบบ (API + หน้าเว็บ) 1 แถว = ข้อความ error 1 แบบ ถ้าซ้ำจะนับ Hits เพิ่ม",
+  "used": "ACTIVITY LOG › BUG LOG · BugLog.cs, BugLogController.cs",
+  "cols": {
+   "Source": "แหล่งที่มา: API / WEB / PR / SECURITY",
+   "Severity": "ระดับ: ERROR / WARN",
+   "Detail": "รายละเอียด / stack trace",
+   "Client": "ข้อมูลเครื่อง/ไคลเอนต์ที่ส่งมา",
+   "Hash": "SHA1 ของ Source|Message|Path ใช้รวมแถวซ้ำภายใน 7 วัน",
+   "Hits": "จำนวนครั้งที่เกิดซ้ำ",
+   "IsRead": "Admin กดอ่านแล้ว"
+  },
+  "notes": "เขียนเบื้องหลังโดย BugLog.cs เท่านั้น ลบอัตโนมัติเมื่อเก่ากว่า 90 วัน. มี synonym CIMS (Core.BugLogs)."
+ },
+ "Nexus.CoilMoves": {
+  "sys": "STORE",
+  "desc": "ประวัติการเคลื่อนไหวของ Coil 1 แถว = 1 เหตุการณ์ (สร้าง/ย้ายคลัง/ใช้/ออก/ย้ายตำแหน่ง) เก็บก่อน-หลัง คลัง สินค้า สถานะ น้ำหนัก",
+  "used": "MULTI-SCANNER, STORE › MANAGE STOCK, LAYOUT 3D · ScanService.cs, CoilManageService.cs, CoilService.cs, ScanAdjustService.cs",
+  "cols": {
+   "Action": "CREATE / MOVE / CONSUME / OUT / REGISTER / IMPORT / EDIT / MOVE_LAYOUT",
+   "ScanTransactionID": "รายการสแกนที่ทำให้เกิดการเคลื่อนไหว (ไม่มี FK)",
+   "FromStatus": "สถานะก่อน IN/OUT",
+   "ToStatus": "สถานะหลัง IN/OUT",
+   "WeightKG": "น้ำหนักหลังเคลื่อนไหว",
+   "Undone": "1 = ถูกย้อนกลับ (ยกเลิกสแกน) แล้ว",
+   "Layout": "ตำแหน่งจัดเก็บ (MOVE_LAYOUT / ตำแหน่งตอนสแกน)"
+  },
+  "notes": "LAYOUT 3D อ่านตำแหน่งล่าสุดของ Coil จากแถวนี้. ยกเลิกสแกนที่สร้าง Coil (CREATE) จะลบแถวนี้ทิ้งด้วย."
+ },
+ "Nexus.PartFieldDefs": {
+  "sys": "MASTER",
+  "desc": "นิยามช่องกรอกเพิ่มเอง (Custom Field) ต่อคลัง 1 แถว = 1 ช่อง",
+  "used": "INVENTORY REGISTRATION › ADMIN › CUSTOM FIELDS · CustomFieldService.cs",
+  "cols": {
+   "StockID": "คลังที่ช่องนี้ใช้ (FK Stocks)",
+   "DataType": "TEXT / NUMBER / DATE / SELECT (SELECT = Dropdown จาก PartFieldOptions)",
+   "Unit": "หน่วยของช่อง NUMBER",
+   "Suggest": "1 = แสดงค่าที่เคยกรอกให้เลือก",
+   "AutoFrom": "ช่องต้นทางเติมค่าอัตโนมัติ เช่น SUPPLIER / CODE / CF12"
+  },
+  "notes": "คีย์ช่องที่ใช้ทั่วระบบคือ CF{FieldID}. ค่าที่กรอกอยู่ใน PartFieldValues. มี synonym CIMS."
+ },
+ "Nexus.MinReasonGroups": {
+  "sys": "MINREPORT",
+  "desc": "กลุ่มตัวเลือกหมายเหตุของ MIN REPORT 1 แถว = 1 กลุ่ม กำหนดว่ากลุ่มนี้แสดงในคลังไหนบ้าง",
+  "used": "ADMIN › SETUP › MIN REASONS · MinReportService.cs",
+  "cols": {
+   "StockIDs": "StockID ที่กลุ่มนี้แสดง คั่นด้วย comma (ไม่มี FK)"
+  },
+  "notes": "รายการเหตุผลของกลุ่มอยู่ใน MinReportReasons (GroupID). ก่อนสคริปต์ 68 มีกลุ่มเดียวชื่อ CIMS."
+ },
+ "Nexus.DeductMisses": {
+  "sys": "SCANNER",
+  "desc": "รายการ NOT DEDUCTED: ป้ายที่สแกนรับเข้าคลังปลายทางแล้ว แต่ตัดคลังต้นทาง (Master Coil) ไม่ได้ หรือตัดได้ไม่ครบ รอดำเนินการ",
+  "used": "MULTI-SCANNER › NOT DEDUCTED · DeductMissService.cs, ScanService.cs",
+  "cols": {
+   "TransactionID": "สแกนรับเข้าของรายการนี้ (NULL = ยังไม่รับเข้า สถานะ PENDING)",
+   "StockID": "คลังปลายทางที่รับเข้า",
+   "SourceStockID": "คลังต้นทางที่ต้องตัด",
+   "LabelQty": "จำนวนบนป้าย",
+   "Deducted": "จำนวนที่ตัดต้นทางได้จริง",
+   "Reason": "NO_PRODUCT / NOT_FOUND / SHORT (ไม่มีสินค้า / ไม่พบ Master Coil / เหลือไม่พอ)",
+   "Barcode": "บาร์โค้ดเต็มของป้าย",
+   "Status": "PENDING = ยังไม่รับเข้ารอ APPROVE / RECEIVED / APPROVED / REGISTERED",
+   "FormatID": "รูปแบบป้าย (BarcodeFormats) ที่ใช้อ่าน",
+   "ActionBy": "ผู้กด APPROVE / REGISTER"
+  },
+  "notes": "แสดงเฉพาะ Status PENDING/RECEIVED และสแกนที่ไม่ถูกยกเลิก. มี synonym CIMS."
+ },
+ "Nexus.PartFieldValues": {
+  "sys": "MASTER",
+  "desc": "ค่าของ Custom Field ต่อสินค้า 1 แถว = 1 ช่อง × 1 สินค้า",
+  "used": "INVENTORY REGISTRATION / ADD-EDIT STOCK · CustomFieldService.cs, StoreProductService.cs",
+  "cols": {
+   "Value": "ค่าที่กรอกเป็นข้อความ (ตัวเลข/วันที่ก็เก็บเป็น text)"
+  },
+  "notes": "PK = FieldID + PartID. ลบรายการ Dropdown = ค่าที่เลือกไว้ถูกล้างเป็นว่าง."
+ },
+ "Nexus.UserScanDisplays": {
+  "sys": "SCANNER",
+  "desc": "ช่องข้อมูลที่หน้า Multi-Scanner แสดงหลังสแกน ตั้งแยกตาม UserID + คลัง",
+  "used": "MULTI-SCANNER › DISPLAY · ScanService.cs, ScannerSetupService.cs",
+  "cols": {
+   "DisplayField": "คีย์ช่องที่แสดง เช่น CUSTOMER / PARTA / PARTNO หรือช่องเพิ่มเอง CF<n>"
+  },
+  "notes": "PK = UserID + StockID."
+ },
+ "Nexus.UserSettings": {
+  "sys": "ADMIN",
+  "desc": "ค่าที่จำไว้ต่อผู้ใช้ (key-value) ใช้เครื่องไหนก็ได้ค่าเดิม",
+  "used": "หลายหน้า · UserSettings.cs",
+  "cols": {
+   "SettingKey": "คีย์: PR.Stock, ProductControl.Filter, ProductControl.Stocks, SCAN_RETURN_MODE, EDP_ALERT_SNOOZE, MIN_REPORT_SNOOZE, WOF_AUTO",
+   "SettingValue": "ค่าเป็นข้อความ (SNOOZE = เวลาที่ซ่อนการแจ้งเตือนถึง)"
+  },
+  "notes": "PK = UserID + SettingKey. มี synonym CIMS."
+ },
+ "Nexus.PartFieldOptions": {
+  "sys": "MASTER",
+  "desc": "รายการตัวเลือกของ Custom Field ชนิด SELECT (Dropdown) 1 แถว = 1 ตัวเลือก",
+  "used": "INVENTORY REGISTRATION › CUSTOM FIELDS · CustomFieldService.cs",
+  "cols": {},
+  "notes": "ตอนนี้ไม่มีข้อมูล (0 แถว). แก้ชื่อตัวเลือก = สินค้าที่เลือกไว้เปลี่ยนตาม, ลบ = ค่าสินค้าถูกล้าง."
+ },
+ "Nexus.UserScanStocks": {
+  "sys": "SCANNER",
+  "desc": "คลังที่ Admin กำหนดให้แต่ละ UserID สแกนได้ พร้อมตัวเลือกการสแกนของคลังนั้น",
+  "used": "USER MANAGEMENT › PERMISSION › SCAN STOCKS · ScannerSetupService.cs, UserAdminService.cs",
+  "cols": {
+   "IsPriority": "1 = ★ คลังที่ตัดก่อนตอนสแกนออก",
+   "ShowDeduct": "แสดงปุ่ม DEDUCTED / NOT DEDUCTED",
+   "AskEmployee": "หน้าสแกนถาม EMPLOYEE ID",
+   "AskDepartment": "หน้าสแกนถาม DEPARTMENT",
+   "AskLayout": "หน้าสแกนต้องสแกน LAYOUT ตำแหน่งก่อน",
+   "QrDateFmt": "รูปแบบวันที่ต่อท้าย QR (เช่น YYMM / YYMMDD) NULL = ไม่ต่อ",
+   "QrRefField": "ช่องสินค้าที่ต่อท้าย QR (CUSTOMER / PART A / CF<n> ...)",
+   "QrRunStart": "เลขรันเริ่มต้นต่อท้าย QR เช่น 0001 / A0001"
+  },
+  "notes": "ไม่มีแถว = สแกนไม่ได้ (ยังไม่กำหนดคลัง). PK = UserID + StockID. มี synonym CIMS."
+ },
+ "Nexus.AdminContacts": {
+  "sys": "ADMIN",
+  "desc": "รายชื่อผู้ติดต่อ Admin (ชื่อ/เบอร์) ที่แสดงให้ผู้ใช้ติดต่อเมื่อสแกนไม่ได้ ฯลฯ",
+  "used": "USER MANAGEMENT › SETUP · ScannerSetupService.cs",
+  "cols": {},
+  "notes": "มี synonym CIMS (Core.AdminContacts)."
+ },
+ "Nexus.PartFieldTypes": {
+  "sys": "MASTER",
+  "desc": "ชนิดข้อมูลสำเร็จรูปของ Custom Field (ชนิดพื้นฐาน + หน่วยเริ่มต้น) ให้เลือกตอนเพิ่มช่อง",
+  "used": "INVENTORY REGISTRATION › CUSTOM FIELDS · FieldPresetService.cs",
+  "cols": {
+   "BaseType": "ชนิดพื้นฐาน TEXT / NUMBER / DATE / SELECT",
+   "Unit": "หน่วยเริ่มต้นของชนิดนี้"
+  },
+  "notes": "ตอนนี้ไม่มีข้อมูล (0 แถว). ช่องที่สร้างจะเก็บเป็นชนิดพื้นฐานใน PartFieldDefs."
+ },
+ "Nexus.ForecastSummary": {
+  "sys": "PLANNING",
+  "desc": "ยอดรวมรายลูกค้า × เดือน ของชีท DIFF (2)/(3) ในไฟล์ FORECAST ของฝ่ายขาย (Forecast / Order / Delivery)",
+  "used": "MASTER DATA › FORECAST / ORDER (กราฟเทียบ) · ForecastSummaryService.cs",
+  "cols": {
+   "SheetKey": "DIFF2 = ชีท DIFF (2) ลูกค้าทั้งหมด / DIFF3 = ชีท DIFF (3)",
+   "MonthStart": "วันที่ 1 ของเดือน",
+   "Order": "ยอด Order (ชื่อคอลัมน์เป็น reserved word ต้องใส่ [Order])"
+  },
+  "notes": "ใช้แสดงกราฟเท่านั้น ไม่ใช้คำนวณ Capacity / Max-Min (ตัวนั้นใช้ ForecastOrderImports). Import ไฟล์ใหม่ = แทนที่ยอดทั้งปี. ไม่มี synonym CIMS."
+ },
+ "Nexus.ProductControlSettings": {
+  "sys": "MASTER",
+  "desc": "ตั้งค่าหน้า Inventory Registration ต่อคลัง: ลำดับคอลัมน์ตาราง การจัดกลุ่ม รูปแบบ QR ช่องฟอร์มกรอก",
+  "used": "INVENTORY REGISTRATION › ADMIN · ProductControlLayoutService.cs, ProductControlService.cs",
+  "cols": {
+   "StockID": "คลัง (0 = ค่าตั้งต้นของ ALL STOCKS)",
+   "ColumnOrder": "คีย์คอลัมน์ตามลำดับที่ติ๊ก คั่น comma",
+   "GroupBy": "จัดกลุ่มตาราง (CATEGORY / CUSTOMER / ...)",
+   "QrContent": "ค่าเดิมแอปเก่า: CODE / CODE_NAME (ใช้ QrFields แทนแล้ว)",
+   "QrFields": "QR รูปแบบ 2 = ช่องที่อยู่ใน QR คั่นด้วย QrSep (ต้องมี CODE)",
+   "QrLabel": "QR รูปแบบ 1 = ข้อความใต้ QR ใน PDF บรรทัดละช่อง",
+   "FormFields": "ช่องกรอกลงทะเบียนสินค้าของคลัง",
+   "QrSep": "ตัวคั่นช่องใน QR (ค่าเดิม |)",
+   "PantaQrFields": "ลำดับช่อง QR ของ PICKLIST PANTA card",
+   "PantaQrSep": "ตัวคั่นของ PICKLIST PANTA QR"
+  },
+  "notes": "ค่า NULL ของคอลัมน์ใหม่ = ใช้ค่าเริ่มต้นในโค้ด. มี synonym CIMS."
+ },
+ "Nexus.PartFieldUnits": {
+  "sys": "MASTER",
+  "desc": "รายการหน่วยให้เลือกของ Custom Field ชนิด NUMBER แยกกลุ่ม",
+  "used": "INVENTORY REGISTRATION › CUSTOM FIELDS · FieldPresetService.cs",
+  "cols": {
+   "GroupName": "กลุ่มหน่วย (ค่าเริ่มต้น OTHER)"
+  },
+  "notes": "ลบหน่วยไม่กระทบช่องที่ใช้หน่วยนั้นอยู่ (เก็บเป็นข้อความใน PartFieldDefs.Unit). มี synonym CIMS."
+ },
+ "Nexus.ScanQrRunning": {
+  "sys": "SCANNER",
+  "desc": "เลขรันถัดไปของ QR ต่อท้าย (RUNNING) ต่อคลังต่อวัน",
+  "used": "MULTI-SCANNER (สแกนรับเข้า) · QrSuffix.cs",
+  "cols": {
+   "RunDate": "วันที่ของเลขรัน (วันใหม่เริ่มนับใหม่)",
+   "LastNo": "เลขล่าสุดที่จองไปแล้ว"
+  },
+  "notes": "PK = StockID + RunDate. จองเลขทันทีเพื่อไม่ให้หลายเครื่องได้เลขซ้ำ. มี synonym CIMS."
+ },
+ "Nexus.CoilManageLog": {
+  "sys": "STORE",
+  "desc": "ประวัติ MANAGE STOCK ของคลัง Coil 1 แถว = 1 การเพิ่ม/แก้/โอน/ปรับ Coil หรือ import Penta",
+  "used": "STORE › MANAGE STOCK › HISTORY · CoilManageService.cs, PentaStockImportService.cs",
+  "cols": {
+   "StockCode": "รหัสคลัง ณ ตอนนั้น (เก็บซ้ำ)",
+   "PartCode": "รหัสสินค้า ณ ตอนนั้น (เก็บซ้ำ)",
+   "Action": "ADD / EDIT / TRANSFER / ADJUST (import Penta ใช้ Mode = IMPORT)",
+   "Mode": "โหมดการทำรายการ เช่น IMPORT",
+   "SourceCode": "รหัสคลัง/แหล่งต้นทาง (กรณีโอน/ตัดจาก)",
+   "Reason": "เหตุผล / ชื่อไฟล์ import"
+  },
+  "notes": "ตารางทำหน้าที่ log ไม่มี FK ค่าโค้ด/ชื่อถูกเก็บซ้ำไว้ไม่ตามการเปลี่ยนชื่อภายหลัง. มี synonym CIMS."
+ },
+ "Nexus.MinReportSettings": {
+  "sys": "MINREPORT",
+  "desc": "ตั้งค่ารวมของ MIN REPORT ทั้งระบบ (เปิด/ปิด วันที่ค้างก่อนแจ้ง เวลาเตือนซ้ำ)",
+  "used": "ADMIN › SETUP › MIN REPORT · MinReportService.cs",
+  "cols": {
+   "Enabled": "เปิดระบบแจ้งเตือน MIN REPORT",
+   "StuckDays": "ค้างใต้ MIN กี่วันถึงแจ้ง (ค่าเริ่มต้น 3)",
+   "RemindMinutes": "เตือนซ้ำทุกกี่นาที (ค่าเริ่มต้น 60)"
+  },
+  "notes": "มีแถวเดียว Id = 1 (CHECK). มี synonym CIMS."
+ },
+ "Nexus.MinReportStocks": {
+  "sys": "MINREPORT",
+  "desc": "คลังที่เปิดให้ MIN REPORT ติดตามสินค้าใต้ MIN และผู้รับแจ้งเตือนของคลังนั้น",
+  "used": "ADMIN › SETUP › MIN REPORT · MinReportService.cs, MinWatchService.cs",
+  "cols": {
+   "AlertUsers": "UserID ผู้รับแจ้งเตือน คั่น comma (ว่าง = ทุกคนที่ดูคลังได้)"
+  },
+  "notes": "มีแถว = คลังนั้นเปิดติดตาม. มี synonym CIMS."
+ },
+ "Nexus.UserOrgOptions": {
+  "sys": "ADMIN",
+  "desc": "ตัวเลือก Dropdown ของฟอร์มผู้ใช้: POSITION / DIVISION (ฝ่าย) / SECTION (แผนก) / UNIT (หน่วยงาน)",
+  "used": "USER MANAGEMENT › SETUP › ADD USERID · UserOrgService.cs",
+  "cols": {
+   "Kind": "POSITION / DIVISION / SECTION / UNIT",
+   "ParentID": "รายการแม่ของลำดับชั้น DIVISION→SECTION→UNIT (ไม่มี FK)"
+  },
+  "notes": "Users เก็บค่าเป็นข้อความ ไม่ผูก ID แก้/ลบตัวเลือกไม่กระทบผู้ใช้เดิม. ลบฝ่ายจะลบแผนก/หน่วยงานข้างใต้ด้วย. ไม่มี synonym CIMS."
+ },
+ "Nexus.MinWatch": {
+  "sys": "MINREPORT",
+  "desc": "ช่วงเวลาที่สินค้า 1 รายการอยู่ใต้ค่า MIN ต่อเนื่อง 1 แถว = 1 ช่วง (BelowSince ถึง ResolvedAt)",
+  "used": "STORE › MIN REPORT / MIN TRACKING · MinWatchService.cs, MinReportService.cs",
+  "cols": {
+   "BelowSince": "เริ่มอยู่ใต้ MIN เมื่อไร (ใช้นับ StuckDays)",
+   "LastSeen": "ครั้งล่าสุดที่ตรวจพบยังใต้ MIN",
+   "ResolvedAt": "NULL = ยังค้างอยู่, มีค่า = พ้น MIN / ปิดช่วงแล้ว",
+   "Qty": "ยอด ณ ครั้งล่าสุด (หน่วยที่ใช้เทียบ MIN เช่น BOX)",
+   "MinQty": "ค่า MIN ณ ครั้งล่าสุด",
+   "ReportID": "รายงานล่าสุดของช่วงนี้ (MinReports) ไม่มี FK",
+   "Source": "AUTO = บันทึกอัตโนมัติ / TEST = แถวทดสอบ (ไม่ถูกปิดช่วงเอง)",
+   "ResolvedQty": "ยอด ณ ตอนพ้น MIN",
+   "LastMoveAt": "เวลายอดเปลี่ยนล่าสุด (ใช้นับ StuckDays ใหม่)"
+  },
+  "notes": "เขียนโดย MinWatchService ทุก 5 นาที เฉพาะคลังที่เปิดใน MinReportStocks. PartCode/PartName/Qty เก็บซ้ำ. มี synonym CIMS."
+ },
+ "Nexus.ScanDepartments": {
+  "sys": "SCANNER",
+  "desc": "รายการแผนกสำหรับ Dropdown DEPARTMENT ของหน้า Multi-Scanner",
+  "used": "USER MANAGEMENT › SETUP › DEPARTMENTS · ScannerSetupService.cs",
+  "cols": {},
+  "notes": "ประวัติสแกนเก็บชื่อแผนกเป็นข้อความเอง (ScanTransactions.Department) แก้/ลบรายการไม่กระทบประวัติ. มี synonym CIMS."
+ },
+ "Nexus.MinReports": {
+  "sys": "MINREPORT",
+  "desc": "รายงานสาเหตุที่สินค้าค้างใต้ MIN 1 แถว = 1 รายงาน (ใคร เมื่อไร ค้างกี่วัน เหตุผล) พร้อมสถานะลายเซ็น",
+  "used": "STORE › MIN REPORT · MinReportService.cs",
+  "cols": {
+   "WatchID": "ช่วงใต้ MIN ที่รายงาน (MinWatch) ไม่มี FK",
+   "StockCode": "รหัสคลัง ณ ตอนรายงาน (เก็บซ้ำ)",
+   "DaysStuck": "จำนวนวันที่ค้าง ณ ตอนรายงาน",
+   "Reason": "ข้อความหมายเหตุที่เลือก/พิมพ์",
+   "ReasonType": "หมวด/กลุ่มของเหตุผล",
+   "ReporterName": "ชื่อผู้รายงานตอนนั้น",
+   "FlowStatus": "NULL = ไม่มี FLOW / SIGNING = รอเซ็น / DONE = ลงนามครบ",
+   "NextSlot": "ช่องลายเซ็นถัดไป 1-4 (Prepared / Checked / Checked / Approved)",
+   "DoneAt": "เวลาลงนามครบ"
+  },
+  "notes": "รายงานเก่าเก็บข้อความเหตุผลของตัวเอง ไม่ตามการแก้รายการ MinReportReasons. มี synonym CIMS."
+ },
+ "Nexus.LayoutTypes": {
+  "sys": "SCANNER",
+  "desc": "ประเภทตำแหน่งจัดเก็บ (เช่น RACK1) ของ LAYOUT SETUP",
+  "used": "ADMIN › SETUP › LAYOUT · LayoutService.cs",
+  "cols": {
+   "TypeName": "ชื่อประเภท A-Z 0-9 - _ . / # ตัวพิมพ์ใหญ่ ไม่มีเว้นวรรค"
+  },
+  "notes": "ลบประเภท = ลบตำแหน่งในประเภทนั้นด้วย (CASCADE ในโค้ด) แต่แถวสแกนเดิมยังเก็บข้อความตำแหน่งไว้. มี synonym CIMS."
+ },
+ "Nexus.ScanRpaLayouts": {
+  "sys": "SCANNER",
+  "desc": "ตั้งค่า EXPORT RPA ของ Multi-Scanner ต่อคลัง: ไฟล์ Excel ปลายทางและช่องที่ลงข้อมูล",
+  "used": "USER MANAGEMENT › SETUP › EXCEL SETUP › MULTI-SCANNER · ScanRpaService.cs, SetupController.cs",
+  "cols": {
+   "ExportPath": "พาธไฟล์ Excel ปลายทาง",
+   "ExcelMap": "แผนที่ช่องข้อมูล → คอลัมน์/เซลล์ Excel (ข้อความรูปแบบเดียวกับ PR)",
+   "StartRow": "แถวเริ่มของตาราง (ค่าเริ่มต้น 2)",
+   "WriteMode": "APPEND = ต่อท้ายชีท / SHEET = คัดลอกชีท Template เป็นชีทใหม่",
+   "TemplateSheet": "ชื่อชีทแม่แบบ (โหมด SHEET)",
+   "SheetName": "ชื่อชีทใหม่ รองรับ {DATE} {STOCK} {N} / +1",
+   "DateMode": "PICK = เลือกวัน / TODAY = วันนี้ / FILTER = ช่วงวันที่หน้า HISTORY",
+   "TxTypes": "TransactionType ที่ส่งออก คั่น comma"
+  },
+  "notes": "PK = StockID. มี synonym CIMS."
+ },
+ "Nexus.MinWatchDays": {
+  "sys": "MINREPORT",
+  "desc": "ยอดรายวันของช่วงใต้ MIN 1 แถว = 1 ช่วง × 1 วัน",
+  "used": "STORE › MIN TRACKING · MinReportService.cs",
+  "cols": {
+   "FirstQty": "ยอดต้นวัน",
+   "LastQty": "ยอดล่าสุดของวัน",
+   "Moves": "จำนวนครั้งที่ยอดเปลี่ยนในวันนั้น"
+  },
+  "notes": "PK = WatchID + Day. MERGE เฉพาะเมื่อยอด/MIN/MAX ต่างจากที่บันทึก. ไม่มี synonym CIMS."
+ },
+ "Nexus.PartStocks": {
+  "sys": "STORE",
+  "desc": "สินค้าในแต่ละคลัง 1 แถว = 1 สินค้า × 1 คลัง พร้อมยอดคงเหลือ MAX / MIN จำนวนกล่อง",
+  "used": "STORE (MAX-MIN), MULTI-SCANNER · StoreProductService.cs, ScanService.cs, MaxMinCalcService.cs",
+  "cols": {
+   "Quantity": "ยอดคงเหลือ (PCS / KG ตามหน่วยคลัง) ห้ามติดลบ",
+   "MaxQuantity": "ค่า MAX",
+   "MinQuantity": "ค่า MIN",
+   "BoxQuantity": "จำนวนกล่อง/Coil/แท็ก (STOCK (BOX))",
+   "IsShow": "0 = ซ่อนสินค้านี้ในคลัง (MANAGE STOCK › HIDE)"
+  },
+  "notes": "คลังหลัก (Stocks.IsMain) ใช้ยอดใน Nexus.Parts แทน คลังอื่นใช้ตารางนี้. trigger trg_PartStocks_BoxSync คำนวณ Quantity <-> BoxQuantity ตาม Parts.PackSize อัตโนมัติ. มี synonym CIMS."
+ },
+ "Nexus.LayoutLocations": {
+  "sys": "SCANNER",
+  "desc": "ตำแหน่งจัดเก็บ 1 แถว = 1 ตำแหน่ง (เช่น 3A) ภายใต้ประเภท ใช้พิมพ์ QR ตำแหน่ง",
+  "used": "ADMIN › SETUP › LAYOUT · LayoutService.cs",
+  "cols": {
+   "TypeID": "ประเภทตำแหน่ง (FK LayoutTypes)",
+   "LocName": "ชื่อตำแหน่ง A-Z 0-9 - _ . / # ตัวพิมพ์ใหญ่"
+  },
+  "notes": "ข้อความ QR ประกอบจาก TYPE/NAME ตาม LayoutSettings. มี synonym CIMS."
+ },
+ "Nexus.Parts": {
+  "sys": "MASTER",
+  "desc": "ทะเบียนสินค้า/วัสดุกลาง 1 แถว = 1 สินค้า (PD CODE, PART A/B, ลูกค้า, ชื่อ, Pack Size) ทุกคลังอ้างถึง",
+  "used": "MASTER DATA › INVENTORY REGISTRATION / PART INFORMATION · ProductControlService.cs, StoreProductService.cs, PartImportService.cs",
+  "cols": {
+   "PartCode": "PD CODE รหัสสินค้าภายใน",
+   "PartA": "รหัส PART A (ใช้จับคู่ Forecast/Order)",
+   "PartB": "รหัส PART B",
+   "PartNumber": "PART NO",
+   "Description": "ชื่อสินค้า (PRODUCT NAME)",
+   "Bin": "ที่เก็บ (N/A = ไม่ระบุ)",
+   "PackSize": "จำนวนต่อกล่อง (PCS/BOX)",
+   "MaxQuantity": "MAX ของคลังหลัก",
+   "MinQuantity": "MIN ของคลังหลัก",
+   "StockQuantity": "ยอดของคลังหลัก (IsMain) หรือผลรวมน้ำหนัก Coil",
+   "Status": "ค่าสถานะแบบตัวเลข (ไม่พบการใช้ในโค้ดปัจจุบัน)",
+   "QRCode": "ข้อความ QR ของสินค้า",
+   "IsActive": "1 = ใช้งาน",
+   "IsShowInMaster": "1 = แสดงในคลังหลัก (เมนู HIDE ของคลังหลัก)",
+   "MainHidden": "ซ่อนจากคลังหลัก",
+   "ImageFileName": "ชื่อไฟล์รูปสินค้า",
+   "CoilQuantity": "จำนวน Coil ของคลังหลักที่นับ Coil",
+   "WeightKG": "น้ำหนักสินค้า (KG)",
+   "SteelForm": "รูปแบบเหล็ก M = COIL / S = SLIT / C = SHEET",
+   "Unit": "หน่วยของสินค้า",
+   "Stroke": "จำนวน stroke ของเครื่องปั๊ม",
+   "StrokePcs": "ชิ้นงานที่ได้ต่อ Stroke (Stroke = 1, StrokePcs = 2 → 1 ครั้งได้ 2 ชิ้น)"
+  },
+  "notes": "มี synonym CIMS.Parts (CIMS WPF ใช้ร่วม) ห้ามเปลี่ยนชื่อ/ชนิดคอลัมน์โดยไม่ตรวจ. คอลัมน์ Supplier/Customer เป็นข้อความ ไม่ใช่ FK. ลบจริงต้องระวังเพราะ ScanTransactions/PartStocks อ้างถึง."
+ },
+ "Nexus.Stocks": {
+  "sys": "STORE",
+  "desc": "ทะเบียนคลัง 1 แถว = 1 คลัง (STORE-...) พร้อมตั้งค่าการแสดงคอลัมน์ ช่องทางสแกน การนับ Coil และ MAX-MIN ของคลังนั้น",
+  "used": "STORE › ADD / EDIT STOCK · StockService.cs, StockModel.cs",
+  "cols": {
+   "StockCode": "รหัสคลัง เช่น STORE-MAT (ใช้เป็น SystemID สิทธิ์ดูคลังใน Permissions)",
+   "Unit": "หน่วยคลัง เช่น KG / PCS",
+   "IsMain": "1 = คลังหลัก (ยอดอยู่ใน Parts แทน PartStocks)",
+   "UseMaxMin": "ใช้ MAX-MIN",
+   "ShowColImage": "คอลัมน์ ShowCol* = เปิด/ปิดคอลัมน์ตาราง Store",
+   "InPickList": "ช่องทางสแกนรับเข้า (IN) ที่อนุญาต: InPickList / InSupplier / InSystemQR / InExcel",
+   "OutPickList": "ช่องทางสแกนออก (OUT) ที่อนุญาต: OutPickList / OutSupplier / OutSystemQR / OutExcel",
+   "GroupBy": "จัดกลุ่มตาราง CATEGORY / CUSTOMER / SUPPLIER / MATERIAL",
+   "MaxMinBasis": "หน่วยเทียบ MAX/MIN: UNIT / KG / PCS / SHEET / BOX",
+   "AutoPR": "1 = สแกน OUT สร้าง PR อัตโนมัติ (trigger AutoPR)",
+   "ScanDisplayField": "ช่องที่หน้าสแกนแสดงเป็นค่าเริ่มต้น",
+   "AllowDecimal": "ยอดเป็นทศนิยมได้ (DECIMAL QTY)",
+   "MaxMinDecimal": "MAX/MIN ทศนิยม NULL = ตาม AllowDecimal",
+   "LiveSource": "ไม่ว่าง (เช่น StorePC) = แสดงข้อมูลสดจากระบบเดิม ดูอย่างเดียว",
+   "CountCoil": "1 = นับเป็น Coil (สแกนเข้า +1 Coil) ใช้ Coils register",
+   "ColumnOrder": "ลำดับคอลัมน์ตามที่ติ๊ก คั่น comma",
+   "ShowCoilRows": "กด PD CODE แล้วแสดงแถว Coil ย่อย NULL = ตาม CountCoil",
+   "CoilRowColumns": "คอลัมน์ของแถว Coil ย่อย (COILNO, MOTHER, WEIGHT, COIL, TON, RECEIVED)",
+   "CardStyle": "การ์ดสินค้า IMAGE / TEXT / OFF NULL = ตามคอลัมน์รูป",
+   "PRExportPath": "ไฟล์ Excel ที่ APPROVED LIST export ต่อท้าย (ต่อคลัง)",
+   "PRExcelMap": "แผนที่ช่อง PR → Excel",
+   "PRExcelStartRow": "แถวเริ่มของไฟล์ PR Excel",
+   "NotSetButton": "ปุ่มสถานะที่ 3: 1 = MAX-MIN NOT SET, 0 = NO ORDER",
+   "StockType": "ประเภทคลังเลือกไอคอน MATERIAL / PRODUCT / SPAREPART / COMPONENT / CONSUMABLE / WIP / PIPE",
+   "InSupplierImport": "มีเมนู IMPORT PENTA STOCK",
+   "ShowManageStock": "แสดงปุ่ม MANAGE STOCK",
+   "PentaPicking": "มี QR PICK LIST ในหน้า Penta",
+   "CountUnit": "ชื่อหน่วยนับ COIL / LOT / TAG",
+   "StockGroup": "กลุ่มในหน้า ALL STOCKS NULL = STORE (MAX-MIN) / COATING",
+   "SharePartsFrom": "รหัสคลังที่สแกน IN หยิบสินค้ามาใช้ร่วมได้ คั่น comma",
+   "FlowTo": "รหัสคลังถัดไปใน flow (ถ้าเป็นรหัสตัวเอง = flow คลังเดียว IN/OUT/RETURN)",
+   "ManageMenus": "เมนู MANAGE STOCK ของคลัง (ADD,ADJUST,HIDE,HISTORY,PICKLIST,PACKING) NULL = ค่าเริ่มต้น"
+  },
+  "notes": "ตารางตั้งค่าคลังขนาดใหญ่ แก้ผ่านหน้า ADD/EDIT STOCK เท่านั้น. ลบคลังต้องผ่าน sp_Stock_Delete (บังคับเหตุผล + บันทึก StockDeleteLogs). มี synonym CIMS."
+ },
+ "Nexus.LayoutSettings": {
+  "sys": "SCANNER",
+  "desc": "ตั้งค่ารูปแบบข้อความ QR ตำแหน่งจัดเก็บทั้งระบบ",
+  "used": "ADMIN › SETUP › LAYOUT · LayoutService.cs",
+  "cols": {
+   "QrFields": "ช่องใน QR: TYPE / NAME เรียงตามที่เลือก คั่น comma",
+   "QrSep": "ตัวคั่นช่องใน QR"
+  },
+  "notes": "มีแถวเดียว Id = 1 (CHECK). ข้อความที่ได้ถูกบันทึกกับ ScanTransactions.Layout. มี synonym CIMS."
+ },
+ "Nexus.Users": {
+  "sys": "ADMIN",
+  "desc": "บัญชีผู้ใช้ระบบ 1 แถว = 1 UserID (ชื่อ ตำแหน่ง แผนก ระดับสิทธิ์ สถานะออนไลน์)",
+  "used": "ADMIN › USER MANAGEMENT · UserAdminService.cs, AuthService.cs, PasswordStore.cs",
+  "cols": {
+   "Password": "คอลัมน์รหัสผ่านเดิม ใช้ร่วมกับ CIMS WPF ห้ามแก้ชนิด/รูปแบบโดยไม่ประสานกับ CIMS",
+   "PasswordHash": "ใช้ตรวจ login ฝั่งเว็บ",
+   "UserLevel": "1 = ADMIN, 2 = MANAGER, 3 = STAFF",
+   "IsOnline": "1 = กำลัง Online (กันล็อกอินซ้อนเครื่อง) อัปเดตจาก heartbeat",
+   "IsLocked": "1 = ล็อกบัญชี เข้าไม่ได้",
+   "LastSession": "ชื่อเครื่องที่ล็อกอินล่าสุด (ยาวไม่เกิน 50)",
+   "IsMasterAdmin": "1 = Master Admin ข้ามข้อจำกัดสิทธิ์",
+   "Section": "แผนก (ข้อความ)",
+   "Division": "ฝ่าย (ข้อความ)",
+   "StatusText": "computed จาก IsOnline = Online / Offline",
+   "LastSeenAt": "heartbeat ล่าสุดจากหน้าเว็บ",
+   "Department": "แผนก/หน่วยงานแบบข้อความ"
+  },
+  "notes": "ตารางใช้ร่วมกับ CIMS WPF การเปลี่ยนโครงสร้างคอลัมน์ล็อกอินต้องแก้พร้อมกันทั้งสองระบบ ห้ามทำฝั่งเดียว"
+ },
+ "Nexus.PRHeaders": {
+  "sys": "PR",
+  "desc": "หัวเอกสารใบขอซื้อ (PR) 1 แถว = 1 ใบ เลขรูปแบบ yyPR + 8 หลัก",
+  "used": "PR MANAGEMENT · PRService.cs, ScanService.cs (auto PR)",
+  "cols": {
+   "PRNumber": "เลข PR เช่น 26PR00000005 (12 ตัวอักษร)",
+   "RequestDepartment": "แผนกผู้ขอ",
+   "TargetDepartment": "แผนก/ผู้รับ PR",
+   "Status": "Waiting / Approved / Rejected",
+   "IsExported": "Y = Approved แล้ว (export ได้), N = ยัง",
+   "ApprovedBy": "ผู้อนุมัติ",
+   "RequesterName": "ชื่อผู้ขอที่พิมพ์เอง (ว่าง = ชื่อผู้ login)",
+   "Source": "MANUAL = สร้างเอง / DEDUCT = สร้างอัตโนมัติจากสแกนออก",
+   "ScanTransactionID": "สแกนที่ทำให้เกิด PR อัตโนมัติ (ไม่มี FK)",
+   "StockID": "คลังของ PR"
+  },
+  "notes": "PR อัตโนมัติสร้างโดย trigger trg_ScanTransactions_AutoPR และ ScanService (เฉพาะคลังที่ AutoPR = 1). มี synonym CIMS."
+ },
+ "Nexus.DepartmentUsers": {
+  "sys": "PR",
+  "desc": "จับคู่ UserID กับชื่อแผนกที่ใช้ใน PR อัตโนมัติ",
+  "used": "USER MANAGEMENT › PR SETTINGS · ScannerSetupService.cs",
+  "cols": {
+   "DepartmentName": "ชื่อแผนกที่ใส่ใน PR (ไม่มี FK)"
+  },
+  "notes": "ไม่มีแถว = PR อัตโนมัติใช้แผนกล่าสุดจาก PRLookups (พฤติกรรมเดิม). ไม่มี synonym CIMS."
+ },
+ "Nexus.PRDetails": {
+  "sys": "PR",
+  "desc": "รายการสินค้าในใบ PR 1 แถว = 1 รายการ",
+  "used": "PR MANAGEMENT · PRService.cs",
+  "cols": {
+   "Description": "ชื่อ/รายละเอียดสินค้าที่ขอ",
+   "RequestQuantity": "จำนวนที่ขอ",
+   "PartID": "สินค้าที่เลือกจาก PD CODE (แถวเก่าอาจเป็น NULL จับคู่ตามชื่อ)"
+  },
+  "notes": "ลบ PR ต้องลบ PRDetails ก่อนแล้วค่อยลบ PRHeaders. มี synonym CIMS."
+ },
+ "Nexus.MinReportDisplay": {
+  "sys": "MINREPORT",
+  "desc": "รูปแบบการแสดงสินค้าของ MIN REPORT ต่อคลัง บรรทัดที่ 1 / 2 แสดงช่องไหน",
+  "used": "ADMIN › SETUP › MIN REPORT DISPLAY · MinReportService.cs",
+  "cols": {
+   "Line1": "คีย์ช่องบรรทัดที่ 1 เรียงตามที่เลือก คั่น comma (ค่าเริ่มต้น CODE)",
+   "Line2": "คีย์ช่องบรรทัดที่ 2 (ค่าเริ่มต้น NAME)"
+  },
+  "notes": "มี synonym CIMS."
+ },
+ "Nexus.ForecastOrderImports": {
+  "sys": "PLANNING",
+  "desc": "ยอด Forecast / Order / Delivery รายสินค้า (PART A) × ลูกค้า × เดือน จากการ IMPORT FORECAST & ORDER",
+  "used": "MASTER DATA › FORECAST / ORDER, MAX-MIN CALCULATOR · ForecastOrderService.cs, ForecastImportService.cs, MaxMinCalcService.cs",
+  "cols": {
+   "CustomerCode": "รหัสลูกค้า (ข้อความ ไม่ใช่ FK)",
+   "PartACode": "รหัส PART A ใช้จับคู่ Parts",
+   "WorkDays": "จำนวนวันทำงานของเดือนนั้น",
+   "TargetDate": "เดือนของยอด (ช่วงเดือนที่ใช้ >= วันที่ 1)",
+   "RunGuid": "รหัสรอบ import",
+   "DeliveryQuantity": "ยอดส่งจริง (Delivery)"
+  },
+  "notes": "import ใหม่ของเดือนเดิมจะแทนที่ยอดเดือนนั้น. ใช้คำนวณ MAX/MIN และ Production Plan. มี synonym CIMS."
+ },
+ "Nexus.MinReportFlow": {
+  "sys": "MINREPORT",
+  "desc": "ตั้งค่า FLOW ลายเซ็น 4 ช่องของ MIN REPORT ต่อคลัง (Prepared / Checked / Checked / Approved)",
+  "used": "ADMIN › SETUP › SIGN FLOW · MinReportService.cs",
+  "cols": {
+   "Slot": "ช่องลายเซ็น 1-4 (1 Prepared, 2-3 Checked, 4 Approved)",
+   "Mode": "OFF = ไม่ใช้ / ANY = ผู้ใช้ในรายชื่อคนไหนก็ลงได้ / ONE = รายบุคคล",
+   "Users": "UserID ที่ลงช่องนี้ได้ คั่น comma"
+  },
+  "notes": "PK = StockID + Slot. มี synonym CIMS."
+ },
+ "Nexus.Permissions": {
+  "sys": "ADMIN",
+  "desc": "สิทธิ์ผู้ใช้ 1 แถว = 1 ผู้ใช้ × 1 ระบบ/หน้า/คลัง (ดู/เพิ่ม/แก้/ลบ/อนุมัติ)",
+  "used": "ADMIN › USER MANAGEMENT › PERMISSION · UserAdminService.cs, UserSession.cs, AuthService.cs",
+  "cols": {
+   "SystemID": "คีย์ระบบ/หน้า เช่น MultiScanner, ProductControl, MasterData, PC_WOF, PP_ORDER หรือ StockCode ของคลัง (สิทธิ์ดูคลัง)",
+   "CanView": "Y / N (char) ดู",
+   "CanAdd": "Y / N เพิ่ม",
+   "CanEdit": "Y / N แก้ไข",
+   "CanDelete": "Y / N ลบ",
+   "CanApprove": "Y / N อนุมัติ"
+  },
+  "notes": "เก็บเป็น 'Y'/'N' ไม่ใช่ bit. ระบบใหม่ต้องลงทะเบียน SystemID ในโค้ด (UserAdminService + UserSession + MeDto) และ PermissionModal. trigger เพิ่มสิทธิ์ VIEW ของผู้ใช้ใหม่. มี synonym CIMS (Core.Permissions)."
+ },
+ "Nexus.SystemLogs": {
+  "sys": "ADMIN",
+  "desc": "บันทึกการเคลื่อนไหวของผู้ใช้ทั้งระบบ 1 แถว = 1 การกระทำ",
+  "used": "ACTIVITY LOG · ActivityLogService.cs, LogService.cs",
+  "cols": {
+   "ActionType": "ประเภทการกระทำ",
+   "Description": "รายละเอียดการกระทำ",
+   "Reference": "รหัสอ้างอิง เช่น PartCode / PR No",
+   "ComputerName": "ชื่อเครื่อง (ไม่เกิน 50 ตัวอักษร)"
+  },
+  "notes": "trigger trg_SystemLogs_Rolling3Months ลบแถวที่เก่ากว่า 3 เดือนทิ้งทุกครั้งที่ INSERT (ครั้งละ 500 แถว) จึงเก็บย้อนหลังได้ไม่เกิน ~3 เดือน. มี synonym CIMS (Core.SystemLogs)."
+ },
+ "Nexus.MinReportSigns": {
+  "sys": "MINREPORT",
+  "desc": "ลายเซ็นของ MIN REPORT 1 แถว = 1 รายงาน × 1 ช่องที่เซ็นแล้ว",
+  "used": "STORE › MIN REPORT · MinReportService.cs",
+  "cols": {
+   "Slot": "ช่องลายเซ็น 1-4",
+   "UserName": "ชื่อผู้เซ็น ณ ตอนนั้น"
+  },
+  "notes": "PK = ReportID + Slot. ต้องเซ็นเรียงลำดับจนครบจึง DONE. มี synonym CIMS."
+ },
+ "Nexus.ScanAdjustments": {
+  "sys": "SCANNER",
+  "desc": "ประวัติการแก้ไข/ยกเลิกรายการสแกน 1 แถว = 1 การปรับ พร้อมยอดก่อน-หลังและเหตุผล",
+  "used": "MULTI-SCANNER › HISTORY › EDIT / CANCEL · ScanAdjustService.cs",
+  "cols": {
+   "TransactionID": "รายการสแกนที่ถูกปรับ (ไม่มี FK)",
+   "Action": "EDIT_QTY = แก้จำนวน / CANCEL = ยกเลิก",
+   "StockChange": "ยอดคลังที่เปลี่ยนไป",
+   "BalanceAfter": "ยอดคลังหลังปรับ"
+  },
+  "notes": "trigger trg_ScanAdjustments_Rolling3Months ลบแถวเก่ากว่า 3 เดือนทุกครั้งที่ INSERT. มี synonym CIMS."
+ },
+ "Nexus.StockDeleteLogs": {
+  "sys": "STORE",
+  "desc": "หลักฐานการลบคลังทั้งคลัง 1 แถว = 1 การลบ (จำนวนรายการ ยอดรวม เหตุผล ผู้ลบ)",
+  "used": "STORE › DELETE STOCK · StockService.cs (Nexus.sp_Stock_Delete)",
+  "cols": {
+   "ItemCount": "จำนวนสินค้าในคลังตอนลบ",
+   "TotalQuantity": "ยอดรวมตอนลบ"
+  },
+  "notes": "เขียนโดย stored procedure sp_Stock_Delete ซึ่งบังคับกรอกเหตุผล ไม่ควรเขียนตรง. มี synonym CIMS."
+ },
+ "Nexus.MinReportReasons": {
+  "sys": "MINREPORT",
+  "desc": "ตัวเลือกหมายเหตุของ MIN REPORT 1 แถว = 1 เหตุผลในกลุ่ม",
+  "used": "ADMIN › SETUP › MIN REASONS · MinReportService.cs, MinReportController.cs",
+  "cols": {
+   "GroupID": "กลุ่มเหตุผล (MinReasonGroups) กลุ่มเดิม CIMS = รายการต้นฉบับ"
+  },
+  "notes": "ลบ/แก้รายการ รายงานเก่าเก็บข้อความของตัวเองไม่กระทบ. มี unique index ตามชื่อ (ใช้ชื่อชั่วคราวตอนสลับชื่อ). มี synonym CIMS."
+ },
+ "Nexus.PRLookups": {
+  "sys": "PR",
+  "desc": "ค่าที่เคยกรอกในช่องของ PR (ใช้เป็นตัวเลือกพิมพ์ค้นหา) พร้อมจำนวนครั้งและเวลาใช้ล่าสุด",
+  "used": "PR MANAGEMENT · PRService.cs (Nexus.sp_PR_SaveLookup)",
+  "cols": {
+   "FieldName": "ชื่อช่อง เช่น DEPT (แผนกผู้ขอ) / TARGET (ผู้รับ PR)",
+   "LookupValue": "ค่าที่เคยใช้",
+   "UseCount": "จำนวนครั้งที่ใช้",
+   "LastUsed": "ใช้ล่าสุด (PR อัตโนมัติใช้ค่าล่าสุดของ DEPT/TARGET)"
+  },
+  "notes": "PK = FieldName + LookupValue. มี synonym CIMS."
+ },
+ "Nexus.EmployeeCards": {
+  "sys": "ADMIN",
+  "desc": "เวอร์ชันบัตรพนักงาน (QR login) ต่อ UserID ใช้ยกเลิกบัตรเก่าและออกใหม่",
+  "used": "USER MANAGEMENT › EMPLOYEE CARD (CANCEL / REISSUE) · EmployeeCard.cs",
+  "cols": {
+   "Version": "เวอร์ชันบัตรปัจจุบัน (0 = บัตรก่อนมีตารางนี้)",
+   "IssuedBy": "ผู้ออกบัตร",
+   "RevokedAt": "มีค่า = บัตรเวอร์ชันนี้ถูกยกเลิก (ใช้ไม่ได้จนพิมพ์ใหม่ Version + 1)"
+  },
+  "notes": "ไม่มีแถว = บัตรเวอร์ชัน 0 ใช้ได้. QR เซ็นด้วย HMAC-SHA256 (key จาก config) ไม่เก็บ key ในตาราง. ไม่มี synonym CIMS."
+ },
+ "Nexus.CustomerWorkdays": {
+  "sys": "PLANNING",
+  "desc": "วันทำงานของลูกค้า 1 แถว = 1 ลูกค้า × 1 วันที่เป็นวันทำงาน",
+  "used": "MASTER DATA › WORKDAYS (ลูกค้า) · MaxMinCalcService.cs, ProductionPlanService.cs",
+  "cols": {
+   "CustomerCode": "รหัสลูกค้า (ข้อความ)",
+   "WorkDate": "วันที่ที่ลูกค้าทำงาน/รับของ"
+  },
+  "notes": "จำนวนแถวต่อเดือนใช้เป็นวันทำงานในการคำนวณ MAX/MIN. มี synonym CIMS."
+ },
+ "Nexus.ScanTransactions": {
+  "sys": "SCANNER",
+  "desc": "ประวัติการสแกนเข้า/ออกสินค้า 1 แถว = 1 การสแกน พร้อมยอดคงเหลือหลังสแกน",
+  "used": "MULTI-SCANNER › HISTORY, STORE, STOCK INTELLIGENCE · ScanService.cs, ScanHistoryService.cs",
+  "cols": {
+   "PartACode": "รหัส PART A ณ ตอนสแกน (เก็บซ้ำ)",
+   "ReferenceNo": "บาร์โค้ด/ข้อความที่สแกนมา (ยาวถึง 200)",
+   "TransactionType": "IN / OUT / RETURN / READYOUT",
+   "BalanceAfter": "ยอดคลังหลังสแกน",
+   "BoxChange": "จำนวนกล่องที่เปลี่ยน (IN ที่เป็น 0 = สแกนเศษ) NULL = ไม่ได้บันทึก",
+   "IsCancelled": "1 = ยกเลิกแล้ว (ไม่นับยอด)",
+   "AdjustNote": "บันทึกการแก้จำนวน เช่น EDIT QTY a -> b",
+   "EmployeeID": "รหัสพนักงานที่ถามตอนสแกน",
+   "Department": "แผนกที่เลือกตอนสแกน (ข้อความ)",
+   "Layout": "ตำแหน่งจัดเก็บที่สแกน"
+  },
+  "notes": "trigger trg_ScanTransactions_Rolling3Months ลบแถวเก่ากว่า 3 เดือนทุกครั้งที่ INSERT (ครั้งละ 500) และ trg_ScanTransactions_AutoPR สร้าง PR เมื่อ OUT ของคลังที่ AutoPR. ประวัติย้อนหลังไม่เกิน ~3 เดือน. มี synonym CIMS."
+ },
+ "Nexus.MaxMinFormulas": {
+  "sys": "PLANNING",
+  "desc": "สูตรคำนวณ MAX-MIN 1 แถว = 1 สูตร ให้แต่ละคลังเลือกใช้",
+  "used": "MAX-MIN CALCULATOR › FORMULAS · MaxMinCalcService.cs",
+  "cols": {
+   "QuantitySource": "ยอดที่ใช้คำนวณ ORDER / FORECAST",
+   "RoundMode": "การปัดเศษ UP / NEAREST / DOWN",
+   "DefaultMaxDays": "MAX (วัน) เริ่มต้น",
+   "DefaultMinDays": "MIN (วัน) เริ่มต้น",
+   "DefaultWorkdays": "วันทำงานต่อเดือนเริ่มต้น (21)",
+   "IsDefault": "1 = สูตร DEFAULT ลบไม่ได้"
+  },
+  "notes": "ลบสูตรที่มีคลังใช้อยู่ไม่ได้. คำนวณจริงผ่าน sp_MaxMin_Calculate / fn_MaxMin_Round. มี synonym CIMS."
+ },
+ "Nexus.SupportThreads": {
+  "sys": "CHAT",
+  "desc": "หัวข้อแชทแจ้ง Admin 1 แถว = 1 เธรดของผู้ใช้ (ปัญหา / ขออัพเดท / ขอสิทธิ์)",
+  "used": "SUPPORT BUTTON (แชทแจ้ง Admin) · SupportService.cs",
+  "cols": {
+   "Topic": "PROBLEM / UPDATE / PERMISSION",
+   "Status": "OPEN / CLOSED",
+   "LastSender": "USER / ADMIN ผู้ส่งข้อความล่าสุด",
+   "UserReadAt": "ผู้ใช้อ่านล่าสุด",
+   "AdminReadAt": "Admin อ่านล่าสุด"
+  },
+  "notes": "ผู้ใช้ส่งข้อความใหม่ในเธรดที่ปิดแล้วจะเปิด (OPEN) ใหม่. มี synonym CIMS (Core.SupportThreads)."
+ },
+ "Nexus.PickListPrintLogs": {
+  "sys": "PLANNING",
+  "desc": "บันทึกการพิมพ์ Packing Card / Pick List 1 แถว = 1 รายการ (TicketNo + ItemNo) ใช้กรองรายการที่พิมพ์แล้วออกจาก ERP",
+  "used": "PICK LIST (PACKING CARD) · PackingPrintLogService.cs, PickListController.cs",
+  "cols": {
+   "TicketNo": "เลขใบจาก ERP",
+   "ItemNo": "ลำดับรายการในใบ",
+   "Warehouse": "คลังตามใบ ERP",
+   "LotNo": "เลข Lot",
+   "MaterialCode": "รหัสวัสดุ ERP",
+   "WorkOrder": "เลข W/O",
+   "LabelRef": "อ้างอิงป้าย",
+   "PrintedBy": "ผู้พิมพ์ครั้งแรก",
+   "PrintCount": "จำนวนครั้งที่พิมพ์ (พิมพ์ซ้ำ +1 เก็บผู้พิมพ์ครั้งแรกไว้)",
+   "LastPrintedBy": "ผู้พิมพ์ล่าสุด",
+   "LastPrintedDate": "พิมพ์ล่าสุดเมื่อ"
+  },
+  "notes": "ฐาน ERP อยู่คนละเครื่อง จึงเก็บ log ที่ฐานนี้แล้วกรองฝั่งโปรแกรม. มี synonym CIMS."
+ },
+ "Nexus.StockTransfers": {
+  "sys": "SCANNER",
+  "desc": "ประวัติการโอน/ตัดยอดข้ามคลัง 1 แถว = 1 รายการ (จากคลัง → ไปคลัง พร้อมยอดคงเหลือหลังโอน)",
+  "used": "MULTI-SCANNER › DEDUCTED, STORE · ScanService.cs, DeductMissService.cs, CoilManageService.cs",
+  "cols": {
+   "FromStockCode": "รหัสคลังต้นทาง ณ ตอนนั้น (เก็บซ้ำ)",
+   "TransferMode": "SCAN = ตัดต้นทางจากการสแกนรับเข้า / ค่าอื่นมาจาก sp_Stock_Transfer (@Mode)",
+   "SourcePartID": "สินค้าต้นทางที่ถูกตัด (ถ้าต่างจากปลายทาง)",
+   "ScanTransactionID": "รายการสแกนรับเข้าที่ผูกกับรายการ DEDUCTED"
+  },
+  "notes": "แถว TransferMode = SCAN ถูกรวมเป็นแถว OUT เสมือน (TransactionID ติดลบ) ในหน้า HISTORY. มี synonym CIMS."
+ },
+ "Nexus.StockImports": {
+  "sys": "STORE",
+  "desc": "ประวัติการนำเข้ายอดสต็อกจากไฟล์ Excel 1 แถว = 1 สินค้าใน 1 รอบ import",
+  "used": "STORE › IMPORT (EXCEL) · StockService.cs",
+  "cols": {
+   "BatchID": "รหัสรอบ import (GUID) รวมแถวของไฟล์เดียวกัน",
+   "BalanceAfter": "ยอดคงเหลือหลัง import",
+   "FileName": "ชื่อไฟล์ที่นำเข้า"
+  },
+  "notes": "ตอนนี้ไม่มีข้อมูล (0 แถว). มี synonym CIMS."
+ },
+ "Nexus.SupportMessages": {
+  "sys": "CHAT",
+  "desc": "ข้อความในแชทแจ้ง Admin 1 แถว = 1 ข้อความในเธรด",
+  "used": "SUPPORT BUTTON · SupportService.cs",
+  "cols": {
+   "IsAdmin": "1 = ข้อความจากฝั่ง Admin",
+   "EditedAt": "เวลาแก้ไขข้อความ",
+   "DeletedAt": "มีค่า = ถูกลบ (soft delete แสดงเป็น ข้อความถูกลบ)",
+   "AttachPath": "พาธไฟล์แนบบนดิสก์",
+   "AttachKind": "ชนิดไฟล์แนบ เช่น รูป / ไฟล์"
+  },
+  "notes": "ลบข้อความเป็น soft delete (DeletedAt). อีโมจิเก็บใน ChatReactions Kind = SUPPORT. มี synonym CIMS (Core.SupportMessages)."
+ },
+ "Nexus.MaxMinPartConfigs": {
+  "sys": "PLANNING",
+  "desc": "ค่า MAX / MIN (วัน) ของสินค้าที่ตั้งเอง แทนค่าเริ่มต้นของสูตร ต่อสินค้า/คลัง",
+  "used": "MAX-MIN CALCULATOR · MaxMinCalcService.cs, MaxMinController.cs",
+  "cols": {
+   "CustomerCode": "รหัสลูกค้าของสินค้า (ข้อความ)",
+   "PartACode": "PART A ของสินค้า",
+   "MinDays": "MIN เป็นจำนวนวัน",
+   "MaxDays": "MAX เป็นจำนวนวัน",
+   "StockID": "คลังที่ค่านี้ใช้ (NULL = แถวเก่าก่อนแยกคลัง)"
+  },
+  "notes": "RESET ที่หน้า Max-Min Calculator ล้างค่าตั้งเอง (หน้า Store แสดง -). มี synonym CIMS."
+ },
+ "Nexus.BarcodeFormats": {
+  "sys": "SCANNER",
+  "desc": "รูปแบบป้ายบาร์โค้ด Supplier ที่ตั้งเอง 1 แถว = 1 รูปแบบ (ตัวคั่น ตำแหน่งช่องรหัส/จำนวน เงื่อนไขจับคู่)",
+  "used": "USER MANAGEMENT › SETUP › BARCODE FORMATS · ScanProcessor.cs, StockService.cs",
+  "cols": {
+   "DELIMITER": "ตัวคั่นช่อง (ชื่อคอลัมน์เป็นตัวพิมพ์ใหญ่)",
+   "CodePosition": "ตำแหน่งช่องรหัสสินค้า นับจาก 1",
+   "AltCodePosition": "ตำแหน่งช่องรหัสสำรอง",
+   "QuantityPosition": "ตำแหน่งช่องจำนวน (NULL = ใช้ Pack Size)",
+   "SourceStockID": "คลังต้นทางที่ตัดยอดอัตโนมัติเมื่อสแกนรับเข้าด้วยรูปแบบนี้",
+   "DelimiterMode": "CHAR = ตัวคั่น / SPACES = ช่องว่างกี่ตัวก็ได้",
+   "TrimChars": "ตัวอักษรที่ตัดหัวท้ายป้ายก่อนแยกช่อง",
+   "CodePrefix": "NONE / DIGIT / CUT (ตัดหัวรหัส)",
+   "CodeCut": "จำนวนตัวที่ตัดเมื่อ CodePrefix = CUT",
+   "MatchStart": "ป้ายต้องขึ้นต้นด้วยคำนี้",
+   "MatchEnd": "ป้ายต้องลงท้ายด้วยคำนี้",
+   "MatchBy": "ค้นสินค้าด้วย CODE / NAME หรือคีย์ช่อง (PCODE, PARTA, CF<n> ...)",
+   "NameFields": "ตำแหน่งช่องที่รวมเป็นชื่อสินค้า (MatchBy = NAME) เช่น 6,7",
+   "CoilNoPosition": "ตำแหน่งช่อง Number Coil",
+   "MotherCoilPosition": "ตำแหน่งช่อง Master Coil"
+  },
+  "notes": "รูปแบบ Picklist-Panta (script 147) อ่าน layout จาก ProductControlSettings. มี synonym CIMS."
+ },
+ "Nexus.ChatMessages": {
+  "sys": "CHAT",
+  "desc": "ข้อความแชทระหว่างผู้ใช้ 1 แถว = 1 ข้อความจากคนหนึ่งถึงอีกคน",
+  "used": "CHAT (DIRECT CHAT) · ChatService.cs",
+  "cols": {
+   "ReadAt": "ผู้รับอ่านแล้วเมื่อ",
+   "DeletedAt": "ผู้ส่งลบ = ทั้งสองฝั่งเห็นเป็น ข้อความถูกลบ",
+   "HiddenForFrom": "ผู้ส่งซ่อนแชทนี้ในฝั่งตัวเอง (ลบทั้งห้อง)",
+   "HiddenForTo": "ผู้รับซ่อนแชทนี้ในฝั่งตัวเอง",
+   "AttachPath": "พาธไฟล์แนบบนดิสก์",
+   "AttachKind": "ชนิดไฟล์แนบ"
+  },
+  "notes": "ทุกคำสั่งกรองด้วย UserID ของผู้ใช้เอง. อีโมจิเก็บใน ChatReactions Kind = DM. มี synonym CIMS (Core.ChatMessages)."
+ },
+ "Nexus.MaxMinStockSettings": {
+  "sys": "PLANNING",
+  "desc": "สูตร MAX-MIN ที่คลังเลือกใช้ และเปิด AUTO CALC หรือไม่",
+  "used": "MAX-MIN CALCULATOR · MaxMinCalcService.cs",
+  "cols": {
+   "FormulaID": "สูตรที่คลังเลือก (FK MaxMinFormulas)",
+   "AutoCalc": "1 = คำนวณ MAX/MIN อัตโนมัติ",
+   "LastCalc": "คำนวณล่าสุดเมื่อ"
+  },
+  "notes": "PK = StockID. มี synonym CIMS."
+ },
+ "Nexus.StockBarcodeFormats": {
+  "sys": "SCANNER",
+  "desc": "ตารางผูกคลังกับรูปแบบป้ายบาร์โค้ดที่คลังนั้นรองรับ (many-to-many)",
+  "used": "STORE › ADD / EDIT STOCK · StockService.cs, StoreLive.cs",
+  "cols": {},
+  "notes": "PK = StockID + FormatID. มี synonym CIMS."
+ },
+ "Nexus.ChatReactions": {
+  "sys": "CHAT",
+  "desc": "อีโมจิที่ผู้ใช้กดตอบข้อความ 1 แถว = 1 ผู้ใช้ × 1 ข้อความ (กดอันใหม่ = เปลี่ยน กดซ้ำ = ยกเลิก)",
+  "used": "CHAT / SUPPORT BUTTON · ChatService.cs",
+  "cols": {
+   "Kind": "DM = ข้อความแชทตรง (ChatMessages) / SUPPORT = ข้อความแจ้ง Admin (SupportMessages)",
+   "MessageID": "ID ข้อความในตารางตาม Kind (ไม่มี FK)",
+   "Emoji": "อีโมจิที่ใช้ได้: ❤️ 😂 😮 😢 😡 👍"
+  },
+  "notes": "PK = Kind + MessageID + UserID. ตอนนี้ไม่มีข้อมูล (0 แถว). มี synonym CIMS (Core.ChatReactions)."
+ },
+ "Nexus.OeeAlertSettings": {
+  "sys": "OEE",
+  "desc": "ตั้งค่าผู้รับแจ้งเตือน OEE ทั้งระบบ: ตำแหน่งที่รับแจ้งเตือน (Admin ได้เสมอ ตำแหน่งที่เลือกต้องมีสิทธิ์ OEE ด้วย)",
+  "used": "OEE › DASHBOARD / GROUP › ALERT SETTINGS · OeeAlertRecipients.cs, OeeAlertService.cs",
+  "cols": {
+   "Positions": "JSON array ของตำแหน่ง (Nexus.Users.Position) ที่รับแจ้งเตือน · NULL = ค่าเริ่มต้น (ทุกตำแหน่งที่มี หัวหน้า / ผู้จัดการ / ประธาน)",
+   "UpdatedBy": "UserID ของ Admin ที่บันทึกล่าสุด"
+  },
+  "notes": "มีแถวเดียว Id = 1 (CHECK) ไม่มีแถว = ค่าเริ่มต้น"
+ }
+}

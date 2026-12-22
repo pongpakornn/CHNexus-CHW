@@ -38,7 +38,7 @@ export function FlowChips({ p, code, self }: { p: Product; code: string; self?: 
 export type FlowView = "WAIT" | "SENT" | "READY";
 
 // top-right switch of a flow-first stock (COAT): รอส่งชุบ <-> ส่งชุบแล้ว (the table flips)
-export function FlowViewSwitch({ value, onChange, self }: { value: FlowView; onChange: (v: FlowView) => void; self?: boolean }) {
+export function FlowViewSwitch({ value, onChange, self, counts }: { value: FlowView; onChange: (v: FlowView) => void; self?: boolean; counts?: Record<FlowView, number> }) {
   const opt = (v: FlowView, icon: string, label: string, th: string) => (
     <button
       type="button"
@@ -52,6 +52,11 @@ export function FlowViewSwitch({ value, onChange, self }: { value: FlowView; onC
     >
       <span aria-hidden>{icon}</span>
       {label}
+      {counts && (
+        <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-center tabular-nums ${value === v ? "bg-white/25" : "bg-surface-2"}`} aria-label={`${counts[v]} รายการ`}>
+          {counts[v]}
+        </span>
+      )}
     </button>
   );
   return (

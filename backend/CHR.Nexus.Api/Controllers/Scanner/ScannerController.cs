@@ -95,7 +95,8 @@ public sealed class ScannerController : ControllerBase
             // 📍 LAYOUT: คลังที่เปิดปุ่ม LAYOUT -> ช่อง LAYOUT (เติมเองเมื่อสแกน QR ตำแหน่ง) + รายการ QR ตำแหน่งทั้งหมด (Browser จับคู่เอง ไม่ต้องถาม Server)
             layout = LayoutCtx(list.Where(s => sc.AskLayout.Contains(s.StkId)).ToList(), HintFor(sc.AskLayout)),
             codeHeader = HeaderOf(list),
-            returnMode = UserSettings.Get(u.UserId, KeyReturnMode, "") == "PACK" ? "PACK" : UserSettings.Get(u.UserId, KeyReturnMode, "") == "TYPE" ? "TYPE" : "",   // RETURN method remembered per user
+            returnMode = ReturnModeOf(UserSettings.Get(u.UserId, KeyReturnMode, "")) ?? "",   // RETURN method remembered per user
+            readyDests = u.CanReadyOut ? ReadyDestsCtx() : new List<object>(),   // READY OUT destinations (STORE-OUTS)
             // ⌛ ใช้ตรวจป้ายที่ยังมาไม่ครบ (ScanInViewModel.LooksIncomplete) - Browser รอตัวอักษรต่อแทนที่จะตัดรอบ
             formats = sc.Formats.Where(f => f.IsActive).Select(f => new
             {
@@ -104,6 +105,20 @@ public sealed class ScannerController : ControllerBase
             }),
             contacts = sc.NotAssigned ? ScannerSetupService.ContactText(setup.GetAdminContacts()) : ""
         });
+    }
+
+    // READY OUT destinations: stock names from Stocks (a missing stock is left out) + PRODUCTION
+    private static List<object> ReadyDestsCtx()
+    {
+        var stocks = new StockService().GetStocks();
+        var list = new List<object>();
+        foreach (string c in ScanProcessor.ReadyDests)
+        {
+            if (c == ScanProcessor.ReadyDestProduction) { list.Add(new { code = c, name = "ออกไปผลิต (ไม่เข้าคลัง)" }); continue; }
+            var s = stocks.FirstOrDefault(x => string.Equals(x.Code, c, StringComparison.OrdinalIgnoreCase));
+            if (s != null) list.Add(new { code = c, name = s.Name });
+        }
+        return list;
     }
 
     private static object LayoutCtx(List<StockModel> stocks, string hint)
@@ -138,13 +153,15 @@ public sealed class ScannerController : ControllerBase
     // RETURN method per UserID (Nexus.UserSettings, fallback UiPrefs): TYPE = typed qty · PACK = PackSize per scan
     internal const string KeyReturnMode = "SCAN_RETURN_MODE";
     public sealed record ReturnModeRequest(string Mode);
+    // BOXES / PACK / ALL / TYPE (BOXES and ALL act only at STORE-OUTS, other stocks treat them as PACK) · anything else = null
+    private static string ReturnModeOf(string mode) => mode is "BOXES" or "PACK" or "ALL" or "TYPE" ? mode : null;
 
     [HttpPost("return-mode")]
     public IActionResult SaveReturnMode([FromBody] ReturnModeRequest req)
     {
         if (User_?.CanViewScannerMenu != true) return NoAccess();
-        string m = req?.Mode == "PACK" ? "PACK" : req?.Mode == "TYPE" ? "TYPE" : null;
-        if (m == null) return BadRequest(new { message = "Mode must be TYPE or PACK" });
+        string m = ReturnModeOf(req?.Mode);
+        if (m == null) return BadRequest(new { message = "Mode must be BOXES, PACK, ALL or TYPE" });
         UserSettings.Set(User_.UserId, KeyReturnMode, m);
         return Ok(new { mode = m });
     }

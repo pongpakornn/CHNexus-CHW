@@ -5,7 +5,7 @@ using Nexus.Helpers;
 
 namespace Nexus.Services;
 
-// 🏭 MASTER DATA › ZONE & WORKSTATION INFORMATION (script 74)
+// 🏭 MASTER DATA › MODEL LINE (zones + workstations) (script 74)
 //   Production Zone -> Workstations (positions in the zone, optional machine, operators) · Line-side Store = end point of the zone
 public sealed class ZoneRow
 {
@@ -108,7 +108,7 @@ public sealed class ZoneService
         return c.ExecuteScalar<int>($"SELECT COUNT(1) FROM Master.{table} WHERE {col} = @code AND {idCol} <> @exceptId", new { code, exceptId }) > 0;
     }
 
-    /// <summary>zone code is in Zone & Workstation Information (any status)</summary>
+    /// <summary>zone code is in Master Data › Model Line (any status)</summary>
     public static bool ZoneExists(string code)
     {
         if (string.IsNullOrEmpty(code) || !DbSchema.HasZones) return true;
@@ -143,6 +143,14 @@ public sealed class ZoneService
         return c.ExecuteScalar<int>("SELECT COUNT(1) FROM Master.Machines WHERE MachineCode = @code", new { code }) > 0;
     }
 
+    /// <summary>MachineType of a Machine Information row (null = no machine / no type)</summary>
+    public string MachineTypeOf(string code)
+    {
+        if (!DbSchema.HasEquipment || string.IsNullOrWhiteSpace(code)) return null;
+        using var c = Conn();
+        return c.ExecuteScalar<string>("SELECT TOP 1 NULLIF(LTRIM(RTRIM(MachineType)), N'') FROM Master.Machines WHERE MachineCode = @code", new { code });
+    }
+
     public void SaveZone(int id, ZoneRow r, string uid)
     {
         using var c = Conn();
@@ -153,7 +161,7 @@ public sealed class ZoneService
                               VALUES (@Code, @Name, @Division, (SELECT ISNULL(MAX(SortNo), 0) + 10 FROM Master.ProductionZones), @StoreId, @Status, @uid, @uid)"
                           : @"INSERT INTO Master.ProductionZones (ZoneCode, ZoneName, StoreID, Status, CreatedBy, UpdatedBy) VALUES (@Code, @Name, @StoreId, @Status, @uid, @uid)", p);
         else
-            c.Execute(@"UPDATE Master.ProductionZones SET ZoneName = @Name, " + (div ? "Division = @Division, " : "") + @"StoreID = @StoreId, Status = @Status, UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE ZoneID = @id", p);
+            c.Execute(@"UPDATE Master.ProductionZones SET ZoneCode = @Code, ZoneName = @Name, " + (div ? "Division = @Division, " : "") + @"StoreID = @StoreId, Status = @Status, UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE ZoneID = @id", p);
     }
 
     public void SaveStation(int id, StationRow r, string uid)
@@ -165,8 +173,11 @@ public sealed class ZoneService
             c.Execute(@"INSERT INTO Master.Workstations (ZoneID, StationCode, StationName, MachineCode, Operators, Status, " + (ss ? "StoreID, FinalID, " : "") + (nz ? "NextZoneID, " : "") + @"CreatedBy, UpdatedBy)
                         VALUES (@ZoneId, @Code, @Name, @Machine, @Operators, @Status, " + (ss ? "@StoreId, @FinalId, " : "") + (nz ? "@NextZoneId, " : "") + "@uid, @uid)", p);
         else   // code may change: nothing else keeps the workstation code as text (นนท์ 2026-11-30)
+        {
+            ZoneModelService.DetachStation(c, id, r.ZoneId, uid);   // moved to another zone: its Model Line rows stay behind without a group
             c.Execute(@"UPDATE Master.Workstations SET ZoneID = @ZoneId, StationCode = @Code, StationName = @Name, MachineCode = @Machine, Operators = @Operators, Status = @Status, " + (ss ? "StoreID = @StoreId, FinalID = @FinalId, " : "") + (nz ? "NextZoneID = @NextZoneId, " : "") + @"
                                UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StationID = @id", p);
+        }
     }
 
     public void SaveStore(int id, StoreRow r, string uid)
@@ -179,6 +190,51 @@ public sealed class ZoneService
                             : "INSERT INTO Master.LineSideStores (StoreCode, StoreName, Status, CreatedBy, UpdatedBy) VALUES (@Code, @Name, @Status, @uid, @uid)", p);
         else   // type is fixed after register (the chain depends on it)
             c.Execute("UPDATE Master.LineSideStores SET StoreName = @Name, Status = @Status, " + (chain ? "NextStoreID = @NextId, " : "") + "UpdatedBy = @uid, UpdatedDate = GETDATE() WHERE StoreID = @id", p);
+    }
+
+    /// <summary>also drops its Model Line data (cascade) · same lock as a Model Line save · returns what was dropped, for the log</summary>
+    public string DeleteZone(int id)
+    {
+        using var c = Conn();
+        c.Open();
+        using var tx = c.BeginTransaction();
+        string model = !DbSchema.HasZoneModel ? "" : c.QuerySingle<string>(ZoneModelService.LockSql + @"SELECT CONCAT(N' | MODEL LINE: AREAS ', (SELECT COUNT(*) FROM Master.ZoneAreas WHERE ZoneID = @id" + (DbSchema.HasSubZones ? " AND Name IS NULL), N' SUB ZONES ', (SELECT COUNT(*) FROM Master.ZoneAreas WHERE ZoneID = @id AND Name IS NOT NULL" : "") + @"), N' MACHINES ', (SELECT COUNT(*) FROM Master.ZoneMachines WHERE ZoneID = @id AND Source <> N'REMOVE'),
+            N' POINTS ', (SELECT COUNT(*) FROM Master.ZonePoints WHERE ZoneID = @id), N' FLOWS ', (SELECT COUNT(*) FROM Master.ZoneFlows WHERE ZoneID = @id))", new { id }, tx);
+        c.Execute("DELETE FROM Master.ProductionZones WHERE ZoneID = @id", new { id }, tx);
+        tx.Commit();
+        return model;
+    }
+
+    // who keeps the zone CODE as text (no FK): a rename or delete would leave them pointing at nothing
+    private static readonly (string Table, string Col, string Label)[] CodeRefs =
+    {
+        ("Kanban.Kanbans", "Zone", "KANBAN"), ("Kanban.FlowSteps", "Zone", "KANBAN FLOW"), ("Kanban.OrderSteps", "Zone", "KANBAN ORDER"),
+        ("Kanban.StationAccounts", "Zone", "STATION LOGIN"), ("Master.Machines", "MachineZone", "MACHINE"), ("Master.Molds", "MoldZone", "MOLD"),
+    };
+
+    /// <summary>what still uses the zone, "KANBAN FLOW 3 · MACHINE 2" (null = free) · delete also counts the rows linked by ID, rename also the station log-in history</summary>
+    public string UsedBy(int id, string code, bool delete)
+    {
+        using var c = Conn();
+        var byId = new[] { ("Bom.Steps", "ZoneID", "BOM"), ("Master.Workstations", "NextZoneID", "NEXT ZONE") };
+        var refs = CodeRefs.Select(r => (r.Table, r.Col, r.Label, Val: "@code"));
+        refs = delete ? refs.Concat(byId.Select(r => (r.Item1, r.Item2, r.Item3, "@id"))) : refs.Append(("Kanban.StationSessions", "Zone", "ประวัติหน้างาน", "@code"));
+        var used = new List<string>();
+        foreach (var (table, col, label, val) in refs)   // fixed names above, never user text
+        {
+            if (c.ExecuteScalar<int?>("SELECT COL_LENGTH(@table, @col)", new { table, col }) == null) continue;   // table of a later script
+            int n = c.ExecuteScalar<int>($"SELECT COUNT(1) FROM {table} WHERE {col} = {val}", new { code, id });
+            if (n > 0) used.Add($"{label} {n:N0}");
+        }
+        return used.Count == 0 ? null : string.Join(" · ", used);
+    }
+
+    /// <summary>call inside a transaction: the group is cleared from the Model Line rows, then the station goes</summary>
+    public void DeleteStation(int id, string uid)
+    {
+        using var c = Conn();
+        ZoneModelService.DetachStation(c, id, 0, uid);
+        c.Execute("DELETE FROM Master.Workstations WHERE StationID = @id", new { id });
     }
 
     public void Delete(string table, string idCol, int id)

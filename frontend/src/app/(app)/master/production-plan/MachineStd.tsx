@@ -85,6 +85,22 @@ export default function MachineStd() {
   const rows = useMemo(() => (data?.machines ?? []).filter((m) => !k || m.code.toUpperCase().includes(k) || m.group.toUpperCase().includes(k) || (m.subGroup ?? "").toUpperCase().includes(k)), [data, k]);
   const groups = useMemo(() => [...new Set((data?.machines ?? []).map((m) => m.group))], [data]);
   const ro = view;
+  // chat link [[OEE:go:..?add=<machine>]]: open ADD with the code filled in (editable), then drop it from the URL - nothing is saved until SAVE
+  const addArg = params.get("add");
+  useEffect(() => {
+    if (!addArg || !data) return;
+    const t = setTimeout(() => {
+    if (data.can.add) {
+      setRow(null);
+      setView(false);
+      setF({ ...EMPTY, code: addArg });
+    } else toast.show("WARNING", "คุณไม่มีสิทธิ์เพิ่มเครื่องจักร", "warn");
+    const p = new URLSearchParams(params.toString());
+    p.delete("add");
+    router.replace(`?${p.toString()}`, { scroll: false });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [addArg, data, params, router, toast]);
   const set = (p: Partial<Form>) => setF((o) => ({ ...o, ...p }));
 
   function reset() {

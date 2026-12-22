@@ -57,7 +57,15 @@ export async function loadModel(url: string, ext: string): Promise<THREE.Object3
     }
     default: {
       const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
-      return (await new GLTFLoader(manager).loadAsync(url)).scene;
+      // Draco-compressed GLBs (built-in machine models); the decoder has its own loader, so the URL blocker above is untouched
+      const { DRACOLoader } = await import("three/examples/jsm/loaders/DRACOLoader.js");
+      const draco = new DRACOLoader().setDecoderPath("/draco/");
+      const loader = new GLTFLoader(manager).setDRACOLoader(draco);
+      try {
+        return (await loader.loadAsync(url)).scene;
+      } finally {
+        draco.dispose();
+      }
     }
   }
 }

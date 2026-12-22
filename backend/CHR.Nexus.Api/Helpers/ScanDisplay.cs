@@ -12,12 +12,14 @@ namespace Nexus.Helpers
     public static class ScanDisplay
     {
         public const string Default = "PartCode";
+        public const string PartAB = "PartAB";   // "PART A / PART B" in one cell
 
         public static readonly (string Key, string Label)[] Columns =
         {
             ("PartCode", "PRODUCT CODE"),
             ("PartA", "PART A"),
             ("PartB", "PART B"),
+            (PartAB, "PART A / B"),
             ("PartNumber", "PART NO"),
             ("Model", "MODEL"),
             ("Description", "PRODUCT NAME")
@@ -58,6 +60,7 @@ namespace Nexus.Helpers
                 case "PartCode": v = partCode; break;
                 case "PartA": v = partA; break;
                 case "PartB": v = partB; break;
+                case PartAB: v = string.Join(" / ", new[] { partA, partB }.Where(x => !string.IsNullOrWhiteSpace(x) && x.Trim() != "-").Select(x => x.Trim())); break;
                 case "PartNumber": v = partNo; break;
                 case "Model": v = model; break;
                 case "Description": v = name; break;

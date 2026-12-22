@@ -14,11 +14,14 @@ import { mergeList } from "@/lib/liveRows";
 import { n0, PartImg, Rise, SETUP_TYPE, TypePill } from "./shared";
 import { deptOf, groupOf } from "./zoneKey";
 import { barPct, trackIds, type Status } from "./boardRules";
+import { addDays, buildRows, PP_OTHER, PP_ZONES, ppIndex, QUEUE, weekDays, weekStart } from "./boardGroups";
+import { dayHead, WeekBlock, type WCard } from "./BoardWeek";
 import { BoardHistory, CardDetail } from "./BoardDetail";
 import "./board.css";
 
-// 🗂 KANBAN › KANBAN BOARD (PLAN-production-floor.md S8) · API GET api/kanban/board?date= · live topic "kanban"
-//   BY ZONE / BY GROUP (GROUP = part after the dash of ZoneCode DEPT-GROUP) · lanes (rows) = points of the zone (QUEUE, STORE buffers, workstations, FINAL)
+// 🗂 KANBAN › KANBAN BOARD (PLAN-production-floor.md S8) · API GET api/kanban/board?date= (DAY) or ?from=&days=7 (WEEK, one request) · live topic "kanban"
+//   BY PRODUCTION PLAN (default, remembered per user: PRESS 1 · PRESS 2 · ASSEMBLY · PIPE PART · PIPE ASSY · PAINT PART · QC · OTHER) / BY ZONE / BY GROUP (GROUP = part after the dash of ZoneCode DEPT-GROUP) ·
+//   DAY | WEEK: WEEK = Monday-Sunday of the chosen date, 7 day columns of compact chips (BoardWeek.tsx), click a day header = DAY view of that date · lanes (rows) = points of the zone (QUEUE, STORE buffers, workstations, FINAL)
 //   default = today · a past day is read-only · สั่งผลิต / ปิดงาน / เรียกกลับ on a card or a whole stack (MFG_KANBAN_ASSIGN, enforced by the API: the board only sends dispatchTo / recall to those users)
 //   open cards of earlier days stay on today's board (first column) until DONE
 //   live answers keep the object of every unchanged card (memo cards do not render) and flash only the changed ones
@@ -52,7 +55,7 @@ type BCard = {
   recall: boolean;
 };
 type BZone = { code: string; name: string | null; points: { code: string; name: string | null; kind: string }[] };
-type Board = { date: string; today: boolean; can: { assign: boolean }; truncated: boolean; zones: BZone[]; cards: BCard[] };
+type Board = { date: string; days?: number; today: boolean; can: { assign: boolean }; truncated: boolean; zones: BZone[]; cards: BCard[] };
 
 const ST: Record<Status, { label: string; cls: string }> = {
   WAIT: { label: "รอผลิต", cls: "is-wait" },
@@ -61,7 +64,7 @@ const ST: Record<Status, { label: string; cls: string }> = {
   WAITING: { label: "WAITING · รอปิดงาน", cls: "is-waiting" },
   DONE: { label: "เสร็จ", cls: "is-done" },
 };
-const QUEUE = "";
+const ppRank = (zone: string) => (ppIndex(zone) < 0 ? 99 : ppIndex(zone)); // PRODUCTION PLAN order, OTHER last
 const localDay = () => new Date().toLocaleDateString("sv-SE"); // yyyy-MM-dd of this device
 const when = (s: string | null, day: string) => {
   if (!s) return "-";
@@ -181,22 +184,9 @@ const KCard = memo(
   (a, b) => sameStack(a.s, b.s) && a.day === b.day && a.canAct === b.canAct && a.canRecall === b.canRecall && a.act === b.act && a.hit === b.hit,
 );
 
-type Row = { key: string; label: string; tag?: string; cards: BCard[] };
-
 type ZoneProps = { z: BZone; cards: BCard[]; day: string; canAct: boolean; canRecall: boolean; act: Act; slots: number[]; nowSlot: number | null; hits: Set<number>; sx: { current: number } };
 const ZoneBlock = memo(function ZoneBlock({ z, cards, day, canAct, canRecall, act, slots, nowSlot, hits, sx }: ZoneProps) {
-  const rows = useMemo(() => {
-    const by = new Map<string, BCard[]>();
-    for (const c of cards) by.set(c.point ?? QUEUE, [...(by.get(c.point ?? QUEUE) ?? []), c]);
-    const known = new Set(z.points.map((p) => p.code));
-    const out: Row[] = [];
-    if (by.has(QUEUE)) out.push({ key: QUEUE, label: "QUEUE", tag: "รอเครื่อง", cards: by.get(QUEUE)! });
-    // STORE buffers first (a full box waits there before the point), then workstations, FINAL last
-    for (const k of [...by.keys()].filter((k) => k !== QUEUE && !known.has(k)).sort()) out.push({ key: k, label: k, tag: "BUFFER", cards: by.get(k)! });
-    for (const p of [...z.points].sort((a, b) => Number(a.kind === "FINAL") - Number(b.kind === "FINAL") || a.code.localeCompare(b.code)))
-      out.push({ key: p.code, label: p.code, tag: p.kind === "FINAL" ? "FINAL" : undefined, cards: by.get(p.code) ?? [] });
-    return out;
-  }, [z, cards]);
+  const rows = useMemo(() => buildRows(z, cards), [z, cards]);
 
   // stacks per row and column (older / later than the window = first / last column; no planned time = first column)
   const cells = useMemo(() => {
@@ -293,7 +283,32 @@ export default function KanbanBoard() {
   const toast = useToast();
   const { me } = useAuth();
   const [date, setDate] = useState(""); // "" = today
-  const [by, setBy] = useState<"zone" | "group">("zone");
+  const BYS = ["pp", "zone", "group"] as const;
+  type By = (typeof BYS)[number];
+  // BY choice is remembered per user (localStorage may be blocked: try / catch) · read at first render (no PP flash) · until `me` is known only READ (anonymous key), never save
+  const readBy = (k: string): By | null => {
+    try {
+      const v = typeof window === "undefined" ? null : localStorage.getItem(k);
+      return BYS.find((x) => x === v) ?? null;
+    } catch { return null; }
+  };
+  const [by, setBy] = useState<By>(() => readBy("kanban-board-by:") ?? "pp");
+  const [view, setView] = useState<"day" | "week">("day");
+  const [wsel, setWsel] = useState(""); // phone: the day shown in WEEK view
+  const [swapped, setSwapped] = useState(false); // the DAY / WEEK / week wipe plays only after the user changes view (Rise already animates the first load)
+  const uid = me?.userId;
+  useEffect(() => {
+    if (!uid) return;
+    const t = setTimeout(() => { const v = readBy(`kanban-board-by:${uid}`); if (v) setBy(v); }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
+  const pickBy = (v: By) => {
+    setBy(v);
+    if (uid) try { localStorage.setItem(`kanban-board-by:${uid}`, v); } catch { /* private mode */ }
+  };
+  const week = view === "week";
+  const ws = weekStart(date || localDay());
   const [zone, setZone] = useState("ALL");
   const [data, setData] = useState<Board | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -303,15 +318,15 @@ export default function KanbanBoard() {
   const load = useCallback(async () => {
     const id = ++reqId.current;
     try {
-      const b = await api<Board>("/kanban/board", { query: date ? { date } : undefined });
+      const b = await api<Board>("/kanban/board", { query: week ? { from: ws, days: 7 } : date ? { date } : undefined });
       if (id !== reqId.current) return;
       // unchanged cards keep their object -> only changed stacks re-render (and flash themselves)
-      setData((prev) => (prev && prev.date === b.date ? mergeList(prev, b, "cards", (x) => x.cardId) : b));
+      setData((prev) => (prev && prev.date === b.date && (prev.days ?? 1) === (b.days ?? 1) ? mergeList(prev, b, "cards", (x) => x.cardId) : b));
       setErr(null);
     } catch (e) {
       if (id === reqId.current) setErr((e as Error).message);
     }
-  }, [date]);
+  }, [date, week, ws]);
   useEffect(() => {
     const t = setTimeout(load, 0);
     return () => clearTimeout(t);
@@ -407,7 +422,8 @@ export default function KanbanBoard() {
   }, [assign, data]);
 
   const day = data?.date ?? localDay();
-  const today = data?.today ?? !date;
+  const wk = (data?.days ?? 1) > 1; // the data in hand is a week
+  const today = !wk && (data?.today ?? !date);
   const canAct = !!data?.can.assign && today;
   const canRecall = (canAct || !!me?.can.mfgKanbanRecall) && today; // recall has its own right (MFG_KANBAN_RECALL), allowed server-side without assign
 
@@ -423,11 +439,11 @@ export default function KanbanBoard() {
   //   once per 30-s tick at most (a device clock ahead of the server must not hammer the API)
   const rolled = useRef(0);
   useEffect(() => {
-    if (date || !data?.today || data.date === new Date(now).toLocaleDateString("sv-SE") || rolled.current === now) return;
+    if (date || wk || !data?.today || data.date === new Date(now).toLocaleDateString("sv-SE") || rolled.current === now) return;
     rolled.current = now;
     const t = setTimeout(load, 0);
     return () => clearTimeout(t);
-  }, [now, date, data, load]);
+  }, [now, date, wk, data, load]);
 
   // zones that have cards (or the picked zone) · BY GROUP = sections per GROUP, BY ZONE = one section per zone
   const blocks = useMemo(() => {
@@ -438,7 +454,7 @@ export default function KanbanBoard() {
     for (const k of m.keys()) if (!zones.has(k)) zones.set(k, { code: k, name: null, points: [] });
     return [...zones.values()]
       .filter((z) => (zone === "ALL" ? m.has(z.code) : z.code === zone))
-      .sort((a, b) => (by === "group" ? groupOf(a.code).localeCompare(groupOf(b.code)) : 0) || a.code.localeCompare(b.code))
+      .sort((a, b) => (by === "group" ? groupOf(a.code).localeCompare(groupOf(b.code)) : by === "pp" ? ppRank(a.code) - ppRank(b.code) : 0) || a.code.localeCompare(b.code))
       .map((z) => ({ z, cards: m.get(z.code) ?? [] }));
   }, [data, zone, by]);
 
@@ -520,11 +536,11 @@ export default function KanbanBoard() {
     place.current = toNow;
   }, [toNow]);
   useLayoutEffect(() => {
-    if (!ready || !hasBlocks) return;
+    if (!ready || !hasBlocks || week) return;
     place.current(false);
     const raf = requestAnimationFrame(() => place.current(false));
     return () => cancelAnimationFrame(raf);
-  }, [ready, hasBlocks, day, zone, by]);
+  }, [ready, hasBlocks, day, zone, by, week]);
   // the axis grew / shrank at its start (an earlier card came or went): keep the same times on screen (no jump)
   const firstSlot = useRef({ t: slots[0], day });
   useLayoutEffect(() => {
@@ -545,7 +561,7 @@ export default function KanbanBoard() {
     if (!trackSig) return;
     // 350 ms settle: typing in TRACK changes the hits per key, scroll once when the user pauses
     const raf = setTimeout(() => {
-      const el = boardRef.current?.querySelector<HTMLElement>(".kbb-card.is-track");
+      const el = boardRef.current?.querySelector<HTMLElement>(".kbb-card.is-track, .kbw-chip.is-track");
       const grid = el?.closest<HTMLElement>(".kbt-scroll");
       if (!el || !grid) return;
       // page: card in the middle of the screen · grid: card column right after MACHINE (shared x moves every zone)
@@ -567,11 +583,27 @@ export default function KanbanBoard() {
   }, [data]);
 
   const sections = useMemo(() => {
-    if (by === "zone") return blocks.map((b) => ({ key: b.z.code, title: null as string | null, items: [b] }));
+    if (by === "zone") return blocks.map((b) => ({ key: b.z.code, title: null as string | null, pp: false, items: [b] }));
+    // pp: blocks are already in PRODUCTION PLAN order (Map keeps it) · other zones = OTHER, last
+    const name = (code: string) => (by === "pp" ? PP_ZONES[ppIndex(code)]?.name ?? PP_OTHER : groupOf(code));
     const g = new Map<string, typeof blocks>();
-    for (const b of blocks) g.set(groupOf(b.z.code), [...(g.get(groupOf(b.z.code)) ?? []), b]);
-    return [...g].map(([k, items]) => ({ key: k, title: k, items }));
+    for (const b of blocks) g.set(name(b.z.code), [...(g.get(name(b.z.code)) ?? []), b]);
+    return [...g].map(([k, items]) => ({ key: k, title: k, pp: by === "pp", items }));
   }, [blocks, by]);
+
+  // WEEK view: 7 days of the data in hand, today highlighted · phone shows ONE day (chips Mon-Sun)
+  const wdays = useMemo(() => weekDays(data?.date ?? ws), [data?.date, ws]);
+  const wtoday = localDay();
+  const sel = wdays.includes(wsel) ? wsel : wdays.includes(wtoday) ? wtoday : wdays[0];
+  const onOpenW = useCallback((cs: WCard[]) => setDetail({ ids: cs.map((x) => x.cardId), step: cs[0].step, label: "WEEK" }), []);
+  const goDay = useCallback((d: string) => {
+    sx.current = 0;
+    setDate(d >= localDay() ? "" : d); // DAY never opens a future day
+    setSwapped(true);
+    setView("day");
+  }, []);
+  // switching DAY / WEEK / week: the sections unfold once (key changes only with the view or the week, never on a live refresh)
+  const mismatch = week !== wk; // the answer for the other view is still on its way
 
   const zoneOpts = useMemo(() => [{ value: "ALL", label: "ALL ZONES" }, ...(data?.zones ?? []).map((z) => ({ value: z.code, label: z.code + (z.name ? ` · ${z.name}` : "") }))], [data]);
   const total = data?.cards.length ?? 0;
@@ -594,34 +626,55 @@ export default function KanbanBoard() {
           <Rise>
             <div className="kbb-tools">
               <div className="flex gap-2" role="group" aria-label="จัดกลุ่ม">
-                {(["zone", "group"] as const).map((v) => (
-                  <button key={v} type="button" className={`fill-btn is-sm ${by === v ? "is-on" : ""}`} aria-pressed={by === v} onClick={() => setBy(v)}>
-                    {v === "zone" ? "BY ZONE" : "BY GROUP"}
+                {BYS.map((v) => (
+                  <button key={v} type="button" className={`fill-btn is-sm ${by === v ? "is-on" : ""}`} aria-pressed={by === v} onClick={() => pickBy(v)}>
+                    {v === "pp" ? "BY PRODUCTION PLAN" : v === "zone" ? "BY ZONE" : "BY GROUP"}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2" role="group" aria-label="มุมมอง">
+                {(["day", "week"] as const).map((v) => (
+                  <button key={v} type="button" className={`fill-btn is-sm ${view === v ? "is-on" : ""}`} aria-pressed={view === v} onClick={() => { sx.current = 0; setSwapped(true); if (v === "day" && date >= localDay()) setDate(""); setView(v); }}>
+                    {v.toUpperCase()}
                   </button>
                 ))}
               </div>
               <div className="kbb-sel">
                 <Select value={zone} onChange={setZone} ariaLabel="ZONE" options={zoneOpts} />
               </div>
+              {week && (
+                <div className="flex items-center gap-1.5" role="group" aria-label="สัปดาห์">
+                  <button type="button" className="kbb-btn" onClick={() => { setSwapped(true); setDate(addDays(ws, -7)); }} aria-label="สัปดาห์ก่อนหน้า">
+                    ◀
+                  </button>
+                  <button type="button" className="kbb-btn" onClick={() => { setSwapped(true); setDate(addDays(ws, 7)); }} aria-label="สัปดาห์ถัดไป">
+                    ▶
+                  </button>
+                </div>
+              )}
               <label className="kbb-date">
                 <span>DATE</span>
-                <input type="date" value={date || localDay()} max={localDay()} onChange={(e) => setDate(!e.target.value || e.target.value >= localDay() ? "" : e.target.value)} />
+                <input type="date" value={date || localDay()} max={week ? undefined : localDay()} onChange={(e) => setDate(!e.target.value || (!week && e.target.value >= localDay()) ? "" : e.target.value)} />
               </label>
-              {!today && (
+              {(week ? ws !== weekStart(localDay()) : !today) && (
                 <button type="button" className="kbb-btn" onClick={() => setDate("")}>
-                  ● TODAY
+                  {week ? "● THIS WEEK" : "● TODAY"}
                 </button>
               )}
-              <span className={`kbb-badge ${today ? "" : "is-past"}`}>{today ? "LIVE · TODAY" : `ย้อนหลัง · ดูอย่างเดียว · ${dateLabel}`}</span>
+              <span className={`kbb-badge ${week ? (ws === weekStart(localDay()) ? "" : "is-past") : today ? "" : "is-past"}`}>
+                {week ? `WEEK · ${dayHead(ws).dm} - ${dayHead(addDays(ws, 6)).dm}${ws === weekStart(localDay()) ? " · LIVE" : ""}` : today ? "LIVE · TODAY" : `ย้อนหลัง · ดูอย่างเดียว · ${dateLabel}`}
+              </span>
               <span className="ml-auto flex flex-wrap items-center justify-end gap-2 text-[12px] font-extrabold text-ink-soft">
-                {today && (
+                {today && !week && (
                   <button type="button" className="kbb-btn" onClick={() => toNow()} title="เลื่อนทุกตารางไปช่วงเวลาปัจจุบัน">
                     ● NOW
                   </button>
                 )}
-                <button type="button" className="kbb-btn" onClick={() => setHistory(true)} title="การ์ดที่เสร็จในวันนี้ + WAITING (รอปิดงาน)">
-                  HISTORY
-                </button>
+                {!week && (
+                  <button type="button" className="kbb-btn" onClick={() => setHistory(true)} title="การ์ดที่เสร็จในวันนี้ + WAITING (รอปิดงาน)">
+                    HISTORY
+                  </button>
+                )}
                 <span className="kbb-clock">
                   DATE : <Clock />
                 </span>
@@ -648,25 +701,44 @@ export default function KanbanBoard() {
               </>
             )}
           </div>
-          {data.truncated &&<p className="kbb-warn">แสดงเฉพาะ 1,500 ใบแรก กรุณาเลือกวันที่ที่แคบลง</p>}
-          {sections.length === 0 ? (
-            <Empty>{zone === "ALL" ? (today ? "วันนี้ยังไม่มีการ์ดที่ต้องผลิต" : "ไม่มีการ์ดในวันที่เลือก") : `ไม่มีการ์ดใน ZONE ${zone}`}</Empty>
+          {data.truncated && <p className="kbb-warn">แสดงเฉพาะ {n0(1500 * (data.days ?? 1))} ใบแรก กรุณาเลือกวันที่ที่แคบลง</p>}
+          {week && (
+            <div className="kbw-days" role="tablist" aria-label="วัน">
+              {wdays.map((d) => (
+                <button key={d} type="button" role="tab" aria-selected={d === sel} className={`kbw-chipday ${d === sel ? "is-on" : ""} ${d === wtoday ? "is-today" : ""}`} onClick={() => setWsel(d)}>
+                  <span>{dayHead(d).wd}</span>
+                  {dayHead(d).dm}
+                </button>
+              ))}
+            </div>
+          )}
+          {mismatch ? (
+            <Loading />
+          ) : sections.length === 0 ? (
+            <Empty>{zone === "ALL" ? (week ? "ไม่มีการ์ดในสัปดาห์ที่เลือก" : today ? "วันนี้ยังไม่มีการ์ดที่ต้องผลิต" : "ไม่มีการ์ดในวันที่เลือก") : `ไม่มีการ์ดใน ZONE ${zone}`}</Empty>
           ) : (
-            sections.map((s, i) => (
-              <Rise key={s.key} i={Math.min(i + 1, 5)}>
-                <div className="kbb-group">
-                  {s.title && (
-                    <h2>
-                      GROUP <span>{s.title}</span>
-                      <i>{[...new Set(s.items.map((b) => deptOf(b.z.code)))].join(" · ")}</i>
-                    </h2>
-                  )}
-                  {s.items.map((b) => (
-                    <ZoneBlock key={b.z.code} z={b.z} cards={b.cards} day={day} canAct={canAct} canRecall={canRecall} act={act} slots={slots} nowSlot={nowSlot} hits={hits} sx={sx} />
-                  ))}
-                </div>
-              </Rise>
-            ))
+            <div key={wk ? `w${data.date}` : "d"} className={`${swapped ? "kbw-swap " : ""}flex flex-col gap-4`}>
+              {sections.map((s, i) => (
+                <Rise key={s.key} i={Math.min(i + 1, 5)}>
+                  <div className="kbb-group">
+                    {s.title && (
+                      <h2>
+                        {s.pp ? null : "GROUP "}
+                        <span>{s.title}</span>
+                        <i>{[...new Set(s.items.map((b) => (s.pp ? b.z.code : deptOf(b.z.code))))].join(" · ")}</i>
+                      </h2>
+                    )}
+                    {s.items.map((b) =>
+                      wk ? (
+                        <WeekBlock key={b.z.code} z={b.z} cards={b.cards} days={wdays} today={wtoday} sel={sel} hits={hits} onOpen={onOpenW} onDay={goDay} sx={sx} />
+                      ) : (
+                        <ZoneBlock key={b.z.code} z={b.z} cards={b.cards} day={day} canAct={canAct} canRecall={canRecall} act={act} slots={slots} nowSlot={nowSlot} hits={hits} sx={sx} />
+                      ),
+                    )}
+                  </div>
+                </Rise>
+              ))}
+            </div>
           )}
           <div className="kbb-legend">
             {(Object.keys(ST) as Status[]).map((s) => (
@@ -682,6 +754,7 @@ export default function KanbanBoard() {
             <span>WAITING = ผลิตครบทุกจุดแล้ว เหลือแค่ STORE · รอผู้รับผิดชอบกด ปิดงาน</span>
             <span>Shift + ล้อเมาส์ = เลื่อนซ้าย-ขวาทุกตารางพร้อมกัน · คลิกการ์ด = รายละเอียด / NG</span>
             <span>QUEUE = รอหัวหน้ามอบหมายเครื่อง (ASSIGN)</span>
+            {week && <span>WEEK = จันทร์-อาทิตย์ · การ์ดที่ยังไม่เสร็จของวันก่อนหน้าอยู่ในคอลัมน์วันนี้ · คลิกหัวคอลัมน์วัน = เปิดมุมมอง DAY ของวันนั้น (สั่งผลิต / ASSIGN ทำที่ DAY)</span>}
           </div>
         </div>
       )}
@@ -710,7 +783,7 @@ export default function KanbanBoard() {
       <CardDetail ids={detail?.ids ?? null} step={detail?.step ?? 0} label={detail?.label ?? ""} onClose={() => setDetail(null)} />
       <BoardHistory
         open={history}
-        cards={data?.cards ?? []}
+        cards={wk ? [] : data?.cards ?? []}
         day={day}
         onClose={() => setHistory(false)}
         onOpen={(c) => setDetail({ ids: [c.cardId], step: c.step, label: ST[c.status].label })}

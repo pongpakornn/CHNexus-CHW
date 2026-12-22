@@ -19,16 +19,18 @@ public sealed partial class KanbanService
         return from == null || setupMin == null ? null : from.Value.AddMinutes((double)setupMin.Value);
     }
 
-    /// <summary>type = optional KanbanType filter (e.g. SETUP) · null = every Kanban (the normal Kanban Board)</summary>
-    public object Board(DateTime day, bool canAssign, string type = null)
+    /// <summary>type = optional KanbanType filter (e.g. SETUP) · null = every Kanban (the normal Kanban Board)
+    /// days = 1 (default) = one day (old response) · 2..7 = the range day .. day+days-1 in ONE query (WEEK view of the board) · "today" = the range contains today</summary>
+    public object Board(DateTime day, bool canAssign, string type = null, int days = 1)
     {
         if (!global::Nexus.Helpers.DbSchema.HasKanbanType) type = null;
         using var c = Conn();
         var now = c.ExecuteScalar<DateTime>("SELECT GETDATE()");
-        DateTime from = day.Date, to = from.AddDays(1);
-        bool today = from == now.Date;
-        var rows = c.Query<BoardRow>($@"SELECT TOP ({BoardMax}) cd.CardID AS CardId, cd.OrderID AS OrderId, cd.Seq AS No, o.Cards AS Total, cd.StepIndex, cd.Status, cd.Released, {(global::Nexus.Helpers.DbSchema.HasCardAssign ? "cd.AssignedPoint" : "CAST(NULL AS NVARCHAR(100)) AS AssignedPoint")},
-                   o.PerBox, o.PlannedStart, k.KanbanCode, k.KanbanName AS Name, k.PartID AS PartId, k.PartA, ISNULL(x.FgPcs, 0) AS Fg, ISNULL(x.NgPcs, 0) AS Ng, cd.UpdatedAt, {(global::Nexus.Helpers.DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType
+        DateTime from = day.Date, to = from.AddDays(Math.Clamp(days, 1, 7));
+        bool today = from <= now.Date && now.Date < to;
+        int cap = BoardMax * (to - from).Days;   // a week may hold more cards than a day (shortcut: flat 1500 x days, no paging)
+        var rows = c.Query<BoardRow>($@"SELECT TOP ({cap}) cd.CardID AS CardId, cd.OrderID AS OrderId, cd.Seq AS No, o.Cards AS Total, cd.StepIndex, cd.Status, cd.Released, {(global::Nexus.Helpers.DbSchema.HasCardAssign ? "cd.AssignedPoint" : "CAST(NULL AS NVARCHAR(100)) AS AssignedPoint")},
+                   o.PerBox, o.PlannedStart, k.KanbanCode, k.KanbanName AS Name, k.PartID AS PartId, k.PartA, k.PartNo, ISNULL(x.FgPcs, 0) AS Fg, ISNULL(x.NgPcs, 0) AS Ng, cd.UpdatedAt, {(global::Nexus.Helpers.DbSchema.HasKanbanType ? "k.KanbanType" : "N'PRODUCTION'")} AS KanbanType
             FROM Kanban.Cards cd
             JOIN Kanban.Orders o ON o.OrderID = cd.OrderID
             JOIN Kanban.Kanbans k ON k.KanbanID = o.KanbanID
@@ -43,8 +45,9 @@ public sealed partial class KanbanService
 
         var steps = rows.Count == 0
             ? new Dictionary<int, List<WsStep>>()
-            : c.Query<(int Id, int Seq, string Zone, string Point)>("SELECT OrderID, Seq, Zone, Point FROM Kanban.OrderSteps WHERE OrderID IN @ids ORDER BY OrderID, Seq",
-                                                                    new { ids = rows.Select(r => r.OrderId).Distinct().ToArray() })
+            // IN list in chunks of 1000: a week can hold more orders than SQL Server's 2100-parameter limit
+            : rows.Select(r => r.OrderId).Distinct().Chunk(1000).SelectMany(ids =>
+                  c.Query<(int Id, int Seq, string Zone, string Point)>("SELECT OrderID, Seq, Zone, Point FROM Kanban.OrderSteps WHERE OrderID IN @ids ORDER BY OrderID, Seq", new { ids }))
                .GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.Select(s => new WsStep(s.Seq, s.Zone, s.Point)).ToList());
 
         // who is working which card now: PointState (card + mode) + the open operator session of the point
@@ -101,18 +104,24 @@ public sealed partial class KanbanService
         // next part = the next released, not-started card queued on the same point (by planned start, order, card no)
         var queue = calc.Where(x => x.Status == "WAIT" && x.Point != null).GroupBy(x => x.Point, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.OrderBy(x => x.R.PlannedStart ?? DateTime.MaxValue).ThenBy(x => x.R.OrderId).ThenBy(x => x.R.No).Select(x => x.R).ToList(), StringComparer.OrdinalIgnoreCase);
+        // SETUP BOARD only: DIE ID = first DieNo of the BOM routing of the card's Kanban (Bom.Steps.DieNo, script 167) · one extra read, none for the normal board
+        var dieOf = new Dictionary<int, string>();
+        if (type == "SETUP" && calc.Count > 0 && global::Nexus.Helpers.DbSchema.HasBomPlan && global::Nexus.Helpers.DbSchema.HasBomStepKind)
+            dieOf = calc.Select(x => x.R.OrderId).Distinct().Chunk(1000).SelectMany(ids => c.Query<(int OrderId, string Die)>(@"SELECT o.OrderID, (SELECT TOP 1 s.DieNo FROM Bom.Steps s WHERE s.BomID = k.BomID AND s.DieNo IS NOT NULL ORDER BY s.SeqNo)
+                FROM Kanban.Orders o JOIN Kanban.Kanbans k ON k.KanbanID = o.KanbanID WHERE o.OrderID IN @ids", new { ids }))
+                .Where(x => x.Die != null).ToDictionary(x => x.OrderId, x => x.Die);
         var cards = new List<object>();
         foreach (var (r, zone, point, status, op, cur, done, to2, assignable, recall, st) in calc)
         {
             string machine = point == null ? null : machineOf.GetValueOrDefault((zone.ToUpperInvariant(), point.ToUpperInvariant())) ?? (setupOf.ContainsKey(point) ? point : null);
             decimal? setupMin = machine == null ? null : setupOf.GetValueOrDefault(machine);
             DateTime? startedAt = status == "RUN" && runSince.TryGetValue(r.CardId, out var since) ? since : null;
-            string next = null;
+            string next = null, nextNo = null;
             if (point != null && queue.TryGetValue(point, out var q))
             {
                 int i = q.FindIndex(x => x.CardId == r.CardId);
                 var n = i >= 0 ? q.ElementAtOrDefault(i + 1) : q.FirstOrDefault();   // a running / other card sees the head of the queue
-                if (n != null) next = string.IsNullOrWhiteSpace(n.PartA) ? n.Name : n.PartA;
+                if (n != null) { next = string.IsNullOrWhiteSpace(n.PartA) ? n.Name : n.PartA; nextNo = n.PartNo; }
             }
             cards.Add(new
             {
@@ -121,6 +130,7 @@ public sealed partial class KanbanService
                 step = cur, doneAt = done ? r.UpdatedAt.ToString("yyyy-MM-dd'T'HH:mm:ss") : null, dispatchTo = to2, close = to2 > st.Count, assignable, recall, dispatchPoint = to2 is int d && d <= st.Count ? st[d - 1].Point : null,
                 machineCode = machine, setupMin, startedAt = startedAt?.ToString("yyyy-MM-dd'T'HH:mm:ss"),
                 estFinish = EstFinish(startedAt, r.PlannedStart, setupMin)?.ToString("yyyy-MM-dd'T'HH:mm:ss"), nextPart = next,
+                partNo = r.PartNo, nextPartNo = nextNo, dieNo = dieOf.GetValueOrDefault(r.OrderId),
             });
         }
 
@@ -131,7 +141,7 @@ public sealed partial class KanbanService
             code = z, name = names.GetValueOrDefault(z),
             points = pts.Where(p => string.Equals(p.Zone, z, StringComparison.OrdinalIgnoreCase)).Select(p => new { p.Code, p.Name, p.Kind }).ToList(),
         }).ToList();
-        return new { date = from.ToString("yyyy-MM-dd"), today, can = new { assign = canAssign }, truncated = rows.Count >= BoardMax, zones, cards };
+        return new { date = from.ToString("yyyy-MM-dd"), today, can = new { assign = canAssign }, days = (to - from).Days, truncated = rows.Count >= cap, zones, cards };
     }
 
     /// <summary>WAITING: a not-DONE card whose steps from cur to the end are all STORE = production finished, waits for ปิดงาน (the next owner)</summary>
@@ -152,6 +162,7 @@ public sealed partial class KanbanService
         public string Name { get; set; }
         public int? PartId { get; set; }
         public string PartA { get; set; }
+        public string PartNo { get; set; }
         public string AssignedPoint { get; set; }
         public int Fg { get; set; }
         public int Ng { get; set; }

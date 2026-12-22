@@ -1,11 +1,12 @@
 "use client";
 
 import { Fragment, memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
-import { Card, Loading, PageBody, PageHeader, SearchBox } from "@/components/layout/Page";
+import { Empty, Loading, PageBody, PageHeader } from "@/components/layout/Page";
+import { FilterBar, FilterChip, TABLE_BOX } from "@/components/tables/ListKit";
+import { SearchField } from "../../cims/store/Toolbar";
 import { Modal } from "@/components/modals/Modal";
 import { useDialogs } from "@/components/modals/Dialogs";
 import { useToast } from "@/components/notifications/Toasts";
-import { Reveal } from "@/components/motion/Reveal";
 import { ComboBox } from "@/components/dropdowns/ComboBox";
 import { Select } from "@/components/dropdowns/Select";
 import { Checkbox } from "@/components/forms/Checkbox";
@@ -94,11 +95,12 @@ function ReasonModal({ row, data, onClose, onSaved }: { row: Row | null; data: D
   );
 }
 
-const ReasonRow = memo(function ReasonRow({ r, can, onEdit, onToggle, onDelete }: { r: Row; can: Can; onEdit: (r: Row) => void; onToggle: (r: Row) => void; onDelete: (r: Row) => void }) {
+const ReasonRow = memo(function ReasonRow({ r, no, can, onEdit, onToggle, onDelete }: { r: Row; no: number; can: Can; onEdit: (r: Row) => void; onToggle: (r: Row) => void; onDelete: (r: Row) => void }) {
   const canToggle = r.isActive ? can.delete : can.edit;
   return (
     <tr className={r.isActive ? "" : "opacity-60"}>
-      <td className="font-semibold">{r.reason}</td>
+      <td className="tabular-nums">{no}</td>
+      <td className="!text-left font-semibold">{r.reason}</td>
       <td>
         <span className={`whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-extrabold ${r.kind === "ALL" ? "bg-surface-2 text-ink-soft" : "bg-accent-soft text-accent"}`}>{kindLabel(r.kind)}</span>
       </td>
@@ -170,84 +172,92 @@ export default function ProblemList() {
   );
 
   const groups = useMemo(() => (data ? [...new Map(data.rows.map((r) => [r.group, r.groupSort])).entries()].sort((a, b) => a[1] - b[1]).map(([g]) => g) : []), [data]);
-  const view = useMemo(() => {
+  // rows after TYPE + STATUS + search (GROUP chips count from these, so a chip number = what its click shows)
+  const base = useMemo(() => {
     if (!data) return [];
     const words = dq.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = data.rows.filter(
+    return data.rows.filter(
       (r) =>
-        (!group || r.group === group) &&
         (!kind || r.kind === kind) &&
         (status === "" || r.isActive === (status === "ACTIVE")) &&
         words.every((w) => `${r.group} ${r.reason} ${r.kind} ${KIND_TH[r.kind] ?? ""}`.toLowerCase().includes(w)),
     );
+  }, [data, dq, kind, status]);
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of base) m.set(r.group, (m.get(r.group) ?? 0) + 1);
+    return m;
+  }, [base]);
+  const view = useMemo(() => {
     const m = new Map<string, Row[]>();
-    for (const r of rows) m.set(r.group, [...(m.get(r.group) ?? []), r]);
+    for (const r of base) if (!group || r.group === group) m.set(r.group, [...(m.get(r.group) ?? []), r]);
     return [...m];
-  }, [data, dq, group, kind, status]);
-  const cols = data && (data.can.edit || data.can.delete) ? 6 : 5;
+  }, [base, group]);
+  const cols = data && (data.can.edit || data.can.delete) ? 7 : 6;
   const shown = view.reduce((n, [, rs]) => n + rs.length, 0);
 
   return (
-    <PageBody>
+    <PageBody className="md-gray md-color-actions">
       <PageHeader
         icon="/icons/registration.png"
         title="PROBLEM CHECK LIST"
         subtitle="MASTER DATA • สาเหตุปัญหาบนหน้างาน (NG / แจ้งซ่อม / พัก / เปลี่ยนรุ่น)"
         actions={
           data?.can.add && (
-            <button className="btn bg-accent" onClick={() => setEdit({ row: null })}>
-              + NEW
+            <button type="button" className="cta-btn is-purple" onClick={() => setEdit({ row: null })}>
+              ＋ ADD PROBLEM
             </button>
           )
         }
       />
-      {!data ? (
-        <Loading />
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <SearchBox value={q} onChange={setQ} placeholder="ค้นหาสาเหตุ, กลุ่ม..." className="min-w-[220px] flex-1" />
-            <div className="w-full sm:w-52">
-              <Select ariaLabel="GROUP" value={group} onChange={setGroup} options={[{ value: "", label: "ALL GROUPS" }, ...groups.map((g) => ({ value: g, label: g }))]} />
-            </div>
-            <div className="w-full sm:w-48">
-              <Select ariaLabel="TYPE" value={kind} onChange={setKind} options={[{ value: "", label: "ALL TYPES" }, ...data.kinds.map((k) => ({ value: k, label: kindLabel(k) }))]} />
-            </div>
-            <div className="w-full sm:w-40">
-              <Select ariaLabel="STATUS" value={status} onChange={setStatus} options={[{ value: "ACTIVE", label: "ACTIVE" }, { value: "INACTIVE", label: "INACTIVE" }, { value: "", label: "ALL STATUS" }]} />
-            </div>
-            <span className="rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-white">{shown.toLocaleString()} ITEMS</span>
-          </div>
-          <Reveal>
-            <Card title="PROBLEM CHECK LIST">
-              <table className="data-table w-full">
-                <thead>
-                  <tr>
-                    {["REASON", "TYPE", "SORT", "USED", "ACTIVE", ...(cols === 6 ? ["ACTIONS"] : [])].map((h) => (
-                      <th key={h}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.length === 0 && (
-                    <tr>
-                      <td colSpan={cols} className="py-8 text-center text-ink-soft">
-                        ไม่พบรายการปัญหา
-                      </td>
-                    </tr>
-                  )}
-                  {view.map(([g, rows]) => (
-                    <Fragment key={g}>
-                      <GroupRow colSpan={cols} label="GROUP" value={g} count={rows.length} collapsed={collapsed.has(g)} onToggle={() => toggle(g)} />
-                      {!collapsed.has(g) && rows.map((r) => <ReasonRow key={r.id} r={r} can={data.can} onEdit={onEdit} onToggle={onToggle} onDelete={onDelete} />)}
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </Card>
-          </Reveal>
-        </>
-      )}
+      <FilterBar>
+        <SearchField value={q} onChange={setQ} placeholder="ค้นหาสาเหตุ, กลุ่ม..." />
+        <div className="w-full sm:w-48">
+          <Select ariaLabel="TYPE" value={kind} onChange={setKind} options={[{ value: "", label: "ALL TYPES" }, ...(data?.kinds ?? []).map((k) => ({ value: k, label: kindLabel(k) }))]} />
+        </div>
+        <div className="w-full sm:w-40">
+          <Select ariaLabel="STATUS" value={status} onChange={setStatus} options={[{ value: "ACTIVE", label: "ACTIVE" }, { value: "INACTIVE", label: "INACTIVE" }, { value: "", label: "ALL STATUS" }]} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="FILTER BY GROUP">
+          <FilterChip on={!group} onClick={() => setGroup("")}>ALL {base.length.toLocaleString()}</FilterChip>
+          {groups.map((g) => (
+            <FilterChip key={g} on={group === g} onClick={() => setGroup(group === g ? "" : g)}>
+              {g} {(counts.get(g) ?? 0).toLocaleString()}
+            </FilterChip>
+          ))}
+        </div>
+      </FilterBar>
+
+      <div className={TABLE_BOX}>
+        {!data ? (
+          <Loading />
+        ) : shown === 0 ? (
+          <Empty>ไม่พบรายการปัญหา</Empty>
+        ) : (
+          <table className="data-table t-center w-full">
+            <thead className="sticky top-0 z-10">
+              <tr>
+                {["NO", "REASON", "TYPE", "SORT", "USED", "ACTIVE", ...(cols === 7 ? ["ACTIONS"] : [])].map((h) => (
+                  <th key={h} className={h === "REASON" ? "!text-left" : undefined}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {view.map(([g, rows], gi) => {
+                const start = view.slice(0, gi).reduce((n, [, rs]) => n + rs.length, 0);
+                return (
+                  <Fragment key={g}>
+                    <GroupRow colSpan={cols} label="GROUP" value={g} count={rows.length} collapsed={collapsed.has(g)} onToggle={() => toggle(g)} />
+                    {!collapsed.has(g) && rows.map((r, i) => <ReasonRow key={r.id} r={r} no={start + i + 1} can={data.can} onEdit={onEdit} onToggle={onToggle} onDelete={onDelete} />)}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
       {edit && data && (
         <ReasonModal
           row={edit.row}

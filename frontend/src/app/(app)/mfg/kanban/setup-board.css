@@ -222,3 +222,15 @@
     transition: none;
   }
 }
+
+.sb-zname {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+.sb-info small {
+  font-weight: 700;
+  color: #71717a;
+}

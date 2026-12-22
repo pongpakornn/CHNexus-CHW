@@ -124,10 +124,18 @@ namespace Nexus.Models
         public bool CanAddMifc => CanViewMifc && P("PC_MIFC", p => p.CanAdd);
         public bool CanEditMifc => CanViewMifc && P("PC_MIFC", p => p.CanEdit);
         public bool CanDeleteMifc => CanViewMifc && P("PC_MIFC", p => p.CanDelete);
+        // PC › TP-MAN ROUTE (schema PC, script 200) - PC_TPROUTE : VIEW = list · ADD = new route · EDIT = save route / stops · DEL = delete route
+        public bool CanViewTpRoute => P("PC_TPROUTE", p => p.CanView);
+        public bool CanAddTpRoute => CanViewTpRoute && P("PC_TPROUTE", p => p.CanAdd);
+        public bool CanEditTpRoute => CanViewTpRoute && P("PC_TPROUTE", p => p.CanEdit);
+        public bool CanDeleteTpRoute => CanViewTpRoute && P("PC_TPROUTE", p => p.CanDelete);
 
         // DELIVERY & LOGISTICS › DELIVERY SCHEDULE (schema LG) - LG_DELIVERY : VIEW = open / export · ADD = import
         public bool CanViewLgDelivery => P("LG_DELIVERY", p => p.CanView);
         public bool CanAddLgDelivery => CanViewLgDelivery && P("LG_DELIVERY", p => p.CanAdd);
+
+        // CIMS › Ready Out (Multi-Scanner) - ReadyOut : VIEW = READY OUT button (send STORE-OUTS "พร้อมใช้งาน" on to a stock; target stock TBD by นนท์)
+        public bool CanReadyOut => CanViewScannerMenu && P("ReadyOut", p => p.CanView);
 
         // MANUFACTURING › KANBAN CONTROL (schema Kanban, script 72) - MFG_KANBAN
         //   VIEW = dashboard + pages · ADD = set kanban / add scan / receive / order · EDIT = edit kanban / set flow / target + auto · DEL = delete kanban / scan / order / return
@@ -173,6 +181,14 @@ namespace Nexus.Models
         public bool CanEditProblems => ProblemsOld || (CanViewProblems && P("MFG_PROBLEMS", p => p.CanEdit));
         public bool CanDeleteProblems => ProblemsOld || (CanViewProblems && P("MFG_PROBLEMS", p => p.CanDelete));
 
+        // NPI (schema NPI, PLAN-npi) - NpiProject VIEW/ADD/EDIT · NpiApprove VIEW · NpiAdmin VIEW
+        public bool CanViewNpi => P("NpiProject", p => p.CanView);
+        public bool CanAddNpi => CanViewNpi && P("NpiProject", p => p.CanAdd);
+        public bool CanEditNpi => CanViewNpi && P("NpiProject", p => p.CanEdit);
+        public bool CanDeleteNpi => CanViewNpi && P("NpiProject", p => p.CanDelete);
+        public bool CanApproveNpi => P("NpiApprove", p => p.CanView);
+        public bool CanAdminNpi => P("NpiAdmin", p => p.CanView);
+
         // 🧪 CHEMICAL CONTROL (schema ChemControl · ควบคุมคุณภาพน้ำยาเคมี)
         //    ChemRecord : VIEW = Dashboard / แผนภูมิควบคุม / Export · ADD = บันทึกผลการตรวจวัด + บันทึกการแก้ไข + ส่งอนุมัติ
         //                 EDIT = แก้ / ลบผลการตรวจวัดของผู้อื่น + แก้ / ลบบันทึกการแก้ไข
@@ -185,6 +201,10 @@ namespace Nexus.Models
         public bool CanAddChemSetup => CanViewChemSetup && P("ChemSetup", p => p.CanAdd);
         public bool CanEditChemSetup => CanViewChemSetup && P("ChemSetup", p => p.CanEdit);
         public bool CanDeleteChemSetup => CanViewChemSetup && P("ChemSetup", p => p.CanDelete);
+
+        // ⚙️ OEE (Overall Equipment Effectiveness · data mirrored from G'TEK FiSMaC into CHR-Nexus OEE.*)
+        public bool CanViewOee => P("OeeView", p => p.CanView);
+
 
         // 📍 LAYOUT SETUP (ตำแหน่งจัดเก็บ) อยู่ที่ User Management › SETUP = Admin Level 1 (P() ให้ Level 1 ผ่านเสมอ · ไม่มีแถวสิทธิ์แยก)
         public bool CanViewLayout => P("LayoutSetup", p => p.CanView);

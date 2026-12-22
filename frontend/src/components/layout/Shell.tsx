@@ -12,6 +12,7 @@ import { MinReportAlert } from "@/components/notifications/MinReportAlert";
 import { EdpAlert } from "@/components/notifications/EdpAlert";
 import { PcwofSignHost } from "@/components/notifications/PcwofSignHost";
 import { MinSignHost } from "@/components/notifications/MinSignHost";
+import { NpiSignHost } from "@/components/notifications/NpiSignHost";
 import { MinSignAlert } from "@/components/notifications/MinSignAlert";
 import { ChemSignAlert } from "@/components/notifications/ChemSignAlert";
 import { ProfileBubble } from "@/components/profile/ProfileBubble";
@@ -52,7 +53,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const c = me?.can ?? {};
   const level1 = me?.userLevel === 1;
   // level1 = SYSTEM CONFIGURATION (Admin Level 1) · setupAny = SETUP CENTER (any setup right; same keys as its tiles)
-  const can = { ...c, level1, setupAny: level1 || ["storeAdd", "storeEdit", "maxMinCalc", "layout", "forecastImport", "ppSetup", "edpSetting", "chemSetup", PC_PERM].some((k) => !!c[k]) };
+  const can = { ...c, level1, setupAny: level1 || ["storeAdd", "storeEdit", "maxMinCalc", "layout", "forecastImport", "ppSetup", "edpSetting", "chemSetup", "npiAdmin", "masterData", "mfgKanbanBoard", "mfgStation", "mfgProblems", "zone", "equipment", PC_PERM].some((k) => !!c[k]) };
   const items = allowed(menuOf(sys), can);
 
   // หน้าต่างแคบกว่า 1500 -> พับ Sidebar ให้เหลือแต่ไอคอนเอง (เหมือน SidebarAutoWidth ของ WPF)
@@ -80,7 +81,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       {/* Sidebar จอใหญ่: กล่องนอกเลื่อนกว้าง 80 <-> 260 ส่วนข้างในกว้าง 260 ตลอด (ซ่อนส่วนเกิน) = ไอคอนอยู่ที่เดิม ตัวหนังสือไม่ถูกบีบ */}
       <aside className="sb-panel hidden shrink-0 overflow-hidden bg-sidebar shadow-xl backdrop-blur md:flex" style={{ width: open ? 260 : 80 }}>
         <div className="flex h-full w-[260px] shrink-0 flex-col">
-          <SidebarBrand compact={!open} system={sys === "cims" ? "CIMS" : sys === "edp" ? "EDP" : sys === "pp" ? "PLAN" : sys === "chem" ? "CHEM" : sys === "pc" ? "PC" : sys === "wof" ? "WOF" : sys === "mfg" ? "MES" : sys === "lg" ? "LOGISTICS" : sys === "mifc" ? "MIFC" : undefined} />
+          <SidebarBrand compact={!open} system={sys === "cims" ? "CIMS" : sys === "edp" ? "EDP" : sys === "chem" ? "CHEM" : sys === "pc" ? "PC" : sys === "wof" ? "WOF" : sys === "mfg" ? "MES" : sys === "lg" ? "LOGISTICS" : sys === "mifc" ? "MIFC" : sys === "npi" ? "NPI" : undefined} />
           <Suspense>
             <SidebarNav items={items} compact={!open} onExpand={() => setOpen(true)} />
           </Suspense>
@@ -92,7 +93,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className={`fixed inset-0 z-50 md:hidden ${mobile ? "" : "pointer-events-none"}`} aria-hidden={!mobile} inert={!mobile}>
         <div className={`sb-dim absolute inset-0 bg-black/40 ${mobile ? "opacity-100" : "opacity-0"}`} onClick={() => setMobile(false)} />
         <aside className={`sb-drawer absolute inset-y-0 left-0 flex w-[260px] flex-col bg-sidebar shadow-2xl backdrop-blur ${mobile ? "translate-x-0" : "-translate-x-full"}`}>
-          <SidebarBrand compact={false} system={sys === "cims" ? "CIMS" : sys === "edp" ? "EDP" : sys === "pp" ? "PLAN" : sys === "chem" ? "CHEM" : sys === "pc" ? "PC" : sys === "wof" ? "WOF" : sys === "mfg" ? "MES" : sys === "lg" ? "LOGISTICS" : sys === "mifc" ? "MIFC" : undefined} />
+          <SidebarBrand compact={false} system={sys === "cims" ? "CIMS" : sys === "edp" ? "EDP" : sys === "chem" ? "CHEM" : sys === "pc" ? "PC" : sys === "wof" ? "WOF" : sys === "mfg" ? "MES" : sys === "lg" ? "LOGISTICS" : sys === "mifc" ? "MIFC" : sys === "npi" ? "NPI" : undefined} />
           <Suspense>
             <SidebarNav items={items} compact={false} onNavigate={() => setMobile(false)} />
           </Suspense>
@@ -149,6 +150,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <MinSignAlert />
       <ChemSignAlert />
       <MinSignHost />
+      <NpiSignHost />
       <PcwofSignHost />
     </div>
   );

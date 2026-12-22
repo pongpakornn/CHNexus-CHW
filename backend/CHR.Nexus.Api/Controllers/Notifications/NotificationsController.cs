@@ -78,6 +78,41 @@ public sealed class NotificationsController : AppController
                 });
         }
 
+        // NPI: SPTT tasks waiting for my approval (decided = disappears) + results of my own SENDs (last 3 days) · href opens the sign modal
+        if (global::Nexus.Helpers.DbSchema.HasNpi && (Me.CanViewNpi || Me.CanApproveNpi || Me.CanAdminNpi))
+        {
+            var npi = new NpiService();
+            if (Me.CanApproveNpi || Me.CanAdminNpi)
+            {
+                var q = npi.ReviewQueue(new NpiActor(Uid, Me.CanEditNpi, Me.CanApproveNpi, Me.CanAdminNpi, Me.CanDeleteNpi));
+                if (q.Count > 0)
+                    items.Add(new
+                    {
+                        key = "NPISIGN", tone = "warning", title = "NPI รออนุมัติ", count = q.Count,
+                        detail = "กดรายการ = เปิดไฟล์แนบ แล้วอนุมัติ / ไม่อนุมัติ",
+                        rows = q.Take(10).Select(r => new
+                        {
+                            label = $"{r.ProjectName} · SPTT#{r.Task.Stage} · {r.Task.TaskTitle}",
+                            sub = $"REV {r.Task.RevisionNo} · จาก {r.SubmittedByName}",
+                            count = 1, href = $"#npisign:{r.Task.TaskID}"
+                        })
+                    });
+            }
+            var done = npi.SignResults(Uid, 3);
+            if (done.Count > 0)
+                items.Add(new
+                {
+                    key = "NPIDONE", tone = "info", title = "NPI ผลการอนุมัติ", count = done.Count,
+                    detail = "งานที่คุณส่งตรวจ ได้รับผลใน 3 วันล่าสุด",
+                    rows = done.Take(10).Select(r => new
+                    {
+                        label = $"{(r.Action == "ACCEPT" ? "✔ อนุมัติแล้ว" : "✖ ไม่อนุมัติ")} · {r.ProjectName} · {r.TaskTitle}",
+                        sub = $"{r.ByName} · {r.At:dd/MM HH:mm}" + (string.IsNullOrWhiteSpace(r.Remark) ? "" : " · " + r.Remark),
+                        count = 1, href = $"#npisign:{r.TaskID}"
+                    })
+                });
+        }
+
         // WORK ORDER FOLLOW: sheets waiting for my signature (signed = disappears)
         if (global::Nexus.Helpers.DbSchema.HasPcWof && Me.CanViewPcWof)
         {
@@ -117,6 +152,26 @@ public sealed class NotificationsController : AppController
                     key = "DEDUCT", tone = "info", title = "NOT DEDUCTED รอดำเนินการ", count = n,
                     detail = "ป้ายที่ยังตัดสต็อกไม่ได้",
                     rows = new[] { new { label = "เปิด Multi-Scanner", sub = "ปุ่ม NOT DEDUCTED", count = n, href = "/cims/scanner" } }
+                });
+        }
+
+        // ⚙️ OEE (alert recipients = Admin + chosen positions with the OEE right): machines in BREAK DOWN / unplanned STOP >= 30 min, SYNC stale, latest release (ShowDays) · from OeeAlertService's last snapshot, no query
+        if (Me.UserLevel == 1 || Me.IsMasterAdmin || (Me.CanViewOee && OeeAlertRecipients.IsRecipient(Me.UserId)))
+        {
+            var a = OeeAlertService.LatestAt > DateTime.Now.AddMinutes(-3) ? OeeAlertService.Latest : null;
+            var rows = OeeAlertRules.Detect(a, OeeAlertService.Warm).Select(e => new { label = e.Name, sub = e.Line, count = 1, href = $"/oee/machine?m={Uri.EscapeDataString(e.MachineKey)}" }).ToList();
+            if (OeeSyncService.LastOkUtc is { } ok && OeeAlertRules.IsStale((int)(DateTime.UtcNow - ok).TotalSeconds))
+                rows.Insert(0, new { label = "OEE SYNC ค้าง", sub = $"ข้อมูลล่าสุด {DateTime.SpecifyKind(ok, DateTimeKind.Utc).ToLocalTime():HH:mm}", count = 1, href = "/oee/dashboard" });
+            int alerts = rows.Count;   // the release row is news, not work: never in the badge
+            bool alert = alerts > 0;
+            if (DateTime.Now < OeeRelease.Date.AddDays(OeeRelease.ShowDays))
+                rows.Add(new { label = $"🆕 OEE อัพเดท {OeeRelease.Version}", sub = OeeRelease.Lines[0], count = 0, href = "/oee/dashboard" });
+            if (rows.Count > 0)
+                items.Add(new
+                {
+                    key = "OEE", tone = alert ? "danger" : "accent", title = alert ? "OEE แจ้งเตือนเครื่องจักร" : "OEE อัพเดทใหม่", count = alerts,
+                    detail = alert ? "BREAK DOWN · หยุดนาน ≥ 30 นาที · SYNC" : "กดเพื่อเปิด OEE DASHBOARD",
+                    rows = rows.Take(10)
                 });
         }
 

@@ -1,0 +1,210 @@
+{
+  "EDP.vw_Parts": {
+    "sys": "EDP",
+    "desc": "View รายการชิ้นงานสำหรับระบบวางแผน EDP: ดึงจาก Nexus.Parts แล้วแนบค่ามาตรฐานการผลิต (HG TYPE, PCS/HG, HG QTY, CT, STD TIME) ที่เก็บเป็น custom field ของสินค้า",
+    "how": "เลือกคลัง EDP ของแต่ละชิ้นงานจาก EDP.PartStocks (CROSS APPLY TOP 1) โดยให้ความสำคัญกับคลังที่มีค่า PCS/HG หรือ HG QTY มากกว่า 0 ก่อน จากนั้น pivot ค่าใน Nexus.PartFieldValues ตามชื่อ Label ให้เป็นคอลัมน์ HG_TYPE / PCS_HG / QTY_HG / STD_CT / STD_TIME_HG (ถ้าไม่มี STD TIME ใช้ 3.25) และคำนวณ TOTAL_PCS = PCS_HG x QTY_HG ส่วน PT_CODE เลือก PartA หรือ PartB ตาม EDP.PartStocks.PartCol (STORE-FG = PART A, STORE-WIP = PART B)",
+    "used": "backend/CHR.Nexus.Api/Services/EDP/EdpService.cs (หน้าแผนผลิต EDP: รายการชิ้นงาน การ์ดแผน คำนวณเวลา/HG)",
+    "care": "Pivot อ้างจากข้อความ Label ของ custom field ('PCS/HG', 'HG QTY', 'CT (SEC)', 'STD TIME (MIN.)', 'HG TYPE') ถ้าแก้ชื่อ Label ในหน้า Master Data ค่าจะกลายเป็น NULL ทันที ต้องคงชื่อคอลัมน์ PT_ID, PT_NO, PT_CODE ฯลฯ ไว้เพราะ EdpService อ้างตามชื่อ",
+    "params": ""
+  },
+  "EDP.vw_PlanCards": {
+    "sys": "EDP",
+    "desc": "View การ์ดแผนผลิต EDP.PlanCards พร้อมคอลัมน์ EFF_ROUND_ID ที่บอกว่าการ์ดนี้อยู่รอบ (กะ) ไหน",
+    "how": "เลือกคอลัมน์จาก EDP.PlanCards ตรง ๆ แล้วคำนวณ EFF_ROUND_ID: ถ้า ROUND_ID ของการ์ดมีอยู่ใน EDP.Rounds ใช้ค่านั้น แต่ถ้าเป็นการ์ดเก่าที่ไม่มี ROUND_ID จะเดารอบจากชั่วโมงของ TIME_START (2 ตัวแรก mod 24) ว่าตกในช่วง START_HOUR-END_HOUR ของรอบไหน",
+    "used": "backend/CHR.Nexus.Api/Services/EDP/EdpService.cs (อ่านการ์ดแผน กรองตามรอบ ลบ/ย้ายการ์ดตามรอบ)",
+    "care": "EdpService ใช้ view นี้เป็นตัวกำหนดว่าการ์ดอยู่รอบไหนทั้งตอนอ่านและตอน DELETE ถ้าแก้ตรรกะรอบ จะกระทบการลบ/ล้างแผนของรอบนั้น ต้องเพิ่มคอลัมน์ท้ายสุดเท่านั้นถ้าจะเพิ่มคอลัมน์ใหม่ใน PlanCards ต้อง ALTER view นี้ด้วย (ถ้าไม่ ALTER คอลัมน์ใหม่จะไม่ขึ้น)",
+    "params": ""
+  },
+  "Nexus.fn_MaxMin_Round": {
+    "sys": "MINREPORT",
+    "desc": "ฟังก์ชันปัดเศษเป็นจำนวนเต็มสำหรับสูตรคำนวณ MAX/MIN อัตโนมัติ เลือกปัดขึ้น ปัดใกล้สุด หรือปัดลงได้",
+    "how": "รับค่า @v กับโหมด @mode: 'DOWN' = FLOOR, 'NEAREST' = ROUND(@v,0), ค่าอื่นทั้งหมด (รวม 'UP' และ NULL) = CEILING แล้วคืนค่า DECIMAL(18,0)",
+    "used": "เรียกโดย Nexus.sp_MaxMin_Calculate เท่านั้น (โหมดมาจาก Nexus.MaxMinFormulas.RoundMode) ไม่พบผู้เรียกใน C# โดยตรง",
+    "care": "โหมดที่ไม่รู้จักจะถูกปัดขึ้นเงียบ ๆ ถ้าเพิ่มโหมดใหม่ใน MaxMinFormulas ต้องมาเพิ่ม CASE ที่นี่ด้วย การเปลี่ยนวิธีปัดมีผลกับ MAX/MIN ของทุกคลังที่เปิด AUTO CALC",
+    "params": "@v DECIMAL(18,6) - ค่าที่จะปัด; @mode VARCHAR(10) - UP / NEAREST / DOWN"
+  },
+  "Nexus.sp_GetPartByScan": {
+    "sys": "SCANNER",
+    "desc": "ค้นหาสินค้า 1 รายการจากข้อความที่สแกนหรือพิมพ์ (บาร์โค้ด / QR / ชื่อ)",
+    "how": "ตัดช่องว่างหัวท้ายของ @BarcodeInput แล้วหาใน Nexus.Parts ที่ IsActive = 1 โดยเทียบเท่ากับ PartCode, QRCode, PartA, PartNumber หรือ Description เรียงลำดับความสำคัญ PD CODE > QR CODE > PART A > PART NO > ชื่อ แล้วคืนแถวเดียว (TOP 1) คอลัมน์ PartID, PartCode, Description, StockQuantity, PackSize, Category, IsActive, ImageFileName อ่านแบบ NOLOCK",
+    "used": "backend/CHR.Nexus.Api/Services/Scanner/ScanService.cs (ค้นหาสินค้าจากป้ายที่สแกน)",
+    "care": "เทียบด้วย LTRIM/RTRIM บนคอลัมน์ทำให้ index ใช้ไม่ได้ ถ้าตาราง Parts ใหญ่ขึ้นจะช้า ผลลัพธ์ไม่รวมสินค้า inactive ต้องคงชื่อคอลัมน์ที่คืนไว้เพราะ ScanService อ่านตามชื่อ อ่านเฉพาะ Nexus.Parts (คลังหลัก) ไม่ได้ดูยอดของคลังอื่น",
+    "params": "@BarcodeInput NVARCHAR(200) - ข้อความที่สแกนหรือพิมพ์"
+  },
+  "Nexus.sp_GetPartForQR": {
+    "sys": "MASTER",
+    "desc": "ดึงรายการสินค้าสำหรับหน้า Inventory Registration / ออก QR ตามคลังที่เลือกและคำค้นหลายคำ",
+    "how": "แยก @SearchText เป็นคำ (แยกด้วยช่องว่าง/tab สูงสุด 6 คำ) แล้วอ่านจาก Nexus.vw_PartQRReady กรองตามคลัง @StkId (คลังหลัก = IsShowInMaster = 1, คลังอื่น = มีแถวใน Nexus.PartStocks, NULL = ทั้งหมด) ทุกคำต้องเจอในฟิลด์ใดฟิลด์หนึ่ง (รหัส ชื่อ Supplier Bin Category Customer PartA/B PartNo Model PackSize custom field หรือ COIL NO / MOTHER COIL ของคอยล์ที่ Status = IN) แล้วคืนคอลัมน์ทั้งหมดของ view พร้อม IS_SHOW_VIEW (สถานะ SHOW/HIDE ของคลังนั้น) เรียงตาม Category, PartCode",
+    "used": "backend/CHR.Nexus.Api/Services/Products/ProductControlService.cs (หน้า Product Control / ลงทะเบียนสินค้าและพิมพ์ QR)",
+    "care": "ใช้ OPTION (MAX_GRANT_PERCENT = 5) เพราะรันบน SQL Express ห้ามเอาออก คำค้นเป็น LIKE '%..%' หลายชั้น มี EXISTS บน PartFieldValues/Coils จึงช้าถ้าข้อมูลโต ตาราง Nexus.Parts มี synonym CIMS.Parts ที่ CIMS (WPF) ใช้ร่วม ห้ามเปลี่ยนชื่อ/ชนิดคอลัมน์ที่ view อ้าง",
+    "params": "@SearchText NVARCHAR(100) = '' - คำค้น (หลายคำคั่นช่องว่าง); @StkId INT = NULL - คลังที่ต้องการ (NULL = ทุกคลัง)"
+  },
+  "Nexus.sp_GetPRList": {
+    "sys": "PR",
+    "desc": "ดึงรายการ PR (ใบขอซื้อ/ขอเบิก) ที่พร้อมแสดง กรองตามคลังและคำค้น",
+    "how": "SELECT * จาก Nexus.vw_PRReady โดยกรอง StockID (ถ้าไม่ NULL) และค้นด้วย LIKE ในเลข PR, รหัสสินค้า, ชื่อ, ผู้ขอ, แผนกที่ขอ, สถานะ แล้วเรียงใหม่สุดก่อน (PRDate DESC, PRNumber DESC)",
+    "used": "backend/CHR.Nexus.Api/Services/PR/PRService.cs (หน้า PR list)",
+    "care": "เป็น SELECT * จาก view จึงผูกกับคอลัมน์ของ vw_PRReady ถ้าเปลี่ยนชื่อ/ลบคอลัมน์ใน view ฝั่ง PRService จะพัง ไม่มี paging คืนทุกแถวที่ตรงเงื่อนไข",
+    "params": "@SearchText NVARCHAR(100) = '' - คำค้น; @StkId INT = NULL - คลัง (NULL = ทุกคลัง)"
+  },
+  "Nexus.sp_MaxMin_Calculate": {
+    "sys": "MINREPORT",
+    "desc": "คำนวณค่า MAX / MIN ของสินค้าอัตโนมัติจากยอด Order หรือ Forecast รายเดือน แล้วเขียนกลับลง Parts / PartStocks",
+    "how": "เลือกคลังที่เปิด AUTO CALC (หรือคลังที่ระบุ) พร้อมสูตรของคลัง (MaxMinFormulas หรือสูตร default) จากนั้นเอาสินค้าที่แสดงใน vw_StockMonitoring มาหายอดเดือนล่าสุดที่ไม่เกินเดือนนี้ใน Nexus.ForecastOrderImports (ตามรหัสลูกค้า + PartA/PartNo/PartCode) เอา Quantity หารจำนวนวันทำงาน (ปฏิทินลูกค้า CustomerWorkdays > WORK DAYS ในไฟล์ import > ค่า default ของสูตร) หารขนาดแพ็คถ้าคลังนับเป็น BOX/COIL ปัดด้วย fn_MaxMin_Round แล้วคูณ MAX DAYS / MIN DAYS ใน transaction เดียว UPDATE Nexus.Parts (คลังหลัก) หรือ Nexus.PartStocks (คลังอื่น) และอัปเดต LastCalc ใน MaxMinStockSettings คืนผล Updated / Skipped / Stocks สินค้าที่ไม่มี Order/Forecast จะไม่ถูกแก้ (นับเป็น Skipped)",
+    "used": "backend/CHR.Nexus.Api/Services/MaxMin/MaxMinCalcService.cs:372 (ปุ่ม CALCULATE NOW, หลัง import Forecast/Order, หลัง SAVE สินค้า; CommandTimeout 300 วินาที)",
+    "care": "เขียนทับ MAX/MIN เดิมโดยไม่มี log ของค่าเก่า (UPDATE ตรง) และ CAST AS INT ตัดทศนิยมทิ้ง ผูกกับชื่อคอลัมน์ของ vw_StockMonitoring และตาราง Max-Min ต้องคงชื่อไว้ @UserId ใช้แค่บันทึก UpdatedBy ตอนสร้างแถวตั้งค่าใหม่ ถ้าแก้สูตรให้ทดสอบกับคลัง BOX/COIL ด้วย เพราะหารด้วย PackSize",
+    "params": "@StkId INT = NULL - คลังที่คำนวณ (NULL = ทุกคลังที่เปิด AutoCalc); @PtId INT = NULL - สินค้าเดียว (NULL = ทุกตัวที่แสดงในคลัง); @UserId VARCHAR(20) = NULL - ผู้สั่งคำนวณ"
+  },
+  "Nexus.sp_PR_SaveLookup": {
+    "sys": "PR",
+    "desc": "บันทึกค่าที่พิมพ์ในช่องตัวเลือกของหน้า PR (เช่น แผนก, แผนกปลายทาง) เพื่อใช้เป็นรายการแนะนำครั้งต่อไป",
+    "how": "ตัดช่องว่าง @Value (ว่าง = ออกทันที) แล้ว UPDATE Nexus.PRLookups ของ FieldName + LookupValue นั้น เพิ่ม UseCount และ LastUsed ถ้าไม่พบแถว (ROWCOUNT = 0) จึง INSERT แถวใหม่",
+    "used": "backend/CHR.Nexus.Api/Services/PR/PRService.cs:263",
+    "care": "ค่าล่าสุดของ FieldName 'DEPT' / 'TARGET' ใน PRLookups ถูก trigger trg_ScanTransactions_AutoPR ใช้เป็นแผนก/แผนกปลายทางของ PR อัตโนมัติ การเปลี่ยนวิธีบันทึกจึงกระทบ PR ที่สร้างจากการสแกน OUT ไม่มี unique กัน race ถ้าสองคนบันทึกค่าเดียวกันพร้อมกันอาจได้แถวซ้ำ (assumed ตามโค้ด ไม่ได้ตรวจ index ของตาราง)",
+    "params": "@Field VARCHAR(20) - ชื่อช่อง (เช่น DEPT, TARGET); @Value NVARCHAR(200) - ค่าที่พิมพ์"
+  },
+  "Nexus.sp_Stock_AddQty": {
+    "sys": "STORE",
+    "desc": "เพิ่ม (หรือลด ถ้าส่งค่าติดลบ) ยอดคงเหลือของสินค้าในคลังที่ระบุ แล้วคืนยอดคงเหลือใหม่",
+    "how": "ถ้า @StkId เป็นคลังหลัก (IsMain = 1) บวก Nexus.Parts.StockQuantity และ CoilQuantity (ถ้ากำหนด @Box และคลังนับคอยล์; ไม่ให้ต่ำกว่า 0) ถ้าเป็นคลังอื่น UPDATE Nexus.PartStocks (Quantity และ BoxQuantity ถ้ามี @Box) ด้วย UPDLOCK, HOLDLOCK และถ้ายังไม่มีแถวของสินค้านั้นจะ INSERT ให้เป็นการรับเข้าครั้งแรก แล้วอ่านยอดใหม่ใส่ @NewBal",
+    "used": "backend/CHR.Nexus.Api/Services/Scanner/ScanService.cs:779, :1055 (สแกนรับเข้า/ตัดยอด) และ backend/CHR.Nexus.Api/Services/Stock/StockService.cs:753",
+    "care": "ถูกเรียกในทรานแซกชันของผู้เรียก ต้องเรียกพร้อม trans เดียวกัน ไม่ตรวจว่ายอดติดลบ (ตรวจที่ฝั่ง C#) ตารางที่แก้มี trigger trg_PartStocks_BoxSync ซึ่งปรับ BoxQuantity/Quantity ให้สัมพันธ์กัน และ Nexus.Parts มี synonym CIMS.Parts ที่ CIMS ใช้ร่วม ห้ามเปลี่ยนความหมายของ StockQuantity",
+    "params": "@StkId INT - คลัง; @PtId INT - สินค้า; @Qty DECIMAL(18,3) - จำนวนที่บวก (ลบ = ลด); @NewBal DECIMAL(18,3) OUTPUT - ยอดคงเหลือใหม่; @Box INT = NULL - จำนวนกล่อง/คอยล์ที่เปลี่ยน (NULL = ให้นับตาม Quantity / PackSize)"
+  },
+  "Nexus.sp_Stock_Delete": {
+    "sys": "STORE",
+    "desc": "ลบคลังที่สร้างเองและข้อมูลที่ผูกกับคลังนั้นทั้งหมด โดยบังคับกรอกเหตุผลและเก็บหลักฐานไว้",
+    "how": "ตรวจว่าคลังมีอยู่ ไม่ใช่คลังหลัก (Stock-CHR) และมีเหตุผล (ไม่งั้น THROW 50011-50013 ข้อความไทย) นับจำนวนรายการและยอดรวมใน PartStocks แล้วใน transaction เดียว INSERT Nexus.StockDeleteLogs, DELETE Permissions ของคลัง (SystemID = StockCode), DELETE ScanTransactions ของคลัง, DELETE Nexus.Stocks (cascade ไป PartStocks, StockBarcodeFormats, StockImports) และเขียน SystemLogs ActionType STOCK_DELETE ประวัติ StockTransfers และ SystemLogs ไม่ถูกลบ",
+    "used": "backend/CHR.Nexus.Api/Services/Stock/StockService.cs:509 (ปุ่มลบคลัง)",
+    "care": "เสี่ยงสูง ลบข้อมูลถาวรย้อนไม่ได้ (ต้องกู้จาก backup) รวมประวัติสแกนทั้งหมดของคลัง ผลขึ้นกับ FK cascade ของ Nexus.Stocks ถ้าเพิ่มตารางลูกที่ผูกกับ StockID ต้องตรวจว่า cascade/ลบตรงนี้ครบ ฝั่ง API ควรเช็กสิทธิ์ก่อนเรียก",
+    "params": "@StkId INT - คลังที่จะลบ; @Reason NVARCHAR(500) - เหตุผล (บังคับ); @UserId VARCHAR(20) - ผู้ลบ"
+  },
+  "Nexus.sp_Stock_GrantViewAll": {
+    "sys": "ADMIN",
+    "desc": "ให้สิทธิ์ VIEW ของคลังใหม่แก่ผู้ใช้ทุกคนทันทีหลังสร้างคลัง",
+    "how": "หา StockCode ของคลัง (ต้องไม่ใช่คลังหลัก ไม่งั้น RETURN) เป็น SystemID แล้ว INSERT Nexus.Permissions ให้ผู้ใช้ทุกคนใน Nexus.Users ที่ยังไม่มีแถว (CanView = Y, อื่น ๆ = N) และ UPDATE แถวเดิมของคลังนี้ที่ CanView ไม่ใช่ Y ให้เป็น Y",
+    "used": "backend/CHR.Nexus.Api/Services/Stock/StockService.cs:351 (ในทรานแซกชันสร้างคลังใหม่)",
+    "care": "UPDATE ตอนท้ายเปิด VIEW ให้ทุกแถวของ SystemID นั้น รวมคนที่ admin เคยปิดไว้ สิทธิ์ ADD/EDIT ต้อง admin ให้ทีละคน ถ้าเพิ่มระบบใหม่ที่ต้องมีสิทธิ์ ต้องลงทะเบียน SystemID ในโค้ดด้วย (ตามกติกาโปรเจกต์)",
+    "params": "@StkId INT - คลังที่เพิ่งสร้าง"
+  },
+  "Nexus.sp_Stock_Transfer": {
+    "sys": "STORE",
+    "desc": "โอนยอดสินค้าจากคลังรอง (ไม่ใช่คลังหลัก) เข้าคลังหลัก Stock-CHR ทั้งหมดหรือบางส่วน พร้อมบันทึกประวัติ",
+    "how": "ตรวจคลังต้นทาง (ต้อง IsMain = 0) คลังหลัก และสินค้า แล้วเริ่ม transaction อ่านยอดใน PartStocks ด้วย UPDLOCK แล้ว rollback + THROW 50004-50006 ถ้ายอดเป็น 0 / จำนวน <= 0 / เกินยอดคงเหลือ (@Qty NULL = โอนทั้งหมด) จากนั้นลด PartStocks ต้นทาง บวก Nexus.Parts.StockQuantity บันทึก Nexus.StockTransfers (โหมด ALL หรือ PARTIAL) และ SystemLogs STOCK_TRANSFER แล้วคืน TransferID, Quantity, TransferMode, FromBalanceAfter, ToBalanceAfter",
+    "used": "ไม่พบผู้เรียกในโค้ด (ค้นใน backend/ และ frontend/ ไม่เจอ พบแค่ใน database/legacy/ และ docs) ตาราง StockTransfers ยังถูกอ่านโดย DeductMissService.cs",
+    "care": "ถ้าจะรื้อเป็นโค้ดใน C# ต้องคงพฤติกรรมเดียวกัน (transaction + lock + log) ก่อนลบ procedure นี้ควรยืนยันกับนนท์ว่าไม่มี client อื่นเรียก ทำงานแตะ Parts.StockQuantity ซึ่ง CIMS ใช้ร่วม",
+    "params": "@FromStkId INT - คลังต้นทาง (ไม่ใช่คลังหลัก); @PtId INT - สินค้า; @Qty DECIMAL(18,3) = NULL - จำนวนที่โอน (NULL = ทั้งหมด); @UserId VARCHAR(20) - ผู้โอน"
+  },
+  "Nexus.trg_PartStocks_BoxSync": {
+    "sys": "STORE",
+    "desc": "Trigger บน Nexus.PartStocks ที่ทำให้ยอดชิ้น (Quantity) กับจำนวนกล่อง (BoxQuantity) สอดคล้องกันอัตโนมัติ (ยกเว้นคลังที่นับเป็นคอยล์)",
+    "how": "ทำงานหลัง INSERT/UPDATE ข้ามถ้าถูกเรียกซ้อน (NESTLEVEL > 1) แถวใหม่ที่ BoxQuantity = 0 แต่มี Quantity จะคำนวณกล่อง = FLOOR(Quantity / PackSize) ส่วน UPDATE: ถ้าแก้เฉพาะ Quantity คำนวณกล่องใหม่ ถ้าแก้เฉพาะ BoxQuantity คำนวณ Quantity = กล่อง x PackSize (PackSize ไม่มี = 1) เฉพาะคลังที่ CountCoil = 0",
+    "used": "ทำงานเองทุกครั้งที่มี INSERT/UPDATE ใน Nexus.PartStocks (เช่น จาก sp_Stock_AddQty, sp_MaxMin_Calculate, การสแกน, Import สต็อก)",
+    "care": "ทำงานทุกครั้งที่เขียน PartStocks จึงมีผลต่อ performance ของ batch ใหญ่ และจะเขียนทับค่าที่โปรแกรมกำหนดถ้าแก้ Quantity ด้วยมือโดยไม่แตะ BoxQuantity ต้องแก้ทั้งสองคอลัมน์พร้อมกัน ถ้าต้องการตั้งค่าเอง ตรวจ UPDATE() ของคอลัมน์ให้ดี",
+    "params": ""
+  },
+  "Nexus.trg_ScanAdjustments_Rolling3Months": {
+    "sys": "SCANNER",
+    "desc": "Trigger เก็บประวัติการปรับยอดสแกน (ScanAdjustments) ไว้แค่ 3 เดือนล่าสุด",
+    "how": "ทุกครั้งที่ INSERT ลง Nexus.ScanAdjustments คำนวณวันตัดย้อนหลัง 3 เดือน แล้วถ้ามีแถวที่ AdjustDate เก่ากว่านั้น จะ DELETE TOP (500) แถวเก่าทิ้ง (ลบทีละไม่เกิน 500 แถวต่อการ insert)",
+    "used": "ทำงานเองเมื่อ ScanAdjustService.cs เพิ่มแถวลง Nexus.ScanAdjustments (ปรับ/ยกเลิกรายการสแกนพร้อมเหตุผล)",
+    "care": "ลบข้อมูลถาวร: ประวัติการแก้ไขที่เก่ากว่า 3 เดือนหายไปเอง ถ้าต้องการเก็บนานกว่านี้ต้องแก้หรือ DISABLE trigger นี้ก่อน (ถามนนท์) การลบทำเฉพาะเมื่อมี INSERT ใหม่ ถ้าไม่มี insert ข้อมูลเก่าจะค้างอยู่",
+    "params": ""
+  },
+  "Nexus.trg_ScanTransactions_AutoPR": {
+    "sys": "PR",
+    "desc": "Trigger สร้าง PR สถานะ Waiting อัตโนมัติทุกครั้งที่มีการสแกน OUT ในคลังที่เปิด AutoPR",
+    "how": "ทำงานหลัง INSERT ลง Nexus.ScanTransactions เฉพาะแถวที่ TransactionType = 'OUT' และคลังมี AutoPR = 1 (แถวเก่าไม่มี StockID = คลังหลัก) หาเลข PR ล่าสุดของปี (รูปแบบ yyPR + เลข 8 หลัก) ด้วย UPDLOCK, HOLDLOCK แล้ว INSERT Nexus.PRHeaders (Source = SCAN_OUT, ผูก ScanTransactionID, แผนกผู้ขอจาก DepartmentUsers หรือค่าล่าสุดใน PRLookups) และ Nexus.PRDetails ต่อรายการ ครอบด้วย TRY/CATCH ถ้าพังจะเขียน SystemLogs ActionType AUTO_PR_ERROR และไม่ block การสแกน",
+    "used": "ทำงานเองทุกครั้งที่สแกน OUT (ScanService / ScanProcessor); ผล PR แสดงในหน้า PR ผ่าน PRService.cs",
+    "care": "ทำงานในทรานแซกชันของการสแกนทุกครั้ง ถ้าช้า การสแกนจะช้า การออกเลข PR ใช้ MAX + ROW_NUMBER จึงต้องคง lock ไว้เพื่อกันเลขซ้ำ แก้โครงสร้าง PRHeaders/PRDetails (คอลัมน์บังคับ) ต้องมาแก้ที่นี่ด้วย เพราะ error จะถูกกลืนแล้ว PR ไม่ถูกสร้างโดยผู้ใช้ไม่รู้ ตรวจที่ SystemLogs AUTO_PR_ERROR ค่า default แผนกในโค้ดเป็นข้อความตายตัว",
+    "params": ""
+  },
+  "Nexus.trg_ScanTransactions_Rolling3Months": {
+    "sys": "SCANNER",
+    "desc": "Trigger เก็บประวัติการสแกน (ScanTransactions) ไว้แค่ 3 เดือนล่าสุด ลบแถวเก่ากว่านั้นทิ้งเอง",
+    "how": "ทุกครั้งที่ INSERT ลง Nexus.ScanTransactions คำนวณวันตัดย้อนหลัง 3 เดือน (เช่น วันนี้ 1 เม.ย. ตัดที่ 2 ม.ค. แถวลงวันที่ 1 ม.ค. และเก่ากว่าถูกลบ) ถ้ามีแถวเก่ากว่านั้นจะ DELETE TOP (500) ต่อการ insert",
+    "used": "ทำงานเองทุกครั้งที่สแกน (ScanService / ScanProcessor เพิ่มแถวลง ScanTransactions)",
+    "care": "ลบข้อมูลถาวร ประวัติสแกนเก่ากว่า 3 เดือนไม่มีทางหาเจอ ถ้ารายงานต้องการข้อมูลย้อนหลังนานกว่านี้ต้องทำที่ตารางอื่นหรือแก้ trigger ทำงานทุก insert (เช็ก EXISTS บน TransactionDate ควรมี index) รายการ PR/CoilMoves ที่อ้าง TransactionID เก่าอาจกลายเป็นอ้างถึงแถวที่ไม่มีแล้ว",
+    "params": ""
+  },
+  "Nexus.trg_SystemLogs_Rolling3Months": {
+    "sys": "ADMIN",
+    "desc": "Trigger เก็บ Nexus.SystemLogs (activity log ของระบบ) ไว้แค่ 3 เดือนล่าสุด",
+    "how": "ทุกครั้งที่ INSERT ลง Nexus.SystemLogs คำนวณวันตัดย้อนหลัง 3 เดือน ถ้ามีแถวที่ LogDate เก่ากว่านั้นจะ DELETE TOP (500)",
+    "used": "ทำงานเองทุกครั้งที่ระบบเขียน log (ทุกหน้าที่บันทึก activity รวมถึง sp_Stock_Delete, sp_Stock_Transfer, trg_ScanTransactions_AutoPR)",
+    "care": "ลบ log ถาวร: หลักฐานการลบคลัง/โอนสต็อกที่เก่ากว่า 3 เดือนใน SystemLogs จะหาย (การลบคลังยังมี Nexus.StockDeleteLogs แยกต่างหาก) SystemLogs ถูกเขียนบ่อยที่สุด จึงเป็น trigger ที่รันถี่ที่สุด",
+    "params": ""
+  },
+  "Nexus.trg_Users_GrantStockView": {
+    "sys": "ADMIN",
+    "desc": "Trigger ให้สิทธิ์ VIEW เริ่มต้นแก่ผู้ใช้ใหม่ ทุกคลัง และหน้า Store (Max-Min) โดยอัตโนมัติ",
+    "how": "หลัง INSERT ลง Nexus.Users: เพิ่มแถว Nexus.Permissions ให้ผู้ใช้ใหม่ทุกคลังใน Nexus.Stocks (SystemID = StockCode, CanView = Y อื่น ๆ = N) และเพิ่ม SystemID 'StoreMaxMin' (CanView = Y) โดยข้ามคู่ที่มีอยู่แล้ว",
+    "used": "ทำงานเองเมื่อมี INSERT ลง Nexus.Users (สร้างผู้ใช้ใหม่) ไม่พบผู้เรียกโดยตรงในโค้ด ไม่ได้ตรวจว่าหน้าไหนเป็นผู้ INSERT",
+    "care": "Nexus.Users/Permissions ใช้ร่วมกับ CIMS (ตาราง Nexus มี synonym CIMS.* / Core.*) การเปลี่ยนรูปแบบ Permissions กระทบทั้งสองระบบ ถ้าเพิ่ม SystemID เริ่มต้นใหม่ต้องมาเพิ่มที่นี่ ส่วนคลังที่สร้างทีหลังจะได้สิทธิ์จาก sp_Stock_GrantViewAll",
+    "params": ""
+  },
+  "Nexus.vw_DashboardBarChart": {
+    "sys": "PLANNING",
+    "desc": "View ข้อมูลกราฟแท่งบน Dashboard: ยอด Forecast / Order / Delivery รายเดือนของปีปัจจุบัน",
+    "how": "รวม (SUM) ForecastQuantity, OrderQuantity, DeliveryQuantity จาก Nexus.ForecastOrderImports เฉพาะแถวที่ TargetDate อยู่ในปีปัจจุบัน จัดกลุ่มตามเดือน คืนชื่อเดือนย่อ (MonthName) และเลขเดือน (MonthOrder) สำหรับเรียงลำดับ",
+    "used": "backend/CHR.Nexus.Api/Services/Dashboard/DashboardService.cs:239 (SELECT ... ORDER BY MonthOrder) หน้า Dashboard",
+    "care": "ใช้ GETDATE() ของ SQL Server จึงเปลี่ยนปีเองอัตโนมัติ เดือนที่ไม่มีข้อมูลจะไม่ออกแถว (ฝั่ง UI ต้องเติมเอง) ต้องคงชื่อคอลัมน์ MonthName, MonthOrder, ForecastValue, OrderValue, DeliveryValue",
+    "params": ""
+  },
+  "Nexus.vw_DashboardPieChart": {
+    "sys": "PLANNING",
+    "desc": "View กราฟวงกลมบน Dashboard: สัดส่วนยอด Order ของแต่ละลูกค้าในเดือนปัจจุบัน",
+    "how": "เลือกเดือนที่แสดง: เดือนนี้ ถ้ามีข้อมูลใน ForecastOrderImports ของเดือนนี้แล้ว หรือวันนี้ไม่ใช่วันที่ 1 ไม่งั้นย้อนไปเดือนก่อน แล้วรวม OrderQuantity ตาม CustomerCode เฉพาะลูกค้าที่ยอดมากกว่า 0 พร้อมคำนวณ Percentage จากยอดรวม",
+    "used": "backend/CHR.Nexus.Api/Services/Dashboard/DashboardService.cs:191 หน้า Dashboard",
+    "care": "ต้องคงชื่อคอลัมน์ CustomerName, OrderAmount, Percentage ตามที่ DashboardService อ่าน ผลขึ้นกับวันที่รัน (GETDATE) ทดสอบวันที่ 1 ของเดือนจะเห็นข้อมูลเดือนก่อนถ้ายังไม่ import",
+    "params": ""
+  },
+  "Nexus.vw_PartQRReady": {
+    "sys": "MASTER",
+    "desc": "View รายการสินค้า active สำหรับหน้า Inventory Registration และการออก QR (พร้อมข้อความ QR สำเร็จรูป)",
+    "how": "SELECT จาก Nexus.Parts เฉพาะ IsActive = 1 แล้วเพิ่ม PT_QR_DISPLAY (QRCode หรือ '-') และ PT_QR_FULL (ต่อข้อความ CAT | CD | NM | Q | BC) พร้อมคอลัมน์ยอด Max/Min/Stock, Bin, Customer, PartA, PartNumber, Model, PartB",
+    "used": "ถูกใช้โดย Nexus.sp_GetPartForQR (ซึ่งถูกเรียกจาก ProductControlService.cs) ไม่พบการเรียกตรงจาก C#",
+    "care": "ผูกกับ Nexus.Parts ซึ่งมี synonym CIMS.Parts ใช้ร่วมกับ CIMS ถ้าเพิ่มคอลัมน์ที่ต้องค้นหาในหน้า ต้องเพิ่มใน view แล้วเพิ่มเงื่อนไข LIKE ใน sp_GetPartForQR ด้วย",
+    "params": ""
+  },
+  "Nexus.vw_PRReady": {
+    "sys": "PR",
+    "desc": "View รวมข้อมูล PR (หัว + รายการ) พร้อมข้อมูลสินค้า คลัง ผู้ขอ และคอยล์ที่สแกน เพื่อแสดงและ export Excel",
+    "how": "JOIN Nexus.PRHeaders กับ PRDetails (หนึ่งแถวต่อรายการ) LEFT JOIN ผู้ใช้ (ชื่อผู้ขอ), คลัง, สินค้า (ตาม PartID) ส่วน PR เก่าที่เก็บแค่ชื่อสินค้า จะ OUTER APPLY หา Parts ที่ Description ตรงกัน (เลือก active ก่อน) และ OUTER APPLY หา CoilNo / MotherCoil ผ่าน CoilMoves ของรายการสแกนที่สร้าง PR นั้น",
+    "used": "ผ่าน Nexus.sp_GetPRList และ backend/CHR.Nexus.Api/Services/PR/PRService.cs:361, :455 (export / รายการ PR)",
+    "care": "ถูกใช้เป็น SELECT * ทั้งใน procedure และ PRService และใช้เป็นฐานของ Excel path ที่ผู้ใช้ตั้งไว้ จึงห้ามเปลี่ยนชื่อ/ลบคอลัมน์ การ match ชื่อสินค้าของ PR เก่าอาจได้สินค้าผิดตัวถ้าชื่อซ้ำ",
+    "params": ""
+  },
+  "Nexus.vw_StockMonitoring": {
+    "sys": "STORE",
+    "desc": "View หลักของหน้า Store: รวมสินค้าของทุกคลังเป็นตารางเดียว พร้อมยอด MAX/MIN สถานะ และกลุ่มการแสดงผล",
+    "how": "UNION ALL 3 แหล่ง: (1) คลังหลักจาก Nexus.Parts (เฉพาะ IsActive, IsShowInMaster, ไม่ MainHidden) (2) คลังอื่นจาก Nexus.PartStocks (IsShow = 1, คลังที่ไม่มี LiveSource) (3) คลังที่ LiveSource = 'StorePC' จาก Nexus.vw_StorePcLive (ชั่วคราว อ่านอย่างเดียว) แล้วคำนวณ StockBox (นับกล่อง ถ้าไม่มีใช้ FLOOR(Quantity / PackSize)), GroupKey ตาม Stocks.GroupBy (CATEGORY / CUSTOMER / SUPPLIER / MATERIAL / STEEL) และ StockStatus (NORMAL / NO_CONFIG / UNDER_MIN / OVER_MAX / NORMAL_GOOD) โดยเทียบ MAX/MIN กับ Quantity หรือกับจำนวนกล่อง ตาม MaxMinBasis ของคลัง",
+    "used": "หลายที่: StoreProductService.cs (ตารางหน้า Store), StockService/vw_StockSummary, MaxMinCalcService.cs, MinReportService.cs, DashboardService.cs, StockIntelService.cs, StoreCoils.cs, RemarkAutoClear.cs และ sp_MaxMin_Calculate",
+    "care": "เป็น view ที่สำคัญและถูกเรียกถี่ที่สุด ผูกกับหลายหน้า ห้ามเปลี่ยนชื่อ/ลำดับความหมายของคอลัมน์ (StkId, PartName, Max, Min, QtyStkb, StockBox, StockPcs, GroupKey, StockStatus) แก้แล้วต้องรัน dotnet build และทดสอบหน้า Store ทุกประเภทคลัง (BOX / COIL / MATERIAL / STEEL) GroupKey ถูก CAST เป็น NVARCHAR(200) โดยตั้งใจเพื่อไม่ให้ memory grant บวม คลัง StorePC อ่านจากฐาน StorePC (อ่านอย่างเดียว) ผ่าน vw_StorePcLive",
+    "params": ""
+  },
+  "Nexus.vw_StockSummary": {
+    "sys": "STORE",
+    "desc": "View สรุปการ์ดของแต่ละคลัง: จำนวนรายการสินค้า (ไม่ใช่จำนวนชิ้น) ในคลังนั้น",
+    "how": "เอา Nexus.Stocks LEFT JOIN กับผลนับแถว (COUNT) จาก Nexus.vw_StockMonitoring แยกตาม StkId ได้ ItemCount (คลังที่ไม่มีสินค้าเป็น 0) พร้อม StockCode, StockName, Unit, IsMain, SortNo",
+    "used": "backend/CHR.Nexus.Api/Services/Stock/StockService.cs:87 (การ์ดคลังบนหน้า Store/launcher)",
+    "care": "ขึ้นกับ vw_StockMonitoring ซึ่งหนัก (UNION หลายแหล่ง) การเรียกบ่อยจึงมีต้นทุนสูง เพิ่มคลังใหม่ไม่ต้องแก้ view แต่ ItemCount นับตามเงื่อนไข SHOW ของ vw_StockMonitoring เท่านั้น",
+    "params": ""
+  },
+  "Nexus.vw_StoreMonitoring": {
+    "sys": "STORE",
+    "desc": "View เดิมของหน้า Store สำหรับคลังหลักอย่างเดียว (อ่านจาก Nexus.Parts) ใช้เป็นฐานสรุปยอด MAX/MIN และ Dashboard",
+    "how": "SELECT คอลัมน์จาก Nexus.Parts (Category, Supplier, PartCode, PackSize, Max, Min, QtyStkb = StockQuantity, Remark, Priority, Bin ฯลฯ) พร้อม StockStatus คำนวณเทียบ StockQuantity กับ Min/Max (NO_CONFIG / UNDER_MIN / OVER_MAX / NORMAL_GOOD) ไม่มีการแยกคลัง",
+    "used": "backend/CHR.Nexus.Api/Services/Dashboard/DashboardService.cs:80, :93 และ backend/CHR.Nexus.Api/Services/Store/StoreProductService.cs:563, :747",
+    "care": "เป็นของเดิมก่อนมีหลายคลัง (ระบบใหม่ใช้ vw_StockMonitoring) มองเฉพาะคลังหลัก กรอง IsActive = 1 และ IsShowInMaster = 1 (ไม่กรอง MainHidden ต่างจาก vw_StockMonitoring) ถ้าแก้ตรรกะสถานะต้องแก้ให้ตรงกับ vw_StockMonitoring ด้วย ผูกกับ Nexus.Parts ที่ CIMS ใช้ร่วม",
+    "params": ""
+  },
+  "Nexus.vw_StorePcLive": {
+    "sys": "STORE",
+    "desc": "View ชั่วคราวที่อ่านข้อมูลสินค้าและยอดสดจากฐานโปรแกรมเดิม StorePC (อ่านอย่างเดียว) แปลงให้หน้าตาเหมือนข้อมูลของ Nexus เพื่อให้คลัง STORE-PC แสดงบนเว็บได้",
+    "how": "SELECT จาก StorePC.dbo.MST_PART (เฉพาะ IS_ACTIVE = 1 และ IS_SHOW_MST) แปลงชื่อคอลัมน์ (QTY_MAX -> QMAX, QTY_STK -> Quantity, QTY_STKB -> BOXQ ฯลฯ) ใส่ COLLATE DATABASE_DEFAULT และจับคู่กับ Nexus.Parts ด้วย PartCode + PartA (ไม่เจอ PartID = ค่าลบของ PT_ID) รูปภาพเติม prefix 'STOREPC:'",
+    "used": "ผ่าน Nexus.vw_StockMonitoring (ส่วนคลังที่ LiveSource = 'StorePC') และ StoreProductService.cs:223, ScannerToday.cs:139, :169 รวมถึงค่าติดตั้ง StockModel.cs",
+    "care": "อ่านข้ามฐานข้อมูล StorePC.dbo.MST_PART ฐานนั้นเป็นระบบเดิม read-only ห้ามเขียน และ view จะพังถ้าฐาน/ตาราง StorePC ไม่อยู่ในเซิร์ฟเวอร์เดียวกันหรือ login ไม่มีสิทธิ์ เป็นของชั่วคราว (ลบได้เมื่อย้าย STORE-PC เข้า Nexus เต็มตัว) การเปลี่ยนชื่อคอลัมน์กระทบ vw_StockMonitoring",
+    "params": ""
+  }
+}

@@ -241,6 +241,10 @@ namespace Nexus.Helpers
         // database/nexus/91_Lg_Delivery_Schedule.sql: Delivery & Logistics > DELIVERY SCHEDULE (schema LG)
         private static bool _lgDelivery;
         public static bool HasLgDelivery => _lgDelivery || (_lgDelivery = TableExists("LG.DsFiles") == true && TableExists("LG.DsRows") == true);
+        // database/nexus/190_NPI_Schema.sql: NPI • New Product Introduction (schema NPI)
+        private static bool _npi;
+        public static bool HasNpi => _npi || (_npi = TableExists("NPI.Projects") == true && TableExists("NPI.Tasks") == true && TableExists("NPI.Files") == true
+                                                   && ColumnIn("NPI.Files", "CheckID") == true);
 
         // 🗂 MASTER DATA (24_Master_Data.sql): Master.Customers / Master.Suppliers (Schema ของระบบ)
         private static bool _master;
@@ -281,14 +285,50 @@ namespace Nexus.Helpers
         private static bool _empCards;
         public static bool HasEmployeeCards => _empCards || (_empCards = TableExists("Nexus.EmployeeCards") == true);
         // script 106: PC › MIFC (Mifc.Charts / ChartHistories / Tools)
+        private static bool _tpRoutes;
+        public static bool HasTpRoutes => _tpRoutes || (_tpRoutes = TableExists("PC.TpRoutes") == true && TableExists("PC.TpRouteStops") == true);   // script 200
         private static bool _mifc;
         public static bool HasMifc => _mifc || (_mifc = TableExists("Mifc.Charts") == true && TableExists("Mifc.ChartHistories") == true && TableExists("Mifc.Tools") == true);
         // script 107: Mifc.Charts.Customer
         private static bool? _mifcCustomer;
         public static bool HasMifcCustomer => _mifcCustomer ?? (_mifcCustomer = ColumnIn("Mifc.Charts", "Customer")) ?? false;
         public static bool HasCompanyBreaks => _breaks || (_breaks = TableExists("Master.CompanyBreaks") == true);
-        // script 74: Zone & Workstation Information (Master.ProductionZones / Workstations / LineSideStores)
+        // script 181: Master.CompanyShifts (DAY / NIGHT hours of the OEE dashboard)
+        private static bool _shifts;
+        public static bool HasCompanyShifts => _shifts || (_shifts = TableExists("Master.CompanyShifts") == true);
+        // script 74: Master Data › Model Line, zones + workstations (Master.ProductionZones / Workstations / LineSideStores)
         public static bool HasZones => _zones || (_zones = TableExists("Master.ProductionZones") == true && TableExists("Master.Workstations") == true && TableExists("Master.LineSideStores") == true);
+        // script 171: Model Line master (areas / machines / points of use / flows of a zone on the plant model)
+        private static bool _zoneModel;
+        public static bool HasZoneModel => _zoneModel || (_zoneModel = HasZones && TableExists("Master.ZoneModels") == true && TableExists("Master.ZoneAreas") == true && TableExists("Master.ZoneMachines") == true
+                                                                       && TableExists("Master.ZonePoints") == true && TableExists("Master.ZoneFlows") == true && TableExists("Master.ZoneFlowPoints") == true);
+        // script 175: Master.ZoneAreas.Name (named area = sub zone)
+        private static bool _subZones;
+        public static bool HasSubZones => _subZones || (_subZones = ColumnIn("Master.ZoneAreas", "Name") == true);
+        // script 178: Master.ZoneAreas.Shape (slanted / curved / turned areas)
+        private static bool _zoneShapes;
+        public static bool HasZoneShapes => _zoneShapes || (_zoneShapes = ColumnIn("Master.ZoneAreas", "Shape") == true);
+        // script 172: Master.SystemPins (system pins on the MD LINE - SYSTEM page)
+        private static bool _systemPins;
+        public static bool HasSystemPins => _systemPins || (_systemPins = TableExists("Master.SystemPins") == true);
+        // script 174: Master.ModelItems (moved / hidden / added items on the plant model)
+        private static bool _modelItems;
+        public static bool HasModelItems => _modelItems || (_modelItems = TableExists("Master.ModelItems") == true);
+        // script 179: Master.ModelItems.Y (height of an item that stands on a stack)
+        private static bool _itemHeight;
+        public static bool HasItemHeight => _itemHeight || (_itemHeight = ColumnIn("Master.ModelItems", "Y") == true);
+        // script 194: Master.ModelItems.W / D / LineW / Color (floor frames and lines) + Master.ModelTools (imported / saved toolbox tools)
+        private static bool _modelFlex;
+        public static bool HasModelFlex => _modelFlex || (_modelFlex = ColumnIn("Master.ModelItems", "LineW") == true && TableExists("Master.ModelTools") == true);
+        // script 195: Master.ModelItems.GroupID / IsLocked / Label + Color BLACK / GREY
+        private static bool _modelGroup;
+        public static bool HasModelGroup => _modelGroup || (_modelGroup = HasModelFlex && ColumnIn("Master.ModelItems", "IsLocked") == true);
+        // script 196: Color CHECK accepts WALKWAY (floor fill)
+        private static bool _modelWalkway;
+        public static bool HasModelWalkway => _modelWalkway || (_modelWalkway = ViewHas("Master.CK_ModelItems_Color", "'WALKWAY'") == true);
+        // script 197: Master.ModelItems.LineStyle / Scale / Layer / H (line styles, scale, floor layer, mezzanine + stairs)
+        private static bool _modelStructures;
+        public static bool HasModelStructures => _modelStructures || (_modelStructures = ColumnIn("Master.ModelItems", "LineStyle") == true && ColumnIn("Master.ModelItems", "H") == true);
         // script 82: Master.ProductionZones.Division (แผนก of the Workload unit) + SortNo
         private static bool? _zoneDivision;
         public static bool HasZoneDivision => _zoneDivision ?? (_zoneDivision = ColumnIn("Master.ProductionZones", "Division")) ?? false;
@@ -301,6 +341,18 @@ namespace Nexus.Helpers
         // script 117: Kanban.Kanbans.KanbanType + lookup Kanban.KanbanTypes (PRODUCTION / WITHDRAWAL)
         private static bool _kanbanType;
         public static bool HasKanbanType => _kanbanType || (_kanbanType = ColumnIn("Kanban.Kanbans", "KanbanType") == true);
+
+        // database/nexus/198_Kanban_Flow_SubZone.sql: Kanban.FlowSteps.SubZone / MapPoint (flow step bound to a Model Line sub zone / point)
+        private static bool _flowSubZone;
+        public static bool HasFlowSubZone => _flowSubZone || (_flowSubZone = ColumnIn("Kanban.FlowSteps", "SubZone") == true && ColumnIn("Kanban.FlowSteps", "MapPoint") == true);
+
+        // database/nexus/204_Kanban_SubZone.sql: Kanban.Kanbans.SubZone (sub kanban bound to a Model Line sub zone)
+        private static bool _kanbanSubZone;
+        public static bool HasKanbanSubZone => _kanbanSubZone || (_kanbanSubZone = ColumnIn("Kanban.Kanbans", "SubZone") == true);
+
+        // database/nexus/203_Kanban_Main.sql: Kanban.FlowStepKanbans (sub kanbans bound to each step of a MAIN kanban flow)
+        private static bool _flowStepKanbans;
+        public static bool HasFlowStepKanbans => _flowStepKanbans || (_flowStepKanbans = TableExists("Kanban.FlowStepKanbans") == true);
 
         // script 138: Bom.Products / Bom.Steps / Bom.StepLines (MASTER DATA › BOM)
         private static bool _bom;
@@ -316,6 +368,15 @@ namespace Nexus.Helpers
         // script 140: Bom.Steps.KanbanID (each routing step picks a manual Kanban)
         private static bool _bomStepKanban;
         public static bool HasBomStepKanban => _bomStepKanban || (_bomStepKanban = ColumnIn("Bom.Steps", "KanbanID") == true);
+        // script 167: Bom.Steps step type + process data (StepKind ...)
+        private static bool _bomStepKind;
+        public static bool HasBomStepKind => _bomStepKind || (_bomStepKind = ColumnIn("Bom.Steps", "StepKind") == true);
+        // script 201: Bom.Steps ZoneCode / CustomerCode / PointCode + Bom.StepLocations
+        private static bool _bomStepZone;
+        public static bool HasBomStepZone => _bomStepZone || (_bomStepZone = ColumnIn("Bom.Steps", "ZoneCode") == true && TableExists("Bom.StepLocations") == true);
+        // Part Information custom fields (CT (SEC) lives in Nexus.PartFieldValues)
+        private static bool _partFields;
+        public static bool HasPartFields => _partFields || (_partFields = TableExists("Nexus.PartFieldDefs") == true && TableExists("Nexus.PartFieldValues") == true);
         // script 139: Master.Workstations.NextZoneID
         private static bool _nextZone;
         public static bool HasNextZone => _nextZone || (_nextZone = ColumnIn("Master.Workstations", "NextZoneID") == true);

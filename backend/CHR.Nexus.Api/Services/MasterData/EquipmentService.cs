@@ -20,6 +20,7 @@ public sealed class MachineRow
     public DateTime CreatedDate { get; set; }
     public string UpdatedBy { get; set; }
     public DateTime UpdatedDate { get; set; }
+    public string Model { get; set; } // url of the uploaded .glb (file, not a column: the controller fills it)
 }
 
 public sealed class MoldRow
@@ -52,6 +53,24 @@ public sealed class EquipmentService
 
     public List<MachineRow> Machines() { using var c = Conn(); return c.Query<MachineRow>(MachineSql + "ORDER BY MachineType, MachineCode").ToList(); }
     public MachineRow Machine(int id) { using var c = Conn(); return c.QueryFirstOrDefault<MachineRow>(MachineSql + "WHERE MachineID = @id", new { id }); }
+    /// <summary>uploaded 3D models joined with their machine (plant page); any problem = empty list, the plant must still load</summary>
+    public List<object> ModelList()
+    {
+        try
+        {
+            var files = Nexus.Helpers.MachineModelFiles.All();
+            if (files.Count == 0 || !Nexus.Helpers.DbSchema.HasEquipment) return new();
+            using var c = Conn();
+            var ids = files.Select(f => f.Id).ToArray();
+            var rows = c.Query<MachineRow>("SELECT MachineID AS Id, MachineCode AS Code, MachineName AS Name, MachineType AS Type FROM Master.Machines WHERE MachineID IN @ids", new { ids }).ToDictionary(r => r.Id);
+            return files.Where(f => rows.ContainsKey(f.Id)).Select(f => (object)new
+            {
+                code = rows[f.Id].Code, name = rows[f.Id].Name, type = rows[f.Id].Type, file = $"MC_{f.Id}.glb", url = f.Url, b = f.B, tris = f.Tris
+            }).ToList();
+        }
+        catch (Exception) { return new(); }
+    }
+
     public List<MoldRow> Molds() { using var c = Conn(); return c.Query<MoldRow>(MoldSql + "ORDER BY m.OwnerType DESC, m.CustomerCode, m.MoldCode").ToList(); }
     public MoldRow Mold(int id) { using var c = Conn(); return c.QueryFirstOrDefault<MoldRow>(MoldSql + "WHERE m.MoldID = @id", new { id }); }
 

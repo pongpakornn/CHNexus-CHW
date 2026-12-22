@@ -5,6 +5,8 @@ import { DotsMenu, type DotsItem } from "@/components/menus/DotsMenu";
 import { Icon } from "@/components/icons";
 import { wofHref, wofTokenOf } from "@/lib/pcwof";
 import { LOCKS_TOKEN, LOCKS_URL, minTokenOf, openMinSign } from "@/lib/minSign";
+import { npiTokenOf, openNpiSign } from "@/lib/npiSign";
+import { OEE_TOKEN, isOeeSender, oeeParts } from "@/lib/oeeNotice";
 
 // 💬 กล่องข้อความของแชท (แบบ IG)
 //   ⋯ ทุกข้อความ = กดอีโมจิตอบ · ข้อความของฉันเพิ่ม แก้ไข / ลบ · แก้ไขในกล่องเดิม (Enter = บันทึก, Esc = ยกเลิก)
@@ -27,6 +29,7 @@ export function ChatBubble({
   fileUrl,
   reactions,
   me,
+  from,
   onEdit,
   onDelete,
   onReact,
@@ -41,6 +44,7 @@ export function ChatBubble({
   fileUrl?: string;
   reactions?: Reaction[];
   me?: string;
+  from?: string; // sender UserID: OEE buttons only on cards from OEE / SYSTEM
   onEdit?: (text: string) => Promise<void>;
   onDelete?: () => Promise<void>;
   onReact?: (emoji: string) => Promise<void>;
@@ -52,6 +56,8 @@ export function ChatBubble({
   // ✍ เอกสาร MIN REPORT ที่ส่งมาในแชท ([[MINREPORT:id]]) = ปุ่มเปิดเอกสาร / ลงลายเซ็น
   const minDoc = text ? minTokenOf(text) : null;
   const wofDoc = text ? wofTokenOf(text) : null; // [[WOF:id]] = WORK ORDER FOLLOW sign request
+  const npiDoc = text ? npiTokenOf(text) : null; // [[NPISIGN:taskId]] = NPI review / decision card
+  const oee = text && isOeeSender(from) && OEE_TOKEN.test(text) ? oeeParts(text) : null; // [[OEE:...]] = OEE alert / release from SYSTEM: a button per machine
 
   async function save() {
     if (editing === null || !onEdit) return;
@@ -169,12 +175,30 @@ export function ChatBubble({
                       🔓 เปิดหน้าปลดล็อก (USER MANAGEMENT)
                     </a>
                   </>
+                ) : oee ? (
+                  oee.map((p, i) => (
+                    <span key={i} className="block">
+                      {p.text && <span className="block">{p.text}</span>}
+                      {p.href && (
+                        <a href={p.href} className="mr-chat-doc mt-1 mb-1.5 block text-center">
+                          {p.label}
+                        </a>
+                      )}
+                    </span>
+                  ))
                 ) : wofDoc ? (
                   <>
                     {wofDoc.text}
                     <a href={wofHref(wofDoc.id, wofDoc.month, wofDoc.seq)} className="mr-chat-doc mt-1.5 block text-center">
                       ✍ เปิดแผ่นงาน WORK ORDER FOLLOW
                     </a>
+                  </>
+                ) : npiDoc ? (
+                  <>
+                    {npiDoc.text}
+                    <button type="button" className="mr-chat-doc" onClick={() => openNpiSign(npiDoc.id)}>
+                      👁 เปิดเอกสาร NPI · ตรวจ / อนุมัติ
+                    </button>
                   </>
                 ) : minDoc ? (
                   <>
