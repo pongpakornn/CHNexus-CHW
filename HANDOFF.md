@@ -1,3 +1,11 @@
+# HANDOFF — CHW Windows install package (2026-12-22)
+
+Branch feature/chw-server-install. Build: scripts/build-chw-package.ps1. Install: INSTALL-ALL.cmd. Guide: installer/chw/INSTALL-GUIDE.html.
+- Tested: 245 database script tests against a stub, 177 installer tests, payload started without services.
+- NOT tested: real SQL Server, Windows Server, services, firewall.
+- Next: trial with database CHR-Nexus-CHW-Trial, then branding, menus, Pallet Control.
+- Open: internal CHR addresses still in application code (ExportService, SignatureStore default, pick list page); NuGet warnings (Microsoft.Bcl.Cryptography, MySqlConnector).
+
 # HANDOFF — Sync CHR-NEXUS main 3dc2e27 into CHW (2026-12-22)
 
 Merge of CHR-NEXUS `origin/main` (3dc2e27) into the CHW line (edd894f); 202 non-merge commits (2026-12-10 to 2026-12-22) brought in. Main areas: OEE, Model Line 3D, NPI, Kanban main / sub kanbans, TP-MAN ROUTE, BOM routing, READY OUT, store / scanner fixes; MCS removed.
