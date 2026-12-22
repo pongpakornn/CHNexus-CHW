@@ -1,4 +1,6 @@
-# CHW Windows package (developer notes)
+# CHW-Nexus Windows package (developer notes)
+
+Product: CHW-Nexus, CH. WATANAYONT CO., LTD. Technical names (database `CHR-Nexus-CHW`, services `chr-nexus-*`, `CHR-Nexus` folders and package name) stay.
 
 For the technician: `installer/chw/INSTALL-GUIDE.html` (Thai, copied to the package root). Docker route: `docs/install-chw-docker.md`.
 
@@ -34,13 +36,17 @@ Output: `dist\chw-package\CHR-Nexus-CHW-<sha>-<yyyyMMdd>\`, plus `.zip` and `.zi
 
 The build strips `appsettings.*.json`, `.pdb`, source maps and `.env*`, blanks the storage folder paths in the shipped `appsettings.json`, and fails on the leak gate. The API DLL is not obfuscated.
 
+## Database step
+
+`db-order.json` lists 26 later scripts; `156_Pallet_Control.sql` and `157_Pallet_Master_Scan.sql` come last, after 204. On a database this installer already set up, running `2-DATABASE.cmd` again applies only the scripts not yet in `dbo.ChwInstallLog`: for one from the 24-script package, those two.
+
 ## Tested / not tested
 
 State on 2026-12-22, as reported by the team; the author of these notes ran nothing. Update after each real run.
 
-Tested on the build PC: payload build; start of API, web and Caddy without Windows services; `/api/health` and the login page through port 3200; a forged `X-Forwarded-For` is overwritten. Also 245 database script tests against a stub and 177 installer tests.
+Tested on the build PC: payload build; start of API, web and Caddy without Windows services; `/api/health` and the login page through port 3200; a forged `X-Forwarded-For` is overwritten. Also 245 database script tests against a stub and 177 installer tests. These results are from the 24-script package; `installer\chw\tests\sql.tests.ps1` has since changed for 156/157 and no result for it is recorded here.
 
-Not tested: a real SQL Server (database scripts), service installation, firewall rule, Windows Server, a second PC on the LAN.
+Not tested: a real SQL Server (database scripts, including 156/157), the current installer on a real server, service installation, firewall rule, Windows Server, a second PC on the LAN.
 
 ## Trial to real database
 

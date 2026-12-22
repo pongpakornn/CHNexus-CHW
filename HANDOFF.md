@@ -1,3 +1,17 @@
+# HANDOFF — CHW edition: CHW-Nexus name, menus, Pallet Control (2026-12-22)
+
+Branch feature/chw-edition, not committed.
+- Name CHW-Nexus, CH. WATANAYONT CO., LTD. (frontend/src/lib/edition.ts, backend Core/Edition.cs). Technical names unchanged.
+- Menus: allow list in frontend/src/lib/editionMenu.ts (MASTER DATA, CIMS, USER MANAGEMENT + Setup Center); other systems hidden and blocked in the web app.
+- Pallet Control added; no old pallet database (PALLET MASTER by hand / IMPORT EXCEL, SYNC hidden). Database step: 26 later scripts, 156/157 last; an installed database gets only those two from 2-DATABASE.
+- Docs updated: INSTALL-GUIDE.html, docs/install-chw-windows.md, docs/install-chw-docker.md.
+State: code still being edited by others when this was written; no build or test result recorded here.
+NOT proven: 156/157 and the installer never run on a real SQL Server or Windows Server.
+Open:
+- Packing Card has no data: source not decided (CHR uses the ERP, CHW has none connected).
+- database/install/README.md still says Pallet is not part of the product build (not changed in this slice).
+- Entries below describe earlier states (e.g. "PALLET left out").
+
 # HANDOFF — CHW Windows install package (2026-12-22)
 
 Branch feature/chw-server-install. Build: scripts/build-chw-package.ps1. Install: INSTALL-ALL.cmd. Guide: installer/chw/INSTALL-GUIDE.html.
